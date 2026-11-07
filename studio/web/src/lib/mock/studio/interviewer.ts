@@ -4,7 +4,7 @@
  * asked, then asks about the new weakest dimension, so the prototype behaves like the real loop.
  */
 import { askLabel, coverage, itemText, type Brief, type BriefPatch, type SetPatch, type DimensionKey } from 'studio-shared';
-import { briefThings, linker } from '@/lib/studio/brief/sentences';
+import { briefThings, linker, refsOf } from '@/lib/studio/brief/sentences';
 
 const camel = (s: string) =>
   s.trim().toLowerCase().replace(/[^a-z0-9]+(.)/g, (_, c: string) => c.toUpperCase()).replace(/[^a-zA-Z0-9]/g, '').replace(/^[^a-z]+/, '') || 'item';
@@ -98,7 +98,7 @@ export function removalOf(b: object, words: string): BriefPatch | null {
 export const asksQuestion = (words: string) => /\?\s*$/.test(words);
 
 /** The first thing a text names, as a mention ref (`page:today`, `role:physio`, `rec:invoice`) by the document's own linker; '' when it names none. */
-export const firstRef = (link: (text: string) => string, text: string) => /\[\[[^|\]]+\|([^\]]+)\]\]/.exec(link(text))?.[1] ?? '';
+export const firstRef = (link: (text: string) => string, text: string) => refsOf(link(text))[0] ?? '';
 
 /** The patch an edit that asks a question makes: the words as an open question, labelled as the map would, about what they name. */
 export const openQuestionPatch = (link: (text: string) => string, words: string): SetPatch => ({ path: 'openQuestions.-', value: { text: words, label: askLabel(words), about: firstRef(link, words) } });

@@ -118,24 +118,27 @@ describe('item 6: open questions are objects, and a question carries what the ma
   type Held = { text: string; label: string; about: string };
   const open = async () => (await get<{ data: { openQuestions: Held[] } }>(`/studio/projects/${slug}/brief`)).data.openQuestions;
   const patch = (patches: unknown[]) => call(`/studio/projects/${slug}/brief`, { method: 'PATCH', json: { patches } });
+  /** The questions the brief already holds: the interviewer may have recorded some (its prompts ask it to), and these checks add to them. */
+  let start: Held[] = [];
+  beforeAll(async () => { start = await open(); });
 
   test('a question sent as a string is stored and read as an object; one sent as an object keeps its label and its ref', async () => {
     expect((await patch([{ path: 'openQuestions.-', value: 'Who pays the deposit?' }, { path: 'openQuestions.-', value: { text: 'Who hears about changes?', label: 'Who hears?', about: 'page:today' } }])).status).toBe(200);
-    expect(await open()).toEqual([{ text: 'Who pays the deposit?', label: '', about: '' }, { text: 'Who hears about changes?', label: 'Who hears?', about: 'page:today' }]);
+    expect(await open()).toEqual([...start, { text: 'Who pays the deposit?', label: '', about: '' }, { text: 'Who hears about changes?', label: 'Who hears?', about: 'page:today' }]);
   });
 
   test('a question with no words is refused (400), and nothing changes', async () => {
     const res = await patch([{ path: 'openQuestions.-', value: { text: '', label: 'x' } }]);
     expect(res.status).toBe(400);
-    expect((await open()).length).toBe(2);
+    expect((await open()).length).toBe(start.length + 2);
   });
 
   test('a question is taken out by its words, and a second removal of it is a 409', async () => {
-    expect((await patch([{ op: 'remove', path: 'openQuestions.5', match: 'Who pays the deposit?' }])).status).toBe(200);   // found where it is
-    expect((await open()).map((q) => q.text)).toEqual(['Who hears about changes?']);
-    expect((await patch([{ op: 'remove', path: 'openQuestions.0', match: 'Who pays the deposit?' }])).status).toBe(409);
-    expect((await patch([{ op: 'remove', path: 'openQuestions.0', match: 'Who hears about changes?' }])).status).toBe(200);
-    expect(await open()).toEqual([]);
+    expect((await patch([{ op: 'remove', path: `openQuestions.${start.length + 5}`, match: 'Who pays the deposit?' }])).status).toBe(200);   // found where it is
+    expect(await open()).toEqual([...start, { text: 'Who hears about changes?', label: 'Who hears?', about: 'page:today' }]);
+    expect((await patch([{ op: 'remove', path: `openQuestions.${start.length}`, match: 'Who pays the deposit?' }])).status).toBe(409);
+    expect((await patch([{ op: 'remove', path: `openQuestions.${start.length}`, match: 'Who hears about changes?' }])).status).toBe(200);
+    expect(await open()).toEqual(start);
   });
 
   test('every message has a label and a ref, null when it has none', async () => {

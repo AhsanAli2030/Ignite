@@ -97,6 +97,9 @@ export function linker(things: KilnThing[]): (text: string) => string {
   return (text) => text.split(/(\[\[[^|\]]+\|[^\]]+\]\])/).map((seg, i) => (i % 2 ? seg : plain(seg))).join('');
 }
 
+/** The refs of the mentions in text Kiln's markup has (`[[words|ref]]`), in order: what `linker`'s output names (`page:today`, `role:physio`, `rec:invoice`). */
+export const refsOf = (marked: string): string[] => [...marked.matchAll(/\[\[[^|\]]+\|([^\]]+)\]\]/g)].map((m) => m[1]);
+
 /* ---------------- the sentences ---------------- */
 const KIND_WORD: Record<string, string> = { public: 'public page', record: 'record page' };
 const startsWith = (text: string, word: string) => new RegExp(`^${escRe(word)}(?![\\p{L}])`, 'iu').test(text.trim());

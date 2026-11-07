@@ -119,7 +119,8 @@ export const SITE_DEPTH_QUESTIONS = { quick: [3, 5], standard: [6, 8], thorough:
  * least what is still to ask, at least the depth's least number less those answered, and never below 1. What is still to ask is
  * what `siteStageOf` would ask: one question per open dimension, the organisation's when only its industry is missing, and nothing
  * for a topic `asked` has had its question (the interview never goes back to one, so an answer that leaves its topic under 100%
- * still lowers the count), and each of the brief's open questions. `asked`: the dimensions of Studio's questions so far.
+ * still lowers the count). A website's `openQuestions` are facts and undecided points the person settles on the Brief page, which the
+ * interview never asks twice, so they do not add to it (an app's do: `questionsLeft`). `asked`: the dimensions of Studio's questions so far.
  */
 export function siteQuestionsLeft(b: SiteBrief, answered: number, asked: Iterable<string | null | undefined> = []): number {
   const cov = siteCoverage(b);
@@ -130,7 +131,6 @@ export function siteQuestionsLeft(b: SiteBrief, answered: number, asked: Iterabl
     const { open, orgOpen } = openIn(s, b, cov, done);
     need += (open.length || orgOpen) ? Math.max(1, open.length) : 0;
   }
-  need += b.openQuestions.length;   // each is a question the person has still to answer (item 6)
   const answeredCount = Math.max(0, Math.floor(answered) || 0);
   return Math.max(1, need, SITE_DEPTH_QUESTIONS[b.context.depth][0] - answeredCount);
 }

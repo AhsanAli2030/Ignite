@@ -275,7 +275,7 @@
 .s-fm-edge[data-cool] { transition: color var(--dur-cool) var(--ease-cool); }
 .s-fm-line { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 .s-fm-head { fill: currentColor; }
-.s-fm-edge[data-state="raw"] > .s-fm-line { stroke-dasharray: 3 5; }
+.s-fm-edge:is([data-state="raw"], [data-state="ask"]) > .s-fm-line { stroke-dasharray: 3 5; }   /* ask: the link to the question being asked (interview-v2 q3c) */
 .s-fm-edge[data-state="raw"] { color: var(--line-strong); }
 .s-fm-edge[data-state="hot"] { color: var(--ember); transition: color var(--dur-base) ease; }
 .s-fm-edge[data-state="hot"] > .s-fm-line { stroke-dasharray: 4 6; animation: k-stagelinks-flow calc(var(--dur-breathe) * .375) linear infinite; }

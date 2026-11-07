@@ -12,19 +12,6 @@ export type AskedQuestion = { text: string; label?: string; about?: string };
 /** The longest label the map draws before it cuts one made from the question's own words. */
 const LABEL_MAX = 32;
 
-/** A ref's shape (`page:today`, `role:frontDesk`, `rec:appointment`): what names a thing the map may or may not have. */
-const REF = /^(page|role|rec):\S+$/;
-
-/**
- * What the interviewer said of its question (the `ask` tool's `label` and `about`), as the API keeps it and the page reads it: a label
- * trimmed and cut at 60 characters, and an `about` only when it has a ref's shape. Both '' when they are not words.
- */
-export function cleanAsk(e: { label?: unknown; about?: unknown }): { label: string; about: string } {
-  const label = typeof e.label === 'string' ? e.label.trim().slice(0, 60).trimEnd() : '';
-  const about = typeof e.about === 'string' && REF.test(e.about.trim()) ? e.about.trim() : '';
-  return { label, about };
-}
-
 /** What the map says of a question that came without a label: its first clause, cut at a word and ended with "…" when long, plus "?". */
 export function askLabel(text: string): string {
   const first = clause(text).replace(/[\s?.!…]+$/, '');
@@ -74,39 +61,49 @@ function crossed(d: MapData): Set<string> {
 
 /**
  * The notes for `open` (the question waiting for an answer: state `ask`, id `q-open`) and for each of `b.openQuestions` (state `raw`,
- * id `q-<i>`, left out when it is `open`'s own words), with the soft edge from each to the screen it is about. Each hangs where the
- * artifact hangs its pending piece: the anchor's column, in the nearest free lane (a tie goes below), else the anchor's lane to the
- * right. `cols` is the map's columns, grown when a note needs one. A question that is about nothing the map has (`about`, then
- * `match(text)`, a ref for the words) gets no note: it stays a sentence in the brief.
+ * id `q-<i>`, left out when it is `open`'s own words), with the dashed link from each to the screen it is about (interview-v2's q3c).
+ * `cols` is the map's columns, grown when a note needs one. A question that is about nothing the map has (`about`, then `match(text)`,
+ * a ref for the words) gets no note: it stays a sentence in the brief.
+ *
+ * Where a note hangs is searched outward from its screen: its column first, the nearest lane first (a tie goes to the lane below), then the
+ * neighbouring columns, nearest first (a tie goes to the later), each in the same lane order; the screen's own lane is not a place (the
+ * link would run along the lane's line, under its screens), unless the map has no other. A cell is a place when it is free (no screen, no
+ * note, no line of the journey or of a lane, no link) and so is every cell the link to it crosses: the cells of the note's row between
+ * the screen's lane and its own (the engine draws the link out of the screen's side, along the gutter beside its lane when the note is in
+ * another row, and across the lanes in the note's row). With no place on the board, a new column is made, the nearest to the board first.
  */
 export function questionNotes(
   b: { openQuestions: OpenQuestion[] }, d: MapData, open?: AskedQuestion | null, match?: (text: string) => string | null,
 ): { notes: MapNote[]; edges: MapEdge[]; cols: number } {
-  const tree = d.layout === 'tree', node = new Map(d.nodes.map((n) => [n.id, n]));
+  const tree = d.layout === 'tree', node = new Map(d.nodes.map((n) => [n.id, n])), nl = d.lanes.length;
   const taken = new Set([...d.nodes.flatMap((n) => (n.gate || n.lane == null ? [] : [`${n.lane}:${n.col ?? 0}`])), ...(tree ? [] : crossed(d))]);
   const openText = open?.text.trim();
   const sources = [
     ...(open ? [{ id: 'q-open', q: open, asking: true }] : []),
     ...b.openQuestions.flatMap((q, i) => (q.text.trim() === openText ? [] : [{ id: `q-${i}`, q, asking: false }])),
   ];
+  /** The lanes to try for a screen in `lane`, nearest first, the one below first of two. */
+  const lanesFrom = (lane: number) => (nl < 2 ? [lane] : Array.from({ length: nl - 1 }, (_, i) => i + 1).flatMap((far) => [lane + far, lane - far]).filter((l) => l >= 0 && l < nl));
+  /** The cells of the note's row that the link crosses: the lanes strictly between the screen's and the note's. */
+  const crossing = (from: number, to: number, row: number) => Array.from({ length: Math.max(0, Math.abs(to - from) - 1) }, (_, i) => `${Math.min(from, to) + 1 + i}:${row}`);
   const notes: MapNote[] = [], edges: MapEdge[] = [];
   let cols = d.cols;
+  /** The cell for a note about a screen at (`lane`, `col`): see above. */
+  const place = (lane: number, col: number): { lane: number; col: number } => {
+    const fits = (l: number, c: number) => ![`${l}:${c}`, ...crossing(lane, l, c)].some((k) => taken.has(k));
+    const at = (c: number) => { const l = lanesFrom(lane).find((x) => fits(x, c)); return l === undefined ? undefined : { lane: l, col: c }; };
+    for (let i = 0; i < cols; i++) for (const c of i ? [col + i, col - i] : [col]) { const hit = c >= 0 && c < cols ? at(c) : undefined; if (hit) return hit; }
+    for (let c = cols; ; c++) { const hit = at(c); if (hit) return hit; }   // a new column has room (each note takes a column's neighbours of one lane at most), so this ends
+  };
   for (const { id, q, asking } of sources) {
     const text = q.text.trim();
     let ref = q.about?.trim() || null, anchor = nodeOfRef(d, ref);
     if (!anchor && match) anchor = nodeOfRef(d, (ref = match(text)));
     const from = anchor ? node.get(anchor) : undefined;
     if (!text || !anchor || !from) continue;
-    let cell: { lane: number; col: number } | undefined;
-    if (!tree) {
-      const lane = from.lane ?? 0, col = from.col ?? 0, free = (l: number, c: number) => !taken.has(`${l}:${c}`);
-      let at: { lane: number; col: number } | undefined;
-      for (let far = 1; far < d.lanes.length && !at; far++) {
-        for (const l of [lane + far, lane - far]) if (!at && l >= 0 && l < d.lanes.length && free(l, col)) at = { lane: l, col };   // a tie goes to the lane below
-      }
-      for (let c = col + 1; !at; c++) if (free(lane, c)) at = { lane, col: c };
-      cell = at;
-      taken.add(`${cell.lane}:${cell.col}`);
+    const cell = tree ? undefined : place(from.lane ?? 0, from.col ?? 0);
+    if (cell) {
+      [`${cell.lane}:${cell.col}`, ...crossing(from.lane ?? 0, cell.lane, cell.col)].forEach((k) => taken.add(k));
       cols = Math.max(cols, cell.col + 1);
     }
     const label = q.label?.trim() || askLabel(text);
@@ -114,7 +111,7 @@ export function questionNotes(
       id, kind: 'ask', t: [label, label], tip: text, uses: ref?.startsWith('rec:') ? [ref.slice(4)] : [], anchor,
       ...(cell ?? {}), ...(asking ? { asking: true } : {}),
     });
-    edges.push({ id: `qe-${id}`, a: anchor, b: `note:${id}`, path: !cell || cell.lane === from.lane ? 'u' : 'note', kind: 'soft' });
+    edges.push({ id: `qe-${id}`, a: anchor, b: `note:${id}`, path: tree ? 'u' : 'note', kind: 'soft' });
   }
   return { notes, edges, cols };
 }

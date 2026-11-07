@@ -60,7 +60,7 @@ describe('GET brief: left (an app)', () => {
   });
 });
 
-describe('GET brief: left counts the open questions (item 6)', () => {
+describe('GET brief: an app’s left counts its open questions, a website’s does not (item 6)', () => {
   test('an app brief that is not ready counts each, and a stored string and an object count alike', async () => {
     const b = { ...emptyBrief(), openQuestions: ['Who pays?', { text: 'Who hears about changes?', label: 'Who hears?', about: 'rec:appointment' }] } as never;
     const without = (await fake('APP', [row(emptyBrief())], people(40)).app()).left!;
@@ -71,10 +71,10 @@ describe('GET brief: left counts the open questions (item 6)', () => {
     expect((await fake('APP', [row({ ...BRIEFS.harbour, openQuestions: [{ text: 'Who pays?', label: '', about: '' }] })], people(9)).app()).left).toBe(0);
   });
 
-  test('a website’s too', async () => {
+  test('a website’s do not: they are facts the person settles on the Brief page', async () => {
     const b = emptySiteBrief();
-    const more = { ...b, openQuestions: ['The address for Visit?'] } as never;
-    expect((await fake('SITE', [row(more)], people(40)).site()).left).toBe((await fake('SITE', [row(b)], people(40)).site()).left! + 1);
+    const held = { ...b, openQuestions: ['The address for Visit?', { text: 'Opening hours?', label: 'Hours?', about: 'page:visit' }] } as never;
+    expect((await fake('SITE', [row(held)], people(40)).site()).left).toBe((await fake('SITE', [row(b)], people(40)).site()).left!);
   });
 });
 

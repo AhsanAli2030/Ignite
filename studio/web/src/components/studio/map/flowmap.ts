@@ -270,7 +270,8 @@ export class FlowMapEngine {
     const D = this.data, M = this.M, board = this.board;
     (D.edges || []).forEach((e) => {
       const g = $<SVGGElement>('[data-edge="' + e.id + '"]', board); if (!g) return;
-      const a = this.stOf(e.a), b = this.stOf(e.b), s = M.stage === 'brief' ? 'solid' : (a === 'firing' || b === 'firing') ? 'hot' : done(a) && done(b) ? 'solid' : 'raw';
+      const ask = e.b.indexOf('note:') === 0 ? this.noteById[e.b.slice(5)] : undefined;   // the link to a question is dashed as interview-v2's q3c is: ask while it is the one being asked, raw while it is held
+      const a = this.stOf(e.a), b = this.stOf(e.b), s = ask?.kind === 'ask' ? (ask.asking ? 'ask' : 'raw') : M.stage === 'brief' ? 'solid' : (a === 'firing' || b === 'firing') ? 'hot' : done(a) && done(b) ? 'solid' : 'raw';
       if (g.dataset.state !== s) { if (g.dataset.state === 'hot') this.cool(g); g.dataset.state = s; }
     });
     (D.verbs || []).forEach((v) => { const x = $('[data-verb="' + v.id + '"]', board), g = $<SVGGElement>('[data-edge="' + v.edge + '"]', board); if (x && g) x.dataset.state = g.dataset.state; });
@@ -446,7 +447,8 @@ export class FlowMapEngine {
     board.style.width = g.lw + 'px'; board.style.height = g.lh + 'px'; board.style.transform = z === 1 ? 'none' : 'scale(' + z + ')';
     const P = K.pad, brief = this.M.stage === 'brief', cell: Record<string, Rect> = {}, laneBox: number[] = [];   // a lane's start: x upright, y in lanes
     /* lanes and their names (the records lane is kept free in the brief stage, so nothing moves when it arrives) */
-    for (let li = 0; li < nl; li++) laneBox[li] = P + li * (g.vert ? g.CW : g.LB);
+    const lanePos = (l: number) => P + l * (g.vert ? g.CW : g.LB);   // a lane's start, which is also where the gutter between it and the one before runs
+    for (let li = 0; li < nl; li++) laneBox[li] = lanePos(li);
     $$('.s-fm-lane', board).forEach((e, i) => {
       const nm = e.firstChild as HTMLElement, lb = laneBox[i];
       if (g.vert) { box4(e, lb, P, g.CW, g.lh - 2 * P); nm.style.left = ((g.CW - g.NW) / 2) + 'px'; nm.style.top = '0px'; }
@@ -500,7 +502,11 @@ export class FlowMapEngine {
       else if (e.path === 'v') { const o2 = (e.off || 0) * off(B), left = B.vc < A.vc; pts = [[B.uc + o2, left ? A.v0 : A.v1], [B.uc + o2, left ? B.v1 : B.v0]]; }
       else if (e.path === 'note') {
         if (B.on) { pts = [[A.uc - R8, B.vc], [B.u0 - 3, B.vc]]; head = true; }   // the rule: on along the line it hangs from
-        else { const cu = Math.min(A.u0 + 14, B.uc); pts = [[cu, A.vc < B.vc ? A.v1 : A.v0], [cu, B.vc < A.vc ? B.v1 : B.v0]]; }
+        else {
+          const cu = Math.min(A.u0 + 14, B.uc), na = this.noteById[e.b.slice(5)], la = this.byId[e.a]?.lane ?? 0, lb = na?.lane ?? la, ahead = lb < la ? -1 : 1;
+          if (na?.kind !== 'ask' || (lb !== la && Math.abs(B.u0 - A.u0) < 1)) pts = [[cu, A.vc < B.vc ? A.v1 : A.v0], [cu, B.vc < A.vc ? B.v1 : B.v0]];   // across the lanes in the note's row (the artifact's q3c: a badge's too)
+          else { const cu1 = A.u0 + 14, gv = lanePos(ahead > 0 ? la + 1 : la) - ahead * 4; pts = [[cu1, ahead > 0 ? A.v1 : A.v0], [cu1, gv], [B.uc, gv], [B.uc, lb > la ? B.v0 : B.v1]]; }   // a question in another row: out of the screen's side into the gutter beside its lane (kept clear of every screen: questionNotes counts the cells it crosses), along it, and across to the note
+        }
       }
       if (!pts) return;
       const r = route(pts.map((p) => this.xy(p)), head); gEl.children[0].setAttribute('d', r[0]); gEl.children[1].setAttribute('d', r[1]);

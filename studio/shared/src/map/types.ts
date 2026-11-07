@@ -80,7 +80,7 @@ export type MapRecord = {
   cols: RecordCol[];
 };
 
-/** end-side: leave along the journey, enter the other's side; side-start: leave by the side, enter the other's start; u: along a lane; v: across, same row; note: to a note. */
+/** end-side: leave along the journey, enter the other's side; side-start: leave by the side, enter the other's start; u: along a lane; v: across, same row; note: to a note (a question's: across the lanes in its row, or by the gutter beside the screen's lane to its row, so it crosses no screen). */
 export type EdgePath = 'end-side' | 'side-start' | 'u' | 'v' | 'note';
 
 export type MapEdge = {

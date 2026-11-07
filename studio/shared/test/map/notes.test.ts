@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { BRIEFS } from '../../../web/src/lib/mock/studio/fixtures';
 import { SITES } from '../../../web/src/lib/mock/studio/site/fixtures';
-import { askLabel, cleanAsk, mapFromBrief, mapFromSite, nodeOfRef, problems, questionNotes, type MapData, type OpenQuestion } from '../../src';
+import { askLabel, mapFromBrief, mapFromSite, nodeOfRef, problems, questionNotes, type MapData, type OpenQuestion } from '../../src';
 
 /**
  * The open questions as notes on the flow map (item 6): where each hangs, what the map says of it, and that a map with the notes
@@ -15,6 +15,20 @@ const none = { openQuestions: [] as OpenQuestion[] };
 const at = (m: MapData, id: string) => m.nodes.find((n) => n.id === id)!;
 /** The map as the page draws it with the notes: the notes, their edges and the columns they need. */
 const drawn = (d: MapData, r: ReturnType<typeof questionNotes>): MapData => ({ ...d, notes: r.notes, edges: [...d.edges, ...r.edges], cols: r.cols });
+
+/**
+ * What the link from a screen to its note runs over, as the engine draws it (out of the screen's side, along the gutter beside its lane when
+ * the note is in another row, across the lanes in the note's row): the cells of the note's row between the two lanes. Any of them that holds
+ * a screen or another note is a link through it. Empty when the link crosses nothing.
+ */
+const crossed = (d: MapData, r: ReturnType<typeof questionNotes>) => r.notes.flatMap((n) => {
+  const from = at(d, n.anchor), lo = Math.min(from.lane!, n.lane!), hi = Math.max(from.lane!, n.lane!);
+  const cells = Array.from({ length: Math.max(0, hi - lo - 1) }, (_, i) => lo + 1 + i);
+  return cells.flatMap((lane) => [
+    ...d.nodes.filter((x) => !x.gate && x.lane === lane && x.col === n.col).map((x) => `${n.id} crosses ${x.id}`),
+    ...r.notes.filter((o) => o.id !== n.id && o.lane === lane && o.col === n.col).map((o) => `${n.id} crosses ${o.id}`),
+  ]);
+});
 
 describe('nodeOfRef', () => {
   const d = mapFromBrief(harbour);
@@ -58,20 +72,6 @@ describe('askLabel', () => {
   });
 });
 
-describe('cleanAsk', () => {
-  test('a label is trimmed and cut at 60 characters, a ref is kept when it has a ref’s shape', () => {
-    expect(cleanAsk({ label: '  Who hears about changes?  ', about: ' rec:appointment ' })).toEqual({ label: 'Who hears about changes?', about: 'rec:appointment' });
-    expect(cleanAsk({ label: 'x'.repeat(80) }).label).toHaveLength(60);
-    for (const about of ['page:today', 'role:frontDesk', 'page:/visit']) expect(cleanAsk({ about }).about).toBe(about);
-  });
-
-  test('anything that is not words, and a ref that is not one, is empty', () => {
-    expect(cleanAsk({})).toEqual({ label: '', about: '' });
-    expect(cleanAsk({ label: 7, about: ['page:today'] })).toEqual({ label: '', about: '' });
-    for (const about of ['today', 'page:', 'thing:today', 'page:to day', 'the appointments page', '']) expect(cleanAsk({ about }).about).toBe('');
-  });
-});
-
 describe('questionNotes: Harbour', () => {
   const d = mapFromBrief(harbour);
 
@@ -92,16 +92,20 @@ describe('questionNotes: Harbour', () => {
     expect(r.edges.map((e) => e.id)).toEqual(['qe-q-open', 'qe-q-0', 'qe-q-1']);
   });
 
-  test('the free-cell rule: the anchor’s column; the lane below wins a tie; a node, an earlier note and a line take a cell', () => {
+  test('the free-cell rule: the anchor’s column first, the nearest lane first; a screen, an earlier note and a line take a cell', () => {
     // Appointments (lane 1, column 0): Book online holds (0, 0) and Clinics (3, 0), so Physio's cell is the only one free in the column
-    const a = questionNotes({ openQuestions: [q('One?', 'page:appointments'), q('Two?', 'page:appointments'), q('Three?', 'page:appointments')] }, d);
-    expect(a.notes.map((n) => [n.lane, n.col])).toEqual([[2, 0], [1, 4], [1, 5]]);   // then none is free: the anchor's lane, past its last screen
+    const r = questionNotes({ openQuestions: [q('One?', 'page:appointments'), q('Two?', 'page:appointments'), q('Three?', 'page:appointments')] }, d);
+    // the next ones go to the neighbouring columns: the later first, and in the same lane order (Patient’s cell at column 2 is free; Physio’s is My day)
+    expect(r.notes.map((n) => [n.lane, n.col])).toEqual([[2, 0], [0, 2], [2, 3]]);
+    expect(crossed(d, r)).toEqual([]);
   });
 
-  test('a line is not a free cell: the journey’s runs are skipped, then the anchor’s lane to the right', () => {
-    // Today (lane 1, column 1): (0, 1) is where Book online’s run comes down to Today, (2, 1) where the run to My day crosses, (3, 1) is free
+  test('a line is not a free cell, nor is a cell whose link would cross a screen: the journey’s runs are skipped, then the next column', () => {
+    // Today (lane 1, column 1): (0, 1) is where Book online’s run comes down to Today and (2, 1) where the run to My day crosses; (3, 1) is free but
+    // its link would cross (2, 1); at column 2 Physio’s cell is My day and Patient’s is free
     const r = questionNotes({ openQuestions: [q('If they miss it?', 'page:today')] }, d);
-    expect(r.notes[0]).toMatchObject({ anchor: 'today', lane: 3, col: 1 });
+    expect(r.notes[0]).toMatchObject({ anchor: 'today', lane: 0, col: 2 });
+    expect(crossed(d, r)).toEqual([]);
   });
 
   test('a lane at the same distance above and below: the one below', () => {
@@ -110,22 +114,49 @@ describe('questionNotes: Harbour', () => {
     expect(questionNotes({ openQuestions: [q('Which?', 'page:today'), q('Again?', 'page:today')] }, lonely).notes.map((n) => n.lane)).toEqual([2, 0]);   // then the lane above, then 3 (distance 2)
   });
 
-  test('overflow: no lane free in the column puts it in the anchor’s lane to the right, and the board grows a column', () => {
-    const r = questionNotes({ openQuestions: [q('Who?', 'page:invoices')] }, d);   // Invoices is Front desk’s fourth screen: column 3
-    expect(r.notes[0]).toMatchObject({ lane: 2, col: 3 });   // free below
-    const full = { ...d, nodes: d.nodes.map((n) => (n.id === 'my-day' ? { ...n, col: 3 } : n.id === 'clinics' ? { ...n, col: 3 } : n.id === 'book' ? { ...n, col: 3 } : n)) };
-    const r2 = questionNotes({ openQuestions: [q('Who?', 'page:invoices')] }, full);
-    expect(r2.notes[0]).toMatchObject({ lane: 1, col: 4 });
-    expect(r2.cols).toBe(5);
-    expect(r2.edges[0].path).toBe('u');   // in the anchor’s own lane the edge runs along it
+  test('a question about the front desk’s first screen, with Physio’s cell taken: not along the front desk’s lane, under its screens, but in a neighbouring column of another lane', () => {
+    const r = questionNotes({ openQuestions: [q('Who covers the front desk at lunch?', 'role:frontDesk')] }, d, { text: 'Who should hear?', about: 'rec:appointment' });
+    expect(r.notes.map((n) => [n.id, n.anchor, n.lane, n.col])).toEqual([['q-open', 'appointments', 2, 0], ['q-0', 'appointments', 0, 2]]);
+    expect(r.notes.every((n) => n.lane !== 1)).toBe(true);   // the old rule put it at (1, 4), at the end of the lane
+    expect(r.edges.map((e) => e.path)).toEqual(['note', 'note']);
+    expect(crossed(d, r)).toEqual([]);
   });
 
-  test('ten open questions about one screen each find their own cell and the board grows', () => {
+  test('a question about a screen two lanes away from the free cell: not a link through the screen between', () => {
+    // Book online (0, 0): the only free cell of column 0 is Physio’s (2, 0), and its link would cross Appointments (1, 0)
+    const r = questionNotes({ openQuestions: [q('Where do they book?', 'page:book')] }, d);
+    expect(r.notes[0]).toMatchObject({ anchor: 'book', lane: 1, col: 4 });   // no cell on the board qualifies: a new column, in the lane beside
+    expect(r.cols).toBe(5);
+    expect(crossed(d, r)).toEqual([]);
+  });
+
+  test('a new column, when nothing on the board qualifies, goes on growing as notes need it, and no link crosses anything', () => {
+    const many = Array.from({ length: 8 }, (_, i) => q(`Where do they book ${i}?`, 'page:book'));
+    const r = questionNotes({ openQuestions: many }, d);
+    expect(r.notes).toHaveLength(8);
+    expect(new Set(r.notes.map((n) => `${n.lane}:${n.col}`)).size).toBe(8);
+    expect(r.cols).toBeGreaterThan(5);
+    expect(crossed(d, r)).toEqual([]);
+    expect(problems(drawn(d, r))).toEqual([]);
+  });
+
+  test('a map with one lane has no other lane to hang a note in: it goes in a new column of that lane, and the link goes along the gutter', () => {
+    const one = mapFromBrief({ ...harbour, roles: [] });
+    expect(one.lanes).toHaveLength(1);
+    const r = questionNotes({ openQuestions: [q('Which?', 'page:today'), q('And?', 'page:today')] }, one);
+    expect(r.notes.map((n) => [n.lane, n.col])).toEqual([[0, one.cols], [0, one.cols + 1]]);
+    expect(r.cols).toBe(one.cols + 2);
+    expect(problems(drawn(one, r))).toEqual([]);
+  });
+
+  test('ten open questions about one screen each find their own cell, the board grows, and no link crosses a screen or a note', () => {
     const many = Array.from({ length: 10 }, (_, i) => q(`Question ${i}?`, 'page:today'));
     const r = questionNotes({ openQuestions: many }, d);
     expect(r.notes).toHaveLength(10);
     expect(new Set(r.notes.map((n) => `${n.lane}:${n.col}`)).size).toBe(10);
     expect(r.cols).toBeGreaterThan(d.cols);
+    expect(crossed(d, r)).toEqual([]);   // for every note, the cells its link passes hold no screen and no other note
+    expect(r.notes.every((n) => n.lane !== at(d, 'today').lane)).toBe(true);
     expect(problems(drawn(d, r))).toEqual([]);
   });
 

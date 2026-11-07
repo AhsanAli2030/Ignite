@@ -22,7 +22,7 @@ import type { CinderApi } from '@/hooks/use-cinder';
 import { useSplits } from '@/hooks/use-split';
 import { useBrief, useSiteBrief } from '@/lib/studio/api';
 import { docModel, type AnyBrief } from '@/lib/studio/brief/doc-model';
-import { linker } from '@/lib/studio/brief/sentences';
+import { linker, refsOf } from '@/lib/studio/brief/sentences';
 import { readOnly, type View } from '@/lib/studio/views';
 import './brief-view.css';
 
@@ -96,7 +96,7 @@ function askMatch(b: AnyBrief, site: boolean, d: MapData): (text: string) => str
   let link: ((text: string) => string) | undefined;
   return (text) => {
     link ??= linker(docModel(site ? 'SITE' : 'APP').things(b));
-    return [...link(text).matchAll(/\[\[[^|\]]+\|([^\]]+)\]\]/g)].map((m) => m[1]).find((ref) => nodeOfRef(d, ref)) ?? null;
+    return refsOf(link(text)).find((ref) => nodeOfRef(d, ref)) ?? null;
   };
 }
 

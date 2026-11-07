@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { briefSchema, emptyBrief, type Brief } from '../src/brief';
-import { PatchConflict, PatchInvalid, applyPatch, itemText, keepDepth, parseBriefPatches, patchOfEvent, refusal, walkPatch, type BriefPatch } from '../src/patch';
+import { PatchConflict, PatchInvalid, applyPatch, cleanAsk, itemText, keepDepth, parseBriefPatches, patchOfEvent, refusal, walkPatch, type BriefPatch } from '../src/patch';
 import { emptySiteBrief } from '../src/site/brief';
 import { applySitePatch } from '../src/site/patch';
 
@@ -208,5 +208,26 @@ describe('keepDepth', () => {
   test('a website’s brief goes through the same guard', () => {
     const b = applySitePatch(emptySiteBrief(), { path: 'context', value: { ...emptySiteBrief().context, depth: 'quick', depthLocked: true } });
     expect(keepDepth(remove('context'), b.context.depth)).toBe('the person chose this depth; keep it');
+  });
+});
+
+describe('cleanAsk', () => {
+  test('a label is trimmed and cut at 60 characters, a ref is kept when it has a ref’s shape', () => {
+    expect(cleanAsk({ label: '  Who hears about changes?  ', about: ' rec:appointment ' })).toEqual({ label: 'Who hears about changes?', about: 'rec:appointment' });
+    expect(cleanAsk({ label: 'x'.repeat(80) }).label).toHaveLength(60);
+    for (const about of ['page:today', 'role:frontDesk', 'page:/visit']) expect(cleanAsk({ about }).about).toBe(about);
+  });
+
+  test('anything that is not words, and a ref that is not one, is empty', () => {
+    expect(cleanAsk({})).toEqual({ label: '', about: '' });
+    expect(cleanAsk({ label: 7, about: ['page:today'] })).toEqual({ label: '', about: '' });
+    for (const about of ['today', 'page:', 'thing:today', 'page:to day', 'the appointments page', '']) expect(cleanAsk({ about }).about).toBe('');
+  });
+
+  test('a ref too long for its column (120 characters) is dropped, not cut into another ref', () => {
+    expect(cleanAsk({ about: `page:${'a'.repeat(115)}` }).about).toHaveLength(120);   // 120: the longest kept
+    expect(cleanAsk({ about: `page:${'a'.repeat(116)}` }).about).toBe('');
+    expect(cleanAsk({ about: `  page:${'a'.repeat(115)}  ` }).about).toHaveLength(120);   // the spaces are not counted
+    expect(cleanAsk({ label: 'Who?', about: `rec:${'z'.repeat(200)}` })).toEqual({ label: 'Who?', about: '' });
   });
 });

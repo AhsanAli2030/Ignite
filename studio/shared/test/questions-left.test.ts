@@ -114,12 +114,13 @@ describe('siteQuestionsLeft', () => {
     expect(siteQuestionsLeft(c, MANY)).toBe(4);   // and contact
   });
 
-  test('openQuestions add to the count, one each, and never to a brief that is ready', () => {
-    const open = (n: number) => site((x) => { noPages(x); noWords(x); x.openQuestions = Array.from({ length: n }, (_, i) => ({ text: `The address ${i}?`, label: '', about: '' })); });
-    expect(siteQuestionsLeft(open(0), MANY)).toBe(3);   // pages, content, voice
-    expect(siteQuestionsLeft(open(1), MANY)).toBe(4);
-    expect(siteQuestionsLeft(open(2), MANY)).toBe(5);
-    expect(siteQuestionsLeft(site((x) => { x.openQuestions = [{ text: 'The address?', label: '', about: '' }]; }), MANY)).toBe(0);
+  test('held facts do not add to the count: the person settles them on the Brief page, and the site interview never asks a fact twice', () => {
+    const held = (n: number) => site((x) => { noPages(x); noWords(x); x.openQuestions = Array.from({ length: n }, (_, i) => ({ text: `The address ${i}?`, label: '', about: '' })); });
+    expect(siteQuestionsLeft(held(0), MANY)).toBe(3);   // pages, content, voice
+    expect(siteQuestionsLeft(held(1), MANY)).toBe(3);
+    expect(siteQuestionsLeft(held(5), MANY)).toBe(3);
+    expect(siteQuestionsLeft(held(5), 0)).toBe(siteQuestionsLeft(held(0), 0));   // early on, too
+    expect(siteQuestionsLeft(site((x) => { x.openQuestions = [{ text: 'The address?', label: '', about: '' }]; }), MANY)).toBe(0);   // a ready brief is still 0
   });
 
   test('early on it is the depth’s least number less those answered, and never below what is open', () => {

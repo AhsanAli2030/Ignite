@@ -186,7 +186,7 @@ test.describe('flow map', () => {
       const { Engine, HARBOUR } = window.__FlowMap;
       const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const ask = (id: string, anchor: string, lane: number, col: number, label: string, asking = false): MapNote => ({ id, kind: 'ask', t: [label, label], tip: `${label} (the whole question)`, uses: ['appointments'], anchor, lane, col, ...(asking ? { asking } : {}) });
-      const edge = (n: MapNote, lane: number | undefined) => ({ id: `qe-${n.id}`, a: n.anchor, b: `note:${n.id}`, path: n.lane === lane ? ('u' as const) : ('note' as const), kind: 'soft' as const });
+      const edge = (n: MapNote) => ({ id: `qe-${n.id}`, a: n.anchor, b: `note:${n.id}`, path: 'note' as const, kind: 'soft' as const });
       const base = { ...HARBOUR, records: [], notes: [] as MapNote[], edges: HARBOUR.edges.filter((e) => !e.b.startsWith('note:')) };
       // upright (Harbour as is): its first screen’s column, in Physio’s lane; lanes (wide and short, two lanes): in the other lane’s row
       const upright = { ...base, cols: 4 }, wide = { ...base, cols: 8, lanes: HARBOUR.lanes.slice(0, 2), gate: { id: 'signin', from: 1, to: 1 }, nodes: HARBOUR.nodes.map((n) => (n.gate ? n : { ...n, lane: n.lane! % 2, col: n.col! + (n.lane! >= 2 ? 4 : 0) })) };
@@ -199,7 +199,7 @@ test.describe('flow map', () => {
         const root = document.createElement('div');
         root.style.cssText = `position:fixed;left:0;top:0;width:${w}px;height:${h}px;visibility:hidden`;
         document.body.append(root);
-        const data: MapData = { ...d, notes, edges: [...d.edges, ...notes.map((n) => edge(n, d.nodes.find((x) => x.id === n.anchor)!.lane))] };
+        const data: MapData = { ...d, notes, edges: [...d.edges, ...notes.map(edge)] };
         const port = new Engine(root, { data, stage: 'brief', state: 'planned', look: data.look });
         await frame();
         const rect = (e: Element) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };

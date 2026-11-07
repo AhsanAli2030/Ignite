@@ -107,6 +107,20 @@ export function patchOfEvent(e: { path?: unknown; value?: unknown; op?: unknown;
   return { path: e.path, value: e.value };
 }
 
+/** A mention ref's shape (`page:today`, `role:frontDesk`, `rec:appointment`): what names a thing the map may or may not have. */
+const REF = /^(page|role|rec):\S+$/;
+
+/**
+ * What the interviewer said of its question (the `ask` event's `label` and `about`), as the API keeps it and the page reads it: a label
+ * trimmed and cut at 60 characters, and an `about` only when it has a ref's shape and fits its column (120 characters at most). Both ''
+ * when they are not words.
+ */
+export function cleanAsk(e: { label?: unknown; about?: unknown }): { label: string; about: string } {
+  const label = typeof e.label === 'string' ? e.label.trim().slice(0, 60).trimEnd() : '';
+  const about = typeof e.about === 'string' && e.about.trim().length <= 120 && REF.test(e.about.trim()) ? e.about.trim() : '';
+  return { label, about };
+}
+
 /** A patch from outside (the body of a PATCH /brief) that is not one: the words are for the person who sent it. */
 export class PatchInvalid extends Error {}
 

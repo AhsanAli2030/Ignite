@@ -83,9 +83,11 @@ async function asking(page: Page, request: APIRequestContext, o: Asking) {
     if (refused) await new Promise((r) => setTimeout(r, 900));   // the brief is read again slowly: what was shown live is on the page meanwhile
     const body = (await (await request.get(`${MOCK}/projects/harbour/brief`)).json()) as { data: BriefData; left?: number | null };
     cut(body.data, o.answered);
-    const left = o.left ? o.left(n) : o.ready ? 0 : Math.max(1, 9 - n);
-    if (left === undefined) delete body.left; else body.left = left;
+    const held = (b: BriefData) => (b as unknown as { openQuestions?: unknown[] }).openQuestions?.length ?? 0, had = held(body.data);
     o.brief?.(body.data);
+    // the artifact's count, and one more for each question the brief holds open that the fixture does not (the product counts them; a ready brief shows none)
+    const left = o.left ? o.left(n) : o.ready ? 0 : Math.max(1, 9 - n) + held(body.data) - had;
+    if (left === undefined) delete body.left; else body.left = left;
     if (patched && o.patch?.path === 'screens.-') body.data.screens.push(o.patch.value as Screen);
     const kept = o.edit?.patch;   // what Studio recorded from an edit is in the brief from then on
     if (edited && kept?.path.endsWith('.-')) (body.data as unknown as Record<string, unknown[]>)[kept.path.split('.')[0]].push(kept.value);
@@ -741,6 +743,22 @@ test.describe('open questions on the map', () => {
   /** A design token as the browser computes it, to compare with what a piece wears. */
   const token = (page: Page, name: string) => page.evaluate((n) => { const d = document.createElement('div'); d.style.color = `var(--${n})`; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }, name);
   const upright = async (page: Page) => (await page.locator('.s-fm-board').getAttribute('data-orient')) === 'v';
+  /**
+   * The screens and notes a question's link is drawn through: points sampled along the path of each link (but its first and last 4px, where it
+   * meets its own two ends), against the boxes of every screen and note, each shrunk by a pixel. Empty when no link runs over any.
+   */
+  const through = (page: Page) => page.evaluate(() => {
+    const boxes = [...document.querySelectorAll<HTMLElement>('.s-fm-node, .s-fm-ask')].map((e) => ({ id: e.dataset.node ?? `note:${e.dataset.note}`, ...e.getBoundingClientRect().toJSON() as { x: number; y: number; width: number; height: number } }));
+    const out: string[] = [];
+    for (const path of document.querySelectorAll<SVGPathElement>('.s-fm-edge[data-edge^="qe-"] path.s-fm-line')) {
+      const id = (path.parentElement as unknown as HTMLElement).dataset.edge!, m = path.getScreenCTM()!, len = path.getTotalLength();
+      for (let l = 4; l <= len - 4; l += 2) {
+        const p = path.getPointAtLength(l), at = new DOMPoint(p.x, p.y).matrixTransform(m);
+        for (const b of boxes) if (at.x > b.x + 1 && at.x < b.x + b.width - 1 && at.y > b.y + 1 && at.y < b.y + b.height - 1) out.push(`${id} runs through ${b.id}`);
+      }
+    }
+    return [...new Set(out)];
+  });
   /** Two boxes share ground. */
   const overlap = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
 
@@ -764,7 +782,13 @@ test.describe('open questions on the map', () => {
     // the held one hangs at Invoices’ column the same way, and the two never share a cell
     expect(Math.abs((await box(held))[along] - (await box(node(page, 'invoices')))[along])).toBeLessThan(2);
     expect(overlap(q, await box(held))).toBe(false);
-    await expect(page.locator(`.s-fm-edge[data-edge="qe-q-open"]`)).toHaveCount(1);
+    // its link is dashed, as the artifact's q3c is: `ask` while it is the question being asked, `raw` for a held one; the journey's stays solid
+    const link = (id: string) => page.locator(`.s-fm-edge[data-edge="${id}"]`);
+    await expect(link('qe-q-open')).toHaveAttribute('data-state', 'ask');
+    await expect(link('qe-q-0')).toHaveAttribute('data-state', 'raw');
+    for (const id of ['qe-q-open', 'qe-q-0']) await expect(link(id).locator('.s-fm-line')).toHaveCSS('stroke-dasharray', '3px, 5px');
+    await expect(link('go-book-today').locator('.s-fm-line')).toHaveCSS('stroke-dasharray', 'none');
+    expect(await through(page)).toEqual([]);
 
     // dashed and quiet; the one being asked is the brighter: text-secondary on a line-control border, against text-muted on line-strong
     const [a, h] = [await looks(asked), await looks(held)];
@@ -831,6 +855,27 @@ test.describe('open questions on the map', () => {
     expect(Math.abs((await box(note(page, 'q-2')))[along] - (await box(node(page, 'my-day')))[along])).toBeLessThan(2);
   });
 
+  test('a link never runs over a screen: a question about the front desk’s first screen goes round by the gutter, and one about Book online, two lanes from a free cell, gets a new column', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 8, brief: holding({ text: 'Who covers the front desk at lunch?', label: 'Lunch cover?', about: 'role:frontDesk' }, { text: 'Where do patients book?', label: 'Where do they book?', about: 'page:book' }) });
+    await open(page);
+    const along = (await upright(page)) ? 'y' : 'x', across = along === 'y' ? 'x' : 'y', size = across === 'x' ? 'width' : 'height';
+    const [asked, lunch, book] = [await box(note(page)), await box(note(page, 'q-0')), await box(note(page, 'q-1'))];
+    const at = async (id: string) => box(node(page, id));
+    const lane = async (i: number) => box(page.locator(`.s-fm-lane[data-lane="${i}"]`));
+    const inLane = async (b: typeof asked, i: number) => { const l = await lane(i), c = b[across] + b[size] / 2; return c > l[across] && c < l[across] + l[size]; };
+    // the open question (about appointments) takes Physio’s cell at Appointments’ row; the lunch question, with that taken, goes to a neighbouring row of another lane (Patient’s, by Patients), not to the end of Front desk’s lane
+    expect(Math.abs(asked[along] - (await at('appointments'))[along])).toBeLessThan(2);
+    expect(await inLane(asked, 2)).toBe(true);
+    expect(Math.abs(lunch[along] - (await at('patients'))[along])).toBeLessThan(2);
+    expect(await inLane(lunch, 0)).toBe(true);
+    // the Book online question: the only free cell in its row has Appointments between, so it hangs after the last row, in the lane beside
+    expect(book[along]).toBeGreaterThan((await at('invoices'))[along]);
+    expect(await inLane(book, 1)).toBe(true);   // Front desk’s lane, past its last screen
+    expect(await through(page)).toEqual([]);
+    for (const id of ['qe-q-open', 'qe-q-0', 'qe-q-1']) await expect(page.locator(`.s-fm-edge[data-edge="${id}"] .s-fm-line`)).toHaveCSS('stroke-dasharray', '3px, 5px');
+  });
+
   test('ten open questions each find a free cell, and none sits on a screen or on another note', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     const many = Array.from({ length: 10 }, (_, i) => ({ text: `Question ${i + 1} about the front desk?`, label: `Question ${i + 1}?`, about: 'page:today' }));
@@ -841,6 +886,7 @@ test.describe('open questions on the map', () => {
     const notes = await Promise.all(Array.from({ length: 10 }, async (_, i) => box(note(page, `q-${i}`))));
     const screens = await Promise.all(['book', 'appointments', 'today', 'patients', 'invoices', 'my-day', 'clinics'].map((id) => box(node(page, id))));
     const board = await box(page.locator('.s-fm-board'));
+    expect(await through(page)).toEqual([]);   // and no link runs over a screen or a note
     notes.forEach((n, i) => {
       for (const other of notes.slice(i + 1)) expect(overlap(n, other)).toBe(false);
       for (const s of screens) expect(overlap(n, s)).toBe(false);
