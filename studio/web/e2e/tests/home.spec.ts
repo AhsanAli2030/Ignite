@@ -312,6 +312,7 @@ test.describe('Home', () => {
   });
 
   test('a malformed brief draws the sketch; the mended brief draws again, at the same status', async ({ page }) => {
+    const errors = consoleErrors(page);
     let mended = false;
     await page.route(`**${MOCK}/projects/copperleaf-lettings/brief`, async (r) => {
       const res = await r.fetch(), body = await res.json();
@@ -326,10 +327,24 @@ test.describe('Home', () => {
     const t = tile(page, 'Copperleaf Lettings'), sketch = t.locator('.s-home-m--sketch');
     await expect(sketch.locator('.m-hero > span')).toHaveText('Copperleaf Lettings');   // the guard's sketch: the name, no pages
     await expect(sketch.locator('.m-row > p > span')).toHaveCount(0);
-    await expect(page.locator('.k-plist__bench > li')).toHaveCount((await page.locator('.k-plist__bench .k-ptile__name').count()));   // the rest of Home stands
+    expect(await page.locator('.k-plist__bench .k-ptile__name').count()).toBeGreaterThan(1);   // the rest of Home stands
     mended = true;   // the next list says version 2; the tile fetches the brief again
     await expect(sketch.locator('.m-row > p > span').first()).toHaveText('My homes', { timeout: 15_000 });
     await expect(t).toHaveAttribute('data-state', 'drafting');
+    // the one broken drawing is all that's logged: React reports the error the tile's guard caught
+    const caught = errors.filter((e) => /roles|boundary|above error/i.test(e));
+    expect(caught.length).toBeGreaterThan(0);
+    expect(errors.filter((e) => !caught.includes(e))).toEqual([]);
+  });
+
+  test('a name that fits shows no tooltip', async ({ page }) => {
+    await open(page);
+    await settled(page);
+    const label = tile(page, 'Fieldnote').locator('.k-ptile__name');
+    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    await label.hover();
+    await page.waitForTimeout(900);   // past the tooltip's delay: a tip that was going to open has opened
+    await expect(page.locator('#k-tip[data-open]')).toHaveCount(0);
   });
 });
 
