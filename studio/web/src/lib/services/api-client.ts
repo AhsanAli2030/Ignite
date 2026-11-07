@@ -75,12 +75,14 @@ class ApiClient {
 
         const url = this.buildUrl(path, options.params);
         const sentAt = Date.now();
+        // no answer: one shape, like every other failure
+        const unanswered = (e: unknown) =>
+            ({ message: 'The server isn’t answering', status: 0, ...((e as { name?: string })?.name === 'TimeoutError' && { timedOut: true }) }) as ApiError;
         let response: Response;
         try {
             response = await fetch(url, config);
         } catch (e) {
-            // no answer: one shape, like every other failure
-            throw { message: 'The server isn’t answering', status: 0, ...((e as { name?: string })?.name === 'TimeoutError' && { timedOut: true }) } as ApiError;
+            throw unanswered(e);
         }
 
         // 401 → renew the session and retry; only a server with no session for us means signed out.
@@ -110,7 +112,11 @@ class ApiClient {
             return {} as T;
         }
 
-        return response.json();
+        // the time limit also covers a body that stalls after the headers
+        return response.json().catch((e: unknown) => {
+            const name = (e as { name?: string })?.name;
+            throw name === 'TimeoutError' || name === 'AbortError' ? unanswered(e) : e;
+        });
     }
 
     async get<T>(path: string, options?: RequestOptions): Promise<T> {
