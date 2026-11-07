@@ -18,6 +18,13 @@ describe('mapFromSite: Marrow & Grain (the approved site-plan screen)', () => {
     expect(m.nodes.every((n) => n.lane === undefined && n.col === undefined)).toBe(true);
   });
 
+  test('the header is the plan\'s: its links and its call to action; the brief alone has none', () => {
+    expect(m.nav).toEqual({ links: ['Coffees', 'Wholesale', 'Visit'], cta: 'Shop the coffee' });
+    expect(mapFromSite(brief).nav).toBeUndefined();
+    const noCta = { ...plan!, nav: { links: plan!.nav.links } };
+    expect(mapFromSite(brief, noCta).nav).toEqual({ links: ['Coffees', 'Wholesale', 'Visit'] });
+  });
+
   test('each page is its plan, drawn with the kinds and grids of the artifact', () => {
     expect(node('home').secs.map((s) => s.kind)).toEqual(['hero', 'ticker', 'cards', 'band', 'form']);
     expect(node('home').areas).toBe('"hero hero" "origins origins" "coffees coffees" "cafe newsletter"');

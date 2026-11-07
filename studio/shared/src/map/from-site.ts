@@ -82,5 +82,6 @@ export function mapFromSite(b: SiteBrief, plan: SitePlan | null = null, look?: M
   return {
     name: b.site.name, cols: 1, lanes: [], keeps: ['What it collects', 'forms'], layout: 'tree', nodes,
     records: (plan?.forms ?? b.contact.forms).map(recordOf), edges, verbs: [], ...(look ? { look } : {}),
+    ...(plan ? { nav: { links: plan.nav.links.map((l) => l.label), ...(plan.nav.cta ? { cta: plan.nav.cta.label } : {}) } } : {}),
   };
 }

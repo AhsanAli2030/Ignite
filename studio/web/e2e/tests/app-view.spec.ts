@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test';
-import { test, expect, shot, consoleErrors } from '../fixtures';
+import { test, expect, shot, consoleErrors, answered } from '../fixtures';
 
 /**
  * The App view (src/components/studio/views/app-view.tsx, thread/change.tsx, frame/versions.tsx) on the workspace page, as
@@ -95,7 +95,7 @@ test.describe('the App view', () => {
     await open(page);
     await ask(page);
     await expect(thread(page).locator('.s-live-run .k-step').first()).toBeVisible({ timeout: 10_000 });
-    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await answered(page, /\/jobs\/[^/]+\/cancel$/, () => page.getByRole('button', { name: 'Stop', exact: true }).click());
     await expect.poll(() => sent.some((x) => /^\/jobs\/[^/]+\/cancel$/.test(x.url))).toBe(true);
     const card = cards(page).last();
     await expect(card).toHaveAttribute('data-state', 'stopped');

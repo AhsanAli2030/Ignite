@@ -235,11 +235,18 @@ export function siteProjectView(r: Row): Project & { kind: 'SITE' } {
 /** A site of the list, with the picture its tile draws (studio-shared `tilePicture`, as the API derives it). */
 function listed(r: Row): Project {
   const v = siteProjectView(r), need = tileNeed(v.status, !!v.lastBuild);
-  const { plan, look } = need === 'sketch' ? { plan: null, look: null } : siteView(r.slug);   // a Plan still writing shows what it has written so far
-  return { ...v, picture: tilePicture({ kind: 'SITE', brief: latest(r.slug)!.data, site: { plan, look } }, need) };
+  try {
+    const { plan, look } = need === 'sketch' ? { plan: null, look: null } : siteView(r.slug);   // a Plan still writing shows what it has written so far
+    return { ...v, picture: tilePicture({ kind: 'SITE', brief: latest(r.slug)!.data, site: { plan, look } }, need) };
+  } catch (e) {
+    console.warn(`no tile picture for "${r.slug}":`, e);   // as the API: one site that will not draw does not sink the list
+    return { ...v, picture: null };
+  }
 }
 export const listSites = () => sdb().rows.map(listed);
 export const getSite = (slug: string) => { const r = sdb().rows.find((x) => x.slug === slug); return r ? siteProjectView(r) : null; };
+/** Someone opened the site (`GET /projects/:slug`): its preview was seen, so it is no longer idle (the API's `preview.touch`). */
+export const seenSite = (slug: string) => { const r = siteRow(slug); if (r) r.idle = false; };
 export const siteRow = (slug: string) => sdb().rows.find((x) => x.slug === slug);
 
 export function createSite(line: string, depth?: string): Project {

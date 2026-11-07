@@ -4,7 +4,7 @@
    are the page's own pixels (288 wide); fitMini sets --mini-s on the slot to scale it. Studio's marks on a page (the dashed plan,
    the ember edge, the danger edge, the plan's labels) are drawn at calc(… / var(--s)), so they stay 1px lines and 11px words.
    ===================================================================== */
-.s-build-page { --s: var(--mini-s, .5); position: absolute; left: 0; top: 0; display: flex; flex-direction: column; width: calc(100% / var(--s)); height: calc(100% / var(--s));
+.s-build-page { --s: var(--mini-s, .5); position: absolute; left: 0; top: 0; display: flex; flex-direction: column; width: calc(100% / var(--s)); height: var(--mini-h, calc(100% / var(--s)));
   transform: scale(var(--s)); transform-origin: 0 0; overflow: hidden; font: 400 7px/10px var(--a-body); color: var(--a-ink); -webkit-font-smoothing: antialiased; }
 .s-build-page :is(b, i, em, small, time) { font-style: normal; }
 .s-build-page small { font-size: inherit; }
@@ -56,8 +56,8 @@
 .s-build-top { flex: none; }
 .s-build-bar { display: flex; align-items: center; gap: 10px; height: 20px; padding: 0 8px; background: var(--a-surface); box-shadow: inset 0 -1px 0 var(--a-rule); }
 .s-build-brand { flex: none; font: 600 8px/10px var(--a-head); letter-spacing: -.01em; color: var(--a-accent); white-space: nowrap; }
-.s-build-links { display: flex; gap: 8px; min-width: 0; overflow: hidden; align-self: stretch; }
-.s-build-links > i { display: flex; align-items: center; flex: none; font: 500 6px/8px var(--a-body); color: var(--a-muted); white-space: nowrap; }
+.s-build-links { display: flex; flex-wrap: wrap; column-gap: 8px; min-width: 0; overflow: hidden; align-self: stretch; }   /* a link that doesn't fit wraps out of sight: never a cut one */
+.s-build-links > i { display: flex; align-items: center; flex: none; height: 20px; font: 500 6px/8px var(--a-body); color: var(--a-muted); white-space: nowrap; }
 .s-build-links > i[data-on] { color: var(--a-ink); font-weight: 600; box-shadow: inset 0 -1.5px 0 var(--a-accent); }
 .s-build-me { display: grid; place-items: center; flex: none; width: 12px; height: 12px; margin-left: auto; border-radius: 50%; background: var(--a-soft); color: var(--a-accent); font: 600 4.5px/1 var(--a-body); }
 .s-build-title { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 6px 8px 5px; }
@@ -164,6 +164,47 @@
 .s-build-login .s-build-field > span { flex: 1; height: 14px; font-size: 7px; line-height: 14px; }
 .s-build-login > .s-build-btn { height: 14px; padding: 0 8px; font-size: 7px; line-height: 14px; }
 .s-build-page[data-narrow] > .s-build-top, .s-build-page[data-narrow] .s-build-login .s-build-field > small { display: none; }   /* a narrow gate keeps the form; its name is on the node */
+
+/* the plan before anything is written (home-tiles.css `.s-home-m--plan`): each part drawn by kind in the app's look, bars where its
+   words will be, a pill where its button will be, a crossed box where its picture will be. Design px, as the page's own. */
+.s-build-part[data-b="plan"] { min-height: 0; }
+.s-sk { display: flex; flex-direction: column; justify-content: center; gap: 3px; height: 100%; min-width: 0; }
+.s-sk i { display: block; flex: none; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--a-ink) 20%, transparent); }
+.s-sk i.h { height: 6px; background: color-mix(in srgb, var(--a-ink) 78%, transparent); }
+.s-sk u { display: block; flex: none; width: 34px; height: 9px; margin-top: 2px; border-radius: 99px; background: var(--a-accent); }
+.s-sk-img { display: block; align-self: stretch; flex: 1; min-height: 6px; border-radius: 2px; box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--a-ink) 24%, transparent);
+  background: linear-gradient(to top right, transparent calc(50% - .5px), color-mix(in srgb, var(--a-ink) 24%, transparent) 50%, transparent calc(50% + .5px)),
+              linear-gradient(to bottom right, transparent calc(50% - .5px), color-mix(in srgb, var(--a-ink) 24%, transparent) 50%, transparent calc(50% + .5px)),
+              color-mix(in srgb, var(--a-soft, var(--a-muted)) 60%, var(--a-canvas)); }
+.s-sk-copy { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; }
+.s-sk--hero, .s-sk--story { display: grid; grid-template-columns: 1.1fr 1fr; flex-direction: row; gap: 8px; }
+.s-sk--band { margin: 0 -8px; padding: 0 8px; background: var(--a-accent); }
+.s-sk--band i { background: color-mix(in srgb, var(--a-on) 45%, transparent); }
+.s-sk--cards, .s-sk--shop { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; align-items: stretch; }
+.s-sk-card { display: flex; flex-direction: column; gap: 3px; min-height: 0; }
+.s-sk--nums { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; }
+.s-sk-stat { display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 3px 6px; border-radius: 3px; background: var(--a-surface); box-shadow: inset 0 0 0 .5px var(--a-rule); }
+.s-sk--list, .s-sk--table { justify-content: flex-start; gap: 0; overflow: hidden; border-radius: 3px; background: var(--a-surface); box-shadow: inset 0 0 0 .5px var(--a-rule); }
+.s-sk-row { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 12px; padding: 0 6px; }
+.s-sk-row + .s-sk-row { box-shadow: inset 0 .5px 0 var(--a-rule); }
+.s-sk--cal { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
+.s-sk-day { display: flex; flex-direction: column; gap: 3px; padding: 3px; border-radius: 3px; background: var(--a-surface); box-shadow: inset 0 0 0 .5px var(--a-rule); }
+.s-sk-slot { display: block; height: 8px; border-radius: 2px; background: var(--a-soft); box-shadow: inset 1.5px 0 0 var(--a-accent); }
+.s-sk-slot[data-n="1"] { height: 12px; }
+.s-sk-slot[data-n="2"] { display: none; }
+.s-sk--chips, .s-sk--times { display: flex; flex-flow: row wrap; align-content: center; align-items: center; gap: 3px; }
+.s-sk-pill { display: block; flex: none; width: 18px; height: 7px; border-radius: 99px; box-shadow: inset 0 0 0 .5px var(--a-rule); background: var(--a-surface); }
+.s-sk-pill[data-on] { background: var(--a-accent); box-shadow: none; }
+.s-sk--search, .s-sk--form { justify-content: center; }
+.s-sk-field { display: flex; align-items: center; height: 10px; padding: 0 5px; border-radius: 3px; background: var(--a-surface); box-shadow: inset 0 0 0 .5px var(--a-rule); }
+.s-sk--rec { flex-direction: row; align-items: center; gap: 5px; padding: 0 6px; border-radius: 3px; background: var(--a-surface); box-shadow: inset 0 0 0 .5px var(--a-rule); }
+.s-sk-av { display: block; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--a-soft); }
+.s-sk--ticker { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+.s-sk--ticker > span { flex: 1; }
+.s-sk-nav { gap: 8px; }
+.s-sk-nav .s-build-links > i { font-size: 5.5px; }
+.s-sk-cta { display: flex; align-items: center; flex: none; height: 10px; margin-left: auto; padding: 0 6px; border-radius: 99px; background: var(--a-accent); color: var(--a-on); font: 600 5px/10px var(--a-body); text-decoration: none; white-space: nowrap; }
+.s-sk-line { display: block; width: 52%; height: 3px; margin-top: 3px; border-radius: 2px; background: color-mix(in srgb, var(--a-muted) 35%, transparent); }
 
 /* short slots (lite boards, small windows): the title row goes first, then the bar */
 .s-build-page[data-short] :is(.s-build-title, .s-build-hero > small) { display: none; }

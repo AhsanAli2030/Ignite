@@ -29,7 +29,7 @@ function same(input: TileInput, old: Old, need: TileNeed) {
   expect({ me: pic.me, email: pic.email }).toEqual(old.who);
   // `full` carries every page; `page` the landing page (and the others of its lane, only as names)
   const ids = need === 'full' ? old.data.nodes.map((n) => n.id) : [home.id];
-  for (const id of ids) for (const tech of [false, true]) for (const part of ['in', 'raw'] as const) {
+  for (const id of ids) for (const tech of [false, true]) for (const part of ['in', 'raw', 'plan'] as const) {
     expect(markup(pic.map, id, pic, tech, part)).toBe(markup(old.data, id, old.who, tech, part));
   }
   expect(pic.map.look).toEqual(old.data.look);
@@ -63,6 +63,32 @@ describe('a website\'s tile', () => {
       });
     }
   }
+});
+
+describe('the plan-ready tile', () => {
+  const marrow = SITES.find((s) => s.slug === 'marrowgrain')!;
+  const data = mapFromSite(marrow.brief, marrow.plan, lookFromSite(marrow.look!));
+  const home = data.nodes.find((n) => n.depth === 0)!;
+  const html = (part: MiniPart) => miniHTML(home, Array.from({ length: 1 + home.secs.length }, () => part), { app: marrow.brief.site.name, data, tech: false, me: {}, email: '' });
+
+  test('is the plan as a skeleton in the site\'s look: the nav with its call to action, bars and boxes where the words and pictures go', () => {
+    const planned = html('plan');
+    expect(planned).toContain('Shop the coffee');                       // the nav's call to action
+    for (const l of ['Coffees', 'Wholesale', 'Visit']) expect(planned).toContain(`>${l}</i>`);
+    for (const kind of ['hero', 'cards', 'band']) expect(planned).toContain(`s-sk--${kind}`);
+    expect(planned).toContain('s-sk-img');
+  });
+
+  test('has no word of the page in it: no heading, no label, no sentence', () => {
+    const planned = html('plan');
+    for (const s of home.secs) {
+      const sec = marrow.plan!.pages[0].sections.find((x) => x.id === s.id)!;
+      if (sec.heading) expect(planned).not.toContain(sec.heading);
+      if (s.label && !data.nav!.links.includes(s.label[0])) expect(planned).not.toContain(s.label[0]);   // (a section may share a name with a link)
+    }
+    expect(planned).not.toContain('s-build-raw');
+    expect(html('raw')).toContain('s-build-raw');   // the dashed plan of a page being built keeps its labels
+  });
 });
 
 describe('which tiles draw a page', () => {

@@ -26,11 +26,12 @@ export function useGoogleFonts(families: (string | undefined)[]) {
    A page drawn small for its node on the Build map (studio/design/screens/assets/build-pages.js): the app's own page, in its
    look (the map's --a-* variables, which the node wears), at a design width of 288px that the slot scales. Its parts are the
    plan's: the top (the app bar and the title), then the sections in the plan's grid areas, each drawn by kind with the seed's
-   example rows and counts. A part is raw (the plan, dashed, its label), hot (being written: the ember edge), in, or failed (the
-   danger edge and a warning by its label). Sign in, the gate, is one strip. Markup is phrasing content only: a node is a button.
+   example rows and counts. A part is raw (the plan, dashed, its label), hot (being written: the ember edge), in, failed (the
+   danger edge and a warning by its label), or plan (the plan before anything is written, drawn by kind in the app's look with
+   bars where the words will be: Home's plan-ready tile). Sign in, the gate, is one strip. Markup is phrasing content only: a node is a button.
    Classes: s-build-* (page-sketch.css).
    ===================================================================== */
-export type MiniPart = 'in' | 'hot' | 'raw' | 'failed';
+export type MiniPart = 'in' | 'hot' | 'raw' | 'failed' | 'plan';
 /** What a page is drawn from beyond its node: the app's name, the map (its lanes, menus and records), who is signed in per lane and the gate's email (`miniWho`, or a tile's picture). */
 export type MiniCtx = { app: string; data: MapData; me: Record<number, string>; email: string; tech: boolean };
 
@@ -165,6 +166,53 @@ function TopUI({ node, ctx, gate }: { node: MapNode; ctx: MiniCtx; gate: boolean
   );
 }
 
+/**
+ * A part as the plan has it, before anything is written (home-tiles.css `.s-home-m--plan`): drawn by kind in the app's look, bars
+ * where its words will be, a pill where its button will be, a crossed box where its picture will be.
+ */
+function Skel({ s }: { s: MapSection }) {
+  const bar = (w?: number, k?: 'h') => <i className={k} style={w ? { width: `${w}%` } : undefined} />;
+  const copy = (pill: boolean) => <span className="s-sk-copy">{bar(0, 'h')}{bar(64, 'h')}{bar(86)}{bar(58)}{pill && <u />}</span>;
+  const kind = s.kind;
+  return (
+    <span className={cn('s-sk', `s-sk--${kind}`)} aria-hidden="true">
+      {kind === 'hero' ? <>{copy(true)}<span className="s-sk-img" /></>
+        : kind === 'story' ? <>{copy(false)}<span className="s-sk-img" /></>
+        : kind === 'band' ? <>{bar(34)}{bar(22)}</>
+        : kind === 'cards' || kind === 'shop' ? [0, 1, 2].map((k) => <span key={k} className="s-sk-card"><span className="s-sk-img" />{bar(0)}{bar(48)}</span>)
+        : kind === 'nums' ? Array.from({ length: Math.max(2, s.nums?.length ?? 3) }, (_, k) => <span key={k} className="s-sk-stat">{bar(40)}{bar(70, 'h')}</span>)
+        : kind === 'list' || kind === 'table' ? Array.from({ length: 4 }, (_, k) => <span key={k} className="s-sk-row">{bar(k % 2 ? 38 : 52)}{bar(14)}</span>)
+        : kind === 'cal' ? [0, 1, 2, 3, 4].map((k) => <span key={k} className="s-sk-day">{bar(60)}<span className="s-sk-slot" data-n={k % 3} /></span>)
+        : kind === 'chips' ? [0, 1, 2, 3].map((k) => <span key={k} className="s-sk-pill" data-on={k ? undefined : ''} />)
+        : kind === 'times' ? Array.from({ length: 10 }, (_, k) => <span key={k} className="s-sk-pill" data-on={k === 3 ? '' : undefined} />)
+        : kind === 'search' ? <span className="s-sk-field">{bar(30)}</span>
+        : kind === 'form' ? <>{[0, 1].map((k) => <span key={k} className="s-sk-field">{bar(k ? 52 : 36)}</span>)}<u /></>
+        : kind === 'rec' ? <><span className="s-sk-av" /><span className="s-sk-copy">{bar(46, 'h')}{bar(30)}</span></>
+        : kind === 'map' ? <span className="s-sk-img" />
+        : kind === 'ticker' ? [0, 1, 2, 3, 4].map((k) => <span key={k}>{bar(0)}</span>)
+        : <>{bar(0)}{bar(82)}{bar(60)}</>}
+    </span>
+  );
+}
+
+/** The top of a planned page: a website's nav (its name, the links and the call to action its plan has), an app's bar and its page's name over a line. */
+function PlanTop({ node, ctx, gate }: { node: MapNode; ctx: MiniCtx; gate: boolean }) {
+  if (gate) return <span className="s-build-gatebrand"><b className="s-build-brand">{ctx.app}</b></span>;
+  const site = ctx.data.layout === 'tree', nav = ctx.data.nav;
+  const menu = ctx.data.nodes.filter((n) => !n.gate && n.lane === node.lane).sort((a, b) => (a.col ?? 0) - (b.col ?? 0)).map((n) => n.name);
+  const links = site && nav ? nav.links : menu;
+  return (
+    <>
+      <span className="s-build-bar s-sk-nav">
+        <b className="s-build-brand">{ctx.app}</b>
+        <span className="s-build-links">{links.map((l, i) => <i key={i} data-on={!site && l === node.name ? '' : undefined}>{l}</i>)}</span>
+        {site ? nav?.cta && <u className="s-sk-cta">{nav.cta}</u> : node.lane != null && ctx.me[node.lane] && <i className="s-build-me">{ctx.me[node.lane]}</i>}
+      </span>
+      {!site && <span className="s-build-title"><span className="s-build-title__t"><b>{node.name}</b><i className="s-sk-line" /></span></span>}
+    </>
+  );
+}
+
 /** A part's plan underneath, dashed: its label in words you can read, and a sketch of what goes there. */
 function Raw({ s, i, tech }: { s?: MapSection; i: number; tech: boolean }) {
   if (!s) return <span className="s-build-raw" aria-hidden="true"><i style={{ '--w': '38%' } as CSSProperties} /><i style={{ '--w': '62%' } as CSSProperties} /></span>;
@@ -179,27 +227,34 @@ function Raw({ s, i, tech }: { s?: MapSection; i: number; tech: boolean }) {
 }
 
 /** The grid rows of a node's areas: a row of counts, filters or a search takes its own height, the rest share the room. */
-function rowsOf(node: MapNode) {
+function rowsOf(node: MapNode, planned: boolean) {
   const rows = [...(node.areas ?? '').matchAll(/"([^"]*)"/g)].map((m) => m[1].trim().split(/\s+/)[0]);
-  return rows.map((id) => (COMPACT.has(node.secs.find((s) => s.id === id)?.kind ?? '') ? 'auto' : 'minmax(0, 1fr)')).join(' ');
+  const kind = (id: string) => node.secs.find((s) => s.id === id)?.kind ?? '';
+  // a planned page: a hero is the tall part, a band takes what its two bars need
+  return rows.map((id) => (COMPACT.has(kind(id)) || (planned && kind(id) === 'band') ? 'auto' : planned && kind(id) === 'hero' ? 'minmax(0, 1.7fr)' : 'minmax(0, 1fr)')).join(' ');
 }
 
 /** A page of the app, drawn small: `parts[0]` is its top, `parts[i + 1]` its section i. */
 export function PageMini({ node, parts, ctx }: { node: MapNode; parts: MiniPart[]; ctx: MiniCtx }) {
   const gate = !!node.gate, part = (i: number) => parts[i] ?? 'raw';
   const recs = (s: MapSection) => s.uses.flatMap((u) => ctx.data.records.filter((r) => r.id === u));
-  const grid = !gate && node.areas ? { gridTemplateAreas: node.areas, gridTemplateRows: rowsOf(node) } : undefined;
+  const planned = parts[0] === 'plan';
+  const grid = !gate && node.areas ? { gridTemplateAreas: node.areas, gridTemplateRows: rowsOf(node, planned) } : undefined;
   return (
     <span className={cn('s-build-page', gate && 's-build-page--gate')} data-page={node.id}>
       <span className="s-build-part s-build-top" data-p="0" data-b={part(0)}>
-        <Raw i={0} tech={ctx.tech} />
-        <span className="s-build-ui"><TopUI node={node} ctx={ctx} gate={gate} /></span>
+        {part(0) === 'plan' ? <PlanTop node={node} ctx={ctx} gate={gate} /> : <>
+          <Raw i={0} tech={ctx.tech} />
+          <span className="s-build-ui"><TopUI node={node} ctx={ctx} gate={gate} /></span>
+        </>}
       </span>
       <span className="s-build-grid" style={grid}>
         {node.secs.map((s, i) => (
           <span key={s.id} className="s-build-part" data-p={i + 1} data-sec={s.id} data-kind={s.kind} data-b={part(i + 1)} style={grid ? { gridArea: s.id } : undefined}>
-            <Raw s={s} i={i} tech={ctx.tech} />
-            <span className="s-build-ui"><SectionUI s={s} node={node} recs={recs(s)} ctx={ctx} gate={gate} /></span>
+            {part(i + 1) === 'plan' ? <Skel s={s} /> : <>
+              <Raw s={s} i={i} tech={ctx.tech} />
+              <span className="s-build-ui"><SectionUI s={s} node={node} recs={recs(s)} ctx={ctx} gate={gate} /></span>
+            </>}
           </span>
         ))}
       </span>
@@ -213,13 +268,16 @@ const DW = 288, GATE_H = 36;
 /**
  * Scales the page in a slot to fill it (build-pages.js fit()); a page that doesn't fit drops its title row, then its bar; a
  * part shows its plan's words only where they fit. `max`: the largest scale (a wide slot gets a wider page, not bigger type).
+ * `tile`: a Home tile lays the page out at its own design width (`dw`) and height (`h`), taller than the window shows, and the
+ * window crops below, as home-tiles.css draws a page at 640px and shows its top.
  */
-export function fitMini(slot: HTMLElement, max = Infinity) {
+export function fitMini(slot: HTMLElement, max = Infinity, tile?: { dw: number; h: number }) {
   const pg = slot.querySelector<HTMLElement>(':scope > .s-build-page');
   if (!pg || !slot.clientWidth || !slot.clientHeight) return;   // not laid out yet: the next resize fits it
-  const gate = pg.classList.contains('s-build-page--gate'), s = gate ? slot.clientHeight / GATE_H : Math.min(max, slot.clientWidth / DW);
+  const gate = pg.classList.contains('s-build-page--gate'), s = gate ? slot.clientHeight / GATE_H : Math.min(max, slot.clientWidth / (tile?.dw ?? DW));
   slot.style.setProperty('--mini-s', s.toFixed(4));
-  const h = slot.clientHeight / s;
+  if (tile) slot.style.setProperty('--mini-h', `${tile.h}px`); else slot.style.removeProperty('--mini-h');
+  const h = tile?.h ?? slot.clientHeight / s;
   const over = () => {   // it overflows, or a part spills onto the next one
     if (pg.scrollHeight > pg.clientHeight + 1) return true;
     const ps = [...pg.querySelectorAll<HTMLElement>('.s-build-grid > .s-build-part')].map((p) => [p.offsetLeft, p.offsetTop, p.offsetLeft + p.offsetWidth, p.offsetTop + p.offsetHeight]);

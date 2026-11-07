@@ -15,7 +15,7 @@
 
 /* a project's page in its tile (fitMini scales it). Its look (--a-*, the app's colours and faces) is set on it inline; Kiln's
    face until it has one. Made: on its own ground. Planned: the page on top of two more sheets on the stage, crisp outlines
-   (the dashes are drafting's). Building: on the kiln's stage, the parts made in the app's colours, the hot one ember, the rest
+   (the plan's own parts, drawn by kind with bars: PageMini's `plan`). Building: on the kiln's stage, the parts made in the app's colours, the hot one ember, the rest
    dashed in the stage's lines (ProjectTile README; home-tiles.css `.s-home-m--harbour` mid-build). */
 .s-home-pg { position: absolute; inset: 0; --a-body: var(--font-sans); --a-head: var(--font-sans); }
 .s-home-pg[data-look] { background: var(--a-canvas); }
@@ -23,7 +23,6 @@
 .s-home-sheet { position: absolute; display: block; background: var(--a-canvas, var(--surface-raised)); }
 .s-home-sheet:nth-child(1) { translate: 5% 5%; opacity: .3; }
 .s-home-sheet:nth-child(2) { translate: 2.5% 2.5%; opacity: .55; }
-.s-home-pg--sheet :is(.s-build-raw, .s-build-raw--nums > i) { border-style: solid; }
 .s-home-pg--kiln .s-build-part:is([data-b="in"], [data-b="hot"]) > .s-build-ui { background: var(--a-canvas); border-radius: 3px; }
 .s-home-pg--kiln .s-build-part[data-b="hot"]::after { background: color-mix(in srgb, var(--ember) 6%, transparent);
   box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ember) 60%, transparent), 0 6px 20px -6px color-mix(in srgb, var(--ember) 60%, transparent); }

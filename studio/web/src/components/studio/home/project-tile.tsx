@@ -40,8 +40,15 @@ export const tileState = (p: Project) => STATE[p.status];
 /** The one thing to do next (a verb and an object); building has none, it says how far it is. */
 const NEXT: Partial<Record<ProjectStatus, string>> = { DRAFTING: 'Continue', READY: 'Continue', SPEC_READY: 'Review the plan', SPEC_FAILED: 'Fix it', FAILED: 'Fix it' };
 
-/** A page's largest scale in a tile: a wide tile gets a wider page, not bigger type. */
-const MAX_SCALE = 1;
+/**
+ * How a tile lays its page out. The lead's wide window gets a wider page at the Build map's scale, not bigger type. A one-column
+ * tile lays it out narrow (176px, which gives the type the share of the width that home-tiles.css gives a 640px page with a 40px
+ * title: readable at 225px) and 200px tall, and its window crops below.
+ */
+const LEAD_SCALE = 1;
+const TILE_DW = 176, TILE_H = 200, TILE_SCALE = 1.5;
+const fitLead = (el: HTMLElement) => fitMini(el, LEAD_SCALE);
+const fitTile = (el: HTMLElement) => fitMini(el, TILE_SCALE, { dw: TILE_DW, h: TILE_H });
 
 /* ---------------- time, as Home writes it ---------------- */
 /** How long ago, as a figure: "40s", "5m", "2h", "3d". */
@@ -118,16 +125,15 @@ function Sketch({ name, pages }: { name: string; pages: string[] }) {
 }
 
 /** The page, drawn and scaled to the tile (a new page is a new Page: its key is its node). `kind`: on sheets, in the kiln, or the page made. */
-function Page({ node, parts, ctx, style, kind }: { node: MapNode; parts: MiniPart[]; ctx: MiniCtx; style?: CSSProperties; kind: 'sheet' | 'kiln' | 'made' }) {
+function Page({ node, parts, ctx, style, kind, lead }: { node: MapNode; parts: MiniPart[]; ctx: MiniCtx; style?: CSSProperties; kind: 'sheet' | 'kiln' | 'made'; lead: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
-  useResize(ref, fitPage);
+  useResize(ref, lead ? fitLead : fitTile);
   return (
     <span ref={ref} className={`s-home-pg s-home-pg--${kind}`} style={style} data-look={style && kind !== 'kiln' ? '' : undefined}>
       <PageMini node={node} parts={parts} ctx={ctx} />
     </span>
   );
 }
-const fitPage = (el: HTMLElement) => fitMini(el, MAX_SCALE);
 
 /** Counts how many times `value` was replaced by another (by identity): the list returns the same picture while it did not change. */
 function useRevision(value: unknown) {
@@ -140,7 +146,7 @@ function useRevision(value: unknown) {
  * The page the project opens on (while the lead builds, the page Studio is writing), in the app's look. `made`: the page was
  * built (live, or the last version of a failed build). A picture that doesn't hold a page to draw throws, and the guard draws the sketch.
  */
-function PageTile({ name, pic, state, run, made, seen }: { name: string; pic: Extract<TilePicture, { kind: 'page' }>; state: TileState; run: BuildRun | null; made: boolean; seen: boolean }) {
+function PageTile({ name, pic, state, run, made, seen, lead }: { name: string; pic: Extract<TilePicture, { kind: 'page' }>; state: TileState; run: BuildRun | null; made: boolean; seen: boolean; lead: boolean }) {
   const [detail] = useDetail();
   const { map, me, email } = pic;
   const node = (run?.current && map.nodes.find((n) => n.id === run.current)) || map.nodes.find((n) => n.id === pic.node);
@@ -148,12 +154,12 @@ function PageTile({ name, pic, state, run, made, seen }: { name: string; pic: Ex
   const ctx = useMemo((): MiniCtx => ({ app: name, data: map, me, email, tech: detail === 'technical' }), [name, map, me, email, detail]);
   if (!node) throw new Error(`The picture's page "${pic.node}" is not in its map`);
   const n = 1 + node.secs.length, all = (b: MiniPart) => Array.from({ length: n }, () => b);
-  const parts = state === 'building' ? (run ? partsOf(run.pages.find((x) => x.id === node.id), n) : all('raw')) : all(made ? 'in' : 'raw');
+  const parts = state === 'building' ? (run ? partsOf(run.pages.find((x) => x.id === node.id), n) : all('raw')) : all(made ? 'in' : 'plan');
   const style = lookStyle(map.look);
   return (
     <span className="k-ptile__mini" aria-hidden="true">
       {state === 'planned' && <><i className="s-home-sheet" style={style} /><i className="s-home-sheet" style={style} /></>}
-      <Page key={node.id} node={node} parts={parts} ctx={ctx} style={style} kind={state === 'planned' ? 'sheet' : state === 'building' ? 'kiln' : 'made'} />
+      <Page key={node.id} node={node} parts={parts} ctx={ctx} style={style} kind={state === 'planned' ? 'sheet' : state === 'building' ? 'kiln' : 'made'} lead={lead} />
     </span>
   );
 }
@@ -163,12 +169,12 @@ function PageTile({ name, pic, state, run, made, seen }: { name: string; pic: Ex
  * won't draw (a malformed payload) shows the sketch, and the guard tries again with the next picture (`rev` counts them: the
  * list keeps the picture it had while it did not change).
  */
-function Mini({ p, state, run, made, seen }: { p: Project; state: TileState; run: BuildRun | null; made: boolean; seen: boolean }) {
+function Mini({ p, state, run, made, seen, lead }: { p: Project; state: TileState; run: BuildRun | null; made: boolean; seen: boolean; lead: boolean }) {
   const pic = p.picture, rev = useRevision(pic);
   return (
     <ErrorBoundary key={rev} fallback={<Sketch name={p.name} pages={[]} />}>
       {pic?.kind === 'sketch' ? <Sketch name={p.name} pages={pic.pages} />
-        : pic ? <PageTile name={p.name} pic={pic} state={state} run={run} made={made} seen={seen} />
+        : pic ? <PageTile name={p.name} pic={pic} state={state} run={run} made={made} seen={seen} lead={lead} />
         : <Sketch name={p.name} pages={[]} />}
     </ErrorBoundary>
   );
@@ -193,7 +199,7 @@ export function ProjectTile({ p, i, sm, lead = false }: { p: Project; i: number;
   const clock = p.status === 'BUILDING' ? p.lastBuild?.startedAt : null;   // the build's clock (a plan being written has none)
   useEverySecond(lead && !!clock);
   const made = state === 'live' || (state === 'failed' && !!p.lastBuild);
-  const mini = <Mini p={p} state={state} run={run} made={made} seen={seen} />;
+  const mini = <Mini p={p} state={state} run={run} made={made} seen={seen} lead={lead} />;
   const site = p.kind === 'SITE' && <span className="k-ptile__kind" role="img" aria-label="Website" {...tip('Website')}><Icon name="globe" size="sm" /></span>;
   const meta = p.status === 'DRAFTING' ? `${p.coverage}%` : state === 'building' && clock ? since(clock) : null;
   const total = run?.pages.length ?? 0, built = run?.pages.filter((x) => x.show === 'built').length ?? 0;

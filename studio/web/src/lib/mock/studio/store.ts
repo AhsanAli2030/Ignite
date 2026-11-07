@@ -320,12 +320,19 @@ export function projectView(p: ProjectRow): Project {
 /** A project of the list: with the picture its tile draws, derived as the API derives it (studio-shared `tilePicture`) from the mock brief and plan. */
 function listed(p: ProjectRow): Project {
   const v = projectView(p), need = tileNeed(v.status, !!v.lastBuild);
-  const plan = need !== 'sketch' && hasPlan(p.slug) ? planFor(p.slug) : null;
-  const model = plan && { ...plan.model, screens: plan.screens, look: plan.look, seed: plan.seed };
-  return { ...v, picture: tilePicture({ kind: 'APP', brief: latestBrief(p.slug)!.data, model }, need) };
+  try {
+    const plan = need !== 'sketch' && hasPlan(p.slug) ? planFor(p.slug) : null;
+    const model = plan && { ...plan.model, screens: plan.screens, look: plan.look, seed: plan.seed };
+    return { ...v, picture: tilePicture({ kind: 'APP', brief: latestBrief(p.slug)!.data, model }, need) };
+  } catch (e) {
+    console.warn(`no tile picture for "${p.slug}":`, e);   // as the API: one project that will not draw does not sink the list
+    return { ...v, picture: null };
+  }
 }
 export const listProjects = () => db().projects.map(listed).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 export const getProject = (slug: string) => { const p = db().projects.find((x) => x.slug === slug); return p ? projectView(p) : null; };
+/** Someone opened the project (`GET /projects/:slug`): its preview was seen, so it is no longer idle (the API's `preview.touch`). */
+export const seenProject = (slug: string) => { const p = projectRow(slug); if (p) p.idle = false; };
 export const projectRow = (slug: string) => db().projects.find((x) => x.slug === slug);
 
 export function createProject(line: string): Project {

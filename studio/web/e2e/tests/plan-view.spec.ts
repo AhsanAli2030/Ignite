@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test';
-import { test, expect, shot, consoleErrors } from '../fixtures';
+import { test, expect, shot, consoleErrors, answered } from '../fixtures';
 
 /**
  * The Plan view (src/components/studio/views/plan-view.tsx, thread/plan.tsx, thread/plan-run.ts) on the workspace page, as
@@ -190,7 +190,7 @@ test.describe('the Plan view', () => {
     let retried = false;
     page.on('request', (r) => { if (r.method() === 'POST' && /\/jobs\/[^/]+\/retry$/.test(r.url())) retried = true; });
     await expect(rec(page, 'patient')).toHaveAttribute('data-state', 'planned');
-    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await answered(page, /\/jobs\/[^/]+\/cancel$/, () => page.getByRole('button', { name: 'Stop', exact: true }).click());
     const seen = await watchPieces(page);
     await thread(page).locator('.k-notice').getByRole('button', { name: 'Carry on' }).click();
     await expect.poll(() => retried).toBe(true);
@@ -232,7 +232,7 @@ test.describe('the Plan view', () => {
     const input = page.getByRole('textbox', { name: 'Message', exact: true });
     await expect(input).toHaveAttribute('placeholder', 'Tell me what to change while I work');
     await expect(steps(page).nth(0)).toHaveAttribute('data-s', 'done');
-    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await answered(page, /\/jobs\/[^/]+\/cancel$/, () => page.getByRole('button', { name: 'Stop', exact: true }).click());
     await expect.poll(() => cancelled).toBe(true);
     await expect(thread(page).locator('.k-notice')).toContainText('Stopped. Everything made so far is kept.');
     await expect(thread(page).locator('.k-notice').getByRole('button', { name: 'Carry on' })).toBeVisible();

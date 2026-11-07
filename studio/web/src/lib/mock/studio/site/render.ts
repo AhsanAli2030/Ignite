@@ -3,13 +3,9 @@
  * reveal and marquee motion, working forms (they land in the Inbox) and the Studio preview bridge. The real site
  * is the Next.js app the build writes into gen-sites/<slug>; this only lets the Preview be reviewed before it exists.
  */
-import type { PlanSection, SiteForm, SiteLook, SitePlan } from 'studio-shared';
+import { familyOf, type PlanSection, type SiteForm, type SiteLook, type SitePlan } from 'studio-shared';
 
-const FAMILY: Record<string, string> = {
-  fraunces: 'Fraunces', manrope: 'Manrope', bricolage: 'Bricolage Grotesque', figtree: 'Figtree', cormorant: 'Cormorant Garamond', jost: 'Jost',
-  newsreader: 'Newsreader', inter: 'Inter', playfair: 'Playfair Display', syne: 'Syne', gloock: 'Gloock', geist: 'Geist', lora: 'Lora', literata: 'Literata',
-};
-const fam = (k: string) => FAMILY[k] ?? k.replace(/^./, (c) => c.toUpperCase());
+const fam = familyOf;
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 export function mediaUrl(ref: string, slug: string, w = 1600) {

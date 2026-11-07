@@ -44,6 +44,17 @@ export async function drained(page: Page, timeout = 15_000) {
   await expect.poll(() => writing.get(page)?.size ?? 0, { message: 'writes to the mock API still unanswered', timeout }).toBe(0);
 }
 
+/**
+ * Does `act` (a click that POSTs) and waits for the mock's answer to that POST. A route the dev server compiles on its first use in
+ * a run (Stop's `cancel`, when no test before has used it) can take longer than an assertion's five seconds, and the page shows
+ * nothing of the change until the route has answered: a test that only waits for the request to be sent fails when it runs alone.
+ */
+export async function answered(page: Page, route: RegExp, act: () => Promise<unknown>) {
+  const reply = page.waitForResponse((r) => r.request().method() === 'POST' && route.test(new URL(r.url()).pathname), { timeout: 60_000 });
+  await act();
+  expect((await reply).ok(), `${route} answered`).toBe(true);
+}
+
 export const test = base.extend<{
   /** false: no persisted user, for the sign-in screen. */
   signedIn: boolean;

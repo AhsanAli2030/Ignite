@@ -148,4 +148,6 @@ export type MapData = {
   notes?: MapNote[];
   look?: MapLook;
   layout?: 'lanes' | 'tree';
+  /** A website's header, as its plan has it: the words of its links and its call to action (a tile draws them in its nav). */
+  nav?: { links: string[]; cta?: string };
 };

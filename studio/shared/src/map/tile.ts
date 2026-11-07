@@ -88,7 +88,7 @@ function trimmed(d: MapData, home: MapNode, full: boolean): MapData {
   const nodes = full ? d.nodes : d.nodes.map((n) => (n === home ? n : !n.gate && n.lane === home.lane ? stub(n) : null)).filter((n): n is MapNode => !!n);
   const used = new Set(nodes.flatMap((n) => n.secs.flatMap((s) => s.uses)));
   const records = d.records.filter((r) => used.has(r.id)).map((r): MapRecord => ({ ...r, tip: undefined }));
-  return { name: d.name, cols: d.cols, lanes: d.lanes, keeps: d.keeps, ...(d.gate ? { gate: d.gate } : {}), nodes, records, edges: [], verbs: [], ...(d.look ? { look: d.look } : {}), ...(d.layout ? { layout: d.layout } : {}) };
+  return { name: d.name, cols: d.cols, lanes: d.lanes, keeps: d.keeps, ...(d.gate ? { gate: d.gate } : {}), nodes, records, edges: [], verbs: [], ...(d.look ? { look: d.look } : {}), ...(d.layout ? { layout: d.layout } : {}), ...(d.nav ? { nav: d.nav } : {}) };
 }
 
 export function tilePicture(input: TileInput, need: TileNeed): TilePicture {

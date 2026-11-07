@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test';
-import { test, expect, shot, consoleErrors } from '../fixtures';
+import { test, expect, shot, consoleErrors, answered } from '../fixtures';
 
 /**
  * The Build view (src/components/studio/views/build-view.tsx, thread/build.tsx, thread/build-run.ts) on the workspace page, as
@@ -118,7 +118,7 @@ test.describe('the Build view', () => {
     await expect(input).toHaveAttribute('placeholder', 'Tell me what to change while I work');
     await expect(page.locator('.s-fm-node[data-state="firing"]')).toHaveCount(1);
     const making = await page.locator('.s-fm-node[data-state="firing"]').getAttribute('data-node');
-    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await answered(page, /\/jobs\/[^/]+\/cancel$/, () => page.getByRole('button', { name: 'Stop', exact: true }).click());
     await expect.poll(() => cancelled).toBe(true);
     await expect(state(page)).toHaveAttribute('data-state', 'stopped');
     await expect(node(page, making!)).toHaveAttribute('data-state', 'stopped');

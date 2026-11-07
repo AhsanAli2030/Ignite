@@ -120,6 +120,10 @@ describe('tilePicture, a website', () => {
     expect(p.map.records.map((r) => r.id).sort()).toEqual([...used].sort());
   });
 
+  test('the header the plan has (its links and its call to action) comes with it', () => {
+    expect(page(tilePicture(site, 'page')).map.nav).toEqual({ links: tejo.plan!.nav.links.map((l) => l.label), cta: tejo.plan!.nav.cta!.label });
+  });
+
   test('full keeps every page whole', () => {
     const p = page(tilePicture(site, 'full'));
     expect(p.map.nodes.every((n) => n.secs.length > 0)).toBe(true);

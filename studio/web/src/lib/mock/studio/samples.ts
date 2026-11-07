@@ -59,9 +59,9 @@ export const SAMPLES: Record<string, Sample> = {
     },
   },
   'northwind-kitchen': {
-    counts: { Order: 14, Product: 38, Delivery: 14, Prep: 7 },
+    counts: { Order: 14, Product: 38, Delivery: 14, PrepLine: 7 },
     sample: {
-      Prep: [
+      PrepLine: [
         { name: 'Sourdough loaves', quantity: 84 }, { name: 'Cinnamon buns', quantity: 120 }, { name: 'Granola pots', quantity: 60 }, { name: 'Banana bread', quantity: 36 },
         { name: 'Quiche lorraine', quantity: 48 }, { name: 'Brownies', quantity: 72 }, { name: 'Sausage rolls', quantity: 90 },
       ],

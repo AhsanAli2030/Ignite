@@ -220,6 +220,62 @@ test.describe('Home', () => {
     }
   });
 
+  test('a live website\'s tile is a picture of the site, as the real API serves the crawl\'s; any other page, or a site that changed, is drawn', async ({ page, request }) => {
+    const tejo = (await projects(request)).find((p) => p.slug === 'ateliertejo') as unknown as { thumb: string };
+    const shot = await request.get(tejo.thumb);
+    expect(shot.headers()['content-type']).toBe('image/webp');
+    expect((await shot.body()).length).toBeLessThan(80_000);
+    expect((await request.get(`${MOCK}/site-shot/ateliertejo/studio?mode=desktop`)).headers()['content-type']).toBe('image/svg+xml');   // no picture of that page: drawn
+    expect((await request.get(`${MOCK}/site-shot/ateliertejo?mode=mobile`)).headers()['content-type']).toBe('image/svg+xml');
+    await open(page);
+    const img = tile(page, 'Atelier Tejo').locator('img.s-home-shot');
+    await expect(img).toBeVisible();
+    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(640);
+    // a site whose plan changed in the mock is no longer the one in the file: drawn as it is now
+    try {
+      await scenario(request, 'LIVE', { slug: 'marrowgrain' });
+      expect((await request.get(`${MOCK}/site-shot/marrowgrain?mode=desktop`)).headers()['content-type']).toBe('image/webp');
+      expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'marrowgrain', status: 'LIVE', noForms: true } })).ok()).toBe(true);
+      expect((await request.get(`${MOCK}/site-shot/marrowgrain?mode=desktop`)).headers()['content-type']).toBe('image/svg+xml');
+    } finally {
+      await scenario(request, 'SPEC_READY', { slug: 'marrowgrain' });   // as the mock seeds it
+    }
+  });
+
+  test('a plan-ready tile is the plan as a skeleton in its look: nav with its call to action, bars and boxes, no dashed labels', async ({ page, request }) => {
+    await open(page);
+    const marrow = tile(page, 'Marrow & Grain');
+    await expect(marrow.locator('.s-home-sheet')).toHaveCount(2);
+    await expect(marrow.locator('.s-sk-cta')).toHaveText('Shop the coffee');
+    await expect(marrow.locator('.s-build-brand')).toHaveText('Marrow & Grain');
+    for (const kind of ['hero', 'cards']) await expect(marrow.locator(`.s-sk--${kind}`)).toBeAttached();
+    await expect(marrow.locator('.s-build-raw')).toHaveCount(0);   // not the dashed plan of a page being built
+    expect(await marrow.locator('.s-sk--hero i.h').first().evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+    // an app that is plan-ready goes through the same path
+    await scenario(request, 'SPEC_READY');
+    const harbour = tile(page, 'Harbour Clinics');
+    await expect(harbour).toHaveAttribute('data-state', 'planned', { timeout: 15_000 });
+    await expect(harbour.locator('.s-sk').first()).toBeAttached({ timeout: 15_000 });
+    await expect(harbour.locator('.s-build-raw')).toHaveCount(0);
+    await expect(harbour.locator('.s-build-links > i[data-on]')).toHaveText('Today');   // the page its first role lands on
+  });
+
+  for (const width of [1440, 1100]) {
+    test(`a one-column tile\'s type is readable at ${width}: its page is laid out narrow, so its title\'s line is 6% or more of the tile\'s width`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await open(page);
+      for (const name of ['Northwind Kitchen', 'Marrow & Grain', 'Tidemark']) {
+        const t = tile(page, name);
+        await t.scrollIntoViewIfNeeded();
+        const frame = (await t.locator('.k-ptile__frame').boundingBox())!;
+        const line = name === 'Marrow & Grain' ? t.locator('.s-build-brand') : t.locator('.s-build-title__t > b');
+        const h = (await line.first().boundingBox())!.height;   // its line, as it is on screen
+        expect(h / frame.width, `${name}: ${h.toFixed(1)}px in a ${frame.width.toFixed(0)}px tile`).toBeGreaterThan(name === 'Marrow & Grain' ? 0.045 : 0.06);
+        await expect(t.locator('.s-build-page')).not.toHaveAttribute('data-short');   // nothing dropped to make room
+      }
+    });
+  }
+
   test('two apps building: only the lead follows its build’s stream', async ({ page, request }) => {
     const seen = gets(page);
     await scenario(request, 'BUILDING', { slug: 'copperleaf-lettings' });   // now the newest change: it leads
@@ -322,14 +378,21 @@ test.describe('Home', () => {
     await scenario(request, 'SPECCING');
     await open(page);
     const harbour = tile(page, 'Harbour Clinics');
+    const exampleRows = async () => {
+      const h = (await projects(request) as unknown as { slug: string; picture: { map: { records: { rows: unknown[] }[] } } }[]).find((p) => p.slug === 'harbour')!;
+      return h.picture.map.records.flatMap((r) => r.rows).length;
+    };
     await expect(lead(page)).toHaveAttribute('data-state', 'building');
     // no plan yet: the brief's page, which has no example rows to draw
     await expect(harbour.locator('.s-build-page')).toBeAttached();
+    expect(await exampleRows()).toBe(0);
     await expect(harbour.locator('.s-build-row--table')).toHaveCount(0);
     await scenario(request, 'SPEC_READY');
     await expect(harbour).toHaveAttribute('data-state', 'planned', { timeout: 15_000 });
-    await expect(harbour.locator('.s-home-pg--sheet .s-build-part')).not.toHaveCount(0);
-    await expect(harbour.locator('.s-build-row--table').first()).toBeAttached({ timeout: 15_000 });   // the plan's seed: its example rows
+    // the plan: its seed's example rows are in the picture the list carries, and the tile draws the plan's parts as a skeleton on its sheets
+    expect(await exampleRows()).toBeGreaterThan(0);
+    await expect(harbour.locator('.s-home-pg--sheet .s-sk').first()).toBeAttached({ timeout: 15_000 });
+    await expect(harbour.locator('.s-build-raw')).toHaveCount(0);
     // the list carried the change; the tile asked for nothing
     expect(seen.filter((u) => /\/(brief|spec|site|jobs)(\/|$)/.test(u) && !/\/events$/.test(u))).toEqual([]);
   });
@@ -458,6 +521,21 @@ test.describe('screenshots', () => {
     await artifact('home', { theme: 'light', as: 'home-1280-light' });
   });
 
+  test('home-1440-light', async ({ page, request, artifact }) => {
+    await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+    await home(page, request);
+    await shot(page, 'home-1440-light');
+    await artifact('home', { theme: 'light', as: 'home-1440-light' });
+  });
+
+  test('home-1100-light', async ({ page, request, artifact }) => {
+    await page.setViewportSize({ width: 1100, height: 760 });
+    await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+    await home(page, request);
+    await shot(page, 'home-1100-light');
+    await artifact('home', { theme: 'light', as: 'home-1100-light' });
+  });
+
   test('home-1100', async ({ page, request, artifact }) => {
     await page.setViewportSize({ width: 1100, height: 760 });
     await home(page, request);
@@ -484,6 +562,21 @@ test.describe('screenshots', () => {
     await settled(page);
     await shot(page, 'home-shelf');
     await artifact('home', { as: 'home-shelf', act: toShelf });
+  });
+
+  test('home-shelf-light: Live and Archived', async ({ page, request, artifact }) => {
+    const toShelf = async (p: Page) => {
+      await p.getByRole('button', { name: /^Archived/ }).click();
+      await p.locator('#s-home-shelf').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await p.mouse.move(0, 0);
+      await p.waitForTimeout(400);
+    };
+    await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+    await home(page, request);
+    await toShelf(page);
+    await settled(page);
+    await shot(page, 'home-shelf-light');
+    await artifact('home', { theme: 'light', as: 'home-shelf-light', act: toShelf });
   });
 
   test('home-first', async ({ page, artifact }) => {

@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
-import { test, expect, shot, consoleErrors, drained } from '../fixtures';
+import { test, expect, shot, consoleErrors, drained, answered } from '../fixtures';
 
 /**
  * Websites in the same workspace (src/components/studio/views/*, thread/site-plan-run.ts, thread/site-build-run.ts,
@@ -529,7 +529,7 @@ test.describe('the Plan view of a website', () => {
     const sent = posts(page);
     await open(page, MARROW);
     await expect(node(page, 'home')).toHaveAttribute('data-state', /planned|firing/, { timeout: 15_000 });
-    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await answered(page, /\/jobs\/[^/]+\/cancel$/, () => page.getByRole('button', { name: 'Stop', exact: true }).click());
     await expect.poll(() => sent.some((x) => /\/jobs\/[^/]+\/cancel$/.test(x.url))).toBe(true);
     await expect(page.locator('.s-plan-state')).toHaveAttribute('data-state', 'stopped');
     await expect(page.getByText('Stopped. Everything made so far is kept.')).toBeVisible();
@@ -745,7 +745,7 @@ test.describe('the Build view of a website', () => {
     await scenario(request, LUMEN, 'BUILDING', { at: 20 });
     const sent = posts(page);
     await open(page, LUMEN);
-    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await answered(page, /\/jobs\/[^/]+\/cancel$/, () => page.getByRole('button', { name: 'Stop', exact: true }).click());
     await expect.poll(() => sent.some((x) => /\/jobs\/[^/]+\/cancel$/.test(x.url))).toBe(true);
     await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'stopped');
     await expect(page.locator('.s-build-notice')).toContainText('Stopped.');

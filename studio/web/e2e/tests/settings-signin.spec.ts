@@ -76,6 +76,8 @@ async function open(page: Page) {
   await loaded(page);
 }
 
+// the previews and settings as the mock seeds them, whatever a spec before this one did to them (opening a project makes its preview not idle)
+test.beforeEach(async ({ request }) => { await reset(request); });
 test.afterEach(async ({ page, request }) => {
   await page.goto('about:blank');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -716,6 +718,10 @@ test.describe('Settings', () => {
       const errors = consoleErrors(page);
       const listed = async () => (await (await request.get(`${MOCK}/admin/containers`)).json()) as { projectSlug: string; state: string; startedAt: string }[];
       expect((await listed()).filter((c) => ['tidemark', 'ateliertejo'].includes(c.projectSlug)).map((c) => [c.projectSlug, c.state])).toEqual([['tidemark', 'running'], ['ateliertejo', 'idle']]);
+      // opening a project is seeing its preview: it is idle no more, until a test says so again
+      expect((await request.get(`${MOCK}/projects/ateliertejo`)).ok()).toBe(true);
+      expect((await listed()).find((c) => c.projectSlug === 'ateliertejo')!.state).toBe('running');
+      expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'ateliertejo', idle: true } })).ok()).toBe(true);
       await open(page);
       // the longest up first, each with its time up: 1d 1h and 23h 40m when the mock was seeded, a little more as its server runs on
       await expect(row(page, 'Tidemark').locator('.k-status')).toHaveText(/^Running · 1d \dh$/);
