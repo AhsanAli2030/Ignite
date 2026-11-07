@@ -24,7 +24,7 @@ export async function POST(req: Request, { params }: Ctx) {
   if (!text?.trim()) return bad('Write an answer first');
 
   const asked = [...(db().messages[slug] ?? [])].reverse().find((m) => m.role === 'STUDIO');
-  addMessage(slug, { role: 'PERSON', text: text.trim(), dimension: null, suggestions: [] });
+  addMessage(slug, { role: 'PERSON', text: text.trim(), dimension: null, suggestions: [], label: null, about: null });
   // the closing line asks nothing: words sent after it are a change to the brief
   const turn = interviewTurn(brief.data, (asked?.dimension as DimensionKey) ?? null, text.trim(), applyPatch, asked?.suggestions.length === 1 && asked.suggestions[0] === REVIEW);
 
@@ -43,8 +43,8 @@ export async function POST(req: Request, { params }: Ctx) {
       send({ type: 'question.delta', text: words.slice(i, i + 2).join('') });
       await sleep(28);
     }
-    const msg = addMessage(slug, { role: 'STUDIO', text: turn.question, dimension: turn.dimension, suggestions: turn.suggestions });
-    send({ type: 'question.done', id: msg.id, dimension: turn.dimension, suggestions: turn.suggestions });
+    const msg = addMessage(slug, { role: 'STUDIO', text: turn.question, dimension: turn.dimension, suggestions: turn.suggestions, label: turn.label || null, about: turn.about || null });
+    send({ type: 'question.done', id: msg.id, dimension: turn.dimension, suggestions: turn.suggestions, label: turn.label, about: turn.about });
   }, req.signal);
 }
 
@@ -53,7 +53,7 @@ async function siteTurn(req: Request, slug: string) {
   const { text } = (await req.json().catch(() => ({}))) as { text?: string };
   if (!text?.trim()) return bad('Write an answer first');
   const asked = [...(siteMessages(slug) ?? [])].reverse().find((m) => m.role === 'STUDIO');
-  addSiteMessage(slug, { role: 'PERSON', text: text.trim(), dimension: null, suggestions: [] });
+  addSiteMessage(slug, { role: 'PERSON', text: text.trim(), dimension: null, suggestions: [], label: null, about: null });
   const turn = siteInterviewTurn(latestSite(slug)!.data, (asked?.dimension as SiteDimensionKey) ?? null, text.trim(), applySitePatch);
   return sse(async (send) => {
     await sleep(600);
@@ -69,7 +69,7 @@ async function siteTurn(req: Request, slug: string) {
       send({ type: 'question.delta', text: words.slice(i, i + 2).join('') });
       await sleep(28);
     }
-    const msg = addSiteMessage(slug, { role: 'STUDIO', text: turn.question, dimension: turn.dimension, suggestions: turn.suggestions });
-    send({ type: 'question.done', id: msg.id, dimension: turn.dimension, suggestions: turn.suggestions });
+    const msg = addSiteMessage(slug, { role: 'STUDIO', text: turn.question, dimension: turn.dimension, suggestions: turn.suggestions, label: turn.label || null, about: turn.about || null });
+    send({ type: 'question.done', id: msg.id, dimension: turn.dimension, suggestions: turn.suggestions, label: turn.label, about: turn.about });
   }, req.signal);
 }

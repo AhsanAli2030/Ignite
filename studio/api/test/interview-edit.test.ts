@@ -138,9 +138,9 @@ describe('SiteInterviewService.edit', () => {
     expect(run.started[0].args.slice(-2)).toEqual(['--mode', 'edit']);
     expect(run.started[0].input).toMatchObject({ edit: 'fade the sections up; take out who pays', open: 'What must never happen?' });
     expect(got.map((e) => e.type)).toEqual(['brief.patch', 'brief.patch', 'edit.done']);
-    const saved = w.brief.data as { motion: { ideas: string[] }; openQuestions: string[] };
+    const saved = w.brief.data as { motion: { ideas: string[] }; openQuestions: { text: string }[] };
     expect(saved.motion.ideas).toEqual(['Sections fade up']);
-    expect(saved.openQuestions).toEqual(['When?']);
+    expect(saved.openQuestions).toEqual([{ text: 'When?', label: '', about: '' }]);   // held as strings, found by their words, stored as objects
     expect(w.created).toEqual([]);
   });
 

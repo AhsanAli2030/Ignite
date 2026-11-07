@@ -6,7 +6,8 @@
  */
 import { siteBriefSchema, siteLookSchema, sitePlanSchema, type SiteBrief, type SiteLook, type SitePlan } from 'studio-shared';
 
-type Line = [role: 'STUDIO' | 'PERSON', text: string, dimension?: string, suggestions?: string[]];
+/** `ask`: what the map says of the question (its label) and what it is about (a mention ref), as the interviewer's `ask` tool gives them. */
+type Line = [role: 'STUDIO' | 'PERSON', text: string, dimension?: string, suggestions?: string[], ask?: { label: string; about: string }];
 
 /* ------------------------------------------------------------------ Atelier Tejo (LIVE) */
 
@@ -290,7 +291,7 @@ const northfieldTranscript: Line[] = [
   ['PERSON', 'Prospective students, especially for the MArch'],
   ['STUDIO', 'What should a student be able to do from the home page — book an open day, download the prospectus, or start an application on the university site?', 'audience', ['Book an open day', 'Download the prospectus', 'Apply']],
   ['PERSON', 'Book an open day'],
-  ['STUDIO', 'Besides Home and Courses, which pages matter: the degree show, research groups, staff, or student life in the city?', 'pages', ['Degree show and research', 'All of them', 'Decide for me']],
+  ['STUDIO', 'Besides Home and Courses, which pages matter: the degree show, research groups, staff, or student life in the city?', 'pages', ['Degree show and research', 'All of them', 'Decide for me'], { label: 'Which other pages?', about: 'page:home' }],
 ];
 
 /* ------------------------------------------------------------------ exports */

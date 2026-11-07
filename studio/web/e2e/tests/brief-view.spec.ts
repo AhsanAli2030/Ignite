@@ -1,9 +1,9 @@
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { test, expect, shot, consoleErrors } from '../fixtures';
+import { test, expect, shot, consoleErrors, drained } from '../fixtures';
 
 /**
  * The Brief view (src/components/studio/views/brief-view.tsx, thread/interview.tsx) on the workspace page, as interview-v2.html
@@ -24,7 +24,7 @@ const MESSAGES = /\/api\/mock\/studio\/projects\/harbour\/messages$/;
 const EDITS = /\/api\/mock\/studio\/projects\/harbour\/brief\/edits$/;
 const scenario = async (request: APIRequestContext, status: string) => expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status } })).ok()).toBe(true);
 
-type Msg = { id: string; role: 'STUDIO' | 'PERSON'; text: string; dimension: string | null; suggestions: string[] };
+type Msg = { id: string; role: 'STUDIO' | 'PERSON'; text: string; dimension: string | null; suggestions: string[]; label: string | null; about: string | null };
 type Screen = { key: string; title: string; roles: string[]; purpose: string; kind: string };
 type BriefData = { roles: { key: string; label: string; description: string; staff: boolean }[]; rules: { text: string }[]; screens: Screen[]; notifications: { when: string }[] };
 type Patch = { op?: 'remove'; path: string; value?: unknown; match?: string };
@@ -127,7 +127,7 @@ async function asking(page: Page, request: APIRequestContext, o: Asking) {
     const frames = [
       ...(o.patch ? [{ type: 'brief.patch', ...o.patch }] : []),
       ...next.text.split(/(?<= )/).map((w) => ({ type: 'question.delta', text: w })),
-      { type: 'question.done', id: next.id, dimension: next.dimension, suggestions: next.suggestions },
+      { type: 'question.done', id: next.id, dimension: next.dimension, suggestions: next.suggestions, label: next.label ?? '', about: next.about ?? '' },
     ];
     await route.fulfill({ status: 200, contentType: 'text/event-stream', body: frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join('') });
   });
@@ -139,7 +139,13 @@ const fold = (page: Page) => thread(page).locator('.k-msg__done');
 const question = (page: Page) => thread(page).locator('.k-question');
 const doc = (page: Page) => page.locator('.s-brief-doc');
 const node = (page: Page, id: string) => page.locator(`.s-fm [data-node="${id}"]`);
-const perch = (page: Page) => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement | null)?.dataset?.node ?? null);
+/** A question's note on the map: `q-open` is the one being asked, `q-<i>` the brief's own `openQuestions[i]`. */
+const note = (page: Page, id = 'q-open') => page.locator(`.s-fm [data-note="${id}"]`);
+/** What Cinder sits by: a screen's id, or `note:<id>` for a question's note. */
+const perch = (page: Page) => page.evaluate(() => {
+  const at = window.Kiln.cinder.live().state().perch as HTMLElement | null;
+  return at?.dataset?.node ?? (at?.dataset?.note ? `note:${at.dataset.note}` : null);
+});
 const params = (page: Page) => Object.fromEntries(new URL(page.url()).searchParams);
 
 async function open(page: Page, path = '/p/harbour') {
@@ -179,9 +185,10 @@ test.describe('the Brief view', () => {
     await expect.poll(() => perch(page), { timeout: 3000 }).toBe('my-day');   // Cinder works on it
     await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'planned', { timeout: 5000 });
 
-    // the next question, and Cinder waits by the screen it is about (appointments change on Appointments)
+    // the next question, and Cinder waits by its note on the map (appointments change on Appointments: "Who hears about changes?" hangs beside it)
     await expect(question(page).locator('.k-question__title')).toHaveText('Who should hear when an appointment changes?');
-    await expect.poll(() => perch(page), { timeout: 6000 }).toBe('appointments');
+    await expect(note(page)).toHaveText('Who hears about changes?');
+    await expect.poll(() => perch(page), { timeout: 6000 }).toBe('note:q-open');
     expect(calls.messages).toHaveLength(1);
     expect(errors).toEqual([]);
   });
@@ -719,6 +726,274 @@ test.describe('the Brief view', () => {
   });
 });
 
+type Held = { text: string; label?: string; about?: string };
+/** Harbour's brief as the server answers it, holding these open questions. */
+const holding = (...held: Held[]) => (b: BriefData) => { (b as unknown as { openQuestions: Held[] }).openQuestions = held; };
+
+/**
+ * The questions the interview left open, as dashed notes on the map (item 6): the one being asked and the brief's own `openQuestions`, each at
+ * the screen it is about. Harbour's lanes: Patient (Book online), Front desk (Appointments, Today, Patients, Invoices), Physio (My day),
+ * Operations manager (Clinics).
+ */
+test.describe('open questions on the map', () => {
+  const box = async (loc: Locator) => (await loc.boundingBox())!;
+  const looks = (loc: Locator) => loc.evaluate((e) => { const c = getComputedStyle(e); return { text: c.color, line: c.borderTopColor, fill: c.backgroundColor, style: c.borderTopStyle }; });
+  /** A design token as the browser computes it, to compare with what a piece wears. */
+  const token = (page: Page, name: string) => page.evaluate((n) => { const d = document.createElement('div'); d.style.color = `var(--${n})`; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }, name);
+  const upright = async (page: Page) => (await page.locator('.s-fm-board').getAttribute('data-orient')) === 'v';
+  /** Two boxes share ground. */
+  const overlap = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
+
+  test('the open question is a dashed note at its screen’s column, in another lane, brighter than the ones the brief holds open; hovering shows the whole question and lights its screen', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 8, brief: holding({ text: 'Should a recorded leave day count as covered for the lock rule?', label: 'Leave counts as covered?', about: 'page:invoices' }) });
+    await open(page);
+    const asked = note(page), held = note(page, 'q-0');
+    await expect(asked).toHaveText('Who hears about changes?');
+    await expect(held).toHaveText('Leave counts as covered?');
+    await expect(asked).toHaveAttribute('role', 'note');
+    await expect(asked).toHaveAttribute('data-state', 'ask');
+    await expect(held).toHaveAttribute('data-state', 'raw');
+
+    // where: along the journey at Appointments’ column, across in Physio’s lane (the nearest free one: Patient’s holds Book online)
+    const along = (await upright(page)) ? 'y' : 'x', across = along === 'y' ? 'x' : 'y', size = across === 'x' ? 'width' : 'height';
+    const at = await box(node(page, 'appointments')), q = await box(asked), physio = await box(page.locator('.s-fm-lane[data-lane="2"]'));
+    expect(Math.abs(q[along] - at[along])).toBeLessThan(2);
+    expect(q[across] + q[size] / 2).toBeGreaterThan(physio[across]);
+    expect(q[across] + q[size] / 2).toBeLessThan(physio[across] + physio[size]);
+    // the held one hangs at Invoices’ column the same way, and the two never share a cell
+    expect(Math.abs((await box(held))[along] - (await box(node(page, 'invoices')))[along])).toBeLessThan(2);
+    expect(overlap(q, await box(held))).toBe(false);
+    await expect(page.locator(`.s-fm-edge[data-edge="qe-q-open"]`)).toHaveCount(1);
+
+    // dashed and quiet; the one being asked is the brighter: text-secondary on a line-control border, against text-muted on line-strong
+    const [a, h] = [await looks(asked), await looks(held)];
+    expect([a.style, h.style]).toEqual(['dashed', 'dashed']);
+    expect([a.fill, h.fill]).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
+    expect(a.text).toBe(await token(page, 'text-secondary'));
+    expect(h.text).toBe(await token(page, 'text-muted'));
+    expect(a.line).toBe(await token(page, 'line-control'));
+    expect(h.line).toBe(await token(page, 'line-strong'));
+
+    // the tooltip is the whole question, and the screen it is about lights with it
+    await asked.hover();
+    await expect(page.locator('#k-tip')).toHaveText('Who should hear when an appointment changes?');
+    await expect(node(page, 'appointments')).toHaveClass(/is-lit/);
+    await expect(held).toHaveCSS('opacity', '0.4');   // the rest step back, as every piece does
+    await page.mouse.move(0, 0);
+    await expect(page.locator('.s-fm-board')).not.toHaveAttribute('data-lit', '');
+  });
+
+  test('the answer arrives: the note goes at once, the answer’s screen fires as usual, and the next question brings its own note, which Cinder waits by', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 6, patch: ANSWER_PHYSIO, hold: 900 });
+    await open(page);
+    await expect(note(page)).toHaveText('If they miss it?');   // about Today
+    // Today’s column: Patient’s cell below Book online has the journey coming down through it, and Physio’s is free (its screen is not written yet)
+    const along = (await upright(page)) ? 'y' : 'x', across = along === 'y' ? 'x' : 'y', size = across === 'x' ? 'width' : 'height';
+    const today = await box(node(page, 'today')), q = await box(note(page)), physio = await box(page.locator('.s-fm-lane[data-lane="2"]'));
+    expect(Math.abs(q[along] - today[along])).toBeLessThan(2);
+    expect(q[across] + q[size] / 2).toBeGreaterThan(physio[across]);
+    expect(q[across] + q[size] / 2).toBeLessThan(physio[across] + physio[size]);
+    await page.keyboard.press('1');
+    await expect(note(page)).toHaveCount(0);   // while Studio reads the answer there is no open question
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'firing');
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'planned', { timeout: 6000 });
+    await expect(question(page).locator('.k-question__title')).toHaveText('What should a physio see first each morning?');
+    await expect(note(page)).toHaveText('Their first screen?');   // about the physio: the screen the answer just wrote
+    await expect.poll(() => perch(page), { timeout: 6000 }).toBe('note:q-open');
+  });
+
+  test('a question about a screen that is not on the map yet has no note: it stays a sentence and a line in the thread', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 7 });   // the physio’s first screen: the physio has none yet
+    await open(page);
+    await expect(question(page).locator('.k-question__title')).toHaveText('What should a physio see first each morning?');
+    await expect(page.locator('.s-fm-ask')).toHaveCount(0);
+    await expect.poll(() => perch(page), { timeout: 3000 }).toBe(null);   // Cinder has nothing to wait by: it stays home
+  });
+
+  test('a ref that names nothing falls back to the words, then to nothing; a question the brief holds stays a sentence either way', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 9, ready: true, brief: holding(
+      { text: 'Who pays the deposit?', label: 'Who pays?', about: 'page:nowhere' },
+      { text: 'Do invoices go out on the day?', about: 'page:ghost' },
+      { text: 'What does the physio see first?', about: 'role:physio' },
+    ) });
+    await open(page);
+    await expect(doc(page).locator('[data-line^="open-"]')).toHaveCount(3);
+    await expect(note(page, 'q-0')).toHaveCount(0);   // names nothing, and its words name nothing
+    await expect(note(page, 'q-1')).toHaveCount(1);   // its words name the invoices (a record the Invoices screen is about)
+    await expect(note(page, 'q-1')).toHaveText('Do invoices go out on the day?');
+    await expect(note(page, 'q-2')).toHaveCount(1);   // role:physio: the first screen in their lane
+    const along = (await upright(page)) ? 'y' : 'x';
+    expect(Math.abs((await box(note(page, 'q-1')))[along] - (await box(node(page, 'invoices')))[along])).toBeLessThan(2);
+    expect(Math.abs((await box(note(page, 'q-2')))[along] - (await box(node(page, 'my-day')))[along])).toBeLessThan(2);
+  });
+
+  test('ten open questions each find a free cell, and none sits on a screen or on another note', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const many = Array.from({ length: 10 }, (_, i) => ({ text: `Question ${i + 1} about the front desk?`, label: `Question ${i + 1}?`, about: 'page:today' }));
+    await asking(page, request, { answered: 9, ready: true, brief: holding(...many) });
+    await open(page);
+    await expect(page.locator('.s-fm-ask')).toHaveCount(10);
+    await expect(doc(page).locator('[data-line^="open-"]')).toHaveCount(10);
+    const notes = await Promise.all(Array.from({ length: 10 }, async (_, i) => box(note(page, `q-${i}`))));
+    const screens = await Promise.all(['book', 'appointments', 'today', 'patients', 'invoices', 'my-day', 'clinics'].map((id) => box(node(page, id))));
+    const board = await box(page.locator('.s-fm-board'));
+    notes.forEach((n, i) => {
+      for (const other of notes.slice(i + 1)) expect(overlap(n, other)).toBe(false);
+      for (const s of screens) expect(overlap(n, s)).toBe(false);
+      expect(n.x).toBeGreaterThanOrEqual(board.x - 1);
+      expect(n.x + n.width).toBeLessThanOrEqual(board.x + board.width + 1);
+    });
+  });
+
+  test('a long label is cut in its note and whole in its tooltip; a note without a label is made from the question’s first words', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const text = 'Should a recorded leave day count as covered for the lock rule?', long = 'Does a recorded leave day at any of the six clinics count as covered for the lock rule';
+    await asking(page, request, { answered: 9, ready: true, brief: holding({ text, about: 'page:invoices' }, { text: `${long}?`, label: `${long}?`, about: 'page:patients' }) });
+    await open(page);
+    await expect(note(page, 'q-0')).toHaveText('Should a recorded leave day…?');
+    await note(page, 'q-0').hover();
+    await expect(page.locator('#k-tip')).toHaveText(text);
+    const cut = note(page, 'q-1'), lane = await box(page.locator('.s-fm-lane[data-lane="2"]'));
+    await expect(cut).toHaveAttribute('data-trunc', '');
+    expect(await cut.locator('> span').evaluate((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight)).toBe(true);
+    const q = await box(cut);
+    expect(q.width).toBeLessThanOrEqual(lane.width + 1);   // never wider than the lane it hangs in (or the column, in lanes)
+    await page.mouse.move(0, 0);
+    await cut.hover();
+    await expect(page.locator('#k-tip')).toHaveText(`${long}?`);
+  });
+
+  test('words that ask something are an open question, not a rule: the edit records it, and its note hangs by what the words name', async ({ page, request }) => {
+    const errors = consoleErrors(page);
+    await scenario(request, 'DRAFTING');
+    const words = 'Who pays when an appointment is missed?';
+    const sent: string[] = [];
+    page.on('request', (r) => { if (r.method() === 'POST' && EDITS.test(r.url())) sent.push(r.postDataJSON().text); });
+    const url = `${MOCK}/projects/harbour/brief`;
+    try {
+      await open(page);
+      await expect(page.locator('.s-fm-ask')).toHaveCount(0);
+      const group = doc(page).locator('[data-group="how"]');
+      await group.hover();
+      await group.getByRole('button', { name: 'Add a detail' }).click();
+      await page.keyboard.type(words);
+      await page.keyboard.press('Escape');
+      await expect.poll(() => sent).toEqual([words]);
+      await expect(note(page, 'q-0')).toHaveText('Who pays when an appointment is…?', { timeout: 10_000 });   // the label made from its first words
+      await expect(doc(page).locator('[data-line="open-0"] .k-briefpiece__text')).toHaveText(words);
+      expect(await box(note(page, 'q-0'))).toBeTruthy();
+      const stored = ((await (await request.get(url)).json()) as { data: { openQuestions: unknown[]; rules: { text: string }[] } }).data;
+      expect(stored.openQuestions).toEqual([{ text: words, label: 'Who pays when an appointment is…?', about: 'rec:appointment' }]);   // the first thing the words name
+      expect(stored.rules.some((r) => r.text === words)).toBe(false);   // nothing was guessed into a rule
+      await expect(page.locator('.k-toast')).toHaveCount(0);
+      // the sentence is bound to the question’s text: taking it out is one removal by its words, and the note goes with it
+      const piece = doc(page).locator('[data-line="open-0"] .k-briefpiece__text');
+      await piece.focus();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.press('Backspace');
+      await page.keyboard.press('Escape');
+      await expect(note(page, 'q-0')).toHaveCount(0, { timeout: 10_000 });
+      await expect.poll(async () => ((await (await request.get(url)).json()) as { data: { openQuestions: unknown[] } }).data.openQuestions).toEqual([]);
+      expect(errors).toEqual([]);
+    } finally {
+      await drained(page);
+      await page.goto('about:blank');
+      await request.patch(url, { data: { patches: [{ op: 'remove', path: 'openQuestions.0', match: words }] } });   // 409 when it is gone already: the store is as the fixtures made it
+    }
+  });
+
+  test('on a phone the notes keep the same cells: beside their screens in the lanes, over nothing, and the page does not widen', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 8, brief: holding({ text: 'Should a recorded leave day count as covered for the lock rule?', label: 'Leave counts as covered?', about: 'page:invoices' }) });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/p/harbour');
+    await page.locator('.s-tabs').getByRole('button', { name: 'Brief' }).click();
+    await page.locator('.k-briefpanel__head').getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Map' }).click();
+    await expect(note(page)).toBeVisible();
+    await expect(note(page, 'q-0')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const upright = await page.locator('.s-fm-board').getAttribute('data-orient') === 'v', along = upright ? 'y' : 'x';
+    const asked = await box(note(page)), held = await box(note(page, 'q-0'));
+    expect(Math.abs(asked[along] - (await box(node(page, 'appointments')))[along])).toBeLessThan(2);   // Appointments’ column
+    expect(Math.abs(held[along] - (await box(node(page, 'invoices')))[along])).toBeLessThan(2);       // Invoices’ column
+    for (const id of ['book', 'appointments', 'today', 'patients', 'invoices', 'my-day', 'clinics']) for (const n of [asked, held]) expect(overlap(n, await box(node(page, id)))).toBe(false);
+    expect(overlap(asked, held)).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(400);
+    await shot(page, 'brief-view-ask-390');
+  });
+
+  test('rewriting an open question’s sentence clears its label, so the note says the new words, not the old', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const url = `${MOCK}/projects/harbour/brief`, was = 'Should a recorded leave day count as covered for the lock rule?';
+    expect((await request.patch(url, { data: { patches: [{ path: 'openQuestions.-', value: { text: was, label: 'Leave counts as covered?', about: 'page:invoices' } }] } })).ok()).toBe(true);
+    const sent: unknown[] = [];
+    page.on('request', (r) => { if (r.method() === 'PATCH' && BRIEF.test(r.url())) sent.push(r.postDataJSON()); });
+    try {
+      await open(page);
+      await expect(note(page, 'q-0')).toHaveText('Leave counts as covered?');
+      const piece = doc(page).locator('[data-line="open-0"] .k-briefpiece__text');
+      await piece.focus();
+      await page.keyboard.press('ControlOrMeta+End');
+      await page.keyboard.press('Backspace');
+      await page.keyboard.type(' at Leith?');
+      await page.keyboard.press('Escape');
+      await expect.poll(() => sent.length).toBe(1);
+      expect(sent[0]).toEqual({ patches: [{ path: 'openQuestions.0.text', value: 'Should a recorded leave day count as covered for the lock rule at Leith?' }, { path: 'openQuestions.0.label', value: '' }] });
+      await expect(note(page, 'q-0')).toHaveText('Should a recorded leave day…?');
+    } finally {
+      await drained(page);
+      await page.goto('about:blank');
+      for (const q of [was, `${was.slice(0, -1)} at Leith?`]) await request.patch(url, { data: { patches: [{ op: 'remove', path: 'openQuestions.0', match: q }] } });
+    }
+  });
+
+  test('a website: its notes hang under their page, a page’s questions stack, and the pages row makes room for the home page’s', async ({ page, request }) => {
+    const NORTH = 'northfieldarchitecture', url = `${MOCK}/projects/${NORTH}/brief`;
+    const held = [
+      { text: 'Which degree-show dates should the home page announce?', label: 'Degree show dates?', about: 'page:home' },
+      { text: 'Is there a prospectus to download?', label: 'A prospectus?', about: 'page:home' },
+      { text: 'Who answers questions about the MArch?', label: 'Who answers?', about: 'page:courses' },
+    ];
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: NORTH, status: 'DRAFTING' } })).ok()).toBe(true);
+    for (const q of held) expect((await request.patch(url, { data: { patches: [{ path: 'openQuestions.-', value: q }] } })).ok()).toBe(true);
+    try {
+      await page.goto(`/p/${NORTH}`);
+      await expect(page.locator('.s-fm-board')).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      // the open question (about the home page) and the three held ones: all drawn, none on a screen or on each other
+      const ids = ['q-open', 'q-0', 'q-1', 'q-2'];
+      await expect(page.locator('.s-fm-ask')).toHaveCount(4);
+      await expect(note(page, 'q-open')).toHaveText('Which other pages?');
+      await expect(note(page, 'q-open')).toHaveAttribute('data-state', 'ask');
+      const home = await box(node(page, 'home')), courses = await box(node(page, 'courses'));
+      const boxes = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await box(note(page, id))] as const)));
+      // under their page; the home page's keep left of the line that runs down from it to its pages, so none sits on it
+      for (const id of ['q-open', 'q-0', 'q-1']) {
+        expect(boxes[id].y).toBeGreaterThanOrEqual(home.y + home.height - 1);
+        expect(boxes[id].x + boxes[id].width).toBeLessThanOrEqual(home.x + home.width / 2 - 7);
+      }
+      expect(boxes['q-2'].y).toBeGreaterThanOrEqual(courses.y + courses.height - 1);
+      expect(Math.abs(boxes['q-2'].x + boxes['q-2'].width / 2 - (courses.x + courses.width / 2))).toBeLessThan(2);
+      // the home page’s three stack, and the row of pages is below them all
+      const stack = ['q-open', 'q-0', 'q-1'].map((id) => boxes[id]).sort((a, b) => a.y - b.y);
+      for (let i = 1; i < stack.length; i++) expect(stack[i].y).toBeGreaterThanOrEqual(stack[i - 1].y + stack[i - 1].height);
+      expect(courses.y).toBeGreaterThan(stack[2].y + stack[2].height);
+      for (const id of ids) for (const other of ids.filter((x) => x !== id)) expect(overlap(boxes[id], boxes[other])).toBe(false);
+      for (const id of ['home', 'courses']) for (const k of ids) expect(overlap(await box(node(page, id)), boxes[k])).toBe(false);
+    } finally {
+      await drained(page);
+      await page.goto('about:blank');
+      for (const q of held) await request.patch(url, { data: { patches: [{ op: 'remove', path: 'openQuestions.0', match: q.text }] } });
+    }
+  });
+});
+
 test.describe('screenshots', () => {
   const settle = async (page: Page) => { await page.mouse.move(0, 0); await page.waitForTimeout(1400); };
 
@@ -780,6 +1055,40 @@ test.describe('screenshots', () => {
     await expect(page.locator('.s-panel .k-briefpanel__head .k-briefpanel__meta')).toHaveText('One more question');
     await shot(page, 'brief-view-1100-light');
     await artifact('interview-v2', { theme: 'light', as: 'brief-view-1100-light' });
+  });
+
+  /** The questions left open as notes on the map (item 6): the one being asked and two the brief holds, at the map's own size. */
+  const HELD = [{ text: 'Should a recorded leave day count as covered for the lock rule?', label: 'Leave counts as covered?', about: 'page:invoices' }, { text: 'Who covers the front desk at lunch?', about: 'role:frontDesk' }];
+  for (const [name, theme, size] of [['1440-dark', 'dark', [1440, 900]], ['1440-light', 'light', [1440, 900]], ['1100-dark', 'dark', [1100, 760]], ['1100-light', 'light', [1100, 760]]] as const) {
+    test(`brief-view-ask-${name}`, async ({ page, request }) => {
+      await scenario(request, 'DRAFTING');
+      await asking(page, request, { answered: 8, brief: holding(...HELD) });
+      await page.setViewportSize({ width: size[0], height: size[1] });
+      await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+      await open(page);
+      if (size[0] < 1200) await page.locator('.s-brief-split > .k-rail[aria-label="Map"]').click();   // a narrower window opens with the map folded
+      await expect(note(page)).toBeVisible();
+      await settle(page);
+      await shot(page, `brief-view-ask-${name}`);
+    });
+  }
+
+  for (const theme of ['dark', 'light'] as const) test(`brief-view-ask-site-${theme}`, async ({ page, request }) => {
+    const NORTH = 'northfieldarchitecture', url = `${MOCK}/projects/${NORTH}/brief`;
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: NORTH, status: 'DRAFTING' } })).ok()).toBe(true);
+    for (const q of [{ text: 'Is there a prospectus to download?', label: 'A prospectus?', about: 'page:home' }, { text: 'Who answers questions about the MArch?', label: 'Who answers?', about: 'page:courses' }]) await request.patch(url, { data: { patches: [{ path: 'openQuestions.-', value: q }] } });
+    await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+    try {
+      await page.goto(`/p/${NORTH}`);
+      await expect(note(page)).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await settle(page);
+      await shot(page, `brief-view-ask-site-${theme}`);
+    } finally {
+      await drained(page);
+      await page.goto('about:blank');
+      for (const q of ['Is there a prospectus to download?', 'Who answers questions about the MArch?']) await request.patch(url, { data: { patches: [{ op: 'remove', path: 'openQuestions.0', match: q }] } });
+    }
   });
 
   test('brief-view-technical', async ({ page, request, artifact }) => {

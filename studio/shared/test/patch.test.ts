@@ -79,7 +79,7 @@ describe('remove', () => {
   });
   test('an item that is a string, and one that is a notification, are read by their words', () => {
     const b = { ...emptyBrief(), openQuestions: ['Who pays?', 'When?'], notifications: [{ when: 'A visit is booked', to: 'the patient' }] };
-    expect(applyPatch(b, remove('openQuestions.1', 'Who pays?')).openQuestions).toEqual(['When?']);
+    expect(applyPatch(b, remove('openQuestions.1', 'Who pays?')).openQuestions).toEqual([{ text: 'When?', label: '', about: '' }]);   // a stored string reads as an object, and is found by its words
     expect(applyPatch(b, remove('notifications.3', 'A visit is booked')).notifications).toEqual([]);
   });
   test('an object path deletes the key', () => {
@@ -116,7 +116,7 @@ describe('the website brief goes through the same walker', () => {
   test('set, append, remove after a shift, a conflict and a key all behave as for the app', () => {
     expect(applySitePatch(emptySiteBrief(), { path: 'site.name', value: 'Marrow' }).site.name).toBe('Marrow');
     expect(applySitePatch(site(), { path: 'openQuestions.-', value: 'How?' }).openQuestions).toHaveLength(4);
-    expect(applySitePatch(site(), remove('openQuestions.5', 'When?')).openQuestions).toEqual(['Who pays?', 'Where?']);
+    expect(applySitePatch(site(), remove('openQuestions.5', 'When?')).openQuestions.map((q) => q.text)).toEqual(['Who pays?', 'Where?']);
     expect(() => applySitePatch(site(), remove('openQuestions.0', 'Gone'))).toThrow(PatchConflict);
     expect(() => applySitePatch(emptySiteBrief(), { path: '__proto__.polluted', value: 1 })).toThrow();
   });

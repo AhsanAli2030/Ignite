@@ -50,7 +50,7 @@ export const BRIEFS: Record<string, Brief> = {
     reports: [{ title: 'Workload', measures: 'Remaining minutes per person against capacity', roles: ['admin'] }, { title: 'Ledger', measures: 'Balance per person', roles: ['admin'] }],
     design: { direction: 'Calm pro workspace: off-white canvas, dark sidebar, one indigo accent, dense tables', palette: { canvas: '#FAFAF9', ink: '#18181B', accent: '#4F46E5' }, typeface: { heading: 'Geist', body: 'Inter' }, density: 'compact', corners: 'rounded', darkMode: true },
     demo: { personas: [{ name: 'Maya', role: 'employee', story: 'Engineer: starts tasks, logs time at the end of the day' }, { name: 'Omar', role: 'employee', story: 'QA: passes or reopens cards with a note' }, { name: 'Hana', role: 'admin', story: 'Runs the pipeline and watches workload' }], volume: 'medium' },
-    openQuestions: ['Should a recorded leave day count as covered for the lock rule?'],
+    openQuestions: [{ text: 'Should a recorded leave day count as covered for the lock rule?', label: 'Leave counts as covered?', about: 'rec:attendanceDay' }],
   }),
 
   /** Harbour Clinics, as the approved screens draw it (studio/design/screens: flowmap.js, plan-spec.js, interview-v2-screen.js). */
@@ -191,7 +191,8 @@ export const ACCENTS: Record<string, string> = {
   'brightside-tutors': '#6B655C',
 };
 
-type Line = [role: 'STUDIO' | 'PERSON', text: string, dimension?: string, suggestions?: string[]];
+/** `ask`: what the map says of the question (its label) and what it is about (a mention ref), as the interviewer's `ask` tool gives them. */
+type Line = [role: 'STUDIO' | 'PERSON', text: string, dimension?: string, suggestions?: string[], ask?: { label: string; about: string }];
 
 /** The interview so far, per project. The last STUDIO line is the open question. */
 export const TRANSCRIPTS: Record<string, Line[]> = {
@@ -220,11 +221,11 @@ export const TRANSCRIPTS: Record<string, Line[]> = {
     ['PERSON', 'Today’s appointments, by clinic'],
     ['STUDIO', 'What should Harbour Clinics feel like?', 'design', ['Clinical but warm', 'Bright and friendly', 'Premium and quiet']],
     ['PERSON', 'Clinical but warm'],
-    ['STUDIO', 'When a patient misses an appointment, what should happen?', 'rules', ['Charge a £20 fee', 'Ask them to rebook', 'Flag them after two', 'Decide for me']],
+    ['STUDIO', 'When a patient misses an appointment, what should happen?', 'rules', ['Charge a £20 fee', 'Ask them to rebook', 'Flag them after two', 'Decide for me'], { label: 'If they miss it?', about: 'page:today' }],
     ['PERSON', 'Ask them to rebook'],
-    ['STUDIO', 'What should a physio see first each morning?', 'screens', ['Today’s patients, in order', 'Their week', 'Notes still to write', 'Decide for me']],
+    ['STUDIO', 'What should a physio see first each morning?', 'screens', ['Today’s patients, in order', 'Their week', 'Notes still to write', 'Decide for me'], { label: 'Their first screen?', about: 'role:physio' }],
     ['PERSON', 'Today’s patients, in order'],
-    ['STUDIO', 'Who should hear when an appointment changes?', 'notifications', ['The patient, by text', 'The patient, by email', 'The patient and the physio', 'Decide for me']],
+    ['STUDIO', 'Who should hear when an appointment changes?', 'notifications', ['The patient, by text', 'The patient, by email', 'The patient and the physio', 'Decide for me'], { label: 'Who hears about changes?', about: 'rec:appointment' }],
     ['PERSON', 'The patient, by text'],
     ['STUDIO', 'That covers everything I need. Review the brief and approve it when you’re ready to plan.', 'purpose', []],
   ],

@@ -4,7 +4,7 @@
  * A project of kind SITE stores this in Brief.data (an APP project stores the app Brief in ./brief.ts).
  */
 import { z } from 'zod';
-import { DEPTHS, PERSONAS } from '../brief';
+import { DEPTHS, PERSONAS, openQuestionSchema } from '../brief';
 
 const key = z.string().regex(/^[a-z][a-zA-Z0-9]*$/, 'camelCase key');
 
@@ -107,7 +107,7 @@ export const siteBriefSchema = z.object({
   }).default({ direction: '', palette: { canvas: '', ink: '', accent: '' }, typeface: { heading: '', body: '' }, corners: 'rounded', darkMode: false, imagery: 'photography', fromPerson: false }),
   motion: z.object({ level: z.enum(MOTION_LEVELS).default('lively'), ideas: z.array(z.string()).default([]) }).default({ level: 'lively', ideas: [] }),
   seo: z.object({ title: z.string().default(''), description: z.string().default('') }).default({ title: '', description: '' }),
-  openQuestions: z.array(z.string()).default([]),
+  openQuestions: z.array(openQuestionSchema).default([]),
 });
 
 export type SiteBrief = z.infer<typeof siteBriefSchema>;

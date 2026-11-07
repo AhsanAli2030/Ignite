@@ -318,6 +318,7 @@ export class ProjectsService implements OnModuleInit {
     return {
       id: m.id, role: m.role, text: m.text, dimension: m.dimension ?? null,
       suggestions: Array.isArray(m.suggestions) ? (m.suggestions as string[]) : [],
+      label: m.label ?? null, about: m.about ?? null,
       createdAt: m.createdAt.toISOString(),
     };
   }
@@ -344,9 +345,9 @@ export class ProjectsService implements OnModuleInit {
     return this.addMessage(projectId, { role: 'PERSON', text });
   }
 
-  async addMessage(projectId: string, m: { role: 'STUDIO' | 'PERSON' | 'SYSTEM'; text: string; dimension?: string | null; suggestions?: string[] }) {
+  async addMessage(projectId: string, m: { role: 'STUDIO' | 'PERSON' | 'SYSTEM'; text: string; dimension?: string | null; suggestions?: string[]; label?: string; about?: string }) {
     const row = await this.prisma.message.create({
-      data: { projectId, role: m.role, text: m.text, dimension: m.dimension ?? null, suggestions: (m.suggestions ?? []) as Prisma.InputJsonValue },
+      data: { projectId, role: m.role, text: m.text, dimension: m.dimension ?? null, suggestions: (m.suggestions ?? []) as Prisma.InputJsonValue, label: m.label || null, about: m.about || null },
     });
     await this.touch(projectId);
     return row;

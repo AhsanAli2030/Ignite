@@ -60,6 +60,47 @@ describe('GET brief: left (an app)', () => {
   });
 });
 
+describe('GET brief: left counts the open questions (item 6)', () => {
+  test('an app brief that is not ready counts each, and a stored string and an object count alike', async () => {
+    const b = { ...emptyBrief(), openQuestions: ['Who pays?', { text: 'Who hears about changes?', label: 'Who hears?', about: 'rec:appointment' }] } as never;
+    const without = (await fake('APP', [row(emptyBrief())], people(40)).app()).left!;
+    expect((await fake('APP', [row(b)], people(40)).app()).left).toBe(without + 2);
+  });
+
+  test('a ready brief is 0 with questions open: they wait in the brief', async () => {
+    expect((await fake('APP', [row({ ...BRIEFS.harbour, openQuestions: [{ text: 'Who pays?', label: '', about: '' }] })], people(9)).app()).left).toBe(0);
+  });
+
+  test('a website’s too', async () => {
+    const b = emptySiteBrief();
+    const more = { ...b, openQuestions: ['The address for Visit?'] } as never;
+    expect((await fake('SITE', [row(more)], people(40)).site()).left).toBe((await fake('SITE', [row(b)], people(40)).site()).left! + 1);
+  });
+});
+
+describe('GET messages: the label and what it is about', () => {
+  const rows = [
+    { id: 'm1', projectId: 'p1', role: 'STUDIO', text: 'Who should hear when an appointment changes?', dimension: 'notifications', suggestions: ['The patient'], label: 'Who hears about changes?', about: 'rec:appointment', createdAt: now },
+    { id: 'm2', projectId: 'p1', role: 'PERSON', text: 'The patient', dimension: null, suggestions: null, label: null, about: null, createdAt: now },
+    { id: 'm3', projectId: 'p1', role: 'STUDIO', text: 'Anything else?', dimension: 'purpose', suggestions: [], createdAt: now },   // a row from before the columns
+  ];
+  const projects = new ProjectsService({ project: { findFirst: async () => project('APP') }, message: { findMany: async () => rows } } as never, {} as never, {} as never);
+
+  test('every message carries both, null when it has none (a question from before them too)', async () => {
+    const out = await projects.messages({ id: 'u1', role: 'ADMIN' } as never, 'leftapp');
+    expect(out.map((m) => [m.id, m.label, m.about])).toEqual([['m1', 'Who hears about changes?', 'rec:appointment'], ['m2', null, null], ['m3', null, null]]);
+  });
+
+  test('a question is made with them, and without them (empty is null, not an empty string)', async () => {
+    const made: unknown[] = [];
+    const p = new ProjectsService({ message: { create: async (a: { data: unknown }) => { made.push(a.data); return {}; } }, project: { update: async () => ({}) } } as never, {} as never, {} as never);
+    await p.addMessage('p1', { role: 'STUDIO', text: 'Q?', dimension: 'rules', suggestions: [], label: 'Q?', about: 'page:today' });
+    await p.addMessage('p1', { role: 'STUDIO', text: 'Q?', dimension: 'rules', suggestions: [], label: '', about: '' });
+    await p.addMessage('p1', { role: 'PERSON', text: 'A' });
+    expect(made.map((d) => [(d as { label: unknown }).label, (d as { about: unknown }).about])).toEqual([['Q?', 'page:today'], [null, null], [null, null]]);
+  });
+});
+
 describe('GET brief: left (a website)', () => {
   test('a drafting site says how many are left, and null once approved', async () => {
     const b = emptySiteBrief();

@@ -9,7 +9,7 @@
  * click on a screen opens its first sentence and keeps both lit until a click elsewhere or Esc.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { type Brief, type MapData, mapFromBrief, mapFromSite, type SiteBrief } from 'studio-shared';
+import { type AskedQuestion, type Brief, type MapData, mapFromBrief, mapFromSite, nodeOfRef, questionNotes, type SiteBrief } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Split } from '@/components/kiln/split';
@@ -58,12 +58,14 @@ function Left({ n }: { n: number | null }) {
 }
 
 /**
- * The map as the interview left it. The brief stage draws no records, so no lane or row is kept free for them here: the screens
- * get the room (the Plan view draws its own map, with them).
+ * The map as the interview left it, with a dashed note for each question it left open (`questionNotes`). The brief stage draws no
+ * records, so no lane or row is kept free for them here: the screens get the room (the Plan view draws its own map, with them).
  */
-function briefMap(b: AnyBrief, site: boolean): MapData {
-  const d = site ? mapFromSite(b as SiteBrief) : mapFromBrief(b as Brief);
-  return { ...d, records: [], cols: Math.max(1, ...d.nodes.map((n) => (n.col ?? 0) + 1)) };
+function briefMap(b: AnyBrief, site: boolean, open: AskedQuestion | null): MapData {
+  const whole = site ? mapFromSite(b as SiteBrief) : mapFromBrief(b as Brief);
+  const d = { ...whole, records: [], cols: Math.max(1, ...whole.nodes.map((n) => (n.col ?? 0) + 1)) };
+  const q = questionNotes(b, d, open, askMatch(b, site, d));
+  return { ...d, notes: q.notes, edges: [...d.edges, ...q.edges], cols: q.cols };
 }
 
 /** What mentions name, as the map's keys: a page's screen, a record (the screens that show it), a person's screens. */
@@ -86,18 +88,21 @@ function sentencesOf(id: string, site: boolean): Element[] {
   return [...pieces.map((p) => p.querySelector('.k-briefpiece__text')!), ...doc.querySelectorAll(`.k-mention[data-ref="page:${CSS.escape(id)}"]`)];
 }
 
-/** The screen a question is about: the first page, person or record it names that has a node (a person's: the first in their lane). */
+/**
+ * A question's words matched to a screen: the first thing they name (a page, a person, a record, by the linker the document uses) that the
+ * map has a node for, as a mention ref; null when they name none. Built once, on its first question.
+ */
+function askMatch(b: AnyBrief, site: boolean, d: MapData): (text: string) => string | null {
+  let link: ((text: string) => string) | undefined;
+  return (text) => {
+    link ??= linker(docModel(site ? 'SITE' : 'APP').things(b));
+    return [...link(text).matchAll(/\[\[[^|\]]+\|([^\]]+)\]\]/g)].map((m) => m[1]).find((ref) => nodeOfRef(d, ref)) ?? null;
+  };
+}
+
+/** The screen a question is about: where its interviewer said (`about`), else the first thing its words name that has a node. */
 function nodeAbout(q: Line | null, b: AnyBrief, d: MapData, site: boolean): string | null {
-  if (!q) return null;
-  for (const [, ref] of linker(docModel(site ? 'SITE' : 'APP').things(b))(q.text).matchAll(/\[\[[^|\]]+\|([^\]]+)\]\]/g)) {
-    const at = ref.indexOf(':'), kind = ref.slice(0, at), key = ref.slice(at + 1);
-    const lane = d.lanes.findIndex(([, k]) => k === key);
-    const n = kind === 'page' ? d.nodes.find((x) => x.id === key)
-      : kind === 'role' ? d.nodes.find((x) => x.lane === lane && x.col === 0)
-      : d.nodes.find((x) => x.secs.some((s) => s.uses[0] === key));
-    if (n) return n.id;
-  }
-  return null;
+  return q ? nodeOfRef(d, q.about) ?? nodeOfRef(d, askMatch(b, site, d)(q.text)) : null;
 }
 
 export default function BriefView({ slug }: { slug: string; view: View }) {
@@ -108,7 +113,8 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const { data: view, error } = site ? siteView : appView;
   const splits = useSplits();
   const brief: AnyBrief | undefined = p ? iv.live ?? view?.data : undefined;   // until the project says which it is, there is no brief to draw
-  const data = useMemo(() => (brief ? briefMap(brief, site) : null), [brief, site]);
+  const { text: qText, label: qLabel, about: qAbout } = iv.open ?? { text: '', label: '', about: '' };   // the question waiting for an answer: by its words, so a new Line of the same one redraws nothing
+  const data = useMemo(() => (brief ? briefMap(brief, site, qText ? { text: qText, label: qLabel, about: qAbout } : null) : null), [brief, site, qText, qLabel, qAbout]);
   const map = useRef<FlowMapEngine>(null);
   const [tab, setTab] = useState<'brief' | 'map'>('brief');
   const [hot, setHot] = useState(false);
@@ -118,12 +124,12 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const latest = useRef({ open: iv.open, brief, data, answering: iv.answering, site });
   useEffect(() => { latest.current = { open: iv.open, brief, data, answering: iv.answering, site }; });
 
-  /** Cinder waits beside the screen the open question is about, listening; with none in sight, or the person typing, at home. */
+  /** Cinder waits beside the open question's note, listening (interview-v2's `waitBy`), else beside the screen it is about; with none in sight, or the person typing, at home. */
   const waitBy = () => {
     const { open, brief: b, data: d, answering, site: isSite } = latest.current;
     if (!cinder || !answering || cycling.current) return;
     ++gen.current;
-    const id = open && b && d ? nodeAbout(open, b, d, isSite) : null, el = id ? map.current?.node(id) : null;
+    const id = open && b && d ? (d.notes?.some((n) => n.id === 'q-open') ? 'note:q-open' : nodeAbout(open, b, d, isSite)) : null, el = id ? map.current?.node(id) : null;
     cinder.mood(open ? 'listening' : 'idle');
     if (shown(el) && !typing()) void cinder.work(el, { mood: 'listening' });
     else if (!atHome(cinder)) void cinder.home();

@@ -99,20 +99,27 @@ export type MapEdge = {
 /** A small verb riding segment `seg` of an edge. */
 export type MapVerb = { id: string; edge: string; seg: number; t: Pair };
 
-/** What the interview decided beside the journey: a rule on an edge, or a badge in a lane. */
+/**
+ * What the interview put beside the journey: a rule on an edge or a badge in a lane (decided), or a question it left open (`ask`, drawn
+ * dashed in the brief stage only: see `questionNotes`).
+ */
 export type MapNote = {
   id: string;
-  kind: 'rule' | 'badge';
+  kind: 'rule' | 'badge' | 'ask';
   icon?: string;
   t: Pair;
   tip: string;
   uses: string[];
   /** The rule: the edge it hangs from. */
   on?: string;
-  /** The node it sits by (and takes its state from). */
+  /** The node it sits by (and takes its state from; an `ask` note keeps its own). */
   anchor: string;
-  /** The badge: its lane. */
+  /** The badge's lane; an `ask` note's lane (a website's tree has none). */
   lane?: number;
+  /** An `ask` note's column along the journey (a website's tree has none). */
+  col?: number;
+  /** An `ask` note: the question being asked right now, drawn brighter than the ones still open. */
+  asking?: boolean;
 };
 
 /** An app's look, worn by the nodes' pages (`--a-*`). */

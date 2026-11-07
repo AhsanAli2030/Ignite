@@ -152,7 +152,25 @@ describe('the mock interviewer reads words written into a brief (an edit, not an
     const last = harbour.rules.length - 1;
     expect(editPatches(harbour, `Take out: ${harbour.rules[last].text}`)).toEqual([{ op: 'remove', path: `rules.${last}`, match: harbour.rules[last].text }]);
     expect(editPatches(harbour, `take out:   ${harbour.notifications[0].when}`)).toEqual([{ op: 'remove', path: 'notifications.0', match: harbour.notifications[0].when }]);
-    expect(editPatches({ ...harbour, openQuestions: ['Who pays?', 'When?'] }, 'Take out: When?')).toEqual([{ op: 'remove', path: 'openQuestions.1', match: 'When?' }]);
+    const held = (...texts: string[]) => ({ ...harbour, openQuestions: texts.map((text) => ({ text, label: '', about: '' })) });
+    expect(editPatches(held('Who pays?', 'When?'), 'Take out: When?')).toEqual([{ op: 'remove', path: 'openQuestions.1', match: 'When?' }]);
+  });
+
+  test('words that end in a question mark are an open question, not a rule: labelled as the map would and about the first thing they name', () => {
+    expect(editPatches(harbour, 'Who pays when an appointment is missed?')).toEqual([
+      { path: 'openQuestions.-', value: { text: 'Who pays when an appointment is missed?', label: 'Who pays when an appointment is…?', about: 'rec:appointment' } },
+    ]);
+    expect(editPatches(harbour, '  Does the front desk work Sundays?  ')[0]).toEqual({ path: 'openQuestions.-', value: { text: 'Does the front desk work Sundays?', label: 'Does the front desk work Sundays?', about: 'role:frontDesk' } });
+    expect(editPatches(harbour, 'Why?')).toEqual([{ path: 'openQuestions.-', value: { text: 'Why?', label: 'Why?', about: '' } }]);   // it names nothing: no ref
+    expect(editPatches(harbour, 'Is that all? ')[0]).toMatchObject({ path: 'openQuestions.-' });   // trailing space after the mark is still a question
+    expect(editPatches(harbour, 'Physios never see two patients at once?')[0]).toMatchObject({ path: 'openQuestions.-' });
+    expect(editPatches(harbour, 'Who asks? Nobody.')[0]).toMatchObject({ path: 'rules.-' });   // a question in the middle of words is a statement
+  });
+
+  test('a stored question that is an object is taken out by its words, and a question just recorded is found by them', () => {
+    const recorded = applyPatch(harbour, editPatches(harbour, 'Who pays when an appointment is missed?')[0] as never);
+    expect(recorded.openQuestions.at(-1)).toMatchObject({ text: 'Who pays when an appointment is missed?', about: 'rec:appointment' });
+    expect(editPatches(recorded, 'Take out: Who pays when an appointment is missed?')).toEqual([{ op: 'remove', path: `openQuestions.${recorded.openQuestions.length - 1}`, match: 'Who pays when an appointment is missed?' }]);
   });
 
   test('"Take out:" of words nothing says is nothing to do, not a rule that says "take out"', () => {
@@ -163,6 +181,7 @@ describe('the mock interviewer reads words written into a brief (an edit, not an
     const site = { ...emptySiteBrief(), motion: { level: 'lively' as const, ideas: ['Sections fade up', 'Gentle hover'] } };
     expect(siteEditPatches(site, 'Take out: Gentle hover')).toEqual([{ op: 'remove', path: 'motion.ideas.1', match: 'Gentle hover' }]);
     expect(siteEditPatches(site, 'Cards lift when you hover')).toEqual([{ path: 'motion.ideas.-', value: 'Cards lift when you hover' }]);
+    expect(siteEditPatches(site, 'Is there a page for the press?')).toEqual([{ path: 'openQuestions.-', value: { text: 'Is there a page for the press?', label: 'Is there a page for the press?', about: expect.any(String) } }]);
     expect(siteEditPatches(site, 'Take out: nothing like this')).toEqual([]);
   });
 

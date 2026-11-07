@@ -7,4 +7,5 @@ export * from './from-brief';
 export * from './from-plan';
 export * from './from-site';
 export * from './icons';
+export * from './notes';
 export * from './tile';

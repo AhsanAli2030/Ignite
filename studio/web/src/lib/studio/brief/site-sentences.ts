@@ -95,6 +95,6 @@ export function siteSentences(b: SiteBrief, detail: 'simple' | 'technical' = 'si
   const logo = b.assets.some((a) => a.kind === 'logo'), photos = b.assets.filter((a) => a.kind === 'photo').length;
   if (logo || photos) add({ group: 'look', id: 'images', text: `You added ${list([logo && 'a logo', photos && `${photos} photo${photos === 1 ? '' : 's'}`].filter(Boolean) as string[])}.` });
 
-  b.openQuestions.forEach((q, i) => add({ group: 'open', id: `open-${i}`, text: link(q), bind: `openQuestions.${i}` }));
+  b.openQuestions.forEach((q, i) => add({ group: 'open', id: `open-${i}`, text: link(q.text), bind: `openQuestions.${i}.text` }));
   return out;
 }

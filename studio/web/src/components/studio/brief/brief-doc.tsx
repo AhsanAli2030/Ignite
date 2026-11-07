@@ -270,7 +270,9 @@ export function BriefDoc({ slug, kind = 'APP', brief, onRead, onEvents, ask: hos
       onRead?.(el);
       const bind = el.dataset.bind, words = wordsIn(el);
       if (bind) {
-        if (words !== valueAt(seen.current, bind)) change([{ path: bind, value: words }]);
+        // an open question's label described its old words: it is made from the new ones until Studio words it again
+        const label = /^openQuestions\.(\d+)\.text$/.exec(bind);
+        if (words !== valueAt(seen.current, bind)) change([{ path: bind, value: words }, ...(label ? [{ path: `openQuestions.${label[1]}.label`, value: '' }] : [])]);
         const known = reg.current.get(el.dataset.line!);
         if (known) known.plain = words;   // what the server has for it now, to find it by if it goes
       }

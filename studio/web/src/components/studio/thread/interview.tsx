@@ -24,15 +24,15 @@ import { StudioError, keys, sendAnswer, useApproveBrief, useMessages } from '@/l
 import { composerMode, type View } from '@/lib/studio/views';
 import { readEdit } from './read-edit';
 
-/** Something Studio said: a question when it has answers to pick. */
-export type Line = { id: string; text: string; options: string[] };
+/** Something Studio said: a question when it has answers to pick. `label` and `about`: what the map says of it and what it is about (a mention ref), '' for none. */
+export type Line = { id: string; text: string; options: string[]; label: string; about: string };
 
 const DECIDE = 'Decide for me';
 /** The old interview page's link to the brief page, not an answer: the brief is beside the conversation now. */
 const NOT_ANSWERS = new Set(['Review the brief']);
-export const lineOf = (m: Pick<Message, 'id' | 'text' | 'suggestions'>): Line => {
+export const lineOf = (m: Pick<Message, 'id' | 'text' | 'suggestions'> & { label?: string | null; about?: string | null }): Line => {
   const options = m.suggestions.filter((s) => !NOT_ANSWERS.has(s));
-  return { id: m.id, text: m.text, options: options.length && !options.some((o) => o.toLowerCase() === DECIDE.toLowerCase()) ? [...options, DECIDE] : options };
+  return { id: m.id, text: m.text, options: options.length && !options.some((o) => o.toLowerCase() === DECIDE.toLowerCase()) ? [...options, DECIDE] : options, label: m.label ?? '', about: m.about ?? '' };
 };
 
 /** The transcript as the thread shows it: the idea, each question with its answer, and what Studio said last if unanswered. */
@@ -101,7 +101,7 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
           const next = applied(brief, e, site);
           if (next !== brief) setLive((brief = next));
         } else if (e.type === 'question.delta') setTurn((t) => t && { ...t, folded: true, said: t.said + e.text });
-        else if (e.type === 'question.done') setTurn((t) => t && { ...t, folded: true, asked: lineOf({ id: e.id, text: t.said, suggestions: e.suggestions }) });
+        else if (e.type === 'question.done') setTurn((t) => t && { ...t, folded: true, asked: lineOf({ id: e.id, text: t.said, suggestions: e.suggestions, label: e.label, about: e.about }) });
         else if (e.type === 'error') { ok = false; unsaved = e.code === 'unsaved'; }
       }
     } catch {

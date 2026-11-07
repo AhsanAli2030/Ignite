@@ -110,6 +110,9 @@ model Message {
   text        String      @db.Text
   dimension   String?
   suggestions Json?
+  /// What the map says of a question that is still open ("Who hears about changes?"), and what it is about (a mention ref: `page:today`).
+  label       String?
+  about       String?
   createdAt   DateTime    @default(now())
 
   @@index([projectId, createdAt])

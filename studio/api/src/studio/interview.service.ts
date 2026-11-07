@@ -8,7 +8,7 @@ import { InterviewError, saveTurn } from './interview-error';
 import { INTERVIEWER_ENTRY, REPO, claudeChildEnv, claudeProblem } from './paths';
 import { killGroup, spawnGroup } from './proc';
 import { FIRST_QUESTION, ProjectsService } from './projects.service';
-import { DIMENSIONS, INTERVIEW_TURN_LIMIT_MS, coverage, patchOfEvent, stageOf, type BriefPatch, type DimensionKey, type InterviewEvent, type ModelSpend } from './shared';
+import { DIMENSIONS, INTERVIEW_TURN_LIMIT_MS, cleanAsk, coverage, patchOfEvent, stageOf, type BriefPatch, type DimensionKey, type InterviewEvent, type ModelSpend } from './shared';
 import { UsageService } from './usage.service';
 
 const DIMENSION_KEYS = new Set<string>(DIMENSIONS.map((d) => d.key));
@@ -27,7 +27,7 @@ const FALLBACK: Record<DimensionKey, string> = {
   demo: 'For the demo, I’ll invent a few believable people and a month of activity — any names or situations you’d like to see in it?',
 };
 
-type Asked = { question: string; dimension: DimensionKey; suggestions: string[] };
+type Asked = { question: string; dimension: DimensionKey; suggestions: string[]; label: string; about: string };
 
 /**
  * The Interviewer: one Agent SDK run per answer (studio/builder/src/interviewer.ts, spec §11). It
@@ -72,7 +72,7 @@ export class InterviewService {
           emit(e as InterviewEvent);
         } else if (e.type === 'ask' && typeof e.question === 'string' && !got.asked) {
           const dimension = DIMENSION_KEYS.has(String(e.dimension)) ? (e.dimension as DimensionKey) : 'purpose';
-          got.asked = { question: e.question, dimension, suggestions: Array.isArray(e.suggestions) ? (e.suggestions as string[]).slice(0, 4) : [] };
+          got.asked = { question: e.question, dimension, suggestions: Array.isArray(e.suggestions) ? (e.suggestions as string[]).slice(0, 4) : [], ...cleanAsk(e) };
         } else if (e.type === 'error' && typeof e.message === 'string') {
           got.failure = e.message;
         } else if (e.type === 'usage') {
@@ -137,9 +137,9 @@ export class InterviewService {
       emit({ type: 'question.delta', text: chunk });
       await new Promise((r) => setTimeout(r, 18));
     }
-    const suggestions = asked?.suggestions ?? [];
-    const msg = await this.projects.addMessage(project.id, { role: 'STUDIO', text, dimension, suggestions });
-    emit({ type: 'question.done', id: msg.id, dimension, suggestions });
+    const suggestions = asked?.suggestions ?? [], onMap = { label: asked?.label ?? '', about: asked?.about ?? '' };
+    const msg = await this.projects.addMessage(project.id, { role: 'STUDIO', text, dimension, suggestions, ...onMap });
+    emit({ type: 'question.done', id: msg.id, dimension, suggestions, ...onMap });
     return msg;
   }
 

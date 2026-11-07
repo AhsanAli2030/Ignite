@@ -47,6 +47,15 @@ describe('questionsLeft', () => {
     expect(questionsLeft(b, MANY)).toBe(3);   // work, signals, finish: all of them are what stageOf will still send the interview to
   });
 
+  test('openQuestions add to the count, one each, and never to a brief that is ready', () => {
+    const open = (n: number) => harbour((x) => { x.demo.personas = []; x.openQuestions = Array.from({ length: n }, (_, i) => ({ text: `Open ${i}?`, label: '', about: '' })); });
+    expect(questionsLeft(open(0), MANY)).toBe(3);   // work, signals, finish
+    expect(questionsLeft(open(1), MANY)).toBe(4);
+    expect(questionsLeft(open(3), MANY)).toBe(6);
+    const ready = harbour((x) => { x.openQuestions = [{ text: 'Who pays?', label: '', about: '' }]; });
+    expect(questionsLeft(ready, MANY)).toBe(0);   // "Ready to plan": what is left open waits in the brief
+  });
+
   test('an industry still missing keeps the business stage open', () => {
     const b = harbour((x) => { x.demo.personas = []; x.context.industry = ''; });
     expect(stageOf(b).key).toBe('business');
@@ -103,6 +112,14 @@ describe('siteQuestionsLeft', () => {
     expect(siteQuestionsLeft(b, MANY)).toBe(3);   // pages, content, voice
     const c = site((x) => { noPages(x); noWords(x); x.contact = { ...x.contact, email: '', phone: '', forms: [] }; });
     expect(siteQuestionsLeft(c, MANY)).toBe(4);   // and contact
+  });
+
+  test('openQuestions add to the count, one each, and never to a brief that is ready', () => {
+    const open = (n: number) => site((x) => { noPages(x); noWords(x); x.openQuestions = Array.from({ length: n }, (_, i) => ({ text: `The address ${i}?`, label: '', about: '' })); });
+    expect(siteQuestionsLeft(open(0), MANY)).toBe(3);   // pages, content, voice
+    expect(siteQuestionsLeft(open(1), MANY)).toBe(4);
+    expect(siteQuestionsLeft(open(2), MANY)).toBe(5);
+    expect(siteQuestionsLeft(site((x) => { x.openQuestions = [{ text: 'The address?', label: '', about: '' }]; }), MANY)).toBe(0);
   });
 
   test('early on it is the depth’s least number less those answered, and never below what is open', () => {

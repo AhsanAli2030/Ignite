@@ -243,7 +243,8 @@ export const INTERVIEW_RUN_GRACE_MS = 5_000;
 
 export type InterviewEvent =
   | { type: 'question.delta'; text: string }
-  | { type: 'question.done'; id: string; dimension: DimensionKey; suggestions: string[] }
+  /** `label` and `about`: what the map says of the question and what it is about (a mention ref), '' for none (item 6). */
+  | { type: 'question.done'; id: string; dimension: DimensionKey; suggestions: string[]; label?: string; about?: string }
   | ({ type: 'brief.patch' } & BriefPatch)   // a set, or a removal by its words (`patchOfEvent` reads it)
   | { type: 'coverage'; total: number; byDimension: Record<DimensionKey, number>; weakest: DimensionKey | null }
   /** An edit the person wrote into the brief was read and saved (`POST /brief/edits`): `applied` patches. It ends the stream, as `question.done` ends a turn's. */

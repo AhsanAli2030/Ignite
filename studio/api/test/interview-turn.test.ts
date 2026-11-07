@@ -40,11 +40,29 @@ describe('InterviewService.turn', () => {
     const msgOut = await w.svc().turn(w.project, emit);
     expect(got.map((e) => e.type)).toEqual(['brief.patch', 'coverage', ...Array(4).fill('question.delta'), 'question.done']);
     expect(got.filter((e) => e.type === 'question.delta').map((e) => (e as { text: string }).text).join('')).toBe('What must never happen?');
-    expect(got.at(-1)).toEqual({ type: 'question.done', id: 'm99', dimension: 'rules', suggestions: ['A double booking', 'Decide for me', 'a', 'b'] });   // four at most
-    expect(w.created).toEqual([{ role: 'STUDIO', text: 'What must never happen?', dimension: 'rules', suggestions: ['A double booking', 'Decide for me', 'a', 'b'] }]);
+    expect(got.at(-1)).toEqual({ type: 'question.done', id: 'm99', dimension: 'rules', suggestions: ['A double booking', 'Decide for me', 'a', 'b'], label: '', about: '' });   // four at most
+    expect(w.created).toEqual([{ role: 'STUDIO', text: 'What must never happen?', dimension: 'rules', suggestions: ['A double booking', 'Decide for me', 'a', 'b'], label: null, about: null }]);
     expect(msgOut.id).toBe('m99');
     expect(briefSchema.parse(w.brief.data).roles).toEqual([role]);
     expect(w.brief.rev).toBe(1);   // one write
+  });
+
+  test('the question’s label and what it is about are kept with it and sent with it', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [{ ...ask, label: '  Who hears about changes?  ', about: 'rec:appointment' }];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(got.at(-1)).toMatchObject({ type: 'question.done', label: 'Who hears about changes?', about: 'rec:appointment' });
+    expect(w.created[0]).toMatchObject({ label: 'Who hears about changes?', about: 'rec:appointment' });
+  });
+
+  test('a label is cut at 60 characters, and what is not a ref is not kept as one', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [{ ...ask, label: 'x'.repeat(90), about: 'the appointments page' }];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(got.at(-1)).toMatchObject({ label: 'x'.repeat(60), about: '' });
+    expect(w.created[0]).toMatchObject({ label: 'x'.repeat(60), about: null });
   });
 
   test('records the usage as the answer it was: by the number of questions asked, or the opening question', async () => {
@@ -82,7 +100,7 @@ describe('InterviewService.turn', () => {
     const w = world('APP', [msg('PERSON', 'Bookings for six clinics', 0)], emptyBrief());
     const { got, emit } = events();
     await w.svc().turn(w.project, emit);
-    expect(w.created).toEqual([{ role: 'STUDIO', text: FIRST_QUESTION.text, dimension: 'purpose', suggestions: [] }]);
+    expect(w.created).toEqual([{ role: 'STUDIO', text: FIRST_QUESTION.text, dimension: 'purpose', suggestions: [], label: null, about: null }]);
     expect(got.at(-1)).toMatchObject({ type: 'question.done', dimension: 'purpose' });
   });
 
@@ -127,12 +145,27 @@ describe('SiteInterviewService.turn', () => {
     expect(input.answer).toBe('People nearby');
     expect(input.transcript).toEqual([{ role: 'PERSON', text: 'A site for a bakery', dimension: null }, { role: 'STUDIO', text: 'Who is it for?', dimension: 'audience' }]);
     expect(got.map((e) => e.type)).toEqual(['brief.patch', ...Array(5).fill('question.delta'), 'question.done']);
-    expect(got.at(-1)).toEqual({ type: 'question.done', id: 'm99', dimension: 'pages', suggestions: ['About and Contact'] });
-    expect(w.created).toEqual([{ role: 'STUDIO', text: 'Which pages do people need?', dimension: 'pages', suggestions: ['About and Contact'] }]);
+    expect(got.at(-1)).toEqual({ type: 'question.done', id: 'm99', dimension: 'pages', suggestions: ['About and Contact'], label: '', about: '' });
+    expect(w.created).toEqual([{ role: 'STUDIO', text: 'Which pages do people need?', dimension: 'pages', suggestions: ['About and Contact'], label: null, about: null }]);
     expect((w.brief.data as { site: { audience: string } }).site.audience).toBe('People nearby');
     expect(w.brief.rev).toBe(1);
     await new Promise((r) => setTimeout(r, 0));
     expect(w.usage.map((u) => u.label)).toEqual(['Interview · answer 1']);
+  });
+
+  test('the same label and ref, over a website’s pages; a label without a ref, and a ref without a label, are kept as they come', async () => {
+    const w = world('SITE', siteRows, emptySiteBrief());
+    run.lines = [{ ...siteAsk, label: 'The Visit address?', about: 'page:visit' }];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(got.at(-1)).toMatchObject({ label: 'The Visit address?', about: 'page:visit' });
+    expect(w.created[0]).toMatchObject({ label: 'The Visit address?', about: 'page:visit' });
+
+    reset();
+    const half = world('SITE', siteRows, emptySiteBrief());
+    run.lines = [{ ...siteAsk, label: 'Opening hours?' }];
+    await half.svc().turn(half.project, events().emit);
+    expect(half.created[0]).toMatchObject({ label: 'Opening hours?', about: null });
   });
 
   test('cancelled: nothing saved or asked; too slow: the answer’s words; no question and no failure: the site’s own question', async () => {
@@ -153,6 +186,6 @@ describe('SiteInterviewService.turn', () => {
     reset();
     const bare = world('SITE', [msg('PERSON', 'A site for a bakery', 0)], emptySiteBrief());
     await bare.svc().turn(bare.project, events().emit);
-    expect(bare.created).toEqual([{ role: 'STUDIO', text: SITE_FIRST_QUESTION.text, dimension: 'purpose', suggestions: [] }]);
+    expect(bare.created).toEqual([{ role: 'STUDIO', text: SITE_FIRST_QUESTION.text, dimension: 'purpose', suggestions: [], label: null, about: null }]);
   });
 });

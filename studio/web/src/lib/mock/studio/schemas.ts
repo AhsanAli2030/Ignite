@@ -56,6 +56,9 @@ export const messageSchema = z.object({
   text: z.string(),
   dimension: z.string().nullable(),
   suggestions: z.array(z.string()).default([]),
+  /** What the map says of a question that is open, and what it is about (a mention ref); null for none. */
+  label: z.string().nullable().default(null),
+  about: z.string().nullable().default(null),
   createdAt: z.string(),
 });
 

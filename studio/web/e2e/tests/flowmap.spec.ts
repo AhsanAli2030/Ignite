@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import path from 'node:path';
 import type { FlowMapEngine } from '../../src/components/studio/map/flowmap';
-import type { MapData, MapNode, MapStage } from '../../../shared/src/map/types';
+import type { MapData, MapNode, MapNote, MapStage } from '../../../shared/src/map/types';
 import { test, expect, shot, consoleErrors } from '../fixtures';
 
 /**
@@ -176,6 +176,58 @@ test.describe('flow map', () => {
     });
     expect(diffs.out).toEqual([]);
     expect(diffs.seen).toEqual(['full', 'h', 'lite', 'narrow 1', 'narrow 2', 'narrow no', 'pan', 'scaled', 'tree', 'v']);
+    expect(errors).toEqual([]);
+  });
+
+  test('an open question is a dashed note in its cell, upright and in lanes; its state is its own, never its screen’s', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await open(page);
+    const out = await page.evaluate(async () => {
+      const { Engine, HARBOUR } = window.__FlowMap;
+      const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const ask = (id: string, anchor: string, lane: number, col: number, label: string, asking = false): MapNote => ({ id, kind: 'ask', t: [label, label], tip: `${label} (the whole question)`, uses: ['appointments'], anchor, lane, col, ...(asking ? { asking } : {}) });
+      const edge = (n: MapNote, lane: number | undefined) => ({ id: `qe-${n.id}`, a: n.anchor, b: `note:${n.id}`, path: n.lane === lane ? ('u' as const) : ('note' as const), kind: 'soft' as const });
+      const base = { ...HARBOUR, records: [], notes: [] as MapNote[], edges: HARBOUR.edges.filter((e) => !e.b.startsWith('note:')) };
+      // upright (Harbour as is): its first screen’s column, in Physio’s lane; lanes (wide and short, two lanes): in the other lane’s row
+      const upright = { ...base, cols: 4 }, wide = { ...base, cols: 8, lanes: HARBOUR.lanes.slice(0, 2), gate: { id: 'signin', from: 1, to: 1 }, nodes: HARBOUR.nodes.map((n) => (n.gate ? n : { ...n, lane: n.lane! % 2, col: n.col! + (n.lane! >= 2 ? 4 : 0) })) };
+      const runs: [string, MapData, [number, number], MapNote[]][] = [
+        ['upright', upright, [900, 760], [ask('q-open', 'appts', 2, 0, 'Who hears about changes?', true), ask('q-0', 'invoices', 2, 3, 'Leave counts as covered?')]],
+        ['lanes', wide, [1800, 500], [ask('q-open', 'today', 0, 1, 'Who hears about changes?', true), ask('q-0', 'patients', 0, 2, 'Leave counts as covered?')]],
+      ];
+      const result: Record<string, unknown> = {};
+      for (const [name, d, [w, h], notes] of runs) {
+        const root = document.createElement('div');
+        root.style.cssText = `position:fixed;left:0;top:0;width:${w}px;height:${h}px;visibility:hidden`;
+        document.body.append(root);
+        const data: MapData = { ...d, notes, edges: [...d.edges, ...notes.map((n) => edge(n, d.nodes.find((x) => x.id === n.anchor)!.lane))] };
+        const port = new Engine(root, { data, stage: 'brief', state: 'planned', look: data.look });
+        await frame();
+        const rect = (e: Element) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
+        const at = (sel: string) => rect(root.querySelector(sel)!), lane = (i: number) => rect(root.querySelector(`.s-fm-lane[data-lane="${i}"]`)!);
+        const up = port.orient() === 'v', anchor = at('[data-node="' + notes[0].anchor + '"]'), q = at('[data-note="q-open"]');
+        const before = notes.map((n) => root.querySelector(`[data-note="${n.id}"]`)!.getAttribute('data-state'));
+        port.state(notes[0].anchor, 'firing'); port.state(notes[1].anchor, 'raw'); port.setStage('plan'); port.setStage('brief'); await frame();
+        const after = notes.map((n) => root.querySelector(`[data-note="${n.id}"]`)!.getAttribute('data-state'));
+        port.light(`node:${notes[0].anchor}`); const lit = root.querySelector('[data-note="q-open"]')!.classList.contains('is-lit');
+        port.light(null); port.light('note:q-0'); const litAnchor = root.querySelector(`[data-node="${notes[1].anchor}"]`)!.classList.contains('is-lit');
+        port.light('rec:appointments'); const litByRecord = root.querySelector('[data-note="q-open"]')!.classList.contains('is-lit');
+        const l = lane(notes[0].lane!);
+        result[name] = {
+          orient: port.orient(), before, after, lit, litAnchor, litByRecord,
+          alongGap: Math.abs((up ? q.y - anchor.y : q.x - anchor.x)), inLane: up ? q.x + q.w / 2 > l.x && q.x + q.w / 2 < l.x + l.w : q.y + q.h / 2 > l.y && q.y + q.h / 2 < l.y + l.h,
+          edges: [...root.querySelectorAll('[data-edge^="qe-"] path.s-fm-line')].map((p) => !!p.getAttribute('d')),
+          role: root.querySelector('[data-note="q-open"]')!.getAttribute('role'), tip: root.querySelector('[data-note="q-open"]')!.getAttribute('data-tip'),
+        };
+        port.destroy(); root.remove();
+      }
+      return result;
+    });
+    expect(out).toEqual({
+      upright: expect.objectContaining({ orient: 'v', before: ['ask', 'raw'], after: ['ask', 'raw'], lit: true, litAnchor: true, litByRecord: true, inLane: true, edges: [true, true], role: 'note', tip: 'Who hears about changes? (the whole question)' }),
+      lanes: expect.objectContaining({ orient: 'h', before: ['ask', 'raw'], after: ['ask', 'raw'], lit: true, litAnchor: true, litByRecord: true, inLane: true, edges: [true, true] }),
+    });
+    expect((out as Record<string, { alongGap: number }>).upright.alongGap).toBeLessThan(2);
+    expect((out as Record<string, { alongGap: number }>).lanes.alongGap).toBeLessThan(2);
     expect(errors).toEqual([]);
   });
 

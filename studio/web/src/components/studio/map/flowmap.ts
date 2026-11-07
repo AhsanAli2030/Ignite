@@ -132,6 +132,9 @@ function nodeLabel(n: MapNode) { return n.name + (n.secs ? ': ' + n.secs.map((s)
 /** Not in the artifact: a brief node is read as it shows, its name and what happens there. */
 const briefLabel = (n: MapNode, sub: string) => n.name + (sub ? ', ' + sub : '');
 function noteHTML(x: MapNote) {
+  /* Not in the artifact's markup: its pending piece (interview-v2 `.s-iv2-pending`) as a note. The state is its own: the question being asked
+     is brighter, the ones the interview still holds open are raw, and the anchor's state never reaches it. The tooltip is the whole question. */
+  if (x.kind === 'ask') return '<span class="s-fm-piece s-fm-ask" role="note" tabindex="0" data-note="' + esc(x.id) + '" data-key="note:' + esc(x.id) + '" data-state="' + (x.asking ? 'ask' : 'raw') + '" data-trunc data-cinder-perch aria-label="' + esc(x.tip) + '" data-tip="' + esc(x.tip) + '"><span>' + esc(pick(x.t)) + '</span></span>';
   if (x.kind === 'rule') return '<button type="button" class="s-fm-piece s-fm-rule" data-note="' + x.id + '" data-key="note:' + x.id + '" data-state="solid" aria-label="' + esc(x.t[0]) + '" data-tip="' + esc(x.tip) + '"><span>' + esc(pick(x.t)) + '</span></button>';
   return '<button type="button" class="s-fm-piece s-fm-badge" data-note="' + x.id + '" data-key="note:' + x.id + '" data-state="solid" aria-label="' + esc(x.tip) + '" data-tip="' + esc(x.tip) + '">' + I(x.icon || '') + '<span>' + esc(pick(x.t)) + '</span></button>';
 }
@@ -271,7 +274,7 @@ export class FlowMapEngine {
       if (g.dataset.state !== s) { if (g.dataset.state === 'hot') this.cool(g); g.dataset.state = s; }
     });
     (D.verbs || []).forEach((v) => { const x = $('[data-verb="' + v.id + '"]', board), g = $<SVGGElement>('[data-edge="' + v.edge + '"]', board); if (x && g) x.dataset.state = g.dataset.state; });
-    (D.notes || []).forEach((x) => { const n = this.el('note:' + x.id), a = this.stOf(x.anchor); if (n) n.dataset.state = M.stage === 'brief' || done(a) || a === 'firing' ? 'solid' : 'raw'; });
+    (D.notes || []).forEach((x) => { const n = this.el('note:' + x.id), a = this.stOf(x.anchor); if (n && x.kind !== 'ask') n.dataset.state = M.stage === 'brief' || done(a) || a === 'firing' ? 'solid' : 'raw'; });
   }
   private cool(e: Element) {
     e.setAttribute('data-cool', ''); clearTimeout(this.cools.get(e));
@@ -331,10 +334,15 @@ export class FlowMapEngine {
       D.nodes.forEach((n) => { const e = this.el(n.id); if (e && !$('.s-fm-sec', e) && usesOf(n).indexOf(id) >= 0) add(e); });   // a node whose slot has other content (Build's miniature): lit by what its sections use
     } else if (kind === 'node') {
       const e = this.el(id); add(e); if (e) $$('.s-fm-sec', e).forEach(add); recs = this.byId[id] ? usesOf(this.byId[id]) : [];
+      (D.notes || []).forEach((x) => { if (x.kind === 'ask' && x.anchor === id) add(this.el('note:' + x.id)); });   // not in the artifact: the questions about a screen stay lit with it
     } else if (kind === 'sec') {
       const p = id.split('/'), n = this.byId[p[0]], d = n && n.secs.find((x) => x.id === p[1]), e = this.el(p[0]);
       add(e); if (e) add($('[data-sec="' + p[1] + '"]', e)); recs = d ? d.uses : [];
-    } else if (kind === 'note') { add(this.el(key)); recs = this.noteById[id] ? this.noteById[id].uses : []; }
+    } else if (kind === 'note') {
+      const x = this.noteById[id];
+      add(this.el(key)); recs = x ? x.uses : [];
+      if (x?.kind === 'ask') add(this.el(x.anchor));   // not in the artifact: a question lights the screen it is about
+    }
     recs.forEach((r) => add(this.el('rec:' + r)));
   }
 
@@ -382,28 +390,44 @@ export class FlowMapEngine {
     const GS = Math.max(16, Math.min(K.G, (aw - 2 * P - 16 - nk * NW) / Math.max(1, nk - 1)));   // siblings close up before the map pans
     const HH = 24, avail = ah - 2 * P - (RH ? HH + RH + K.G : 0) - 2 * K.G;
     const NH = Math.max(K.NHmin, Math.min(232, avail / 2)), G = K.G;
-    const lw = Math.max(aw, 2 * P + 16 + nk * NW + (nk - 1) * GS), lh = Math.max(ah, 2 * P + 2 * NH + 2 * G + (RH ? HH + RH + G : 0));
+    const brief = this.M.stage === 'brief';   // a brief node is the top strip of its plan cell, as in the lanes layout
+    /* the questions the interview left open hang under their page, stacked. The home page's keep to the left of the line that runs down from it to
+       the pages (so none sits on it) and may reach the row of pages, which then moves down to make room */
+    const asks = (D.notes || []).filter((x) => x.kind === 'ask'), home = D.nodes.find((n) => n.depth === 0), above = new Map<string, Box>();
+    asks.forEach((x) => { const e = this.el('note:' + x.id); if (e) e.style.maxWidth = Math.round(x.anchor === home?.id ? NW - 16 : NW) + 'px'; });
+    const lead = (x: MapNote) => (x.asking ? 44 : 8);   // the question being asked keeps 44px of air above it for Cinder, as a screen's top does
+    const homeAsks = asks.filter((x) => x.anchor === home?.id).reduce((h, x, i) => { const e = this.el('note:' + x.id); return e ? h + (i ? 4 : lead(x)) + this.size(e).u : h; }, 0);
+    const drop = homeAsks ? Math.max(0, (brief ? K.BH : NH) + homeAsks + 8 - (NH + G)) : 0;
+    const lw = Math.max(aw, 2 * P + 16 + nk * NW + (nk - 1) * GS), lh = Math.max(ah, 2 * P + 2 * NH + 2 * G + drop + (RH ? HH + RH + G : 0));
     this.z = 1; root.toggleAttribute('data-pan', lw > aw + 1 || lh > ah + 1);
     board.style.width = lw + 'px'; board.style.height = lh + 'px'; board.style.transform = 'none';
     board.dataset.density = NW >= K.NWfull && NH >= K.NHfull ? 'full' : 'lite';
     if (NW < 132) board.dataset.narrow = '2'; else if (NW < 160) board.dataset.narrow = '1'; else board.removeAttribute('data-narrow');
-    const used = 2 * NH + 2 * G + (RH ? HH + RH + G : 0), y0 = P + G + Math.max(0, (lh - 2 * P - used) / 2), rowW = nk * NW + (nk - 1) * GS, x0 = (lw - rowW) / 2;
-    const brief = this.M.stage === 'brief';   // a brief node is the top strip of its plan cell, as in the lanes layout
+    const used = 2 * NH + 2 * G + drop + (RH ? HH + RH + G : 0), y0 = P + G + Math.max(0, (lh - 2 * P - used) / 2), rowW = nk * NW + (nk - 1) * GS, x0 = (lw - rowW) / 2;
     D.nodes.forEach((n) => {
-      const e = this.el(n.id), full = n.depth === 0 ? { x: (lw - NW) / 2, y: y0, w: NW, h: NH } : { x: x0 + (n.idx ?? 0) * (NW + GS), y: y0 + NH + G, w: NW, h: NH };
+      const e = this.el(n.id), full = n.depth === 0 ? { x: (lw - NW) / 2, y: y0, w: NW, h: NH } : { x: x0 + (n.idx ?? 0) * (NW + GS), y: y0 + NH + G + drop, w: NW, h: NH };
       const c = brief ? { ...full, h: K.BH } : full;
       if (e) { box4(e, c.x, c.y, c.w, c.h); R[n.id] = this.ab(c); }
     });
-    const ry = y0 + 2 * NH + G + G, rw = Math.min(Math.max(NW, 140), 232), rx = (lw - (recs.length * rw + (recs.length - 1) * GS)) / 2;
+    const hangs = new Map<string, Box>();   // what each question hangs from: its page, then the question above it
+    asks.forEach((x) => {
+      const e = this.el('note:' + x.id), A = hangs.get(x.anchor) ?? R[x.anchor]; if (!e || !A) return;
+      const s = this.size(e), u = A.u1 + (hangs.has(x.anchor) ? 4 : lead(x)), c = R[x.anchor]!.vc;   // c: the page's middle, where the line to its pages leaves it
+      const v0 = x.anchor === home?.id ? c - 8 - s.v : c - s.v / 2, B: Box = { u0: u, u1: u + s.u, v0, v1: v0 + s.v, uc: u + s.u / 2, vc: x.anchor === home?.id ? v0 + s.v - 10 : c };   // vc: where the quiet line meets it
+      this.moveTo(e, u, v0); R['note:' + x.id] = B; hangs.set(x.anchor, B); above.set('note:' + x.id, A);
+    });
+    const deep = Math.max(lh, ...[...hangs.values()].map((b) => b.u1 + P));   // a page with many questions reaches past the board: it grows to hold them
+    if (deep > lh) { board.style.height = deep + 'px'; root.toggleAttribute('data-pan', true); }
+    const ry = y0 + 2 * NH + G + drop + G, rw = Math.min(Math.max(NW, 140), 232), rx = (lw - (recs.length * rw + (recs.length - 1) * GS)) / 2;
     $$('.s-fm-lane--keeps', board).forEach((e) => { box4(e, P, ry, lw - 2 * P, RH + HH); const nm = e.firstChild as HTMLElement; nm.style.left = (rx - P) + 'px'; nm.style.top = '6px'; });
     recs.forEach((r, i) => { const e = this.el('rec:' + r.id), c = { x: rx + i * (rw + GS), y: ry + HH, w: rw, h: RH }; if (e) { box4(e, c.x, c.y, c.w, c.h); R['rec:' + r.id] = this.ab(c); } });
     this.fitRows();
-    (D.edges || []).forEach((e) => {   // home to each page: down, along a bus, down into its top
-      const A = R[e.a], B = R[e.b], gEl = $<SVGGElement>('[data-edge="' + e.id + '"]', board); if (!A || !B || !gEl) return;
-      const mid = (A.u1 + B.u0) / 2, pts: Pt[] = Math.abs(A.vc - B.vc) < 1 ? [[A.u1, A.vc], [B.u0 - 3, B.vc]] : [[A.u1, A.vc], [mid, A.vc], [mid, B.vc], [B.u0 - 3, B.vc]];
-      const r = route(pts.map((p) => this.xy(p)), true); gEl.children[0].setAttribute('d', r[0]); gEl.children[1].setAttribute('d', r[1]);
+    (D.edges || []).forEach((e) => {   // home to each page: down, along a bus, down into its top; a question hangs from its page (or the question above it) by a quiet line
+      const B = R[e.b], A = above.get(e.b) ?? R[e.a], gEl = $<SVGGElement>('[data-edge="' + e.id + '"]', board); if (!A || !B || !gEl) return;
+      const mid = (A.u1 + B.u0) / 2, pts: Pt[] = e.kind === 'soft' ? [[A.u1, B.vc], [B.u0 - 3, B.vc]] : Math.abs(A.vc - B.vc) < 1 ? [[A.u1, A.vc], [B.u0 - 3, B.vc]] : [[A.u1, A.vc], [mid, A.vc], [mid, B.vc], [B.u0 - 3, B.vc]];
+      const r = route(pts.map((p) => this.xy(p)), e.kind !== 'soft'); gEl.children[0].setAttribute('d', r[0]); gEl.children[1].setAttribute('d', r[1]);
     });
-    const svg = $<SVGSVGElement>('.s-fm-edges', board)!; svg.setAttribute('width', String(lw)); svg.setAttribute('height', String(lh));
+    const svg = $<SVGSVGElement>('.s-fm-edges', board)!; svg.setAttribute('width', String(lw)); svg.setAttribute('height', String(deep));
   }
   layout() {
     if (this.dead) return;
@@ -452,7 +476,10 @@ export class FlowMapEngine {
       const ne = this.el('note:' + x.id), an = R[x.anchor]; if (!ne || !an) return;
       if (g.vert) ne.style.maxWidth = Math.round(g.CW - 2 * K.inset) + 'px'; else ne.style.maxWidth = Math.round(g.NW) + 'px';
       const s = this.size(ne);
-      if (x.kind === 'rule') {
+      if (x.kind === 'ask') {   // an open question hangs in its cell, level with the screens' strips and centred on the lane (the artifact's q3c)
+        const c = at(x.lane ?? 0, x.col ?? 0), cb = this.ab(brief ? { ...c, h: K.BH } : c);
+        this.moveTo(ne, cb.u0, cb.vc - s.v / 2); R['note:' + x.id] = { u0: cb.u0, u1: cb.u0 + s.u, v0: cb.vc - s.v / 2, v1: cb.vc + s.v / 2, uc: cb.u0 + s.u / 2, vc: cb.vc };
+      } else if (x.kind === 'rule') {
         const on = this.edgeOf(x.on), src = on && R[on.a]; if (!src) return;
         const u = an.uc + Math.max(36, (an.u1 - an.uc) * 0.55);
         this.moveTo(ne, u, src.vc - s.v / 2); R['note:' + x.id] = { u0: u, u1: u + s.u, v0: src.vc - s.v / 2, v1: src.vc + s.v / 2, uc: u + s.u / 2, vc: src.vc, on: src };

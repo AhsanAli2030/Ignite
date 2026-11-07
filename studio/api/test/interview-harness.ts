@@ -42,19 +42,19 @@ export async function install() {
 }
 
 const now = new Date('2026-11-07T10:00:00Z');
-export const msg = (role: 'STUDIO' | 'PERSON', text: string, i: number, dimension: string | null = role === 'STUDIO' ? 'rules' : null) => ({ id: `m${i}`, projectId: 'p1', role, text, dimension, suggestions: [] as string[], createdAt: new Date(now.getTime() + i) });
+export const msg = (role: 'STUDIO' | 'PERSON', text: string, i: number, dimension: string | null = role === 'STUDIO' ? 'rules' : null) => ({ id: `m${i}`, projectId: 'p1', role, text, dimension, suggestions: [] as string[], label: null as string | null, about: null as string | null, createdAt: new Date(now.getTime() + i) });
 export const rule = (text: string) => ({ text, kind: 'validation' as const });
 
 /** A project's rows and its one brief row; `prisma` honours `rev` as the database does. `created`: every message written. */
 export function world(kind: 'APP' | 'SITE', rows: ReturnType<typeof msg>[], data: unknown) {
   const w = {
-    rows, created: [] as { role: string; text: string; dimension?: string | null; suggestions?: string[] }[], usage: [] as { label: string }[], projectUpdates: [] as unknown[],
+    rows, created: [] as { role: string; text: string; dimension?: string | null; suggestions?: string[]; label?: string | null; about?: string | null }[], usage: [] as { label: string }[], projectUpdates: [] as unknown[],
     brief: { id: 'b1', projectId: 'p1', version: 1, data, coverage: 0, rev: 0, approvedAt: null as Date | null, createdAt: now },
   };
   const prisma = {
     message: {
       findMany: async () => w.rows,
-      create: async ({ data: d }: { data: { role: 'STUDIO' | 'PERSON'; text: string; dimension?: string | null; suggestions?: string[] } }) => { w.created.push({ role: d.role, text: d.text, dimension: d.dimension, suggestions: d.suggestions }); return { ...msg(d.role, d.text, 99, d.dimension ?? null), suggestions: d.suggestions ?? [] }; },
+      create: async ({ data: d }: { data: { role: 'STUDIO' | 'PERSON'; text: string; dimension?: string | null; suggestions?: string[]; label?: string | null; about?: string | null } }) => { w.created.push({ role: d.role, text: d.text, dimension: d.dimension, suggestions: d.suggestions, label: d.label, about: d.about }); return { ...msg(d.role, d.text, 99, d.dimension ?? null), suggestions: d.suggestions ?? [], label: d.label ?? null, about: d.about ?? null }; },
     },
     brief: {
       findFirst: async () => structuredClone(w.brief),

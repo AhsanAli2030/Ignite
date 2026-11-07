@@ -4,9 +4,12 @@
  * stage, so the prototype behaves like the real loop.
  */
 import { siteCoverage, siteStageOf, type BriefPatch, type SetPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
-import { removalOf, takeOut } from '../interviewer';
+import { siteThings } from '@/lib/studio/brief/site-sentences';
+import { linker } from '@/lib/studio/brief/sentences';
+import { asksQuestion, openQuestionPatch, removalOf, takeOut } from '../interviewer';
 
-type Turn = { patches: SetPatch[]; question: string; dimension: SiteDimensionKey; suggestions: string[] };
+/** `label` and `about`: what the map says of the question and what it is about (a mention ref), as the interviewer's `ask` tool gives them. */
+type Turn = { patches: SetPatch[]; question: string; dimension: SiteDimensionKey; suggestions: string[]; label: string; about: string };
 const auto = (a: string) => /decide for me|you choose|propose|skip/i.test(a);
 const camel = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+(.)/g, (_, c: string) => c.toUpperCase()).replace(/[^a-zA-Z0-9]/g, '').replace(/^[^a-z]+/, '') || 'page';
 const kebab = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -45,25 +48,33 @@ function patchesFor(b: SiteBrief, dim: SiteDimensionKey, a: string): SetPatch[] 
   }
 }
 
-const QUESTIONS: Record<SiteDimensionKey, [string, string[]]> = {
-  purpose: ['What is the one thing a visitor should do before they leave — get in touch, book, visit or buy?', ['Get in touch', 'Book a visit', 'Decide for me']],
-  audience: ['Who arrives on the site, and what are they hoping to find in the first ten seconds?', ['Locals looking for us', 'People who were recommended us', 'Decide for me']],
-  pages: ['Besides the home page, which pages do people need — about, services, work, prices, contact?', ['About, Services and Contact', 'Work and Contact', 'Decide for me']],
-  content: ['What do you offer, in your own words — the three things people come to you for?', ['I’ll list them', 'Decide for me']],
-  voice: ['How should it sound when it talks to people: warm and plain, formal and precise, or playful?', ['Warm and plain', 'Formal and precise', 'Playful']],
-  contact: ['When someone fills in the form, which email address should it go to?', ['Decide for me']],
-  look: ['Do you have a logo or photographs to upload, or a look in mind — colours, a site you admire, a mood?', ['I’ll upload my logo', 'Studio designs an original look']],
-  motion: ['How should the site move: calm and still like a book, gently lively, or bold and playful when you touch it?', ['Calm, slow reveals', 'Gently lively', 'Bold and playful']],
+const QUESTIONS: Record<SiteDimensionKey, [question: string, suggestions: string[], label: string]> = {
+  purpose: ['What is the one thing a visitor should do before they leave — get in touch, book, visit or buy?', ['Get in touch', 'Book a visit', 'Decide for me'], 'The one thing to do?'],
+  audience: ['Who arrives on the site, and what are they hoping to find in the first ten seconds?', ['Locals looking for us', 'People who were recommended us', 'Decide for me'], 'Who arrives?'],
+  pages: ['Besides the home page, which pages do people need — about, services, work, prices, contact?', ['About, Services and Contact', 'Work and Contact', 'Decide for me'], 'Which other pages?'],
+  content: ['What do you offer, in your own words — the three things people come to you for?', ['I’ll list them', 'Decide for me'], 'What do you offer?'],
+  voice: ['How should it sound when it talks to people: warm and plain, formal and precise, or playful?', ['Warm and plain', 'Formal and precise', 'Playful'], 'How should it sound?'],
+  contact: ['When someone fills in the form, which email address should it go to?', ['Decide for me'], 'Where do forms go?'],
+  look: ['Do you have a logo or photographs to upload, or a look in mind — colours, a site you admire, a mood?', ['I’ll upload my logo', 'Studio designs an original look'], 'A look in mind?'],
+  motion: ['How should the site move: calm and still like a book, gently lively, or bold and playful when you touch it?', ['Calm, slow reveals', 'Gently lively', 'Bold and playful'], 'How should it move?'],
+};
+
+/** The page a topic's question is about: the one that carries it (contact: the page that says so), the home page for the rest that name no page. */
+const pageOf = (b: SiteBrief, dim: SiteDimensionKey) => {
+  const page = dim === 'contact' ? b.pages.find((p) => /contact|enquir/i.test(`${p.key} ${p.title}`)) : dim === 'purpose' || dim === 'pages' ? b.pages.find((p) => p.path === '/') : undefined;
+  return page ? `page:${page.key}` : '';
 };
 
 /**
  * What the scripted interviewer makes of words the person wrote into a website's brief (an edit, not an answer): "Take out: X" removes
- * the list item that says X (nothing, when none does); any other words are a motion idea.
+ * the list item that says X (nothing, when none does); words that end in "?" are an open question (it decides nothing); any other
+ * words are a motion idea.
  */
 export function siteEditPatches(b: SiteBrief, text: string): BriefPatch[] {
   const gone = takeOut(text);
   if (gone !== null) return [removalOf(b, gone)].filter((p) => p !== null);
-  return [{ path: 'motion.ideas.-', value: text.trim() }];
+  const words = text.trim();
+  return [asksQuestion(words) ? openQuestionPatch(linker(siteThings(b)), words) : { path: 'motion.ideas.-', value: words }];
 }
 
 export function siteInterviewTurn(b: SiteBrief, asked: SiteDimensionKey | null, answer: string, apply: (b: SiteBrief, p: SetPatch) => SiteBrief): Turn {
@@ -74,8 +85,8 @@ export function siteInterviewTurn(b: SiteBrief, asked: SiteDimensionKey | null, 
   const cov = siteCoverage(next);
   const stage = siteStageOf(next, cov);
   if (!stage.focus) {
-    return { patches, dimension: 'pages', question: `That covers it: ${next.pages.length} pages, ${next.contact.forms.length} form${next.contact.forms.length === 1 ? '' : 's'}, and the look comes next. Anything missing before you review the brief?`, suggestions: ['Review the brief', 'Add a page'] };
+    return { patches, label: '', about: '', dimension: 'pages', question: `That covers it: ${next.pages.length} pages, ${next.contact.forms.length} form${next.contact.forms.length === 1 ? '' : 's'}, and the look comes next. Anything missing before you review the brief?`, suggestions: ['Review the brief', 'Add a page'] };
   }
-  const [question, suggestions] = QUESTIONS[stage.focus];
-  return { patches, dimension: stage.focus, question, suggestions };
+  const [question, suggestions, label] = QUESTIONS[stage.focus];
+  return { patches, dimension: stage.focus, question, suggestions, label, about: pageOf(next, stage.focus) };
 }

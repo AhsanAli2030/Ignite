@@ -45,6 +45,6 @@ test('an empty brief: no section without a sentence, nothing breaks', () => {
 });
 
 test('open questions are bound list items, in their own section', () => {
-  const b = { ...marrow, openQuestions: ['Who runs the café on Sundays?'] };
-  expect(siteSentences(b).find((s) => s.id === 'open-0')).toMatchObject({ group: 'open', bind: 'openQuestions.0', text: 'Who runs the café on Sundays?' });
+  const b = { ...marrow, openQuestions: [{ text: 'Who runs the café on Sundays?', label: 'Who runs Sundays?', about: 'page:visit' }] };
+  expect(siteSentences(b).find((s) => s.id === 'open-0')).toMatchObject({ group: 'open', bind: 'openQuestions.0.text', text: 'Who runs the café on Sundays?' });
 });

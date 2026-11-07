@@ -12,6 +12,16 @@ export const FIELD_TYPES = [
   'email', 'phone', 'url', 'image', 'relation',
 ] as const;
 
+/**
+ * A thing the interview left undecided. `label`: 2–5 words ending in "?", what the flow map says of it; `about`: a mention ref
+ * (`page:<screen key>`, `role:<role key>`, `rec:<record key>`) or ''. A stored string is read as `{ text }`, so nothing is migrated.
+ */
+export const openQuestionSchema = z.preprocess(
+  (v) => (typeof v === 'string' ? { text: v } : v),
+  z.object({ text: z.string().min(1), label: z.string().default(''), about: z.string().default('') }),
+);
+export type OpenQuestion = z.infer<typeof openQuestionSchema>;
+
 export const fieldSchema = z.object({
   key,
   label: z.string().min(1),
@@ -115,7 +125,7 @@ export const briefSchema = z.object({
     personas: z.array(z.object({ name: z.string().min(1), role: key, story: z.string().default('') })).default([]),
     volume: z.enum(['small', 'medium', 'large']).default('medium'),
   }),
-  openQuestions: z.array(z.string()).default([]),
+  openQuestions: z.array(openQuestionSchema).default([]),
 });
 
 export type Brief = z.infer<typeof briefSchema>;

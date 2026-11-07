@@ -8,7 +8,7 @@ import { InterviewError, saveTurn } from '../interview-error';
 import { REPO, SITE_INTERVIEWER_ENTRY, claudeChildEnv, claudeProblem } from '../paths';
 import { killGroup, spawnGroup } from '../proc';
 import { ProjectsService } from '../projects.service';
-import { INTERVIEW_TURN_LIMIT_MS, SITE_DIMENSIONS, patchOfEvent, siteCoverage, siteStageOf, type BriefPatch, type InterviewEvent, type ModelSpend, type SiteDimensionKey } from '../shared';
+import { INTERVIEW_TURN_LIMIT_MS, SITE_DIMENSIONS, cleanAsk, patchOfEvent, siteCoverage, siteStageOf, type BriefPatch, type InterviewEvent, type ModelSpend, type SiteDimensionKey } from '../shared';
 import { UsageService } from '../usage.service';
 import { SiteService } from './site.service';
 
@@ -33,7 +33,7 @@ const FALLBACK: Record<SiteDimensionKey, string> = {
   voice: 'How should it sound when it talks to people: warm and plain, formal and precise, or playful?',
 };
 
-type Asked = { question: string; dimension: SiteDimensionKey; suggestions: string[] };
+type Asked = { question: string; dimension: SiteDimensionKey; suggestions: string[]; label: string; about: string };
 
 /** One turn of a website's interview: the same stream as an app's, run by the site interviewer over the site Brief. */
 @Injectable()
@@ -74,7 +74,7 @@ export class SiteInterviewService {
           emit(e as InterviewEvent);
         } else if (e.type === 'ask' && typeof e.question === 'string' && !got.asked) {
           const dimension = DIMENSION_KEYS.has(String(e.dimension)) ? (e.dimension as SiteDimensionKey) : 'purpose';
-          got.asked = { question: e.question, dimension, suggestions: Array.isArray(e.suggestions) ? (e.suggestions as string[]).slice(0, 4) : [] };
+          got.asked = { question: e.question, dimension, suggestions: Array.isArray(e.suggestions) ? (e.suggestions as string[]).slice(0, 4) : [], ...cleanAsk(e) };
         } else if (e.type === 'error' && typeof e.message === 'string') {
           got.failure = e.message;
         } else if (e.type === 'usage') {
@@ -135,10 +135,10 @@ export class SiteInterviewService {
       emit({ type: 'question.delta', text: chunk });
       await new Promise((r) => setTimeout(r, 18));
     }
-    const suggestions = asked?.suggestions ?? [];
-    const msg = await this.projects.addMessage(project.id, { role: 'STUDIO', text, dimension, suggestions });
+    const suggestions = asked?.suggestions ?? [], onMap = { label: asked?.label ?? '', about: asked?.about ?? '' };
+    const msg = await this.projects.addMessage(project.id, { role: 'STUDIO', text, dimension, suggestions, ...onMap });
     // the same event as an app's, naming a site dimension (the page only reads the words)
-    emit({ type: 'question.done', id: msg.id, dimension, suggestions } as unknown as InterviewEvent);
+    emit({ type: 'question.done', id: msg.id, dimension, suggestions, ...onMap } as unknown as InterviewEvent);
     return msg;
   }
 

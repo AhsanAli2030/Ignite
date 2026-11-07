@@ -47,8 +47,8 @@ function seed(): State {
   for (const f of SITES) {
     const created = now - f.ageH * H;
     s.rows.push({ id: `prj_${f.slug}`, slug: f.slug, name: f.name, oneLiner: f.brief.site.oneLiner, archived: false, createdAt: iso(created), updatedAt: iso(now - (f.stage === 'live' ? f.ageH : Math.min(f.ageH, 2) / 4) * H), awake: true, accent: f.accent, ...(f.slug === 'ateliertejo' ? { idle: true, upSince: now - (23 * H + 40 * 60_000) } : {}) });   // settings.html: Idle · 23h 40m
-    s.messages[f.slug] = f.transcript.map(([role, text, dimension, suggestions], i) => ({
-      id: `msg_${f.slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], createdAt: iso(created + i * 90_000),
+    s.messages[f.slug] = f.transcript.map(([role, text, dimension, suggestions, ask], i) => ({
+      id: `msg_${f.slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], label: ask?.label ?? null, about: ask?.about ?? null, createdAt: iso(created + i * 90_000),
     }));
     const approved = f.stage !== 'drafting';
     s.assets[f.slug] = f.brief.assets;
@@ -261,8 +261,8 @@ export function createSite(line: string, depth?: string): Project {
   s.briefs[slug] = [{ version: 1, data: brief, coverage: siteCoverage(brief).total, approvedAt: null, createdAt: iso(now) }];
   s.plans[slug] = null; s.looks[slug] = null;
   s.messages[slug] = [
-    { id: `msg_${slug}_0`, role: 'PERSON', text: line.trim(), dimension: null, suggestions: [], createdAt: iso(now) },
-    { id: `msg_${slug}_1`, role: 'STUDIO', text: 'Who is the site for first — the people you want to hear from — and what is the one thing they should do on it?', dimension: 'purpose', suggestions: ['Get in touch about a project', 'Book a visit', 'Buy something', 'Decide for me'], createdAt: iso(now + 800) },
+    { id: `msg_${slug}_0`, role: 'PERSON', text: line.trim(), dimension: null, suggestions: [], label: null, about: null, createdAt: iso(now) },
+    { id: `msg_${slug}_1`, role: 'STUDIO', text: 'Who is the site for first — the people you want to hear from — and what is the one thing they should do on it?', dimension: 'purpose', suggestions: ['Get in touch about a project', 'Book a visit', 'Buy something', 'Decide for me'], label: null, about: null, createdAt: iso(now + 800) },
   ];
   return siteProjectView(s.rows[s.rows.length - 1]);
 }
@@ -432,7 +432,7 @@ export function setSiteScenario(slug: string, status: ProjectStatus, { play = fa
     versions.splice(0, versions.length, { version: 1, data: structuredClone(fixture.brief), coverage: siteCoverage(fixture.brief).total, approvedAt: was.approvedAt, createdAt: was.createdAt });
     s.assets[slug] = structuredClone(fixture.brief.assets);
     const t = Date.now() - fixture.ageH * H;
-    s.messages[slug] = fixture.transcript.map(([role, text, dimension, suggestions], i) => ({ id: `msg_${slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], createdAt: iso(t + i * 90_000) }));
+    s.messages[slug] = fixture.transcript.map(([role, text, dimension, suggestions, ask], i) => ({ id: `msg_${slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], label: ask?.label ?? null, about: ask?.about ?? null, createdAt: iso(t + i * 90_000) }));
     s.outbox[slug] = slug === 'ateliertejo' ? TEJO_OUTBOX.map((m, i) => outboxMessage(slug, m.form, m.fields, Date.now() - m.agoMin * 60_000, m.delivered, i)) : [];
   }
   const brief = versions[versions.length - 1];

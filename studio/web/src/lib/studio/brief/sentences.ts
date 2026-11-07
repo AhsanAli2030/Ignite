@@ -19,7 +19,7 @@ export const GROUPS: readonly (readonly [Group, string])[] = [
 /** A Brief field that is one string, in `applyPatch`'s dot syntax. */
 export type BriefPath =
   | 'app.name' | 'app.oneLiner' | 'design.direction'
-  | `roles.${number}.description` | `rules.${number}.text` | `screens.${number}.purpose` | `notifications.${number}.when` | `openQuestions.${number}`;
+  | `roles.${number}.description` | `rules.${number}.text` | `screens.${number}.purpose` | `notifications.${number}.when` | `openQuestions.${number}.text`;
 
 /** A sentence as the document draws it: an app's (BriefSentence) or a website's (site-sentences.ts) fits it. */
 export type DocSentence = { group: string; id: string; text: string; bind?: string; tech?: [string, string][] };
@@ -154,7 +154,7 @@ export function briefSentences(b: Brief, detail: Detail = 'simple'): BriefSenten
     });
   }
   b.rules.forEach((r, i) => add({ group: 'how', id: `rule-${i}`, text: link(r.text), bind: `rules.${i}.text`, tech: [['rule', r.kind]] }));
-  b.openQuestions.forEach((q, i) => add({ group: 'how', id: `open-${i}`, text: link(q), bind: `openQuestions.${i}` }));
+  b.openQuestions.forEach((q, i) => add({ group: 'how', id: `open-${i}`, text: link(q.text), bind: `openQuestions.${i}.text` }));
 
   /* screens and reports */
   b.screens.forEach((s, i) => {

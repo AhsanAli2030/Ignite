@@ -3,7 +3,8 @@
  * update_brief and ask tools). It turns an answer into Brief patches for the dimension that was
  * asked, then asks about the new weakest dimension, so the prototype behaves like the real loop.
  */
-import { coverage, itemText, type Brief, type BriefPatch, type SetPatch, type DimensionKey } from 'studio-shared';
+import { askLabel, coverage, itemText, type Brief, type BriefPatch, type SetPatch, type DimensionKey } from 'studio-shared';
+import { briefThings, linker } from '@/lib/studio/brief/sentences';
 
 const camel = (s: string) =>
   s.trim().toLowerCase().replace(/[^a-z0-9]+(.)/g, (_, c: string) => c.toUpperCase()).replace(/[^a-zA-Z0-9]/g, '').replace(/^[^a-z]+/, '') || 'item';
@@ -13,7 +14,8 @@ const list = (s: string) =>
 const article = (w: string) => (/^[aeiou]/i.test(w) ? `an ${w}` : `a ${w}`);
 const decideForMe = (a: string) => /decide for me|propose|you choose|skip/i.test(a);
 
-type Turn = { patches: BriefPatch[]; question: string; dimension: DimensionKey; suggestions: string[] };
+/** `label` and `about`: what the map says of the question and what it is about (a mention ref), as the interviewer's `ask` tool gives them. */
+type Turn = { patches: BriefPatch[]; question: string; dimension: DimensionKey; suggestions: string[]; label: string; about: string };
 
 const DESIGN_DIRECTIONS: Record<string, { direction: string; canvas: string; ink: string; accent: string; heading: string; body: string }> = {
   calm: { direction: 'Calm and focused: light canvas, one confident accent, dense tables', canvas: '#FAFAF9', ink: '#18181B', accent: '#3F51B5', heading: 'Geist', body: 'Inter' },
@@ -92,33 +94,45 @@ export function removalOf(b: object, words: string): BriefPatch | null {
   return null;
 }
 
+/** Words that end in a question mark ask something: they decide nothing, so an edit records them as an open question instead of guessing. */
+export const asksQuestion = (words: string) => /\?\s*$/.test(words);
+
+/** The first thing a text names, as a mention ref (`page:today`, `role:physio`, `rec:invoice`) by the document's own linker; '' when it names none. */
+export const firstRef = (link: (text: string) => string, text: string) => /\[\[[^|\]]+\|([^\]]+)\]\]/.exec(link(text))?.[1] ?? '';
+
+/** The patch an edit that asks a question makes: the words as an open question, labelled as the map would, about what they name. */
+export const openQuestionPatch = (link: (text: string) => string, words: string): SetPatch => ({ path: 'openQuestions.-', value: { text: words, label: askLabel(words), about: firstRef(link, words) } });
+
 /** "Take out: X" as the person's edit: the words after the colon. */
 export const takeOut = (text: string) => /^take out:\s*([\s\S]+)$/i.exec(text.trim())?.[1]?.trim() ?? null;
 
 /**
  * What the scripted interviewer makes of words the person wrote into the brief (an edit, not an answer): "Take out: X" removes the
- * list item that says X (nothing, when none does); any other words are a rule.
+ * list item that says X (nothing, when none does); words that end in "?" are an open question (it decides nothing); any other words
+ * are a rule.
  */
 export function editPatches(b: Brief, text: string): BriefPatch[] {
   const gone = takeOut(text);
   if (gone !== null) return [removalOf(b, gone)].filter((p) => p !== null);
-  return patchesFor(b, 'rules', text.trim());
+  const words = text.trim();
+  return asksQuestion(words) ? [openQuestionPatch(linker(briefThings(b)), words)] : patchesFor(b, 'rules', words);
 }
 
-const QUESTIONS: Record<DimensionKey, (b: Brief) => { q: string; s: string[] }> = {
-  purpose: (b) => ({ q: `In one sentence, who is ${b.app.name || 'this'} for and what does it save them?`, s: [] }),
-  roles: () => ({ q: 'Who will use it? Name each kind of person — staff and anyone outside the team.', s: ['Admins and members', 'Staff and customers', 'Decide for me'] }),
-  records: () => ({ q: 'What are the main things it keeps track of? Name three or four.', s: ['Requests, tasks and comments', 'Customers, orders and invoices', 'Decide for me'] }),
+const ref = (kind: 'rec' | 'role', key?: string) => (key ? `${kind}:${key}` : '');
+const QUESTIONS: Record<DimensionKey, (b: Brief) => { q: string; s: string[]; label: string; about: string }> = {
+  purpose: (b) => ({ q: `In one sentence, who is ${b.app.name || 'this'} for and what does it save them?`, s: [], label: 'Who is it for?', about: '' }),
+  roles: () => ({ q: 'Who will use it? Name each kind of person — staff and anyone outside the team.', s: ['Admins and members', 'Staff and customers', 'Decide for me'], label: 'Who will use it?', about: '' }),
+  records: () => ({ q: 'What are the main things it keeps track of? Name three or four.', s: ['Requests, tasks and comments', 'Customers, orders and invoices', 'Decide for me'], label: 'What does it keep?', about: '' }),
   lifecycles: (b) => {
     const r = b.records.find((x) => !b.lifecycles.some((l) => l.record === x.key));
-    return { q: `Walk me through a ${r?.label.toLowerCase() ?? 'record'} from start to finish. What states does it pass through, and who moves it along?`, s: ['Draft → In review → Approved → Done', 'Open → Done', 'Let Studio propose one'] };
+    return { q: `Walk me through a ${r?.label.toLowerCase() ?? 'record'} from start to finish. What states does it pass through, and who moves it along?`, s: ['Draft → In review → Approved → Done', 'Open → Done', 'Let Studio propose one'], label: 'Start to finish?', about: ref('rec', r?.key) };
   },
-  rules: () => ({ q: 'What must never happen? A rule, a limit, or who can’t see what.', s: ['Only managers approve', 'People only see their own records', 'Decide for me'] }),
-  screens: (b) => ({ q: `When ${b.roles[0] ? article(b.roles[0].label.toLowerCase()) : 'someone'} opens the app in the morning, what should they see first?`, s: ['What needs my attention today', 'A list of everything open', 'Decide for me'] }),
-  notifications: () => ({ q: 'Who needs to hear about what, without having to look?', s: ['Assignees when something is assigned', 'Managers when something is late', 'Decide for me'] }),
-  reports: () => ({ q: 'What would a manager want to measure at the end of the month?', s: ['Throughput and lateness', 'Revenue and utilisation', 'Decide for me'] }),
-  design: (b) => ({ q: `What should ${b.app.name || 'it'} feel like? A few words on the mood is enough; I’ll propose the rest.`, s: ['Calm and focused', 'Rugged — used outdoors on a phone', 'Premium and quiet'] }),
-  demo: () => ({ q: 'Last one: shall I invent a few believable people and a month of data for the demo?', s: ['Yes, invent them', 'Use my team’s first names'] }),
+  rules: () => ({ q: 'What must never happen? A rule, a limit, or who can’t see what.', s: ['Only managers approve', 'People only see their own records', 'Decide for me'], label: 'What must never happen?', about: '' }),
+  screens: (b) => ({ q: `When ${b.roles[0] ? article(b.roles[0].label.toLowerCase()) : 'someone'} opens the app in the morning, what should they see first?`, s: ['What needs my attention today', 'A list of everything open', 'Decide for me'], label: 'Their first screen?', about: ref('role', b.roles.find((r) => r.staff)?.key) }),
+  notifications: (b) => ({ q: 'Who needs to hear about what, without having to look?', s: ['Assignees when something is assigned', 'Managers when something is late', 'Decide for me'], label: 'Who hears about changes?', about: ref('rec', b.records[0]?.key) }),
+  reports: () => ({ q: 'What would a manager want to measure at the end of the month?', s: ['Throughput and lateness', 'Revenue and utilisation', 'Decide for me'], label: 'What to measure?', about: '' }),
+  design: (b) => ({ q: `What should ${b.app.name || 'it'} feel like? A few words on the mood is enough; I’ll propose the rest.`, s: ['Calm and focused', 'Rugged — used outdoors on a phone', 'Premium and quiet'], label: 'What should it feel like?', about: '' }),
+  demo: () => ({ q: 'Last one: shall I invent a few believable people and a month of data for the demo?', s: ['Yes, invent them', 'Use my team’s first names'], label: 'Invent demo people?', about: '' }),
 };
 
 /**
@@ -131,8 +145,8 @@ export function interviewTurn(brief: Brief, askedAbout: DimensionKey | null, ans
   for (const p of patches) next = apply(next, p);
   const cov = coverage(next);
   if (!cov.weakest || cov.total >= 96) {
-    return { brief: next, patches, dimension: 'purpose', suggestions: [REVIEW], question: 'That covers everything I need. Review the brief — edit anything that’s not quite right — and approve it when you’re ready to build.' };
+    return { brief: next, patches, dimension: 'purpose', suggestions: [REVIEW], label: '', about: '', question: 'That covers everything I need. Review the brief — edit anything that’s not quite right — and approve it when you’re ready to build.' };
   }
-  const { q, s } = QUESTIONS[cov.weakest](next);
-  return { brief: next, patches, dimension: cov.weakest, suggestions: s, question: q };
+  const { q, s, label, about } = QUESTIONS[cov.weakest](next);
+  return { brief: next, patches, dimension: cov.weakest, suggestions: s, question: q, label, about };
 }

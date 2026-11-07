@@ -49,8 +49,8 @@ function seed(): State {
   const add = (slug: string, name: string, ageH: number, opts: { archived?: boolean; upSince?: number; changedAgoH?: number } = {}) => {
     const brief = BRIEFS[slug];
     s.projects.push({ id: `prj_${slug}`, slug, name, oneLiner: brief.app.oneLiner || null, archived: !!opts.archived, createdAt: iso(now - ageH * H), updatedAt: iso(now - (opts.changedAgoH ?? Math.min(ageH, 3) / 3) * H), previewAwake: true, upSince: opts.upSince });
-    s.messages[slug] = (TRANSCRIPTS[slug] ?? []).map(([role, text, dimension, suggestions], i, all) => ({
-      id: `msg_${slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], createdAt: iso(now - ageH * H + (i - all.length) * 90_000 + ageH * H * 0.5),
+    s.messages[slug] = (TRANSCRIPTS[slug] ?? []).map(([role, text, dimension, suggestions, ask], i, all) => ({
+      id: `msg_${slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], label: ask?.label ?? null, about: ask?.about ?? null, createdAt: iso(now - ageH * H + (i - all.length) * 90_000 + ageH * H * 0.5),
     }));
   };
   add('harbour', 'Harbour Clinics', 30);
@@ -348,8 +348,8 @@ export function createProject(line: string): Project {
   s.projects.push({ id: `prj_${slug}`, slug, name, oneLiner: line.trim(), archived: false, createdAt: iso(now), updatedAt: iso(now), previewAwake: false });
   s.briefs[slug] = [{ version: 1, data: brief, coverage: coverage(brief).total, approvedAt: null, createdAt: iso(now) }];
   s.messages[slug] = [
-    { id: `msg_${slug}_0`, role: 'PERSON', text: line.trim(), dimension: null, suggestions: [], createdAt: iso(now) },
-    { id: `msg_${slug}_1`, role: 'STUDIO', text: 'Who will use it? Name each kind of person — staff and anyone outside the team.', dimension: 'roles', suggestions: ['Admins and members', 'Staff and customers', 'Decide for me'], createdAt: iso(now + 800) },
+    { id: `msg_${slug}_0`, role: 'PERSON', text: line.trim(), dimension: null, suggestions: [], label: null, about: null, createdAt: iso(now) },
+    { id: `msg_${slug}_1`, role: 'STUDIO', text: 'Who will use it? Name each kind of person — staff and anyone outside the team.', dimension: 'roles', suggestions: ['Admins and members', 'Staff and customers', 'Decide for me'], label: null, about: null, createdAt: iso(now + 800) },
   ];
   return projectView(s.projects[s.projects.length - 1]);
 }

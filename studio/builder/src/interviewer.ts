@@ -7,7 +7,7 @@
  * update_brief and ask; this script applies patches to its own copy of the Brief (studio-shared) so
  * the tool result can report coverage and lint, and prints NDJSON on stdout for the API to persist
  * and relay:
- *   {type:'brief.patch', path, value | op:'remove', match?} · {type:'coverage', ...} · {type:'ask', question, dimension, suggestions}
+ *   {type:'brief.patch', path, value | op:'remove', match?} · {type:'coverage', ...} · {type:'ask', question, dimension, suggestions, label, about}
  *   {type:'usage', turns, costUsd, spend} · {type:'error', message}
  * Exit 0 when ask was called, 2 when the turn ended without a question, 1 on a crash or bad input.
  *
@@ -49,7 +49,7 @@ const editInputSchema = baseInput.extend({ edit: z.string().min(1), open: z.stri
 type Line = z.infer<typeof inputSchema>['transcript'][number];
 
 /** The system prompt's addendum for an edit (`--mode edit`): the words are the person's own change to the brief, not an answer. */
-const EDIT_ADDENDUM = '\n\n## This turn\nThis turn is an edit the person wrote into the brief. Record it. Don’t ask anything; the open question stays open. Record only what the words decide; don’t guess the rest.';
+const EDIT_ADDENDUM = '\n\n## This turn\nThis turn is an edit the person wrote into the brief. Record it. Don’t ask anything; the open question stays open. If the words leave something undecided, add it to openQuestions (label for the map, about what) instead of guessing.';
 
 const STOP = new Set('a an the and or but of to in on for with at by from is are be it this that you your do does should would can will what who how when which there their they them we our i me my any as if so not no yes'.split(' '));
 const words = (t: string) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)));
@@ -173,9 +173,9 @@ async function main() {
 
   const ask = tool(
     'ask',
-    'Finish the turn: the one next question (≤ 2 sentences, plus an optional one-sentence recap when the stage changes; plain words, no preamble), the dimension it is about, and 2–4 short ready-to-send answers.',
-    { question: z.string(), dimension: z.enum(DIMENSION_KEYS), suggestions: z.array(z.string()) },
-    async ({ question, dimension, suggestions }) => {
+    'Finish the turn: the one next question (≤ 2 sentences, plus an optional one-sentence recap when the stage changes; plain words, no preamble), the dimension it is about, and 2–4 short ready-to-send answers. Also its `label`: 2–5 words ending in "?", what the map says beside the screen it is about ("Who hears about changes?"), and what it is `about`: page:<screen key>, role:<role key> or rec:<record key> (leave it out when it is about none of them).',
+    { question: z.string(), dimension: z.enum(DIMENSION_KEYS), suggestions: z.array(z.string()), label: z.string().optional(), about: z.string().optional() },
+    async ({ question, dimension, suggestions, label, about }) => {
       // A question that mostly repeats an earlier one is sent back (twice at most, so a turn always ends).
       const twin = earlier.find((m) => overlap(question, m.text) >= REPEAT_AT);
       if (!asked && twin && repeatsRejected < 2) {
@@ -189,7 +189,7 @@ async function main() {
       }
       if (!asked && question.trim()) {
         asked = true;
-        out({ type: 'ask', question: question.trim(), dimension, suggestions: suggestions.map((s) => s.trim()).filter(Boolean).slice(0, 4) });
+        out({ type: 'ask', question: question.trim(), dimension, suggestions: suggestions.map((s) => s.trim()).filter(Boolean).slice(0, 4), label: label ?? '', about: about ?? '' });
       }
       const lastTwo = earlier.slice(-2).map((m) => m.dimension);
       const note = lastTwo.length === 2 && lastTwo.every((d) => d === dimension) ? ' (Note: that is the third question in a row on this topic; move on next time.)' : '';

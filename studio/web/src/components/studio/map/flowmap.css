@@ -19,7 +19,8 @@
 .s-fm-piece { position: absolute; box-sizing: border-box; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
   transition: border-color var(--dur-hover) ease, background-color var(--dur-hover) ease, color var(--dur-hover) ease, opacity var(--dur-hover) ease; }
 .s-fm-piece[data-cool] { transition: border-color var(--dur-cool) var(--ease-cool), background-color var(--dur-cool) var(--ease-cool), color var(--dur-cool) var(--ease-cool), opacity var(--dur-hover) ease; }
-.s-fm-piece:is([data-state="raw"], [data-state="stopped"]) { border-style: dashed; background: transparent; }
+.s-fm-piece:is([data-state="raw"], [data-state="stopped"], [data-state="ask"]) { border-style: dashed; background: transparent; }
+.s-fm-piece[data-state="ask"] { border-color: var(--line-control); }
 .s-fm-piece[data-state="firing"] { border-color: var(--ember); transition: border-color var(--dur-base) ease, background-color var(--dur-base) ease, opacity var(--dur-hover) ease; }
 .s-fm-piece[data-state="failed"] { border-color: var(--danger); }
 .s-fm-glow { position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--dur-cool) var(--ease-cool); }
@@ -212,7 +213,7 @@
 .s-fm-node[data-look] .s-fm-sec[data-state="hot"], .s-fm-node[data-look] .s-fm-sec[data-kind="nums"][data-state="hot"] .s-fm-nums > b { border-color: var(--ember); }
 
 /* lighting: what the pointer or focus is on, and what it links to, stay; everything else steps back (dur-hover) */
-.s-fm-board[data-lit] :is(.s-fm-node, .s-fm-rec, .s-fm-rule, .s-fm-badge):not(.is-lit) { opacity: .4; }
+.s-fm-board[data-lit] :is(.s-fm-node, .s-fm-rec, .s-fm-rule, .s-fm-badge, .s-fm-ask):not(.is-lit) { opacity: .4; }
 .s-fm-board[data-lit] .s-fm-node.is-lit .s-fm-sec:not(.is-lit) { opacity: .3; }
 
 /* ---------- a record: its name and count, then example records (Simple) or columns (Technical) ---------- */
@@ -249,6 +250,15 @@
 .s-fm-badge > .k-i { width: 12px; height: 12px; color: var(--text-muted); }
 [data-view="technical"] .s-fm-badge { font: 400 11px/16px var(--font-mono); }
 .s-fm-rule.is-lit, .s-fm-badge.is-lit { background: var(--surface-hover); color: var(--text); }
+
+/* an open question beside the screen it is about (interview-v2 `.s-iv2-pending`): small, muted and dashed; the one being asked is brighter
+   (text-secondary on a line-control border). Upright, a long one wraps to two lines within its lane; otherwise it is cut to one, and its tooltip is whole. */
+.s-fm-ask { display: flex; align-items: center; min-height: 24px; padding: 3px 8px; border-radius: var(--radius-sm); font: 400 11px/16px var(--font-sans); color: var(--text-muted); white-space: nowrap; }
+.s-fm-ask > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.s-fm-ask[data-state="ask"] { color: var(--text-secondary); }
+.s-fm-board[data-orient="v"] .s-fm-ask { white-space: normal; text-wrap: balance; line-height: 14px; }
+.s-fm-board[data-orient="v"] .s-fm-ask > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.s-fm-ask.is-lit { background: var(--surface-hover); color: var(--text); }
 
 /* the journey's verbs ride its edges, cutting the line */
 .s-fm-verb { position: absolute; padding: 0 4px; border-radius: var(--radius-xs); background: var(--surface-sunken); white-space: nowrap;

@@ -73,7 +73,8 @@ export const DEPTH_QUESTIONS = { quick: [4, 6], standard: [8, 12], thorough: [15
  * How many questions the interview has left, for the Brief head ("About 3 more questions"). `answered`: the questions the person has
  * answered so far (the one-liner is not one). Worked out here, not by the model, so it cannot jump between turns. 0 when the brief is
  * ready. Otherwise at least what is still open (a stage counts 1; the work stage one per open dimension, as records and lifecycles
- * are two questions), at least the depth's least number of questions less those answered, and never below 1 until it is ready.
+ * are two questions; each of the brief's open questions counts 1), at least the depth's least number of questions less those answered,
+ * and never below 1 until it is ready.
  * ponytail: a heuristic. If it reads off, tune the weights here; no model call is needed.
  */
 export function questionsLeft(b: Brief, answered: number): number {
@@ -84,6 +85,7 @@ export function questionsLeft(b: Brief, answered: number): number {
     const { open, industryOpen } = openIn(s, b, cov);
     need += s.key === 'work' ? open.length : (open.length || industryOpen) ? 1 : 0;
   }
+  need += b.openQuestions.length;   // each is a question the person has still to answer (item 6)
   const done = Math.max(0, Math.floor(answered) || 0);
   return Math.max(1, need, DEPTH_QUESTIONS[b.context.depth][0] - done);
 }

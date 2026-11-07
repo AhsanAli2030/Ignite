@@ -621,6 +621,51 @@ test.describe('the mock reads an edit as the API does', () => {
   });
 });
 
+test.describe('the mock records words that ask something as an open question', () => {
+  const frames = async (res: { text(): Promise<string> }) => [...(await res.text()).matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]) as { type: string; [k: string]: unknown });
+  type Held = { text: string; label: string; about: string };
+
+  for (const [name, slug, words, label, about] of [
+    ['an app', 'harbour', 'Who pays when an appointment is missed?', 'Who pays when an appointment is…?', 'rec:appointment'],
+    ['an app, about nothing it knows', 'harbour', 'Why?', 'Why?', ''],
+    ['a website (Northfield’s brief, still being written)', 'northfieldarchitecture', 'Does the Courses page need a prospectus?', 'Does the Courses page need a…?', 'page:courses'],
+  ] as const) {
+    test(`${name}: an open question the words name, not a rule or an idea; nothing else changes; no message`, async ({ request }) => {
+      const brief = `${MOCK}/projects/${slug}/brief`, edits = `${brief}/edits`, messages = `${MOCK}/projects/${slug}/messages`;
+      expect((await request.post(`${MOCK}/_scenario`, { data: { slug, status: 'DRAFTING' } })).ok()).toBe(true);
+      const read = async () => (await (await request.get(brief)).json()) as { data: { openQuestions: Held[]; rules?: unknown[]; motion?: { ideas: string[] } } };
+      const start = await read(), thread = await (await request.get(messages)).json();
+      try {
+        const got = await frames(await request.post(edits, { data: { text: `  ${words}  ` } }));
+        expect(got.map((e) => e.type)).toEqual(['brief.patch', 'coverage', 'edit.done']);
+        expect(got[0]).toEqual({ type: 'brief.patch', path: 'openQuestions.-', value: { text: words, label, about } });
+        expect(got[2]).toEqual({ type: 'edit.done', applied: 1 });
+        const now = await read();
+        expect(now.data.openQuestions).toEqual([...start.data.openQuestions, { text: words, label, about }]);
+        expect(now.data.rules).toEqual(start.data.rules);   // nothing was guessed into a rule
+        expect(now.data.motion?.ideas).toEqual(start.data.motion?.ideas);   // or into a motion idea
+        expect(await (await request.get(messages)).json()).toEqual(thread);
+      } finally {
+        await request.patch(brief, { data: { patches: [{ op: 'remove', path: `openQuestions.${start.data.openQuestions.length}`, match: words }] } });   // 409 when it is gone already
+      }
+      expect((await read()).data.openQuestions).toEqual(start.data.openQuestions);
+    });
+  }
+
+  test('a question in the middle of words is a statement: it stays a rule, as before', async ({ request }) => {
+    const brief = `${MOCK}/projects/harbour/brief`, words = 'Who asks? Nobody does, ever';
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } })).ok()).toBe(true);
+    try {
+      const got = await frames(await request.post(`${brief}/edits`, { data: { text: words } }));
+      expect(got[0]).toMatchObject({ type: 'brief.patch', path: 'rules.-', value: { text: words } });
+    } finally {
+      const rules = ((await (await request.get(brief)).json()) as { data: { rules: { text: string }[] } }).data.rules;
+      const at = rules.findIndex((r) => r.text === words);
+      if (at >= 0) await request.patch(brief, { data: { patches: [{ op: 'remove', path: `rules.${at}`, match: words }] } });
+    }
+  });
+});
+
 test.describe('screenshots beside interview-v2', () => {
   test('brief-doc-1440-dark', async ({ page, artifact }) => {
     await open(page);
