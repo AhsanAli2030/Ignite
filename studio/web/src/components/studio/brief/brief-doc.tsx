@@ -17,10 +17,10 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { BriefPatch, InterviewEvent, LintItem } from 'studio-shared';
+import { REMOVE_CONFLICT, itemText, type BriefPatch, type InterviewEvent, type LintItem } from 'studio-shared';
 import { toast } from '@/components/kiln/toast';
 import { useKilnWrite } from '@/hooks/use-kiln-write';
-import { keys, sendAnswer, usePatchBrief } from '@/lib/studio/api';
+import { StudioError, keys, sendAnswer, usePatchBrief } from '@/lib/studio/api';
 import { docModel, type AnyBrief, type DocModel } from '@/lib/studio/brief/doc-model';
 import { plainOf, type DocSentence } from '@/lib/studio/brief/sentences';
 import './brief-doc.css';
@@ -87,13 +87,12 @@ function whenIdle(el: HTMLElement | null, fn: () => void): (() => void) | undefi
   return cancel;
 }
 
-/** What a list item says: a rule's text, a notification's trigger, or the string itself. */
-const itemText = (item: unknown) => (typeof item === 'string' ? item : ((item as { text?: string; when?: string }).text ?? (item as { when?: string }).when ?? ''));
-
 /** Errors are one plain sentence: the API's own words are for the logs, not the person. */
 const SAVE_FAILED = 'That change didn’t save.';
 const READ_FAILED = 'Studio couldn’t read that.';
-const GONE = 'That sentence changed, so it wasn’t removed.';
+
+/** The words of every item of a list of the Brief, as one string to compare. */
+const wordsOf = (b: AnyBrief, list: string) => JSON.stringify(((b as unknown as Record<string, unknown[]>)[list] ?? []).map(itemText));
 
 type Registry = Map<string, { bind?: string; plain: string }>;
 
@@ -182,19 +181,36 @@ export function BriefDoc({ slug, kind = 'APP', brief, onRead, onEvents, ask: hos
     }
     for (const k of [keys.brief(slug), keys.messages(slug), keys.project(slug)]) qc.invalidateQueries({ queryKey: k });
   });
-  /** Saves what `body` says when its turn comes (it may read the server first). On a failure the page goes back to what the server has. */
-  const save = (body: { patches: BriefPatch[] } | { data: AnyBrief } | (() => Promise<{ data: AnyBrief } | null>)) => queue(async () => {
+  /**
+   * Saves `patches` when their turn comes. A failure puts the page back to what the server has and says so in one sentence.
+   * `list` is the list a removal took an item out of: the server answers 409 when the words are no longer in it.
+   */
+  const save = (patches: BriefPatch[], list?: string) => queue(async () => {
     try {
-      const b = typeof body === 'function' ? await body() : body;
-      if (b) await patchBrief.mutateAsync(b);
-    } catch {
+      await patchBrief.mutateAsync({ patches });
+    } catch (e) {
+      if (list && e instanceof StudioError && e.status === 409) return conflicted(list);
       toast.error(SAVE_FAILED);
       later(rebuild);
     }
   });
+  /**
+   * A removal found nothing (409): Studio changed that sentence, or it was already taken out. The page is built again from the
+   * Brief as the server has it now. It says so when that is not the list the page shows: if it is (a double submit, or the
+   * sentence went first elsewhere) the person got what they asked for, and there is nothing to tell.
+   */
+  const conflicted = async (list: string) => {
+    const key = keys.brief(slug);
+    await qc.refetchQueries({ queryKey: key, exact: true });
+    const server = qc.getQueryData<{ data: AnyBrief }>(key)?.data;
+    if (qc.getQueryState(key)?.status === 'error' || !server) toast.error(SAVE_FAILED);   // the server could not be read: nothing is known
+    else if (wordsOf(server, list) !== wordsOf(seen.current, list)) toast.error(REMOVE_CONFLICT);
+    if (server) latest.current = server;
+    later(rebuild);
+  };
   const change = (patches: BriefPatch[]) => {
     try { seen.current = patches.reduce((b, p) => m.apply(b, p), seen.current); } catch { toast.error(SAVE_FAILED); return later(rebuild); }
-    save({ patches });
+    save(patches);
   };
   /** After an item came out of a list, the sentences after it are one place up. */
   const shift = (list: string, at: number) => {
@@ -203,9 +219,8 @@ export function BriefDoc({ slug, kind = 'APP', brief, onRead, onEvents, ask: hos
     reg.current.forEach((r) => { if (r.bind) r.bind = down(r.bind); });
   };
   /**
-   * A bound sentence went. A list item (a rule, an open question) is taken out of the Brief as the server has it when its turn
-   * comes, found by its words (`applyPatch` cannot remove, and `{data}` replaces the whole Brief: a copy older than Studio's
-   * last change would put that change back). Not found, nothing is sent: the page shows what the server has and says so.
+   * A bound sentence went. A list item (a rule, an open question) is taken out by one request that names it by its words: the
+   * server finds it where it is now, so Studio's changes in the meantime stay and nothing is read first.
    */
   const drop = (bind: string, was: string) => {
     const item = m.items.exec(bind);
@@ -215,16 +230,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, onRead, onEvents, ask: hos
     page[list].splice(+at, 1);
     seen.current = page as unknown as AnyBrief;
     shift(list, +at);
-    save(async () => {
-      await qc.refetchQueries({ queryKey: keys.brief(slug), exact: true });
-      const server = qc.getQueryData<{ data: AnyBrief }>(keys.brief(slug))?.data ?? latest.current;
-      const items = (server as unknown as Record<string, unknown[]>)[list];
-      const i = [+at, ...items.keys()].find((k) => items[k] !== undefined && itemText(items[k]) === was);   // its own place first
-      if (i === undefined) { toast.error(GONE); later(rebuild); return null; }
-      const next = structuredClone(server) as unknown as Record<string, unknown[]>;
-      next[list].splice(i, 1);
-      return { data: next as unknown as AnyBrief };
-    });
+    save([{ op: 'remove', path: `${list}.${at}`, match: was }], list);
   };
   /** Sentences of the build that are no longer on the page went (emptied, or joined into the one above). */
   const reconcile = () => {

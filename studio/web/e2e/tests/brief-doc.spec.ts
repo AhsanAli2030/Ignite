@@ -9,21 +9,28 @@ import { test, expect, shot, consoleErrors } from '../fixtures';
  */
 const BRIEF = /\/api\/mock\/studio\/projects\/harbour\/brief$/;
 const MESSAGES = /\/api\/mock\/studio\/projects\/harbour\/messages$/;
+const MOCK = '/api/mock/studio';
 
 type Brief = { data: { roles: { key: string; label: string; description: string; staff: boolean }[]; rules: { text: string; kind: string }[]; screens: { key: string; roles: string[] }[] } };
-type Calls = { patch: { patches?: { path: string; value: unknown }[]; data?: Brief['data'] }[]; messages: string[] };
+type Patch = { op?: string; path: string; value?: unknown; match?: string };
+type Calls = { patch: { patches?: Patch[]; data?: Brief['data'] }[]; messages: string[] };
 type Stubs = {
   /** Changes the brief the page reads, for a read that happens from now on. */
   brief?: (b: Brief) => void;
   /** How long the interview takes to answer. */
   after?: number;
+  /** Refuse every PATCH with this status (the API's own words for a 409). */
+  refuse?: number;
 };
 
 /** Answers /brief and /messages from the mock without changing it, and writes down what came in. */
 async function stub(page: Page, o: Stubs = {}): Promise<Calls & { o: Stubs }> {
   const calls: Calls & { o: Stubs } = { patch: [], messages: [], o };
   await page.route(BRIEF, async (route) => {
-    if (route.request().method() === 'PATCH') calls.patch.push(route.request().postDataJSON());
+    if (route.request().method() === 'PATCH') {
+      calls.patch.push(route.request().postDataJSON());
+      if (calls.o.refuse) return route.fulfill({ status: calls.o.refuse, json: { message: calls.o.refuse === 409 ? 'That sentence changed, so it wasn’t removed.' : 'Something went wrong' } });
+    }
     const body = (await (await page.request.get(route.request().url())).json()) as Brief;
     calls.o.brief?.(body);
     await route.fulfill({ json: body });
@@ -273,7 +280,7 @@ test.describe('the brief is written in place', () => {
     expect(navigated).toBe(0);
   });
 
-  test('a sentence emptied and left is removed from the brief, and the ones after it keep their fields', async ({ page }) => {
+  test('a sentence emptied and left is removed from the brief by its words, and the ones after it keep their fields', async ({ page }) => {
     const calls = await stub(page);
     await open(page);
     await words(page, 'rule-1').focus();
@@ -282,11 +289,8 @@ test.describe('the brief is written in place', () => {
     await page.keyboard.press('Escape');
     await expect(line(page, 'rule-1')).toHaveCount(0);
     await expect.poll(() => calls.patch.length).toBe(1);
-    expect(calls.patch[0].data!.rules.map((r) => r.text)).toEqual([
-      'A physio is never booked twice at once',
-      'A missed appointment texts the patient open times that week',
-      'Patients get a text when an appointment is booked, moved or cancelled',
-    ]);
+    // one remove op, not the whole brief: no read first, nothing of Studio's to put back
+    expect(calls.patch[0]).toEqual({ patches: [{ op: 'remove', path: 'rules.1', match: 'Patients can move or cancel up to 24 hours before' }] });
     // rule-2 is now the second rule: editing it patches rules.1
     await writeIn(page, 'rule-2');
     await page.keyboard.type('!');
@@ -362,7 +366,7 @@ test.describe('the brief is written in place', () => {
     expect(calls.patch.slice(1).map((p) => p.patches![0].path)).toEqual(['rules.4.text', 'rules.3.text']);
   });
 
-  test('emptying a rule takes it out of the brief as the server has it now: Studio’s change in the meantime stays', async ({ page }) => {
+  test('emptying a rule sends only the removal: what Studio changed in the meantime is not in the request, so it stays', async ({ page }) => {
     let studio = false;
     const calls = await stub(page, {
       after: 300,
@@ -384,36 +388,92 @@ test.describe('the brief is written in place', () => {
     await page.keyboard.press('Backspace');
     await page.keyboard.press('Escape');
     await expect.poll(() => calls.patch.length).toBe(1);
-    const sent = calls.patch[0].data as unknown as { app: { oneLiner: string }; rules: { text: string }[] };
-    expect(sent.rules.map((r) => r.text)).toEqual([
-      'A physio is never booked twice at once',
-      'Patients can move or cancel up to 24 hours before',
-      'Patients get a text when an appointment is booked, moved or cancelled',
-      'Rooms are never double-booked',
-    ]);
-    expect(sent.app.oneLiner).toBe('Studio’s one line');
+    expect(calls.patch).toEqual([{ patches: [{ op: 'remove', path: 'rules.2', match: 'A missed appointment texts the patient open times that week' }] }]);
     await expect(page.locator('.k-toast')).toHaveCount(0);
   });
 
-  test('a rule Studio has since rewritten is not removed from a stale page: nothing is sent, the page is rebuilt, and it says so', async ({ page }) => {
+  test('a rule Studio put before it does not shift what goes: the words find it, and Studio’s rule stays', async ({ page, request }) => {
+    // the mock store is the server here: Harbour as the fixtures made it, then a rule in front of the ones the page shows
+    const brief = `${MOCK}/projects/harbour/brief`;
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } })).ok()).toBe(true);
+    const before = ((await (await request.get(brief)).json()) as Brief).data;
+    const sent: unknown[] = [];
+    page.on('request', (r) => { if (r.method() === 'PATCH' && r.url().endsWith('/projects/harbour/brief')) sent.push(r.postDataJSON()); });
+    try {
+      await open(page);
+      const inserted = { text: 'Studio’s rule, at the top', kind: 'validation' };
+      expect((await request.patch(brief, { data: { data: { ...before, rules: [inserted, ...before.rules] } } })).ok()).toBe(true);   // an old client's {data}: the only way to put one first
+      await words(page, 'rule-2').focus();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.press('Backspace');
+      await page.keyboard.press('Escape');
+      await expect.poll(() => sent.length).toBe(1);
+      expect(sent[0]).toEqual({ patches: [{ op: 'remove', path: 'rules.2', match: before.rules[2].text }] });   // index 2 is now rule 1: it goes by its words
+      await expect.poll(async () => (((await (await request.get(brief)).json()) as Brief).data.rules.map((r) => r.text))).toEqual(
+        [inserted.text, ...before.rules.filter((_, i) => i !== 2).map((r) => r.text)],
+      );
+      await expect(page.locator('.k-toast')).toHaveCount(0);
+    } finally {
+      await page.goto('about:blank');   // nothing of this page is still saving
+      await request.patch(brief, { data: { data: before } });   // _scenario sets the status, not the words: put them back for the specs after this one
+    }
+  });
+
+  test('a rule Studio has since rewritten: the server answers 409, the page is built from it, and it says so', async ({ page }) => {
     let studio = false;
     const calls = await stub(page, {
+      refuse: 409,
       brief: (b) => { if (studio) b.data.rules[2].text = 'Missed appointments text the patient the same day'; },
     });
     await open(page);
     await words(page, 'rule-2').focus();
-    studio = true;   // Studio's rewrite is what the server has when the removal's turn comes
+    studio = true;   // Studio's rewrite is what the server has when the removal arrives
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('Backspace');
     await page.keyboard.press('Escape');
     await expect(page.locator('.k-toast')).toHaveText('That sentence changed, so it wasn’t removed.');
-    expect(calls.patch).toEqual([]);
-    await expect(words(page, 'rule-2')).toHaveText('Missed appointments text the patient the same day');
+    expect(calls.patch).toEqual([{ patches: [{ op: 'remove', path: 'rules.2', match: 'A missed appointment texts the patient open times that week' }] }]);
+    await expect(words(page, 'rule-2')).toHaveText('Missed appointments text the patient the same day');   // nothing stale stays on screen
+    await expect(page.locator('.k-toast')).toHaveCount(1);
+  });
+
+  test('a double submit is silent: the second removal gets a 409 because the words are gone, and the page already shows that', async ({ page }) => {
+    let gone = false;
+    const calls = await stub(page, {
+      refuse: 409,
+      brief: (b) => { if (gone) b.data.rules.splice(2, 1); },   // the first removal went through, from this tab or another
+    });
+    await open(page);
+    await words(page, 'rule-2').focus();
+    gone = true;
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => calls.patch.length).toBe(1);
+    await page.waitForTimeout(800);   // the server is read and the page built again: still nothing to say
+    await expect(page.locator('.k-toast')).toHaveCount(0);
+    await expect(doc(page).locator('[data-line^="rule-"] .k-briefpiece__text')).toHaveText([
+      'A physio is never booked twice at once',
+      'Patients can move or cancel up to 24 hours before',
+      'Patients get a text when an appointment is booked, moved or cancelled',
+    ]);
+  });
+
+  test('a removal the server fails (500) puts the sentence back and says it did not save', async ({ page }) => {
+    const calls = await stub(page, { refuse: 500 });
+    await open(page);
+    await words(page, 'rule-2').focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.k-toast')).toHaveText('That change didn’t save.');
+    expect(calls.patch).toHaveLength(1);
+    await expect(words(page, 'rule-2')).toHaveText('A missed appointment texts the patient open times that week');
   });
 
   test('saves go one at a time, and a failure of the first of two is told even though the second goes through', async ({ page }) => {
     let inflight = 0, most = 0;
-    const sent: { patches?: { path: string }[]; data?: { rules: { text: string }[] } }[] = [];
+    const sent: { patches?: Patch[] }[] = [];
     await page.route(BRIEF, async (route) => {
       if (route.request().method() === 'PATCH') {
         sent.push(route.request().postDataJSON());
@@ -434,7 +494,7 @@ test.describe('the brief is written in place', () => {
     await expect(page.locator('.k-toast')).toHaveText('That change didn’t save.');
     await expect.poll(() => sent.length).toBe(2);
     expect(sent[0].patches![0].path).toBe('rules.0.text');
-    expect(sent[1].data!.rules.map((r) => r.text)).not.toContain('Patients can move or cancel up to 24 hours before');
+    expect(sent[1].patches).toEqual([{ op: 'remove', path: 'rules.1', match: 'Patients can move or cancel up to 24 hours before' }]);
     await expect.poll(() => inflight).toBe(0);   // both answered, before the stubs go
     expect(most).toBe(1);   // the second went when the first had answered
     await expect(page.locator('.k-toast')).toHaveCount(1);   // not told twice
@@ -451,6 +511,27 @@ test.describe('the brief is written in place', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('.k-toast')).toHaveText('That change didn’t save.');   // one plain sentence, not the API's words
     await expect(words(page, 'rule-0')).toHaveText('A physio is never booked twice at once');
+  });
+});
+
+test.describe('the mock answers a removal as the API does', () => {
+  test('a removal that finds nothing is a 409 in the toast’s sentence, a bad op is a 400, and an approved brief gets no new version from either', async ({ request }) => {
+    const brief = `${MOCK}/projects/harbour/brief`;
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'LIVE' } })).ok()).toBe(true);   // the latest version is approved
+    try {
+      const versions = async () => ((await (await request.get(brief)).json()) as { versions: unknown[] }).versions.length;
+      const before = await versions();
+      const gone = await request.patch(brief, { data: { patches: [{ op: 'remove', path: 'rules.1', match: 'Words nobody wrote' }] } });
+      expect(gone.status()).toBe(409);
+      expect(await gone.json()).toEqual({ message: 'That sentence changed, so it wasn’t removed.' });
+      const missing = await request.patch(brief, { data: { patches: [{ op: 'remove', path: 'nothing.0' }] } });
+      expect(missing.status()).toBe(409);
+      const bad = await request.patch(brief, { data: { patches: [{ path: 'rules.-', value: { text: '' } }] } });
+      expect(bad.status()).toBe(400);
+      expect(await versions()).toBe(before);
+    } finally {
+      await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } });
+    }
   });
 });
 

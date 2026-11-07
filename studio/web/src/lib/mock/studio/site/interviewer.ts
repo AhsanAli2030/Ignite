@@ -3,15 +3,15 @@
  * It records the answer against the dimension that was asked, then asks about the weakest one in the current
  * stage, so the prototype behaves like the real loop.
  */
-import { siteCoverage, siteStageOf, type BriefPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { siteCoverage, siteStageOf, type SetPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 
-type Turn = { patches: BriefPatch[]; question: string; dimension: SiteDimensionKey; suggestions: string[] };
+type Turn = { patches: SetPatch[]; question: string; dimension: SiteDimensionKey; suggestions: string[] };
 const auto = (a: string) => /decide for me|you choose|propose|skip/i.test(a);
 const camel = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+(.)/g, (_, c: string) => c.toUpperCase()).replace(/[^a-zA-Z0-9]/g, '').replace(/^[^a-z]+/, '') || 'page';
 const kebab = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const list = (s: string) => s.split(/,|\band\b|\+|;|\n/i).map((x) => x.trim()).filter((x) => x.length > 1 && x.length < 40);
 
-function patchesFor(b: SiteBrief, dim: SiteDimensionKey, a: string): BriefPatch[] {
+function patchesFor(b: SiteBrief, dim: SiteDimensionKey, a: string): SetPatch[] {
   const d = auto(a);
   switch (dim) {
     case 'purpose':
@@ -55,7 +55,7 @@ const QUESTIONS: Record<SiteDimensionKey, [string, string[]]> = {
   motion: ['How should the site move: calm and still like a book, gently lively, or bold and playful when you touch it?', ['Calm, slow reveals', 'Gently lively', 'Bold and playful']],
 };
 
-export function siteInterviewTurn(b: SiteBrief, asked: SiteDimensionKey | null, answer: string, apply: (b: SiteBrief, p: BriefPatch) => SiteBrief): Turn {
+export function siteInterviewTurn(b: SiteBrief, asked: SiteDimensionKey | null, answer: string, apply: (b: SiteBrief, p: SetPatch) => SiteBrief): Turn {
   const dim = asked ?? 'purpose';
   const patches = patchesFor(b, dim, answer);
   let next = b;

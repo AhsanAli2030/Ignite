@@ -181,6 +181,33 @@ test.describe('the Brief view of a website', () => {
     expect((sent[0].body as { patches: { value: string }[] }).patches[0].value).toMatch(/ in Bristol$/);
   });
 
+  test('taking a website’s open question out is one remove request by its words, found where it is now', async ({ page, request }) => {
+    await scenario(request, MARROW, 'DRAFTING');
+    const url = `${MOCK}/projects/${MARROW}/brief`;
+    const asked = ['Which delivery areas do you cover?', 'Do you want a shop?'];
+    for (const q of asked) expect((await request.patch(url, { data: { patches: [{ path: 'openQuestions.-', value: q }] } })).ok()).toBe(true);
+    const sent: unknown[] = [];
+    page.on('request', (r) => { if (r.method() === 'PATCH' && /\/brief$/.test(r.url())) sent.push(r.postDataJSON()); });
+    try {
+      await open(page, MARROW, '', '.s-brief-doc');
+      const words = (id: string) => page.locator(`.s-brief-doc [data-line="${id}"] .k-briefpiece__text`);
+      await expect(words('open-1')).toHaveText(asked[1]);
+      // the first question is taken out elsewhere: the one the page calls open-1 is at index 0 on the server now
+      expect((await request.patch(url, { data: { patches: [{ op: 'remove', path: 'openQuestions.0', match: asked[0] }] } })).ok()).toBe(true);
+      await words('open-1').focus();
+      await page.keyboard.press('Control+a');
+      await page.keyboard.press('Backspace');
+      await page.keyboard.press('Escape');
+      await expect.poll(() => sent.length).toBe(1);
+      expect(sent[0]).toEqual({ patches: [{ op: 'remove', path: 'openQuestions.1', match: asked[1] }] });
+      await expect.poll(async () => ((await (await request.get(url)).json()) as { data: { openQuestions: string[] } }).data.openQuestions).toEqual([]);
+      await expect(page.locator('.k-toast')).toHaveCount(0);
+    } finally {
+      await page.goto('about:blank');
+      for (const q of asked) await request.patch(url, { data: { patches: [{ op: 'remove', path: 'openQuestions.0', match: q }] } });   // 409 when it is gone already: the store is as the fixtures made it
+    }
+  });
+
   test('hovering a page’s sentence lights its node, and a node lights its sentences', async ({ page, request }) => {
     await scenario(request, MARROW, 'DRAFTING');
     await open(page, MARROW, '', '.s-brief-doc');

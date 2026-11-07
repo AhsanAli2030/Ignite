@@ -4,6 +4,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import type { Brief as BriefRow, Prisma, Project as ProjectRow } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { parsePatches, refuseChange, writeBrief } from '../brief-write';
 import { GEN_SITES, SITE_SPECS } from '../paths';
 import { ProjectsService } from '../projects.service';
 import {
@@ -112,23 +113,18 @@ export class SiteService {
 
   /** Edits the working brief: the latest version, or a new one after approval. Uploads are never part of it. */
   async writeBrief(project: ProjectRow, change: { patches: BriefPatch[] } | { data: unknown }) {
-    const cur = await this.projects.latestBrief(project.id);
-    if (!cur) throw new NotFoundException('This project has no brief');
-    let next: SiteBrief;
-    try {
-      const stored = siteBriefSchema.parse(cur.data);
-      next = 'patches' in change
-        ? change.patches.filter((x) => x.path.split('.')[0] !== 'assets').reduce(applySitePatch, stored)
-        : siteBriefSchema.parse(change.data);
-    } catch (e) {
-      const why = e instanceof z.ZodError ? e.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'brief'}: ${i.message}`).join('; ') : e instanceof Error ? e.message.slice(0, 300) : '';
-      throw new BadRequestException(`That change doesn’t fit the brief${why ? ` — ${why}` : ''}`);
-    }
-    const json = { ...next, assets: [] } as unknown as Prisma.InputJsonValue;
-    const cov = siteCoverage(next).total;
-    const row = cur.approvedAt
-      ? await this.prisma.brief.create({ data: { projectId: project.id, version: cur.version + 1, data: json, coverage: cov } })
-      : await this.prisma.brief.update({ where: { id: cur.id }, data: { data: json, coverage: cov } });
+    const { row, next } = await writeBrief(this.prisma, project.id, (cur) => {
+      let next: SiteBrief;
+      try {
+        const stored = siteBriefSchema.parse(cur.data);
+        next = 'patches' in change
+          ? change.patches.filter((x) => x.path.split('.')[0] !== 'assets').reduce(applySitePatch, stored)
+          : siteBriefSchema.parse(change.data);
+      } catch (e) {
+        refuseChange(e);
+      }
+      return { next, json: { ...next, assets: [] } as unknown as Prisma.InputJsonValue, coverage: siteCoverage(next).total };
+    });
     await this.prisma.project.update({
       where: { id: project.id },
       data: { name: next.site.name?.trim() || project.name, oneLiner: next.site.oneLiner?.trim() || project.oneLiner },
@@ -138,11 +134,7 @@ export class SiteService {
 
   async patchBrief(p: ProjectRow, body: { patches?: unknown; data?: unknown }) {
     if (Array.isArray(body.patches)) {
-      const patches = body.patches.map((x) => {
-        if (!x || typeof (x as BriefPatch).path !== 'string') throw new BadRequestException('Each patch needs a path and a value');
-        return { path: (x as BriefPatch).path, value: (x as BriefPatch).value };
-      });
-      await this.writeBrief(p, { patches });
+      await this.writeBrief(p, { patches: parsePatches(body.patches) });
     } else if (body.data !== undefined) {
       await this.writeBrief(p, { data: body.data });
     } else {

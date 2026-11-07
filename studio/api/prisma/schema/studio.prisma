@@ -122,6 +122,8 @@ model Brief {
   version    Int
   data       Json
   coverage   Int
+  /// Counts the writes to this version: a writer that read an older count is refused, so two writers never overwrite each other.
+  rev        Int       @default(0)
   approvedAt DateTime?
   createdAt  DateTime  @default(now())
 

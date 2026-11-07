@@ -1,11 +1,11 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { z } from 'zod';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { Prisma, type BuildJob, type Brief as BriefRow, type Message as MessageRow, type Project as ProjectRow } from '../prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { GEN, GEN_SITES, NAMER_ENTRY, REPO, SITE_SPECS, SPECS, claudeChildEnv, claudeProblem } from './paths';
+import { parsePatches, refuseChange, writeBrief } from './brief-write';
 import { PreviewService } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
 import { APPROVE_AT, DEPTHS, SITE_REVIEW_AT, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, siteBriefSchema, siteCoverage, type Brief, type BriefPatch, type ModelSpend } from './shared';
@@ -368,25 +368,18 @@ export class ProjectsService implements OnModuleInit {
 
   /**
    * Edit the working Brief: the latest version while unapproved, or a new version after approval.
-   * `patches` are applied in order (each validated); `data` replaces the whole Brief.
+   * `patches` are applied in order (each validated) to the latest Brief; `data` replaces the whole Brief.
    */
   async writeBrief(project: ProjectRow, change: { patches: BriefPatch[] } | { data: unknown }) {
-    const cur = await this.latestBrief(project.id);
-    if (!cur) throw new NotFoundException('This project has no brief');
-    let next: Brief;
-    try {
-      next = 'patches' in change ? change.patches.reduce(applyPatch, this.briefData(cur)) : briefSchema.parse(change.data);
-    } catch (e) {
-      const why = e instanceof z.ZodError
-        ? e.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'brief'}: ${i.message}`).join('; ')
-        : e instanceof Error ? e.message.slice(0, 300) : '';
-      throw new BadRequestException(`That change doesn’t fit the brief${why ? ` — ${why}` : ''}`);
-    }
-    const json = next as unknown as Prisma.InputJsonValue;
-    const cov = coverage(next).total;
-    const row = cur.approvedAt
-      ? await this.prisma.brief.create({ data: { projectId: project.id, version: cur.version + 1, data: json, coverage: cov } })
-      : await this.prisma.brief.update({ where: { id: cur.id }, data: { data: json, coverage: cov } });
+    const { row, next } = await writeBrief(this.prisma, project.id, (cur) => {
+      let next: Brief;
+      try {
+        next = 'patches' in change ? change.patches.reduce(applyPatch, this.briefData(cur)) : briefSchema.parse(change.data);
+      } catch (e) {
+        refuseChange(e);
+      }
+      return { next, json: next as unknown as Prisma.InputJsonValue, coverage: coverage(next).total };
+    });
     await this.prisma.project.update({
       where: { id: project.id },
       data: { name: next.app.name?.trim() || project.name, oneLiner: next.app.oneLiner?.trim() || project.oneLiner },
@@ -397,11 +390,7 @@ export class ProjectsService implements OnModuleInit {
   async patchBrief(user: AuthUser, slug: string, body: { patches?: unknown; data?: unknown }) {
     const p = await this.find(user, slug);
     if (Array.isArray(body.patches)) {
-      const patches = body.patches.map((x) => {
-        if (!x || typeof (x as BriefPatch).path !== 'string') throw new BadRequestException('Each patch needs a path and a value');
-        return { path: (x as BriefPatch).path, value: (x as BriefPatch).value };
-      });
-      await this.writeBrief(p, { patches });
+      await this.writeBrief(p, { patches: parsePatches(body.patches) });
     } else if (body.data !== undefined) {
       await this.writeBrief(p, { data: body.data });
     } else {

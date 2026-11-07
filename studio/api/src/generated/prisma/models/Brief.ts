@@ -29,11 +29,13 @@ export type AggregateBrief = {
 export type BriefAvgAggregateOutputType = {
   version: number | null
   coverage: number | null
+  rev: number | null
 }
 
 export type BriefSumAggregateOutputType = {
   version: number | null
   coverage: number | null
+  rev: number | null
 }
 
 export type BriefMinAggregateOutputType = {
@@ -41,6 +43,7 @@ export type BriefMinAggregateOutputType = {
   projectId: string | null
   version: number | null
   coverage: number | null
+  rev: number | null
   approvedAt: Date | null
   createdAt: Date | null
 }
@@ -50,6 +53,7 @@ export type BriefMaxAggregateOutputType = {
   projectId: string | null
   version: number | null
   coverage: number | null
+  rev: number | null
   approvedAt: Date | null
   createdAt: Date | null
 }
@@ -60,6 +64,7 @@ export type BriefCountAggregateOutputType = {
   version: number
   data: number
   coverage: number
+  rev: number
   approvedAt: number
   createdAt: number
   _all: number
@@ -69,11 +74,13 @@ export type BriefCountAggregateOutputType = {
 export type BriefAvgAggregateInputType = {
   version?: true
   coverage?: true
+  rev?: true
 }
 
 export type BriefSumAggregateInputType = {
   version?: true
   coverage?: true
+  rev?: true
 }
 
 export type BriefMinAggregateInputType = {
@@ -81,6 +88,7 @@ export type BriefMinAggregateInputType = {
   projectId?: true
   version?: true
   coverage?: true
+  rev?: true
   approvedAt?: true
   createdAt?: true
 }
@@ -90,6 +98,7 @@ export type BriefMaxAggregateInputType = {
   projectId?: true
   version?: true
   coverage?: true
+  rev?: true
   approvedAt?: true
   createdAt?: true
 }
@@ -100,6 +109,7 @@ export type BriefCountAggregateInputType = {
   version?: true
   data?: true
   coverage?: true
+  rev?: true
   approvedAt?: true
   createdAt?: true
   _all?: true
@@ -197,6 +207,7 @@ export type BriefGroupByOutputType = {
   version: number
   data: runtime.JsonValue
   coverage: number
+  rev: number
   approvedAt: Date | null
   createdAt: Date
   _count: BriefCountAggregateOutputType | null
@@ -230,6 +241,7 @@ export type BriefWhereInput = {
   version?: Prisma.IntFilter<"Brief"> | number
   data?: Prisma.JsonFilter<"Brief">
   coverage?: Prisma.IntFilter<"Brief"> | number
+  rev?: Prisma.IntFilter<"Brief"> | number
   approvedAt?: Prisma.DateTimeNullableFilter<"Brief"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"Brief"> | Date | string
   project?: Prisma.XOR<Prisma.ProjectScalarRelationFilter, Prisma.ProjectWhereInput>
@@ -241,6 +253,7 @@ export type BriefOrderByWithRelationInput = {
   version?: Prisma.SortOrder
   data?: Prisma.SortOrder
   coverage?: Prisma.SortOrder
+  rev?: Prisma.SortOrder
   approvedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   project?: Prisma.ProjectOrderByWithRelationInput
@@ -257,6 +270,7 @@ export type BriefWhereUniqueInput = Prisma.AtLeast<{
   version?: Prisma.IntFilter<"Brief"> | number
   data?: Prisma.JsonFilter<"Brief">
   coverage?: Prisma.IntFilter<"Brief"> | number
+  rev?: Prisma.IntFilter<"Brief"> | number
   approvedAt?: Prisma.DateTimeNullableFilter<"Brief"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"Brief"> | Date | string
   project?: Prisma.XOR<Prisma.ProjectScalarRelationFilter, Prisma.ProjectWhereInput>
@@ -268,6 +282,7 @@ export type BriefOrderByWithAggregationInput = {
   version?: Prisma.SortOrder
   data?: Prisma.SortOrder
   coverage?: Prisma.SortOrder
+  rev?: Prisma.SortOrder
   approvedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.BriefCountOrderByAggregateInput
@@ -286,6 +301,7 @@ export type BriefScalarWhereWithAggregatesInput = {
   version?: Prisma.IntWithAggregatesFilter<"Brief"> | number
   data?: Prisma.JsonWithAggregatesFilter<"Brief">
   coverage?: Prisma.IntWithAggregatesFilter<"Brief"> | number
+  rev?: Prisma.IntWithAggregatesFilter<"Brief"> | number
   approvedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Brief"> | Date | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Brief"> | Date | string
 }
@@ -295,6 +311,7 @@ export type BriefCreateInput = {
   version: number
   data: Prisma.JsonNullValueInput | runtime.InputJsonValue
   coverage: number
+  rev?: number
   approvedAt?: Date | string | null
   createdAt?: Date | string
   project: Prisma.ProjectCreateNestedOneWithoutBriefsInput
@@ -306,6 +323,7 @@ export type BriefUncheckedCreateInput = {
   version: number
   data: Prisma.JsonNullValueInput | runtime.InputJsonValue
   coverage: number
+  rev?: number
   approvedAt?: Date | string | null
   createdAt?: Date | string
 }
@@ -315,6 +333,7 @@ export type BriefUpdateInput = {
   version?: Prisma.IntFieldUpdateOperationsInput | number
   data?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   coverage?: Prisma.IntFieldUpdateOperationsInput | number
+  rev?: Prisma.IntFieldUpdateOperationsInput | number
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   project?: Prisma.ProjectUpdateOneRequiredWithoutBriefsNestedInput
@@ -326,6 +345,7 @@ export type BriefUncheckedUpdateInput = {
   version?: Prisma.IntFieldUpdateOperationsInput | number
   data?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   coverage?: Prisma.IntFieldUpdateOperationsInput | number
+  rev?: Prisma.IntFieldUpdateOperationsInput | number
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -336,6 +356,7 @@ export type BriefCreateManyInput = {
   version: number
   data: Prisma.JsonNullValueInput | runtime.InputJsonValue
   coverage: number
+  rev?: number
   approvedAt?: Date | string | null
   createdAt?: Date | string
 }
@@ -345,6 +366,7 @@ export type BriefUpdateManyMutationInput = {
   version?: Prisma.IntFieldUpdateOperationsInput | number
   data?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   coverage?: Prisma.IntFieldUpdateOperationsInput | number
+  rev?: Prisma.IntFieldUpdateOperationsInput | number
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -355,6 +377,7 @@ export type BriefUncheckedUpdateManyInput = {
   version?: Prisma.IntFieldUpdateOperationsInput | number
   data?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   coverage?: Prisma.IntFieldUpdateOperationsInput | number
+  rev?: Prisma.IntFieldUpdateOperationsInput | number
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -386,6 +409,7 @@ export type BriefCountOrderByAggregateInput = {
   version?: Prisma.SortOrder
   data?: Prisma.SortOrder
   coverage?: Prisma.SortOrder
+  rev?: Prisma.SortOrder
   approvedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
@@ -393,6 +417,7 @@ export type BriefCountOrderByAggregateInput = {
 export type BriefAvgOrderByAggregateInput = {
   version?: Prisma.SortOrder
   coverage?: Prisma.SortOrder
+  rev?: Prisma.SortOrder
 }
 
 export type BriefMaxOrderByAggregateInput = {
@@ -400,6 +425,7 @@ export type BriefMaxOrderByAggregateInput = {
   projectId?: Prisma.SortOrder
   version?: Prisma.SortOrder
   coverage?: Prisma.SortOrder
+  rev?: Prisma.SortOrder
   approvedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
@@ -409,6 +435,7 @@ export type BriefMinOrderByAggregateInput = {
   projectId?: Prisma.SortOrder
   version?: Prisma.SortOrder
   coverage?: Prisma.SortOrder
+  rev?: Prisma.SortOrder
   approvedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
@@ -416,6 +443,7 @@ export type BriefMinOrderByAggregateInput = {
 export type BriefSumOrderByAggregateInput = {
   version?: Prisma.SortOrder
   coverage?: Prisma.SortOrder
+  rev?: Prisma.SortOrder
 }
 
 export type BriefCreateNestedManyWithoutProjectInput = {
@@ -469,6 +497,7 @@ export type BriefCreateWithoutProjectInput = {
   version: number
   data: Prisma.JsonNullValueInput | runtime.InputJsonValue
   coverage: number
+  rev?: number
   approvedAt?: Date | string | null
   createdAt?: Date | string
 }
@@ -478,6 +507,7 @@ export type BriefUncheckedCreateWithoutProjectInput = {
   version: number
   data: Prisma.JsonNullValueInput | runtime.InputJsonValue
   coverage: number
+  rev?: number
   approvedAt?: Date | string | null
   createdAt?: Date | string
 }
@@ -517,6 +547,7 @@ export type BriefScalarWhereInput = {
   version?: Prisma.IntFilter<"Brief"> | number
   data?: Prisma.JsonFilter<"Brief">
   coverage?: Prisma.IntFilter<"Brief"> | number
+  rev?: Prisma.IntFilter<"Brief"> | number
   approvedAt?: Prisma.DateTimeNullableFilter<"Brief"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"Brief"> | Date | string
 }
@@ -526,6 +557,7 @@ export type BriefCreateManyProjectInput = {
   version: number
   data: Prisma.JsonNullValueInput | runtime.InputJsonValue
   coverage: number
+  rev?: number
   approvedAt?: Date | string | null
   createdAt?: Date | string
 }
@@ -535,6 +567,7 @@ export type BriefUpdateWithoutProjectInput = {
   version?: Prisma.IntFieldUpdateOperationsInput | number
   data?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   coverage?: Prisma.IntFieldUpdateOperationsInput | number
+  rev?: Prisma.IntFieldUpdateOperationsInput | number
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -544,6 +577,7 @@ export type BriefUncheckedUpdateWithoutProjectInput = {
   version?: Prisma.IntFieldUpdateOperationsInput | number
   data?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   coverage?: Prisma.IntFieldUpdateOperationsInput | number
+  rev?: Prisma.IntFieldUpdateOperationsInput | number
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -553,6 +587,7 @@ export type BriefUncheckedUpdateManyWithoutProjectInput = {
   version?: Prisma.IntFieldUpdateOperationsInput | number
   data?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   coverage?: Prisma.IntFieldUpdateOperationsInput | number
+  rev?: Prisma.IntFieldUpdateOperationsInput | number
   approvedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -565,6 +600,7 @@ export type BriefSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
   version?: boolean
   data?: boolean
   coverage?: boolean
+  rev?: boolean
   approvedAt?: boolean
   createdAt?: boolean
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
@@ -578,11 +614,12 @@ export type BriefSelectScalar = {
   version?: boolean
   data?: boolean
   coverage?: boolean
+  rev?: boolean
   approvedAt?: boolean
   createdAt?: boolean
 }
 
-export type BriefOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "projectId" | "version" | "data" | "coverage" | "approvedAt" | "createdAt", ExtArgs["result"]["brief"]>
+export type BriefOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "projectId" | "version" | "data" | "coverage" | "rev" | "approvedAt" | "createdAt", ExtArgs["result"]["brief"]>
 export type BriefInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
 }
@@ -598,6 +635,10 @@ export type $BriefPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs 
     version: number
     data: runtime.JsonValue
     coverage: number
+    /**
+     * Counts the writes to this version: a writer that read an older count is refused, so two writers never overwrite each other.
+     */
+    rev: number
     approvedAt: Date | null
     createdAt: Date
   }, ExtArgs["result"]["brief"]>
@@ -975,6 +1016,7 @@ export interface BriefFieldRefs {
   readonly version: Prisma.FieldRef<"Brief", 'Int'>
   readonly data: Prisma.FieldRef<"Brief", 'Json'>
   readonly coverage: Prisma.FieldRef<"Brief", 'Int'>
+  readonly rev: Prisma.FieldRef<"Brief", 'Int'>
   readonly approvedAt: Prisma.FieldRef<"Brief", 'DateTime'>
   readonly createdAt: Prisma.FieldRef<"Brief", 'DateTime'>
 }

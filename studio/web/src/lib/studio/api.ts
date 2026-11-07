@@ -213,7 +213,7 @@ export function useArchiveProject(slug: string) {
 /** What the brief endpoint answers with: an app's Brief, or a website's. */
 type BriefViewOf<B> = B extends SiteBrief ? SiteBriefView : BriefView;
 
-/** A change to the brief (patches, or the whole of it). One endpoint answers for both kinds; `B` is the Brief the project has. */
+/** A change to the brief: patches (set or remove), or the whole of it (`{data}`, kept for old clients; the document sends patches). One endpoint answers for both kinds; `B` is the Brief the project has. */
 export function usePatchBrief<B extends Brief | SiteBrief = Brief>(slug: string) {
   const qc = useQueryClient();
   return useMutation({

@@ -262,14 +262,14 @@ export function siteBriefView(slug: string, version?: number) {
 export function patchSiteBrief(slug: string, change: BriefPatch[] | { data: SiteBrief }) {
   const versions = sdb().briefs[slug];
   let cur = versions[versions.length - 1];
+  // uploads are edited through the asset endpoints, never as part of the brief
+  const kept = sdb().assets[slug] ?? [];
+  const base = { ...cur.data, assets: kept };
+  const next = Array.isArray(change) ? change.filter((p) => !p.path.startsWith('assets')).reduce(applySitePatch, base) : siteBriefSchema.parse({ ...change.data, assets: kept });   // a refused change makes no version
   if (cur.approvedAt) {
     cur = { ...structuredClone(cur), version: cur.version + 1, approvedAt: null, createdAt: iso(Date.now()) };
     versions.push(cur);
   }
-  // uploads are edited through the asset endpoints, never as part of the brief
-  const kept = sdb().assets[slug] ?? [];
-  const base = { ...cur.data, assets: kept };
-  const next = Array.isArray(change) ? change.filter((p) => !p.path.startsWith('assets')).reduce(applySitePatch, base) : siteBriefSchema.parse({ ...change.data, assets: kept });
   cur.data = { ...next, assets: [] };
   cur.coverage = siteCoverage(next).total;
   const r = siteRow(slug);

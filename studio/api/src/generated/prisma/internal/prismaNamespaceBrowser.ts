@@ -161,6 +161,7 @@ export const BriefScalarFieldEnum = {
   version: 'version',
   data: 'data',
   coverage: 'coverage',
+  rev: 'rev',
   approvedAt: 'approvedAt',
   createdAt: 'createdAt'
 } as const

@@ -334,11 +334,12 @@ export function patchBrief(slug: string, patches: BriefPatch[] | { data: Brief }
   const s = db();
   const versions = s.briefs[slug];
   let cur = versions[versions.length - 1];
+  const data = Array.isArray(patches) ? patches.reduce(applyPatch, cur.data) : briefSchema.parse(patches.data);   // a refused change makes no version
   if (cur.approvedAt) {
     cur = { ...structuredClone(cur), version: cur.version + 1, approvedAt: null, createdAt: iso(Date.now()) };
     versions.push(cur);
   }
-  cur.data = Array.isArray(patches) ? patches.reduce(applyPatch, cur.data) : briefSchema.parse(patches.data);
+  cur.data = data;
   cur.coverage = coverage(cur.data).total;
   const p = projectRow(slug);
   if (p) { p.name = cur.data.app.name || p.name; p.oneLiner = cur.data.app.oneLiner || p.oneLiner; }

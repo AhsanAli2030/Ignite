@@ -1,0 +1,101 @@
+import { describe, expect, test } from 'bun:test';
+import { emptyBrief, type Brief } from '../src/brief';
+import { PatchConflict, applyPatch, itemText, type BriefPatch } from '../src/patch';
+import { emptySiteBrief } from '../src/site/brief';
+import { applySitePatch } from '../src/site/patch';
+
+const rule = (text: string) => ({ text, kind: 'validation' as const });
+const withRules = (...texts: string[]): Brief => ({ ...emptyBrief(), rules: texts.map(rule) });
+const texts = (b: Brief) => b.rules.map((r) => r.text);
+const remove = (path: string, match?: string): BriefPatch => ({ op: 'remove', path, ...(match === undefined ? {} : { match }) });
+
+describe('set and append are unchanged', () => {
+  test('a path sets a field, a numeric segment indexes a list, "-" appends', () => {
+    let b = applyPatch(emptyBrief(), { path: 'app.name', value: 'Harbour' });
+    expect(b.app.name).toBe('Harbour');
+    b = applyPatch(b, { path: 'rules.-', value: rule('A') });
+    b = applyPatch(b, { op: 'set', path: 'rules.-', value: rule('B') });
+    b = applyPatch(b, { path: 'rules.0.text', value: 'A!' });
+    expect(texts(b)).toEqual(['A!', 'B']);
+  });
+  test('the brief it was given is not changed', () => {
+    const before = withRules('A');
+    applyPatch(before, { path: 'rules.-', value: rule('B') });
+    expect(texts(before)).toEqual(['A']);
+  });
+  test('a result that is not a Brief is refused, as before', () => {
+    expect(() => applyPatch(emptyBrief(), { path: 'rules.-', value: { text: '' } })).toThrow();
+  });
+  test('a path that climbs into the prototype is refused', () => {
+    expect(() => applyPatch(emptyBrief(), { path: '__proto__.polluted', value: 1 })).toThrow();
+    expect(({} as { polluted?: number }).polluted).toBeUndefined();
+  });
+});
+
+describe('remove', () => {
+  test('at the index, with or without the words', () => {
+    expect(texts(applyPatch(withRules('A', 'B', 'C'), remove('rules.1')))).toEqual(['A', 'C']);
+    expect(texts(applyPatch(withRules('A', 'B', 'C'), remove('rules.1', 'B')))).toEqual(['A', 'C']);
+  });
+  test('after a shift (an item was inserted before it) the words find it', () => {
+    expect(texts(applyPatch(withRules('Inserted', 'A', 'B', 'C'), remove('rules.2', 'C')))).toEqual(['Inserted', 'A', 'B']);
+    expect(texts(applyPatch(withRules('B', 'C'), remove('rules.2', 'C')))).toEqual(['B']);   // moved up: the index is past the end
+  });
+  test('two identical items: the one at the index goes first', () => {
+    const b = withRules('Same', 'Other', 'Same');
+    expect(applyPatch(b, remove('rules.2', 'Same')).rules.map((r) => r.text)).toEqual(['Same', 'Other']);
+    expect(applyPatch(b, remove('rules.0', 'Same')).rules.map((r) => r.text)).toEqual(['Other', 'Same']);
+    expect(applyPatch(b, remove('rules.1', 'Same')).rules.map((r) => r.text)).toEqual(['Other', 'Same']);   // not at 1: the first with those words
+  });
+  test('the words are not in the list: PatchConflict, and nothing changes', () => {
+    const b = withRules('A', 'B');
+    expect(() => applyPatch(b, remove('rules.0', 'Rewritten'))).toThrow(PatchConflict);
+    expect(() => applyPatch(b, remove('rules.9', 'A!'))).toThrow(PatchConflict);
+    expect(texts(b)).toEqual(['A', 'B']);
+  });
+  test('without the words, an index with nothing at it is a PatchConflict', () => {
+    expect(() => applyPatch(withRules('A'), remove('rules.4'))).toThrow(PatchConflict);
+    expect(() => applyPatch(withRules('A'), remove('rules.-'))).toThrow(PatchConflict);
+  });
+  test('a list that is not there is a PatchConflict, and walking to it does not make it', () => {
+    expect(() => applyPatch(emptyBrief(), remove('nothing.0', 'x'))).toThrow(PatchConflict);
+  });
+  test('an item that is a string, and one that is a notification, are read by their words', () => {
+    const b = { ...emptyBrief(), openQuestions: ['Who pays?', 'When?'], notifications: [{ when: 'A visit is booked', to: 'the patient' }] };
+    expect(applyPatch(b, remove('openQuestions.1', 'Who pays?')).openQuestions).toEqual(['When?']);
+    expect(applyPatch(b, remove('notifications.3', 'A visit is booked')).notifications).toEqual([]);
+  });
+  test('an object path deletes the key', () => {
+    const b = applyPatch(applyPatch(emptyBrief(), { path: 'design.direction', value: 'Calm' }), remove('design.direction'));
+    expect(b.design.direction).toBe('');   // the schema's default comes back
+  });
+  test('removing what the Brief requires is refused by the schema, not hidden', () => {
+    expect(() => applyPatch(emptyBrief(), remove('app'))).toThrow();
+  });
+  test('patches compose in order: a removal after an append', () => {
+    const patches: BriefPatch[] = [{ path: 'rules.-', value: rule('C') }, remove('rules.0', 'A')];
+    expect(texts(patches.reduce(applyPatch, withRules('A', 'B')))).toEqual(['B', 'C']);
+  });
+});
+
+describe('itemText', () => {
+  test('a string, a rule, a notification, and nothing', () => {
+    expect(itemText('Who pays?')).toBe('Who pays?');
+    expect(itemText(rule('A'))).toBe('A');
+    expect(itemText({ when: 'It rains', to: 'x' })).toBe('It rains');
+    expect(itemText({})).toBe('');
+    expect(itemText(undefined)).toBe('');
+    expect(itemText(null)).toBe('');
+  });
+});
+
+describe('the website brief goes through the same walker', () => {
+  const site = () => ({ ...emptySiteBrief(), openQuestions: ['Who pays?', 'When?', 'Where?'] });
+  test('set, append, remove after a shift, a conflict and a key all behave as for the app', () => {
+    expect(applySitePatch(emptySiteBrief(), { path: 'site.name', value: 'Marrow' }).site.name).toBe('Marrow');
+    expect(applySitePatch(site(), { path: 'openQuestions.-', value: 'How?' }).openQuestions).toHaveLength(4);
+    expect(applySitePatch(site(), remove('openQuestions.5', 'When?')).openQuestions).toEqual(['Who pays?', 'Where?']);
+    expect(() => applySitePatch(site(), remove('openQuestions.0', 'Gone'))).toThrow(PatchConflict);
+    expect(() => applySitePatch(emptySiteBrief(), { path: '__proto__.polluted', value: 1 })).toThrow();
+  });
+});

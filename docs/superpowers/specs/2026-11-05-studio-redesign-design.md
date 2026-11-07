@@ -351,3 +351,35 @@ View locks keep today's flags (`briefReady`, `briefApproved`, `specApproved`, `p
   derivations of the real Brief, ScreensPlan, SpecModel and build page states — never from fixtures.
 - Data only through `lib/studio/api.ts`; mock mode (`NEXT_PUBLIC_STUDIO_MOCK=1`) and the real API both keep working.
   Mock fixtures for Harbour Clinics mirror the artifact so the app can be compared screen by screen.
+
+### 11.7 Addendum: shapes added by Task 20
+Each item of Task 20 ("Close the workarounds") adds its shape here before any code. One subsection per item, in the order they land.
+
+#### Item 8 — remove op and `Brief.rev`
+Removing something from the Brief (a rule, an open question, a field) is one request that names the thing by its words. The server does the read and the write; the client never reads first, retries or merges.
+
+**`BriefPatch`** (studio-shared, `patch.ts`):
+```ts
+type SetPatch = { op?: 'set'; path: string; value: unknown };     // as before: set, or append when the last segment is "-"
+type RemovePatch = { op: 'remove'; path: string; match?: string };
+type BriefPatch = SetPatch | RemovePatch;
+class PatchConflict extends Error {}                              // a removal found nothing to remove
+const REMOVE_CONFLICT = 'That sentence changed, so it wasn’t removed.';
+```
+- `path` is dot-separated as before (`rules.3`, `openQuestions.0`, `design.palette.accent`).
+- `remove` on a list item: with `match`, remove the item at the index when its words (`itemText`) equal `match`, otherwise the first item of that list whose words equal `match`, otherwise `PatchConflict`. Without `match`, remove the item at the index, or `PatchConflict` when there is none.
+- `remove` on an object path deletes the key (`PatchConflict` when the path does not exist).
+- `itemText(item)` is the words of a list item: the string itself, or an object's `text`, or its `when`. It moves from `brief-doc.tsx` to studio-shared, so the client and the server read an item the same way.
+- One walker serves the app Brief and the website Brief; each validates the result against its own schema.
+
+**`PATCH /projects/:slug/brief`** takes `{ patches: BriefPatch[] }` or `{ data }` (kept for old clients; the app no longer sends it).
+- The patches apply, in order, to the latest version as the server has it when the request is handled. A change that does not fit the schema is 400, as before. An unknown `op` is 400.
+- **409** when a removal finds nothing: `{ message: "That sentence changed, so it wasn’t removed." }`. The same sentence is the toast in the UI.
+- When the latest version is approved, the change makes a new version, as before.
+
+**`Brief.rev`** (Prisma): `rev Int @default(0)`, additive. Every write to an unapproved version is `updateMany({ where: { id, rev }, data: { …, rev: { increment: 1 } } })`. A count of 0 means another writer (an interview turn, another PATCH) got there first: the server reads the latest again, applies the same patches to it and tries again, up to 3 times, then answers 503 "Studio is changing this brief right now. Try again in a moment." Creating the next version after an approval retries the same way when the version number is taken. `rev` is also the cache key of the map derivation (item 7).
+
+**The brief document (UI)**: taking a list item out sends `{ patches: [{ op: 'remove', path: '<list>.<index>', match: '<its words>' }] }` and nothing else.
+- On 409 the document reads the brief from the server and rebuilds from it, so nothing stale stays on screen.
+- When the server's list is the one the page already shows (a double submit, or the sentence went elsewhere first), nothing is said. Otherwise the toast says the 409 sentence.
+- Any other failure is the existing "That change didn’t save." toast and a rebuild.

@@ -3,7 +3,7 @@
  * update_brief and ask tools). It turns an answer into Brief patches for the dimension that was
  * asked, then asks about the new weakest dimension, so the prototype behaves like the real loop.
  */
-import { coverage, type Brief, type BriefPatch, type DimensionKey } from 'studio-shared';
+import { coverage, type Brief, type SetPatch, type DimensionKey } from 'studio-shared';
 
 const camel = (s: string) =>
   s.trim().toLowerCase().replace(/[^a-z0-9]+(.)/g, (_, c: string) => c.toUpperCase()).replace(/[^a-zA-Z0-9]/g, '').replace(/^[^a-z]+/, '') || 'item';
@@ -13,7 +13,7 @@ const list = (s: string) =>
 const article = (w: string) => (/^[aeiou]/i.test(w) ? `an ${w}` : `a ${w}`);
 const decideForMe = (a: string) => /decide for me|propose|you choose|skip/i.test(a);
 
-type Turn = { patches: BriefPatch[]; question: string; dimension: DimensionKey; suggestions: string[] };
+type Turn = { patches: SetPatch[]; question: string; dimension: DimensionKey; suggestions: string[] };
 
 const DESIGN_DIRECTIONS: Record<string, { direction: string; canvas: string; ink: string; accent: string; heading: string; body: string }> = {
   calm: { direction: 'Calm and focused: light canvas, one confident accent, dense tables', canvas: '#FAFAF9', ink: '#18181B', accent: '#3F51B5', heading: 'Geist', body: 'Inter' },
@@ -22,7 +22,7 @@ const DESIGN_DIRECTIONS: Record<string, { direction: string; canvas: string; ink
 };
 
 /** Patches for an answer to a question about `dim`. */
-function patchesFor(b: Brief, dim: DimensionKey, answer: string): BriefPatch[] {
+function patchesFor(b: Brief, dim: DimensionKey, answer: string): SetPatch[] {
   const auto = decideForMe(answer);
   const staff = b.roles.filter((r) => r.staff).map((r) => r.key);
   const everyone = b.roles.map((r) => r.key);
@@ -56,7 +56,7 @@ function patchesFor(b: Brief, dim: DimensionKey, answer: string): BriefPatch[] {
     case 'rules':
       return [{ path: 'rules.-', value: { text: auto ? 'People only see records for the sites they are assigned to' : title(answer), kind: /only see|can't|cannot|only.*can/i.test(answer) ? 'permission' : /total|sum|calculat/i.test(answer) ? 'computation' : /notif|alert|remind|email/i.test(answer) ? 'automation' : 'validation' } }];
     case 'screens': {
-      const out: BriefPatch[] = [];
+      const out: SetPatch[] = [];
       for (const r of b.roles) if (!b.screens.some((s) => s.roles.includes(r.key))) out.push({ path: 'screens.-', value: { key: camel(`${r.label} home`), title: `${r.label} home`, roles: [r.key], purpose: `What ${r.label.toLowerCase()}s need first`, kind: 'dashboard' } });
       for (const r of b.records) if (!b.screens.some((s) => s.key.toLowerCase().includes(r.key.toLowerCase()))) out.push({ path: 'screens.-', value: { key: `${r.key}List`, title: `${r.label}s`, roles: staff.length ? staff : everyone, purpose: `Find and work ${r.label.toLowerCase()}s`, kind: 'list' } });
       return out;
@@ -93,7 +93,7 @@ const QUESTIONS: Record<DimensionKey, (b: Brief) => { q: string; s: string[] }> 
 };
 
 /** One interview turn: apply the answer, then ask about the new weakest dimension. */
-export function interviewTurn(brief: Brief, askedAbout: DimensionKey | null, answer: string, apply: (b: Brief, p: BriefPatch) => Brief): Turn & { brief: Brief } {
+export function interviewTurn(brief: Brief, askedAbout: DimensionKey | null, answer: string, apply: (b: Brief, p: SetPatch) => Brief): Turn & { brief: Brief } {
   // nothing is being asked (the last line was the closing one): words the person wrote into the brief are a rule, not a new one-liner
   const closed = askedAbout === 'purpose' && !!brief.app.audience && !!brief.app.oneLiner;
   const dim = closed ? 'rules' : askedAbout ?? coverage(brief).weakest ?? 'purpose';
