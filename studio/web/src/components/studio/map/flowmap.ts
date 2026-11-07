@@ -388,8 +388,10 @@ export class FlowMapEngine {
     board.dataset.density = NW >= K.NWfull && NH >= K.NHfull ? 'full' : 'lite';
     if (NW < 132) board.dataset.narrow = '2'; else if (NW < 160) board.dataset.narrow = '1'; else board.removeAttribute('data-narrow');
     const used = 2 * NH + 2 * G + (RH ? HH + RH + G : 0), y0 = P + G + Math.max(0, (lh - 2 * P - used) / 2), rowW = nk * NW + (nk - 1) * GS, x0 = (lw - rowW) / 2;
+    const brief = this.M.stage === 'brief';   // a brief node is the top strip of its plan cell, as in the lanes layout
     D.nodes.forEach((n) => {
-      const e = this.el(n.id), c = n.depth === 0 ? { x: (lw - NW) / 2, y: y0, w: NW, h: NH } : { x: x0 + (n.idx ?? 0) * (NW + GS), y: y0 + NH + G, w: NW, h: NH };
+      const e = this.el(n.id), full = n.depth === 0 ? { x: (lw - NW) / 2, y: y0, w: NW, h: NH } : { x: x0 + (n.idx ?? 0) * (NW + GS), y: y0 + NH + G, w: NW, h: NH };
+      const c = brief ? { ...full, h: K.BH } : full;
       if (e) { box4(e, c.x, c.y, c.w, c.h); R[n.id] = this.ab(c); }
     });
     const ry = y0 + 2 * NH + G + G, rw = Math.min(Math.max(NW, 140), 232), rx = (lw - (recs.length * rw + (recs.length - 1) * GS)) / 2;

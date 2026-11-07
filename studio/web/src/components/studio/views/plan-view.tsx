@@ -10,7 +10,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { Split } from '@/components/kiln/split';
-import ViewPlaceholder from '@/components/studio/frame/view-placeholder';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
@@ -19,12 +18,14 @@ import { usePlan } from '@/components/studio/thread/plan';
 import type { PlanRun } from '@/components/studio/thread/plan-run';
 import { useTicks } from '@/components/studio/thread/runs';
 import type { Detail } from '@/lib/studio/detail';
+import { useSiteFonts } from '@/lib/studio/site-fonts';
 import { useSplits } from '@/hooks/use-split';
 import type { View } from '@/lib/studio/views';
 import { PlanSpecPanel, type SpecPick } from './plan-spec-panel';
 import './plan-view.css';
 
 const MAP_LABEL = 'The plan, on the map of how the app flows';
+const SITE_MAP_LABEL = 'The plan, on the map of the site: its pages under the home page';
 const made = (s?: PieceState) => s === 'planned' || s === 'built';
 const fmt = (s: number) => `${Math.floor(s / 60) ? `${Math.floor(s / 60)}m ` : ''}${s % 60}s`;
 
@@ -37,9 +38,19 @@ function tally(d: MapData | null, pieces: Record<string, PieceState>) {
     d.records.filter((r) => made(pieces[`rec:${r.id}`])).reduce((n, r) => n + r.cols.length, 0),
   ];
 }
+/** A website's: pages made, their sections, the forms begun (site-plan.html). */
+function siteTally(d: MapData | null, pieces: Record<string, PieceState>) {
+  if (!d) return [0, 0, 0];
+  const pages = d.nodes.filter((n) => made(pieces[n.id]));
+  return [pages.length, pages.reduce((n, p) => n + p.secs.length, 0), d.records.filter((r) => (pieces[`rec:${r.id}`] ?? 'raw') !== 'raw').length];
+}
 const UNITS: Record<'simple' | 'technical', [string, string][]> = {
   simple: [['page', 'pages'], ['kind of thing', 'kinds of things'], ['detail', 'details']],
   technical: [['route', 'routes'], ['table', 'tables'], ['column', 'columns']],
+};
+const SITE_UNITS: Record<'simple' | 'technical', [string, string][]> = {
+  simple: [['page', 'pages'], ['section', 'sections'], ['form', 'forms']],
+  technical: [['route', 'routes'], ['section', 'sections'], ['form', 'forms']],
 };
 
 /** How long Studio has been planning. */
@@ -51,11 +62,11 @@ function Clock({ from }: { from: string | null | undefined }) {
 
 
 /** The panel's head: what Studio is doing and how much is made. It follows the run's every tick; nothing else in the panel does. */
-function Head({ run, data, detail, startedAt }: { run: PlanRun | null; data: MapData; detail: Detail; startedAt?: string | null }) {
+function Head({ run, data, detail, startedAt, site }: { run: PlanRun | null; data: MapData; detail: Detail; startedAt?: string | null; site: boolean }) {
   useTicks(run);
   const stopped = !!run && !run.outcome?.ok && (run.halted || run.cancelled);
   const state = !run ? null : run.outcome?.ok ? 'ready' : stopped ? 'stopped' : run.outcome ? 'failed' : 'running';
-  const counts = tally(data, run?.pieces ?? {});
+  const counts = site ? siteTally(data, run?.pieces ?? {}) : tally(data, run?.pieces ?? {}), units = (site ? SITE_UNITS : UNITS)[detail];
   return (
     <header className="k-briefpanel__head s-plan-head">
       <h2 className="k-sr">Plan</h2>
@@ -66,20 +77,17 @@ function Head({ run, data, detail, startedAt }: { run: PlanRun | null; data: Map
         <span className="s-plan-state__ready"><Icon name="check" size="sm" /><span>Plan ready</span></span>
       </div>
       <span className="k-briefpanel__meta s-plan-counts" aria-live="off" data-trunc>
-        {counts.map((n, i) => <span key={i}>{i > 0 && ' · '}<span className="k-num">{n}</span> {UNITS[detail][i][n === 1 ? 0 : 1]}</span>)}
+        {counts.map((n, i) => <span key={i}>{i > 0 && ' · '}<span className="k-num">{n}</span> {units[i][n === 1 ? 0 : 1]}</span>)}
       </span>
     </header>
   );
 }
 
 export default function PlanView({ slug }: { slug: string; view: View }) {
-  const { project } = useWorkspace();
-  return project?.kind === 'SITE' ? <ViewPlaceholder slug={slug} view="plan" /> : <AppPlan slug={slug} />;   // a website's plan: Task 14
-}
-
-function AppPlan({ slug }: { slug: string }) {
   const { project: p, cinder, detail } = useWorkspace();
+  const site = p?.kind === 'SITE';   // a website's plan is the same view over a tree: its pages under the home page, its forms in the band
   const plan = usePlan();
+  useSiteFonts([plan.look?.type.heading, plan.look?.type.body]);
   const newest = plan.newest, run = newest?.run ?? null, data = plan.map;
   const [map, setMap] = useState<FlowMapEngine | null>(null);   // as state: a map made again (StrictMode's second mount) gets the run too
   const spec = useRef<SpecPick>(null);
@@ -97,22 +105,23 @@ function AppPlan({ slug }: { slug: string }) {
 
   const onPick = (key: string) => { if (detail === 'technical' && spec.current?.pick(key)) splits.find((s) => s.key === 'tplan')?.open('b'); };
   const flow = <FlowMap ref={setMap} data={data} stage="plan" state={run?.pieces ?? 'raw'} look={data.look ?? null} onPick={onPick} />;
+  const label = site ? SITE_MAP_LABEL : MAP_LABEL;
 
   return (
     <div className="k-briefpanel s-plan-panel">
-      <Head run={run} data={data} detail={detail} startedAt={newest?.job.startedAt} />
-      {detail === 'technical' ? (
+      <Head run={run} data={data} detail={detail} startedAt={newest?.job.startedAt} site={site} />
+      {detail === 'technical' && !site ? (
         <Split
           className="s-plan-body"
           opts={{
             key: 'tplan', label: 'Resize the map and the spec', kind: 'line', def: 'calc(100% - 361px)', min: { a: 560, b: 320 },
             fold: { a: { icon: 'flow-arrow', label: 'Map' }, b: { icon: 'file-text', label: 'Spec' } },
           }}
-          a={{ className: 's-plan-map', label: MAP_LABEL, live: !!run?.live, children: flow }}
+          a={{ className: 's-plan-map', label, live: !!run?.live, children: flow }}
           b={{ className: 's-plan-spec', label: 'Spec', children: <PlanSpecPanel ref={spec} slug={slug} data={data} /> }}
         />
       ) : (
-        <div className="s-plan-body"><section className="s-plan-map" aria-label={MAP_LABEL}>{flow}</section></div>
+        <div className="s-plan-body"><section className="s-plan-map" aria-label={label}>{flow}</section></div>
       )}
     </div>
   );

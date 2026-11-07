@@ -21,11 +21,11 @@ import { toast } from '@/components/kiln/toast';
 import { pageAt } from '@/components/studio/preview/change-state';
 import type { CinderApi } from '@/hooks/use-cinder';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
-import { keys, subscribeJob, useJobAction, useJobs, useRequestChange, useSpecModel, useUndoChange, useWakePreview } from '@/lib/studio/api';
+import { keys, siteKeys, useJobAction, useJobs, useRequestChange, useSite, useSpecModel, useUndoChange, useWakePreview } from '@/lib/studio/api';
 import { agoOf, changesOf, titleOf, tookOf, usd } from '@/lib/studio/changes';
 import type { View } from '@/lib/studio/views';
 import { ChangeRun } from './change-run';
-import { BURST, fresh, Runs, Streamed, useTicks } from './runs';
+import { fresh, followJob, Runs, Streamed, useTicks } from './runs';
 import './change.css';
 
 /** A page of the running app (the spec's pages; `param`: it needs a record, so it opens from its list). */
@@ -41,10 +41,12 @@ const openable = (path?: string | null): path is string => !!path && !path.inclu
 /** `giveBack`: words Studio couldn't take go back to the composer. */
 export function useChangeHost(slug: string, p: Project | undefined, giveBack: (text: string) => void, setView: (v: View) => void, cinder: CinderApi | null) {
   const qc = useQueryClient();
-  const app = p?.kind === 'APP' && !!p.preview;
-  const { data: jobs } = useJobs(slug, app);
-  const { data: model } = useSpecModel(slug, app);
-  const pages = model?.pages ?? NONE;
+  const site = p?.kind === 'SITE', built = !!p?.preview;
+  const { data: jobs } = useJobs(slug, built);
+  const { data: model } = useSpecModel(slug, built && !site);
+  const { data: siteView } = useSite(slug, false, built && site);
+  // an app's pages are its spec's; a website's are its plan's (none needs a record, none has a surface)
+  const pages = useMemo<AppPage[]>(() => (site ? (siteView?.pages ?? []).map((x) => ({ id: x.id, title: x.title, path: x.path, surface: null, param: false })) : model?.pages ?? NONE), [site, siteView, model]);
   const { mutateAsync: requestChange } = useRequestChange(slug);
   const { mutateAsync: undoChange } = useUndoChange(slug);   // each call's own outcome (a mutate callback only hears the latest)
   const { mutateAsync: act } = useJobAction(slug);
@@ -60,14 +62,12 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
   useEffect(() => {
     store.sync(all, (j, _prev, changed) => {
       const run = new ChangeRun(j.id, changed);
-      let burst = true, timer = 0;
-      const stop = subscribeJob(j.id, (e) => {
-        if (burst) { clearTimeout(timer); timer = window.setTimeout(() => { burst = false; }, BURST); }
+      const off = followJob(j.id, (e, burst) => {
         run.push(e, !burst || fresh(e));   // even in the first burst, an event this young is happening now
         if (e.type !== 'done') return;
-        for (const k of [keys.project(slug), keys.jobs(slug), keys.spec(slug)]) void qc.invalidateQueries({ queryKey: k });
+        for (const k of [keys.project(slug), keys.jobs(slug), keys.spec(slug), siteKeys.site(slug)]) void qc.invalidateQueries({ queryKey: k });
       }, (e) => run.think(e));
-      return { run, off: () => { clearTimeout(timer); stop(); } };
+      return { run, off };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the ids say which jobs there are
   }, [ids, slug, qc, store]);
@@ -191,7 +191,7 @@ export function ChangeThread({ project: p }: { project: Project | undefined }) {
     kinds.forEach((k) => t.addEventListener(k, touch, { passive: true }));
     return () => { ro.disconnect(); kinds.forEach((k) => t.removeEventListener(k, touch)); };
   }, [foldAt, touched, busy, asks.length]);
-  if (!p || p.kind !== 'APP') return null;
+  if (!p) return null;
   const at = foldAt ?? 0;
   return (
     <>

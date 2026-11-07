@@ -1,0 +1,102 @@
+import { expect, test } from 'bun:test';
+import type { JobEvent, StoredJobEvent } from 'studio-shared';
+import { SITES } from '@/lib/mock/studio/site/fixtures';
+import { buildRun } from '@/lib/mock/studio/site/scripts';
+import { mapFromSite } from '@/lib/studio/map/from-site';
+import { foldSiteBuild } from '../build/site-build-state';
+import { SiteBuildRun } from './site-build-run';
+
+const lumen = SITES.find((s) => s.slug === 'lumenweddings')!;
+const plan = lumen.plan!;
+const nodes = mapFromSite(lumen.brief, plan).nodes;
+const stored = (script: [number, JobEvent][]): StoredJobEvent[] => script.map(([o, e], i) => ({ ...e, seq: i + 1, at: new Date(Date.UTC(2026, 10, 6, 10, 0, 0, o * 1000)).toISOString() }) as StoredJobEvent);
+const run = () => new SiteBuildRun('b1', 'Lumen Weddings', null, undefined, () => nodes);
+/** The scripted build up to `at` seconds. */
+const upTo = (events: StoredJobEvent[], at: number) => events.filter((e) => Date.parse(e.at) - Date.UTC(2026, 10, 6, 10, 0, 0) <= at * 1000);
+const shows = (r: SiteBuildRun) => Object.fromEntries(r.pages.map((p) => [p.id, p.show]));
+
+const all = stored(buildRun('lumenweddings', plan, 5202));
+const ids = plan.pages.map((p) => p.key);
+
+test('a page is told by its path and named by its key on the map', () => {
+  const r = run();
+  upTo(all, 0.2).forEach((e) => r.push(e, true));
+  expect(r.pages.map((p) => [p.id, p.path, p.show])).toEqual(plan.pages.map((p) => [p.key, p.path, 'raw']));
+  expect(r.steps.map((s) => s.words[0])).toEqual(['Make the header and footer', ...plan.pages.map((p) => `Make the ${p.title} page`), 'Check the code', 'Check that every page works', 'Start Lumen Weddings']);
+  expect(r.steps.every((s) => s.state === 'todo')).toBe(true);
+});
+
+test('writers at work: only the page begun last fires, and its sections are filled as far as they are reached', () => {
+  const r = run();
+  upTo(all, 10.2).forEach((e) => r.push(e, true));
+  expect(r.steps[0].state).toBe('done');   // the header and footer
+  const mid = shows(r);
+  expect(Object.values(mid).filter((s) => s === 'firing')).toHaveLength(1);
+  expect(r.current).toBe(Object.entries(mid).find(([, s]) => s === 'firing')![0]);
+  const firing = r.pages.find((p) => p.show === 'firing')!;
+  expect(firing.k).toBeGreaterThan(0);                                  // some of its sections are written
+  expect(firing.k).toBeLessThan(plan.pages.find((p) => p.key === firing.id)!.sections.length + 1);
+  expect(r.steps.find((s) => s.page === firing.id)).toMatchObject({ state: 'doing', sub: { kind: 'part' } });
+});
+
+test('the build that passes: every page is built, the steps are done, the start is last', () => {
+  const r = run();
+  all.forEach((e) => r.push(e, true));
+  expect(shows(r)).toEqual(Object.fromEntries(ids.map((id) => [id, 'built'])));
+  expect(r.outcome).toMatchObject({ ok: true });
+  expect(r.steps.every((s) => s.state === 'done')).toBe(true);
+  expect(r.current).toBeNull();
+  expect(r.live).toBe(false);
+});
+
+test('the final checks go in order: the code, then every page and form, then the start', () => {
+  const r = run();
+  const states = (at: number) => { upTo(all, at).filter((e) => !r.events.some((x) => x.seq === e.seq)).forEach((e) => r.push(e, true)); return r.steps.slice(-3).map((s) => s.state); };
+  const check = all.find((e) => e.type === 'phase' && e.phase === 'check')!;
+  const t = (Date.parse(check.at) - Date.UTC(2026, 10, 6, 10, 0, 0)) / 1000;
+  expect(states(t + 1.5)).toEqual(['doing', 'todo', 'todo']);          // the types gate has not reported
+  expect(states(t + 9.5)).toEqual(['doing', 'todo', 'todo']);          // it failed once, a fixer passed it; the bundle is next
+  expect(states(t + 16.5)).toEqual(['done', 'doing', 'todo']);          // the code is checked: every page is visited now
+  const done = all.find((e) => e.type === 'done')!;
+  expect(states((Date.parse(done.at) - Date.UTC(2026, 10, 6, 10, 0, 0)) / 1000)).toEqual(['done', 'done', 'done']);
+});
+
+test('a build that fails on a page: it keeps the danger edge, with what was made before it', () => {
+  const failing = stored(buildRun('lumenweddings', plan, 5202, { fail: 1 }));
+  const r = run();
+  failing.forEach((e) => r.push(e, true));
+  expect(shows(r)).toMatchObject({ [ids[0]]: 'built', [ids[1]]: 'failed', [ids[2]]: 'raw' });
+  expect(r.outcome).toMatchObject({ ok: false });
+  expect(r.live).toBe(false);
+  expect(r.steps.find((s) => s.page === ids[1])).toMatchObject({ state: 'failed', errors: 1 });
+  expect(r.cancelled).toBe(false);
+  expect(r.error).toMatch(/imports a component that doesn’t exist/);
+});
+
+test('a stop keeps what is written; the page being written goes back to the plan', () => {
+  const r = run();
+  upTo(all, 12.2).forEach((e) => r.push(e, true));
+  r.halt();
+  expect(Object.values(shows(r))).not.toContain('firing');
+  expect(r.pages.find((p) => p.show === 'stopped')).toBeTruthy();
+  expect(r.cancelled).toBe(true);
+  expect(r.steps.some((s) => s.state === 'stopped')).toBe(true);
+});
+
+test('a seq seen before is dropped: a replay changes nothing', () => {
+  const r = run();
+  upTo(all, 12.2).forEach((e) => r.push(e, true));
+  const n = r.events.length, before = JSON.stringify(r.steps);
+  upTo(all, 12.2).forEach((e) => r.push(e, true));
+  expect(r.events).toHaveLength(n);
+  expect(JSON.stringify(r.steps)).toBe(before);
+});
+
+test('foldSiteBuild: sections by page, the header and footer apart, the latest gate wins', () => {
+  const f = foldSiteBuild(all);
+  expect(f.chrome.map((s) => [s.id, s.state])).toEqual([['header', 'ready'], ['footer', 'ready']]);
+  expect(f.pages.map((p) => p.state)).toEqual(ids.map(() => 'visited'));
+  expect(f.pages[0].sections.map((s) => s.state)).toEqual(plan.pages[0].sections.map(() => 'ready'));
+  expect(f.gates.get('types')).toMatchObject({ ok: true });   // it failed first
+  expect(f.done).toMatchObject({ ok: true });
+});

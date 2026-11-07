@@ -300,8 +300,15 @@ export class JobsService {
   async continue(user: AuthUser, id: string) {
     const j = await this.find(user, id);
     await this.assertIdle(j.projectId);
-    const r = resumeInfo(j, j.project.slug, await this.isLatest(j));
-    if (!r.ok) throw new BadRequestException(r.why ?? 'This build can’t continue — build again');
+    // a website's build keeps every section that is written and unchanged (its writers skip them), so going on is building it
+    // again from the plan it was built from: only the project's latest build, that stopped
+    if (j.project.kind === 'SITE') {
+      if (j.kind !== 'BUILD' || (j.status !== 'FAILED' && j.status !== 'CANCELLED')) throw new BadRequestException('This build didn’t stop');
+      if (!(await this.isLatest(j))) throw new BadRequestException('A newer build or a change to the plan came after this one, so it can only be built again.');
+    } else {
+      const r = resumeInfo(j, j.project.slug, await this.isLatest(j));
+      if (!r.ok) throw new BadRequestException(r.why ?? 'This build can’t continue — build again');
+    }
     const job = await this.queue(j.projectId, j.briefVersion, 'BUILD', null, j.id);
     await this.projects.touch(j.projectId);
     return this.view(job, j.project.slug);

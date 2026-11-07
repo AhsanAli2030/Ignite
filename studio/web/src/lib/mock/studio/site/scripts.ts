@@ -3,7 +3,7 @@
  * header and footer, page writers, checks, a visit to every page) and a change from the Preview. Offsets are
  * seconds from the job's start; the mock replays them against the clock, so a reload picks up where it was.
  */
-import type { JobEvent, PlanPage, SiteLook, SitePlan } from 'studio-shared';
+import type { JobEvent, PlanPage, SiteLook, SitePlan, SiteSectionState } from 'studio-shared';
 import type { Scripted } from '../job-scripts';
 
 /** In time order, so a replayed event's number never changes as later ones become due (stable for equal times). */
@@ -11,60 +11,126 @@ const byTime = (xs: Scripted[]) => xs.sort((a, b) => a[0] - b[0]);
 
 const shot = (slug: string, path: string, mode: 'desktop' | 'mobile') => `/api/mock/studio/site-shot/${slug}${path === '/' ? '' : path}?mode=${mode}`;
 
-/** The Plan job: the content agent's plan grows page by page while the look agent settles the look. */
-export function planRun(plan: SitePlan, look: SiteLook, opts: { lookOnly?: boolean; edit?: string } = {}): Scripted[] {
-  const out: Scripted[] = [
-    [0, { type: 'phase', phase: 'plan', label: 'Reading the brief' }],
+/**
+ * The Plan job: the content agent's plan grows page by page while the look agent settles the look, then a composer lays out each
+ * page. A change (`edit`) or another look (`lookOnly`) starts from the plan as it was (`before`), told before the design phase as
+ * the real worker does. `fail`: the checker finds the plan can't be built.
+ */
+export function planRun(plan: SitePlan, look: SiteLook, opts: { lookOnly?: boolean; edit?: string; before?: { plan: SitePlan; look: SiteLook }; fail?: boolean } = {}): Scripted[] {
+  const agent = (id: string, label: string, model: string, state: 'working' | 'done' | 'failed', text: string): JobEvent => ({ type: 'build.agent', id, label, model, state, text });
+  const content = (state: 'working' | 'done', text: string) => agent('content', 'Pages and words', 'claude-sonnet-5-5', state, text);
+  const art = (state: 'working' | 'done', text: string) => agent('look', 'Look', 'claude-opus-5-5', state, text);
+  const lay = (key: string, title: string, state: 'working' | 'done', n = 0) => agent(`compose-${key}`, `Layout: ${title}`, 'claude-sonnet-5-5', state, state === 'working' ? 'Composing its sections' : `${n} section${n === 1 ? '' : 's'} composed`);
+  const out: Scripted[] = [[0, { type: 'phase', phase: 'plan', label: 'Reading the brief' }]];
+  const first = !opts.before;
+  if (opts.before) out.push([0.2, { type: 'site.plan', plan: opts.before.plan }], [0.4, { type: 'site.look', look: opts.before.look }]);
+  out.push(
     [1, { type: 'note', text: opts.edit ? `Changing the plan: “${opts.edit}”` : opts.lookOnly ? 'Designing another look; the pages and their words stay' : 'Read the brief, the uploads and the recent sites to stay distinct from' }],
     [2, { type: 'phase', phase: 'design', label: 'Planning the pages and the look' }],
-    [2, { type: 'build.agent', id: 'look', label: 'Look', model: 'claude-opus-5-5', state: 'working', text: 'Choosing colours and type' }],
-  ];
-  if (!opts.lookOnly) out.push([2, { type: 'build.agent', id: 'content', label: 'Pages and words', model: 'claude-sonnet-5-5', state: 'working', text: 'Writing the sitemap' }]);
-  if (!opts.lookOnly) {
-    plan.pages.forEach((_, i) => {
-      const partial: SitePlan = { ...plan, pages: plan.pages.slice(0, i + 1) as PlanPage[] };
-      out.push([4 + i * 3, { type: 'site.plan', plan: partial }]);
-      out.push([4 + i * 3, { type: 'build.agent', id: 'content', label: 'Pages and words', model: 'claude-sonnet-5-5', state: 'working', text: `Writing ${plan.pages[i].title}` }]);
-    });
-  }
-  const t = opts.lookOnly ? 6 : 4 + plan.pages.length * 3;
-  out.push(
-    [Math.min(t, 9), { type: 'site.look', look }],
-    [Math.min(t, 9), { type: 'build.agent', id: 'look', label: 'Look', model: 'claude-opus-5-5', state: 'done', text: look.summary }],
-    [t + 1, { type: 'usage', turns: 14, costUsd: opts.lookOnly ? 0.31 : 0.94 }],
   );
-  if (!opts.lookOnly) out.push([t + 1, { type: 'build.agent', id: 'content', label: 'Pages and words', model: 'claude-sonnet-5-5', state: 'done', text: `${plan.pages.length} pages, ${plan.pages.reduce((n, p) => n + p.sections.length, 0)} sections` }]);
+  let end = 0;
+  if (opts.lookOnly) {
+    out.push([2, art('working', 'Choosing colours and type')], [6, { type: 'site.look', look }], [6, art('done', look.summary)]);
+    plan.pages.forEach((p, i) => { out.push([7 + i * 0.5, lay(p.key, p.title, 'working')], [9 + i * 0.5, lay(p.key, p.title, 'done', p.sections.length)]); end = Math.max(end, 9 + i * 0.5); });
+    out.push([end + 0.5, { type: 'usage', turns: 9, costUsd: 0.31 }]);
+  } else if (opts.edit) {
+    out.push([2, content('working', 'Reading the plan')], [5, { type: 'site.plan', plan }], [5, content('working', 'Rewrote what you asked for')], [7, content('done', 'The change is in')], [7.5, { type: 'usage', turns: 5, costUsd: 0.06 }]);
+    end = 7;
+  } else {
+    out.push([2, art('working', 'Choosing colours and type')], [2, content('working', 'Writing the sitemap')]);
+    plan.pages.forEach((p, i) => {
+      out.push([4 + i * 3, { type: 'site.plan', plan: { ...plan, pages: plan.pages.slice(0, i + 1) as PlanPage[] } }], [4 + i * 3, content('working', `Writing ${p.title}`)]);
+    });
+    const t = 4 + plan.pages.length * 3, lookAt = Math.min(t, 9);
+    out.push([lookAt, { type: 'site.look', look }], [lookAt, art('done', look.summary)]);
+    plan.pages.forEach((p, i) => {
+      const from = Math.max(lookAt, 4 + i * 3) + 1;
+      out.push([from, lay(p.key, p.title, 'working')], [from + 3, lay(p.key, p.title, 'done', p.sections.length)]);
+      end = Math.max(end, from + 3);
+    });
+    out.push([t + 1, content('done', `${plan.pages.length} pages, ${plan.pages.reduce((n, p) => n + p.sections.length, 0)} sections`)], [t + 1, { type: 'usage', turns: 14, costUsd: first ? 0.94 : 0.31 }]);
+    end = Math.max(end, t + 1);
+  }
+  const c = end + 1;
+  out.push([c, { type: 'phase', phase: 'check', label: 'Checking' }]);
+  if (opts.fail) {
+    out.push(
+      [c + 1, { type: 'spec.check', ok: false, errors: 2, warnings: 1, round: 1 }],
+      [c + 1, { type: 'error', message: `The plan has 2 problems: the home page must come first; the link “Contact” goes to a page that isn’t in the plan (contact)`, phase: 'check' }],
+      [c + 2, { type: 'done', ok: false, summary: 'The plan didn’t pass its checks.', gaps: [] }],
+    );
+    return byTime(out);
+  }
   out.push(
-    [t + 2, { type: 'phase', phase: 'check', label: 'Checking' }],
-    [t + 3, { type: 'spec.check', ok: true, errors: 0, warnings: 1, round: 1 }],
-    [t + 4, { type: 'phase', phase: 'done', label: 'Done' }],
-    [t + 4, { type: 'done', ok: true, summary: `${plan.pages.length} pages, ${plan.forms.length} form${plan.forms.length === 1 ? '' : 's'} and a look, ready for you to review.`, gaps: [] }],
+    [c + 1, { type: 'spec.check', ok: true, errors: 0, warnings: 1, round: 1 }],
+    [c + 2, { type: 'phase', phase: 'done', label: 'Done' }],
+    [c + 2, { type: 'done', ok: true, summary: `${plan.pages.length} pages, ${plan.forms.length} form${plan.forms.length === 1 ? '' : 's'} and a look, ready for you to review.`, gaps: [] }],
   );
   return byTime(out);
 }
 
-/** The Build job: the kit, the header and footer, every page written and checked, then the gates and a visit. */
-export function buildRun(slug: string, plan: SitePlan, port: number): Scripted[] {
-  const pages = plan.pages;
+/**
+ * The Build job: the kit, the header and footer, every page's sections written and checked by parallel writers, then the final
+ * checks (the code, the production build, a visit to every page, every form). `fail`: the page at that index can't be written, and
+ * the build stops there with what it had made.
+ */
+export function buildRun(slug: string, plan: SitePlan, port: number, opts: { fail?: number; kept?: string[] } = {}): Scripted[] {
+  const all = plan.pages, kept = new Set(opts.kept ?? []);
+  const pages = all.filter((p) => !kept.has(p.key));   // `kept`: pages an earlier build had written and checked, which this one only takes up again
   const writers = Math.min(4, Math.max(1, Math.ceil(pages.length / 2)));
+  const section = (page: string, id: string, title: string, state: SiteSectionState, error?: string): JobEvent => ({ type: 'site.section', page, id, title, state, ...(error ? { error } : {}) });
   const out: Scripted[] = [
     [0, { type: 'phase', phase: 'scaffold', label: 'Setting up the site' }],
-    ...pages.map((p): Scripted => [0, { type: 'site.page', path: p.path, title: p.title, state: 'planned' }]),
+    ...all.map((p): Scripted => [0, { type: 'site.page', path: p.path, title: p.title, state: 'planned' }]),
+    ...pages.flatMap((p) => p.sections.map((s): Scripted => [0.1, section(p.path, s.id, s.heading.slice(0, 70) || s.kind, 'queued')])),
+    [0.1, section('chrome', 'header', 'Header', 'queued')], [0.1, section('chrome', 'footer', 'Footer', 'queued')],
     [2, { type: 'note', text: 'Copied the kit, linked its packages, wrote the colours, fonts, forms and navigation' }],
-    [3, { type: 'phase', phase: 'pages', label: 'Writing the header and footer' }],
-    [3, { type: 'build.agent', id: 'chrome', label: 'Header and footer', model: 'claude-opus-5-5', state: 'working', text: 'Writing the header' }],
-    [8, { type: 'build.agent', id: 'chrome', label: 'Header and footer', model: 'claude-opus-5-5', state: 'done', text: 'Header with a menu for phones; footer with three columns' }],
-    [8, { type: 'phase', phase: 'pages', label: 'Writing the pages' }],
-    [8, { type: 'usage', turns: 6, costUsd: 0.42 }],
+    [3, { type: 'phase', phase: 'pages', label: 'Writing the site' }],
   ];
-  let last = 8;
-  pages.forEach((p, i) => {
+  // what an earlier build kept is whole at once; the header and footer too, once there is an earlier build
+  for (const p of all.filter((x) => kept.has(x.key))) {
+    p.sections.forEach((s) => out.push([0.3, section(p.path, s.id, s.heading.slice(0, 70) || s.kind, 'ready')]));
+    out.push([0.3, { type: 'site.page', path: p.path, title: p.title, state: 'checked', by: 'Writer 1' }]);
+  }
+  if (opts.kept) out.push([0.3, section('chrome', 'header', 'Header', 'ready')], [0.3, section('chrome', 'footer', 'Footer', 'ready')]);
+  else {
+    out.push(
+      [3, { type: 'build.agent', id: 'chrome', label: 'Header and footer', model: 'claude-opus-5-5', state: 'working', text: 'Writing the header' }],
+      [3, section('chrome', 'header', 'Header', 'writing')], [5, section('chrome', 'header', 'Header', 'checking')], [6, section('chrome', 'header', 'Header', 'ready')],
+      [6, section('chrome', 'footer', 'Footer', 'writing')], [7, section('chrome', 'footer', 'Footer', 'checking')], [8, section('chrome', 'footer', 'Footer', 'ready')],
+      [8, { type: 'build.agent', id: 'chrome', label: 'Header and footer', model: 'claude-opus-5-5', state: 'done', text: 'Header with a menu for phones; footer with three columns' }],
+      [8, { type: 'usage', turns: 6, costUsd: 0.42 }],
+    );
+  }
+  let last = opts.kept ? 3 : 8;
+  const stop = opts.fail === undefined ? pages.length : Math.min(opts.fail, pages.length - 1);
+  pages.slice(0, stop + (opts.fail === undefined ? 0 : 1)).forEach((p, i) => {
     const w = (i % writers) + 1;
-    const start = 8 + Math.floor(i / writers) * 9 + (i % writers);
-    const by = `Writer ${w}`;
+    const start = (opts.kept ? 3 : 8) + Math.floor(i / writers) * 9 + (i % writers);
+    const by = `Writer ${w}`, n = Math.max(1, p.sections.length), step = 5 / n;
+    const failing = opts.fail === i;
     out.push([start, { type: 'build.agent', id: `writer${w}`, label: by, model: 'claude-opus-5-5', state: 'working', text: `Writing ${p.title}` }]);
     out.push([start, { type: 'site.page', path: p.path, title: p.title, state: 'writing', by }]);
-    if (i === 1) {
+    p.sections.forEach((s, j) => {
+      const at = start + j * step, title = s.heading.slice(0, 70) || s.kind;
+      out.push([at, section(p.path, s.id, title, 'writing')]);
+      if (failing && j === Math.min(1, n - 1)) {
+        out.push([at + 1.5, section(p.path, s.id, title, 'fixing', 'It imports a component that doesn’t exist')], [at + 3, section(p.path, s.id, title, 'failed', 'It imports a component that doesn’t exist')]);
+        return;
+      }
+      out.push([at + step * 0.6, section(p.path, s.id, title, 'checking')]);
+      if (i === 1 && j === 0 && opts.fail === undefined && !opts.kept) {
+        out.push([at + step * 0.8, section(p.path, s.id, title, 'fixing', 'A section uses useScroll without "use client": added it')]);
+      }
+      out.push([at + step, section(p.path, s.id, title, 'ready')]);
+    });
+    if (failing) {
+      const at = start + Math.min(1, n - 1) * step + 3;
+      out.push([at, { type: 'site.page', path: p.path, title: p.title, state: 'failed', by, error: `The ${p.title} page couldn’t be finished` }]);
+      last = Math.max(last, at);
+      return;
+    }
+    if (i === 1 && opts.fail === undefined && !opts.kept) {
       out.push([start + 5, { type: 'site.page', path: p.path, title: p.title, state: 'fixing', by: 'Checker', error: 'A section uses useScroll without "use client" — added it' }]);
       out.push([start + 7, { type: 'site.page', path: p.path, title: p.title, state: 'checked', by }]);
     } else {
@@ -73,28 +139,35 @@ export function buildRun(slug: string, plan: SitePlan, port: number): Scripted[]
     out.push([start + 7, { type: 'build.agent', id: `writer${w}`, label: by, model: 'claude-opus-5-5', state: i + writers >= pages.length ? 'done' : 'working', text: i + writers >= pages.length ? 'Finished' : `Next: ${pages[i + writers]?.title}` }]);
     last = Math.max(last, start + 8);
   });
+  if (opts.fail !== undefined) {
+    const p = pages[stop];
+    out.push(
+      [last + 1, { type: 'usage', turns: 19, costUsd: 1.37 }],
+      [last + 1, { type: 'error', message: `${p.title}: a section imports a component that doesn’t exist, and three tries did not fix it`, phase: 'pages' }],
+      [last + 2, { type: 'done', ok: false, summary: `Stopped on the ${p.title} page: ${stop} of ${pages.length} pages are made.`, gaps: [] }],
+    );
+    return byTime(out);
+  }
   const t = last;
   out.push(
     [t, { type: 'usage', turns: 31, costUsd: 2.14 }],
-    [t + 1, { type: 'phase', phase: 'check', label: 'Checking the code' }],
+    [t + 1, { type: 'phase', phase: 'check', label: 'Final checks' }],
     [t + 3, { type: 'site.gate', gate: 'types', ok: false, errors: 2, detail: 'sections/work/index.tsx: Property "year" does not exist; sections/home/process.tsx: missing key in list' }],
     [t + 3, { type: 'build.agent', id: 'fixer', label: 'Fixer', model: 'claude-sonnet-5-5', state: 'working', text: 'Fixing 2 type errors' }],
     [t + 7, { type: 'build.agent', id: 'fixer', label: 'Fixer', model: 'claude-sonnet-5-5', state: 'done', text: 'Fixed 2 type errors' }],
     [t + 8, { type: 'site.gate', gate: 'types', ok: true, errors: 0 }],
-    [t + 9, { type: 'phase', phase: 'check', label: 'Building for production' }],
-    [t + 15, { type: 'site.gate', gate: 'bundle', ok: true, errors: 0, detail: `${pages.length} pages prerendered · 148 kB first load` }],
-    [t + 16, { type: 'phase', phase: 'start', label: 'Starting the site' }],
-    [t + 18, { type: 'note', text: `Site on :${port}` }],
-    [t + 18, { type: 'phase', phase: 'check', label: 'Visiting every page' }],
-    ...pages.map((p, i): Scripted => [t + 19 + i, { type: 'site.page', path: p.path, title: p.title, state: 'visited', shot: shot(slug, p.path, 'desktop'), mobileShot: shot(slug, p.path, 'mobile') }]),
+    [t + 9, { type: 'note', text: 'Building for production' }],
+    [t + 15, { type: 'site.gate', gate: 'bundle', ok: true, errors: 0, detail: `${all.length} pages prerendered · 148 kB first load` }],
+    [t + 16, { type: 'note', text: `Site on :${port}` }],
+    ...all.map((p, i): Scripted => [t + 19 + i, { type: 'site.page', path: p.path, title: p.title, state: 'visited', shot: shot(slug, p.path, 'desktop'), mobileShot: shot(slug, p.path, 'mobile') }]),
   );
-  const u = t + 20 + pages.length;
+  const u = t + 20 + all.length;
   out.push(
-    [u, { type: 'site.gate', gate: 'pages', ok: true, errors: 0, detail: `${pages.length * 2} visits on desktop and phone · no errors, nothing wider than the screen` }],
+    [u, { type: 'site.gate', gate: 'pages', ok: true, errors: 0, detail: `${all.length * 2} visits on desktop and phone · no errors, nothing wider than the screen` }],
     [u + 1, { type: 'site.gate', gate: 'forms', ok: true, errors: 0, detail: `${plan.forms.length} form${plan.forms.length === 1 ? '' : 's'} sent with sample answers · all arrived in the Inbox` }],
     [u + 1, { type: 'usage', turns: 38, costUsd: 2.61 }],
     [u + 2, { type: 'phase', phase: 'done', label: 'Ready' }],
-    [u + 2, { type: 'done', ok: true, summary: `${pages.length} pages and ${plan.forms.length} form${plan.forms.length === 1 ? '' : 's'}, checked on desktop and phone.`, webPort: port, gaps: [] }],
+    [u + 2, { type: 'done', ok: true, summary: `${all.length} pages and ${plan.forms.length} form${plan.forms.length === 1 ? '' : 's'}, checked on desktop and phone.`, webPort: port, gaps: [] }],
   );
   return byTime(out);
 }

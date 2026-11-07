@@ -2,6 +2,7 @@ import type { PlanSection, SectionKind, SiteBrief, SiteForm, SiteLook, SitePlan 
 import type { MapData, MapEdge, MapLook, MapNode, MapRecord, MapSection, RecordCol, RecordRow, SecKind } from '@/components/studio/map/types';
 import { areasOf, cap, paletteLook } from './from-brief';
 import { pageIcon } from './icons';
+import { familyOf } from '../site-fonts';
 
 /** A website's map: the home page on top, its pages in a row under it, what it collects (its forms) in the band below. No roles, no journey. */
 const SITE_SEC: Record<Exclude<SectionKind, 'contact'>, SecKind> = {
@@ -16,7 +17,7 @@ function secOf(s: PlanSection): MapSection {
   const kind: SecKind = s.kind === 'contact' ? (form ? 'form' : 'text') : SITE_SEC[s.kind];
   const items = Array.isArray(s.copy.items) ? s.copy.items : [], cta = typeof s.copy.cta === 'string' ? s.copy.cta : '';
   return {
-    id: s.id, kind, label: [s.heading && s.heading.length <= 20 ? s.heading : cap(s.id.replace(/-/g, ' ')), s.id],
+    id: s.id, kind, ...(kind === 'nums' ? {} : { label: [sectionLabel(s), s.id] as [string, string] }),   // figures speak for themselves (site-plan.html draws no label over them)
     ...(items.length && (kind === 'cards' || kind === 'shop' || kind === 'list') ? { n: items.length } : {}),
     ...(kind === 'nums' ? { nums: items.map(word) } : {}),
     tip: [[s.heading, cta].filter(Boolean).join(' · ') || s.intent || s.id, `${s.kind} · ${s.motion.join(', ') || 'still'}`],
@@ -31,15 +32,32 @@ const recordOf = (f: SiteForm, col: number): MapRecord => ({
   cols: f.fields.map((x): RecordCol => [x.key, x.type === 'select' ? `select · ${x.options?.length ?? 0}` : x.type]),
 });
 
-/** A site's look as the map's pages wear it: its light palette, its two typefaces (catalog keys, `dm-sans` → `Dm Sans`). */
+/** A site's look as the map's pages wear it: its light palette, its two typefaces (catalog keys, `bricolage` → `Bricolage Grotesque`), named by its character. */
 export function lookFromSite(l: SiteLook): MapLook | undefined {
-  const p = l.palette.light, face = (k: string) => k.split('-').map(cap).join(' ');
-  return paletteLook({ ...p, on: p.accentInk }, face(l.type.heading), face(l.type.body));
+  const p = l.palette.light;
+  return paletteLook({ ...p, on: p.accentInk }, familyOf(l.type.heading), familyOf(l.type.body), l.character ? cap(l.character) : undefined);
 }
 
-/** `plan` null: the brief's pages as names only (the sections come with the plan). */
-export function mapFromSite(b: SiteBrief, plan: SitePlan | null = null, look?: MapLook): MapData {
-  const pages = (plan?.pages ?? b.pages.map((p) => ({ ...p, sections: [] as PlanSection[] }))).map((p) => ({ key: p.key, title: p.title, path: p.path, sub: b.pages.find((o) => o.key === p.key)?.purpose ?? '', sections: p.sections as PlanSection[] }));
+/** What a section is called on the map: its heading when it is short, else its id. */
+export const sectionLabel = (s: Pick<PlanSection, 'id' | 'heading'>) => (s.heading && s.heading.length <= 20 ? s.heading : cap(s.id.replace(/-/g, ' ')));
+
+/**
+ * `plan` null: the brief's pages as names only (the sections come with the plan). The pages keep the brief's order, each with
+ * its plan once it has one; a page only the plan has (one the person asked for later) follows them. `unwritten`: the plan is
+ * still being written, so a page it has not reached yet stays as its name; a finished plan has no page the brief's does not.
+ */
+export function mapFromSite(b: SiteBrief, plan: SitePlan | null = null, look?: MapLook, opts: { unwritten?: boolean } = {}): MapData {
+  const asBrief = (p: SiteBrief['pages'][number]) => ({ key: p.key, title: p.title, path: p.path, sub: p.purpose, sections: [] as PlanSection[] });
+  const asPlan = (p: SitePlan['pages'][number]) => ({ key: p.key, title: p.title, path: p.path, sub: b.pages.find((o) => o.key === p.key || o.path === p.path)?.purpose ?? '', sections: p.sections as PlanSection[] });
+  const pages = !plan ? b.pages.map(asBrief) : (() => {
+    const seen = new Set<string>();
+    const ofBrief = b.pages.flatMap((bp) => {
+      const at = plan.pages.find((p) => p.key === bp.key || p.path === bp.path);
+      if (at) { seen.add(at.key); return [asPlan(at)]; }
+      return opts.unwritten ? [asBrief(bp)] : [];
+    });
+    return [...ofBrief, ...plan.pages.filter((p) => !seen.has(p.key)).map(asPlan)];
+  })();
   const home = Math.max(0, pages.findIndex((p) => p.path === '/'));
   let idx = 0;
   const nodes = pages.map((p, i): MapNode => {

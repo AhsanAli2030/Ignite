@@ -1,0 +1,28 @@
+/* The preview's Inbox (site-inbox.tsx): Kiln's VersionsPopover, opening toward the inside of the bar. Layout only: the panel, the
+   rows and the status are Kiln's; a row that opens, and the lines of one state, are laid out here. */
+.s-inbox .k-versions { left: auto; right: 0; width: min(348px, calc(100cqw - 56px)); max-width: none; }   /* inside the frame, whatever its width */
+.s-inbox__list { max-height: min(60vh, 480px); overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.s-inbox__item { list-style: none; }
+.s-inbox__row { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.s-inbox__row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.s-inbox__caret { color: var(--text-muted); transition: transform var(--dur-hover) var(--ease-out); }
+.s-inbox__item[data-open] .s-inbox__caret { transform: rotate(180deg); }
+
+/* what was sent unfolds under its row; a long message wraps and scrolls inside */
+.s-inbox__body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dur-base) var(--ease-out), opacity var(--dur-base) ease; }
+.s-inbox__item[data-open] .s-inbox__body { grid-template-rows: 1fr; opacity: 1; }
+.s-inbox__clip { display: flex; flex-direction: column; min-height: 0; max-height: 320px; overflow: hidden; }
+.s-inbox__fields { flex: 0 1 auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; margin: 0; padding: 4px 8px 8px 36px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.s-inbox__fields > div { flex: none; min-width: 0; }
+.s-inbox__fields dt { color: var(--text-muted); font: 400 12px/16px var(--font-sans); }
+.s-inbox__fields dd { margin: 2px 0 0; color: var(--text); font: 400 13px/18px var(--font-sans); overflow-wrap: anywhere; white-space: pre-wrap; }
+.s-inbox__to { flex: none; margin: 0; padding: 0 8px 8px 36px; color: var(--text-muted); font: 400 12px/16px var(--font-sans); overflow-wrap: anywhere; }
+
+/* one line for a state: loading, empty, failed */
+.s-inbox__state { display: grid; justify-items: start; gap: 8px; margin: 0; padding: 12px 8px; color: var(--text-muted); font: 400 13px/18px var(--font-sans); }
+.s-inbox__state > p { margin: 0; }
+.s-inbox__stale { padding: 0 0 6px; }
+
+/* from the keyboard nothing animates (Kiln: frequent and keyboard actions don't) */
+.s-inbox__item[data-instant] :is(.s-inbox__body, .s-inbox__caret) { transition: none; }
+@media (prefers-reduced-motion: reduce) { .s-inbox__body { transition: opacity var(--dur-base) ease; } .s-inbox__caret { transition: none; } }

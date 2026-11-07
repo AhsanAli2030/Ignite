@@ -9,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, StoredJobEvent } from 'studio-shared';
 import { containerSchema, settingsSchema } from '@/lib/mock/studio/schemas';
 import type { BriefVersion, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
-import type { OutboxMessage, SiteAssetView, SiteBriefVersion, SiteView } from '@/lib/mock/studio/site/schemas';
+import { outboxMessageSchema, siteViewSchema, type SiteAssetView, type SiteBriefVersion, type SiteView } from '@/lib/mock/studio/site/schemas';
 import { renewSession, signInHref } from '@/lib/services/session';
 
 export const MOCK = process.env.NEXT_PUBLIC_STUDIO_MOCK === '1';
@@ -351,22 +351,46 @@ export function usePatchSiteBrief(slug: string) {
 
 /** The website's plan and look (null before the Plan stage), its pages and its uploads. `live`: poll while a job writes. */
 export const useSite = (slug: string, live = false, enabled = true) =>
-  useQuery({ queryKey: siteKeys.site(slug), queryFn: () => call<SiteView>(`/projects/${slug}/site`), refetchInterval: live ? 2000 : false, enabled });
+  useQuery({
+    queryKey: siteKeys.site(slug),
+    // what the screens read (the pages and the uploads) must fit; a payload that doesn't is an error, never a crash
+    queryFn: async () => { const raw = await call<unknown>(`/projects/${slug}/site`); siteViewSchema.pick({ pages: true, assets: true }).parse(raw); return raw as SiteView; },
+    refetchInterval: live ? 2000 : false, enabled,
+  });
 
-/** What visitors sent through the site's forms (the preview's Inbox). */
+/**
+ * What visitors sent through the site's forms (the preview's Inbox), parsed: a payload that doesn't fit is an error (one sentence
+ * on the screen). No retries: the Inbox says so and offers Try again; it reads again every 5 seconds while it is wanted.
+ */
 export const useSiteOutbox = (slug: string, enabled = true) =>
-  useQuery({ queryKey: siteKeys.outbox(slug), queryFn: () => call<OutboxMessage[]>(`/projects/${slug}/site/outbox`), enabled, refetchInterval: enabled ? 5000 : false });
+  useQuery({
+    queryKey: siteKeys.outbox(slug),
+    queryFn: async () => outboxMessageSchema.array().parse(await call<unknown>(`/projects/${slug}/site/outbox`)),
+    enabled, retry: false, refetchInterval: enabled ? 5000 : false,
+  });
 
-/** Uploads a logo or photo (multipart). */
+/** An upload that hasn't been answered in this long is given up on: a 8 MB image over a slow line still gets a minute. */
+const UPLOAD_WAIT = 60_000;
+/**
+ * Uploads a logo or photo (multipart). A failure is a StudioError with the status (0: the server never answered, 408: it took
+ * too long) and, for a refusal (400, 413), the API's own sentence about the image.
+ */
 export function useUploadAsset(slug: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ file, kind, label = '', alt = '' }: { file: File; kind: 'logo' | 'photo'; label?: string; alt?: string }) => {
       const body = new FormData();
       body.set('file', file); body.set('kind', kind); body.set('label', label); body.set('alt', alt);
-      const res = await authed(`${BASE}/projects/${slug}/site/assets`, { method: 'POST', body });
+      let res: Response;
+      try {
+        res = await authed(`${BASE}/projects/${slug}/site/assets`, { method: 'POST', body, signal: AbortSignal.timeout(UPLOAD_WAIT) });
+      } catch (e) {
+        if (e instanceof StudioError) throw e;
+        if (e instanceof DOMException && e.name === 'TimeoutError') throw new StudioError('Studio took too long to save that image', 408);
+        throw new StudioError('Studio’s server isn’t answering', 0);
+      }
       const out = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error((out as { message?: string }).message ?? 'That image couldn’t be uploaded');
+      if (!res.ok) throw new StudioError((out as { message?: string }).message ?? 'That image couldn’t be uploaded', res.status);
       return out as SiteAssetView;
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: siteKeys.site(slug) }); qc.invalidateQueries({ queryKey: keys.brief(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },

@@ -54,6 +54,20 @@ export function logOf(events: StoredJobEvent[]): LogLine[] {
         was[e.id] = e.state;
         break;
       }
+      case 'site.page': {
+        if (was[e.path] === e.state) break;
+        if (e.state === 'writing') line('info', `Writing ${e.path}`);
+        else if (e.state === 'checked') line('info', `${e.path}: ok`);
+        else if (e.state === 'fixing') line('warn', `Fixing ${e.path}${e.error ? ` · ${e.error}` : ''}`);
+        else if (e.state === 'failed') line('error', `${e.path}: ${e.error ?? 'failed'}`);
+        else if (e.state === 'visited') line('info', `Visited ${e.path}`);
+        was[e.path] = e.state;
+        break;
+      }
+      case 'site.gate':
+        if (!e.ok) line('error', `${e.gate}: ${plural(e.errors, 'error')}${e.detail ? ` · ${e.detail}` : ''}`);
+        else line('info', `${e.gate}: ok${e.detail ? ` · ${e.detail}` : ''}`);
+        break;
       case 'error': line('error', e.message); break;
       case 'done':
         if (phase) phase.secs = (t - phase.t) / 1000;
@@ -65,28 +79,50 @@ export function logOf(events: StoredJobEvent[]): LogLine[] {
 }
 
 
-/** The checks and the log of a build (nothing yet: the checks wait and the log says so). */
-export function BuildTechPanel({ run }: { run: BuildRun | null }) {
+/** The checks and the log of a build (nothing yet: the checks wait and the log says so); a website's checks are its four. */
+export function BuildTechPanel({ run, site = false }: { run: BuildRun | null; site?: boolean }) {
   useTicks(run);
   const n = run?.events.length ?? 0;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `n` says the events changed
   const lines = useMemo(() => logOf(run?.events ?? []), [run, n]);
   return (
     <>
-      <Checks run={run} />
+      {site ? <SiteChecks run={run} /> : <Checks run={run} />}
       <Log lines={lines} live={!!run?.live} ended={!!run && !run.live} />
     </>
   );
 }
 
+type Row = { key: string; name: string; plain: string; state: keyof typeof WORD; n: string };
+
 function Checks({ run }: { run: BuildRun | null }) {
   const gates = new Map((run?.events ?? []).flatMap((e) => (e.type === 'gate' ? [[e.gate, e] as const] : [])));
-  const rows = GATES.map(([key, name, phase]) => {
+  const rows = GATES.map(([key, name, phase]): Row => {
     const g = gates.get(key);
     const state: keyof typeof WORD = g?.ok ? 'passed' : run?.live && run.phase === phase ? 'running' : g && run?.outcome && !run.outcome.ok ? 'failed' : 'waiting';
     const n = state === 'passed' ? (g?.warnings ? plural(g.warnings, 'warning') : '0 errors') : state === 'failed' ? plural(g?.errors ?? 1, 'error') : '';
     return { key, name, plain: GATE_WORDS[key], state, n };
   });
+  return <CheckList rows={rows} />;
+}
+
+/** A website's four final checks, one after another: the code, the production build, every page, every form. */
+const SITE_GATES = [['types', 'Types', 'The code has no mistakes'], ['bundle', 'Production build', 'The site builds'], ['pages', 'Pages', 'Every page opens on desktop and phone'], ['forms', 'Forms', 'Every form sends']] as const;
+function SiteChecks({ run }: { run: BuildRun | null }) {
+  const gates = new Map((run?.events ?? []).flatMap((e) => (e.type === 'site.gate' ? [[e.gate, e] as const] : [])));
+  const over = !!run && !run.live;
+  const next = SITE_GATES.findIndex(([key]) => !gates.get(key)?.ok);   // the one being checked now: the first not passed
+  const rows = SITE_GATES.map(([key, name, plain], i): Row => {
+    const g = gates.get(key);
+    // a check that failed while a fixer is still at work is running again; once the build is over it failed
+    const state: keyof typeof WORD = g?.ok ? 'passed' : g && over ? 'failed' : run?.live && run.phase === 'check' && i === next ? 'running' : 'waiting';
+    const n = state === 'passed' ? '0 errors' : state === 'failed' ? plural(g?.errors ?? 1, 'error') : '';
+    return { key, name, plain, state, n };
+  });
+  return <CheckList rows={rows} />;
+}
+
+function CheckList({ rows }: { rows: Row[] }) {
   const passed = rows.filter((r) => r.state === 'passed').length;
   return (
     <section className="k-checklist" aria-label="Build checks">

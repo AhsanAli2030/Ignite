@@ -11,6 +11,11 @@ import { tip } from './tooltip-attrs';
 /** What rides along with the message: the page the person is on. Removable. */
 export type ComposerChip = { text: string; tip?: string; icon?: string; removeLabel?: string; onRemove?: () => void; /** Technical's mono line (a page's path). */ tech?: string };
 
+/** An image attached to the message: being added, attached, or failed (`why`, and Try again). It can be removed unless it is being added. */
+export type ComposerImage = { key: string; name: string; state: 'uploading' | 'done' | 'failed'; why?: string; onRemove?: () => void; onRetry?: () => void };
+/** "Add images": the kinds of file it takes, and what it does with the ones chosen. */
+export type ComposerAttach = { accept: string; onFiles: (files: File[]) => void };
+
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /**
@@ -20,13 +25,17 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
  * The microphone dictates into `value` as the words are heard. The home of Cinder is this `.k-composer`; the caller's wrapper
  * brings `data-cinder-scope`.
  */
-export function Composer({ mode, value, onChange, onSend, onStop, chip, placeholder, busy = mode === 'stop', choices, approve, voice, inputRef }: {
+export function Composer({ mode, value, onChange, onSend, onStop, chip, images, attach, placeholder, busy = mode === 'stop', choices, approve, voice, inputRef }: {
   mode: ComposerMode;
   value: string;
   onChange: (value: string) => void;
   onSend: (text: string) => void;
   onStop: () => void;
   chip?: ComposerChip;
+  /** Images attached to the message (a website's), after the page chip. */
+  images?: ComposerImage[];
+  /** Where "Add images" is offered (a website's). */
+  attach?: ComposerAttach;
   /** What to do now, in the person's words. */
   placeholder: string;
   busy?: boolean;
@@ -39,6 +48,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, placehol
   inputRef?: Ref<HTMLTextAreaElement>;
 }) {
   const typed = useRef('');
+  const files = useRef<HTMLInputElement>(null);
   const own = useDictation((spoken) => onChange(withSpoken(typed.current, spoken)), () => onChange(typed.current));
   const canDictate = useCanDictate();
   const dictation = voice ?? own;
@@ -67,16 +77,27 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, placehol
 
   return (
     <div className="k-composer" data-busy={busy ? '' : undefined} data-recording={dictation.listening ? '' : undefined} onKeyDown={onEsc}>
-      {chip && (
+      {(chip || !!images?.length) && (
         <div className="k-composer__chips">
-          <span className="k-chip" {...tip(chip.tip)}>
-            <Icon name={chip.icon ?? 'browser'} size="sm" />
-            <span className="k-chip__text">{chip.text}</span>
-            {chip.tech && <span className="k-mono s-live-tech">{chip.tech}</span>}
-            {chip.onRemove && (
-              <button type="button" aria-label={chip.removeLabel ?? 'Remove'} {...tip('Remove')} onClick={chip.onRemove}><Icon name="x" size="sm" /></button>
-            )}
-          </span>
+          {chip && (
+            <span className="k-chip" {...tip(chip.tip)}>
+              <Icon name={chip.icon ?? 'browser'} size="sm" />
+              <span className="k-chip__text">{chip.text}</span>
+              {chip.tech && <span className="k-mono s-live-tech">{chip.tech}</span>}
+              {chip.onRemove && (
+                <button type="button" aria-label={chip.removeLabel ?? 'Remove'} {...tip('Remove')} onClick={chip.onRemove}><Icon name="x" size="sm" /></button>
+              )}
+            </span>
+          )}
+          {images?.map((x) => (
+            <span key={x.key} className="k-chip s-attach" data-state={x.state} {...tip(x.state === 'failed' ? x.why : x.name)}>
+              {x.state === 'uploading' ? <span className="k-spinner" aria-hidden="true" /> : <Icon name={x.state === 'failed' ? 'warning-circle' : 'image'} size="sm" />}
+              <span className="k-chip__text">{x.name}</span>
+              <span className="k-sr" role="status">{x.state === 'uploading' ? 'Adding' : x.state === 'failed' ? x.why : 'Added'}</span>
+              {x.onRetry && <button type="button" aria-label={`Try ${x.name} again`} {...tip('Try again')} onClick={x.onRetry}><Icon name="arrow-clockwise" size="sm" /></button>}
+              {x.onRemove && <button type="button" aria-label={`Remove ${x.name}`} {...tip('Remove')} onClick={x.onRemove}><Icon name="x" size="sm" /></button>}
+            </span>
+          ))}
         </div>
       )}
       <textarea
@@ -93,6 +114,12 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, placehol
       <div className="k-composer__bar">
         {(voice || canDictate) && (
           <button type="button" className="k-iconbtn k-composer__mic" aria-label={micLabel} {...tip(micLabel)} disabled={off} onClick={mic}><Icon name="microphone" /></button>
+        )}
+        {attach && (
+          <>
+            <input ref={files} type="file" accept={attach.accept} multiple hidden tabIndex={-1} aria-hidden="true" onChange={(e) => { const picked = [...(e.target.files ?? [])]; e.target.value = ''; if (picked.length) attach.onFiles(picked); }} />
+            <button type="button" className="k-iconbtn" aria-label="Add images" {...tip('Add images')} disabled={off} onClick={() => files.current?.click()}><Icon name="paperclip" /></button>
+          </>
         )}
         <span className="k-composer__hint k-kbds--hint">
           {busy ? <><span className="k-kbd">Esc</span><span>to stop</span></>

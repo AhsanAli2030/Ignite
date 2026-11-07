@@ -78,3 +78,44 @@ describe('mapFromSite: edges of the data', () => {
     }
   });
 });
+
+describe('mapFromSite: a plan under way', () => {
+  const { brief, plan } = site('marrowgrain');
+  const partial = { ...plan!, pages: [plan!.pages[2], plan!.pages[0]] };   // Wholesale and Home written, in the order the writer got to them
+
+  test('the brief’s pages keep their places; the ones the plan has not reached are names only', () => {
+    const m = mapFromSite(brief, partial, undefined, { unwritten: true });
+    expect(m.nodes.map((n) => [n.id, n.depth, n.idx, n.secs.length > 0])).toEqual([['home', 0, undefined, true], ['coffees', 1, 0, false], ['wholesale', 1, 1, true], ['visit', 1, 2, false]]);
+    expect(m.edges).toHaveLength(3);
+  });
+
+  test('a finished plan has no page the brief has and the plan has not', () => {
+    const m = mapFromSite(brief, partial);
+    expect(m.nodes.map((n) => n.id)).toEqual(['home', 'wholesale']);
+  });
+
+  test('a page only the plan has (asked for later) follows the brief’s pages, whether the plan is finished or not', () => {
+    const journal = { ...plan!.pages[1], key: 'journal', path: '/journal', title: 'Journal' };
+    const more = { ...plan!, pages: [...plan!.pages, journal] };
+    for (const unwritten of [true, false]) {
+      const m = mapFromSite(brief, more, undefined, { unwritten });
+      expect(m.nodes.map((n) => n.id)).toEqual(['home', 'coffees', 'wholesale', 'visit', 'journal']);
+      expect(m.nodes.at(-1)).toMatchObject({ depth: 1, idx: 3, name: 'Journal' });
+    }
+  });
+
+  test('a plan that gave a page another key but the same address is that page, not a new one', () => {
+    const rekeyed = { ...plan!, pages: plan!.pages.map((p) => (p.key === 'visit' ? { ...p, key: 'findus' } : p)) };
+    const m = mapFromSite(brief, rekeyed, undefined, { unwritten: true });
+    expect(m.nodes.map((n) => n.id)).toEqual(['home', 'coffees', 'wholesale', 'findus']);
+  });
+});
+
+describe('lookFromSite: the faces are the ones Google knows', () => {
+  test('a catalog key is its family, and the look is named by its character', async () => {
+    const { lookFromSite } = await import('./from-site');
+    const { look } = site('marrowgrain');
+    const l = lookFromSite({ ...look!, type: { ...look!.type, heading: 'bricolage', body: 'figtree' }, character: 'warm, nerdy, a little loud' })!;
+    expect([l.head, l.body, l.name]).toEqual(['Bricolage Grotesque', 'Figtree', 'Warm, nerdy, a little loud']);
+  });
+});

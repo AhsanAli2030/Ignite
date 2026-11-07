@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * The App view (live.html, asleep.html): the running app in Kiln's DeviceFrame. Its bar has the size (Desktop, Tablet, Phone;
+ * The App view (live.html, asleep.html): the running app in Kiln's DeviceFrame; for a website, the Site view: the same frame and bar
+ * over the running site, its pages in the picker and its Inbox beside Follow Studio. Its bar has the size (Desktop, Tablet, Phone;
  * the arrow keys switch it), Reload, the page picker (the page on screen goes with the next message as the composer's chip),
  * Follow Studio and Open in a new tab. While a change is made the preview follows it (thread/change.tsx): to the page Studio
  * works on, unless Follow is off or the person moved around a moment ago, and it refreshes as each part reaches the app. An undo
@@ -14,7 +15,6 @@ import { Menu, MenuItem, MenuSep } from '@/components/kiln/menu';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { toast } from '@/components/kiln/toast';
 import { tip } from '@/components/kiln/tooltip-attrs';
-import ViewPlaceholder from '@/components/studio/frame/view-placeholder';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { pageAt, type Shot } from '@/components/studio/preview/change-state';
 import { useChange, type AppPage } from '@/components/studio/thread/change';
@@ -22,7 +22,7 @@ import { useTicks } from '@/components/studio/thread/runs';
 import { useBridge } from '@/components/studio/workspace/bridge';
 import { srcUrl } from '@/lib/studio/api';
 import { titleOf } from '@/lib/studio/changes';
-import type { View } from '@/lib/studio/views';
+import { SiteInbox } from './site-inbox';
 import './app-view.css';
 
 type Device = 'desktop' | 'tablet' | 'phone';
@@ -34,11 +34,6 @@ const TYPING_MS = 1000;
 const same = (a: string, b: string) => (a.split(/[?#]/)[0] || '/') === (b.split(/[?#]/)[0] || '/');
 const openable = (path?: string | null): path is string => !!path && !path.includes('[');
 const clock = () => Date.now();
-
-export default function AppView({ slug }: { slug: string; view: View }) {
-  const { project } = useWorkspace();
-  return project?.kind === 'SITE' ? <ViewPlaceholder slug={slug} view="app" /> : <AppPreview />;   // a website's: Task 14
-}
 
 /**
  * Is the preview answering? A refused connection never fires a useful iframe error, so a no-cors fetch decides (null while it
@@ -59,8 +54,9 @@ function useAnswering(url: string, probe: string): boolean | null {
   return result?.key === key ? result.up : null;
 }
 
-function AppPreview() {
-  const { project: p, cinder } = useWorkspace();
+export default function AppView() {
+  const { project: p, slug, cinder } = useWorkspace();
+  const site = p?.kind === 'SITE';
   const ch = useChange();
   const base = p?.preview?.webUrl ?? '';
   const awake = !!p?.preview?.awake;
@@ -81,7 +77,7 @@ function AppPreview() {
     : ch.changes.undoing ? 'updating'
     : ch.running && ch.follow && target && (target.path ? same(target.path, at) : target.id === here?.id) ? 'following'
     : 'live';
-  const name = here?.title ?? 'the app';
+  const name = here?.title ?? (site ? 'the site' : 'the app');
 
   // the page on screen goes with the next message; while the preview follows Studio, Cinder works on it
   const { setHere, setFollowing } = ch;
@@ -209,7 +205,7 @@ function AppPreview() {
   }, [shot?.path]);
 
   // the demo people, one per role: picking one copies its email and password, to sign in as them in the preview
-  const logins = p?.preview?.logins ?? [];
+  const logins = site ? [] : p?.preview?.logins ?? [];
   const copyLogin = (l: { label: string; email: string; password: string }) => {
     (navigator.clipboard?.writeText(`${l.email} ${l.password}`) ?? Promise.reject()).then(   // no clipboard off https: say so
       () => toast.success(`Copied the ${l.label.toLowerCase()} sign-in.`),
@@ -257,6 +253,7 @@ function AppPreview() {
           <button type="button" className="k-switch" role="switch" aria-checked={ch.follow} aria-label="Follow Studio" {...tip('Show the page Studio is changing')} />
           <span className="k-deviceframe__switch-label">Follow Studio</span>
         </span>
+        {site && <SiteInbox slug={slug} />}
         <button type="button" className="k-iconbtn" aria-label="Open in a new tab" {...tip('Open in a new tab')} onClick={() => window.open(`${base}${at}`, '_blank', 'noopener')}>
           <Icon name="arrow-square-out" />
         </button>
@@ -266,7 +263,7 @@ function AppPreview() {
           <span className="k-deviceframe__edge" aria-hidden="true"><i /></span>
           <div className="k-deviceframe__screen" data-cinder-perch="center">
             {up ? (
-              <iframe key={reloadKey} ref={setFrame} onLoad={bridgeLoad} src={`${base}${src ?? '/'}`} title={`${p?.name ?? 'The app'}, the ${name} page`}
+              <iframe key={reloadKey} ref={setFrame} onLoad={bridgeLoad} src={`${base}${src ?? '/'}`} title={`${p?.name ?? (site ? 'The site' : 'The app')}, the ${name} page`}
                 onPointerEnter={() => { overFrame.current = true; }} onPointerLeave={() => { overFrame.current = false; }} />
             ) : up === null && !asleep && <p className="s-live-reach" role="status">Reaching the preview…</p>}
           </div>

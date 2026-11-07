@@ -10,8 +10,8 @@
  * run's map and attaches it to that run.
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { Brief } from 'studio-shared';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { Brief, SiteBrief, SiteLook, SitePlan } from 'studio-shared';
 import { ApprovalCard } from '@/components/kiln/approval';
 import { ErrorCard } from '@/components/kiln/error-card';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
@@ -20,16 +20,20 @@ import { Steps, type StepItem } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
 import type { MapData } from '@/components/studio/map/types';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
-import { keys, subscribeJob, useApproveSpec, useBrief, useEditSpec, useJobAction, useJobs, useSpecModel, useTryLook } from '@/lib/studio/api';
+import { keys, useApproveSpec, useBrief, useEditSpec, useJobAction, useJobs, useSiteBrief, useSpecModel, useTryLook } from '@/lib/studio/api';
 import { mapFromBrief, pascal } from '@/lib/studio/map/from-brief';
 import { mapFromPlan, withDetails } from '@/lib/studio/map/from-plan';
+import { lookFromSite, mapFromSite } from '@/lib/studio/map/from-site';
+import { foldSitePlan, siteSize } from '@/lib/studio/site-plan';
 import { foldSpec, type SpecState } from '@/lib/studio/spec-state';
 import { useDetail } from '@/lib/studio/detail';
 import type { View } from '@/lib/studio/views';
 import { PlanRun, type RunStep } from './plan-run';
-import { BURST, fresh, Runs, Streamed } from './runs';
+import { fresh, followJob, Runs, Streamed, useQueuedWords } from './runs';
+import { SitePlanRun } from './site-plan-run';
 
 const INTRO = 'I’m planning each page where it sits on your map, starting with what the app keeps.';
+const SITE_INTRO = 'I’m writing each page where it sits on your map, and choosing the look beside it.';
 
 /**
  * The map of a plan as it stands: the brief's screens until the plan has pages, then the plan's, in the same places. A record
@@ -41,22 +45,36 @@ function planMap(b: Brief, s: SpecState, sample?: Record<string, Record<string, 
     : mapFromBrief(b);
   return withDetails(d);
 }
-const hasPages = (r: PlanRun) => r.events.some((e) => e.type === 'spec.screens' || (e.type === 'spec.snapshot' && !!e.screens));
+
+/** A website's map as its plan stands: the brief's pages until the plan has them, then the plan's, in the same places, in its look. */
+function sitePlanMap(b: SiteBrief, plan: SitePlan | null, look: SiteLook | null, unwritten: boolean): MapData {
+  try {
+    return mapFromSite(b, plan, look ? lookFromSite(look) : undefined, { unwritten });
+  } catch (e) {
+    console.error(e);   // a plan that doesn't read (a malformed event): the brief's pages stand until it does
+    return mapFromSite(b);
+  }
+}
 
 /** `giveBack`: words Studio couldn't take go back to the composer. */
 export function usePlanHost(slug: string, p: Project | undefined, giveBack: (text: string) => void) {
   const qc = useQueryClient();
-  const app = p?.kind === 'APP' && p.briefApproved;
-  const { data: jobs } = useJobs(slug, !!app);
-  const { data: briefView } = useBrief(slug);
+  const site = p?.kind === 'SITE';
+  const planned = !!p && p.briefApproved;   // an app's and a website's plan are the same stage
+  const { data: jobs } = useJobs(slug, planned);
+  const app = p?.kind === 'APP';
+  const { data: appBrief } = useBrief(slug, undefined, app);   // one endpoint: the server answers with the brief the project has
+  const { data: siteBrief } = useSiteBrief(slug, undefined, site);
   const running = p?.status === 'SPECCING' || p?.status === 'READY';
-  const { data: model } = useSpecModel(slug, !!app && !running);
+  const { data: model } = useSpecModel(slug, app && planned && !running);
   const { mutate: act, isPending: retrying } = useJobAction(slug);
   const { mutate: editSpec, mutateAsync: editSpecAsync } = useEditSpec(slug);
   const { mutate: approveSpec, isPending: approvePending, isSuccess: approved } = useApproveSpec(slug);
   const { mutate: tryLook } = useTryLook(slug);
   const [store] = useState(() => new Runs<PlanRun>());
   const version = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+  const words = useQueuedWords(giveBack);
+  const { pending, setPending, returnQueued } = words;
 
   const specs = useMemo(() => (jobs ?? []).filter((j) => j.kind === 'SPEC').sort((a, b) => a.number - b.number), [jobs]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` says the runs changed
@@ -66,28 +84,28 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
   /*
    * The plan's map: the newest run that has pages (a run that starts again from nothing keeps the last plan until it has its
    * own), else the newest. It is made again only when what it is made of changes, so an event that changes nothing on it
-   * (a lane, the cost) redraws nothing.
+   * (a lane, the cost, a layout only the composers see) redraws nothing.
    */
-  const from = [...list].reverse().find((x) => hasPages(x.run))?.run ?? newest?.run;
+  const from = [...list].reverse().find((x) => x.run.hasPages)?.run ?? newest?.run;
   const seen = from?.events.length ?? 0;   // a run's events only grow: their count says when to fold again
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `seen` stands for the events
-  const fold = useMemo(() => foldSpec(from?.events ?? []), [from, seen]);
-  const brief = briefView?.data, sample = model?.seed.sample;
-  const shape = useMemo(() => JSON.stringify([fold.screens, fold.roles, fold.order.map((m) => fold.entities[m]), fold.seed?.counts, fold.look?.design]), [fold]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `shape` is everything the map is made of
-  const map = useMemo(() => (brief ? planMap(brief, fold, sample) : null), [brief, sample, shape]);
+  const fold = useMemo(() => (site ? null : foldSpec(from?.events ?? [])), [from, seen, site]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `seen` stands for the events
+  const siteFold = useMemo(() => (site ? foldSitePlan(from?.events ?? []) : null), [from, seen, site]);
+  const brief = site ? siteBrief?.data : app ? appBrief?.data : undefined, sample = model?.seed.sample;   // until the project says which it is, there is no brief to draw
+  
+  const shape = useMemo(() => JSON.stringify(fold ? [fold.screens, fold.roles, fold.order.map((m) => fold.entities[m]), fold.seed?.counts, fold.look?.design] : null), [fold]);
+  const unwritten = !list.some((x) => x.run.outcome?.ok);   // until a plan has passed, it may still reach the pages it has not written
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `shape` is everything an app's map is made of
+  const appMap = useMemo(() => (brief && fold ? planMap(brief as Brief, fold, sample) : null), [brief, sample, shape]);
+  const siteMap = brief && siteFold ? sitePlanMap(brief as SiteBrief, siteFold.plan, siteFold.look, unwritten) : null;
+  const siteKey = siteMap ? JSON.stringify(siteMap) : '';
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the map's own words are its identity
+  const siteStable = useMemo(() => siteMap, [siteKey]);
+  const map = site ? siteStable : appMap;
 
-  // words sent while it planned: shown until their job is in the thread, sent (together) once the plan is ready
-  const [pending, setPending] = useState<{ texts: string[]; sent: boolean } | null>(null);
-  const latest = useRef({ map, brief, pending, giveBack });
-  useLayoutEffect(() => { latest.current = { map, brief, pending, giveBack }; });
-  /** The plan failed or was stopped: words waiting for it go back to the composer. */
-  const returnQueued = useCallback(() => {
-    const q = latest.current.pending;
-    if (!q || q.sent) return;
-    setPending(null);
-    latest.current.giveBack(q.texts.join('\n'));
-  }, []);
+  const latest = useRef({ map, brief });
+  useLayoutEffect(() => { latest.current = { map, brief }; });
 
   // one subscription per Plan job, made once (once the brief is there to name the records), kept for the page's life
   const ids = specs.map((j) => j.id).join(' ');
@@ -95,22 +113,21 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
   useEffect(() => {
     if (!ready) return;
     store.sync(specs, (j, prev, changed) => {
-      const board = { data: () => latest.current.map, recOf: (m: string) => latest.current.brief?.records.find((r) => pascal(r.label) === m || pascal(r.key) === m)?.key ?? null };
-      const run = new PlanRun(j.id, j.prompt, board, prev?.pieces, prev?.worn, changed);
-      let burst = true, timer = 0;
-      const stop = subscribeJob(j.id, (e) => {
-        if (burst) { clearTimeout(timer); timer = window.setTimeout(() => { burst = false; }, BURST); }
+      const board = { data: () => latest.current.map, recOf: (m: string) => (latest.current.brief as Brief | undefined)?.records?.find((r) => pascal(r.label) === m || pascal(r.key) === m)?.key ?? null };
+      const run = site ? new SitePlanRun(j.id, j.prompt, board, prev?.pieces, prev?.worn, changed) : new PlanRun(j.id, j.prompt, board, prev?.pieces, prev?.worn, changed);
+      const off = followJob(j.id, (e, burst) => {
         run.push(e, burst);
         if (e.type !== 'done') return;
         for (const k of [keys.project(slug), keys.jobs(slug), keys.spec(slug)]) void qc.invalidateQueries({ queryKey: k });
         if (!e.ok && !burst && fresh(e)) returnQueued();   // a run that fails now gives words back; a failure replayed on load is old news
       });
-      return { run, off: () => { clearTimeout(timer); stop(); } };
+      return { run, off };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the ids say which jobs there are
-  }, [ids, ready, slug, qc, store, returnQueued]);
+  }, [ids, ready, slug, qc, store, returnQueued, site]);
   useEffect(() => () => store.close(), [store]);
 
+  // words sent while it planned: shown until their job is in the thread, sent (together) once the plan is ready
   const sending = useRef(false);
   useEffect(() => {
     if (!pending || pending.sent || p?.status !== 'SPEC_READY' || sending.current) return;
@@ -118,10 +135,10 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     const text = pending.texts.join('\n');
     editSpec(text, {
       onSuccess: () => setPending({ texts: [text], sent: true }),
-      onError: () => { toast.error('Studio couldn’t start that change.'); setPending(null); latest.current.giveBack(text); },
+      onError: () => { toast.error('Studio couldn’t start that change.'); setPending(null); words.latest.current.giveBack(text); },
       onSettled: () => { sending.current = false; },
     });
-  }, [pending, p?.status, editSpec]);
+  }, [pending, p?.status, editSpec, setPending, words.latest]);
 
   const waiting = useMemo(() => (pending && !specs.some((j) => j.prompt === pending.texts.join('\n')) ? pending.texts : null), [pending, specs]);
   return useMemo(() => ({
@@ -131,6 +148,8 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     /** Words waiting for the plan, each as it was sent. */
     pending: waiting,
     map,
+    /** A website's look, as the plan has it so far (its typefaces are loaded for the map). */
+    look: siteFold?.look ?? null,
     /** Stop the run: what is made is kept; words waiting for it go back to the composer. */
     stop: () => {
       const n = newest;
@@ -142,11 +161,11 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     /** A change in words: re-plans what it touches. Resolves false when it couldn't start. */
     edit: (text: string) => editSpecAsync(text).then(() => true, () => { toast.error('Studio couldn’t start that change.'); return false; }),
     /** Words sent while Studio plans: shown now, sent when the plan is ready (several go as one change). */
-    queue: (text: string) => setPending((q) => (q && !q.sent ? { texts: [...q.texts, text], sent: false } : { texts: [text], sent: false })),
+    queue: words.queue,
     approve: (onDone: () => void) => approveSpec(undefined, { onSuccess: onDone, onError: () => toast.error('The plan wasn’t approved.') }),
     approving: approvePending || approved,
     anotherLook: () => tryLook(undefined, { onError: () => toast.error('Another look couldn’t start.') }),
-  }), [slug, list, newest, waiting, map, act, retrying, editSpecAsync, approveSpec, approvePending, approved, tryLook, returnQueued]);
+  }), [slug, list, newest, waiting, map, siteFold, act, retrying, editSpecAsync, approveSpec, approvePending, approved, tryLook, returnQueued, words.queue]);
 }
 
 export type PlanHost = ReturnType<typeof usePlanHost>;
@@ -177,7 +196,7 @@ const countOf = (n: number, one: string, many: string) => <><span className="k-n
 /** The plan's part of the thread: every Plan job in turn, then the words waiting for the plan to be ready. */
 export function PlanThread({ project: p, setView }: { project: Project | undefined; setView: (v: View) => void }) {
   const plan = usePlan();
-  if (!p || p.kind !== 'APP') return null;
+  if (!p) return null;
   // once the build has started, the plan is its one line: "Plan approved · 8 pages" (building.html, first-build.html)
   const folded = p.specApproved && BUILT.has(p.status);
   return (
@@ -196,12 +215,15 @@ function Turn({ job, run, version, next, newest, folded, project: p, setView }: 
   const [detail] = useDetail();
   useSyncExternalStore(run.subscribe, run.snapshot, run.snapshot);   // its steps tick here, not in the frame
   const [arrived] = useState(() => !run.outcome);   // the card rises in only when the plan becomes ready while you are here
-  const size = sizeOf(plan.map);
+  const site = p.kind === 'SITE';
+  const size = sizeOf(plan.map), pieces = siteSize(plan.map);
   const n = run.events.length;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `n` says the events changed
-  const fold = useMemo(() => foldSpec(run.events), [run, n]);
-  const tables = fold.order.length;
-  const checked = (fold.check && !fold.check.ok) || fold.lanes.check.state === 'failed';
+  const fold = useMemo(() => (site ? null : foldSpec(run.events)), [run, n, site]);
+  const tables = fold?.order.length ?? 0;
+  const checked = run instanceof SitePlanRun ? run.checkFailed : !!fold && ((fold.check && !fold.check.ok) || fold.lanes.check.state === 'failed');
+  const sizes = site ? <>{countOf(pieces.pages, 'page', 'pages')} · {countOf(pieces.sections, 'section', 'sections')} · {countOf(pieces.forms, 'form', 'forms')}</>
+    : <>{countOf(size.pages, 'page', 'pages')} · {countOf(size.things, 'kind of thing', 'kinds of things')} · {countOf(size.details, 'detail', 'details')}</>;
   const cost = plan.runs.slice(0, version).reduce((c, x) => c + x.job.costUsd, 0);
   const ok = run.outcome?.ok;
   const stopped = !ok && (run.halted || run.cancelled);
@@ -213,15 +235,16 @@ function Turn({ job, run, version, next, newest, folded, project: p, setView }: 
     }
     if (!newest) return null;
     if (job.approvedAt || p.specApproved && p.status !== 'SPEC_READY') {
-      return <ApprovalCard kind="plan" state="done" title="The plan is ready" facts={null} done={{ rest: detail === 'technical' ? <>spec v<span className="k-num">{version}</span></> : countOf(size.pages, 'page', 'pages') }} onApprove={() => {}} onOpen={() => setView('build')} />;
+      return <ApprovalCard kind="plan" state="done" title="The plan is ready" facts={null} done={{ rest: detail === 'technical' ? <>{site ? 'plan' : 'spec'} v<span className="k-num">{version}</span></> : countOf(site ? pieces.pages : size.pages, 'page', 'pages') }} onApprove={() => {}} onOpen={() => setView('build')} />;
     }
     if (p.status !== 'SPEC_READY') return null;
     return (
       <ApprovalCard
         kind="plan" state={plan.approving ? 'busy' : 'open'} enter={arrived}
         title="The plan is ready"
-        facts={<>{countOf(size.pages, 'page', 'pages')} · {countOf(size.things, 'kind of thing', 'kinds of things')} · {countOf(size.details, 'detail', 'details')}</>}
-        detail={`spec v${version} · ${size.pages} routes · ${tables} tables · ${size.details} columns · $${cost.toFixed(2)}`}
+        facts={sizes}
+        detail={site ? `plan v${version} · ${pieces.pages} pages · ${pieces.sections} sections · ${pieces.forms} forms · $${cost.toFixed(2)}`
+          : `spec v${version} · ${size.pages} routes · ${tables} tables · ${size.details} columns · $${cost.toFixed(2)}`}
         onApprove={() => plan.approve(() => setView('build'))}
         onSecondary={plan.anotherLook}
       />
@@ -232,7 +255,7 @@ function Turn({ job, run, version, next, newest, folded, project: p, setView }: 
   return (
     <>
       {run.kind === 'edit' && job.prompt && <YouMsg text={job.prompt} />}
-      {run.kind === 'first' && run.watched && <Streamed text={INTRO} />}
+      {run.kind === 'first' && run.watched && <Streamed text={site ? SITE_INTRO : INTRO} />}
       <Steps steps={stepItems(run.steps)} enter={run.watched} />
       {stopped && !next && (
         <div className="s-plan-notice">
@@ -243,8 +266,8 @@ function Turn({ job, run, version, next, newest, folded, project: p, setView }: 
         <ErrorCard
           title="The plan didn’t finish" enter={run.watched}
           sentence={checked ? 'The plan didn’t pass its checks, so it can’t be built yet.' : 'Studio couldn’t finish the plan, so it can’t be built yet.'}
-          details={[run.error ?? run.outcome.summary, ...fold.issues.map((x) => `${x.where}: ${x.message}`)].join('\n')}
-          context={`spec v${version} · ${job.status.toLowerCase()}`}
+          details={[run.error ?? run.outcome.summary, ...(fold?.issues.map((x) => `${x.where}: ${x.message}`) ?? [])].join('\n')}
+          context={`${site ? 'plan' : 'spec'} v${version} · ${job.status.toLowerCase()}`}
           onFix={plan.carryOn}
         />
       )}

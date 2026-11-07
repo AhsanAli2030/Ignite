@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Composer } from '@/components/kiln/composer';
 import { Split } from '@/components/kiln/split';
+import { IMAGE_TYPES, useAttachments } from '@/components/studio/thread/attachments';
 import { BuildContext, BuildThread, useBuildHost } from '@/components/studio/thread/build';
 import { ChangeContext, ChangeThread, useChangeHost } from '@/components/studio/thread/change';
 import { Interview, InterviewContext, useInterviewHost } from '@/components/studio/thread/interview';
@@ -101,7 +102,9 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const setView = useCallback((v: View) => replace({ view: v }), [replace]);
   const setSheet = useCallback((s: string | null) => replace({ sheet: s }), [replace]);
   const plan = usePlanHost(slug, p, giveBack);
-  const build = useBuildHost(slug, p, giveBack);
+  const build = useBuildHost(slug, p, giveBack, plan.map);
+  const site = p?.kind === 'SITE';
+  const attach = useAttachments(slug, site);   // a website's images ride with the next message
   const change = useChangeHost(slug, p, giveBack, setView, cinder);
   useDetailShortcut();
 
@@ -170,7 +173,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   // first); while a change is made, they stay in the composer for the next one. They come back if Studio couldn't take them
   const planning = p?.status === 'SPECCING' || p?.status === 'READY';
   const building = p?.status === 'BUILDING';
-  const send = (text: string) => {
+  const dispatch = (text: string) => {
     const back = (ok: boolean) => { if (!ok) setDraft((d) => d || text); };
     if (mode === 'answer') { setDraft(''); void interview.ask(text.trim()).then(back); }
     else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { setDraft(''); void plan.edit(text.trim()).then(back); }
@@ -179,11 +182,17 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     else if (mode === 'stop' && building) { setDraft(''); build.queue(text.trim()); }
     else if (mode === 'change' || mode === 'wake') { setDraft(''); change.request(text.trim()); }
   };
+  // words that refer to an image go after it has been added (the chip says it is being added)
+  const send = (text: string) => {
+    const go = () => { dispatch(text); attach.sent(); };
+    if (site && attach.busy) { setDraft(''); void attach.settled().then(go); } else go();
+  };
   const stop = () => { if (planning) plan.stop(); else if (building) build.stop(); else if (p?.changing) change.stop(); };
   // in the App view the page on screen goes with what is said, as a chip that can be removed
   const here = view === 'app' && (mode === 'change' || mode === 'wake') && change.chip ? change.here : null;
   const chip = here ? { text: here.title, tech: here.path, tip: 'The page you’re on', removeLabel: 'Remove the page', onRemove: () => change.setChip(false) } : undefined;
-  const approving = p?.status === 'SPEC_READY' && !!plan.newest?.run.outcome?.ok && !plan.newest.job.approvedAt;
+  // an approval waits in the thread: the brief when it is ready (interview-brief.js), the plan when it has passed
+  const approving = (p?.status === 'SPEC_READY' && !!plan.newest?.run.outcome?.ok && !plan.newest.job.approvedAt) || (p?.status === 'DRAFTING' && p.briefReady);
   const shownTab: Tab = tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel');
   return (
     <Ctx.Provider value={ws}><InterviewContext.Provider value={interview}><PlanContext.Provider value={plan}><BuildContext.Provider value={build}><ChangeContext.Provider value={change}>
@@ -202,7 +211,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
             className: 's-convo', label: 'Conversation', children: <>
               <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}{changeThread}</Thread>
               <div className="s-composer" data-cinder-scope>
-                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
+                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} images={site ? attach.chips : undefined} attach={site ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
               </div>
             </>,
           }}

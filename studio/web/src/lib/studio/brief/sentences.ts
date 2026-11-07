@@ -23,6 +23,9 @@ export type BriefPath =
   | 'app.name' | 'app.oneLiner' | 'design.direction'
   | `roles.${number}.description` | `rules.${number}.text` | `screens.${number}.purpose` | `notifications.${number}.when` | `openQuestions.${number}`;
 
+/** A sentence as the document draws it: an app's (BriefSentence) or a website's (site-sentences.ts) fits it. */
+export type DocSentence = { group: string; id: string; text: string; bind?: string; tech?: [string, string][] };
+
 export type BriefSentence = {
   /** `intro`: the one line under the name, outside the sections. */
   group: Group | 'intro';

@@ -26,7 +26,7 @@ import { BriefDoc, refsIn } from '@/components/studio/brief/brief-doc';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import { FlowMapEngine } from '@/components/studio/map/flowmap';
 import type { MapData, MapNode, Stage } from '@/components/studio/map/types';
-import { useSiteFonts } from '@/components/studio/site/fonts';
+import { useSiteFonts } from '@/lib/studio/site-fonts';
 import { Thread } from '@/components/studio/thread/thread';
 import type { Dictation } from '@/components/studio/voice/use-dictation';
 import { useCinder } from '@/hooks/use-cinder';

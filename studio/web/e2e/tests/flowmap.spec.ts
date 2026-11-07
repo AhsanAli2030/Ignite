@@ -130,7 +130,9 @@ test.describe('flow map', () => {
         const same = async (step: string) => {
           await frame();
           const brief = port.stage() === 'brief';
-          if ((brief ? ours(a.innerHTML) : uncramped(a.innerHTML)) !== (brief ? unnamed(b.innerHTML) : b.innerHTML)) out.push(`${name}: ${step}: the board differs`);
+          // a website's brief (the artifact's engine never draws one): its nodes are the top strip of their plan cell, 44px, as the lanes' are
+          if (brief && data.layout === 'tree') { if ([...a.querySelectorAll<HTMLElement>('.s-fm-node')].some((n) => n.style.height !== '44px')) out.push(`${name}: ${step}: a brief node is not a strip`); }
+          else if ((brief ? ours(a.innerHTML) : uncramped(a.innerHTML)) !== (brief ? unnamed(b.innerHTML) : b.innerHTML)) out.push(`${name}: ${step}: the board differs`);
           if (a.hasAttribute('data-pan') !== b.hasAttribute('data-pan')) out.push(`${name}: ${step}: data-pan differs`);
           if (port.orient() !== art.orient()) out.push(`${name}: ${step}: orientation differs`);
           if (data.layout !== 'tree' && JSON.stringify(port.grid) !== JSON.stringify(art.grid)) out.push(`${name}: ${step}: grid differs`);

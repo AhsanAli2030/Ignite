@@ -14,7 +14,6 @@ import { Icon } from '@/components/kiln/icon';
 import { Split } from '@/components/kiln/split';
 import { miniHTML } from '@/components/studio/build/mini';
 import { fitMini, miniCtx, useGoogleFonts, type MiniPart } from '@/components/studio/build/page-sketch';
-import ViewPlaceholder from '@/components/studio/frame/view-placeholder';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
@@ -26,11 +25,12 @@ import { useTicks } from '@/components/studio/thread/runs';
 import type { Job } from '@/lib/mock/studio/schemas';
 import { useSpecModel } from '@/lib/studio/api';
 import type { Detail } from '@/lib/studio/detail';
-import type { View } from '@/lib/studio/views';
+import { useSiteFonts } from '@/lib/studio/site-fonts';
 import { BuildTechPanel } from './build-tech-panel';
 import './build-view.css';
 
 const MAP_LABEL = 'The build, on the map of how the app flows';
+const SITE_MAP_LABEL = 'The build, on the map of the site: its pages under the home page';
 const fmt = (s: number) => `${Math.floor(s / 60) ? `${Math.floor(s / 60)}m ` : ''}${Math.floor(s % 60)}s`;
 const secsOf = (from?: string | null, to?: string | number | null) => (from ? Math.max(0, ((typeof to === 'number' ? to : to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 1000) : 0);
 
@@ -42,7 +42,7 @@ function Clock({ from }: { from: string | null | undefined }) {
 }
 
 /** The panel's head: what Studio is doing, how much is made, and Open the app once it runs. It follows the run's every tick. */
-function Head({ run, job, turn, data, detail, onOpen }: { run: BuildRun | null; job: Job | null; turn: Turn | null; data: MapData | null; detail: Detail; onOpen: () => void }) {
+function Head({ run, job, turn, data, detail, site, onOpen }: { run: BuildRun | null; job: Job | null; turn: Turn | null; data: MapData | null; detail: Detail; site: boolean; onOpen: () => void }) {
   useTicks(run);
   useGoogleFonts([run?.design?.fonts.headingFamily, run?.design?.fonts.bodyFamily]);   // the pages are drawn in the app's own faces
   const state = !run ? null : run.outcome?.ok ? 'done' : run.cancelled ? 'stopped' : run.outcome ? 'failed' : 'running';
@@ -62,22 +62,19 @@ function Head({ run, job, turn, data, detail, onOpen }: { run: BuildRun | null; 
       </div>
       <span className="k-briefpanel__meta s-build-counts" aria-live="off" data-trunc>
         {state !== 'done' ? <>{n(made)} of {n(pages)} {tech ? 'routes' : 'pages'}</>
-          : tech ? <>{n(pages)} routes<span className="s-build-c-more"> · {n(things)} tables</span> · {n(took)}<span className="s-build-c-more"> · {n(`$${cost.toFixed(2)}`)}</span></>
-          : <>{n(pages)} pages<span className="s-build-c-more"> · {n(things)} kinds of things</span><span className="s-build-c-time"> · <span className="s-build-c-in">built in </span>{n(took)}</span></>}
+          : tech ? <>{n(pages)} routes<span className="s-build-c-more"> · {n(things)} {site ? 'forms' : 'tables'}</span> · {n(took)}<span className="s-build-c-more"> · {n(`$${cost.toFixed(2)}`)}</span></>
+          : <>{n(pages)} pages<span className="s-build-c-more"> · {n(things)} {site ? (things === 1 ? 'form' : 'forms') : 'kinds of things'}</span><span className="s-build-c-time"> · <span className="s-build-c-in">built in </span>{n(took)}</span></>}
       </span>
-      {state === 'done' && <button type="button" className="k-btn k-btn--primary k-btn--sm s-build-open" onClick={onOpen}><span className="k-btn__label">Open the app</span></button>}
+      {state === 'done' && <button type="button" className="k-btn k-btn--primary k-btn--sm s-build-open" onClick={onOpen}><span className="k-btn__label">{site ? 'Open the site' : 'Open the app'}</span></button>}
     </header>
   );
 }
 
-export default function BuildView({ slug }: { slug: string; view: View }) {
-  const { project } = useWorkspace();
-  return project?.kind === 'SITE' ? <ViewPlaceholder slug={slug} view="build" /> : <AppBuild />;   // a website's build: Task 14
-}
-
-function AppBuild() {
+export default function BuildView() {
   const { slug, project, cinder, detail, setView } = useWorkspace();
+  const site = project?.kind === 'SITE';   // a website builds on the same map: each page node fills with its sections as they are written
   const plan = usePlan(), build = useBuild();
+  useSiteFonts([plan.look?.type.heading, plan.look?.type.body]);
   const asked = useSearchParams().get('job');
   const entry = (asked ? build.runs.find((x) => x.job.id === asked) : null) ?? build.newest;
   const run = entry?.run ?? null, data = plan.map;
@@ -86,20 +83,20 @@ function AppBuild() {
   const [map, setMap] = useState<FlowMapEngine | null>(null);
 
   // each page is drawn in the app's own look with what the plan knows: the app's name, its lanes' menus, who signs in, the records
-  const { data: model } = useSpecModel(slug);
+  const { data: model } = useSpecModel(slug, !site);
   const demo = model?.seed.demo;
-  const ctx = useMemo(() => (data ? miniCtx(project?.name ?? data.name, data, demo, detail === 'technical') : null), [data, demo, project?.name, detail]);
+  const ctx = useMemo(() => (data && !site ? miniCtx(project?.name ?? data.name, data, demo, detail === 'technical') : null), [data, demo, project?.name, detail, site]);
   const draw = useCallback((node: MapNode, parts: MiniPart[]) => (ctx ? miniHTML(node, parts, ctx) : ''), [ctx]);
 
   // the run drives the map: a map drawn again (new data, Simple ↔ Technical, another run) is brought up to date at once
   useLayoutEffect(() => {
-    run?.attach(map, cinder, draw);
+    run?.attach(map, cinder, site ? null : draw);
     return () => run?.attach(null, null);
-  }, [run, map, data, cinder, draw]);
+  }, [run, map, data, cinder, draw, site]);
 
   // each page fills its slot: scaled as a slot appears or its page is drawn again (the engine's render, a part written), and as it resizes
   useLayoutEffect(() => {
-    if (!map) return;
+    if (!map || site) return;   // a website's pages are the engine's own sections, which size themselves
     const ro = new ResizeObserver((es) => es.forEach((e) => fitMini(e.target as HTMLElement)));
     const mo = new MutationObserver((ms) => {
       for (const m of ms) {
@@ -111,9 +108,9 @@ function AppBuild() {
     mo.observe(map.board, { childList: true, subtree: true });
     map.board.querySelectorAll<HTMLElement>('.s-fm-node__slot').forEach((s) => ro.observe(s));
     return () => { mo.disconnect(); ro.disconnect(); };
-  }, [map]);
+  }, [map, site]);
 
-  const head = <Head run={run} job={entry?.job ?? null} turn={turn} data={data} detail={detail} onOpen={() => setView('app')} />;
+  const head = <Head run={run} job={entry?.job ?? null} turn={turn} data={data} detail={detail} site={site} onOpen={() => setView('app')} />;
   if (!data) return <div className="k-briefpanel s-build-panel">{head}</div>;
 
   const flow = <FlowMap ref={setMap} data={data} stage="build" state="raw" look={data.look ?? null} content={(n) => run?.content(n.id) ?? null} />;
@@ -127,11 +124,11 @@ function AppBuild() {
             key: 'tbuild', label: 'Resize the map and the checks', kind: 'line', def: 'calc(100% - 361px)', min: { a: 480, b: 320 },
             fold: { a: { icon: 'flow-arrow', label: 'Map' }, b: { icon: 'list-checks', label: 'Checks and log' } },
           }}
-          a={{ className: 's-build-map', label: MAP_LABEL, children: flow }}
-          b={{ className: 's-build-side', label: 'Checks and log', live: !!run?.live, children: <BuildTechPanel run={run} /> }}
+          a={{ className: 's-build-map', label: site ? SITE_MAP_LABEL : MAP_LABEL, children: flow }}
+          b={{ className: 's-build-side', label: 'Checks and log', live: !!run?.live, children: <BuildTechPanel run={run} site={site} /> }}
         />
       ) : (
-        <div className="s-build-body"><section className="s-build-map" aria-label={MAP_LABEL}>{flow}</section></div>
+        <div className="s-build-body"><section className="s-build-map" aria-label={site ? SITE_MAP_LABEL : MAP_LABEL}>{flow}</section></div>
       )}
     </div>
   );

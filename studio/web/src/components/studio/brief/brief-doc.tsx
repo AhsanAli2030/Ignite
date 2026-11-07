@@ -17,20 +17,20 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { applyPatch, lint, type Brief, type BriefPatch, type InterviewEvent, type LintItem } from 'studio-shared';
+import type { BriefPatch, InterviewEvent, LintItem } from 'studio-shared';
 import { toast } from '@/components/kiln/toast';
 import { useKilnWrite } from '@/hooks/use-kiln-write';
-import { keys, sendAnswer, usePatchBrief } from '@/lib/studio/api';
-import { briefSentences, briefThings, GROUPS, plainOf, type BriefPath, type BriefSentence, type Group } from '@/lib/studio/brief/sentences';
+import { keys, sendAnswer, usePatchBrief, usePatchSiteBrief } from '@/lib/studio/api';
+import { docModel, type AnyBrief, type DocModel } from '@/lib/studio/brief/doc-model';
+import { plainOf, type DocSentence } from '@/lib/studio/brief/sentences';
 import './brief-doc.css';
 
 /* ---------------- markup ---------------- */
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const glyph = (name: string, cls?: string) => window.Kiln.icon(name, cls);
 const PLACEHOLDER = 'Write a detail, or @ to mention';
-const LINT_GROUP: Record<string, Group> = { Roles: 'people', Records: 'people', Lifecycles: 'how', Screens: 'screens', 'Demo data': 'people' };
 
-type PieceIn = Pick<BriefSentence, 'id' | 'text' | 'bind' | 'tech'>;
+type PieceIn = Pick<DocSentence, 'id' | 'text' | 'bind' | 'tech'>;
 /** A BriefPiece: the sentence is where you write it. `plain`: words as they are (the name, the one line), not markup. */
 function piece(s: PieceIn, label: string, o: { single?: boolean; plain?: boolean; cls?: string; placeholder?: string; readOnly?: boolean } = {}) {
   const tag = o.single ? 'span' : 'p';
@@ -52,10 +52,10 @@ function note({ level, message }: LintItem, readOnly?: boolean) {
 }
 
 /** The whole document. A section shows when it has a sentence or a note, and each has its Add row right after its list (Kiln.write's contract). */
-function docHtml(b: Brief, sentences: BriefSentence[], readOnly: boolean) {
-  const notes: Partial<Record<Group, LintItem[]>> = {};
-  for (const i of lint(b)) (notes[LINT_GROUP[i.section] ?? 'people'] ??= []).push(i);
-  const sections = GROUPS.map(([key, title]) => {
+function docHtml(m: DocModel, b: AnyBrief, sentences: DocSentence[], readOnly: boolean) {
+  const notes: Record<string, LintItem[]> = {};
+  for (const i of m.lint(b)) (notes[m.lintGroup[i.section] ?? m.groups[0][0]] ??= []).push(i);
+  const sections = m.groups.map(([key, title]) => {
     const pieces = sentences.filter((s) => s.group === key), here = notes[key] ?? [];
     if (!pieces.length && !here.length) return '';
     return `<section class="s-brief-group" data-group="${key}"><h3 class="s-brief-h"><span>${title}</span></h3>` +
@@ -63,15 +63,15 @@ function docHtml(b: Brief, sentences: BriefSentence[], readOnly: boolean) {
       (readOnly ? '' : `<button type="button" class="k-briefadd">${glyph('plus', 'k-i--sm')}<span>Add a detail</span></button>`) +
       (here.length ? `<div class="s-brief-notes">${here.map((n) => note(n, readOnly)).join('')}</div>` : '') + '</section>';
   }).join('');
-  const one = sentences.find((s) => s.group === 'intro') ?? { id: 'oneLiner', text: '', bind: 'app.oneLiner' as const };
-  return `<div class="k-briefpanel__intro"><h1 class="k-briefpanel__name">${piece({ id: 'name', text: b.app.name, bind: 'app.name' }, 'Name', { single: true, plain: true, cls: 'k-briefpiece--name', readOnly })}</h1>` +
+  const one = sentences.find((s) => s.group === 'intro') ?? { id: 'oneLiner', text: '', bind: m.oneLiner };
+  return `<div class="k-briefpanel__intro"><h1 class="k-briefpanel__name">${piece({ id: 'name', ...m.name(b) }, 'Name', { single: true, plain: true, cls: 'k-briefpiece--name', readOnly })}</h1>` +
     `<div class="k-briefpanel__lede">${piece(one, 'One line', { single: true, plain: true, cls: 'k-briefpiece--lede', placeholder: 'One line about it', readOnly })}</div></div>${sections}`;
 }
 
 /* ---------------- helpers ---------------- */
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
-const valueAt = (b: Brief, path: string) => path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], b);
+const valueAt = (b: AnyBrief, path: string) => path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], b);
 /** The words of a piece, as written. */
 const wordsIn = (piece: HTMLElement) => squash(piece.querySelector('.k-briefpiece__text')?.textContent ?? '');
 /** What a piece names: its mentions' refs, once each, in order (the lanes and nodes they light on the map). */
@@ -95,14 +95,14 @@ const SAVE_FAILED = 'That change didn’t save.';
 const READ_FAILED = 'Studio couldn’t read that.';
 const GONE = 'That sentence changed, so it wasn’t removed.';
 
-/** The sentences that are items of a list: taking one out takes the item out of the Brief. */
-const ITEM = /^(rules|notifications|openQuestions)\.(\d+)/;
-type Registry = Map<string, { bind?: BriefPath; plain: string }>;
+type Registry = Map<string, { bind?: string; plain: string }>;
 
 export type BriefDocProps = {
   /** Key the component by it: one document per project. */
   slug: string;
-  brief: { data: Brief };
+  /** An app's Brief or a website's: the sentences, the sections and the patches are its own. */
+  kind?: 'APP' | 'SITE';
+  brief: { data: AnyBrief };
   /** A changed sentence was left and Studio has it. Its mentions (`refsIn`) are what it names. */
   onRead?: (piece: HTMLElement) => void;
   /** The interview's events for words sent to Studio: its reply streams into the thread. */
@@ -115,9 +115,11 @@ export type BriefDocProps = {
   readOnly?: boolean;
 };
 
-export function BriefDoc({ slug, brief, onRead, onEvents, ask: host, asking = null, readOnly = false }: BriefDocProps) {
+export function BriefDoc({ slug, kind = 'APP', brief, onRead, onEvents, ask: host, asking = null, readOnly = false }: BriefDocProps) {
   const qc = useQueryClient();
-  const patchBrief = usePatchBrief(slug);
+  const m = docModel(kind);
+  const patchApp = usePatchBrief(slug), patchSite = usePatchSiteBrief(slug);
+  const patchBrief = (kind === 'SITE' ? patchSite : patchApp) as unknown as { mutateAsync: (body: { patches: BriefPatch[] } | { data: AnyBrief }) => Promise<unknown> };
   const ref = useRef<HTMLElement>(null);
   const latest = useRef(brief.data);      // the Brief as the server has it
   const seen = useRef(brief.data);        // what the page shows: the last build, and the person's own changes since
@@ -129,9 +131,9 @@ export function BriefDoc({ slug, brief, onRead, onEvents, ask: host, asking = nu
   const held = useRef<{ text: string; after: string }[]>([]);   // "Ask me about it" while a question is open
   const [said, setSaid] = useState('');
 
-  const build = (data: Brief, n: number, ro = readOnly) => {
-    const sentences = briefSentences(data, 'technical');
-    return { data, ro, html: docHtml(data, sentences, ro), reg: new Map(sentences.map((s) => [s.id, { bind: s.bind, plain: plainOf(s.text) }])) as Registry, n };
+  const build = (data: AnyBrief, n: number, ro = readOnly) => {
+    const sentences = m.sentences(data, 'technical');
+    return { data, ro, html: docHtml(m, data, sentences, ro), reg: new Map(sentences.map((s) => [s.id, { bind: s.bind, plain: plainOf(s.text) }])) as Registry, n };
   };
   const [shown, setShown] = useState(() => build(brief.data, 0));
   useLayoutEffect(() => {   // the page is the build; what it changed from the page before is Studio's, tinted and said once
@@ -152,7 +154,7 @@ export function BriefDoc({ slug, brief, onRead, onEvents, ask: host, asking = nu
     requestAnimationFrame(() => requestAnimationFrame(() => els.forEach((el) => el.classList.remove('is-fresh'))));   // the tint fades over dur-highlight
     if (changed.length) setSaid(changed.map(([, s]) => s.plain).join(' '));
   }, [shown]);
-  const things = useMemo(() => briefThings(shown.data), [shown]);
+  const things = useMemo(() => m.things(shown.data), [shown, m]);
   // one object per build: React 19 sets innerHTML again whenever this prop is a new object, even with the same string
   const inner = useMemo(() => ({ __html: shown.html }), [shown]);
   const rebuild = () => { const data = latest.current; setShown((s) => build(data, s.n + 1)); };
@@ -182,7 +184,7 @@ export function BriefDoc({ slug, brief, onRead, onEvents, ask: host, asking = nu
     for (const k of [keys.brief(slug), keys.messages(slug), keys.project(slug)]) qc.invalidateQueries({ queryKey: k });
   });
   /** Saves what `body` says when its turn comes (it may read the server first). On a failure the page goes back to what the server has. */
-  const save = (body: { patches: BriefPatch[] } | { data: Brief } | (() => Promise<{ data: Brief } | null>)) => queue(async () => {
+  const save = (body: { patches: BriefPatch[] } | { data: AnyBrief } | (() => Promise<{ data: AnyBrief } | null>)) => queue(async () => {
     try {
       const b = typeof body === 'function' ? await body() : body;
       if (b) await patchBrief.mutateAsync(b);
@@ -192,14 +194,14 @@ export function BriefDoc({ slug, brief, onRead, onEvents, ask: host, asking = nu
     }
   });
   const change = (patches: BriefPatch[]) => {
-    try { seen.current = patches.reduce(applyPatch, seen.current); } catch { toast.error(SAVE_FAILED); return later(rebuild); }
+    try { seen.current = patches.reduce((b, p) => m.apply(b, p), seen.current); } catch { toast.error(SAVE_FAILED); return later(rebuild); }
     save({ patches });
   };
   /** After an item came out of a list, the sentences after it are one place up. */
   const shift = (list: string, at: number) => {
     const down = (b: string) => b.replace(new RegExp(`^${list}\\.(\\d+)`), (all, i: string) => (+i > at ? `${list}.${+i - 1}` : all));
     ref.current?.querySelectorAll<HTMLElement>(`[data-bind^="${list}."]`).forEach((p) => { p.dataset.bind = down(p.dataset.bind!); });
-    reg.current.forEach((r) => { if (r.bind) r.bind = down(r.bind) as BriefPath; });
+    reg.current.forEach((r) => { if (r.bind) r.bind = down(r.bind); });
   };
   /**
    * A bound sentence went. A list item (a rule, an open question) is taken out of the Brief as the server has it when its turn
@@ -207,22 +209,22 @@ export function BriefDoc({ slug, brief, onRead, onEvents, ask: host, asking = nu
    * last change would put that change back). Not found, nothing is sent: the page shows what the server has and says so.
    */
   const drop = (bind: string, was: string) => {
-    const item = ITEM.exec(bind);
+    const item = m.items.exec(bind);
     if (!item) return change([{ path: bind, value: '' }]);
     const [, list, at] = item;
     const page = structuredClone(seen.current) as unknown as Record<string, unknown[]>;
     page[list].splice(+at, 1);
-    seen.current = page as unknown as Brief;
+    seen.current = page as unknown as AnyBrief;
     shift(list, +at);
     save(async () => {
       await qc.refetchQueries({ queryKey: keys.brief(slug), exact: true });
-      const server = qc.getQueryData<{ data: Brief }>(keys.brief(slug))?.data ?? latest.current;
+      const server = qc.getQueryData<{ data: AnyBrief }>(keys.brief(slug))?.data ?? latest.current;
       const items = (server as unknown as Record<string, unknown[]>)[list];
       const i = [+at, ...items.keys()].find((k) => items[k] !== undefined && itemText(items[k]) === was);   // its own place first
       if (i === undefined) { toast.error(GONE); later(rebuild); return null; }
       const next = structuredClone(server) as unknown as Record<string, unknown[]>;
       next[list].splice(i, 1);
-      return { data: next as unknown as Brief };
+      return { data: next as unknown as AnyBrief };
     });
   };
   /** Sentences of the build that are no longer on the page went (emptied, or joined into the one above). */
@@ -240,7 +242,7 @@ export function BriefDoc({ slug, brief, onRead, onEvents, ask: host, asking = nu
 
   useKilnWrite(ref, {
     things,
-    make: (lines) => piece({ id: `new${++fresh.current}`, text: '' }, GROUPS.find(([k]) => k === lines.closest<HTMLElement>('[data-group]')?.dataset.group)?.[1] ?? 'Sentence'),
+    make: (lines) => piece({ id: `new${++fresh.current}`, text: '' }, m.groups.find(([k]) => k === lines.closest<HTMLElement>('[data-group]')?.dataset.group)?.[1] ?? 'Sentence'),
     leave: (el) => {
       onRead?.(el);
       const bind = el.dataset.bind, words = wordsIn(el);

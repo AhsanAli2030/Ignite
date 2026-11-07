@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useMemo } from 'react';
 import { ConfirmDialog } from '@/components/kiln/dialog';
 import { Icon } from '@/components/kiln/icon';
+import { useAnchored } from '@/components/kiln/use-anchored';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { useChange } from '@/components/studio/thread/change';
 import { useJobs } from '@/lib/studio/api';
@@ -20,44 +21,14 @@ export function Versions() {
   const { askRestore } = useChange();
   const { data: jobs } = useJobs(slug);
   const rows = useMemo(() => versionsOf(jobs ?? []), [jobs]);
-  const [open, setOpen] = useState(false);
-  const [instant, setInstant] = useState(false);
-  const [origin, setOrigin] = useState('12px 0');
-  const anchor = useRef<HTMLDivElement>(null);
-  const trig = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-
-  const show = (kbd: boolean) => {
-    const t = trig.current, p = panel.current;
-    if (t && p) setOrigin(`${Math.max(12, t.offsetLeft + t.offsetWidth / 2 - p.offsetLeft)}px 0`);
-    setInstant(kbd);
-    setOpen(true);
-  };
-  const close = (kbd: boolean, back = kbd) => {
-    setInstant(kbd);
-    setOpen(false);
-    if (back) trig.current?.focus();
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    if (instant) panel.current?.querySelector('button')?.focus({ preventScroll: true });
-    const away = (e: PointerEvent) => { if (!anchor.current?.contains(e.target as Node)) { setInstant(false); setOpen(false); } };
-    document.addEventListener('pointerdown', away);
-    return () => document.removeEventListener('pointerdown', away);
-  }, [open, instant]);
+  const { open, close, anchor, trig, panel, toggle, anchorProps, panelProps } = useAnchored();
 
   return (
-    <div
-      className="k-versions-anchor"
-      ref={anchor}
-      onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); close(true); } }}
-      onBlur={(e) => { if (open && e.relatedTarget && !anchor.current?.contains(e.relatedTarget as Node)) close(true, false); }}
-    >
-      <button ref={trig} type="button" className="k-iconbtn" data-ver-trigger aria-haspopup="dialog" aria-expanded={open} aria-label="Versions" {...tip('Versions')} onClick={(e) => (open ? close(e.detail === 0) : show(e.detail === 0))}>
+    <div className="k-versions-anchor" ref={anchor} {...anchorProps}>
+      <button ref={trig} type="button" className="k-iconbtn" data-ver-trigger aria-haspopup="dialog" aria-expanded={open} aria-label="Versions" {...tip('Versions')} onClick={toggle}>
         <Icon name="clock-counter-clockwise" />
       </button>
-      <div ref={panel} className="k-versions" role="dialog" aria-label="Versions" data-open={open ? '' : undefined} data-instant={instant ? '' : undefined} style={{ '--k-origin': origin } as CSSProperties}>
+      <div ref={panel} className="k-versions" role="dialog" aria-label="Versions" {...panelProps}>
         <ul className="k-versions__list">
           {rows.map((v) => (
             <li key={v.job.id} className="k-versions__row" aria-current={v.status === 'live' ? 'true' : undefined} data-undone={v.status === 'undone' ? '' : undefined}>

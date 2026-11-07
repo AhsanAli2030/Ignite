@@ -28,7 +28,7 @@ export function TopBar({ onSearch }: { onSearch: () => void }) {
           <Icon name="caret-left" />
         </button>
         <ProjectSwitcher slug={slug} />
-        {p?.kind === 'APP' && (p.status === 'LIVE' || p.status === 'STOPPED') && <Versions />}
+        {p && (p.status === 'LIVE' || p.status === 'STOPPED') && <Versions />}   {/* an app's and a website's: every build and change, to go back to */}
       </div>
       <Seg label="View">
         {VIEWS.map((v) => (

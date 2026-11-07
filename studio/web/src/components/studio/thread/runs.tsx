@@ -4,15 +4,49 @@
  * What the conversation's job hosts share (thread/plan.tsx, thread/build.tsx): the set of a project's runs with their
  * subscriptions, how long a replay's burst lasts, and Studio's line written in word by word.
  */
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { LiveEvent, StoredJobEvent } from 'studio-shared';
 import { StudioLine, type Think } from '@/components/kiln/msg';
 import type { Job } from '@/lib/mock/studio/schemas';
+import { subscribeJob } from '@/lib/studio/api';
 
 /** A replay arrives in one burst: the first events, each within this long of the one before, were already there. */
 export const BURST = 300;
 /** An event this young happened just now (by its own timestamp), whatever burst it came in. */
 export const FRESH_MS = 5000;
 export const fresh = (e: { at: string }) => Date.now() - Date.parse(e.at) < FRESH_MS;
+
+/**
+ * The one subscription a job gets (the host's, made once): `onEvent` hears every event with `burst`, true while the events
+ * are still the ones that were already there when the stream opened (a reload, a reconnect's replay). Returns what ends it.
+ */
+export function followJob(id: string, onEvent: (e: StoredJobEvent, burst: boolean) => void, onLive?: (e: LiveEvent) => void): () => void {
+  let burst = true, timer = 0;
+  const stop = subscribeJob(id, (e) => {
+    if (burst) { clearTimeout(timer); timer = window.setTimeout(() => { burst = false; }, BURST); }
+    onEvent(e, burst);
+  }, onLive);
+  return () => { clearTimeout(timer); stop(); };
+}
+
+/**
+ * Words sent while Studio works: shown in the thread at once, sent when the stage they wait for is ready (`sent`), handed back
+ * to the composer (`giveBack`) when it fails or is stopped. Several go as one. `latest` is what the effects that send read.
+ */
+export function useQueuedWords(giveBack: (text: string) => void) {
+  const [pending, setPending] = useState<{ texts: string[]; sent: boolean } | null>(null);
+  const latest = useRef({ pending, giveBack });
+  useLayoutEffect(() => { latest.current = { pending, giveBack }; });
+  /** The stage failed or was stopped: words waiting for it go back to the composer. */
+  const returnQueued = useCallback(() => {
+    const q = latest.current.pending;
+    if (!q || q.sent) return;
+    setPending(null);
+    latest.current.giveBack(q.texts.join('\n'));
+  }, []);
+  const queue = useCallback((text: string) => setPending((q) => (q && !q.sent ? { texts: [...q.texts, text], sent: false } : { texts: [text], sent: false })), []);
+  return { pending, setPending, latest, returnQueued, queue };
+}
 
 type Ticking = { subscribe: (f: () => void) => () => void; snapshot: () => number };
 const noSub = () => () => {};

@@ -11,17 +11,19 @@
  * same steps.
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ErrorCard } from '@/components/kiln/error-card';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { Notice } from '@/components/kiln/notice';
 import { Steps, type StepItem } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
+import type { MapData } from '@/components/studio/map/types';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
-import { keys, subscribeJob, useJobAction, useJobs, useRequestChange } from '@/lib/studio/api';
+import { keys, useJobAction, useJobs, useRequestChange } from '@/lib/studio/api';
 import type { View } from '@/lib/studio/views';
 import { BuildRun, type BuildStep, type StepSub } from './build-run';
-import { BURST, fresh, Runs, Streamed } from './runs';
+import { fresh, followJob, Runs, Streamed, useQueuedWords } from './runs';
+import { SiteBuildRun } from './site-build-run';
 
 const RUNNING = 'It’s running. Try it, then tell me what to change.';
 const LATER = 'I’ll make that change once the build is done.';
@@ -32,15 +34,17 @@ type Entry = { job: Job; run: BuildRun };
 /** One build in the thread: its first run, and the runs that continued it. */
 export type Turn = { runs: Entry[] };
 
-/** `giveBack`: words Studio couldn't take go back to the composer. */
-export function useBuildHost(slug: string, p: Project | undefined, giveBack: (text: string) => void) {
+/** `giveBack`: words Studio couldn't take go back to the composer. `map`: the plan's map, which names a website's pages. */
+export function useBuildHost(slug: string, p: Project | undefined, giveBack: (text: string) => void, map: MapData | null = null) {
   const qc = useQueryClient();
-  const app = p?.kind === 'APP' && p.specApproved;
-  const { data: jobs } = useJobs(slug, !!app);
+  const site = p?.kind === 'SITE';
+  const { data: jobs } = useJobs(slug, !!p?.specApproved);
   const { mutate: act, isPending: acting, variables: doing } = useJobAction(slug);
   const { mutate: requestChange } = useRequestChange(slug);
   const [store] = useState(() => new Runs<BuildRun>());
   const version = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+  const nodes = useRef(map?.nodes ?? []);
+  useLayoutEffect(() => { nodes.current = map?.nodes ?? []; });
 
   const builds = useMemo(() => (jobs ?? []).filter((j) => j.kind === 'BUILD').sort((a, b) => a.number - b.number), [jobs]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` says the runs changed
@@ -56,15 +60,7 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
   const newest = list[list.length - 1] ?? null;
 
   // words sent while it builds: shown now, sent as a change once the app runs; back to the composer if it doesn't
-  const [pending, setPending] = useState<{ texts: string[]; sent: boolean } | null>(null);
-  const latest = useRef({ pending, giveBack });
-  useLayoutEffect(() => { latest.current = { pending, giveBack }; });
-  const returnQueued = useCallback(() => {
-    const q = latest.current.pending;
-    if (!q || q.sent) return;
-    setPending(null);
-    latest.current.giveBack(q.texts.join('\n'));
-  }, []);
+  const { pending, setPending, latest, returnQueued, queue } = useQueuedWords(giveBack);
 
   // one subscription per Build job, made once (once the project's name is there for "Start …"), kept for the page's life
   const ids = builds.map((j) => j.id).join(' ');
@@ -72,19 +68,18 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
   useEffect(() => {
     if (!name) return;
     store.sync(builds, (j, _prev, changed) => {
-      const run = new BuildRun(j.id, name, j.ref ? store.get(j.ref) ?? null : null, changed);   // its base's pages are read as they arrive
-      let burst = true, timer = 0;
-      const stop = subscribeJob(j.id, (e) => {
-        if (burst) { clearTimeout(timer); timer = window.setTimeout(() => { burst = false; }, BURST); }
+      const base = j.ref ? store.get(j.ref) ?? null : null;   // its base's pages are read as they arrive
+      const run = site ? new SiteBuildRun(j.id, name, base, changed, () => nodes.current) : new BuildRun(j.id, name, base, changed);
+      const stop = followJob(j.id, (e, burst) => {
         run.push(e, burst);
         if (e.type !== 'done') return;
         for (const k of [keys.project(slug), keys.jobs(slug)]) void qc.invalidateQueries({ queryKey: k });
         if (!e.ok && !burst && fresh(e)) returnQueued();   // a run that fails now gives words back; a failure replayed on load is old news
       });
-      return { run, off: () => { clearTimeout(timer); stop(); run.dispose(); } };
+      return { run, off: () => { stop(); run.dispose(); } };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the ids say which jobs there are
-  }, [ids, name, slug, qc, store, returnQueued]);
+  }, [ids, name, slug, qc, store, returnQueued, site]);
   useEffect(() => () => store.close(), [store]);
 
   const sending = useRef(false);
@@ -97,7 +92,7 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
       onError: () => { toast.error('Studio couldn’t start that change.'); setPending(null); latest.current.giveBack(text); },
       onSettled: () => { sending.current = false; },
     });
-  }, [pending, p?.status, requestChange]);
+  }, [pending, p?.status, requestChange, setPending, latest]);
 
   // Try again while tries are left: the builds that needed help since the last one that ran
   const tries = useMemo(() => {
@@ -128,8 +123,8 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
     /** A page named in a step: light its node on the map a moment. */
     show: (id: string) => list.find((x) => x.run.attached)?.run.light(id),
     /** Words sent while Studio builds (or while it needs help): shown now, made as a change when the app runs (several go as one). */
-    queue: (text: string) => setPending((q) => (q && !q.sent ? { texts: [...q.texts, text], sent: false } : { texts: [text], sent: false })),
-  }), [slug, list, turns, newest, pending, jobs, tries, acting, doing, act, returnQueued]);
+    queue,
+  }), [slug, list, turns, newest, pending, jobs, tries, acting, doing, act, returnQueued, queue]);
 }
 
 export type BuildHost = ReturnType<typeof useBuildHost>;
@@ -150,7 +145,7 @@ const techOf = (s: BuildStep) => (s.state === 'done' && s.secs != null ? `${s.to
 /** The build's part of the thread: every build in turn, then the words waiting for it. */
 export function BuildThread({ project: p, setView }: { project: Project | undefined; setView: (v: View) => void }) {
   const build = useBuild();
-  if (!p || p.kind !== 'APP') return null;
+  if (!p) return null;
   return (
     <>
       {build.turns.map((t, i) => <BuildTurn key={t.runs[0].job.id} turn={t} newest={i === build.turns.length - 1} project={p} setView={setView} />)}

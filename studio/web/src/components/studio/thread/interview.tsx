@@ -11,14 +11,14 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { applyPatch, type Brief } from 'studio-shared';
+import { applyPatch, applySitePatch, type Brief, type SiteBrief } from 'studio-shared';
 import { AnsweredFold, type AnsweredItem } from '@/components/kiln/answered';
 import { ApprovalCard } from '@/components/kiln/approval';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { Question, useAnswerKeys } from '@/components/kiln/question';
 import { toast } from '@/components/kiln/toast';
 import type { Message, Project } from '@/lib/mock/studio/schemas';
-import { keys, sendAnswer, useApproveBrief, useMessages, type BriefView } from '@/lib/studio/api';
+import { keys, sendAnswer, useApproveBrief, useMessages } from '@/lib/studio/api';
 import { composerMode, type View } from '@/lib/studio/views';
 
 /** Something Studio said: a question when it has answers to pick. */
@@ -64,7 +64,7 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
   const qc = useQueryClient();
   const { data: messages } = useMessages(slug);
   const [turn, setTurn] = useState<Turn | null>(null);
-  const [live, setLive] = useState<Brief | null>(null);
+  const [live, setLive] = useState<Brief | SiteBrief | null>(null);
   const chain = useRef<Promise<boolean>>(Promise.resolve(true));
   const thread = readThread(messages ?? []);
   const answering = !!p && composerMode(p) === 'answer';
@@ -83,12 +83,13 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
   const run = async (text: string, picked?: number) => {
     setTurn({ you: text, picked, folded: false, said: '', asked: null, from: latest.current.last });
     const fold = window.setTimeout(() => setTurn((t) => t && { ...t, folded: true }), 160);   // the pick shows, then steps back
-    let brief = latest.current.kind === 'APP' ? qc.getQueryData<BriefView>(keys.brief(slug))?.data ?? null : null;
+    const site = latest.current.kind === 'SITE';
+    let brief: Brief | SiteBrief | null = qc.getQueryData<{ data: Brief | SiteBrief }>(keys.brief(slug))?.data ?? null;
     let ok = true;
     try {
       for await (const e of sendAnswer(slug, text)) {
         if (e.type === 'brief.patch' && brief) {
-          try { brief = applyPatch(brief, { path: e.path, value: e.value }); setLive(brief); } catch { /* the server's copy comes when the turn ends */ }
+          try { brief = site ? applySitePatch(brief as SiteBrief, { path: e.path, value: e.value }) : applyPatch(brief as Brief, { path: e.path, value: e.value }); setLive(brief); } catch { /* the server's copy comes when the turn ends */ }
         } else if (e.type === 'question.delta') setTurn((t) => t && { ...t, folded: true, said: t.said + e.text });
         else if (e.type === 'question.done') setTurn((t) => t && { ...t, folded: true, asked: lineOf({ id: e.id, text: t.said, suggestions: e.suggestions }) });
         else if (e.type === 'error') ok = false;

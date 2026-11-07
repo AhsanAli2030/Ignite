@@ -137,7 +137,7 @@ export class BuildRun {
   private drawn = new WeakMap<HTMLElement, string>();
   private gen = 0;
   private broke = false;
-  private map: FlowMapEngine | null = null;
+  protected map: FlowMapEngine | null = null;
   private cinder: CinderApi | null = null;
   private draw: DrawPage | null = null;
   private offBase: (() => void) | undefined;
@@ -151,8 +151,8 @@ export class BuildRun {
   private subs = new Set<() => void>();
   private version = 0;
 
-  /** `app`: its name, for "Start Harbour Clinics"; `base`: the run of the build it continues; `onChange`: it ended (an outcome or a stop). */
-  constructor(id: string, private app: string, private base: BuildRun | null = null, private onChange?: () => void) {
+  /** `app`: its name, for "Start Harbour Clinics"; `base`: the run of the build it continues; `onChange`: it ended (an outcome or a stop); `nodes`: the map's pages (a website names its pages by path). */
+  constructor(id: string, protected app: string, private base: BuildRun | null = null, private onChange?: () => void, protected nodes: () => MapNode[] = () => []) {
     this.id = id;
     this.derive();
     this.remember();
@@ -242,7 +242,7 @@ export class BuildRun {
   }
 
   /* ---------------- the state of everything, from the events ---------------- */
-  private derive() {
+  protected derive() {
     const f = foldBuild(this.events), { gates } = describe(this.events, undefined);
     this.design = f.design;
     this.error = f.error;
@@ -323,12 +323,12 @@ export class BuildRun {
     this.emit();
     if (ended) this.onChange?.();   // the frame re-renders on an ending, not on every page
   }
-  private remember() {
+  protected remember() {
     this.last = { current: this.current, show: Object.fromEntries(this.pages.map((p) => [p.id, p.show])), phase: this.phase, ended: !!this.outcome || this.halted };
   }
 
   /** Brings the map up to date: each node's state and look, and the page in its slot (in place when only its parts moved on). */
-  private paint() {
+  protected paint() {
     const m = this.map;
     if (!m) return;
     const ids = new Set(m.ids());

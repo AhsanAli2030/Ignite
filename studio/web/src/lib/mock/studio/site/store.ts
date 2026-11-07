@@ -4,7 +4,7 @@
  * the site, its CHANGE jobs edit it. Job progress is derived from the clock against a recorded script.
  */
 import {
-  applySitePatch, emptySiteBrief, isBlocked, siteBriefSchema, siteCoverage, siteLint, SITE_APPROVE_AT,
+  applySitePatch, emptySiteBrief, isBlocked, LOOK_REQUEST, siteBriefSchema, siteCoverage, siteLint, SITE_APPROVE_AT,
   type BriefPatch, type JobEvent, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type StoredJobEvent,
 } from 'studio-shared';
 import type { Job, Message, Project, ProjectStatus } from '../schemas';
@@ -17,6 +17,10 @@ type Row = { id: string; slug: string; name: string; oneLiner: string | null; ar
 type JobRow = {
   id: string; number: number; slug: string; kind: 'SPEC' | 'BUILD' | 'CHANGE'; briefVersion: number; script: Scripted[];
   startedAt: number; cancelledAt?: number; port: number; prompt?: string | null; ref?: string | null; pagePath?: string | null; approvedAt?: string | null;
+  /** Scripted offset (s) after which nothing more happens: the job stays RUNNING (a held scenario, until it is stopped). */
+  hold?: number;
+  /** The seed's build that never stays over (Lumen Weddings): it starts again once it has been over for a while. */
+  keep?: boolean;
 };
 type Upload = { mime: string; bytes: Uint8Array };
 type State = {
@@ -51,7 +55,7 @@ function seed(): State {
     }
     if (f.plan && f.stage === 'live') s.jobs.push({ id: `job_${f.slug}_2`, number: 2, slug: f.slug, kind: 'BUILD', briefVersion: 1, script: buildRun(f.slug, f.plan, port), startedAt: created + 52 * 60_000, port });
     // a build that is under way when the prototype opens (it restarts when it has been over for a while)
-    if (f.plan && f.stage === 'building') s.jobs.push({ id: `job_${f.slug}_2`, number: 2, slug: f.slug, kind: 'BUILD', briefVersion: 1, script: buildRun(f.slug, f.plan, port), startedAt: now - 20_000, port });
+    if (f.plan && f.stage === 'building') s.jobs.push({ id: `job_${f.slug}_2`, number: 2, slug: f.slug, kind: 'BUILD', briefVersion: 1, script: buildRun(f.slug, f.plan, port), startedAt: now - 20_000, port, keep: true });
   }
   // Atelier Tejo: its Inbox, and one change already made in the preview
   s.outbox.ateliertejo = TEJO_OUTBOX.map((m, i) => outboxMessage('ateliertejo', m.form, m.fields, now - m.agoMin * 60_000, m.delivered, i));
@@ -70,7 +74,7 @@ function outboxMessage(slug: string, formKey: string, values: Record<string, str
 }
 
 /** Bumped when the seed's shape changes, so a running dev server reseeds instead of keeping stale state. */
-const REV = 3;
+const REV = 5;
 const g = globalThis as unknown as { __studioSiteMock?: State & { rev?: number } };
 const db0 = () => (g.__studioSiteMock ?? ({ plans: {} } as unknown as State));
 export const sdb = (): State => {
@@ -80,7 +84,7 @@ export const sdb = (): State => {
 
 /** Lumen Weddings stays "building" for the prototype: its recorded build replays once it has been over a while. */
 function keepBuilding(s: State): State {
-  const j = s.jobs.find((x) => x.id === 'job_lumenweddings_2');
+  const j = s.jobs.find((x) => x.keep);
   if (j && !j.cancelledAt && Date.now() > j.startedAt + (end(j.script) + 120) * 1000) j.startedAt = Date.now() - 5_000;
   return s;
 }
@@ -88,7 +92,7 @@ function keepBuilding(s: State): State {
 /* ---------- jobs ---------- */
 
 function emitted(j: JobRow, at = Date.now()): StoredJobEvent[] {
-  const until = j.cancelledAt ?? at;
+  const until = Math.min(j.cancelledAt ?? at, j.hold === undefined ? Infinity : j.startedAt + j.hold * 1000);
   const out = j.script.filter(([o]) => j.startedAt + o * 1000 <= until).map(([o, e], i) => ({ ...e, seq: i + 1, at: iso(j.startedAt + o * 1000) }) as StoredJobEvent);
   if (j.cancelledAt) {
     out.push({ type: 'error', message: 'Cancelled by you', phase: 'done', seq: out.length + 1, at: iso(j.cancelledAt) });
@@ -144,11 +148,33 @@ export function cancelSiteJob(id: string) {
   return j ? jobView(j) : null;
 }
 
+/**
+ * "Continue from here": a build that stopped, taken up again: the pages it had written and checked are kept (whole at once), the
+ * rest are written. Only the site's latest job, and a build that stopped.
+ */
+export function continueSiteJob(id: string): Job | string {
+  const j = siteJob(id);
+  if (!j) return 'No such build';
+  const v = jobView(j);
+  if (j.kind !== 'BUILD' || (v.status !== 'FAILED' && v.status !== 'CANCELLED')) return 'This build didn’t stop';
+  if (busy(j.slug)) return 'Build #' + (siteJobsFor(j.slug).find((x) => x.status === 'RUNNING' || x.status === 'QUEUED')?.number ?? '') + ' is still running';
+  if (sdb().jobs.filter((x) => x.slug === j.slug).sort((a, b) => b.number - a.number)[0].id !== j.id) return 'A newer build or a change to the plan came after this one, so it can only be built again.';
+  const plan = sdb().plans[j.slug];
+  if (!plan) return 'There is no plan to build from';
+  const made = emitted(j).flatMap((e) => (e.type === 'site.page' && (e.state === 'checked' || e.state === 'visited') ? [e.path] : []));
+  return queue(j.slug, 'BUILD', buildRun(j.slug, plan, j.port, { kept: plan.pages.filter((p) => made.includes(p.path)).map((p) => p.key) }), { ref: j.id });
+}
+
+/** A job again, as it would run now: a build that stopped is built again (and passes), a plan or a change is made again. */
 export function retrySiteJob(id: string): Job | string {
   const j = siteJob(id);
   if (!j) return 'No such job';
   if (busy(j.slug)) return 'Something is already running for this site';
-  return queue(j.slug, j.kind, j.script, { prompt: j.prompt, ref: j.ref, pagePath: j.pagePath });
+  const plan = sdb().plans[j.slug], look = sdb().looks[j.slug];
+  const script = j.kind === 'BUILD' && plan ? buildRun(j.slug, plan, j.port)
+    : j.kind === 'SPEC' && plan && look ? planRun(plan, look, j.prompt === LOOK_REQUEST ? { lookOnly: true, before: { plan, look } } : j.prompt ? { edit: j.prompt, before: { plan, look } } : {})
+    : j.script;
+  return queue(j.slug, j.kind, script, { prompt: j.prompt, ref: j.ref, pagePath: j.pagePath });
 }
 
 /* ---------- projects ---------- */
@@ -308,9 +334,31 @@ export function editPlan(slug: string, prompt: string, lookOnly = false): Job | 
   const plan = sdb().plans[slug];
   const look = sdb().looks[slug];
   if (!plan || !look) return 'There is no plan to change yet';
-  const next = lookOnly ? shiftLook(look) : look;
-  sdb().looks[slug] = next;
-  return queue(slug, 'SPEC', planRun(plan, next, { lookOnly, edit: lookOnly ? undefined : prompt }), { prompt });
+  const before = { plan, look };
+  if (lookOnly) {
+    const next = shiftLook(look);
+    sdb().looks[slug] = next;
+    return queue(slug, 'SPEC', planRun(plan, next, { lookOnly: true, before }), { prompt });
+  }
+  const next = applyEdit(plan, prompt);
+  sdb().plans[slug] = next;
+  return queue(slug, 'SPEC', planRun(next, look, { edit: prompt, before }), { prompt });
+}
+
+/**
+ * A change in words, in the prototype: the section it names (`On Wholesale → why: …`), else the first one written without facts,
+ * is said as the person said it, and no longer marked as a sample. The real worker's editor rewrites whatever the words ask for.
+ */
+function applyEdit(plan: SitePlan, prompt: string): SitePlan {
+  const named = /^on\s+(.+?)\s*(?:→|->)\s*([a-z0-9-]+)\s*:/i.exec(prompt);
+  const text = prompt.replace(/^on\s+[^:]+:\s*/i, '').trim();
+  const page = plan.pages.find((p) => named && (p.title.toLowerCase() === named[1].toLowerCase() || p.key === named[1]))
+    ?? plan.pages.find((p) => text.toLowerCase().includes(p.title.toLowerCase()))
+    ?? plan.pages.find((p) => p.sections.some((x) => x.samples.length)) ?? plan.pages[0];
+  const sec = page.sections.find((x) => named && x.id === named[2]) ?? page.sections.find((x) => x.samples.length) ?? page.sections[0];
+  if (!sec) return plan;
+  const heading = (text.charAt(0).toUpperCase() + text.slice(1)).replace(/[.\s]+$/, '').slice(0, 80);
+  return { ...plan, pages: plan.pages.map((p) => (p.key !== page.key ? p : { ...p, sections: p.sections.map((x) => (x.id !== sec.id ? x : { ...x, heading, samples: [] })) })) };
 }
 
 /** "Try another look" in the prototype: the same look with its accent and fonts turned. */
@@ -345,6 +393,68 @@ function draftLook(b: SiteBrief): SiteLook {
     motion: { personality: b.motion.level === 'bold' ? 'kinetic' : b.motion.level === 'calm' ? 'calm' : 'editorial', signature: ['reveal', 'stagger'], smoothScroll: true },
     logo: { asset: b.assets.find((a) => a.kind === 'logo')?.key, mode: b.assets.some((a) => a.kind === 'logo') ? 'image' : 'wordmark' }, imagery: b.design.imagery, language: '',
   };
+}
+
+/* ---------- scenarios ---------- */
+
+/**
+ * Puts a website in a status, with the jobs that status implies (for tests; a stage under way holds half way, so a screen can be
+ * looked at, until it is stopped; `play`: it starts now and runs to the end, a build `from` that many seconds into its run; `at`: a
+ * build held that many seconds into its run; `changes`: Atelier Tejo has had its change). Its brief stays approved unless DRAFTING.
+ */
+export function setSiteScenario(slug: string, status: ProjectStatus, { play = false, from = 0, changes = false, at, noForms = false }: { play?: boolean; from?: number; changes?: boolean; at?: number; noForms?: boolean } = {}): Project | string {
+  const s = sdb();
+  const row = siteRow(slug), fixture = SITES.find((f) => f.slug === slug);
+  const versions = s.briefs[slug];
+  if (!row || !versions) return 'No such website';
+  // a fixture starts from its own brief, plan and look: what an earlier scenario changed on the way does not stay
+  if (fixture) {
+    const was = versions[versions.length - 1];
+    versions.splice(0, versions.length, { version: 1, data: structuredClone(fixture.brief), coverage: siteCoverage(fixture.brief).total, approvedAt: was.approvedAt, createdAt: was.createdAt });
+    s.assets[slug] = structuredClone(fixture.brief.assets);
+    const t = Date.now() - fixture.ageH * H;
+    s.messages[slug] = fixture.transcript.map(([role, text, dimension, suggestions], i) => ({ id: `msg_${slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], createdAt: iso(t + i * 90_000) }));
+    s.outbox[slug] = slug === 'ateliertejo' ? TEJO_OUTBOX.map((m, i) => outboxMessage(slug, m.form, m.fields, Date.now() - m.agoMin * 60_000, m.delivered, i)) : [];
+  }
+  const brief = versions[versions.length - 1];
+  if (noForms) brief.data.contact.forms = [];
+  let plan = fixture?.plan ?? s.plans[slug] ?? draftPlan(brief.data);
+  const look = fixture?.look ?? s.looks[slug] ?? draftLook(brief.data);
+  // a website with no forms: none to collect, and no section that holds one
+  if (noForms) plan = { ...plan, forms: [], pages: plan.pages.map((p) => ({ ...p, sections: p.sections.filter((x) => !x.copy.form) })) };
+  const now = Date.now(), port = s.jobs.find((j) => j.slug === slug)?.port ?? 5200 + s.rows.length * 2;
+  s.jobs = s.jobs.filter((j) => j.slug !== slug);
+  row.archived = status === 'ARCHIVED';
+  row.awake = status !== 'STOPPED';
+  row.updatedAt = iso(now);
+  brief.approvedAt = status === 'DRAFTING' ? null : brief.approvedAt ?? iso(now - 26 * H);
+  s.plans[slug] = status === 'DRAFTING' ? null : plan;
+  s.looks[slug] = status === 'DRAFTING' ? null : look;
+  const add = (kind: JobRow['kind'], script: Scripted[], agoH: number, extra: Partial<JobRow> = {}) => {
+    const number = s.jobs.filter((j) => j.slug === slug).length + 1;
+    s.jobs.push({ id: `job_${slug}_${number}`, number, slug, kind, briefVersion: brief.version, script, startedAt: now - agoH * H, port, ...extra });
+  };
+  const held = (script: Scripted[], k: number): Partial<JobRow> => ({ hold: end(script) * k, startedAt: now - end(script) * k * 1000 });
+  const planned = () => add('SPEC', planRun(plan, look), 26, { approvedAt: iso(now - 25 * H) });
+  const failAt = Math.min(1, plan.pages.length - 1);
+  switch (status) {
+    case 'SPECCING': { const r = planRun(plan, look); add('SPEC', r, 0, play ? {} : held(r, 0.6)); break; }
+    case 'SPEC_READY': add('SPEC', planRun(plan, look), 1); break;
+    case 'SPEC_FAILED': add('SPEC', planRun(plan, look, { fail: true }), 1); break;
+    case 'BUILDING': { planned(); const b = buildRun(slug, plan, port); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4)); break; }
+    case 'FAILED': {   // `play`: the build is still going and fails a few seconds from now, while you watch
+      planned();
+      const b = buildRun(slug, plan, port, { fail: failAt });
+      add('BUILD', b, play ? 0 : 24, play ? { startedAt: now - Math.max(0, end(b) - 6) * 1000 } : {});
+      break;
+    }
+    case 'LIVE': case 'STOPPED': case 'ARCHIVED': planned(); add('BUILD', buildRun(slug, plan, port), 24); break;
+  }
+  if (changes && slug === 'ateliertejo' && (status === 'LIVE' || status === 'STOPPED')) {
+    const prompt = 'Make the footer darker, with the address on one line';
+    add('CHANGE', changeRun(prompt, { key: 'home', title: 'Home', path: '/' }), 5, { prompt, pagePath: '/' });
+  }
+  return siteProjectView(row);
 }
 
 /* ---------- changes ---------- */
