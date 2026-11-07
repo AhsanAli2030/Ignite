@@ -85,9 +85,10 @@ export const ms = (e: StoredJobEvent) => Date.parse(e.at) || 0;
 export type PageTimes = { t0?: number; t1?: number; begun?: number; checked?: boolean };
 /**
  * Every page's times, from its events: `of` says which page an event is about (by the key the run names pages by) and which state it
- * puts it in (a website's are told in the app's: its checked page is ready), or null for an event about no page.
+ * puts it in (a website's are told in the app's: its checked page is ready, and `checked` says the event is the check itself), or
+ * null for an event that is about no page or ends nothing (a website's visit, which comes long after the page was checked).
  */
-export function pageTimes(events: readonly StoredJobEvent[], of: (e: StoredJobEvent) => { key: string; state: PageState } | null): Record<string, PageTimes> {
+export function pageTimes(events: readonly StoredJobEvent[], of: (e: StoredJobEvent) => { key: string; state: PageState; checked?: boolean } | null): Record<string, PageTimes> {
   const times: Record<string, PageTimes> = {}, was: Record<string, PageState | undefined> = {};
   let n = 0;
   for (const e of events) {
@@ -97,7 +98,7 @@ export function pageTimes(events: readonly StoredJobEvent[], of: (e: StoredJobEv
     if ((at.state === 'writing' || at.state === 'fixing') && was[at.key] !== at.state) x.begun = ++n;
     if (at.state === 'writing') x.t0 ??= ms(e);
     if (at.state === 'writing' && was[at.key] !== 'writing') x.checked = false;   // written again: from nothing
-    if (at.state === 'checking' || at.state === 'fixing') x.checked = true;
+    if (at.state === 'checking' || at.state === 'fixing' || at.checked) x.checked = true;
     if (at.state === 'ready') x.t1 = ms(e);
     was[at.key] = at.state;
   }

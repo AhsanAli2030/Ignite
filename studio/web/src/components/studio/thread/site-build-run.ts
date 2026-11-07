@@ -45,7 +45,8 @@ export class SiteBuildRun extends BuildRun {
     // a page is told by its path in the events and by its key on the map; the plan names its keys itself (and may change them), so the
     // map is asked every time this is read, and again whenever it changes (`reread`, `attach`)
     this.clock();
-    const times = pageTimes(this.events, (e) => (e.type === 'site.page' ? { key: e.path, state: READY[e.state] } : null));
+    // a page's time ends when it is checked, not when it is visited (the visit is after every page, with the code checked between)
+    const times = pageTimes(this.events, (e) => (e.type === 'site.page' && e.state !== 'visited' ? { key: e.path, state: READY[e.state], checked: e.state === 'checked' } : null));
     const keyOf = (path: string) => nodes.find((nd) => nd.route === path)?.id ?? keyOfPath(path);
     const list: BuildPage[] = f.pages.map((p) => {
       // the sections its writers have reached; the ones after them are still the plan

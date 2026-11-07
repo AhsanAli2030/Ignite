@@ -78,3 +78,12 @@ test('the journey: Sign in, then where each journey starts, along its edges; the
   } as unknown as MapData;
   expect(journey(d)).toEqual(['signin', 'book', 'today', 'myday', 'clinics']);
 });
+
+test('an app page’s seconds run from its first writing to its last ready', () => {
+  const r = new BuildRun('b1', 'Harbour Clinics');
+  seq = 0;
+  play(r, [ev({ type: 'build.page', op: 'put', id: 'today', title: 'Today', state: 'writing' } as JobEvent, 0), page('today', 'checking'), ev({ type: 'build.page', op: 'put', id: 'today', state: 'ready' } as JobEvent, 7)]);
+  expect(r.steps[0].secs).toBe(7);
+  play(r, [ev({ type: 'build.page', op: 'put', id: 'today', state: 'fixing' } as JobEvent, 8), ev({ type: 'build.page', op: 'put', id: 'today', state: 'ready' } as JobEvent, 12)]);
+  expect(r.steps[0].secs).toBe(12);   // a fix that ends in ready ends the page's time again
+});

@@ -5,6 +5,7 @@ import { buildRun } from '@/lib/mock/studio/site/scripts';
 import type { MapNode } from '@/components/studio/map/types';
 import { mapFromSite } from '@/lib/studio/map/from-site';
 import { foldSiteBuild } from '../build/site-build-state';
+import { partsOf } from './build-run';
 import { SiteBuildRun } from './site-build-run';
 
 const lumen = SITES.find((s) => s.slug === 'lumenweddings')!;
@@ -131,4 +132,35 @@ test('the pages the map has when the run is made are used at once', () => {
   const r = new SiteBuildRun('b9', 'Lumen Weddings', null, undefined, () => mapFromSite(lumen.brief, rekeyed).nodes);
   stored(buildRun('lumenweddings', rekeyed, 5202)).forEach((e) => r.push(e, true));
   expect(r.pages.map((p) => p.id)).toContain('pressRoom');
+});
+
+const page = (at: number, path: string, state: string): [number, JobEvent] => [at, { type: 'site.page', path, title: 'Home', state, by: 'Writer 1' } as JobEvent];
+const step = (r: SiteBuildRun, path: string) => r.steps.find((s) => s.page === r.pages.find((p) => p.path === path)!.id)!;
+
+test('a page’s seconds count to its check: the visit that comes long after does not move them', () => {
+  const r = run();
+  stored([page(0, '/', 'writing'), page(6, '/', 'checked'), page(40, '/', 'visited')]).forEach((e) => r.push(e, true));
+  const home = r.pages.find((p) => p.path === '/')!;
+  expect(home.t1! - home.t0!).toBe(6000);
+  expect(step(r, '/').secs).toBe(6);
+});
+
+test('the scripted build: every page’s seconds are writing to checked, and shorter than writing to the visit', () => {
+  const r = run();
+  all.forEach((e) => r.push(e, true));
+  const at = (path: string, state: string) => Date.parse(all.find((e) => e.type === 'site.page' && e.path === path && e.state === state)!.at);
+  for (const p of plan.pages) {
+    const first = Date.parse(all.find((e) => e.type === 'site.page' && e.path === p.path && e.state === 'writing')!.at);
+    expect(step(r, p.path).secs).toBe((at(p.path, 'checked') - first) / 1000);
+    expect(step(r, p.path).secs!).toBeLessThan((at(p.path, 'visited') - first) / 1000);
+  }
+});
+
+test('a page that failed after it was checked keeps its last part as the failed one; before, the part it was at', () => {
+  const r = run();
+  stored([page(0, '/', 'writing'), page(5, '/', 'checked'), page(9, '/', 'failed'), page(10, '/work', 'writing'), page(12, '/work', 'failed')]).forEach((e) => r.push(e, true));
+  const [home, work] = [r.pages.find((p) => p.path === '/')!, r.pages.find((p) => p.path === '/work')!];
+  expect([home.checked, work.checked]).toEqual([true, false]);
+  expect(partsOf(home, 3)).toEqual(['in', 'in', 'failed']);   // written whole, checked, then failed: the last part
+  expect(partsOf(work, 3)).toEqual(['failed', 'raw', 'raw']);  // failed where it was writing
 });
