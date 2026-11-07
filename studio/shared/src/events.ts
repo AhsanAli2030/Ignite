@@ -240,4 +240,5 @@ export type InterviewEvent =
   | { type: 'question.done'; id: string; dimension: DimensionKey; suggestions: string[] }
   | { type: 'brief.patch'; path: string; value: unknown }
   | { type: 'coverage'; total: number; byDimension: Record<DimensionKey, number>; weakest: DimensionKey | null }
-  | { type: 'error'; message: string };
+  /** `unsaved`: Studio read the answer and wrote patches that were shown live, but the Brief did not take them (see BRIEF_UNSAVED). */
+  | { type: 'error'; message: string; code?: 'unsaved' };

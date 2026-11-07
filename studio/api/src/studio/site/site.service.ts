@@ -133,7 +133,7 @@ export class SiteService {
   }
 
   async patchBrief(p: ProjectRow, body: { patches?: unknown; data?: unknown }) {
-    if (Array.isArray(body.patches)) {
+    if (body.patches !== undefined) {
       await this.writeBrief(p, { patches: parsePatches(body.patches) });
     } else if (body.data !== undefined) {
       await this.writeBrief(p, { data: body.data });

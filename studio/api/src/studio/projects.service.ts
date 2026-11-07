@@ -389,7 +389,7 @@ export class ProjectsService implements OnModuleInit {
 
   async patchBrief(user: AuthUser, slug: string, body: { patches?: unknown; data?: unknown }) {
     const p = await this.find(user, slug);
-    if (Array.isArray(body.patches)) {
+    if (body.patches !== undefined) {
       await this.writeBrief(p, { patches: parsePatches(body.patches) });
     } else if (body.data !== undefined) {
       await this.writeBrief(p, { data: body.data });

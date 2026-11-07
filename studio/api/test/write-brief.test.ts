@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { parsePatches, refuseChange, writeBrief } from '../src/studio/brief-write';
-import { PatchConflict, REMOVE_CONFLICT, applyPatch, briefSchema, coverage, emptyBrief, type Brief, type BriefPatch } from '../src/studio/shared';
+import { approveBrief, parsePatches, refuseChange, writeBrief } from '../src/studio/brief-write';
+import { BRIEF_MOVED, PatchConflict, REMOVE_CONFLICT, applyPatch, briefSchema, coverage, emptyBrief, type Brief, type BriefPatch } from '../src/studio/shared';
 
 /**
  * writeBrief on plain inputs: a hand-made prisma whose `brief` table is an array, with `updateMany` honouring `rev`
@@ -13,12 +13,13 @@ function fakePrisma(rows: Row[], hooks: { beforeUpdate?: () => void; beforeCreat
   const calls = { findFirst: 0, updateMany: 0, create: 0 };
   const brief = {
     findFirst: async () => { calls.findFirst++; const r = rows.reduce<Row | null>((a, x) => (!a || x.version > a.version ? x : a), null); return r && structuredClone(r); },
-    updateMany: async ({ where, data }: { where: { id: string; rev: number }; data: { data: unknown; coverage: number; rev: { increment: number } } }) => {
+    updateMany: async ({ where, data }: { where: { id: string; rev?: number; approvedAt?: null }; data: { data?: unknown; coverage?: number; approvedAt?: Date; rev: { increment: number } } }) => {
       calls.updateMany++;
       hooks.beforeUpdate?.();
-      const r = rows.find((x) => x.id === where.id && x.rev === where.rev);
+      const r = rows.find((x) => x.id === where.id && (where.rev === undefined || x.rev === where.rev) && (where.approvedAt === undefined || x.approvedAt === null));
       if (!r) return { count: 0 };
-      Object.assign(r, { data: data.data, coverage: data.coverage, rev: r.rev + data.rev.increment });
+      const { rev, ...set } = data;
+      Object.assign(r, set, { rev: r.rev + rev.increment });
       return { count: 1 };
     },
     create: async ({ data }: { data: Omit<Row, 'id' | 'rev' | 'approvedAt' | 'createdAt'> }) => {
@@ -162,22 +163,55 @@ describe('refuseChange', () => {
 });
 
 describe('parsePatches', () => {
-  test('set (with or without op) and remove (with or without match) keep what they say', () => {
-    expect(parsePatches([
-      { path: 'a', value: 1 },
-      { op: 'set', path: 'b', value: 2 },
-      { op: 'remove', path: 'rules.1', match: 'Words' },
-      { op: 'remove', path: 'design.direction' },
-    ])).toEqual([
-      { path: 'a', value: 1 },
-      { path: 'b', value: 2 },
-      { op: 'remove', path: 'rules.1', match: 'Words' },
-      { op: 'remove', path: 'design.direction' },
-    ]);
+  test('the API wraps the shared check: a patch it refuses is a 400 in the shared sentence', () => {
+    expect(parsePatches([{ op: 'remove', path: 'rules.1', match: 'Words' }, { path: 'a', value: 1 }])).toEqual([{ op: 'remove', path: 'rules.1', match: 'Words' }, { path: 'a', value: 1 }]);
+    const why = (x: unknown) => { try { parsePatches(x); } catch (e) { expect(e).toBeInstanceOf(BadRequestException); return (e as Error).message; } return 'accepted'; };
+    expect(why({})).toBe('Patches are a list');
+    expect(why([{ op: 'remove' }])).toBe('Each patch needs a path');
+    expect(why([{ path: 'a' }])).toBe('Each patch that sets needs a path and a value');
+    expect(why([{ op: 'move', path: 'a', value: 1 }])).toBe('A patch is a set or a remove');
+    expect(why([{ op: 'remove', path: 'a', match: 4 }])).toBe('A removal’s match is the words of what it removes');
   });
-  test('a patch with no path, an unknown op, or a match that is not words is a 400', () => {
-    for (const bad of [null, {}, { value: 1 }, { path: 3 }, { op: 'move', path: 'a' }, { op: 'remove', path: 'a', match: 4 }]) {
-      expect(() => parsePatches([bad])).toThrow(BadRequestException);
-    }
+});
+
+describe('approveBrief', () => {
+  test('approves the row that was read and counts the write', async () => {
+    const rows = [row(briefWith('A'), { rev: 3 })];
+    const { db } = fakePrisma(rows);
+    const out = await approveBrief(db, structuredClone(rows[0]));
+    expect(rows[0].approvedAt).toBeInstanceOf(Date);
+    expect(rows[0].rev).toBe(4);
+    expect(out.approvedAt).toEqual(rows[0].approvedAt);
+    expect(out.rev).toBe(4);
+  });
+
+  test('a writer between the read and the approval: refused in the person’s words, and nothing is approved', async () => {
+    const rows = [row(briefWith('A'))];
+    const read = structuredClone(rows[0]);   // what the approval linted
+    const { db } = fakePrisma(rows, { beforeUpdate: () => { rows[0].data = briefWith('A', 'An interview turn’s rule that was never linted'); rows[0].rev++; } });
+    const err = await approveBrief(db, read).catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.message).toBe('The brief changed while you were approving it. Have a look, then approve again.');
+    expect(err.message).toBe(BRIEF_MOVED);
+    expect(rows[0].approvedAt).toBeNull();
+    expect(texts(rows[0])).toEqual(['A', 'An interview turn’s rule that was never linted']);
+  });
+
+  test('a second approval of the same row (two tabs) is refused, not applied twice', async () => {
+    const rows = [row(briefWith('A'))];
+    const { db } = fakePrisma(rows);
+    const read = structuredClone(rows[0]);
+    await approveBrief(db, structuredClone(read));
+    await expect(approveBrief(db, structuredClone(read))).rejects.toBeInstanceOf(ConflictException);
+    expect(rows[0].rev).toBe(1);
+  });
+
+  test('a version that is approved already is left alone: no write', async () => {
+    const approvedAt = new Date('2026-01-01');
+    const rows = [row(briefWith('A'), { approvedAt, rev: 2 })];
+    const { db, calls } = fakePrisma(rows);
+    const out = await approveBrief(db, structuredClone(rows[0]));
+    expect(out.approvedAt).toEqual(approvedAt);
+    expect(calls.updateMany).toBe(0);
   });
 });

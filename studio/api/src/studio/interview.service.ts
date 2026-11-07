@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Project as ProjectRow } from '../prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { InterviewError, saveTurn } from './interview-error';
 import { INTERVIEWER_ENTRY, REPO, claudeChildEnv, claudeProblem } from './paths';
 import { killGroup, spawnGroup } from './proc';
 import { FIRST_QUESTION, ProjectsService } from './projects.service';
@@ -12,9 +13,6 @@ import { UsageService } from './usage.service';
 
 const TURN_LIMIT_MS = 240_000;
 const DIMENSION_KEYS = new Set<string>(DIMENSIONS.map((d) => d.key));
-
-/** A failure the person can act on, phrased for the interview page. */
-export class InterviewError extends Error {}
 
 /** A question for a dimension, when the model wrote none (a safety net: the model normally writes its own). */
 const FALLBACK: Record<DimensionKey, string> = {
@@ -112,12 +110,8 @@ export class InterviewService {
     // The patches were validated by the interviewer against the same schema; persist them in one go.
     let latest = brief;
     if (patches.length) {
-      try {
-        const saved = await this.projects.writeBrief(project, { patches });
-        latest = this.projects.briefData(saved);
-      } catch (e) {
-        this.log.warn(`could not save the interview's patches for ${project.slug}: ${(e as Error).message}`);
-      }
+      const saved = await saveTurn(() => this.projects.writeBrief(project, { patches }), (why) => this.log.warn(`could not save the interview's patches for ${project.slug}: ${why}`));
+      latest = this.projects.briefData(saved);
     }
 
     const got = asked as Asked | null;

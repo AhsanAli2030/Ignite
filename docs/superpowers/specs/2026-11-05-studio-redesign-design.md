@@ -373,7 +373,9 @@ const REMOVE_CONFLICT = 'That sentence changed, so it wasn’t removed.';
 - One walker serves the app Brief and the website Brief; each validates the result against its own schema.
 
 **`PATCH /projects/:slug/brief`** takes `{ patches: BriefPatch[] }` or `{ data }` (kept for old clients; the app no longer sends it).
-- The patches apply, in order, to the latest version as the server has it when the request is handled. A change that does not fit the schema is 400, as before. An unknown `op` is 400.
+- The patches apply, in order, to the latest version as the server has it when the request is handled. A change that does not fit the schema is 400, as before.
+- A body that is not patches is 400 with the sentence that fits what is wrong: "Patches are a list", "Each patch needs a path", "Each patch that sets needs a path and a value", "A patch is a set or a remove" (an unknown `op`), "A removal’s match is the words of what it removes". `parseBriefPatches` in studio-shared does this check; the API and the mock both call it.
+- `remove` on an object path deletes an own key of the brief only: a name every object has (`toString`) is not in the brief, so it is a `PatchConflict`.
 - **409** when a removal finds nothing: `{ message: "That sentence changed, so it wasn’t removed." }`. The same sentence is the toast in the UI.
 - When the latest version is approved, the change makes a new version, as before.
 
@@ -383,3 +385,7 @@ const REMOVE_CONFLICT = 'That sentence changed, so it wasn’t removed.';
 - On 409 the document reads the brief from the server and rebuilds from it, so nothing stale stays on screen.
 - When the server's list is the one the page already shows (a double submit, or the sentence went elsewhere first), nothing is said. Otherwise the toast says the 409 sentence.
 - Any other failure is the existing "That change didn’t save." toast and a rebuild.
+
+**Approval and the interview use `rev` too.**
+- Approving a brief reads it (lint, coverage), then approves only if `rev` is still what was read and the version is not yet approved (`updateMany({ where: { id, rev, approvedAt: null }, … rev + 1 })`). A turn or an edit that landed in between would otherwise be approved without being checked. A refused approval is **409** "The brief changed while you were approving it. Have a look, then approve again." The approval card shows that sentence, the brief is read again, and the card is ready to approve again.
+- An interview turn whose patches cannot be saved (the brief too busy, or it refuses them) fails: the stream ends with the existing `error` event, now with `code: 'unsaved'` and the message "Studio couldn’t save that to the brief."; no next question is asked. The page shows that sentence, then reads the brief again, so what was shown live is taken back. Other `error` events keep "Studio couldn’t read that."

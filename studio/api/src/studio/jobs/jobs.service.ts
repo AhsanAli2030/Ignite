@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { Prisma, type BuildJob, type JobKind } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { approveBrief } from '../brief-write';
 import { GEN, GEN_SITES, SITE_SPECS, SPECS, claudeAuth } from '../paths';
 import { listening } from '../proc';
 import { ProjectsService } from '../projects.service';
@@ -178,8 +179,7 @@ export class JobsService {
     if (first && (existsSync(path.join(GEN_SITES, p.slug)) || existsSync(path.join(SITE_SPECS, p.slug, 'plan.json')))) {
       throw new BadRequestException(`A site called "${p.slug}" already exists in gen-sites/ or site-specs/. Rename the project to build it.`);
     }
-    // rev: a write that read this version before the approval is built again, and becomes the next version
-    const brief = cur.approvedAt ? cur : await this.prisma.brief.update({ where: { id: cur.id }, data: { approvedAt: new Date(), rev: { increment: 1 } } });
+    const brief = await approveBrief(this.prisma, cur);
     const job = await this.queue(p.id, brief.version, 'SPEC');
     await this.projects.touch(p.id);
     return { brief: this.sites.briefVersionView(brief, p.slug), job: this.view(job, p.slug) };
@@ -198,8 +198,7 @@ export class JobsService {
     if (first && (existsSync(path.join(SPECS, slug)) || existsSync(path.join(GEN, slug)))) {
       throw new BadRequestException(`An app called "${slug}" already exists in specs/ or gen-projects/. Rename the project to build it.`);
     }
-    // rev: a write that read this version before the approval is built again, and becomes the next version
-    const brief = cur.approvedAt ? cur : await this.prisma.brief.update({ where: { id: cur.id }, data: { approvedAt: new Date(), rev: { increment: 1 } } });
+    const brief = await approveBrief(this.prisma, cur);
     // An approved brief goes to the Spec stage first: the data model and workflows, for the person to approve.
     const job = await this.queue(p.id, brief.version, 'SPEC');
     await this.projects.touch(p.id);

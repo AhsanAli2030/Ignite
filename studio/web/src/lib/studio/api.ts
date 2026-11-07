@@ -227,6 +227,8 @@ export function useApproveBrief(slug: string) {
   return useMutation({
     mutationFn: () => call<{ brief: BriefVersion; job: Job }>(`/projects/${slug}/brief/approve`, { method: 'POST' }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['studio'] }); },
+    // 409: the brief changed under the approval. Read it again, so the person sees what changed before approving again
+    onError: (e) => { if (e instanceof StudioError && e.status === 409) qc.invalidateQueries({ queryKey: ['studio'] }); },
   });
 }
 

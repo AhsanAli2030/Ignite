@@ -16,8 +16,13 @@ export type BriefPatch = SetPatch | RemovePatch;
 /** A removal found nothing to remove: what it named is not there any more. */
 export class PatchConflict extends Error {}
 
-/** What the person is told then (the API's 409, the mock's, and the toast). */
+/* The sentences a refused brief write is told in: the API's answer, the mock's, and the toast say them alike. */
+/** A removal found nothing to remove (409). */
 export const REMOVE_CONFLICT = 'That sentence changed, so it wasn’t removed.';
+/** The brief changed between the check and the approval (409): approving it as it was read would approve what was never checked. */
+export const BRIEF_MOVED = 'The brief changed while you were approving it. Have a look, then approve again.';
+/** An interview turn's patches could not be saved (the turn's `error` event, code `unsaved`). */
+export const BRIEF_UNSAVED = 'Studio couldn’t save that to the brief.';
 
 /** What a list item says: a rule's text, a notification's trigger, or the string itself. */
 export const itemText = (item: unknown): string =>
@@ -53,12 +58,35 @@ export function walkPatch<T extends object>(root: T, patch: BriefPatch): T {
       : typeof at === 'number' && at < node.length && itemText(node[at]) === match ? at : node.findIndex((x) => itemText(x) === match);
     if (i < 0) throw new PatchConflict(`Nothing at "${patch.path}"${match === undefined ? '' : ` says “${match}”`}`);
     node.splice(i, 1);
-  } else if (node !== null && typeof node === 'object' && at in node) {
+  } else if (node !== null && typeof node === 'object' && Object.prototype.hasOwnProperty.call(node, at)) {   // an own key: "toString" is on every object and is not in the brief
     delete node[at];
   } else {
     throw new PatchConflict(`Nothing at "${patch.path}" to remove`);
   }
   return next as T;
+}
+
+/** A patch from outside (the body of a PATCH /brief) that is not one: the words are for the person who sent it. */
+export class PatchInvalid extends Error {}
+
+/**
+ * The patches of a PATCH /brief body, checked: `set` (the default op) needs a path and a value, `remove` a path and, when it has one,
+ * a `match` that is words. The API answers 400 with the message and so does the mock.
+ */
+export function parseBriefPatches(raw: unknown): BriefPatch[] {
+  if (!Array.isArray(raw)) throw new PatchInvalid('Patches are a list');
+  return raw.map((x) => {
+    const p = x as { op?: unknown; path?: unknown; value?: unknown; match?: unknown } | null;
+    if (!p || typeof p.path !== 'string' || !p.path) throw new PatchInvalid('Each patch needs a path');
+    if (p.op === 'remove') {
+      if (p.match === undefined) return { op: 'remove', path: p.path };
+      if (typeof p.match !== 'string') throw new PatchInvalid('A removal’s match is the words of what it removes');
+      return { op: 'remove', path: p.path, match: p.match };
+    }
+    if (p.op !== undefined && p.op !== 'set') throw new PatchInvalid('A patch is a set or a remove');
+    if (p.value === undefined) throw new PatchInvalid('Each patch that sets needs a path and a value');
+    return { path: p.path, value: p.value };
+  });
 }
 
 export const applyPatch = (brief: Brief, patch: BriefPatch): Brief => briefSchema.parse(walkPatch(brief, patch));

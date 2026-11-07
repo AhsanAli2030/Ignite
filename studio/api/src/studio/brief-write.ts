@@ -2,25 +2,19 @@ import { BadRequestException, ConflictException, NotFoundException, ServiceUnava
 import { z } from 'zod';
 import type { Brief as BriefRow, Prisma } from '../prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
-import { PatchConflict, REMOVE_CONFLICT, type BriefPatch } from './shared';
+import { BRIEF_MOVED, PatchConflict, PatchInvalid, REMOVE_CONFLICT, parseBriefPatches, type BriefPatch } from './shared';
 
 const BUSY = 'Studio is changing this brief right now. Try again in a moment.';
 const TRIES = 3;
 
-/** The patches of a PATCH /brief body, checked: `set` (the default) and `remove` are the ops there are. */
-export function parsePatches(raw: unknown[]): BriefPatch[] {
-  return raw.map((x) => {
-    const p = x as { op?: unknown; path?: unknown; value?: unknown; match?: unknown } | null;
-    if (!p || typeof p.path !== 'string') throw new BadRequestException('Each patch needs a path and a value');
-    if (p.op === 'remove') {
-      const { match } = p;
-      if (match === undefined) return { op: 'remove', path: p.path };
-      if (typeof match !== 'string') throw new BadRequestException('A removal’s match is the words of what it removes');
-      return { op: 'remove', path: p.path, match };
-    }
-    if (p.op !== undefined && p.op !== 'set') throw new BadRequestException('A patch is a set or a remove');
-    return { path: p.path, value: p.value };
-  });
+/** The patches of a PATCH /brief body, checked (400 with the sentence that fits what is wrong). The mock checks them with the same function. */
+export function parsePatches(raw: unknown): BriefPatch[] {
+  try {
+    return parseBriefPatches(raw);
+  } catch (e) {
+    if (e instanceof PatchInvalid) throw new BadRequestException(e.message);
+    throw e;
+  }
 }
 
 /** A change that could not be applied, in the words of the API: a removal that found nothing is a 409, anything else the Brief refuses is a 400. */
@@ -62,4 +56,18 @@ export async function writeBrief<T>(
     }
   }
   throw new ServiceUnavailableException(BUSY);
+}
+
+/**
+ * Approves the brief as `cur`, the row that was linted and counted for coverage. It is approved only if no one has written to it
+ * since (`rev` is what `cur` read, and the approval adds one): a turn that landed in between would be approved without ever being
+ * checked. A refused approval is a 409 in the person's words; they look at the brief and approve again. An approved version
+ * stays as it is.
+ */
+export async function approveBrief(db: Pick<PrismaService, 'brief'>, cur: BriefRow): Promise<BriefRow> {
+  if (cur.approvedAt) return cur;
+  const approvedAt = new Date();
+  const { count } = await db.brief.updateMany({ where: { id: cur.id, rev: cur.rev, approvedAt: null }, data: { approvedAt, rev: { increment: 1 } } });
+  if (!count) throw new ConflictException(BRIEF_MOVED);
+  return { ...cur, approvedAt, rev: cur.rev + 1 };
 }

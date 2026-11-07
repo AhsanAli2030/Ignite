@@ -17,7 +17,7 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { REMOVE_CONFLICT, itemText, type BriefPatch, type InterviewEvent, type LintItem } from 'studio-shared';
+import { BRIEF_UNSAVED, REMOVE_CONFLICT, itemText, type BriefPatch, type InterviewEvent, type LintItem } from 'studio-shared';
 import { toast } from '@/components/kiln/toast';
 import { useKilnWrite } from '@/hooks/use-kiln-write';
 import { StudioError, keys, sendAnswer, usePatchBrief } from '@/lib/studio/api';
@@ -173,7 +173,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, onRead, onEvents, ask: hos
     if (host) { await host(text); return; }
     try {
       for await (const e of sendAnswer(slug, text)) {
-        if (e.type === 'error') toast.error(READ_FAILED);
+        if (e.type === 'error') toast.error(e.code === 'unsaved' ? BRIEF_UNSAVED : READ_FAILED);
         onEvents?.(e);
       }
     } catch {

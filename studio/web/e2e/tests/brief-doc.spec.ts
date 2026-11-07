@@ -514,20 +514,26 @@ test.describe('the brief is written in place', () => {
   });
 });
 
-test.describe('the mock answers a removal as the API does', () => {
-  test('a removal that finds nothing is a 409 in the toast’s sentence, a bad op is a 400, and an approved brief gets no new version from either', async ({ request }) => {
+test.describe('the mock answers a patch as the API does', () => {
+  test('a removal that finds nothing is a 409, a patch that is not one is a 400 in the sentence that fits it, and an approved brief gets no new version from any of them', async ({ request }) => {
     const brief = `${MOCK}/projects/harbour/brief`;
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'LIVE' } })).ok()).toBe(true);   // the latest version is approved
     try {
       const versions = async () => ((await (await request.get(brief)).json()) as { versions: unknown[] }).versions.length;
       const before = await versions();
-      const gone = await request.patch(brief, { data: { patches: [{ op: 'remove', path: 'rules.1', match: 'Words nobody wrote' }] } });
-      expect(gone.status()).toBe(409);
-      expect(await gone.json()).toEqual({ message: 'That sentence changed, so it wasn’t removed.' });
-      const missing = await request.patch(brief, { data: { patches: [{ op: 'remove', path: 'nothing.0' }] } });
-      expect(missing.status()).toBe(409);
-      const bad = await request.patch(brief, { data: { patches: [{ path: 'rules.-', value: { text: '' } }] } });
-      expect(bad.status()).toBe(400);
+      const send = async (body: unknown) => { const r = await request.patch(brief, { data: body }); return [r.status(), ((await r.json()) as { message?: string }).message] as const; };
+      const conflict = 409, invalid = 400;
+      const sentence = 'That sentence changed, so it wasn’t removed.';
+      expect(await send({ patches: [{ op: 'remove', path: 'rules.1', match: 'Words nobody wrote' }] })).toEqual([conflict, sentence]);
+      expect((await send({ patches: [{ op: 'remove', path: 'nothing.0' }] }))[0]).toBe(conflict);
+      expect((await send({ patches: [{ op: 'remove', path: 'design.toString' }] }))[0]).toBe(conflict);   // a key every object has is not a key of the brief
+      expect(await send({ patches: [{ op: 'move', path: 'rules.0' }] })).toEqual([invalid, 'A patch is a set or a remove']);
+      expect(await send({ patches: [{ op: 'remove', path: 'rules.0', match: 4 }] })).toEqual([invalid, 'A removal’s match is the words of what it removes']);
+      expect(await send({ patches: [{ op: 'remove' }] })).toEqual([invalid, 'Each patch needs a path']);
+      expect(await send({ patches: [{ path: 'rules.-' }] })).toEqual([invalid, 'Each patch that sets needs a path and a value']);
+      expect(await send({ patches: 'rules' })).toEqual([invalid, 'Patches are a list']);
+      expect(await send({})).toEqual([invalid, 'Send patches or data']);
+      expect((await send({ patches: [{ path: 'rules.-', value: { text: '' } }] }))[0]).toBe(invalid);   // a set the schema refuses
       expect(await versions()).toBe(before);
     } finally {
       await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } });

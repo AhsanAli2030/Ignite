@@ -11,14 +11,14 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { applyPatch, applySitePatch, type Brief, type SiteBrief } from 'studio-shared';
+import { BRIEF_MOVED, BRIEF_UNSAVED, applyPatch, applySitePatch, type Brief, type SiteBrief } from 'studio-shared';
 import { AnsweredFold, type AnsweredItem } from '@/components/kiln/answered';
 import { ApprovalCard } from '@/components/kiln/approval';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { Question, useAnswerKeys } from '@/components/kiln/question';
 import { toast } from '@/components/kiln/toast';
 import type { Message, Project } from '@/lib/mock/studio/schemas';
-import { keys, sendAnswer, useApproveBrief, useMessages } from '@/lib/studio/api';
+import { StudioError, keys, sendAnswer, useApproveBrief, useMessages } from '@/lib/studio/api';
 import { composerMode, type View } from '@/lib/studio/views';
 
 /** Something Studio said: a question when it has answers to pick. */
@@ -85,20 +85,20 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
     const fold = window.setTimeout(() => setTurn((t) => t && { ...t, folded: true }), 160);   // the pick shows, then steps back
     const site = latest.current.kind === 'SITE';
     let brief: Brief | SiteBrief | null = qc.getQueryData<{ data: Brief | SiteBrief }>(keys.brief(slug))?.data ?? null;
-    let ok = true;
+    let ok = true, unsaved = false;
     try {
       for await (const e of sendAnswer(slug, text)) {
         if (e.type === 'brief.patch' && brief) {
           try { brief = site ? applySitePatch(brief as SiteBrief, { path: e.path, value: e.value }) : applyPatch(brief as Brief, { path: e.path, value: e.value }); setLive(brief); } catch { /* the server's copy comes when the turn ends */ }
         } else if (e.type === 'question.delta') setTurn((t) => t && { ...t, folded: true, said: t.said + e.text });
         else if (e.type === 'question.done') setTurn((t) => t && { ...t, folded: true, asked: lineOf({ id: e.id, text: t.said, suggestions: e.suggestions }) });
-        else if (e.type === 'error') ok = false;
+        else if (e.type === 'error') { ok = false; unsaved = e.code === 'unsaved'; }
       }
     } catch {
       ok = false;
     }
     clearTimeout(fold);
-    if (!ok) toast.error(READ_FAILED);
+    if (!ok) toast.error(unsaved ? BRIEF_UNSAVED : READ_FAILED);   // unsaved: what was shown live is taken back when the brief is read again below
     await Promise.all([keys.messages(slug), keys.brief(slug), keys.project(slug)].map((k) => qc.invalidateQueries({ queryKey: k })));
     setTurn(null);
     setLive(null);
@@ -167,7 +167,7 @@ export function Interview({ project: p, setView }: { project: Project | undefine
           kind="brief" state={approve.isPending || approve.isSuccess ? 'busy' : 'open'} enter={readyAtFirst === false}
           title="The brief is ready to plan"
           facts={<><span className="k-num">{p.coverage}%</span> covered · nothing blocking · version <span className="k-num">{p.briefVersion}</span></>}
-          onApprove={() => approve.mutate(undefined, { onSuccess: () => setView('plan'), onError: () => toast.error('The brief wasn’t approved.') })}
+          onApprove={() => approve.mutate(undefined, { onSuccess: () => setView('plan'), onError: (e) => toast.error(e instanceof StudioError && e.status === 409 ? BRIEF_MOVED : 'The brief wasn’t approved.') })}
           onSecondary={() => document.querySelector<HTMLTextAreaElement>('.k-composer__input')?.focus()}
         />
       )}

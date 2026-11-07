@@ -4,7 +4,8 @@ import type { Request, Response } from 'express';
 import { createReadStream, existsSync } from 'node:fs';
 import type { Project as ProjectRow } from '../prisma/client';
 import { CurrentUser, type AuthUser } from '../common/decorators/current-user.decorator';
-import { InterviewError, InterviewService } from './interview.service';
+import { interviewErrorEvent } from './interview-error';
+import { InterviewService } from './interview.service';
 import { claudeProblem } from './paths';
 import { JobsService } from './jobs/jobs.service';
 import { PreviewService } from './preview.service';
@@ -107,7 +108,7 @@ export class ProjectsController {
     try {
       await (p.kind === 'SITE' ? this.siteInterview : this.interview).turn(p, (e) => sse.send(e), ctrl.signal);
     } catch (e) {
-      sse.send({ type: 'error', message: e instanceof InterviewError ? e.message : 'The interview stopped unexpectedly. Send your answer again.' });
+      sse.send(interviewErrorEvent(e));
     } finally {
       sse.end();
     }

@@ -41,6 +41,8 @@ type Asking = {
   brief?: (b: BriefData) => void;
   /** The first this many answers never reach Studio (the connection drops). */
   fail?: number;
+  /** Studio writes `patch` (it is shown as it comes) but the brief does not take it: the turn ends in the unsaved error, and nothing is stored. */
+  unsaved?: boolean;
 };
 
 /** Harbour cut after `answered` answers; each answer sent gets the transcript's next question back. Returns what was sent. */
@@ -48,13 +50,14 @@ async function asking(page: Page, request: APIRequestContext, o: Asking) {
   const real = (await (await request.get(`${MOCK}/projects/harbour/messages`)).json()) as Msg[];
   const calls = { messages: [] as string[], patch: [] as unknown[] };
   const said: Record<number, string> = {};
-  let n = o.answered, patched = false;
+  let n = o.answered, patched = false, refused = false;
   await page.route(PROJECT, async (route) => {
     const res = await route.fetch();
     await route.fulfill({ response: res, json: { ...(await res.json()), briefReady: !!o.ready } });
   });
   await page.route(BRIEF, async (route) => {
     if (route.request().method() === 'PATCH') calls.patch.push(route.request().postDataJSON());
+    if (refused) await new Promise((r) => setTimeout(r, 900));   // the brief is read again slowly: what was shown live is on the page meanwhile
     const body = (await (await request.get(`${MOCK}/projects/harbour/brief`)).json()) as { data: BriefData };
     cut(body.data, o.answered);
     o.brief?.(body.data);
@@ -69,6 +72,11 @@ async function asking(page: Page, request: APIRequestContext, o: Asking) {
     calls.messages.push(text);
     if (calls.messages.length <= (o.fail ?? 0)) return route.abort('connectionfailed');
     await new Promise((r) => setTimeout(r, o.hold ?? 0));
+    if (o.unsaved) {
+      refused = true;
+      const frames = [...(o.patch ? [{ type: 'brief.patch', ...o.patch }] : []), { type: 'error', message: 'Studio couldn’t save that to the brief.', code: 'unsaved' }];
+      return route.fulfill({ status: 200, contentType: 'text/event-stream', body: frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join('') });
+    }
     const next = real[2 * n + 3];
     said[2 * n + 2] = text;
     n++;
@@ -254,6 +262,38 @@ test.describe('the Brief view', () => {
     await page.keyboard.type(' ever');
     await expect(rule).toHaveText('A physio is never booked twice at once ever');
     expect(calls.patch).toEqual([]);
+  });
+
+  test('Studio read the answer but the brief did not take it: it says so in one sentence, and the brief is read again so nothing unsaved stays', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const calls = await asking(page, request, { answered: 7, patch: ANSWER_PHYSIO, unsaved: true, hold: 600 });
+    let reads = 0;
+    page.on('request', (r) => { if (r.method() === 'GET' && BRIEF.test(r.url())) reads++; });
+    await open(page);
+    const before = reads;
+    await page.keyboard.press('1');
+    await expect.poll(() => calls.messages).toEqual(['Today’s patients, in order']);
+    await expect(doc(page).locator('[data-line="screen-my-day"]')).toContainText('My day');   // shown live while Studio wrote it
+    await expect(page.locator('.k-toast')).toHaveText('Studio couldn’t save that to the brief.');   // not "couldn’t read that": it read it
+    await expect(doc(page).locator('[data-line="screen-my-day"]')).toHaveCount(0);   // the brief as stored: without it
+    await expect(node(page, 'my-day')).toHaveCount(0);
+    expect(reads).toBeGreaterThan(before);
+    await expect(page.locator('.k-toast')).toHaveCount(1);
+  });
+
+  test('an approval that finds the brief changed is one sentence, and the brief is read again for the person to look at', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    let reads = 0;
+    page.on('request', (r) => { if (r.method() === 'GET' && BRIEF.test(r.url())) reads++; });
+    await page.route(new RegExp(`/api/mock/studio/projects/harbour/brief/approve$`), (r) => r.fulfill({ status: 409, json: { message: 'The brief changed while you were approving it. Have a look, then approve again.' } }));
+    await open(page);
+    const before = reads;
+    const card = page.getByRole('group', { name: 'The brief is ready to plan' });
+    await card.getByRole('button', { name: /Approve the brief/ }).click();
+    await expect(page.locator('.k-toast')).toHaveText('The brief changed while you were approving it. Have a look, then approve again.');
+    await expect.poll(() => reads).toBeGreaterThan(before);
+    await expect(card).toHaveAttribute('data-state', 'waiting');   // it can be approved again
+    expect(params(page).view).not.toBe('plan');   // still on the brief
   });
 
   test('when the brief is ready, "Approve the brief" waits in the thread; approving opens the plan', async ({ page, request }) => {

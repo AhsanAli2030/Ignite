@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { emptyBrief, type Brief } from '../src/brief';
-import { PatchConflict, applyPatch, itemText, type BriefPatch } from '../src/patch';
+import { PatchConflict, PatchInvalid, applyPatch, itemText, parseBriefPatches, type BriefPatch } from '../src/patch';
 import { emptySiteBrief } from '../src/site/brief';
 import { applySitePatch } from '../src/site/patch';
 
@@ -69,6 +69,11 @@ describe('remove', () => {
     const b = applyPatch(applyPatch(emptyBrief(), { path: 'design.direction', value: 'Calm' }), remove('design.direction'));
     expect(b.design.direction).toBe('');   // the schema's default comes back
   });
+  test('a key every object has is not a key of the brief: PatchConflict, not a silent no-op', () => {
+    expect(() => applyPatch(emptyBrief(), remove('design.toString'))).toThrow(PatchConflict);
+    expect(() => applyPatch(emptyBrief(), remove('design.hasOwnProperty'))).toThrow(PatchConflict);
+    expect(() => applySitePatch(emptySiteBrief(), remove('site.valueOf'))).toThrow(PatchConflict);
+  });
   test('removing what the Brief requires is refused by the schema, not hidden', () => {
     expect(() => applyPatch(emptyBrief(), remove('app'))).toThrow();
   });
@@ -97,5 +102,32 @@ describe('the website brief goes through the same walker', () => {
     expect(applySitePatch(site(), remove('openQuestions.5', 'When?')).openQuestions).toEqual(['Who pays?', 'Where?']);
     expect(() => applySitePatch(site(), remove('openQuestions.0', 'Gone'))).toThrow(PatchConflict);
     expect(() => applySitePatch(emptySiteBrief(), { path: '__proto__.polluted', value: 1 })).toThrow();
+  });
+});
+
+describe('parseBriefPatches', () => {
+  test('set (with or without op) and remove (with or without match) keep what they say', () => {
+    expect(parseBriefPatches([
+      { path: 'a', value: 1 },
+      { op: 'set', path: 'b', value: null },
+      { op: 'remove', path: 'rules.1', match: 'Words' },
+      { op: 'remove', path: 'design.direction' },
+    ])).toEqual([
+      { path: 'a', value: 1 },
+      { path: 'b', value: null },
+      { op: 'remove', path: 'rules.1', match: 'Words' },
+      { op: 'remove', path: 'design.direction' },
+    ]);
+  });
+  test('each way a patch can be wrong has a sentence that fits it', () => {
+    const why = (x: unknown) => { try { parseBriefPatches(x); } catch (e) { expect(e).toBeInstanceOf(PatchInvalid); return (e as Error).message; } return 'accepted'; };
+    expect(why('rules')).toBe('Patches are a list');
+    expect(why([null])).toBe('Each patch needs a path');
+    expect(why([{ op: 'remove' }])).toBe('Each patch needs a path');    // a removal has no value to ask for
+    expect(why([{ path: '' , value: 1 }])).toBe('Each patch needs a path');
+    expect(why([{ path: 'a' }])).toBe('Each patch that sets needs a path and a value');
+    expect(why([{ op: 'set', path: 'a' }])).toBe('Each patch that sets needs a path and a value');
+    expect(why([{ op: 'move', path: 'a', value: 1 }])).toBe('A patch is a set or a remove');
+    expect(why([{ op: 'remove', path: 'a', match: 4 }])).toBe('A removal’s match is the words of what it removes');
   });
 });

@@ -1,4 +1,4 @@
-import { PatchConflict, REMOVE_CONFLICT, coverage, lint, type Brief, type BriefPatch } from 'studio-shared';
+import { PatchConflict, REMOVE_CONFLICT, coverage, lint, parseBriefPatches, type Brief, type BriefPatch } from 'studio-shared';
 import { bad, conflict, notFound, ok } from '../../../_lib';
 import { db, patchBrief } from '@/lib/mock/studio/store';
 import { isSite, patchSiteBrief, siteBriefView } from '@/lib/mock/studio/site/store';
@@ -25,20 +25,15 @@ export async function GET(req: Request, { params }: Ctx) {
 
 export async function PATCH(req: Request, { params }: Ctx) {
   const { slug } = await params;
-  if (isSite(slug)) {
-    const body = (await req.json()) as { patches?: BriefPatch[]; data?: SiteBrief };
-    try {
-      return ok(body.patches ? patchSiteBrief(slug, body.patches) : body.data ? patchSiteBrief(slug, { data: body.data }) : null);
-    } catch (e) {
-      return refused(e);
-    }
-  }
-  if (!db().briefs[slug]) return notFound('No such project');
-  const body = (await req.json()) as { patches?: BriefPatch[]; data?: Brief };
+  const site = isSite(slug);
+  if (!site && !db().briefs[slug]) return notFound('No such project');
+  const body = (await req.json().catch(() => ({}))) as { patches?: unknown; data?: unknown };
   try {
-    if (body.patches) patchBrief(slug, body.patches);
-    else if (body.data) patchBrief(slug, { data: body.data });
-    else return bad('Send patches or data');
+    // the API's own checks of the body, so a bad patch is the same 400 here
+    const change = body.patches !== undefined ? parseBriefPatches(body.patches) : body.data !== undefined ? { data: body.data } : null;
+    if (!change) return bad('Send patches or data');
+    if (site) return ok(patchSiteBrief(slug, change as BriefPatch[] | { data: SiteBrief }));
+    patchBrief(slug, change as BriefPatch[] | { data: Brief });
   } catch (e) {
     return refused(e);
   }

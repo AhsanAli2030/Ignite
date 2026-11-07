@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Project as ProjectRow } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { InterviewError } from '../interview.service';
+import { InterviewError, saveTurn } from '../interview-error';
 import { REPO, SITE_INTERVIEWER_ENTRY, claudeChildEnv, claudeProblem } from '../paths';
 import { killGroup, spawnGroup } from '../proc';
 import { ProjectsService } from '../projects.service';
@@ -108,11 +108,8 @@ export class SiteInterviewService {
 
     let latest = brief;
     if (patches.length) {
-      try {
-        latest = this.sites.briefData(await this.sites.writeBrief(project, { patches }), project.slug);
-      } catch (e) {
-        this.log.warn(`could not save the interview's patches for ${project.slug}: ${(e as Error).message}`);
-      }
+      const saved = await saveTurn(() => this.sites.writeBrief(project, { patches }), (why) => this.log.warn(`could not save the interview's patches for ${project.slug}: ${why}`));
+      latest = this.sites.briefData(saved, project.slug);
     }
 
     const got = asked as Asked | null;

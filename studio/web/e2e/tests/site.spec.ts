@@ -208,6 +208,113 @@ test.describe('the Brief view of a website', () => {
     }
   });
 
+  test('a website’s open question Studio rewrote: the server answers 409, the page is built from it, and it says so', async ({ page, request }) => {
+    await scenario(request, MARROW, 'DRAFTING');
+    const url = `${MOCK}/projects/${MARROW}/brief`;
+    const was = 'Which delivery areas do you cover?', now = 'Which areas do you deliver to?';
+    expect((await request.patch(url, { data: { patches: [{ path: 'openQuestions.-', value: was }] } })).ok()).toBe(true);
+    const sent: unknown[] = [];
+    await page.route(new RegExp(`/projects/${MARROW}/brief$`), (r) => {
+      if (r.request().method() !== 'PATCH') return r.continue();
+      sent.push(r.request().postDataJSON());
+      return r.fulfill({ status: 409, json: { message: 'That sentence changed, so it wasn’t removed.' } });
+    });
+    try {
+      await open(page, MARROW, '', '.s-brief-doc');
+      const words = page.locator('.s-brief-doc [data-line="open-0"] .k-briefpiece__text');
+      await expect(words).toHaveText(was);
+      // Studio rewrites it after the page was built: the server has the new words
+      expect((await request.patch(url, { data: { patches: [{ op: 'remove', path: 'openQuestions.0', match: was }, { path: 'openQuestions.-', value: now }] } })).ok()).toBe(true);
+      await words.focus();
+      await page.keyboard.press('Control+a');
+      await page.keyboard.press('Backspace');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.k-toast')).toHaveText('That sentence changed, so it wasn’t removed.');
+      expect(sent).toEqual([{ patches: [{ op: 'remove', path: 'openQuestions.0', match: was }] }]);
+      await expect(words).toHaveText(now);   // nothing stale stays on screen
+      await expect(page.locator('.k-toast')).toHaveCount(1);
+    } finally {
+      await page.goto('about:blank');
+      for (const q of [was, now]) await request.patch(url, { data: { patches: [{ op: 'remove', path: 'openQuestions.0', match: q }] } });
+    }
+  });
+
+  test('a website’s open question removed twice (two tabs): the second is a 409 the page already agrees with, so it says nothing', async ({ page, request }) => {
+    await scenario(request, MARROW, 'DRAFTING');
+    const url = `${MOCK}/projects/${MARROW}/brief`;
+    const q = 'Do you want a shop?';
+    expect((await request.patch(url, { data: { patches: [{ path: 'openQuestions.-', value: q }] } })).ok()).toBe(true);
+    const sent: unknown[] = [];
+    let reads = 0;
+    await page.route(new RegExp(`/projects/${MARROW}/brief$`), (r) => {
+      if (r.request().method() !== 'PATCH') { reads++; return r.continue(); }
+      sent.push(r.request().postDataJSON());
+      return r.fulfill({ status: 409, json: { message: 'That sentence changed, so it wasn’t removed.' } });
+    });
+    try {
+      await open(page, MARROW, '', '.s-brief-doc');
+      const words = page.locator('.s-brief-doc [data-line="open-0"] .k-briefpiece__text');
+      await expect(words).toHaveText(q);
+      expect((await request.patch(url, { data: { patches: [{ op: 'remove', path: 'openQuestions.0', match: q }] } })).ok()).toBe(true);   // the other tab got there first
+      const before = reads;
+      await words.focus();
+      await page.keyboard.press('Control+a');
+      await page.keyboard.press('Backspace');
+      await page.keyboard.press('Escape');
+      await expect.poll(() => sent.length).toBe(1);
+      await expect.poll(() => reads).toBeGreaterThan(before);   // the brief was read again
+      await page.waitForTimeout(600);
+      await expect(page.locator('.k-toast')).toHaveCount(0);
+      await expect(page.locator('.s-brief-doc [data-line="open-0"]')).toHaveCount(0);
+    } finally {
+      await page.goto('about:blank');
+      await request.patch(url, { data: { patches: [{ op: 'remove', path: 'openQuestions.0', match: q }] } });   // 409 when it is gone: the store is as the fixtures made it
+    }
+  });
+
+  test('Studio read an answer but the brief did not take it: one sentence, and what was shown live is taken back', async ({ page, request }) => {
+    await scenario(request, NORTH, 'DRAFTING');
+    let posted = false;
+    await page.route(new RegExp(`/projects/${NORTH}/brief$`), async (r) => {
+      if (posted) await new Promise((done) => setTimeout(done, 900));   // the brief is read again slowly: what was shown live is on the page meanwhile
+      await r.continue();
+    });
+    await page.route(new RegExp(`/projects/${NORTH}/messages$`), (r) => {
+      if (r.request().method() !== 'POST') return r.continue();
+      posted = true;
+      const frames = [
+        { type: 'brief.patch', path: 'pages.-', value: { key: 'degreeShow', title: 'Degree show', path: '/degree-show', purpose: 'Degree show, from the interview', sections: ['An opening line'] } },
+        { type: 'error', message: 'Studio couldn’t save that to the brief.', code: 'unsaved' },
+      ];
+      return r.fulfill({ status: 200, contentType: 'text/event-stream', body: frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join('') });
+    });
+    await open(page, NORTH, '', '.s-brief-doc');
+    const doc = page.locator('.s-brief-doc');
+    await expect(doc.locator('.k-briefpiece[data-line^="page-"]')).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await input(page).fill('Degree show');
+    await input(page).press('Enter');
+    await expect(doc.locator('.k-briefpiece[data-line="page-degreeShow"]')).toBeVisible();   // shown live while Studio wrote it
+    await expect(page.locator('.k-toast')).toHaveText('Studio couldn’t save that to the brief.');
+    await expect(doc.locator('.k-briefpiece[data-line="page-degreeShow"]')).toHaveCount(0);   // not in the brief as stored
+    await expect(doc.locator('.k-briefpiece[data-line^="page-"]')).toHaveCount(2);
+    await expect(node(page, 'degreeShow')).toHaveCount(0);
+  });
+
+  test('an approval that finds the brief changed is one sentence, and the brief is read again', async ({ page, request }) => {
+    await scenario(request, MARROW, 'DRAFTING');
+    let reads = 0;
+    await page.route(new RegExp(`/projects/${MARROW}/brief$`), (r) => { reads++; return r.continue(); });
+    await page.route(new RegExp(`/projects/${MARROW}/brief/approve$`), (r) => r.fulfill({ status: 409, json: { message: 'The brief changed while you were approving it. Have a look, then approve again.' } }));
+    await open(page, MARROW, '', '.s-brief-doc');
+    const before = reads;
+    const card = page.getByRole('group', { name: 'The brief is ready to plan' });
+    await card.getByRole('button', { name: /Approve the brief/ }).click();
+    await expect(page.locator('.k-toast')).toHaveText('The brief changed while you were approving it. Have a look, then approve again.');
+    await expect.poll(() => reads).toBeGreaterThan(before);
+    await expect(card).toHaveAttribute('data-state', 'waiting');
+  });
+
   test('hovering a page’s sentence lights its node, and a node lights its sentences', async ({ page, request }) => {
     await scenario(request, MARROW, 'DRAFTING');
     await open(page, MARROW, '', '.s-brief-doc');
