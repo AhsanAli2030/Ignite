@@ -273,6 +273,8 @@ export function undoChange(slug: string, id: string): Job | string {
 /* ---------- projects, briefs, messages ---------- */
 
 export const latestBrief = (slug: string) => db().briefs[slug]?.[db().briefs[slug].length - 1];
+/** The questions the person has answered: their messages less the first, the one-liner (as the API counts them). */
+export const answeredCount = (slug: string) => Math.max(0, (db().messages[slug] ?? []).filter((m) => m.role === 'PERSON').length - 1);
 const touch = (slug: string) => { const p = db().projects.find((x) => x.slug === slug); if (p) p.updatedAt = iso(Date.now()); };
 
 /** The demo accounts of each app's preview. */

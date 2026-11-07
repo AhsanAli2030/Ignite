@@ -2,7 +2,8 @@
  * Coverage: how complete a Brief is, per dimension. Deterministic, so the interview steers by it
  * and the Approve gate can trust it; the model never scores itself.
  */
-import type { Brief } from './brief';
+import type { Brief, DEPTHS } from './brief';
+import { isBlocked, lint } from './lint';
 
 export const DIMENSIONS = [
   { key: 'purpose', label: 'Purpose', weight: 8 },
@@ -44,21 +45,47 @@ export const STAGES = [
 export type StageKey = (typeof STAGES)[number]['key'];
 export type Stage = { key: StageKey; label: string; number: number; of: number; focus: DimensionKey | null };
 
+/** What is open in a stage: its dimensions under 100%, and whether the business stage still lacks its industry (purpose alone fills from the one-liner). */
+function openIn(s: (typeof STAGES)[number], b: Brief, cov: Coverage) {
+  const open = (s.dims as readonly DimensionKey[]).filter((d) => cov.byDimension[d] < 100);
+  return { open, industryOpen: s.key === 'business' && !b.context.industry.trim() };
+}
+
 /** The first stage that isn't done, and the weakest dimension within it. */
 export function stageOf(b: Brief, cov: Coverage = coverage(b)): Stage {
   const of = STAGES.length;
   for (let i = 0; i < STAGES.length; i++) {
     const s = STAGES[i];
-    const open = (s.dims as readonly DimensionKey[]).filter((d) => cov.byDimension[d] < 100);
-    // Understanding the business also needs the industry: purpose alone fills from the one-liner.
-    const businessOpen = s.key === 'business' && !b.context.industry.trim();
-    if (open.length || businessOpen) {
+    const { open, industryOpen } = openIn(s, b, cov);
+    if (open.length || industryOpen) {
       const focus = open.sort((x, y) => cov.byDimension[x] - cov.byDimension[y])[0] ?? 'purpose';
       return { key: s.key, label: s.label, number: i + 1, of, focus };
     }
   }
   const last = STAGES[of - 1];
   return { key: last.key, label: last.label, number: of, of, focus: null };
+}
+
+/** Questions per interview depth, `[least, most]`: the interviewer paces to it, and the Brief head counts against it. */
+export const DEPTH_QUESTIONS = { quick: [4, 6], standard: [8, 12], thorough: [15, 20] } as const satisfies Record<(typeof DEPTHS)[number], readonly [number, number]>;
+
+/**
+ * How many questions the interview has left, for the Brief head ("About 3 more questions"). `answered`: the questions the person has
+ * answered so far (the one-liner is not one). Worked out here, not by the model, so it cannot jump between turns. 0 when the brief is
+ * ready. Otherwise at least what is still open (a stage counts 1; the work stage one per open dimension, as records and lifecycles
+ * are two questions), at least the depth's least number of questions less those answered, and never below 1 until it is ready.
+ * ponytail: a heuristic. If it reads off, tune the weights here; no model call is needed.
+ */
+export function questionsLeft(b: Brief, answered: number): number {
+  const cov = coverage(b);
+  if (cov.total >= APPROVE_AT && !isBlocked(lint(b))) return 0;
+  let need = 0;
+  for (const s of STAGES) {
+    const { open, industryOpen } = openIn(s, b, cov);
+    need += s.key === 'work' ? open.length : (open.length || industryOpen) ? 1 : 0;
+  }
+  const done = Math.max(0, Math.floor(answered) || 0);
+  return Math.max(1, need, DEPTH_QUESTIONS[b.context.depth][0] - done);
 }
 
 export function coverage(b: Brief): Coverage {

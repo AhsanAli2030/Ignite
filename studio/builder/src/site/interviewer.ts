@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { SITE_DIMENSIONS, SITE_REVIEW_AT, applySitePatch, siteBriefSchema, siteCoverage, siteLint, siteStageOf, spendOf, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, SITE_REVIEW_AT, applySitePatch, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteStageOf, spendOf, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { authProblem, claudeEnv } from '../auth.ts';
 import { supportedFonts } from '../fonts.ts';
 
@@ -38,8 +38,6 @@ const inputSchema = z.object({
 });
 type Line = z.infer<typeof inputSchema>['transcript'][number];
 
-/** Questions per interview depth: a target for the model, not a quota. */
-const DEPTH_TARGET = { quick: '~4', standard: '~7', thorough: '12–15' } as const;
 /** Questions before a finished interview may hand over. Only someone who chose a thorough interview gets more. */
 const DEPTH_FLOOR = { quick: 2, standard: 3, thorough: 12 } as const;
 /** Past this the interview hands over, whatever is still open. */
@@ -94,11 +92,15 @@ function context(brief: SiteBrief, version: number, transcript: Line[], answer: 
   const dims = SITE_DIMENSIONS.map((d) => `${d.label} ${cov.byDimension[d.key]}%`).join(' · ');
   const recent = asked.slice(-3).map((m) => m.dimension ?? '?').join(', ') || 'none yet';
   const c = brief.context;
+  const [lo, hi] = SITE_DEPTH_QUESTIONS[c.depth];
+  // every question asked so far has its answer by now: the latest answer is the last one's
+  const left = siteQuestionsLeft(brief, asked.length);
+  const togo = left ? `about ${left} more question${left === 1 ? '' : 's'} to go (the person sees this estimate)` : 'none left: the brief is ready to review';
   return [
     `<brief version="${version}">\n${JSON.stringify(brief)}\n</brief>`,
     `<profile persona="${c.persona}" depth="${c.depth}" depthChosenByPerson="${c.depthLocked}">industry: ${c.industry || '?'} · today: ${c.today || '?'} · goals: ${c.goals || '?'}</profile>`,
     `<stage number="${stage.number}" of="${stage.of}">${stage.label}${stage.focus ? ` — focus: ${stage.focus}` : ''}</stage>`,
-    `<progress>${asked.length} question${asked.length === 1 ? '' : 's'} asked so far; target for ${c.depth} depth${c.depthLocked ? ' (chosen by the person — keep it)' : ''} is ${DEPTH_TARGET[c.depth]}. Last asked about: ${recent}.</progress>`,
+    `<progress>${asked.length} question${asked.length === 1 ? '' : 's'} asked so far; ${togo}; target for ${c.depth} depth${c.depthLocked ? ' (chosen by the person — keep it)' : ''} is ${lo}–${hi}. Last asked about: ${recent}.</progress>`,
     `<coverage total="${cov.total}%">${dims}.</coverage>`,
     `<already_asked>${[...new Set(dimsOf(asked).filter(Boolean))].join(', ') || 'nothing yet'}. One question per topic: never go back to these. Decide what is a judgement; a missing fact waits for the Brief page.</already_asked>`,
     asked.length >= DEPTH_CAP[c.depth] && !finished(brief, asked) ? `<limit>${asked.length} questions is already too many. Decide everything that is a judgement yourself now.</limit>` : '',

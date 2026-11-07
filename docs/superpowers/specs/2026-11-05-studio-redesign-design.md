@@ -426,3 +426,26 @@ tileNeed(status: string, built: boolean): TileNeed
 **The mock's website screenshots** (`site/shots/<slug>.webp`, made by `e2e/tools/site-shots.ts` from the Preview's own page at the crawl's 1280×800, kept at half size): the `site-shot` route serves a site's home page (desktop) from its file while the site's plan and look are the seed's, as the real API serves the crawl's PNG. Any other page, the mobile shot, and a site whose plan or look has changed in the mock are drawn as before (the stand-in sketch of the site as it is now); the change cards' before and after shots are the home page's top, which the scripted footer change does not touch.
 
 **The tile (UI)** reads `p.picture`: `sketch` draws the dashed sketch with the project's name; `page` draws `PageMini` with `ctx = { app: p.name, data: picture.map, me, email, tech }`. The lead building tile streams the build by `p.lastBuild.id` and draws the page being written (`run.current`) from the `full` map; its clock counts from `p.lastBuild.startedAt`. A tile still loads fonts and starts its stream only once it has been on screen. No picture (null or absent) and a picture that does not draw (a malformed payload, caught by the tile's guard) both draw the sketch. Home's network is the list, the lead's event stream and the screenshots.
+
+#### Item 1 — the remaining-questions count
+The Brief head says how many questions are left ("About 3 more questions", "One more question", as `interview-v2-screen.js` `setLeft`), where it showed `p.coverage%` as a stand-in. The number is the interviewer's own pacing, worked out in code: the model does not count, so it cannot jump between turns.
+
+**studio-shared** (`coverage.ts`, `site/coverage.ts`):
+```ts
+const DEPTH_QUESTIONS = { quick: [4, 6], standard: [8, 12], thorough: [15, 20] } as const;   // [least, most]: replaces the interviewer's DEPTH_TARGET strings
+questionsLeft(b: Brief, answered: number): number
+const SITE_DEPTH_QUESTIONS = { quick: [3, 5], standard: [6, 8], thorough: [12, 15] } as const;   // the website interview's own targets (it asks fewer)
+siteQuestionsLeft(b: SiteBrief, answered: number): number
+```
+- `answered` is the questions the person has answered so far (the one-liner is not an answer); a negative or fractional number counts as 0.
+- `0` when the brief is ready: an app's `coverage ≥ APPROVE_AT && !isBlocked(lint(b))` (what `briefReady` says); a website's `siteCoverage ≥ SITE_REVIEW_AT` (what the API's `briefReady` says for a site, where the interview hands over to the Brief page).
+- Otherwise `max(1, need, least − answered)`. `need` is what is open: for an app, each stage with a dimension under 100% (or the business stage without an industry) counts 1, the work stage counts its open dimensions (records and lifecycles are two questions), and the batched stages (screens, alerts and reports; look and demo) count 1 each; for a website, each open dimension counts 1 (one question per topic), plus 1 for the organisation stage when only its industry is missing. The first stage that stands open is the same one `stageOf` / `siteStageOf` names: one helper decides "open" for both.
+- A heuristic (`ponytail:`): if it reads off, tune the weights in these two functions; no model call is needed. `b.openQuestions` joins `need` with item 6.
+
+**API**: `GET /projects/:slug/brief` (app and website) adds `left: number | null` to the view: `null` once the version is approved, else `questionsLeft(data, answered)` with `answered = count(PERSON messages) − 1` (one count query beside the read of every version). No Prisma change.
+
+**The interviewer** (`builder/src/interviewer.ts`, `site/interviewer.ts`): `<progress>` reads "N questions asked so far; about L more questions to go (the person sees this estimate); target lo–hi for <depth> depth …". `answered` is the number of questions asked so far (each has been answered when this turn runs). No new event: the page reads the brief again after each turn, and that carries the number.
+
+**The mock**: the brief route's `GET` adds `left` from the same functions (`answered` = the PERSON messages of the project minus 1).
+
+**The head (UI)**: `BriefView` (`lib/studio/api.ts`) adds `left?: number | null`. The head's state element, in order: "Version N · approved" once approved; "Ready to plan" (the check) when the brief is ready; else `About <k-num>N</k-num> more questions` / `One more question` in a `k-briefpanel__meta` with `aria-live="polite"`. No `left` (an old API), `null` or `0` without being ready: no count, never the percentage. While the brief refetches the last value stays: same element, text only. The "% covered" branch is gone from the head; the approval card keeps "88% covered" (the artifact's words).

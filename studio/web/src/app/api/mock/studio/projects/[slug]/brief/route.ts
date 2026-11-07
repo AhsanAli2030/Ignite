@@ -1,6 +1,6 @@
-import { PatchConflict, REMOVE_CONFLICT, coverage, lint, parseBriefPatches, type Brief, type BriefPatch } from 'studio-shared';
+import { PatchConflict, REMOVE_CONFLICT, coverage, lint, parseBriefPatches, questionsLeft, type Brief, type BriefPatch } from 'studio-shared';
 import { bad, conflict, notFound, ok } from '../../../_lib';
-import { db, patchBrief } from '@/lib/mock/studio/store';
+import { answeredCount, db, patchBrief } from '@/lib/mock/studio/store';
 import { isSite, patchSiteBrief, siteBriefView } from '@/lib/mock/studio/site/store';
 import type { SiteBrief } from 'studio-shared';
 
@@ -10,7 +10,7 @@ const view = (slug: string, version?: number) => {
   const all = db().briefs[slug];
   if (!all) return null;
   const cur = version ? all.find((v) => v.version === version) ?? all[all.length - 1] : all[all.length - 1];
-  return { ...cur, detail: coverage(cur.data), lint: lint(cur.data), versions: all.map((v) => ({ version: v.version, coverage: v.coverage, approvedAt: v.approvedAt, createdAt: v.createdAt })) };
+  return { ...cur, detail: coverage(cur.data), lint: lint(cur.data), left: cur.approvedAt ? null : questionsLeft(cur.data, answeredCount(slug)), versions: all.map((v) => ({ version: v.version, coverage: v.coverage, approvedAt: v.approvedAt, createdAt: v.createdAt })) };
 };
 
 /** The API's answers to a change that does not apply: a removal that found nothing is a 409, the rest 400. */

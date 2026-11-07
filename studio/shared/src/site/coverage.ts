@@ -2,6 +2,7 @@
  * Site coverage: how complete a site Brief is, per dimension. Deterministic, like ../coverage.ts, so the
  * interview steers by it and the Approve gate can trust it.
  */
+import type { DEPTHS } from '../brief';
 import type { SiteBrief } from './brief';
 
 export const SITE_DIMENSIONS = [
@@ -100,4 +101,24 @@ export function siteStageOf(b: SiteBrief, cov: SiteCoverage = siteCoverage(b), a
   }
   const last = SITE_STAGES[of - 1];
   return { key: last.key, label: last.label, number: of, of, focus: null };
+}
+
+/** Questions per website interview depth, `[least, most]`: the site interview asks fewer than an app's (it hands over by 5, 9 and 18). */
+export const SITE_DEPTH_QUESTIONS = { quick: [3, 5], standard: [6, 8], thorough: [12, 15] } as const satisfies Record<(typeof DEPTHS)[number], readonly [number, number]>;
+
+/**
+ * How many questions the website interview has left (see `questionsLeft`). 0 when the brief is ready (`SITE_REVIEW_AT`, where the
+ * interview hands over). Otherwise at least what is open (one question per open dimension, and the organisation's when only its
+ * industry is missing), at least the depth's least number less those answered, and never below 1.
+ */
+export function siteQuestionsLeft(b: SiteBrief, answered: number): number {
+  const cov = siteCoverage(b);
+  if (cov.total >= SITE_REVIEW_AT) return 0;
+  let need = 0;
+  for (const s of SITE_STAGES) {
+    const open = (s.dims as readonly SiteDimensionKey[]).filter((d) => cov.byDimension[d] < 100).length;
+    need += (open || (s.key === 'organisation' && !b.context.industry.trim())) ? Math.max(1, open) : 0;
+  }
+  const done = Math.max(0, Math.floor(answered) || 0);
+  return Math.max(1, need, SITE_DEPTH_QUESTIONS[b.context.depth][0] - done);
 }

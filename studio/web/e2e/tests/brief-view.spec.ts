@@ -43,6 +43,12 @@ type Asking = {
   fail?: number;
   /** Studio writes `patch` (it is shown as it comes) but the brief does not take it: the turn ends in the unsaved error, and nothing is stored. */
   unsaved?: boolean;
+  /**
+   * What the brief view says is left to ask when this many answers are in (`left`): the artifact's count, 9 questions in all, so 6 answered
+   * is "About 3 more questions" and each answer takes one off, down to "One more question". 0 when `ready`. A function of the answers
+   * sent, as the server's is, so the head follows each refetch.
+   */
+  left?: (answers: number) => number | undefined;
 };
 
 /** Harbour cut after `answered` answers; each answer sent gets the transcript's next question back. Returns what was sent. */
@@ -58,8 +64,10 @@ async function asking(page: Page, request: APIRequestContext, o: Asking) {
   await page.route(BRIEF, async (route) => {
     if (route.request().method() === 'PATCH') calls.patch.push(route.request().postDataJSON());
     if (refused) await new Promise((r) => setTimeout(r, 900));   // the brief is read again slowly: what was shown live is on the page meanwhile
-    const body = (await (await request.get(`${MOCK}/projects/harbour/brief`)).json()) as { data: BriefData };
+    const body = (await (await request.get(`${MOCK}/projects/harbour/brief`)).json()) as { data: BriefData; left?: number | null };
     cut(body.data, o.answered);
+    const left = o.left ? o.left(n) : o.ready ? 0 : Math.max(1, 9 - n);
+    if (left === undefined) delete body.left; else body.left = left;
     o.brief?.(body.data);
     if (patched && o.patch?.path === 'screens.-') body.data.screens.push(o.patch.value as Screen);
     await route.fulfill({ json: body });
@@ -201,6 +209,83 @@ test.describe('the Brief view', () => {
     await page.route(BRIEF, (route) => route.fulfill({ status: 500, json: { message: 'boom' } }));
     await page.goto('/p/harbour');
     await expect(page.locator('.s-panel .k-briefpanel__body')).toHaveText('The brief didn’t load.', { timeout: 15_000 });
+  });
+
+  test('the head counts the questions left as the artifact does, in a polite live region: each answer takes one off', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const calls = await asking(page, request, { answered: 6 });
+    await open(page);
+    const head = page.locator('.s-panel .k-briefpanel__head'), count = head.locator('.k-briefpanel__meta[aria-live="polite"]');
+    await expect(count).toHaveText('About 3 more questions');
+    await expect(count.locator('.k-num')).toHaveText('3');
+    await expect(head).not.toContainText('covered');
+    await expect(head).not.toContainText('%');
+    await expect(head).not.toContainText('Ready to plan');
+    await page.keyboard.press('1');
+    await expect.poll(() => calls.messages).toEqual(['Charge a £20 fee']);
+    await expect(count).toHaveText('About 2 more questions');
+    await page.keyboard.press('1');   // the question that came back is open, and answered in turn
+    await expect.poll(() => calls.messages).toHaveLength(2);
+    await expect(count).toHaveText('One more question');
+    await expect(count.locator('.k-num')).toHaveCount(0);
+    await expect(count).toBeAttached();   // the same live region, its words changed
+  });
+
+  test('"Ready to plan" when the brief is ready: no count and no percentage', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');   // Harbour is ready: the mock's own `left` is 0
+    await open(page);
+    const head = page.locator('.s-panel .k-briefpanel__head');
+    await expect(head).toContainText('Ready to plan');
+    await expect(head.locator('.k-briefpanel__meta[aria-live="polite"]')).toHaveText('');
+    await expect(head).not.toContainText('more question');
+    await expect(head).not.toContainText('covered');
+  });
+
+  test('the mock counts what is left with the API’s function: Fieldnote’s head, and `left` of every version of the brief', async ({ request, page }) => {
+    // Fieldnote is a draft at 37%, three answers in: the six things still open outweigh a standard interview's eight less three
+    const fieldnote = (await (await request.get(`${MOCK}/projects/fieldnote/brief`)).json()) as { left: number | null };
+    expect(fieldnote.left).toBe(6);
+    expect(((await (await request.get(`${MOCK}/projects/tidemark/brief`)).json()) as { left: number | null }).left).toBeNull();   // approved: not being interviewed
+    await page.goto('/p/fieldnote');
+    await expect(page.locator('.s-panel .k-briefpanel__head .k-briefpanel__meta[aria-live="polite"]')).toHaveText('About 6 more questions');
+  });
+
+  test('an API with no count shows none, never the percentage', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 6, left: () => undefined });
+    await open(page);
+    const head = page.locator('.s-panel .k-briefpanel__head');
+    await expect(head.locator('.k-briefpanel__meta[aria-live="polite"]')).toHaveText('');
+    await expect(head).not.toContainText('covered');
+    await expect(head).not.toContainText('%');
+  });
+
+  test('while the brief is read again the count stays, and the head does not move', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    // the unsaved turn reads the brief again, slowly (asking: 900ms), and Studio's answer did not count
+    await asking(page, request, { answered: 7, patch: ANSWER_PHYSIO, unsaved: true, hold: 200 });
+    let reads = 0;
+    page.on('request', (r) => { if (r.method() === 'GET' && BRIEF.test(r.url())) reads++; });
+    await open(page);
+    const count = page.locator('.s-panel .k-briefpanel__head .k-briefpanel__meta[aria-live="polite"]');
+    await expect(count).toHaveText('About 2 more questions');
+    const box = await count.boundingBox(), before = reads;
+    await page.keyboard.press('1');
+    await expect.poll(() => reads).toBeGreaterThan(before);   // the brief is being read again
+    for (const wait of [0, 300, 300]) {
+      await page.waitForTimeout(wait);
+      await expect(count).toHaveText('About 2 more questions');
+      expect(await count.boundingBox()).toEqual(box);
+    }
+    await expect(page.locator('.k-toast')).toHaveText('Studio couldn’t save that to the brief.');
+    await expect(count).toHaveText('About 2 more questions');
+  });
+
+  test('a count that is not a count (below one) says nothing rather than something wrong', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 6, left: () => -2 });
+    await open(page);
+    await expect(page.locator('.s-panel .k-briefpanel__head .k-briefpanel__meta[aria-live="polite"]')).toHaveText('');
   });
 
   test('the brief and the map light each other: a mention, a sentence, a screen', async ({ page, request }) => {

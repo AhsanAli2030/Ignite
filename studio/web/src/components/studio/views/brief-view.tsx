@@ -36,6 +36,28 @@ const atHome = (c: CinderApi) => !!c.state().perch?.matches('.k-composer, .k-rai
 const what = (n: MapData['nodes'][number]) => JSON.stringify({ ...n, lane: undefined, col: undefined });
 
 /**
+ * The questions left, as the artifact says it (`setLeft`): "About 3 more questions", then "One more question". The element stays in the
+ * head (a live region has to be there before its words change), empty when there is no count; a new number changes the text in place
+ * and fades in over 200ms, so nothing moves.
+ */
+function Left({ n }: { n: number | null }) {
+  const el = useRef<HTMLSpanElement>(null);
+  const was = useRef<number | null>(null);
+  useEffect(() => {
+    const before = was.current;
+    was.current = n;
+    if (before === null || before < 1 || n === null || n < 1 || before === n || !el.current) return;   // words that were not there are not "changed"
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.current.animate(still ? { opacity: [0, 1] } : { opacity: [0, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: 200, easing: 'ease' });
+  }, [n]);
+  return (
+    <span ref={el} className="k-briefpanel__meta" aria-live="polite">
+      {n !== null && n >= 1 && (n > 1 ? <>About <span className="k-num">{n}</span> more questions</> : 'One more question')}
+    </span>
+  );
+}
+
+/**
  * The map as the interview left it. The brief stage draws no records, so no lane or row is kept free for them here: the screens
  * get the room (the Plan view draws its own map, with them).
  */
@@ -248,11 +270,10 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   }
 
   const writing = iv.live !== null;
+  const ready = p.status === 'DRAFTING' && p.briefReady;
   const state = view?.approvedAt
     ? <span className="k-briefpanel__meta">Version <span className="k-num">{view.version}</span> · approved</span>
-    : p.status === 'DRAFTING' && p.briefReady
-      ? <span className="s-brief-ready"><Icon name="check" size="sm" />Ready to plan</span>
-      : <span className="k-briefpanel__meta"><span className="k-num">{p.coverage}%</span> covered</span>;
+    : ready && <span className="s-brief-ready"><Icon name="check" size="sm" />Ready to plan</span>;
 
   return (
     <div className="k-briefpanel s-brief-panel" data-tab={tab}>
@@ -262,7 +283,10 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
           <SegItem pressed={tab === 'brief'} live={writing && tab !== 'brief'} onClick={() => setTab('brief')}>Brief</SegItem>
           <SegItem pressed={tab === 'map'} live={hot && tab !== 'map'} onClick={() => { setTab('map'); requestAnimationFrame(waitBy); }}>Map</SegItem>
         </Seg>
-        {state}
+        <div className="s-brief-state">
+          <Left n={view?.approvedAt || ready ? null : view?.left ?? null} />
+          {state}
+        </div>
       </header>
       <Split
         className="s-brief-split"

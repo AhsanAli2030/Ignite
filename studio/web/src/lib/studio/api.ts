@@ -66,6 +66,8 @@ const SETTINGS_WAIT = 15_000;
 export type BriefView = BriefVersion & {
   detail: Coverage;
   lint: LintItem[];
+  /** The questions the interview has left (studio-shared `questionsLeft`); null once approved. Absent from an older API: the head then counts nothing. */
+  left?: number | null;
   versions: { version: number; coverage: number; approvedAt: string | null; createdAt: string }[];
 };
 export type SpecView = { tree: SpecNode[] | null; builds: { jobId: string; number: number; briefVersion: number; endedAt: string | null }[] };
@@ -336,6 +338,8 @@ export function useStopPreview() {
 export type SiteBriefView = SiteBriefVersion & {
   detail: SiteCoverage;
   lint: LintItem[];
+  /** As an app's: the questions the interview has left; null once approved, absent from an older API. */
+  left?: number | null;
   versions: { version: number; coverage: number; approvedAt: string | null; createdAt: string }[];
 };
 export const siteKeys = {

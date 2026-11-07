@@ -9,7 +9,7 @@ import { parsePatches, refuseChange, writeBrief } from './brief-write';
 import { PictureCache } from './pictures';
 import { PreviewService } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
-import { APPROVE_AT, DEPTHS, SITE_REVIEW_AT, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, siteBriefSchema, siteCoverage, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
+import { APPROVE_AT, DEPTHS, SITE_REVIEW_AT, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, questionsLeft, siteBriefSchema, siteCoverage, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
 import { UsageService } from './usage.service';
 
 /** Deep, quiet tones for a project's mark; picked from the slug so a project keeps its colour. */
@@ -362,6 +362,14 @@ export class ProjectsService implements OnModuleInit {
     return { version: row.version, data: this.briefData(row), coverage: row.coverage, approvedAt: iso(row.approvedAt), createdAt: row.createdAt.toISOString() };
   }
 
+  /**
+   * The questions the person has answered: their messages less the first, which is the one-liner. The count of questions left
+   * (`left` in the brief view) is measured against it.
+   */
+  async answered(projectId: string) {
+    return Math.max(0, (await this.prisma.message.count({ where: { projectId, role: 'PERSON' } })) - 1);
+  }
+
   async briefView(user: AuthUser, slug: string, version?: number) {
     const p = await this.find(user, slug);
     const all = await this.prisma.brief.findMany({ where: { projectId: p.id }, orderBy: { version: 'asc' } });
@@ -372,6 +380,8 @@ export class ProjectsService implements OnModuleInit {
       ...this.briefVersionView(cur),
       detail: coverage(data),
       lint: lint(data),
+      /** The questions the interview has left: null once the version is approved (it is not being interviewed any more). */
+      left: cur.approvedAt ? null : questionsLeft(data, await this.answered(p.id)),
       versions: all.map((v) => ({ version: v.version, coverage: v.coverage, approvedAt: iso(v.approvedAt), createdAt: v.createdAt.toISOString() })),
     };
   }

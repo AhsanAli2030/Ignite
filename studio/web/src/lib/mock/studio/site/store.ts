@@ -4,7 +4,7 @@
  * the site, its CHANGE jobs edit it. Job progress is derived from the clock against a recorded script.
  */
 import {
-  applySitePatch, emptySiteBrief, isBlocked, LOOK_REQUEST, siteBriefSchema, siteCoverage, siteLint, SITE_APPROVE_AT, tileNeed, tilePicture,
+  applySitePatch, emptySiteBrief, isBlocked, LOOK_REQUEST, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, SITE_APPROVE_AT, tileNeed, tilePicture,
   type BriefPatch, type JobEvent, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type StoredJobEvent,
 } from 'studio-shared';
 import type { Container, Job, Message, Project, ProjectStatus } from '../schemas';
@@ -270,12 +270,15 @@ export function createSite(line: string, depth?: string): Project {
 
 /* ---------- brief ---------- */
 
+/** The questions the person has answered: their messages less the first, the one-liner (as the API counts them). */
+const answeredCount = (slug: string) => Math.max(0, (sdb().messages[slug] ?? []).filter((m) => m.role === 'PERSON').length - 1);
+
 export function siteBriefView(slug: string, version?: number) {
   const all = sdb().briefs[slug];
   const found = version ? all.find((v) => v.version === version) : all[all.length - 1];
   if (!found) return null;
   const cur = withAssets(slug, found);
-  return { ...cur, detail: siteCoverage(cur.data), lint: siteLint(cur.data), versions: all.map((v) => ({ version: v.version, coverage: v.coverage, approvedAt: v.approvedAt, createdAt: v.createdAt })) };
+  return { ...cur, detail: siteCoverage(cur.data), lint: siteLint(cur.data), left: cur.approvedAt ? null : siteQuestionsLeft(cur.data, answeredCount(slug)), versions: all.map((v) => ({ version: v.version, coverage: v.coverage, approvedAt: v.approvedAt, createdAt: v.createdAt })) };
 }
 
 export function patchSiteBrief(slug: string, change: BriefPatch[] | { data: SiteBrief }) {

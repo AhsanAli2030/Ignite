@@ -8,7 +8,7 @@ import { parsePatches, refuseChange, writeBrief } from '../brief-write';
 import { GEN_SITES } from '../paths';
 import { ProjectsService } from '../projects.service';
 import {
-  applySitePatch, siteAssetSchema, siteBriefSchema, siteCoverage, siteLint,
+  applySitePatch, siteAssetSchema, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft,
   type BriefPatch, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan,
 } from '../shared';
 import { imageInfo } from './image-info';
@@ -100,6 +100,8 @@ export class SiteService {
       ...this.briefVersionView(cur, p.slug),
       detail: siteCoverage(data),
       lint: siteLint(data),
+      /** As an app's: the questions the interview has left, null once the version is approved. */
+      left: cur.approvedAt ? null : siteQuestionsLeft(data, await this.projects.answered(p.id)),
       versions: all.map((v) => ({ version: v.version, coverage: v.coverage, approvedAt: iso(v.approvedAt), createdAt: v.createdAt.toISOString() })),
     };
   }

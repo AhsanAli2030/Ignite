@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { DIMENSIONS, applyPatch, briefSchema, coverage, lint, spendOf, stageOf, type Brief, type DimensionKey } from 'studio-shared';
+import { DEPTH_QUESTIONS, DIMENSIONS, applyPatch, briefSchema, coverage, lint, questionsLeft, spendOf, stageOf, type Brief, type DimensionKey } from 'studio-shared';
 import { authProblem, claudeEnv } from './auth.ts';
 import { supportedFonts } from './fonts.ts';
 
@@ -37,9 +37,6 @@ const inputSchema = z.object({
   answer: z.string(),
 });
 type Line = z.infer<typeof inputSchema>['transcript'][number];
-
-/** Questions per interview depth: a target for the model, not a quota. */
-const DEPTH_TARGET = { quick: '4–6', standard: '8–12', thorough: '15–20' } as const;
 
 const STOP = new Set('a an the and or but of to in on for with at by from is are be it this that you your do does should would can will what who how when which there their they them we our i me my any as if so not no yes'.split(' '));
 const words = (t: string) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)));
@@ -66,11 +63,15 @@ function context(brief: Brief, version: number, transcript: Line[], answer: stri
   const asked = transcript.filter((m) => m.role === 'STUDIO');
   const recent = asked.slice(-3).map((m) => m.dimension ?? '?').join(', ') || 'none yet';
   const c = brief.context;
+  const [lo, hi] = DEPTH_QUESTIONS[c.depth];
+  // every question asked so far has its answer by now: the latest answer is the last one's
+  const left = questionsLeft(brief, asked.length);
+  const togo = left ? `about ${left} more question${left === 1 ? '' : 's'} to go (the person sees this estimate)` : 'none left: the brief is ready to review';
   return [
     `<brief version="${version}">\n${JSON.stringify(brief)}\n</brief>`,
     `<profile persona="${c.persona}" depth="${c.depth}" depthChosenByPerson="${c.depthLocked}">industry: ${c.industry || '?'} · scale: ${c.scale || '?'} · today: ${c.today || '?'} · goals: ${c.goals || '?'}</profile>`,
     `<stage number="${stage.number}" of="${stage.of}">${stage.label}${stage.focus ? ` — focus: ${stage.focus}` : ''}</stage>`,
-    `<progress>${asked.length} question${asked.length === 1 ? '' : 's'} asked so far; target for ${c.depth} depth${c.depthLocked ? ' (chosen by the person — keep it)' : ''} is ${DEPTH_TARGET[c.depth]}. Last asked about: ${recent}.</progress>`,
+    `<progress>${asked.length} question${asked.length === 1 ? '' : 's'} asked so far; ${togo}; target for ${c.depth} depth${c.depthLocked ? ' (chosen by the person — keep it)' : ''} is ${lo}–${hi}. Last asked about: ${recent}.</progress>`,
     `<coverage total="${cov.total}%">${dims}.</coverage>`,
     `<lint>${items.length ? items.map((i) => `${i.level}: ${i.section} — ${i.message}`).join('\n') : 'none'}</lint>`,
     `<transcript>\n${transcript.map((m) => (m.role === 'STUDIO' ? `Studio [${m.dimension ?? '?'}]: ${m.text}` : `Person: ${m.text}`)).join('\n')}\n</transcript>`,

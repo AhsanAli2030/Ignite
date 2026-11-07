@@ -167,6 +167,19 @@ test.describe('the Brief view of a website', () => {
     expect(errors).toEqual([]);
   });
 
+  test('the head counts the questions left for a website, as an app’s does: the site interview’s own function', async ({ page, request }) => {
+    await scenario(request, NORTH, 'DRAFTING');   // 38%, two answers in: six topics are still open (more than a standard interview's six less two)
+    expect(((await (await request.get(`${MOCK}/projects/${NORTH}/brief`)).json()) as { left: number | null }).left).toBe(6);
+    await open(page, NORTH, '', '.s-brief-doc');
+    const head = page.locator('.s-panel .k-briefpanel__head');
+    await expect(head.locator('.k-briefpanel__meta[aria-live="polite"]')).toHaveText('About 6 more questions');
+    await expect(head).not.toContainText('covered');
+    await scenario(request, MARROW, 'DRAFTING');   // 100% covered: ready, no count
+    await open(page, MARROW, '', '.s-brief-doc');
+    await expect(head).toContainText('Ready to plan');
+    await expect(head.locator('.k-briefpanel__meta[aria-live="polite"]')).toHaveText('');
+  });
+
   test('a sentence that is one field patches it; any other goes to Studio in the person’s words', async ({ page, request }) => {
     await scenario(request, MARROW, 'DRAFTING');
     const sent: { url: string; body: unknown }[] = [];
