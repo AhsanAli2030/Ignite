@@ -277,6 +277,16 @@ Each state uses the screen's own Kiln component and words. Where the screens giv
 
 **Physics.** Things the person moves (drag, fling, drop) use physics, not fixed tweens. Every motion is interruptible. Reduced motion keeps fades only. Frequent and keyboard actions don't animate.
 
+**Fluid interfaces (Apple, *Designing Fluid Interfaces*, WWDC 2018; adopted by the person 2026-11-07).** Tasks 17, 18 and 19 are reviewed against these rules:
+- Feedback comes on pointer-down and stays continuous through the gesture. No input is locked out during a transition.
+- Touchable motion runs on springs. Each spring starts from the live on-screen value and carries its velocity through a re-target. X and Y are separate springs.
+- Spring defaults: damping 1.0, response 0.3–0.4 s. Damping is about 0.8 only after a flick or a throw.
+- On release, the pointer's velocity is handed to the spring. The snap target is the one nearest the projected endpoint, `current + (v/1000)·d/(1−d)` with `d = 0.998`. The sign of the velocity decides commit or reverse.
+- A drag tracks the pointer 1:1 and keeps the grab offset (Pointer Events + `setPointerCapture`). There are about 10 px of hysteresis before a direction commits.
+- Edges rubber-band.
+- A thing leaves by the path it came in. A popover or sheet grows from its trigger.
+- One small spring + projection helper lives in the Kiln runtime beside `cinder-runtime.js`. Cinder and every other moving element share it, and it adds no new runtime dependency.
+
 ### Task 17: Cinder physics in the app
 
 **Files:**
