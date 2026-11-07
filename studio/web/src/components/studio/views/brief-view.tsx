@@ -32,6 +32,26 @@ const shown = (el: Element | null | undefined): el is Element => !!el && el.getC
 const typing = () => !!document.querySelector<HTMLTextAreaElement>('.k-composer__input')?.value.trim();
 /** Home is the composer, or the folded conversation's rail: called again while home is out of sight, Cinder would show where it was. */
 const atHome = (c: CinderApi) => !!c.state().perch?.matches('.k-composer, .k-rail__foot');
+/** What Cinder keeps clear of on the map, besides the perch itself: screens, notes, lane names and verbs. */
+const MAP_TEXT = '.s-fm-node, .s-fm-ask, .s-fm-rule, .s-fm-badge, .s-fm-lane__name, .s-fm-verb';
+/**
+ * Whether Cinder can wait on `el`'s top edge (interview-v2's waitBy): `el` is wholly inside the visible map (`pane`), and somewhere along its
+ * edge a body's room above it, inside the map too, covers none of what the map says. Cinder finds the clearest place along an edge it sees; but
+ * for a perch it cannot see it steps on the nearest other, and a crowded edge leaves it over the words, so the page asks first. The sizes are
+ * Cinder's own (`covered` in kiln's bundle: 22 by 18 sprite pixels, at its scale of 2). Whole screens and notes stand for their text.
+ */
+function perchFree(el: Element, pane: Element): boolean {
+  const r = el.getBoundingClientRect(), p = pane.getBoundingClientRect(), s = 2;
+  if (!r.width || r.left < p.left || r.right > p.right || r.top < p.top || r.bottom > p.bottom) return false;
+  const others = [...pane.querySelectorAll(MAP_TEXT)].filter((o) => o !== el).map((o) => o.getBoundingClientRect()), m = Math.min(8 * s, r.width / 2);
+  for (let x = r.left + m; x <= r.right - m + 0.5; x += 6) {
+    const l = x - 11 * s, rr = x + 11 * s, t = r.top - 18 * s + 2, b = r.top - 2;
+    if (l < p.left || rr > p.right || t < p.top) continue;
+    if (!others.some((q) => Math.min(rr, q.right) - Math.max(l, q.left) > 0 && Math.min(b, q.bottom) - Math.max(t, q.top) > 0)) return true;
+  }
+  return false;
+}
+
 /** What a node is, without where it sits: a screen moved by another one is not touched. */
 const what = (n: MapData['nodes'][number]) => JSON.stringify({ ...n, lane: undefined, col: undefined });
 
@@ -124,14 +144,27 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const latest = useRef({ open: iv.open, brief, data, answering: iv.answering, site });
   useEffect(() => { latest.current = { open: iv.open, brief, data, answering: iv.answering, site }; });
 
-  /** Cinder waits beside the open question's note, listening (interview-v2's `waitBy`), else beside the screen it is about; with none in sight, or the person typing, at home. */
+  /**
+   * Where Cinder waits (interview-v2's `waitBy`): the open question's note, else the screen the question is about, each only when Cinder can
+   * sit on it clear of the map's words and inside the visible map (`perchFree`); else nowhere, and Cinder is at home.
+   */
+  const aim = (): Element | null => {
+    const { open, brief: b, data: d, site: isSite } = latest.current, m = map.current;
+    if (!open || !b || !d || !m) return null;
+    const free = (id: string | null) => { const el = id ? m.node(id) : null; return el && shown(el) && perchFree(el, m.root) ? el : null; };
+    return free(d.notes?.some((n) => n.id === 'q-open') ? 'note:q-open' : null) ?? free(nodeAbout(open, b, d, isSite));
+  };
+  const sat = useRef<Element | null | undefined>(undefined);   // what Cinder was last sent to wait by (null: home); undefined before the first time
+
+  /** Cinder waits beside what `aim` finds, listening; with none, or the person typing, at home. */
   const waitBy = () => {
-    const { open, brief: b, data: d, answering, site: isSite } = latest.current;
+    const { open, answering } = latest.current;
     if (!cinder || !answering || cycling.current) return;
     ++gen.current;
-    const id = open && b && d ? (d.notes?.some((n) => n.id === 'q-open') ? 'note:q-open' : nodeAbout(open, b, d, isSite)) : null, el = id ? map.current?.node(id) : null;
+    const el = aim();
+    sat.current = el;
     cinder.mood(open ? 'listening' : 'idle');
-    if (shown(el) && !typing()) void cinder.work(el, { mood: 'listening' });
+    if (el && !typing()) void cinder.work(el, { mood: 'listening' });
     else if (!atHome(cinder)) void cinder.home();
   };
 
@@ -265,6 +298,24 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     return () => { clearTimeout(t); ++trips.current; cycling.current = false; document.removeEventListener('input', onInput); document.removeEventListener('studio:panes', onPanes); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- waitBy reads refs
   }, [cinder]);
+
+  // the check holds while the map is as it was. A fold or an open fires `studio:panes` (above); nothing fires for the map pane scrolling or being resized,
+  // which can bring the note in or push it out, so these two are heard here, and Cinder is sent again only when `aim` has changed its mind
+  const hasMap = !!data?.nodes.length;
+  useEffect(() => {
+    const root = map.current?.root;
+    if (!cinder || !root) return;
+    let frame = 0;
+    const recheck = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => { if (sat.current !== undefined && !cycling.current && latest.current.answering && aim() !== sat.current) waitBy(); });
+    };
+    const ro = new ResizeObserver(recheck);
+    ro.observe(root);
+    root.addEventListener('scroll', recheck, { passive: true });
+    return () => { cancelAnimationFrame(frame); ro.disconnect(); root.removeEventListener('scroll', recheck); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- aim and waitBy read refs
+  }, [cinder, hasMap]);
 
   if (!p || !brief || !data) {
     return (

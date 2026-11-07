@@ -759,6 +759,28 @@ test.describe('open questions on the map', () => {
     }
     return [...new Set(out)];
   });
+  /**
+   * The words of the map that Cinder's drawn body covers: the body's pixels (its svg's rects) against the text of every `[data-key]` piece (a
+   * screen's name and what happens there, a note's label). Empty while Cinder is not on screen.
+   */
+  const covered = (page: Page) => page.evaluate(() => {
+    if (!window.Kiln.cinder.live().state().shown) return [];
+    const px = [...document.querySelectorAll('.k-cinder-live__body svg rect')].map((r) => r.getBoundingClientRect()).filter((r) => r.width > 0);
+    if (!px.length) return [];
+    const body = { l: Math.min(...px.map((r) => r.left)), r: Math.max(...px.map((r) => r.right)), t: Math.min(...px.map((r) => r.top)), b: Math.max(...px.map((r) => r.bottom)) };
+    const out: string[] = [], range = document.createRange();
+    for (const piece of document.querySelectorAll<HTMLElement>('.s-fm [data-key]')) {
+      for (const walk = document.createTreeWalker(piece, NodeFilter.SHOW_TEXT); walk.nextNode();) {
+        const text = walk.currentNode as Text;
+        if (!/\S/.test(text.data)) continue;
+        range.selectNodeContents(text);
+        for (const q of range.getClientRects()) if (Math.min(body.r, q.right) - Math.max(body.l, q.left) > 1 && Math.min(body.b, q.bottom) - Math.max(body.t, q.top) > 1) out.push(`${piece.dataset.key}: ${text.data.trim()}`);
+      }
+    }
+    return [...new Set(out)];
+  });
+  /** Nothing on the page is still moving but what moves forever: the moment to look at where Cinder is. */
+  const calm = async (page: Page) => { await page.mouse.move(0, 0); await page.waitForTimeout(1400); };
   /** Two boxes share ground. */
   const overlap = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
 
@@ -853,6 +875,44 @@ test.describe('open questions on the map', () => {
     const along = (await upright(page)) ? 'y' : 'x';
     expect(Math.abs((await box(note(page, 'q-1')))[along] - (await box(node(page, 'invoices')))[along])).toBeLessThan(2);
     expect(Math.abs((await box(note(page, 'q-2')))[along] - (await box(node(page, 'my-day')))[along])).toBeLessThan(2);
+  });
+
+  test('at 1440 Cinder waits by the open question’s note, and covers none of the map’s words', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 8 });
+    await open(page);
+    await expect(note(page)).toBeVisible();
+    await expect.poll(() => perch(page), { timeout: 6000 }).toBe('note:q-open');
+    await calm(page);
+    expect(await perch(page)).toBe('note:q-open');
+    expect(await covered(page)).toEqual([]);
+  });
+
+  test('at 1100 with the map open, the note at the clipped edge is not where Cinder waits; it covers none of the map’s words, and goes to the note once the pane is scrolled to it, and leaves it when scrolled away', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 8, brief: holding({ text: 'Should a recorded leave day count as covered for the lock rule?', label: 'Leave counts as covered?', about: 'page:invoices' }) });
+    await page.setViewportSize({ width: 1100, height: 760 });
+    await open(page);
+    await page.locator('.s-brief-split > .k-rail[aria-label="Map"]').click();
+    await expect(note(page)).toBeVisible();
+    await calm(page);
+    const wholly = () => page.evaluate(() => {
+      const n = document.querySelector('.s-fm [data-note="q-open"]')!.getBoundingClientRect(), p = document.querySelector('.s-fm')!.getBoundingClientRect();
+      return n.left >= p.left && n.right <= p.right && n.top >= p.top && n.bottom <= p.bottom;
+    });
+    expect(await wholly()).toBe(false);                 // Physio’s lane is cut by the pane’s edge
+    expect(await perch(page)).not.toBe('note:q-open');  // so Cinder is not sent there (it would step on the nearest perch it can see, over Appointments’ title)
+    expect(await covered(page)).toEqual([]);
+    // scrolled until the note is wholly in view, Cinder goes to it; scrolled back, it leaves
+    await page.locator('.s-fm').evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+    await expect.poll(() => wholly()).toBe(true);
+    await expect.poll(() => perch(page), { timeout: 6000 }).toBe('note:q-open');
+    await calm(page);
+    expect(await covered(page)).toEqual([]);
+    await page.locator('.s-fm').evaluate((el) => { el.scrollLeft = 0; });
+    await expect.poll(() => perch(page), { timeout: 6000 }).not.toBe('note:q-open');
+    await calm(page);
+    expect(await covered(page)).toEqual([]);
   });
 
   test('a link never runs over a screen: a question about the front desk’s first screen goes round by the gutter, and one about Book online, two lanes from a free cell, gets a new column', async ({ page, request }) => {
@@ -969,8 +1029,8 @@ test.describe('open questions on the map', () => {
     for (const id of ['book', 'appointments', 'today', 'patients', 'invoices', 'my-day', 'clinics']) for (const n of [asked, held]) expect(overlap(n, await box(node(page, id)))).toBe(false);
     expect(overlap(asked, held)).toBe(false);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    await page.mouse.move(0, 0);
-    await page.waitForTimeout(400);
+    await calm(page);
+    expect(await covered(page)).toEqual([]);   // Cinder covers none of the map’s words (it is at home, out of sight with the conversation, or on a perch that is clear)
     await shot(page, 'brief-view-ask-390');
   });
 
