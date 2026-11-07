@@ -43,3 +43,18 @@ export function renewSession(sentAt: number): Promise<Renewal> {
   });
   return inFlight;
 }
+
+/**
+ * Where to go once signed in again: the `?next=` of a sign-in link, only when it is a path inside Studio (never another site,
+ * never the sign-in page itself).
+ */
+export function returnPath(raw: string | null | undefined): string | null {
+  if (!raw || raw[0] !== '/' || raw[1] === '/' || /[\u0000-\u001f\\]/.test(raw) || /^\/login(?:[/?#]|$)/.test(raw)) return null;
+  return raw;
+}
+
+/** The sign-in address that brings the person back to `from` (the page they are on) afterwards. Home needs no return path. */
+export function signInHref(from: string = `${location.pathname}${location.search}`): string {
+  const back = returnPath(from);
+  return back && back !== '/' ? `/login?next=${encodeURIComponent(back)}` : '/login';
+}

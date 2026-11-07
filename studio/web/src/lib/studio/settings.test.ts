@@ -1,0 +1,48 @@
+import { expect, test } from 'bun:test';
+import { z } from 'zod';
+import { LIMITS, builtAgo, limitError, loadFailed, sameAs, saveFailed, uptime } from './settings';
+
+const L = Object.fromEntries(LIMITS.map((l) => [l.key, l]));
+
+test('a limit is a number above zero and inside what the API keeps', () => {
+  expect(limitError(L.turns, '120')).toBeNull();
+  expect(limitError(L.costUsd, '12.5')).toBeNull();
+  for (const bad of ['', '  ', '0', '-3', 'abc', '1e999']) expect(limitError(L.costUsd, bad)).toBe('Enter a number above zero.');
+  expect(limitError(L.turns, '5')).toBe('Enter a whole number from 10 to 1000.');
+  expect(limitError(L.turns, '12.5')).toBe('Enter a whole number from 10 to 1000.');
+  expect(limitError(L.costUsd, '501')).toBe('Enter a number up to 500.');
+  expect(limitError(L.gateRounds, '11')).toBe('Enter a whole number up to 10.');
+  expect(limitError(L.minutes, '4')).toBe('Enter a whole number from 5 to 600.');
+});
+
+test('typed "12.0" for 12 is no change', () => {
+  expect(sameAs('12.0', 12)).toBe(true);
+  expect(sameAs('', 0)).toBe(false);
+  expect(sameAs('13', 12)).toBe(false);
+});
+
+test('every failure is one sentence that never carries the API’s words', () => {
+  expect(saveFailed({ status: 403, message: 'Forbidden resource' }, 'The limits', 'x')).toBe('Only admins can do that.');
+  expect(saveFailed(new TypeError('Failed to fetch'), 'The look check', 'it’s still off')).toBe('Studio couldn’t be reached, so it’s still off.');
+  expect(saveFailed({ status: 500, message: 'P2002 unique constraint' }, 'The look check', 'it’s still off')).toBe('The look check couldn’t be saved, so it’s still off.');
+  expect(saveFailed({ status: 500 }, 'Tidemark', 'it’s still running', 'stopped')).toBe('Tidemark couldn’t be stopped, so it’s still running.');
+  const zod = z.object({ a: z.string() }).safeParse({}).error;
+  expect(loadFailed(zod, 'Settings')).toBe('Settings came back in a form Studio can’t read.');
+  expect(loadFailed(new TypeError('x'), 'Settings')).toBe('Settings couldn’t be loaded because Studio isn’t answering.');
+  expect(loadFailed(new DOMException('signal timed out', 'TimeoutError'), 'Settings')).toBe('Settings couldn’t be loaded because Studio isn’t answering.');
+  expect(loadFailed({ status: 500 }, 'Running previews')).toBe('Running previews couldn’t be loaded.');
+});
+
+test('time words', () => {
+  const now = Date.parse('2026-11-07T12:00:00Z');
+  const ago = (ms: number) => new Date(now - ms).toISOString();
+  const M = 60_000, H = 60 * M;
+  expect(uptime(ago(42 * M), now)).toBe('42m');
+  expect(uptime(ago(5 * H + 10 * M), now)).toBe('5h 10m');
+  expect(uptime(ago(25 * H), now)).toBe('1d 1h');
+  expect(uptime('nonsense', now)).toBe('—');
+  expect(builtAgo(ago(20_000), now)).toBe('just now');
+  expect(builtAgo(ago(26 * H), now)).toBe('26h ago');
+  expect(builtAgo(ago(5 * 24 * H), now)).toBe('5d ago');
+  expect(builtAgo('nonsense', now)).toBeNull();
+});

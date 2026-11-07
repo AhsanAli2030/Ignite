@@ -6,7 +6,7 @@
  * to /login; an unreachable API is an error, not a sign-out.
  */
 
-import { renewSession } from './session';
+import { renewSession, signInHref } from './session';
 
 type RequestMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -35,7 +35,7 @@ class ApiClient {
     private clearAuthAndRedirect(): void {
         if (typeof window === 'undefined') return;
         localStorage.removeItem('auth-storage'); // clear zustand-persisted user
-        window.location.href = '/login';
+        window.location.href = signInHref();   // with the page they were on, so signing in comes back to it
     }
 
     private buildUrl(path: string, params?: Record<string, string>): string {
@@ -69,7 +69,12 @@ class ApiClient {
 
         const url = this.buildUrl(path, options.params);
         const sentAt = Date.now();
-        const response = await fetch(url, config);
+        let response: Response;
+        try {
+            response = await fetch(url, config);
+        } catch {
+            throw { message: 'The server isn’t answering', status: 0 } as ApiError;   // network down: one shape, like every other failure
+        }
 
         // 401 → renew the session and retry; only a server with no session for us means signed out.
         if (response.status === 401 && !options.skipAuth) {
@@ -83,10 +88,14 @@ class ApiClient {
         }
 
         if (!response.ok) {
-            const error: ApiError = await response.json().catch(() => ({
-                message: `HTTP error ${response.status}`,
+            // the body is Nest's ({ message, error, statusCode }): the status is the one thing callers branch on
+            const body: unknown = await response.json().catch(() => null);
+            const fields = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+            const error: ApiError = {
+                ...fields,
+                message: typeof fields.message === 'string' ? fields.message : `HTTP error ${response.status}`,
                 status: response.status,
-            }));
+            };
             throw error;
         }
 

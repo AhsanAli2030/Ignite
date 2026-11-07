@@ -1,13 +1,14 @@
 /**
  * Auth Guard
  * Client-side UX gate (the backend is the real boundary). Waits for the session
- * probe to settle, then redirects: unauthenticated → /login, wrong role → 403.
+ * probe to settle, then redirects: unauthenticated → /login (keeping the page for after), wrong role → 403.
  */
 
 'use client';
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { signInHref } from '@/lib/services/session';
 import { useAuthStore } from '@/lib/stores';
 
 interface AuthGuardProps {
@@ -17,7 +18,7 @@ interface AuthGuardProps {
 
 export function AuthGuard({ children, requiredRoles }: AuthGuardProps) {
     const router = useRouter();
-    const { isAuthenticated, isLoading, hasHydrated, hasAnyRole } = useAuthStore();
+    const { isAuthenticated, isLoading, hasHydrated, hasAnyRole, leftOnPurpose } = useAuthStore();
 
     const ready = hasHydrated && !isLoading;
     const roleOk = !requiredRoles || requiredRoles.length === 0 || hasAnyRole(requiredRoles);
@@ -25,11 +26,11 @@ export function AuthGuard({ children, requiredRoles }: AuthGuardProps) {
     useEffect(() => {
         if (!ready) return;
         if (!isAuthenticated) {
-            router.replace('/login');
+            router.replace(leftOnPurpose ? '/login' : signInHref());   // a session that ended brings them back to the page; Sign out does not
         } else if (!roleOk) {
             router.replace('/');
         }
-    }, [ready, isAuthenticated, roleOk, router]);
+    }, [ready, isAuthenticated, roleOk, leftOnPurpose, router]);
 
     if (!ready) {
         return (

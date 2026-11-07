@@ -23,6 +23,8 @@ interface AuthState {
     isAuthenticated: boolean;
     isLoading: boolean;
     hasHydrated: boolean;
+    /** The person chose Sign out (not persisted): signing in again needs no return address. */
+    leftOnPurpose: boolean;
 }
 
 interface AuthActions {
@@ -44,12 +46,13 @@ export const useAuthStore = create<AuthStore>()(
             isAuthenticated: false,
             isLoading: true,
             hasHydrated: false,
+            leftOnPurpose: false,
 
-            setUser: (user) => set({ user, isAuthenticated: !!user }),
+            setUser: (user) => set({ user, isAuthenticated: !!user, ...(user ? { leftOnPurpose: false } : {}) }),
 
-            login: (user) => set({ user, isAuthenticated: true, isLoading: false }),
+            login: (user) => set({ user, isAuthenticated: true, isLoading: false, leftOnPurpose: false }),
 
-            logout: () => set({ user: null, isAuthenticated: false }),
+            logout: () => set({ user: null, isAuthenticated: false, leftOnPurpose: true }),
 
             setLoading: (isLoading) => set({ isLoading }),
 

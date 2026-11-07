@@ -363,9 +363,10 @@ export function addMessage(slug: string, m: Omit<Message, 'id' | 'createdAt'>): 
 export function containers(): Container[] {
   return db().projects.flatMap((p) => {
     const built = jobsFor(p.slug).find((j) => j.kind === 'BUILD' && j.status === 'PASSED' && j.webPort);
-    return built ? [{
+    // a preview that is stopped (asleep) is not running, so it is not listed
+    return built && p.previewAwake ? [{
       id: `ctr_${p.slug}`, projectSlug: p.slug, projectName: p.name, webPort: built.webPort!, apiPort: built.apiPort!,
-      startedAt: built.endedAt ?? p.updatedAt, state: p.previewAwake ? 'running' as const : 'idle' as const,
+      startedAt: built.endedAt ?? p.updatedAt, state: 'running' as const,
     }] : [];
   });
 }

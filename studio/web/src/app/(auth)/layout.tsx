@@ -1,16 +1,11 @@
 /**
- * Auth Layout
- * Shared layout wrapper for authentication routes.
+ * Auth layout: the canvas the sign-in form sits centred on (signin.html).
  */
+import type { Metadata } from 'next';
+import './auth.css';
 
-interface AuthLayoutProps {
-  children: React.ReactNode;
-}
+export const metadata: Metadata = { title: 'Sign in' };
 
-export default function AuthLayout({ children }: AuthLayoutProps) {
-  return (
-    <div className="min-h-screen bg-background">
-      <main className="min-h-screen">{children}</main>
-    </div>
-  );
+export default function AuthLayout({ children }: { children: React.ReactNode }) {
+  return <main id="main" className="s-signin">{children}</main>;
 }

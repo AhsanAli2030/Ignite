@@ -10,11 +10,6 @@ export function Eyebrow({ children, className }: { children: ReactNode; classNam
   return <div className={cn('studio-eyebrow', className)}>{children}</div>;
 }
 
-export function Display({ children, as: Tag = 'h1', size = 'md', className }: { children: ReactNode; as?: 'h1' | 'h2' | 'h3' | 'p'; size?: 'sm' | 'md' | 'lg'; className?: string }) {
-  const s = size === 'lg' ? 'text-[2.5rem] leading-[1.08] sm:text-display-lg' : size === 'md' ? 'text-[2rem] leading-[1.12] sm:text-display' : 'text-[1.5rem] leading-[1.2] sm:text-display-sm';
-  return <Tag className={cn('studio-display text-foreground text-balance', s, className)}>{children}</Tag>;
-}
-
 type Tone = 'muted' | 'info' | 'accent' | 'ok' | 'bad' | 'warn' | 'faint';
 const TONE: Record<Tone, string> = {
   muted: 'bg-muted-foreground',

@@ -7,9 +7,10 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, StoredJobEvent } from 'studio-shared';
-import type { BriefVersion, Container, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
+import { containerSchema, settingsSchema } from '@/lib/mock/studio/schemas';
+import type { BriefVersion, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
 import type { OutboxMessage, SiteAssetView, SiteBriefVersion, SiteView } from '@/lib/mock/studio/site/schemas';
-import { renewSession } from '@/lib/services/session';
+import { renewSession, signInHref } from '@/lib/services/session';
 
 export const MOCK = process.env.NEXT_PUBLIC_STUDIO_MOCK === '1';
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3201';
@@ -20,6 +21,13 @@ export const apiUrl = (p: string) => `${API}/apis/v1${p}`;
 /** An image the API names: an API path, or a full URL / a mock route as it is (the prototype serves its own). */
 export const srcUrl = (p: string) => (/^https?:\/\//.test(p) || p.startsWith('/api/mock/') ? p : apiUrl(p));
 
+/** A failed call: the API's words and its status (0: the server never answered), for the screens that branch on it. */
+export class StudioError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 /**
  * fetch with the session cookie. On a 401 the session is renewed (once, shared — see session.ts) and the
  * request sent again; only when the server says there is no session does the person go to sign in.
@@ -28,21 +36,25 @@ async function authed(url: string, init: RequestInit = {}): Promise<Response> {
   const go = () => fetch(url, { ...init, credentials: 'include', cache: 'no-store' });
   const sentAt = Date.now();
   const res = await go();
-  if (res.status !== 401 || MOCK) return res;
+  if (res.status !== 401) return res;
   const renewal = await renewSession(sentAt);
   if (renewal === 'renewed') return go();
-  if (renewal === 'unreachable') throw new Error('Studio’s server isn’t answering — trying again in a moment.');
+  if (renewal === 'unreachable') throw new StudioError('Studio’s server isn’t answering — trying again in a moment.', 0);
   localStorage.removeItem('auth-storage');
-  window.location.href = '/login';
+  window.location.href = signInHref();   // the page they were on comes back after signing in
   return res;
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await authed(`${BASE}${path}`, { ...init, headers: { 'content-type': 'application/json', ...init?.headers } });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((body as { message?: string }).message ?? `Request failed (${res.status})`);
+  if (!res.ok) throw new StudioError((body as { message?: string }).message ?? `Request failed (${res.status})`, res.status);
   return body as T;
 }
+
+/** `signal` that also ends after `ms`: Settings answers fast, so silence this long is "not answering" (and a write that hangs would hold every later one). */
+const within = (ms: number, signal?: AbortSignal) => (signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms));
+const SETTINGS_WAIT = 15_000;
 
 export type BriefView = BriefVersion & {
   detail: Coverage;
@@ -151,8 +163,29 @@ export const useSpecModel = (slug: string, enabled = true) =>
     },
     enabled,
   });
-export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: () => call<Settings>('/admin/settings') });
-export const useContainers = () => useQuery({ queryKey: keys.containers, queryFn: () => call<Container[]>('/admin/containers'), refetchInterval: 5000 });
+/**
+ * What Settings reads, parsed: a payload that doesn't fit is an error (one sentence on the screen), an unknown key is ignored.
+ * `enabled`: false for a person who is not an admin. No retries: the screen says so and offers Try again. Coming back to the tab
+ * reads them again, since an admin elsewhere may have changed them.
+ */
+export const useSettings = (enabled = true) =>
+  useQuery({
+    queryKey: keys.settings,
+    queryFn: async ({ signal }) => settingsSchema.parse(await call<unknown>('/admin/settings', { signal: within(SETTINGS_WAIT, signal) })),
+    enabled,
+    retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+/** The running previews (admins only), listed again every 5 seconds. */
+export const useContainers = (enabled = true) =>
+  useQuery({
+    queryKey: keys.containers,
+    queryFn: async ({ signal }) => containerSchema.array().parse(await call<unknown>('/admin/containers', { signal: within(SETTINGS_WAIT, signal) })),
+    enabled,
+    retry: false,
+    refetchInterval: 5000,
+  });
 
 export function useCreateProject() {
   const qc = useQueryClient();
@@ -253,12 +286,36 @@ export function useWakePreview(slug: string) {
   });
 }
 
+export type SettingsPatch = { limits?: Partial<Settings['limits']>; concurrency?: number; review?: boolean };
+
+/**
+ * Changes settings. Only what was sent is taken from the answer, so two writes to different settings that cross on the way
+ * never put an old value back; a read that is still on its way is dropped first for the same reason.
+ */
 export function useUpdateSettings() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: Partial<Pick<Settings, 'limits' | 'concurrency' | 'review'>>) => call<Settings>('/admin/settings', { method: 'PATCH', body: JSON.stringify(body) }),
-    onSuccess: (s) => qc.setQueryData(keys.settings, s),
+    mutationFn: async (body: SettingsPatch) => {
+      await qc.cancelQueries({ queryKey: keys.settings });
+      return settingsSchema.parse(await call<unknown>('/admin/settings', { method: 'PATCH', body: JSON.stringify(body), signal: within(SETTINGS_WAIT) }));
+    },
+    onSuccess: (s, body) =>
+      qc.setQueryData<Settings>(keys.settings, (old) => {
+        if (!old) return s;
+        const next = { ...old };
+        if (body.limits) next.limits = { ...old.limits, ...Object.fromEntries(Object.keys(body.limits).map((k) => [k, s.limits[k as keyof Settings['limits']]])) };
+        if (body.concurrency !== undefined) next.concurrency = s.concurrency;
+        if (body.review !== undefined) next.review = s.review;
+        return next;
+      }),
+    // whatever happened, the next read tells the truth (a write that failed may still have landed)
+    onError: () => { void qc.invalidateQueries({ queryKey: keys.settings }); },
   });
+}
+
+/** Stops a running preview; the project's preview starts again when it is opened. */
+export function useStopPreview() {
+  return useMutation({ mutationFn: (slug: string) => call<unknown>(`/admin/containers/${encodeURIComponent(slug)}/stop`, { method: 'POST', signal: within(SETTINGS_WAIT) }) });
 }
 
 /* ---------- websites (projects of kind SITE) ---------- */

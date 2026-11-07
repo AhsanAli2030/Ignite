@@ -1,0 +1,19 @@
+/* Settings (settings.html): layout only. The parts are Kiln's (SettingsRow, Switch, TextField, Segmented, StatusBadge, Notice). */
+.s-settings { max-width: 960px; margin: 0 auto; padding: var(--space-12) 24px var(--space-16); }
+.s-settings .k-snav { top: calc(var(--topbar-height) + var(--space-6)); }          /* under the sticky page head */
+.s-settings .k-sgroup { scroll-margin-top: calc(var(--topbar-height) + var(--space-6)); }
+.s-settings-state { grid-column: 1 / -1; }
+
+/* a value set on the server: read here, changed there (Kiln has no read-only row control); a long one is cut, its tooltip says it whole */
+.s-settings-value { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 13px/18px var(--font-sans); color: var(--text-secondary); }
+.s-settings-value--mono { font: 400 12px/18px var(--font-mono); }
+.s-settings-trunc { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* the place of a value that is on its way: the row keeps its height and its words */
+.s-settings-skel { display: inline-block; width: var(--w, 120px); height: 14px; border-radius: var(--radius-sm); background: var(--surface-active); }
+
+/* nothing to show, one line: Cinder asleep, and the words */
+.s-settings-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: var(--space-8) var(--space-4); font: 500 14px/20px var(--font-sans); color: var(--text); text-align: center; animation: s-settings-in 280ms cubic-bezier(0.23, 1, 0.32, 1); }
+.s-settings-state .s-settings-empty { padding-top: var(--space-16); }
+@keyframes s-settings-in { from { opacity: 0; filter: blur(2px); } }
+@media (prefers-reduced-motion: reduce) { .s-settings-empty { animation-name: s-settings-fade; } @keyframes s-settings-fade { from { opacity: 0; } } }
