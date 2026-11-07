@@ -107,7 +107,8 @@ export class SiteWorker {
   private async guarded(run: SiteRun, body: () => Promise<Done>, onFail?: () => unknown) {
     const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`), run.limits.minutes * 60_000);
     try {
-      if (!run.ref) {
+      // an undo puts files back without the model; every other job (a build that continues another too) needs it
+      if (!(run.kind === 'CHANGE' && run.ref)) {
         const problem = claudeProblem();
         if (problem) throw new SiteStop(problem, 'Not started: Claude access isn’t set up.');
       }
