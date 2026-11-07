@@ -5,10 +5,11 @@
  * say so with a toast (writes go one at a time, the last one wins, a failed one puts the control back); the limits wait for
  * Save, keep what was typed when it fails (and when the page is left), and check each number with zod once typing pauses;
  * Stop on a running preview needs no confirmation. Not an admin, or a 403: one sentence, no form. A load that fails: one
- * sentence and Try again. Every state keeps the page's shape.
+ * sentence and Try again; a refresh that fails keeps what is shown and says it may be out of date. Every state keeps the page's shape.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { FieldError } from '@/components/kiln/field-error';
 import { Icon } from '@/components/kiln/icon';
 import { Notice } from '@/components/kiln/notice';
 import { Seg, SegItem } from '@/components/kiln/seg';
@@ -18,9 +19,10 @@ import { useSwap } from '@/components/kiln/use-swap';
 import type { Container, Settings } from '@/lib/mock/studio/schemas';
 import { keys, useContainers, useSettings, useStopPreview, useUpdateSettings } from '@/lib/studio/api';
 import { useDetail } from '@/lib/studio/detail';
-import { LIMITS, builtAgo, limitError, loadFailed, readDraft, sameAs, saveFailed, uptime, whyFailed, writeDraft, type Draft, type Limit, type LimitKey } from '@/lib/studio/settings';
+import { LIMITS, builtAgo, limitError, loadFailed, readDraft, sameAs, saveFailed, staleFailed, uptime, whyFailed, writeDraft, type Draft, type Limit, type LimitKey } from '@/lib/studio/settings';
 import { useAuthStore } from '@/lib/stores';
 import { useDebounced } from '@/lib/use-debounced';
+import { useAtOnce } from './use-at-once';
 import './settings.css';
 
 const omit = <T,>(o: Record<string, T>, key: string) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key));
@@ -48,62 +50,11 @@ function Row({ label, htmlFor, name, hint, hintId, error, errorId, children, ...
       <div className="k-srow__text">
         {htmlFor ? <label className="k-srow__label" htmlFor={htmlFor}>{text}</label> : <span className="k-srow__label">{text}</span>}
         {hint && <p className="k-srow__hint" id={hintId}>{hint}</p>}
-        {error && <span className="k-field__error" id={errorId} role="alert"><Icon name="warning-circle" size="sm" />{error}</span>}
+        {error && <FieldError id={errorId}>{error}</FieldError>}
       </div>
       <div className="k-srow__control">{children}</div>
     </div>
   );
-}
-
-/**
- * A setting that applies as it changes: the control moves at once, writes go one at a time, and a flip made while one is on
- * its way is what gets written next, so the last one wins. Done, one toast for where it ended. A write that fails puts the
- * control back to what the server has, with one sentence (unless the person has flipped again: that is the answer).
- */
-function useAtOnce<T>(saved: T | undefined, write: (v: T) => Promise<unknown>, words: { done: (v: T) => string; failed: (e: unknown, still: T) => string }) {
-  const [asked, setAsked] = useState<{ v: T } | null>(null);
-  const latest = useRef<{ v: T } | null>(null);
-  const running = useRef(false);
-  const known = useRef(saved);
-  useEffect(() => { known.current = saved; });
-
-  const pump = async () => {
-    running.current = true;
-    let confirmed: { v: T } | null = { v: known.current as T };   // what the server has; null once a write failed (it may have landed)
-    try {
-      while (latest.current) {
-        const sent = latest.current;
-        if (!confirmed || !Object.is(confirmed.v, sent.v)) {
-          try {
-            await write(sent.v);
-            confirmed = { v: sent.v };
-          } catch (e) {
-            const back = confirmed;
-            confirmed = null;
-            if (latest.current === sent) {
-              latest.current = null;
-              setAsked(null);
-              toast.error(words.failed(e, (back ?? { v: known.current as T }).v));
-            }
-            continue;
-          }
-        }
-        if (latest.current === sent) {
-          latest.current = null;
-          setAsked(null);
-          toast.success(words.done(sent.v));
-        }
-      }
-    } finally {
-      running.current = false;
-    }
-  };
-  const set = (v: T) => {
-    latest.current = { v };
-    setAsked({ v });
-    if (!running.current) void pump();
-  };
-  return [asked ? asked.v : saved, set] as const;
 }
 
 /* ---------- API key ---------- */
@@ -111,7 +62,8 @@ function useAtOnce<T>(saved: T | undefined, write: (v: T) => Promise<unknown>, w
 function KeyGroup({ s }: { s?: Settings }) {
   const sub = s?.auth === 'subscription';
   const missing = !!s && !s.apiKeyPresent;
-  const hint = !s || sub ? 'Not used with a subscription' : missing ? 'Builds wait until a key is added' : undefined;
+  // always a hint, so the row is the same height before the data comes and in either mode
+  const hint = !s ? <Skel w={140} /> : sub ? 'Not used with a subscription' : missing ? 'Builds wait until a key is added' : 'Used for every build';
   return (
     <Group id="set-key" title="API key" desc={<>Set on the server, not here.<span className="k-srow__tech"> studio/api/.env</span></>}>
       <div className="k-sgroup__card">
@@ -205,7 +157,7 @@ function LimitsGroup({ s }: { s?: Settings }) {
             <Row key={l.key} label={l.label} htmlFor={l.id} name={`limits.${l.key}`} hint={l.hint} hintId={`${l.id}-h`} error={err} errorId={`${l.id}-e`}>
               <span className="k-srow__num">
                 <input
-                  className="k-input" id={l.id} type="number" inputMode="decimal" min={1} step={l.step} value={text(l)} disabled={!s}
+                  className="k-input" id={l.id} type="number" inputMode="decimal" min={l.min} max={l.max} step={l.step} value={text(l)} disabled={!s}
                   aria-invalid={err ? true : undefined} aria-describedby={[l.hint && `${l.id}-h`, err && `${l.id}-e`].filter(Boolean).join(' ') || undefined}
                   onChange={(e) => type(l, e.target.value)} onBlur={() => leave(l)}
                 />
@@ -371,6 +323,9 @@ function PreviewsGroup({ enabled }: { enabled: boolean }) {
         )}
         {!rows.length && list.data && <div className="s-settings-empty" role="status"><span className="k-cinder" data-cinder="portrait" data-scale="2" data-mood="asleep" ref={mountCinder} />No previews running</div>}
       </div>
+      {list.error && list.data && (
+        <Notice kind="warning" action={list.isFetching ? undefined : { label: 'Try again', onClick: () => void list.refetch() }}>{staleFailed(list.error, 'Running previews')}</Notice>
+      )}
     </Group>
   );
 }
@@ -415,6 +370,7 @@ export function SettingsView() {
   const s = q.data;
   const forbidden = !admin || whyFailed(q.error) === 'forbidden';
   const failed = !!q.error && !s && !q.isFetching;
+  const stale = !!q.error && !!s && !forbidden;   // a refresh failed: what is shown stays, and says it may be old
   return (
     <div className="s-settings">
       <div className="k-set"><div className="k-set__page">
@@ -425,6 +381,11 @@ export function SettingsView() {
           <div className="s-settings-state"><Notice kind="danger" action={{ label: 'Try again', onClick: () => void q.refetch() }}>{loadFailed(q.error, 'Settings')}</Notice></div>
         ) : (
           <>
+            {stale && (
+              <div className="s-settings-state">
+                <Notice kind="warning" action={q.isFetching ? undefined : { label: 'Try again', onClick: () => void q.refetch() }}>{staleFailed(q.error, 'Settings')}</Notice>
+              </div>
+            )}
             <SectionNav />
             <div className="k-set__body" aria-busy={!s ? true : undefined}>
               <KeyGroup s={s} />

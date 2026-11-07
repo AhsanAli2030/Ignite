@@ -46,7 +46,14 @@ async function authed(url: string, init: RequestInit = {}): Promise<Response> {
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await authed(`${BASE}${path}`, { ...init, headers: { 'content-type': 'application/json', ...init?.headers } });
+  let res: Response;
+  try {
+    res = await authed(`${BASE}${path}`, { ...init, headers: { 'content-type': 'application/json', ...init?.headers } });
+  } catch (e) {
+    // fetch rejects with a TypeError when nothing answers: the screens branch on status 0, not on what kind of error it was
+    if (e instanceof TypeError) throw new StudioError('Studio’s server isn’t answering', 0);
+    throw e;
+  }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new StudioError((body as { message?: string }).message ?? `Request failed (${res.status})`, res.status);
   return body as T;

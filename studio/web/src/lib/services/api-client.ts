@@ -17,11 +17,16 @@ interface RequestOptions {
     skipAuth?: boolean;
     /** On unrecoverable 401, throw instead of hard-redirecting to /login (e.g. the /auth/me probe). */
     noRedirect?: boolean;
+    /** Give up after this long: the call fails as `{ status: 0, timedOut: true }` (a server that never answers must not hold the screen). */
+    timeoutMs?: number;
 }
 
 interface ApiError {
     message: string;
+    /** 0: the server never answered (the network is down, or `timeoutMs` ran out). */
     status: number;
+    /** With status 0: it was the wait that ran out, not the network. */
+    timedOut?: boolean;
     errors?: Record<string, string[]>;
 }
 
@@ -63,6 +68,7 @@ class ApiClient {
         };
 
         const config: RequestInit = { method, headers, credentials: 'include' };
+        if (options.timeoutMs) config.signal = AbortSignal.timeout(options.timeoutMs);
         if (data && method !== 'GET') {
             config.body = JSON.stringify(data);
         }
@@ -72,8 +78,9 @@ class ApiClient {
         let response: Response;
         try {
             response = await fetch(url, config);
-        } catch {
-            throw { message: 'The server isn’t answering', status: 0 } as ApiError;   // network down: one shape, like every other failure
+        } catch (e) {
+            // no answer: one shape, like every other failure
+            throw { message: 'The server isn’t answering', status: 0, ...((e as { name?: string })?.name === 'TimeoutError' && { timedOut: true }) } as ApiError;
         }
 
         // 401 → renew the session and retry; only a server with no session for us means signed out.

@@ -212,6 +212,42 @@ test.describe('Settings', () => {
     await shot(page, 'settings-failed');
   });
 
+  test('the API key row says nothing false before the data comes, and holds its shape in every mode', async ({ page }) => {
+    await justTidemark(page);
+    const shape = () => page.evaluate(() => ({ height: document.documentElement.scrollHeight, tops: [...document.querySelectorAll('.k-sgroup')].map((g) => Math.round(g.getBoundingClientRect().top + scrollY)), rows: [...document.querySelectorAll('#set-key .k-srow')].map((r) => Math.round(r.getBoundingClientRect().height)) }));
+    const key = page.locator('#set-key');
+    let shapeOfFirst: Awaited<ReturnType<typeof shape>> | undefined;
+    for (const [mode, patch, billed, hint, status] of [
+      ['a subscription, the key set', {}, 'Claude subscription', 'Not used with a subscription', 'Set'],
+      ['a subscription, no key', { apiKeyPresent: false }, 'Claude subscription', 'Not used with a subscription', 'Not set'],
+      ['an API key, set', { auth: 'api-key' }, 'API key', 'Used for every build', 'Set'],
+      ['an API key, missing', { auth: 'api-key', apiKeyPresent: false }, 'API key', 'Builds wait until a key is added', 'Missing'],
+    ] as const) {
+      let release = () => {};
+      const gate = new Promise<void>((r) => { release = r; });
+      await page.unroute(`**${MOCK}/admin/settings`).catch(() => {});
+      await intercept(page, '/admin/settings', 'GET', async (r) => {
+        const real = await (await r.fetch()).json();
+        await gate;
+        await r.fulfill({ json: { ...real, ...patch } });
+      });
+      await page.goto('/settings');
+      await expect(page.locator('.k-set__body')).toHaveAttribute('aria-busy', 'true');
+      await expect(key.getByText(/Not used|Used for|Builds wait/)).toHaveCount(0);   // nothing is claimed before it is known ({mode})
+      await expect(key.locator('.s-settings-skel')).toHaveCount(3);
+      const before = await shape();
+      release();
+      await loaded(page);
+      await expect(key.locator('.s-settings-value')).toHaveText(billed);
+      await expect(key.locator('.k-srow__hint')).toHaveText(hint);
+      await expect(key.locator('.k-status__text')).toHaveText(status);
+      expect(await shape(), mode).toEqual(before);   // nothing moves when the data arrives
+      shapeOfFirst ??= before;
+      expect(before, mode).toEqual(shapeOfFirst);   // and every mode is the same height
+    }
+    await expect(key.locator('.k-status')).toHaveClass(/k-status--danger/);   // the last: a missing key in API-key mode is the one danger
+  });
+
   test('not an admin: one sentence, no form, and no request for what only an admin may read', async ({ page }) => {
     const asked: string[] = [];
     page.on('request', (r) => { if (r.url().includes(`${MOCK}/admin/`)) asked.push(r.url()); });
@@ -285,6 +321,30 @@ test.describe('Settings', () => {
     await expect(lim(page, 'turns')).toHaveValue('120');
   });
 
+  test('a refresh that fails keeps what is shown, says it may be out of date, and tries again', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await open(page);
+    await lim(page, 'cost').fill('15');   // typed, not saved: it must survive all of this
+    let how: 'server' | 'down' | 'ok' = 'server';
+    await intercept(page, '/admin/settings', 'GET', (r) => (how === 'server' ? refuse(500)(r) : how === 'down' ? r.abort('failed') : r.fallback()));
+    const notice = page.locator('.s-settings-state .k-notice');
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));   // the tab comes back: the page asks again
+    await expect(notice.locator('.k-notice__text')).toContainText('Settings couldn’t be refreshed, so what’s shown may be out of date.');
+    await expect(notice).toHaveClass(/k-notice--warning/);
+    await expect(page.getByText('P2002')).toHaveCount(0);
+    await expect(lim(page, 'turns')).toHaveValue('120');   // the rows stay
+    await expect(lim(page, 'cost')).toHaveValue('15');
+    await expect(review(page)).toBeEnabled();
+    how = 'down';
+    await notice.getByRole('button', { name: 'Try again' }).click();
+    await expect(notice.locator('.k-notice__text')).toContainText('Studio isn’t answering, so what’s shown may be out of date.');
+    how = 'ok';
+    await notice.getByRole('button', { name: 'Try again' }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(lim(page, 'cost')).toHaveValue('15');
+    expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
+  });
+
   test('a key the page does not know is ignored', async ({ page }) => {
     const errors = consoleErrors(page);
     await intercept(page, '/admin/settings', 'GET', async (r) => {
@@ -313,6 +373,11 @@ test.describe('Settings', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const stop = await group(page, 'Running previews').getByRole('button', { name: `Stop ${name}` }).boundingBox();
     expect(stop!.x + stop!.width).toBeLessThanOrEqual(390);
+    // a value too long for the line moves under its words, and is cut at the row's width
+    const row = group(page, 'Builder').locator('.k-srow', { hasText: 'Image' });
+    const [words, value, whole] = await Promise.all([row.locator('.k-srow__label').boundingBox(), row.locator('.s-settings-value').boundingBox(), row.boundingBox()]);
+    expect(value!.y).toBeGreaterThanOrEqual(words!.y + words!.height);
+    expect(value!.x + value!.width).toBeLessThanOrEqual(whole!.x + whole!.width);
     const image = group(page, 'Builder').locator('[data-trunc]');
     await image.scrollIntoViewIfNeeded();
     await page.mouse.move(0, 0);
@@ -525,6 +590,28 @@ test.describe('Settings', () => {
       expect((await settings(request)).limits).toEqual({ turns: 50, costUsd: 13, minutes: 30, gateRounds: 4 });
     });
 
+    test('cost keeps cents; each field has its own min, max and step; 0.5 is a fine cost', async ({ page, request }) => {
+      await open(page);
+      for (const [key, min, max, step] of [['turns', '10', '1000', '10'], ['cost', '0', '500', '1'], ['time', '5', '600', '5'], ['gates', '1', '10', '1']] as const) {
+        await expect(lim(page, key)).toHaveAttribute('min', min);
+        await expect(lim(page, key)).toHaveAttribute('max', max);
+        await expect(lim(page, key)).toHaveAttribute('step', step);
+      }
+      await lim(page, 'cost').fill('12.345');
+      await expect(errorOf(page, 'cost')).toHaveText('Enter a number with at most two decimals.');
+      await expect(save(page)).toHaveAttribute('aria-disabled', 'true');
+      await lim(page, 'cost').fill('12.34');
+      await expect(errorOf(page, 'cost')).toHaveCount(0);
+      await lim(page, 'cost').fill('0.5');
+      await expect(errorOf(page, 'cost')).toHaveCount(0);
+      const sent = bodies(page, '/admin/settings', 'PATCH');
+      await save(page).click();
+      await expect(save(page)).toHaveText('Saved');
+      expect(sent).toEqual([{ limits: { costUsd: 0.5 } }]);
+      expect((await settings(request)).limits.costUsd).toBe(0.5);
+      await expect(lim(page, 'cost')).toHaveValue('0.5');
+    });
+
     test('a field is marked when it is left, without waiting', async ({ page }) => {
       await open(page);
       await lim(page, 'turns').fill('0');
@@ -702,6 +789,24 @@ test.describe('Settings', () => {
       await expect(row(page, 'Tidemark')).toHaveCount(1);
     });
 
+    test('a list that stops refreshing keeps its rows, says so, and tries again', async ({ page }) => {
+      let down = false;
+      await page.route(`**${MOCK}/admin/containers`, (r) => (down ? refuse(500)(r) : r.fulfill({ json: previews() })));
+      await open(page);
+      const card = group(page, 'Running previews');
+      await expect(row(page, 'Atelier Tejo')).toHaveCount(1);
+      down = true;
+      const notice = card.locator('.k-notice');
+      await expect(notice.locator('.k-notice__text')).toContainText('Running previews couldn’t be refreshed, so what’s shown may be out of date.', { timeout: 10_000 });   // the list polls every 5 s
+      await expect(row(page, 'Tidemark')).toHaveCount(1);   // the rows stay
+      await expect(row(page, 'Atelier Tejo')).toHaveCount(1);
+      await expect(page.getByText('P2002')).toHaveCount(0);
+      down = false;
+      await notice.getByRole('button', { name: 'Try again' }).click();
+      await expect(notice).toHaveCount(0);
+      await expect(row(page, 'Tidemark')).toHaveCount(1);
+    });
+
     test('a list that is not a list is the same sentence, not a crash', async ({ page }) => {
       const errors = consoleErrors(page);
       await page.route(`**${MOCK}/admin/containers`, (r) => r.fulfill({ json: [{ id: 1 }] }));
@@ -740,7 +845,17 @@ test.describe('Settings', () => {
       order.push(await page.evaluate(() => { const a = document.activeElement as HTMLElement; return a.id || a.getAttribute('aria-label') || a.textContent?.trim() || a.tagName; }));
       if (order.at(-1) === 'Stop Tidemark') break;
     }
-    expect(order.filter((x) => x !== 'Save changes' && x !== 'Discard')).toEqual(['Limits', 'Concurrency', 'Builder', 'Running previews', 'lim-turns', 'lim-cost', 'lim-time', 'lim-gates', '1', '2', '3', '4', 'Check the look after each build', 'Stop Tidemark']);
+    // Discard is inert until something changed, so Tab skips it; Save (aria-disabled, so its tooltip can say why) is reached
+    expect(order).toEqual(['Limits', 'Concurrency', 'Builder', 'Running previews', 'lim-turns', 'lim-cost', 'lim-time', 'lim-gates', 'Save changes', '1', '2', '3', '4', 'Check the look after each build', 'Stop Tidemark']);
+    // with a change made, Discard comes just before Save
+    await lim(page, 'gates').fill('4');
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe('Discard');
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe('Save changes');
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Enter');   // Discard, from the keyboard
+    await expect(lim(page, 'gates')).toHaveValue('3');
     await builds(page, 3).focus();
     await page.keyboard.press('Enter');
     await expect(toasts(page)).toHaveText('Up to 3 builds at once');
@@ -758,7 +873,7 @@ test.describe('Settings', () => {
     await expect(page.getByRole('button', { name: 'Stop Tidemark' })).toBeInViewport();
   });
 
-  test('narrow: the section nav becomes a row, and each control moves under its words', async ({ page }) => {
+  test('narrow: the section nav becomes a row, and nothing is wider than the screen', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page);
     const nav = await page.locator('.k-snav').boundingBox();
@@ -971,6 +1086,29 @@ test.describe('Sign in', () => {
     await expect(email(page)).toHaveValue('iris@studio.dev');   // the demo did not overwrite it
     release();
     await expect(page).toHaveURL('/');
+  });
+
+  test('a server that never answers: after the wait the form is free again, with what was typed', async ({ page }) => {
+    test.setTimeout(60_000);
+    let hang = true;
+    await authApi(page, (path) => (path === '/auth/login' ? (hang ? new Promise<undefined>(() => {}) : SIGNED_IN) : undefined));
+    const sent = logins(page);
+    await open(page);
+    await fill(page);
+    await submit(page).click();
+    await expect(submit(page)).toHaveAttribute('aria-busy', 'true');
+    await expect(alert(page)).toHaveText('Studio isn’t answering, so try again in a moment', { timeout: 25_000 });
+    await expect(submit(page)).not.toHaveAttribute('aria-busy', 'true');
+    await expect(email(page)).toHaveValue('iris@studio.dev');   // nothing typed is lost
+    await expect(password(page)).toHaveValue('a password');
+    await expect(email(page)).not.toHaveAttribute('readonly', '');
+    await expect(password(page)).not.toHaveAttribute('readonly', '');
+    await expect(demo(page, 'Admin')).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator('form')).not.toHaveAttribute('aria-busy', 'true');
+    hang = false;
+    await submit(page).click();   // and it can be tried again
+    await expect(page).toHaveURL('/');
+    expect(sent).toHaveLength(2);
   });
 
   test('the demo buttons fill the form with the account and sign in', async ({ page }) => {

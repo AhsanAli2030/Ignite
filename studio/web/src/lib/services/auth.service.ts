@@ -13,9 +13,12 @@ import {
     transformUser,
 } from './auth.types';
 
+/** Sign in answers fast: silence this long is "not answering", and the form is free again with what was typed. */
+const LOGIN_WAIT_MS = 15_000;
+
 class AuthService {
     async login(payload: LoginPayload): Promise<LoginResponse> {
-        const response = await apiClient.post<BackendLoginResponse>('/auth/login', payload, { skipAuth: true });
+        const response = await apiClient.post<BackendLoginResponse>('/auth/login', payload, { skipAuth: true, timeoutMs: LOGIN_WAIT_MS });
         return { user: transformUser(response.user), expiresAt: response.expiresAt };
     }
 

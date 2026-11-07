@@ -10,14 +10,15 @@ export type Draft = Partial<Record<LimitKey, string>>;
 
 /**
  * `min`/`max`: what the API keeps (studio/api settings.service `update` clamps to these, so a number outside them would save as
- * another number; the screen asks for one inside). A limit is always above zero.
+ * another number; the screen asks for one inside). A limit is always above zero. `places`: decimals the column keeps (cost is
+ * Decimal(10,2) in studio.prisma). `min`/`step` are also the input's own, so its arrow keys move by what makes sense.
  */
-export type Limit = { key: LimitKey; id: string; label: string; unit: string; hint?: string; step?: number; min: number; max: number; whole: boolean };
+export type Limit = { key: LimitKey; id: string; label: string; unit: string; hint?: string; step: number; min: number; max: number; whole: boolean; places?: number };
 export const LIMITS: Limit[] = [
   { key: 'turns', id: 'lim-turns', label: 'Turns', unit: '', step: 10, min: 10, max: 1000, whole: true },
-  { key: 'costUsd', id: 'lim-cost', label: 'Cost', unit: 'USD', min: 0, max: 500, whole: false },
+  { key: 'costUsd', id: 'lim-cost', label: 'Cost', unit: 'USD', step: 1, min: 0, max: 500, whole: false, places: 2 },
   { key: 'minutes', id: 'lim-time', label: 'Time', unit: 'minutes', step: 5, min: 5, max: 600, whole: true },
-  { key: 'gateRounds', id: 'lim-gates', label: 'Gate rounds', unit: '', hint: 'Fix-and-check rounds per gate', min: 1, max: 10, whole: true },
+  { key: 'gateRounds', id: 'lim-gates', label: 'Gate rounds', unit: '', hint: 'Fix-and-check rounds per gate', step: 1, min: 1, max: 10, whole: true },
 ];
 
 const ZERO = 'Enter a number above zero.';
@@ -26,6 +27,7 @@ const range = (l: Limit) => `Enter a ${l.whole ? 'whole ' : ''}number ${l.min > 
 const schemas = new Map(LIMITS.map((l) => {
   let n = z.number({ error: ZERO }).positive(ZERO);
   if (l.whole) n = n.int(range(l));
+  if (l.places) n = n.multipleOf(10 ** -l.places, `Enter a number with at most ${l.places === 2 ? 'two' : l.places} decimals.`);
   return [l.key, z.string().transform((s) => (s.trim() === '' ? NaN : Number(s))).pipe(n.min(l.min, range(l)).max(l.max, range(l)))] as const;
 }));
 
@@ -41,12 +43,12 @@ export const sameAs = (text: string, saved: number) => text.trim() !== '' && Num
 /* ---------- what can go wrong ---------- */
 
 export type Why = 'forbidden' | 'offline' | 'unreadable' | 'other';
+/** Told by what the failure says: a 403, a payload that did not parse, no answer (`status: 0` from the API seams, a wait that ran out); anything else is just "failed". */
 export function whyFailed(e: unknown): Why {
-  const status = (e as { status?: unknown } | null)?.status;
+  const { status, name } = (e ?? {}) as { status?: unknown; name?: unknown };
   if (status === 403) return 'forbidden';
   if (e instanceof z.ZodError) return 'unreadable';
-  // no answer: the network is down, the server never replied (status 0), or the wait ran out
-  if (e instanceof TypeError || status === 0 || (e as { name?: unknown } | null)?.name === 'TimeoutError') return 'offline';
+  if (status === 0 || name === 'TimeoutError' || name === 'AbortError') return 'offline';
   return 'other';
 }
 
@@ -65,6 +67,14 @@ export function loadFailed(e: unknown, thing: string): string {
   const why = whyFailed(e);
   if (why === 'unreadable') return `${thing} came back in a form Studio can’t read.`;
   return why === 'offline' ? `${thing} couldn’t be loaded because Studio isn’t answering.` : `${thing} couldn’t be loaded.`;
+}
+
+/** One sentence for what stays on screen after a refresh failed: it is still shown, and may be out of date. `thing` starts the plain case ("Settings"). */
+export function staleFailed(e: unknown, thing: string): string {
+  const why = whyFailed(e);
+  if (why === 'offline') return 'Studio isn’t answering, so what’s shown may be out of date.';
+  if (why === 'unreadable') return `${thing} came back in a form Studio can’t read, so what’s shown may be out of date.`;
+  return `${thing} couldn’t be refreshed, so what’s shown may be out of date.`;
 }
 
 /* ---------- time words ---------- */

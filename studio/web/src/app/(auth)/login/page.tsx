@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { FieldError } from '@/components/kiln/field-error';
 import { Icon } from '@/components/kiln/icon';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { useMounted } from '@/lib/hooks/use-mounted';
@@ -38,14 +39,13 @@ function problemOf(e: unknown, demo: boolean): Problem {
   const status = (e as { status?: unknown } | null)?.status;
   if (status === 401) return { text: demo ? 'That demo account isn’t on this server' : 'That email and password don’t match an account', field: 'password' };
   if (status === 429) return { text: 'Too many tries, so try again in a minute', field: null };
-  if (status === 0) return { text: 'Studio can’t be reached, so check your connection and try again', field: null };
+  if (status === 0) {
+    const timedOut = (e as { timedOut?: unknown }).timedOut;   // the wait ran out: not the network's fault
+    return { text: timedOut ? 'Studio isn’t answering, so try again in a moment' : 'Studio can’t be reached, so check your connection and try again', field: null };
+  }
   if (typeof status === 'number' && status >= 500) return { text: 'Something went wrong on Studio’s side, so try again in a moment', field: null };
   return { text: 'Sign in didn’t work, so try again in a moment', field: null };
 }
-
-const FieldError = ({ id, children }: { id?: string; children: React.ReactNode }) => (
-  <span className="k-field__error" id={id} role="alert"><Icon name="warning-circle" size="sm" />{children}</span>
-);
 
 /** Where signing in leads: the page a session ended on, else Home. */
 const destination = () => returnPath(new URLSearchParams(window.location.search).get('next')) ?? '/';
