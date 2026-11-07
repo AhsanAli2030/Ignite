@@ -13,12 +13,13 @@ const MOCK = '/api/mock/studio';
 const PROJECT = /\/api\/mock\/studio\/projects\/harbour$/;
 const BRIEF = /\/api\/mock\/studio\/projects\/harbour\/brief$/;
 const MESSAGES = /\/api\/mock\/studio\/projects\/harbour\/messages$/;
+const EDITS = /\/api\/mock\/studio\/projects\/harbour\/brief\/edits$/;
 const scenario = async (request: APIRequestContext, status: string) => expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status } })).ok()).toBe(true);
 
 type Msg = { id: string; role: 'STUDIO' | 'PERSON'; text: string; dimension: string | null; suggestions: string[] };
 type Screen = { key: string; title: string; roles: string[]; purpose: string; kind: string };
 type BriefData = { roles: { key: string; label: string; description: string; staff: boolean }[]; rules: { text: string }[]; screens: Screen[]; notifications: { when: string }[] };
-type Patch = { path: string; value: unknown };
+type Patch = { op?: 'remove'; path: string; value?: unknown; match?: string };
 
 const MY_DAY: Screen = { key: 'myDay', title: 'My day', roles: ['physio'], purpose: 'Today’s patients, in order, and the notes still to write', kind: 'list' };
 const ANSWER_PHYSIO: Patch = { path: 'screens.-', value: MY_DAY };
@@ -49,14 +50,20 @@ type Asking = {
    * sent, as the server's is, so the head follows each refetch.
    */
   left?: (answers: number) => number | undefined;
+  /**
+   * What Studio does with words written into the brief (`POST /brief/edits`). By default it reads them, records `patch` (shown as it comes;
+   * none: it finds nothing to record) and says `edit.done`. `error`: `unsaved` (the brief does not take what was shown), `read` (the
+   * interviewer fails) or `drop` (the connection drops). An edit is no answer: the transcript, the open question and `left` do not move.
+   */
+  edit?: { patch?: Patch; error?: 'unsaved' | 'read' | 'drop'; hold?: number };
 };
 
 /** Harbour cut after `answered` answers; each answer sent gets the transcript's next question back. Returns what was sent. */
 async function asking(page: Page, request: APIRequestContext, o: Asking) {
   const real = (await (await request.get(`${MOCK}/projects/harbour/messages`)).json()) as Msg[];
-  const calls = { messages: [] as string[], patch: [] as unknown[] };
+  const calls = { messages: [] as string[], patch: [] as unknown[], edits: [] as string[] };
   const said: Record<number, string> = {};
-  let n = o.answered, patched = false, refused = false;
+  let n = o.answered, patched = false, refused = false, edited = false;
   await page.route(PROJECT, async (route) => {
     const res = await route.fetch();
     await route.fulfill({ response: res, json: { ...(await res.json()), briefReady: !!o.ready } });
@@ -70,7 +77,22 @@ async function asking(page: Page, request: APIRequestContext, o: Asking) {
     if (left === undefined) delete body.left; else body.left = left;
     o.brief?.(body.data);
     if (patched && o.patch?.path === 'screens.-') body.data.screens.push(o.patch.value as Screen);
+    const kept = o.edit?.patch;   // what Studio recorded from an edit is in the brief from then on
+    if (edited && kept?.path.endsWith('.-')) (body.data as unknown as Record<string, unknown[]>)[kept.path.split('.')[0]].push(kept.value);
     await route.fulfill({ json: body });
+  });
+  await page.route(EDITS, async (route) => {
+    calls.edits.push(route.request().postDataJSON().text as string);
+    const e = o.edit ?? {};
+    await new Promise((r) => setTimeout(r, e.hold ?? 0));
+    if (e.error === 'drop') return route.abort('connectionfailed');
+    const shown = e.patch ? [{ type: 'brief.patch', ...e.patch }] : [];
+    const frames = e.error === 'unsaved' ? [...shown, { type: 'error', message: 'Studio couldn’t save that to the brief.', code: 'unsaved' }]
+      : e.error === 'read' ? [{ type: 'error', message: 'The interviewer stopped before it read the change. Try the change again.' }]
+      : [...shown, { type: 'edit.done', applied: shown.length }];
+    refused = e.error === 'unsaved';   // the brief is read again slowly: what was shown live is on the page meanwhile
+    edited = !e.error && shown.length > 0;
+    await route.fulfill({ status: 200, contentType: 'text/event-stream', body: frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join('') });
   });
   await page.route(MESSAGES, async (route) => {
     if (route.request().method() !== 'POST') {
@@ -396,6 +418,125 @@ test.describe('the Brief view', () => {
     await expect(thread(page).locator('.k-approval__line')).toContainText('Brief approved');
   });
 
+  /** The person writes into the sentence that is several fields of the brief (so it is no patch of one) and leaves it. */
+  const KEEPS = 'It keeps patients, appointments, clinics and invoices.';
+  async function writeKeeps(page: Page, more = ' and referrals.') {
+    const words = doc(page).locator('[data-line="keeps"] .k-briefpiece__text');
+    await words.focus();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.press('Backspace');   // the full stop
+    await page.keyboard.type(more);
+    await page.keyboard.press('Escape');
+    return words;
+  }
+
+  test('words written into the brief are an edit, not an answer: POST /brief/edits, the open question and the thread stay as they were, and the map fires for what Studio recorded', async ({ page, request }) => {
+    const errors = consoleErrors(page);
+    await scenario(request, 'DRAFTING');
+    const calls = await asking(page, request, { answered: 7, edit: { patch: ANSWER_PHYSIO, hold: 300 } });
+    let messageReads = 0;
+    page.on('request', (r) => { if (r.method() === 'GET' && MESSAGES.test(r.url())) messageReads++; });
+    await open(page);
+    const title = question(page).locator('.k-question__title');
+    await expect(title).toHaveText('What should a physio see first each morning?');
+    const options = await question(page).locator('.k-option__title').allTextContents();
+    const asked = await question(page).elementHandle();   // the same element after the edit means the same question: it is keyed by its id
+    const lines = await thread(page).innerText();
+    const readsBefore = messageReads;
+    await expect(node(page, 'my-day')).toHaveCount(0);
+
+    await writeKeeps(page);
+    await expect.poll(() => calls.edits).toEqual(['It keeps patients, appointments, clinics and invoices and referrals.']);
+    expect(calls.messages).toEqual([]);   // not an answer
+    expect(calls.patch).toEqual([]);      // and not one field of the brief
+    // what Studio recorded shows in the brief and fires its screen on the map, then it cools
+    await expect(doc(page).locator('[data-line="screen-my-day"]')).toContainText('My day');
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'firing');
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'planned', { timeout: 5000 });
+    // the question is the one that was open: same words, same answers, same element, still answerable; the thread has no new line
+    await expect(title).toHaveText('What should a physio see first each morning?');
+    expect(await question(page).locator('.k-option__title').allTextContents()).toEqual(options);
+    expect(await asked!.evaluate((el) => el.isConnected)).toBe(true);
+    await expect(fold(page)).toHaveText('7 answers');
+    expect(await thread(page).innerText()).toBe(lines);
+    await expect(question(page).locator('.k-option').first()).toBeEnabled();   // still answerable
+    // the conversation is not read again: an edit is not part of it
+    await page.waitForTimeout(300);
+    expect(messageReads).toBe(readsBefore);
+    await expect(page.locator('.k-toast')).toHaveCount(0);
+    expect(errors).toEqual([]);
+    // an answer after it is still an answer: the open question takes it, and the composer's words go to /messages too
+    await page.keyboard.press('1');
+    await expect.poll(() => calls.messages).toEqual(['Today’s patients, in order']);
+    expect(calls.edits).toHaveLength(1);
+  });
+
+  test('"Take out: …" of a sentence that is several fields is an edit too; the composer’s words are an answer', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const calls = await asking(page, request, { answered: 7, edit: {} });
+    await open(page);
+    const words = doc(page).locator('[data-line="keeps"] .k-briefpiece__text');
+    await words.focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => calls.edits).toEqual([`Take out: ${KEEPS}`]);
+    expect(calls.messages).toEqual([]);
+    expect(calls.patch).toEqual([]);
+    // composer words are an answer to the open question: /messages, and no edit
+    const input = page.getByRole('textbox', { name: 'Message', exact: true });
+    await input.fill('Their week, by clinic');
+    await input.press('Enter');
+    await expect.poll(() => calls.messages).toEqual(['Their week, by clinic']);
+    expect(calls.edits).toHaveLength(1);
+  });
+
+  test('an edit written while a turn streams waits its turn, and its words stay on the page meanwhile', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const calls = await asking(page, request, { answered: 7, patch: ANSWER_PHYSIO, hold: 900, edit: { patch: { path: 'rules.-', value: { text: 'Studio’s reading', kind: 'validation' } } } });
+    await open(page);
+    await page.keyboard.press('1');
+    await expect.poll(() => calls.messages).toEqual(['Today’s patients, in order']);
+    const words = await writeKeeps(page);   // Studio is still reading the answer
+    await page.waitForTimeout(400);
+    expect(calls.edits).toEqual([]);        // not interleaved with the answer
+    await expect(words).toContainText('and referrals');   // kept on the page
+    await expect.poll(() => calls.edits, { timeout: 6000 }).toEqual(['It keeps patients, appointments, clinics and invoices and referrals.']);
+    await expect(fold(page)).toHaveText('8 answers');
+    await expect(doc(page).locator('.k-briefpiece__text', { hasText: 'Studio’s reading' })).toHaveCount(1);   // what it recorded
+    await expect(page.locator('.k-toast')).toHaveCount(0);
+  });
+
+  for (const [name, edit, toast, live] of [
+    ['an interviewer that fails', { error: 'read' }, 'Studio couldn’t read that.', false],
+    ['a connection that drops', { error: 'drop' }, 'Studio couldn’t read that.', false],
+    ['a brief that does not take what was shown', { error: 'unsaved', patch: ANSWER_PHYSIO }, 'Studio couldn’t save that to the brief.', true],
+    ['words with nothing in them to record', {}, 'Studio read that, but it changed nothing in the brief.', false],
+  ] as const) {
+    test(`${name}: one sentence, the brief is read again so the page does not keep what the brief does not have, and the open question stands`, async ({ page, request }) => {
+      await scenario(request, 'DRAFTING');
+      const calls = await asking(page, request, { answered: 7, edit });
+      let reads = 0;
+      page.on('request', (r) => { if (r.method() === 'GET' && BRIEF.test(r.url())) reads++; });
+      await open(page);
+      const before = reads, lines = await thread(page).innerText();
+      const words = await writeKeeps(page);
+      await expect.poll(() => calls.edits).toHaveLength(1);
+      if (live) await expect(doc(page).locator('[data-line="screen-my-day"]')).toContainText('My day');   // shown as Studio wrote it
+      await expect(page.locator('.k-toast')).toHaveText(toast);
+      await expect.poll(() => reads).toBeGreaterThan(before);
+      await expect(words).toHaveText(KEEPS);   // built again from the brief: the sentence is the one the brief has
+      await expect(doc(page).locator('[data-line="screen-my-day"]')).toHaveCount(0);
+      await expect(page.locator('.k-toast')).toHaveCount(1);
+      expect(calls.messages).toEqual([]);
+      expect(await thread(page).innerText()).toBe(lines);
+      await expect(question(page).locator('.k-question__title')).toHaveText('What should a physio see first each morning?');
+      // and the next edit still goes
+      await writeKeeps(page, ' and again.');
+      await expect.poll(() => calls.edits).toHaveLength(2);
+    });
+  }
+
   test('(Review Focus 5) "1", "[" and Esc in the composer or a brief sentence pick nothing and go nowhere', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     const calls = await asking(page, request, { answered: 6 });
@@ -441,6 +582,7 @@ test.describe('the Brief view', () => {
     expect(calls.messages).toEqual([]);
     await page.keyboard.press('2');
     await expect.poll(() => calls.messages).toEqual(['Ask them to rebook', 'Receptionist has no screen yet']);
+    expect(calls.edits).toEqual([]);   // a question for Studio, not an edit
   });
 
   test('while Studio plans, the brief is read, not written: no text to write in, no Add rows', async ({ page, request }) => {
@@ -554,6 +696,28 @@ test.describe('screenshots', () => {
     await settle(page);
     await shot(page, 'brief-view-1100');
     await artifact('interview-v2', { as: 'brief-view-1100' });
+  });
+
+  test('brief-view-1440-light', async ({ page, request, artifact }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 6 });
+    await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+    await open(page);
+    await settle(page);
+    await shot(page, 'brief-view-1440-light');
+    await artifact('interview-v2', { theme: 'light', as: 'brief-view-1440-light' });
+  });
+
+  test('brief-view-1100-light', async ({ page, request, artifact }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 8 });   // the last question but one: "One more question"
+    await page.setViewportSize({ width: 1100, height: 760 });
+    await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+    await open(page);
+    await settle(page);
+    await expect(page.locator('.s-panel .k-briefpanel__head .k-briefpanel__meta')).toHaveText('One more question');
+    await shot(page, 'brief-view-1100-light');
+    await artifact('interview-v2', { theme: 'light', as: 'brief-view-1100-light' });
   });
 
   test('brief-view-technical', async ({ page, request, artifact }) => {

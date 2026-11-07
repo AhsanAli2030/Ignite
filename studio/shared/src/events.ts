@@ -4,6 +4,7 @@
  */
 import type { DimensionKey } from './coverage';
 import type { Sketch } from './page-sketch';
+import type { BriefPatch } from './patch';
 import type { PageState, ScreensPlan } from './screens';
 import type { ErdDoc, RawEntity, RawRole, RawWorkflow } from './spec-graph';
 import type { SiteLook } from './site/look';
@@ -238,7 +239,9 @@ export type StoredJobEvent = JobEvent & { seq: number; at: string };
 export type InterviewEvent =
   | { type: 'question.delta'; text: string }
   | { type: 'question.done'; id: string; dimension: DimensionKey; suggestions: string[] }
-  | { type: 'brief.patch'; path: string; value: unknown }
+  | ({ type: 'brief.patch' } & BriefPatch)   // a set, or a removal by its words (`patchOfEvent` reads it)
   | { type: 'coverage'; total: number; byDimension: Record<DimensionKey, number>; weakest: DimensionKey | null }
+  /** An edit the person wrote into the brief was read and saved (`POST /brief/edits`): `applied` patches. It ends the stream, as `question.done` ends a turn's. */
+  | { type: 'edit.done'; applied: number }
   /** `unsaved`: Studio read the answer and wrote patches that were shown live, but the Brief did not take them (see BRIEF_UNSAVED). */
   | { type: 'error'; message: string; code?: 'unsaved' };

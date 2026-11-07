@@ -115,6 +115,27 @@ export class ProjectsController {
     void req;
   }
 
+  /**
+   * Words the person wrote into the brief (a sentence of their own, "Take out: …"), read and recorded without being an answer: no
+   * message is made, so the open question stays open. Streams `brief.patch` and `coverage`, then `edit.done` (or `error`). The page
+   * closing does not cancel it: what the run records is saved when it ends.
+   */
+  @Post(':slug/brief/edits')
+  async edit(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>, @Res() res: Response) {
+    const p = await this.projects.find(user, slug);
+    const text = typeof body?.text === 'string' ? body.text.trim() : '';
+    if (!text) throw new HttpException('Write the change first', HttpStatus.BAD_REQUEST);
+    if (!this.interview.ready()) throw new HttpException(claudeProblem() ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
+    const sse = openSse(res);
+    try {
+      await (p.kind === 'SITE' ? this.siteInterview : this.interview).edit(p, text.slice(0, 8000), (e) => sse.send(e));
+    } catch (e) {
+      sse.send(interviewErrorEvent(e));
+    } finally {
+      sse.end();
+    }
+  }
+
   @Get(':slug/brief')
   async brief(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Query('version') version?: string) {
     const p = await this.projects.find(user, slug);

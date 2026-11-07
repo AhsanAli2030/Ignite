@@ -3,7 +3,8 @@
  * It records the answer against the dimension that was asked, then asks about the weakest one in the current
  * stage, so the prototype behaves like the real loop.
  */
-import { siteCoverage, siteStageOf, type SetPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { siteCoverage, siteStageOf, type BriefPatch, type SetPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { removalOf, takeOut } from '../interviewer';
 
 type Turn = { patches: SetPatch[]; question: string; dimension: SiteDimensionKey; suggestions: string[] };
 const auto = (a: string) => /decide for me|you choose|propose|skip/i.test(a);
@@ -54,6 +55,16 @@ const QUESTIONS: Record<SiteDimensionKey, [string, string[]]> = {
   look: ['Do you have a logo or photographs to upload, or a look in mind — colours, a site you admire, a mood?', ['I’ll upload my logo', 'Studio designs an original look']],
   motion: ['How should the site move: calm and still like a book, gently lively, or bold and playful when you touch it?', ['Calm, slow reveals', 'Gently lively', 'Bold and playful']],
 };
+
+/**
+ * What the scripted interviewer makes of words the person wrote into a website's brief (an edit, not an answer): "Take out: X" removes
+ * the list item that says X (nothing, when none does); any other words are a motion idea.
+ */
+export function siteEditPatches(b: SiteBrief, text: string): BriefPatch[] {
+  const gone = takeOut(text);
+  if (gone !== null) return [removalOf(b, gone)].filter((p) => p !== null);
+  return [{ path: 'motion.ideas.-', value: text.trim() }];
+}
 
 export function siteInterviewTurn(b: SiteBrief, asked: SiteDimensionKey | null, answer: string, apply: (b: SiteBrief, p: SetPatch) => SiteBrief): Turn {
   const dim = asked ?? 'purpose';

@@ -297,7 +297,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
         }}
         a={{
           className: 'k-briefpanel__body s-brief-body', label: 'Brief', live: writing,
-          children: <BriefDoc key={slug} slug={slug} kind={site ? 'SITE' : 'APP'} brief={{ data: brief }} ask={iv.ask} asking={iv.asking} readOnly={readOnly(p)} />,
+          children: <BriefDoc key={slug} slug={slug} kind={site ? 'SITE' : 'APP'} brief={{ data: brief }} ask={iv.ask} edit={iv.edit} asking={iv.asking} readOnly={readOnly(p)} />,
         }}
         b={{
           className: 's-brief-map', label: site ? 'How the site is laid out' : 'How the app flows', live: hot,

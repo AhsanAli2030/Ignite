@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { briefSchema, emptyBrief, type Brief } from 'studio-shared';
 import { BRIEFS } from '@/lib/mock/studio/fixtures';
-import { interviewTurn } from '@/lib/mock/studio/interviewer';
-import { applyPatch } from 'studio-shared';
+import { editPatches, interviewTurn } from '@/lib/mock/studio/interviewer';
+import { siteEditPatches } from '@/lib/mock/studio/site/interviewer';
+import { applyPatch, emptySiteBrief } from 'studio-shared';
 import { briefSentences, briefThings, linker, plainOf, type BriefSentence } from './sentences';
 
 const harbour = BRIEFS.harbour;
@@ -141,10 +142,34 @@ describe('linker', () => {
   });
 });
 
-describe('the mock interviewer reads a sentence written into a finished brief', () => {
-  test('free words, with nothing asked, become a rule (not the one line)', () => {
-    const turn = interviewTurn(harbour, 'purpose', 'Physios never see two patients at once', applyPatch);
-    expect(turn.patches.map((p) => p.path)).toEqual(['rules.-']);
-    expect(turn.patches[0].value).toMatchObject({ text: 'Physios never see two patients at once' });
+describe('the mock interviewer reads words written into a brief (an edit, not an answer)', () => {
+  test('free words become a rule, not the one line', () => {
+    const patches = editPatches(harbour, 'Physios never see two patients at once');
+    expect(patches).toEqual([{ path: 'rules.-', value: expect.objectContaining({ text: 'Physios never see two patients at once' }) }]);
+  });
+
+  test('"Take out: X" removes the list item that says X, by its words and where it is', () => {
+    const last = harbour.rules.length - 1;
+    expect(editPatches(harbour, `Take out: ${harbour.rules[last].text}`)).toEqual([{ op: 'remove', path: `rules.${last}`, match: harbour.rules[last].text }]);
+    expect(editPatches(harbour, `take out:   ${harbour.notifications[0].when}`)).toEqual([{ op: 'remove', path: 'notifications.0', match: harbour.notifications[0].when }]);
+    expect(editPatches({ ...harbour, openQuestions: ['Who pays?', 'When?'] }, 'Take out: When?')).toEqual([{ op: 'remove', path: 'openQuestions.1', match: 'When?' }]);
+  });
+
+  test('"Take out:" of words nothing says is nothing to do, not a rule that says "take out"', () => {
+    expect(editPatches(harbour, 'Take out: Words nobody wrote')).toEqual([]);
+  });
+
+  test('a website: a removal one object down (a motion idea) is found, other words are a motion idea', () => {
+    const site = { ...emptySiteBrief(), motion: { level: 'lively' as const, ideas: ['Sections fade up', 'Gentle hover'] } };
+    expect(siteEditPatches(site, 'Take out: Gentle hover')).toEqual([{ op: 'remove', path: 'motion.ideas.1', match: 'Gentle hover' }]);
+    expect(siteEditPatches(site, 'Cards lift when you hover')).toEqual([{ path: 'motion.ideas.-', value: 'Cards lift when you hover' }]);
+    expect(siteEditPatches(site, 'Take out: nothing like this')).toEqual([]);
+  });
+
+  test('words sent after the closing line (it asks nothing) are read as an edit; an answer to a question is still an answer', () => {
+    const closing = interviewTurn(harbour, 'purpose', 'Physios never see two patients at once', applyPatch, true);
+    expect(closing.patches.map((p) => p.path)).toEqual(['rules.-']);
+    const asked = interviewTurn(harbour, 'purpose', 'Physios never see two patients at once', applyPatch);
+    expect(asked.patches.map((p) => p.path)).toEqual(['app.oneLiner']);   // the answer to a question about the purpose: no longer special-cased
   });
 });

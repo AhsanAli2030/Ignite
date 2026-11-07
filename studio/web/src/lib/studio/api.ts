@@ -448,15 +448,24 @@ async function* frames(res: Response): AsyncGenerator<unknown> {
   }
 }
 
-/** Sends an answer and yields the interview's streamed events. */
-export async function* sendAnswer(slug: string, text: string, signal?: AbortSignal): AsyncGenerator<InterviewEvent> {
-  const res = await authed(`${BASE}/projects/${slug}/messages`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }), signal });
+/** Sends words to the interview at `path` and yields its streamed events. */
+async function* streamed(path: string, text: string, signal?: AbortSignal): AsyncGenerator<InterviewEvent> {
+  const res = await authed(`${BASE}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }), signal });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error((body as { message?: string }).message ?? 'The interview could not continue');
   }
   for await (const f of frames(res)) yield f as InterviewEvent;
 }
+
+/** Sends an answer and yields the interview's streamed events. */
+export const sendAnswer = (slug: string, text: string, signal?: AbortSignal) => streamed(`/projects/${slug}/messages`, text, signal);
+
+/**
+ * Sends words the person wrote into the brief (a sentence of their own, "Take out: …") and yields the events of their being read:
+ * `brief.patch` and `coverage`, then `edit.done`. It is not an answer: no question comes back, no message is made.
+ */
+export const editBrief = (slug: string, text: string, signal?: AbortSignal) => streamed(`/projects/${slug}/brief/edits`, text, signal);
 
 /**
  * Subscribes to a job's events. EventSource reconnects with Last-Event-ID by itself after a drop; a stream that closes

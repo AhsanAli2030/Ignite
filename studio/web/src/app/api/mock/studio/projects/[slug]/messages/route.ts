@@ -1,7 +1,7 @@
 import { applyPatch, coverage, type DimensionKey } from 'studio-shared';
 import { bad, notFound, ok, sleep, sse } from '../../../_lib';
 import { addMessage, db, latestBrief, patchBrief } from '@/lib/mock/studio/store';
-import { interviewTurn } from '@/lib/mock/studio/interviewer';
+import { REVIEW, interviewTurn } from '@/lib/mock/studio/interviewer';
 import { addSiteMessage, isSite, latest as latestSite, patchSiteBrief, siteMessages } from '@/lib/mock/studio/site/store';
 import { siteInterviewTurn } from '@/lib/mock/studio/site/interviewer';
 import { applySitePatch, siteCoverage, type SiteDimensionKey } from 'studio-shared';
@@ -25,13 +25,14 @@ export async function POST(req: Request, { params }: Ctx) {
 
   const asked = [...(db().messages[slug] ?? [])].reverse().find((m) => m.role === 'STUDIO');
   addMessage(slug, { role: 'PERSON', text: text.trim(), dimension: null, suggestions: [] });
-  const turn = interviewTurn(brief.data, (asked?.dimension as DimensionKey) ?? null, text.trim(), applyPatch);
+  // the closing line asks nothing: words sent after it are a change to the brief
+  const turn = interviewTurn(brief.data, (asked?.dimension as DimensionKey) ?? null, text.trim(), applyPatch, asked?.suggestions.length === 1 && asked.suggestions[0] === REVIEW);
 
   return sse(async (send) => {
     await sleep(500);
     if (turn.patches.length) patchBrief(slug, turn.patches);
     for (const p of turn.patches) {
-      send({ type: 'brief.patch', path: p.path, value: p.value });
+      send({ type: 'brief.patch', ...p });
       await sleep(160);
     }
     const cov = coverage(latestBrief(slug)!.data);

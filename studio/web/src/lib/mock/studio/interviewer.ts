@@ -3,7 +3,7 @@
  * update_brief and ask tools). It turns an answer into Brief patches for the dimension that was
  * asked, then asks about the new weakest dimension, so the prototype behaves like the real loop.
  */
-import { coverage, type Brief, type SetPatch, type DimensionKey } from 'studio-shared';
+import { coverage, itemText, type Brief, type BriefPatch, type SetPatch, type DimensionKey } from 'studio-shared';
 
 const camel = (s: string) =>
   s.trim().toLowerCase().replace(/[^a-z0-9]+(.)/g, (_, c: string) => c.toUpperCase()).replace(/[^a-zA-Z0-9]/g, '').replace(/^[^a-z]+/, '') || 'item';
@@ -13,7 +13,7 @@ const list = (s: string) =>
 const article = (w: string) => (/^[aeiou]/i.test(w) ? `an ${w}` : `a ${w}`);
 const decideForMe = (a: string) => /decide for me|propose|you choose|skip/i.test(a);
 
-type Turn = { patches: SetPatch[]; question: string; dimension: DimensionKey; suggestions: string[] };
+type Turn = { patches: BriefPatch[]; question: string; dimension: DimensionKey; suggestions: string[] };
 
 const DESIGN_DIRECTIONS: Record<string, { direction: string; canvas: string; ink: string; accent: string; heading: string; body: string }> = {
   calm: { direction: 'Calm and focused: light canvas, one confident accent, dense tables', canvas: '#FAFAF9', ink: '#18181B', accent: '#3F51B5', heading: 'Geist', body: 'Inter' },
@@ -76,6 +76,35 @@ function patchesFor(b: Brief, dim: DimensionKey, answer: string): SetPatch[] {
   }
 }
 
+/** What the closing line offers instead of answers: the brief is ready and the page opens it. */
+export const REVIEW = 'Review the brief';
+
+/** The removal of the list item (of the brief, or one object down: a website's `motion.ideas`) whose words are `words`; null when nothing says them. */
+export function removalOf(b: object, words: string): BriefPatch | null {
+  const at = (path: string, list: unknown): BriefPatch | null => {
+    const i = Array.isArray(list) ? list.findIndex((x) => itemText(x) === words) : -1;
+    return i < 0 ? null : { op: 'remove', path: `${path}.${i}`, match: words };
+  };
+  for (const [key, value] of Object.entries(b)) {
+    const found = at(key, value) ?? (value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value).map(([k, v]) => at(`${key}.${k}`, v)).find(Boolean) ?? null : null);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** "Take out: X" as the person's edit: the words after the colon. */
+export const takeOut = (text: string) => /^take out:\s*([\s\S]+)$/i.exec(text.trim())?.[1]?.trim() ?? null;
+
+/**
+ * What the scripted interviewer makes of words the person wrote into the brief (an edit, not an answer): "Take out: X" removes the
+ * list item that says X (nothing, when none does); any other words are a rule.
+ */
+export function editPatches(b: Brief, text: string): BriefPatch[] {
+  const gone = takeOut(text);
+  if (gone !== null) return [removalOf(b, gone)].filter((p) => p !== null);
+  return patchesFor(b, 'rules', text.trim());
+}
+
 const QUESTIONS: Record<DimensionKey, (b: Brief) => { q: string; s: string[] }> = {
   purpose: (b) => ({ q: `In one sentence, who is ${b.app.name || 'this'} for and what does it save them?`, s: [] }),
   roles: () => ({ q: 'Who will use it? Name each kind of person — staff and anyone outside the team.', s: ['Admins and members', 'Staff and customers', 'Decide for me'] }),
@@ -92,17 +121,17 @@ const QUESTIONS: Record<DimensionKey, (b: Brief) => { q: string; s: string[] }> 
   demo: () => ({ q: 'Last one: shall I invent a few believable people and a month of data for the demo?', s: ['Yes, invent them', 'Use my team’s first names'] }),
 };
 
-/** One interview turn: apply the answer, then ask about the new weakest dimension. */
-export function interviewTurn(brief: Brief, askedAbout: DimensionKey | null, answer: string, apply: (b: Brief, p: SetPatch) => Brief): Turn & { brief: Brief } {
-  // nothing is being asked (the last line was the closing one): words the person wrote into the brief are a rule, not a new one-liner
-  const closed = askedAbout === 'purpose' && !!brief.app.audience && !!brief.app.oneLiner;
-  const dim = closed ? 'rules' : askedAbout ?? coverage(brief).weakest ?? 'purpose';
-  const patches = patchesFor(brief, dim, answer);
+/**
+ * One interview turn: apply the answer, then ask about the new weakest dimension. `closing`: the line answered is the closing one,
+ * which asks nothing (it only offers "Review the brief"), so the words are a change to the brief, read as an edit is.
+ */
+export function interviewTurn(brief: Brief, askedAbout: DimensionKey | null, answer: string, apply: (b: Brief, p: BriefPatch) => Brief, closing = false): Turn & { brief: Brief } {
+  const patches = closing ? editPatches(brief, answer) : patchesFor(brief, askedAbout ?? coverage(brief).weakest ?? 'purpose', answer);
   let next = brief;
   for (const p of patches) next = apply(next, p);
   const cov = coverage(next);
   if (!cov.weakest || cov.total >= 96) {
-    return { brief: next, patches, dimension: 'purpose', suggestions: ['Review the brief'], question: 'That covers everything I need. Review the brief — edit anything that’s not quite right — and approve it when you’re ready to build.' };
+    return { brief: next, patches, dimension: 'purpose', suggestions: [REVIEW], question: 'That covers everything I need. Review the brief — edit anything that’s not quite right — and approve it when you’re ready to build.' };
   }
   const { q, s } = QUESTIONS[cov.weakest](next);
   return { brief: next, patches, dimension: cov.weakest, suggestions: s, question: q };

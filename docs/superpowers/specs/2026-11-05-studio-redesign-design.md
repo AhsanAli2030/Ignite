@@ -451,3 +451,30 @@ siteQuestionsLeft(b: SiteBrief, answered: number): number
 **The mock**: the brief route's `GET` adds `left` from the same functions (`answered` = the PERSON messages of the project minus 1).
 
 **The head (UI)**: `BriefView` (`lib/studio/api.ts`) adds `left?: number | null`. The head's state element, in order: "Version N · approved" once approved; "Ready to plan" (the check) when the brief is ready; else `About <k-num>N</k-num> more questions` / `One more question` in a `k-briefpanel__meta` with `aria-live="polite"`. No `left` (an old API), `null` or `0` without being ready: no count, never the percentage. While the brief refetches the last value stays: same element, text only. The "% covered" branch is gone from the head; the approval card keeps "88% covered" (the artifact's words).
+
+#### Item 9 — an edit is not an answer
+Words the person writes into the brief (a sentence of their own, "Take out: …") used to go to the interview as `POST /messages`, so they consumed the open question: the interviewer took them as the answer to it (ledger #93). An edit is not part of the conversation (the artifact does not echo it either, `interview-v2-screen.js`), so it gets its own endpoint, and **no `Message` row**: the thread's pairing (`readThread`), the retry dedupe of `answer()` and "the latest PERSON message" stay correct without a special case, and the open question stays the same question (same id, same answers).
+
+**`POST /projects/:slug/brief/edits { text }`** (`text`: 1–8000 characters; longer is cut) → server-sent `InterviewEvent`s: `brief.patch`\*, `coverage`, then `{ type: 'edit.done'; applied: number }` or `error`.
+- 400 "Write the change first" when the text is empty; 503 (Claude's own sentence) when Claude is not available; 404 for no such project. There is no 409: the writes are rev-safe (item 8), so an edit and an interview turn at the same time both land.
+- It routes by kind like `POST /messages` (an app's or a website's interviewer). The page closing does not cancel the run: its patches are saved when it ends, and the page reads the brief again when its stream ends.
+- `applied` is the number of patches saved (0 when the words decide nothing).
+
+**`InterviewEvent`** (studio-shared): `brief.patch` carries a whole `BriefPatch` (a set, or a `remove` with its `match`), and gains `| { type: 'edit.done'; applied: number }`. `patchOfEvent(e)` reads the patch out of an event, one way for the API, the page and the mock.
+
+**The interviewer** (`builder/src/interviewer.ts` and `site/interviewer.ts`) gets `--mode edit`:
+- input `{ brief, version, transcript, edit, open }`, `open` being the open question's text, or null;
+- its only tool is `update_brief`; no `ask`. `update_brief` takes `op` (`set`, the default, or `remove`) and `match` beside `path` and `value_json`, in both modes, so "Take out: …" removes the item by its words instead of rewriting a list;
+- the system prompt gets: "This turn is an edit the person wrote into the brief. Record it. Don’t ask anything; the open question stays open. Record only what the words decide; don’t guess the rest.";
+- the context ends "Record what the edit tells you with update_brief, then stop. Don’t ask anything." and carries `<edit>` and `<open_question>` instead of `<latest_answer>`;
+- it exits 0 when the run ends, with or without patches; a run that failed without patches is an `error`.
+
+**`InterviewService.edit(project, text, emit, signal?)`** (and the website's) spawns that run, relays its `brief.patch` and `coverage` events, saves the patches with `writeBrief` through `saveTurn` (a brief that will not take them is the `unsaved` error, as for a turn), records the usage as "Interview · brief edit", and ends with `edit.done`. No message is created and no question is written. A run that failed after it had patches saves them and ends with `edit.done`; one that failed with none is an `error`.
+
+**The mock** has the same route (`/api/mock/studio/projects/:slug/brief/edits`, apps and websites): it streams the patches the scripted interviewer makes of the words and ends with `edit.done`. "Take out: X" becomes a `remove` of the list item that says X; any other words become a rule (an app) or a motion idea (a website). No message is created, and the interview's scripted "closed" special case is gone.
+
+**The page.** `editBrief(slug, text, signal?)` (`lib/studio/api.ts`, beside `sendAnswer`) streams the same events. The interview host adds `edit(text)` on the same chain as `ask`, so an edit and an answer never interleave; it applies `brief.patch` to the live brief (the brief and the map change as Studio writes) and, when the stream ends, reads the brief and the project again, not the messages. A failure is one toast, "Studio couldn’t read that." (an `unsaved` error: "Studio couldn’t save that to the brief."), and the brief is read again so nothing unsaved stays. `BriefDoc` takes `edit` beside `ask`:
+- a sentence of the person's own that is not one field, a new one ("Add a detail"), and "Take out: …" go to `edit`;
+- "Ask me about it" stays `ask`: it asks for a question in the conversation, and waits until the open question is answered;
+- the composer and the answers stay `ask`.
+Edge states: an edit while a turn streams waits its turn on the chain, with the words kept on the page; a failed edit leaves the sentence on the page and the document is built again from the server when idle; two tabs are safe (rev); an expired session is renewed by `authed()`; a read-only brief has no edit. Old clients still send sentences to `/messages`, which is harmless.

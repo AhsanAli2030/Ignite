@@ -315,6 +315,50 @@ test.describe('the Brief view of a website', () => {
     await expect(node(page, 'degreeShow')).toHaveCount(0);
   });
 
+  test('words written into a website’s brief are an edit: POST /brief/edits, no answer and no thread line', async ({ page, request }) => {
+    await scenario(request, MARROW, 'DRAFTING');
+    const edits: string[] = [], answers: string[] = [];
+    await page.route(new RegExp(`/projects/${MARROW}/brief/edits$`), (r) => {
+      edits.push(r.request().postDataJSON().text);
+      const frames = [{ type: 'brief.patch', path: 'motion.ideas.-', value: 'Cards lift when you hover' }, { type: 'edit.done', applied: 1 }];
+      return r.fulfill({ status: 200, contentType: 'text/event-stream', body: frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join('') });
+    });
+    await page.route(new RegExp(`/projects/${MARROW}/messages$`), (r) => { if (r.request().method() === 'POST') answers.push(r.request().postDataJSON().text); return r.continue(); });
+    await open(page, MARROW, '', '.s-brief-doc');
+    const thread = page.locator('.s-thread'), lines = await thread.innerText();
+    const words = page.locator('.k-briefpiece[data-line="page-wholesale"] .k-briefpiece__text');
+    const was = (await words.textContent())!;
+    await words.focus();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type(' It lifts cards when you hover.');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => edits).toEqual([`${was} It lifts cards when you hover.`]);
+    expect(answers).toEqual([]);
+    await expect(page.locator('.k-toast')).toHaveCount(0);
+    expect(await thread.innerText()).toBe(lines);
+  });
+
+  test('the mock reads a website’s edit as the API does: a motion idea, taken out again by its words', async ({ request }) => {
+    const brief = `${MOCK}/projects/${MARROW}/brief`, edits = `${brief}/edits`, idea = 'Cards lift when you hover';
+    await scenario(request, MARROW, 'DRAFTING');
+    const read = async () => (await (await request.get(brief)).json()) as { data: { motion: { ideas: string[] } }; versions: unknown[] };
+    const start = await read();
+    const frames = async (text: string) => [...(await (await request.post(edits, { data: { text } })).text()).matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]) as { type: string });
+    try {
+      expect((await frames(idea)).map((e) => e.type)).toEqual(['brief.patch', 'coverage', 'edit.done']);
+      expect((await read()).data.motion.ideas).toEqual([...start.data.motion.ideas, idea]);
+      expect((await frames(`Take out: ${idea}`)).at(-1)).toEqual({ type: 'edit.done', applied: 1 });
+      expect((await read()).data.motion.ideas).toEqual(start.data.motion.ideas);
+      expect(await frames('Take out: words nobody wrote')).toEqual([{ type: 'edit.done', applied: 0 }]);
+      expect((await request.post(edits, { data: { text: ' ' } })).status()).toBe(400);
+    } finally {
+      const now = await read();
+      const at = now.data.motion.ideas.indexOf(idea);
+      if (at >= 0) await request.patch(brief, { data: { patches: [{ op: 'remove', path: `motion.ideas.${at}`, match: idea }] } });
+    }
+    expect((await read()).versions.length).toBe(start.versions.length);
+  });
+
   test('an approval that finds the brief changed is one sentence, and the brief is read again', async ({ page, request }) => {
     await scenario(request, MARROW, 'DRAFTING');
     let reads = 0;

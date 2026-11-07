@@ -1,0 +1,115 @@
+/**
+ * HTTP checks of Task 20's API changes, against a running Studio API with a seeded database (Task 16's real-API step):
+ *
+ *   STUDIO_API=http://localhost:3201 bun test studio/api/test/task20.e2e.ts
+ *
+ * It signs in as the seeded admin (`ADMIN_EMAIL` / `ADMIN_PASSWORD` to change them) and makes its own projects. The checks that
+ * need Claude (an edit that is really read) run only with `STUDIO_E2E_CLAUDE=1`: they spend a little. The name does not end in
+ * `.test.ts`, so `bun test studio/api/test` leaves it out.
+ */
+import { beforeAll, describe, expect, test } from 'bun:test';
+
+const API = `${process.env.STUDIO_API ?? 'http://localhost:3201'}/apis/v1`;
+const withClaude = process.env.STUDIO_E2E_CLAUDE === '1';
+let cookie = '';
+
+async function call(path: string, init: RequestInit & { json?: unknown; anonymous?: boolean } = {}) {
+  const { json, anonymous, ...rest } = init;
+  return fetch(`${API}${path}`, {
+    ...rest,
+    headers: { ...(json !== undefined ? { 'content-type': 'application/json' } : {}), ...(anonymous ? {} : { cookie }), ...rest.headers },
+    ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
+  });
+}
+const get = async <T>(path: string) => (await (await call(path)).json()) as T;
+
+/** The events of a stream: every `data:` frame. */
+async function frames(res: Response): Promise<{ type: string; [k: string]: unknown }[]> {
+  return [...(await res.text()).matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]));
+}
+
+type Brief = { version: number; left: number | null; approvedAt: string | null; data: { rules: unknown[] } };
+type Message = { id: string; role: string; text: string };
+
+let slug = '';
+beforeAll(async () => {
+  const login = await fetch(`${API}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: process.env.ADMIN_EMAIL ?? 'admin@codecraft.dev', password: process.env.ADMIN_PASSWORD ?? 'admin123' }) });
+  expect(login.ok).toBe(true);
+  cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+  const made = await call('/studio/projects', { method: 'POST', json: { line: 'A booking tool for a climbing gym', depth: 'standard' } });
+  expect(made.ok).toBe(true);
+  slug = ((await made.json()) as { slug: string }).slug;
+  // the opening question is written in the background: wait until the project has it
+  for (let i = 0; i < 120; i++) {
+    if ((await get<{ thinking: boolean }>(`/studio/projects/${slug}`)).thinking === false) break;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+});
+
+describe('item 1: the brief view says how many questions are left', () => {
+  test('an unapproved brief carries `left`, a whole number of at least one while it is not ready', async () => {
+    const b = await get<Brief>(`/studio/projects/${slug}/brief`);
+    expect(b.approvedAt).toBeNull();
+    expect(Number.isInteger(b.left)).toBe(true);
+    expect(b.left).toBeGreaterThanOrEqual(1);
+    expect(b.left).toBeLessThanOrEqual(12);   // a standard interview's most
+  });
+
+  test('PATCH /brief answers with the same view, `left` included', async () => {
+    const res = await call(`/studio/projects/${slug}/brief`, { method: 'PATCH', json: { patches: [{ path: 'context.industry', value: 'Sport and leisure' }] } });
+    expect(res.status).toBe(200);
+    expect(Number.isInteger(((await res.json()) as Brief).left)).toBe(true);
+  });
+
+  test('it is read from the answers given: a project that has just begun counts the interview’s whole least', async () => {
+    const b = await get<Brief>(`/studio/projects/${slug}/brief`);
+    const people = (await get<Message[]>(`/studio/projects/${slug}/messages`)).filter((m) => m.role === 'PERSON').length;
+    expect(people).toBe(1);   // the one-liner is the only thing the person has said: it is not an answer
+    expect(b.left).toBeGreaterThanOrEqual(7);
+  });
+});
+
+describe('item 9: an edit is its own request and is not an answer', () => {
+  test('without a session it is 401', async () => {
+    expect((await call(`/studio/projects/${slug}/brief/edits`, { method: 'POST', json: { text: 'x' }, anonymous: true })).status).toBe(401);
+  });
+
+  test('an unknown project is 404', async () => {
+    expect((await call('/studio/projects/nothere/brief/edits', { method: 'POST', json: { text: 'x' } })).status).toBe(404);
+  });
+
+  test('no words, or only spaces, or no text at all: 400 in a sentence, and nothing changes', async () => {
+    const before = await get<Message[]>(`/studio/projects/${slug}/messages`);
+    for (const body of [{ text: '' }, { text: '   \n ' }, {}, { text: 7 }]) {
+      const res = await call(`/studio/projects/${slug}/brief/edits`, { method: 'POST', json: body });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { message: string }).message).toBe('Write the change first');
+    }
+    expect(await get<Message[]>(`/studio/projects/${slug}/messages`)).toEqual(before);
+  });
+
+  test.skipIf(!withClaude)('an edit streams brief.patch events then edit.done, makes no message, and leaves the open question as it was', async () => {
+    const before = await get<Message[]>(`/studio/projects/${slug}/messages`);
+    const open = [...before].reverse().find((m) => m.role === 'STUDIO');
+    const res = await call(`/studio/projects/${slug}/brief/edits`, { method: 'POST', json: { text: 'Every booking needs a name and a phone number.' } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    const events = await frames(res);
+    expect(events.at(-1)?.type).toBe('edit.done');
+    expect(events.filter((e) => e.type === 'brief.patch').length).toBe(events.at(-1)?.applied as number);
+    expect(events.some((e) => e.type === 'question.delta' || e.type === 'question.done')).toBe(false);
+    const after = await get<Message[]>(`/studio/projects/${slug}/messages`);
+    expect(after).toEqual(before);   // no row, so the open question is the same one
+    expect([...after].reverse().find((m) => m.role === 'STUDIO')?.id).toBe(open?.id);
+    if (events.length > 1) expect((await get<Brief>(`/studio/projects/${slug}/brief`)).data.rules.length).toBeGreaterThan(0);
+  });
+
+  test.skipIf(!withClaude)('"Take out: …" removes the sentence by its words', async () => {
+    const put = await call(`/studio/projects/${slug}/brief`, { method: 'PATCH', json: { patches: [{ path: 'rules.-', value: { text: 'Members never see each other’s bookings', kind: 'permission' } }] } });
+    expect(put.ok).toBe(true);
+    const had = ((await put.json()) as Brief).data.rules.length;
+    const events = await frames(await call(`/studio/projects/${slug}/brief/edits`, { method: 'POST', json: { text: 'Take out: Members never see each other’s bookings' } }));
+    expect(events.at(-1)?.type).toBe('edit.done');
+    expect((await get<Brief>(`/studio/projects/${slug}/brief`)).data.rules.length).toBeLessThan(had);
+  });
+});

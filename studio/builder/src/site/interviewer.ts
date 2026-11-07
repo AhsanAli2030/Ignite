@@ -1,15 +1,19 @@
 /**
  * The website Interviewer: the same run as the app Interviewer (../interviewer.ts), over the site Brief.
  *
- *   bun studio/builder/src/site/interviewer.ts --input <file.json>
+ *   bun studio/builder/src/site/interviewer.ts --input <file.json> [--mode edit]
  *
  * The input file is { brief, version, transcript: [{role, text, dimension?}], answer }. The model gets two tools,
  * update_brief and ask; this script applies patches to its own copy of the Brief (studio-shared) so
  * the tool result can report coverage and lint, and prints NDJSON on stdout for the API to persist
  * and relay:
- *   {type:'brief.patch', path, value} · {type:'coverage', ...} · {type:'ask', question, dimension, suggestions}
+ *   {type:'brief.patch', path, value | op:'remove', match?} · {type:'coverage', ...} · {type:'ask', question, dimension, suggestions}
  *   {type:'usage', turns, costUsd, spend} · {type:'error', message}
  * Exit 0 when ask was called, 2 when the turn ended without a question, 1 on a crash or bad input.
+ *
+ * `--mode edit` (see ../interviewer.ts): the person wrote something into the brief. The input is { brief, version, transcript, edit, open };
+ * the model gets update_brief only and asks nothing, so the open question stays open. Exit 0 when the run ends, 2 when it failed having
+ * recorded nothing.
  * Auth follows STUDIO_CLAUDE_AUTH (src/auth.ts): by default the Claude subscription logged in here.
  */
 import { readFileSync } from 'node:fs';
@@ -17,7 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, SITE_REVIEW_AT, applySitePatch, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteStageOf, spendOf, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, SITE_REVIEW_AT, applySitePatch, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteStageOf, spendOf, type BriefPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { authProblem, claudeEnv } from '../auth.ts';
 import { supportedFonts } from '../fonts.ts';
 
@@ -27,16 +31,25 @@ const SYSTEM = readFileSync(path.join(HERE, '..', '..', 'prompt', 'site', 'inter
   `\n\n## Fonts\nOnly these typefaces exist; when the person names one, record the closest key as written here in design.typeface: ${supportedFonts(process.cwd()).join(', ')}.`;
 const DIMENSION_KEYS = SITE_DIMENSIONS.map((d) => d.key) as [SiteDimensionKey, ...SiteDimensionKey[]];
 
+const modeAt = process.argv.indexOf('--mode');
+/** `--mode edit`: the person wrote into the brief; see the header. */
+const edit = modeAt !== -1 && process.argv[modeAt + 1] === 'edit';
+const AGAIN = edit ? 'Try the change again.' : 'Send your answer again.';
+
 const out = (e: Record<string, unknown>) => process.stdout.write(`${JSON.stringify(e)}\n`);
 const log = (m: string) => process.stderr.write(`[site-interviewer] ${m}\n`);
 
-const inputSchema = z.object({
+const baseInput = z.object({
   brief: z.unknown(),
   version: z.number(),
   transcript: z.array(z.object({ role: z.string(), text: z.string(), dimension: z.string().nullable().optional() })),
-  answer: z.string(),
 });
+const inputSchema = baseInput.extend({ answer: z.string() });
+const editInputSchema = baseInput.extend({ edit: z.string().min(1), open: z.string().nullable() });
 type Line = z.infer<typeof inputSchema>['transcript'][number];
+
+/** The system prompt's addendum for an edit (`--mode edit`): the words are the person's own change to the brief, not an answer. */
+const EDIT_ADDENDUM = '\n\n## This turn\nThis turn is an edit the person wrote into the brief. Record it. Don’t ask anything; the open question stays open. Record only what the words decide; don’t guess the rest.';
 
 /** Questions before a finished interview may hand over. Only someone who chose a thorough interview gets more. */
 const DEPTH_FLOOR = { quick: 2, standard: 3, thorough: 12 } as const;
@@ -112,35 +125,62 @@ function context(brief: SiteBrief, version: number, transcript: Line[], answer: 
   ].filter(Boolean).join('\n\n');
 }
 
+/** What an edit turn reads: the brief as it stands, the open question (which this edit does not answer) and the person's words. */
+function editContext(brief: SiteBrief, version: number, transcript: Line[], change: string, open: string | null) {
+  const cov = siteCoverage(brief);
+  const items = siteLint(brief);
+  const dims = SITE_DIMENSIONS.map((d) => `${d.label} ${cov.byDimension[d.key]}%`).join(' · ');
+  const c = brief.context;
+  return [
+    `<brief version="${version}">\n${JSON.stringify(brief)}\n</brief>`,
+    `<profile persona="${c.persona}" depth="${c.depth}">industry: ${c.industry || '?'} · today: ${c.today || '?'} · goals: ${c.goals || '?'}</profile>`,
+    `<coverage total="${cov.total}%">${dims}.</coverage>`,
+    `<lint>${items.length ? items.map((i) => `${i.level}: ${i.section} — ${i.message}`).join('\n') : 'none'}</lint>`,
+    `<transcript>\n${transcript.map((m) => (m.role === 'STUDIO' ? `Studio [${m.dimension ?? '?'}]: ${m.text}` : `Person: ${m.text}`)).join('\n')}\n</transcript>`,
+    `<open_question>${open ?? 'none'}</open_question>`,
+    `<edit>\n${change}\n</edit>`,
+    'Record what the edit tells you with update_brief, then stop. “Take out: …” means remove that sentence: a patch with op "remove", its path and its words as match. Don’t ask anything.',
+  ].join('\n\n');
+}
+
 async function main() {
   const i = process.argv.indexOf('--input');
   if (i === -1 || !process.argv[i + 1]) { log('usage: site/interviewer.ts --input <file.json>'); process.exit(1); }
+  if (modeAt !== -1 && !edit) { log('usage: site/interviewer.ts --input <file.json> [--mode edit]'); process.exit(1); }
   const problem = authProblem();
   if (problem) { out({ type: 'error', message: problem }); process.exit(1); }
 
-  const input = inputSchema.parse(JSON.parse(readFileSync(process.argv[i + 1], 'utf8')));
+  const raw = JSON.parse(readFileSync(process.argv[i + 1], 'utf8'));
+  const input = edit ? { ...editInputSchema.parse(raw), answer: '' } : { ...inputSchema.parse(raw), edit: '', open: null };
   let brief = siteBriefSchema.parse(input.brief);
   // A depth the person picked is theirs: patches may not change it.
   const lockedDepth = brief.context.depthLocked ? brief.context.depth : null;
   let asked = false;
+  let recorded = 0;
 
   const updateBrief = tool(
     'update_brief',
-    'Apply changes to the site Brief. Each patch sets the value at a dot path ("-" appends to an array); value_json is the new value as JSON text. Returns the new coverage, the current interview stage and its focus, and any lint problems.',
-    { patches: z.array(z.object({ path: z.string().min(1), value_json: z.string() })) },
+    'Apply changes to the site Brief. A patch sets the value at a dot path ("-" appends to an array; value_json is the new value as JSON text), or with op "remove" takes out the list item at the path whose words are `match` (a question, a motion idea, a page’s section), or an object key; with no match it takes out the item at that index. Returns the new coverage, the current interview stage and its focus, and any lint problems.',
+    { patches: z.array(z.object({ path: z.string().min(1), op: z.enum(['set', 'remove']).optional(), value_json: z.string().optional(), match: z.string().optional() })) },
     async ({ patches }) => {
       const rejected: { path: string; reason: string }[] = [];
       let applied = 0;
       for (const p of patches) {
+        const removing = p.op === 'remove';
         let value: unknown;
-        try { value = JSON.parse(p.value_json); } catch { rejected.push({ path: p.path, reason: 'value_json is not valid JSON' }); continue; }
+        if (!removing) {
+          if (p.value_json === undefined) { rejected.push({ path: p.path, reason: 'value_json is needed to set a value' }); continue; }
+          try { value = JSON.parse(p.value_json); } catch { rejected.push({ path: p.path, reason: 'value_json is not valid JSON' }); continue; }
+        }
         if (lockedDepth && /^context\.(depth|depthLocked)$/.test(p.path)) { rejected.push({ path: p.path, reason: 'the person chose this depth; keep it' }); continue; }
         if (p.path.split('.')[0] === 'assets') { rejected.push({ path: p.path, reason: 'uploads are the person\'s: read them, never change them' }); continue; }
-        if (lockedDepth && p.path === 'context' && value && typeof value === 'object') value = { ...value, depth: lockedDepth, depthLocked: true };
+        if (lockedDepth && !removing && p.path === 'context' && value && typeof value === 'object') value = { ...value, depth: lockedDepth, depthLocked: true };
+        const patch: BriefPatch = removing ? { op: 'remove', path: p.path, ...(p.match === undefined ? {} : { match: p.match }) } : { path: p.path, value };
         try {
-          brief = applySitePatch(brief, { path: p.path, value });
+          brief = applySitePatch(brief, patch);
           applied++;
-          out({ type: 'brief.patch', path: p.path, value });
+          recorded++;
+          out({ type: 'brief.patch', ...patch });
         } catch (e) {
           const why = e instanceof z.ZodError ? e.issues.slice(0, 3).map((x) => `${x.path.join('.')}: ${x.message}`).join('; ') : (e as Error).message;
           rejected.push({ path: p.path, reason: why.slice(0, 300) });
@@ -217,24 +257,30 @@ async function main() {
     model: MODEL,
     cwd: process.cwd(),
     settingSources: [], // no CLAUDE.md, no project settings: the interviewer's rules are its own
-    systemPrompt: SYSTEM,
-    tools: [], // no built-in tools at all — only the two below
-    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: [updateBrief, ask] }) },
-    allowedTools: ['mcp__studio__update_brief', 'mcp__studio__ask'],
+    systemPrompt: edit ? SYSTEM + EDIT_ADDENDUM : SYSTEM,
+    tools: [], // no built-in tools at all — only the ones below
+    // an edit gets update_brief only: with no ask to call, it cannot ask anything
+    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: edit ? [updateBrief] : [updateBrief, ask] }) },
+    allowedTools: edit ? ['mcp__studio__update_brief'] : ['mcp__studio__update_brief', 'mcp__studio__ask'],
     strictMcpConfig: true,
     permissionMode: 'default',
     thinking: { type: 'adaptive' },
     effort: 'medium', // sharper, industry-aware questions; a few seconds slower per turn
-    maxTurns: 8,
+    maxTurns: edit ? 4 : 8,
     abortController: abort,
     env: claudeEnv(),
   };
 
+  let failed = false;
   try {
-    for await (const m of query({ prompt: context(brief, input.version, input.transcript, input.answer), options })) {
+    const prompt = edit ? editContext(brief, input.version, input.transcript, input.edit, input.open) : context(brief, input.version, input.transcript, input.answer);
+    for await (const m of query({ prompt, options })) {
       if (m.type === 'result') {
         out({ type: 'usage', turns: m.num_turns, costUsd: m.total_cost_usd, spend: spendOf(m.modelUsage) });
-        if (m.subtype !== 'success' && !asked) out({ type: 'error', message: 'The interviewer stopped before asking the next question. Send your answer again.' });
+        if (m.subtype !== 'success' && (edit ? !recorded : !asked)) {
+          failed = true;
+          out({ type: 'error', message: `The interviewer stopped before ${edit ? 'it read the change' : 'asking the next question'}. ${AGAIN}` });
+        }
       }
     }
   } catch (e) {
@@ -243,10 +289,10 @@ async function main() {
     log(msg);
     out({ type: 'error', message: /login|auth|credential|401|403/i.test(msg)
       ? 'Claude Code isn’t signed in on this machine. Run `claude` in a terminal and /login with your Claude account, then try again.'
-      : 'The interview stopped unexpectedly. Send your answer again.' });
+      : `The interview stopped unexpectedly. ${AGAIN}` });
     process.exit(1);
   }
-  process.exit(asked ? 0 : 2);
+  process.exit(edit ? (failed ? 2 : 0) : asked ? 0 : 2);
 }
 
-main().catch((e) => { log((e as Error).stack ?? String(e)); out({ type: 'error', message: 'The interview stopped unexpectedly. Send your answer again.' }); process.exit(1); });
+main().catch((e) => { log((e as Error).stack ?? String(e)); out({ type: 'error', message: `The interview stopped unexpectedly. ${AGAIN}` }); process.exit(1); });

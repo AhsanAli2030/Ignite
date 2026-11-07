@@ -5,20 +5,22 @@
  * streams in, the open question offers its answers (1–N, "Decide for me"; the composer takes the person's own words), and
  * "Approve the brief" waits when the brief is ready.
  *
- * `useInterviewHost` (the frame, once) runs the turns: every word the person sends Studio while drafting (the composer, a
- * picked answer, a sentence of the brief) is one turn, one at a time. While a turn streams, `live` is the Brief with its
- * patches applied, so the brief and the map change as Studio writes; the server's copy takes over when the turn ends.
+ * `useInterviewHost` (the frame, once) runs the turns: every answer the person sends Studio while drafting (the composer, a
+ * picked answer) is one turn, one at a time. Words they write into the brief (a sentence of their own, "Take out: …") are an
+ * `edit`, on the same chain, so the two never interleave: no thread line, and the open question stays open. While either streams,
+ * `live` is the Brief with its patches applied, so the brief and the map change as Studio writes; the server's copy takes over
+ * when it ends.
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { BRIEF_MOVED, BRIEF_UNSAVED, applyPatch, applySitePatch, type Brief, type SiteBrief } from 'studio-shared';
+import { BRIEF_MOVED, BRIEF_UNSAVED, applyPatch, applySitePatch, patchOfEvent, type Brief, type SiteBrief } from 'studio-shared';
 import { AnsweredFold, type AnsweredItem } from '@/components/kiln/answered';
 import { ApprovalCard } from '@/components/kiln/approval';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { Question, useAnswerKeys } from '@/components/kiln/question';
 import { toast } from '@/components/kiln/toast';
 import type { Message, Project } from '@/lib/mock/studio/schemas';
-import { StudioError, keys, sendAnswer, useApproveBrief, useMessages } from '@/lib/studio/api';
+import { StudioError, editBrief, keys, sendAnswer, useApproveBrief, useMessages } from '@/lib/studio/api';
 import { composerMode, type View } from '@/lib/studio/views';
 
 /** Something Studio said: a question when it has answers to pick. */
@@ -58,7 +60,16 @@ type Turn = {
   from: Line | null;
 };
 
+/** `brief` with a streamed patch applied; a patch that does not apply leaves it as it is (the server's copy comes when the stream ends). */
+function applied(brief: Brief | SiteBrief, e: Parameters<typeof patchOfEvent>[0], site: boolean): Brief | SiteBrief {
+  const patch = patchOfEvent(e);
+  if (!patch) return brief;
+  try { return site ? applySitePatch(brief as SiteBrief, patch) : applyPatch(brief as Brief, patch); } catch { return brief; }
+}
+
 const READ_FAILED = 'Studio couldn’t read that.';
+/** An edit Studio read and found nothing in to record: the sentence is not in the brief, and the page says so. */
+const NOTHING_CHANGED = 'Studio read that, but it changed nothing in the brief.';
 
 export function useInterviewHost(slug: string, p: Project | undefined) {
   const qc = useQueryClient();
@@ -89,7 +100,8 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
     try {
       for await (const e of sendAnswer(slug, text)) {
         if (e.type === 'brief.patch' && brief) {
-          try { brief = site ? applySitePatch(brief as SiteBrief, { path: e.path, value: e.value }) : applyPatch(brief as Brief, { path: e.path, value: e.value }); setLive(brief); } catch { /* the server's copy comes when the turn ends */ }
+          const next = applied(brief, e, site);
+          if (next !== brief) setLive((brief = next));
         } else if (e.type === 'question.delta') setTurn((t) => t && { ...t, folded: true, said: t.said + e.text });
         else if (e.type === 'question.done') setTurn((t) => t && { ...t, folded: true, asked: lineOf({ id: e.id, text: t.said, suggestions: e.suggestions }) });
         else if (e.type === 'error') { ok = false; unsaved = e.code === 'unsaved'; }
@@ -105,6 +117,39 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
     return ok;
   };
 
+  /**
+   * Words the person wrote into the brief, read by Studio as a change to it: the brief and the map change as it records them (`live`),
+   * and nothing joins the thread. Resolves true when something was recorded; a failure, or words with nothing in them to record, is
+   * one toast and false, and the page is then built again from the server.
+   */
+  const runEdit = async (text: string) => {
+    const site = latest.current.kind === 'SITE';
+    let brief: Brief | SiteBrief | null = qc.getQueryData<{ data: Brief | SiteBrief }>(keys.brief(slug))?.data ?? null;
+    let ok = true, unsaved = false, recorded = 0;
+    try {
+      for await (const e of editBrief(slug, text)) {
+        if (e.type === 'brief.patch' && brief) { const next = applied(brief, e, site); if (next !== brief) setLive((brief = next)); }
+        else if (e.type === 'edit.done') recorded = e.applied;
+        else if (e.type === 'error') { ok = false; unsaved = e.code === 'unsaved'; }
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok) toast.error(unsaved ? BRIEF_UNSAVED : READ_FAILED);
+    else if (!recorded) toast.error(NOTHING_CHANGED);
+    await Promise.all([keys.brief(slug), keys.project(slug)].map((k) => qc.invalidateQueries({ queryKey: k })));   // not the messages: an edit is not part of the conversation
+    setLive(null);
+    return ok && recorded > 0;
+  };
+
+  /** One job at a time, in the order they were asked; a job that broke on the way says so once and clears, so the next still goes. */
+  const queue = (job: () => Promise<boolean>) => (chain.current = chain.current.then(job).catch(() => {
+    toast.error(READ_FAILED);
+    setTurn(null);
+    setLive(null);
+    return false;
+  }));
+
   const waiting = turn ? (turn.asked ?? turn.from) : open;
   return {
     slug,
@@ -117,14 +162,10 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
     /** The question being answered or waiting: words for "after this one" wait until it changes. */
     asking: waiting?.options.length ? waiting.id : null,
     answering,
-    /** The person's words to Studio, after any turn under way. Resolves true when Studio read them. */
-    ask: (text: string, picked?: number) => (chain.current = chain.current.then(() => run(text, picked)).catch(() => {
-      // a turn that broke on the way: say so once and clear it, so the next words still go
-      toast.error(READ_FAILED);
-      setTurn(null);
-      setLive(null);
-      return false;
-    })),
+    /** The person's answer to Studio, after any turn under way. Resolves true when Studio read it. */
+    ask: (text: string, picked?: number) => queue(() => run(text, picked)),
+    /** Words the person wrote into the brief, after any turn under way: not an answer, so the open question stays open. Resolves true when Studio recorded something. */
+    edit: (text: string) => queue(() => runEdit(text)),
   };
 }
 

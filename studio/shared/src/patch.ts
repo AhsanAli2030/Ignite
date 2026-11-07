@@ -78,6 +78,13 @@ export function walkPatch<T extends object>(root: T, patch: BriefPatch): T {
   return next as T;
 }
 
+/** The patch a `brief.patch` event carries (the interviewer writes it, the API relays it, the page applies it), or null when the event is not one. */
+export function patchOfEvent(e: { path?: unknown; value?: unknown; op?: unknown; match?: unknown }): BriefPatch | null {
+  if (typeof e.path !== 'string') return null;
+  if (e.op === 'remove') return typeof e.match === 'string' ? { op: 'remove', path: e.path, match: e.match } : { op: 'remove', path: e.path };
+  return { path: e.path, value: e.value };
+}
+
 /** A patch from outside (the body of a PATCH /brief) that is not one: the words are for the person who sent it. */
 export class PatchInvalid extends Error {}
 

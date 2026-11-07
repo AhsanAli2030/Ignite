@@ -4,16 +4,18 @@ import { test, expect, shot, consoleErrors } from '../fixtures';
 /**
  * The brief, written in place (src/components/studio/brief/brief-doc.tsx on Kiln.write), on the gallery's `?brief=harbour`: the
  * document where the workspace puts the brief, beside a blank map. What the person does is checked at the network: a bound
- * sentence PATCHes /brief, any other sentence is sent to /messages as their words. Both are answered here, so the mock store
- * (one copy per server, shared by every spec) stays as the fixtures made it.
+ * sentence PATCHes /brief, any other sentence is an edit (POST /brief/edits: not an answer), and a question for Studio ("Ask me
+ * about it") goes to /messages. All are answered here, so the mock store (one copy per server, shared by every spec) stays as the
+ * fixtures made it.
  */
 const BRIEF = /\/api\/mock\/studio\/projects\/harbour\/brief$/;
+const EDITS = /\/api\/mock\/studio\/projects\/harbour\/brief\/edits$/;
 const MESSAGES = /\/api\/mock\/studio\/projects\/harbour\/messages$/;
 const MOCK = '/api/mock/studio';
 
 type Brief = { data: { roles: { key: string; label: string; description: string; staff: boolean }[]; rules: { text: string; kind: string }[]; screens: { key: string; roles: string[] }[] } };
 type Patch = { op?: string; path: string; value?: unknown; match?: string };
-type Calls = { patch: { patches?: Patch[]; data?: Brief['data'] }[]; messages: string[] };
+type Calls = { patch: { patches?: Patch[]; data?: Brief['data'] }[]; messages: string[]; edits: string[] };
 type Stubs = {
   /** Changes the brief the page reads, for a read that happens from now on. */
   brief?: (b: Brief) => void;
@@ -23,9 +25,9 @@ type Stubs = {
   refuse?: number;
 };
 
-/** Answers /brief and /messages from the mock without changing it, and writes down what came in. */
+/** Answers /brief, /brief/edits and /messages from the mock without changing it, and writes down what came in. */
 async function stub(page: Page, o: Stubs = {}): Promise<Calls & { o: Stubs }> {
-  const calls: Calls & { o: Stubs } = { patch: [], messages: [], o };
+  const calls: Calls & { o: Stubs } = { patch: [], messages: [], edits: [], o };
   await page.route(BRIEF, async (route) => {
     if (route.request().method() === 'PATCH') {
       calls.patch.push(route.request().postDataJSON());
@@ -34,6 +36,15 @@ async function stub(page: Page, o: Stubs = {}): Promise<Calls & { o: Stubs }> {
     const body = (await (await page.request.get(route.request().url())).json()) as Brief;
     calls.o.brief?.(body);
     await route.fulfill({ json: body });
+  });
+  await page.route(EDITS, async (route) => {
+    calls.edits.push(route.request().postDataJSON().text);
+    await new Promise((r) => setTimeout(r, calls.o.after ?? 0));
+    const frames = [
+      { type: 'brief.patch', path: 'rules.-', value: { text: 'Studio’s reading', kind: 'validation' } },
+      { type: 'edit.done', applied: 1 },
+    ];
+    await route.fulfill({ status: 200, contentType: 'text/event-stream', body: frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join('') });
   });
   await page.route(MESSAGES, async (route) => {
     if (route.request().method() !== 'POST') return route.continue();
@@ -146,20 +157,21 @@ test.describe('the brief is written in place', () => {
     expect(calls.messages).toEqual([]);
   });
 
-  test('a sentence made of several fields goes to Studio in the person’s words, and the reply is handed on', async ({ page }) => {
+  test('a sentence made of several fields goes to Studio as an edit in the person’s words, and what Studio records is handed on', async ({ page }) => {
     const calls = await stub(page);
     await open(page);
     await writeIn(page, 'keeps');
     await page.keyboard.press('Backspace');   // the full stop
     await page.keyboard.type(' and referrals.');
     await page.keyboard.press('Escape');
-    await expect.poll(() => calls.messages.length).toBe(1);
-    expect(calls.messages[0]).toBe('It keeps patients, appointments, clinics and invoices and referrals.');
+    await expect.poll(() => calls.edits.length).toBe(1);
+    expect(calls.edits[0]).toBe('It keeps patients, appointments, clinics and invoices and referrals.');
     expect(calls.patch).toEqual([]);
-    await expect(log(page, 'brief-events')).toHaveText('brief.patch question.done');
+    expect(calls.messages).toEqual([]);   // not an answer
+    await expect(log(page, 'brief-events')).toHaveText('brief.patch edit.done');
   });
 
-  test('Add a detail adds a sentence at the end of its section; once written it goes to Studio', async ({ page }) => {
+  test('Add a detail adds a sentence at the end of its section; once written it goes to Studio as an edit', async ({ page }) => {
     const calls = await stub(page);
     await open(page);
     const before = await pieces(page, 'how').count();
@@ -171,8 +183,8 @@ test.describe('the brief is written in place', () => {
     await expect(fresh).toHaveAttribute('data-placeholder', 'Write a detail, or @ to mention');
     await page.keyboard.type('Staff can’t book a closed clinic');
     await page.keyboard.press('Escape');
-    await expect.poll(() => calls.messages.length).toBe(1);
-    expect(calls.messages[0]).toBe('Staff can’t book a closed clinic');
+    await expect.poll(() => calls.edits.length).toBe(1);
+    expect(calls.edits[0]).toBe('Staff can’t book a closed clinic');
     await expect(fresh.locator('.k-mention[data-ref="rec:clinic"]')).toHaveText('clinic');   // Studio links the words it knows
     expect(calls.patch).toEqual([]);
   });
@@ -186,6 +198,7 @@ test.describe('the brief is written in place', () => {
     await page.keyboard.press('Escape');
     await expect(pieces(page, 'messages')).toHaveCount(before);
     expect(calls.messages).toEqual([]);
+    expect(calls.edits).toEqual([]);
     expect(calls.patch).toEqual([]);
   });
 
@@ -210,8 +223,8 @@ test.describe('the brief is written in place', () => {
     await expect(menu(page)).not.toHaveAttribute('data-open', '');
     await expect(fresh).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect.poll(() => calls.messages.length).toBe(1);
-    expect(calls.messages[0]).toBe('Physio must be free @appo');
+    await expect.poll(() => calls.edits.length).toBe(1);
+    expect(calls.edits[0]).toBe('Physio must be free @appo');
   });
 
   test('an unknown name is offered as new: Add “…”', async ({ page }) => {
@@ -340,7 +353,7 @@ test.describe('the brief is written in place', () => {
     changed = true;   // Studio will have changed the brief when it has read it
     await words(page, 'rule-2').click();   // leaving "keeps" sends it; the person is now writing in another sentence
     await page.keyboard.type('!');
-    await expect.poll(() => calls.messages.length).toBe(1);
+    await expect.poll(() => calls.edits.length).toBe(1);
     await page.waitForTimeout(1200);   // the reply is in, and the brief has been read again
     await expect(line(page, 'rule-4')).toHaveCount(0);   // …but they are writing
     await expect(words(page, 'rule-2')).toBeFocused();
@@ -381,7 +394,7 @@ test.describe('the brief is written in place', () => {
     await page.keyboard.type(' and referrals');
     studio = true;
     await words(page, 'rule-2').click();   // leaving "keeps" sends it; the person is writing in rule-2 when Studio's change is read
-    await expect.poll(() => calls.messages.length).toBe(1);
+    await expect.poll(() => calls.edits.length).toBe(1);
     await page.waitForTimeout(800);
     await expect(line(page, 'rule-4')).toHaveCount(0);   // the page still has the copy it built: they are writing
     await page.keyboard.press('ControlOrMeta+a');
@@ -542,6 +555,50 @@ test.describe('the mock answers a patch as the API does', () => {
     } finally {
       await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } });
     }
+  });
+});
+
+test.describe('the mock reads an edit as the API does', () => {
+  /** The events of a stream: every `data:` frame. */
+  const frames = async (res: { text(): Promise<string> }) => [...(await res.text()).matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]) as { type: string; [k: string]: unknown });
+
+  test('words become a rule and "Take out: …" takes it out again: patches, coverage, edit.done; no message, no new version; nothing else is accepted', async ({ request }) => {
+    const brief = `${MOCK}/projects/harbour/brief`, edits = `${brief}/edits`, messages = `${MOCK}/projects/harbour/messages`;
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } })).ok()).toBe(true);
+    const read = async () => (await (await request.get(brief)).json()) as { data: Brief['data']; versions: unknown[] };
+    const start = await read(), thread = await (await request.get(messages)).json();
+    const rule = 'Physios never see two patients at once';
+    try {
+      // what is refused: no words, no project
+      for (const data of [{}, { text: '   ' }, { text: 4 }]) {
+        const r = await request.post(edits, { data });
+        expect(r.status()).toBe(400);
+        expect(((await r.json()) as { message: string }).message).toBe('Write the change first');
+      }
+      expect((await request.post(`${MOCK}/projects/nowhere/brief/edits`, { data: { text: 'x' } })).status()).toBe(404);
+      // words nothing can be done with: edit.done, nothing applied, nothing written
+      const nothing = await frames(await request.post(edits, { data: { text: 'Take out: Words nobody wrote' } }));
+      expect(nothing).toEqual([{ type: 'edit.done', applied: 0 }]);
+      expect((await read()).data.rules).toEqual(start.data.rules);
+      // words become a rule
+      const added = await frames(await request.post(edits, { data: { text: rule } }));
+      expect(added.map((e) => e.type)).toEqual(['brief.patch', 'coverage', 'edit.done']);
+      expect(added[0]).toMatchObject({ type: 'brief.patch', path: 'rules.-', value: { text: rule } });
+      expect(added[2]).toEqual({ type: 'edit.done', applied: 1 });
+      expect((await read()).data.rules.map((r) => r.text)).toEqual([...start.data.rules.map((r) => r.text), rule]);
+      // and "Take out" removes it by its words
+      const taken = await frames(await request.post(edits, { data: { text: `Take out: ${rule}` } }));
+      expect(taken[0]).toEqual({ type: 'brief.patch', op: 'remove', path: `rules.${start.data.rules.length}`, match: rule });
+      expect(taken.at(-1)).toEqual({ type: 'edit.done', applied: 1 });
+      expect((await read()).data.rules).toEqual(start.data.rules);
+      // an edit is not part of the conversation
+      expect(await (await request.get(messages)).json()).toEqual(thread);
+    } finally {
+      const now = await read();   // whatever a failed run left, taken out again
+      const at = now.data.rules.findIndex((r) => r.text === rule);
+      if (at >= 0) await request.patch(brief, { data: { patches: [{ op: 'remove', path: `rules.${at}`, match: rule }] } });
+    }
+    expect((await read()).versions.length).toBe(start.versions.length);   // an unapproved brief gets no new version from an edit
   });
 });
 

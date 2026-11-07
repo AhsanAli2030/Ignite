@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { briefSchema, emptyBrief, type Brief } from '../src/brief';
-import { PatchConflict, PatchInvalid, applyPatch, itemText, parseBriefPatches, refusal, walkPatch, type BriefPatch } from '../src/patch';
+import { PatchConflict, PatchInvalid, applyPatch, itemText, parseBriefPatches, patchOfEvent, refusal, walkPatch, type BriefPatch } from '../src/patch';
 import { emptySiteBrief } from '../src/site/brief';
 import { applySitePatch } from '../src/site/patch';
 
@@ -161,5 +161,24 @@ describe('refusal', () => {
     expect(many.split('; ')).toHaveLength(3);
     expect(refusal(new Error('x'.repeat(1000))).length).toBeLessThan(400);
     expect(refusal('not an error')).toBe('That change doesn’t fit the brief');
+  });
+});
+
+describe('patchOfEvent', () => {
+  test('a set event is its path and value (null and false are values), a removal its path and words', () => {
+    expect(patchOfEvent({ path: 'rules.-', value: rule('A') })).toEqual({ path: 'rules.-', value: rule('A') });
+    expect(patchOfEvent({ path: 'x', value: null })).toEqual({ path: 'x', value: null });
+    expect(patchOfEvent({ op: 'set', path: 'x', value: false })).toEqual({ path: 'x', value: false });
+    expect(patchOfEvent({ op: 'remove', path: 'rules.1', match: 'B' })).toEqual({ op: 'remove', path: 'rules.1', match: 'B' });
+    expect(patchOfEvent({ op: 'remove', path: 'rules.1' })).toEqual({ op: 'remove', path: 'rules.1' });
+  });
+  test('a match that is not words is dropped, not trusted; an event with no path is no patch', () => {
+    expect(patchOfEvent({ op: 'remove', path: 'rules.1', match: 4 })).toEqual({ op: 'remove', path: 'rules.1' });
+    expect(patchOfEvent({ value: 1 })).toBeNull();
+    expect(patchOfEvent({ path: 7, value: 1 })).toBeNull();
+  });
+  test('the patch it reads applies like any other', () => {
+    const b = applyPatch(withRules('A', 'B'), patchOfEvent({ type: 'brief.patch', op: 'remove', path: 'rules.0', match: 'A' } as never)!);
+    expect(texts(b)).toEqual(['B']);
   });
 });

@@ -8,7 +8,7 @@ import { InterviewError, saveTurn } from '../interview-error';
 import { REPO, SITE_INTERVIEWER_ENTRY, claudeChildEnv, claudeProblem } from '../paths';
 import { killGroup, spawnGroup } from '../proc';
 import { ProjectsService } from '../projects.service';
-import { SITE_DIMENSIONS, siteCoverage, siteStageOf, type BriefPatch, type InterviewEvent, type ModelSpend, type SiteDimensionKey } from '../shared';
+import { SITE_DIMENSIONS, patchOfEvent, siteCoverage, siteStageOf, type BriefPatch, type InterviewEvent, type ModelSpend, type SiteDimensionKey } from '../shared';
 import { UsageService } from '../usage.service';
 import { SiteService } from './site.service';
 
@@ -47,6 +47,58 @@ export class SiteInterviewService {
     return claudeProblem() === null;
   }
 
+  /**
+   * One run of the site interviewer on `input` (`args`: the mode it is started in), as the app's: its patches and coverage go to
+   * `emit` as they come, its usage is recorded under `label`, and what it learned is returned. Nothing is saved here.
+   */
+  private async run(project: ProjectRow, input: object, args: string[], label: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal) {
+    const dir = mkdtempSync(path.join(tmpdir(), 'studio-site-turn-'));
+    const file = path.join(dir, 'input.json');
+    writeFileSync(file, JSON.stringify(input));
+
+    const got = { patches: [] as BriefPatch[], asked: null as Asked | null, failure: null as string | null, stderr: [] as string[], aborted: false };
+    const run = spawnGroup('bun', [SITE_INTERVIEWER_ENTRY, '--input', file, ...args], {
+      cwd: REPO,
+      env: claudeChildEnv(),
+      onLine: (line) => {
+        let e: Record<string, unknown>;
+        try { e = JSON.parse(line); } catch { return; }
+        const patch = e.type === 'brief.patch' ? patchOfEvent(e) : null;
+        if (patch) {
+          got.patches.push(patch);
+          emit({ type: 'brief.patch', ...patch });
+        } else if (e.type === 'coverage') {
+          emit(e as InterviewEvent);
+        } else if (e.type === 'ask' && typeof e.question === 'string' && !got.asked) {
+          const dimension = DIMENSION_KEYS.has(String(e.dimension)) ? (e.dimension as SiteDimensionKey) : 'purpose';
+          got.asked = { question: e.question, dimension, suggestions: Array.isArray(e.suggestions) ? (e.suggestions as string[]).slice(0, 4) : [] };
+        } else if (e.type === 'error' && typeof e.message === 'string') {
+          got.failure = e.message;
+        } else if (e.type === 'usage') {
+          if (Array.isArray(e.spend)) {
+            void this.usage
+              .record({ projectId: project.id, stage: 'INTERVIEW', label, turns: Number(e.turns) || 0 }, e.spend as ModelSpend[])
+              .catch((err) => this.log.warn(`usage not recorded: ${(err as Error).message}`));
+          }
+        }
+      },
+      onErrLine: (line) => { got.stderr.push(line); if (got.stderr.length > 30) got.stderr.shift(); },
+    });
+
+    const stop = () => void killGroup(run.child.pid, 1000);
+    signal?.addEventListener('abort', stop, { once: true });
+    const timer = setTimeout(() => { got.failure ??= 'The interviewer took too long. Send your answer again.'; stop(); }, TURN_LIMIT_MS);
+    try {
+      await run.done;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
+      rmSync(dir, { recursive: true, force: true });
+    }
+    got.aborted = !!signal?.aborted;
+    return got;
+  }
+
   async turn(project: ProjectRow, emit: (e: InterviewEvent) => void, signal?: AbortSignal) {
     const problem = claudeProblem();
     if (problem) throw new InterviewError(problem);
@@ -57,76 +109,58 @@ export class SiteInterviewService {
     if (!cur) throw new InterviewError('This project has no brief');
     const brief = this.sites.briefData(cur, project.slug);
 
-    const dir = mkdtempSync(path.join(tmpdir(), 'studio-site-turn-'));
-    const input = path.join(dir, 'input.json');
-    writeFileSync(input, JSON.stringify({ brief, version: cur.version, transcript: rows.slice(0, -1).map((m) => ({ role: m.role, text: m.text, dimension: m.dimension })), answer }));
-
-    const patches: BriefPatch[] = [];
-    let asked: Asked | null = null;
-    let failure: string | null = null;
-    const stderr: string[] = [];
-
-    const run = spawnGroup('bun', [SITE_INTERVIEWER_ENTRY, '--input', input], {
-      cwd: REPO,
-      env: claudeChildEnv(),
-      onLine: (line) => {
-        let e: Record<string, unknown>;
-        try { e = JSON.parse(line); } catch { return; }
-        if (e.type === 'brief.patch' && typeof e.path === 'string') {
-          patches.push({ path: e.path, value: e.value });
-          emit({ type: 'brief.patch', path: e.path, value: e.value });
-        } else if (e.type === 'coverage') {
-          emit(e as InterviewEvent);
-        } else if (e.type === 'ask' && typeof e.question === 'string' && !asked) {
-          const dimension = DIMENSION_KEYS.has(String(e.dimension)) ? (e.dimension as SiteDimensionKey) : 'purpose';
-          asked = { question: e.question, dimension, suggestions: Array.isArray(e.suggestions) ? (e.suggestions as string[]).slice(0, 4) : [] };
-        } else if (e.type === 'error' && typeof e.message === 'string') {
-          failure = e.message;
-        } else if (e.type === 'usage') {
-          const n = rows.filter((m) => m.role === 'STUDIO').length;
-          if (Array.isArray(e.spend)) {
-            void this.usage
-              .record({ projectId: project.id, stage: 'INTERVIEW', label: n ? `Interview · answer ${n}` : 'Interview · opening question', turns: Number(e.turns) || 0 }, e.spend as ModelSpend[])
-              .catch((err) => this.log.warn(`usage not recorded: ${(err as Error).message}`));
-          }
-        }
-      },
-      onErrLine: (line) => { stderr.push(line); if (stderr.length > 30) stderr.shift(); },
-    });
-
-    const stop = () => void killGroup(run.child.pid, 1000);
-    signal?.addEventListener('abort', stop, { once: true });
-    const timer = setTimeout(() => { failure ??= 'The interviewer took too long. Send your answer again.'; stop(); }, TURN_LIMIT_MS);
-    try {
-      await run.done;
-    } finally {
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', stop);
-      rmSync(dir, { recursive: true, force: true });
-    }
-    if (signal?.aborted) throw new InterviewError('The answer was cancelled.');
+    const questions = rows.filter((m) => m.role === 'STUDIO').length;
+    const label = questions ? `Interview · answer ${questions}` : 'Interview · opening question';
+    const transcript = rows.slice(0, -1).map((m) => ({ role: m.role, text: m.text, dimension: m.dimension }));
+    const got = await this.run(project, { brief, version: cur.version, transcript, answer }, [], label, emit, signal);
+    if (got.aborted) throw new InterviewError('The answer was cancelled.');
 
     let latest = brief;
-    if (patches.length) {
-      const saved = await saveTurn(() => this.sites.writeBrief(project, { patches }), (why) => this.log.warn(`could not save the interview's patches for ${project.slug}: ${why}`));
+    if (got.patches.length) {
+      const saved = await saveTurn(() => this.sites.writeBrief(project, { patches: got.patches }), (why) => this.log.warn(`could not save the interview's patches for ${project.slug}: ${why}`));
       latest = this.sites.briefData(saved, project.slug);
     }
 
-    const got = asked as Asked | null;
-    if (!got) {
-      if (failure) throw new InterviewError(failure);
-      if (stderr.length) this.log.warn(`site interviewer for ${project.slug} ended without a question: ${stderr.slice(-3).join(' | ')}`);
+    const asked = got.asked;
+    if (!asked) {
+      if (got.failure) throw new InterviewError(got.failure);
+      if (got.stderr.length) this.log.warn(`site interviewer for ${project.slug} ended without a question: ${got.stderr.slice(-3).join(' | ')}`);
     }
-    const dimension = got?.dimension ?? siteStageOf(latest).focus ?? siteCoverage(latest).weakest ?? 'purpose';
-    const text = got?.question ?? FALLBACK[dimension];
+    const dimension = asked?.dimension ?? siteStageOf(latest).focus ?? siteCoverage(latest).weakest ?? 'purpose';
+    const text = asked?.question ?? FALLBACK[dimension];
     for (const chunk of text.match(/\S+\s*/g) ?? [text]) {
       emit({ type: 'question.delta', text: chunk });
       await new Promise((r) => setTimeout(r, 18));
     }
-    const suggestions = got?.suggestions ?? [];
+    const suggestions = asked?.suggestions ?? [];
     const msg = await this.projects.addMessage(project.id, { role: 'STUDIO', text, dimension, suggestions });
     // the same event as an app's, naming a site dimension (the page only reads the words)
     emit({ type: 'question.done', id: msg.id, dimension, suggestions } as unknown as InterviewEvent);
     return msg;
+  }
+
+  /** An edit the person wrote into a website's brief, read as an app's is (`InterviewService.edit`): no message, no question, `edit.done` at the end. */
+  async edit(project: ProjectRow, text: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal) {
+    const problem = claudeProblem();
+    if (problem) throw new InterviewError(problem);
+
+    const rows = await this.prisma.message.findMany({ where: { projectId: project.id }, orderBy: { createdAt: 'asc' } });
+    const cur = await this.projects.latestBrief(project.id);
+    if (!cur) throw new InterviewError('This project has no brief');
+    const brief = this.sites.briefData(cur, project.slug);
+
+    const last = rows[rows.length - 1];
+    const transcript = rows.map((m) => ({ role: m.role, text: m.text, dimension: m.dimension }));
+    const input = { brief, version: cur.version, transcript, edit: text, open: last?.role === 'STUDIO' ? last.text : null };
+    const got = await this.run(project, input, ['--mode', 'edit'], 'Interview · brief edit', emit, signal);
+    if (got.aborted) throw new InterviewError('The change was cancelled.');
+
+    if (got.patches.length) {
+      await saveTurn(() => this.sites.writeBrief(project, { patches: got.patches }), (why) => this.log.warn(`could not save the edit's patches for ${project.slug}: ${why}`));
+    } else {
+      if (got.failure) throw new InterviewError(got.failure);
+      if (got.stderr.length) this.log.warn(`site interviewer for ${project.slug} read an edit and recorded nothing: ${got.stderr.slice(-3).join(' | ')}`);
+    }
+    emit({ type: 'edit.done', applied: got.patches.length });
   }
 }

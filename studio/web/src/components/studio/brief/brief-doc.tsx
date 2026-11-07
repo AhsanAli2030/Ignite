@@ -4,11 +4,11 @@
  * The brief as a document you write in (Kiln BriefPanel / BriefPiece / Mention / LintNote, `Kiln.write`): no editor, no Save.
  * Each sentence is text you click into. Leaving a changed one hands it to Studio, by what it is:
  *  - a sentence that is one field of the Brief (`bind`: the one line, a rule, …) patches that field;
- *  - any other sentence, or a new one ("Add a detail"), is sent as the person's words (`sendAnswer`): Studio applies it and the
- *    reply streams to `onEvents` (the thread);
- *  - a sentence emptied or joined away is removed from the Brief (a bound one) or Studio is asked to take it out.
- * Lint findings are notes under their section; "Ask me about it" sends the finding as the person's words (after the open
- * question, when one is open). `readOnly`: the brief is shown, not written in (no Kiln.write, no Add rows, no asking).
+ *  - any other sentence, or a new one ("Add a detail"), is an edit (`editBrief`): Studio reads the words as a change to the
+ *    brief and records it. It is not an answer, so the open question stays open and nothing joins the thread;
+ *  - a sentence emptied or joined away is removed from the Brief (a bound one) or Studio is told to take it out (an edit).
+ * Lint findings are notes under their section; "Ask me about it" asks Studio for a question about the finding, in the conversation
+ * (after the open question, when one is open). `readOnly`: the brief is shown, not written in (no Kiln.write, no Add rows, no asking).
  * What Studio changes is tinted when the page is rebuilt, and said once in a polite live region beside the document.
  *
  * Kiln.write mutates the DOM it is mounted on, so React sets the document's HTML once per "build" (a keyed element) and never
@@ -20,7 +20,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BRIEF_UNSAVED, REMOVE_CONFLICT, itemText, type BriefPatch, type InterviewEvent, type LintItem } from 'studio-shared';
 import { toast } from '@/components/kiln/toast';
 import { useKilnWrite } from '@/hooks/use-kiln-write';
-import { StudioError, keys, sendAnswer, usePatchBrief } from '@/lib/studio/api';
+import { StudioError, editBrief, keys, sendAnswer, usePatchBrief } from '@/lib/studio/api';
 import { docModel, type AnyBrief, type DocModel } from '@/lib/studio/brief/doc-model';
 import { plainOf, type DocSentence } from '@/lib/studio/brief/sentences';
 import './brief-doc.css';
@@ -104,17 +104,23 @@ export type BriefDocProps = {
   brief: { data: AnyBrief };
   /** A changed sentence was left and Studio has it. Its mentions (`refsIn`) are what it names. */
   onRead?: (piece: HTMLElement) => void;
-  /** The interview's events for words sent to Studio: its reply streams into the thread. */
+  /** The interview's events for words sent to Studio: a question's reply streams into the thread; an edit's patches and `edit.done` end here. */
   onEvents?: (event: InterviewEvent) => void;
-  /** Words for Studio go through the host's interview (one turn at a time with the conversation's); without it, BriefDoc sends them. */
+  /** A question for Studio ("Ask me about it") goes through the host's interview (one turn at a time with the conversation's); without it, BriefDoc sends it. */
   ask?: (text: string) => Promise<unknown>;
+  /**
+   * Words written into the brief go through the host the same way: after any turn under way, and not an answer. Resolves true when
+   * Studio recorded something; when it did not (it failed, or found nothing in the words), the page is built again from the server so
+   * it does not keep a sentence the brief does not have. Without a host, BriefDoc sends them.
+   */
+  edit?: (text: string) => Promise<boolean>;
   /** The open question's id: "Ask me about it" waits until it is answered. */
   asking?: string | null;
   /** The brief can't be changed now: shown, not written in. */
   readOnly?: boolean;
 };
 
-export function BriefDoc({ slug, kind = 'APP', brief, onRead, onEvents, ask: host, asking = null, readOnly = false }: BriefDocProps) {
+export function BriefDoc({ slug, kind = 'APP', brief, onRead, onEvents, ask: host, edit: hostEdit, asking = null, readOnly = false }: BriefDocProps) {
   const qc = useQueryClient();
   const m = docModel(kind);
   const patchBrief = usePatchBrief<AnyBrief>(slug);
@@ -182,6 +188,34 @@ export function BriefDoc({ slug, kind = 'APP', brief, onRead, onEvents, ask: hos
     for (const k of [keys.brief(slug), keys.messages(slug), keys.project(slug)]) qc.invalidateQueries({ queryKey: k });
   });
   /**
+   * Words written into the brief, read by Studio as a change to it (not an answer: no thread line, the open question stays open). When
+   * Studio did not record them, the page is built again from the brief as the server has it, once the person is not writing: the
+   * sentence they wrote is not in the brief, and the page does not keep showing it as if it were.
+   */
+  const edit = (text: string) => queue(async () => {
+    let kept = false;
+    if (hostEdit) kept = await hostEdit(text);
+    else {
+      let ok = true, recorded = 0;
+      try {
+        for await (const e of editBrief(slug, text)) {
+          if (e.type === 'error') { ok = false; toast.error(e.code === 'unsaved' ? BRIEF_UNSAVED : READ_FAILED); }
+          else if (e.type === 'edit.done') recorded = e.applied;
+          onEvents?.(e);
+        }
+      } catch {
+        ok = false;
+        toast.error(READ_FAILED);
+      }
+      for (const k of [keys.brief(slug), keys.project(slug)]) await qc.invalidateQueries({ queryKey: k });
+      kept = ok && recorded > 0;
+    }
+    if (kept) return;
+    const server = qc.getQueryData<{ data: AnyBrief }>(keys.brief(slug))?.data;
+    if (server) latest.current = server;
+    later(rebuild);
+  });
+  /**
    * Saves `patches` when their turn comes. A failure puts the page back to what the server has and says so in one sentence.
    * `list` is the list a removal took an item out of: the server answers 409 when the words are no longer in it.
    */
@@ -241,7 +275,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, onRead, onEvents, ask: hos
       if (gone.current.has(id) || el.querySelector(`[data-line="${CSS.escape(id)}"]`)) continue;
       gone.current.add(id);
       if (s.bind) drop(s.bind, s.plain);
-      else if (!text.includes(squash(s.plain))) ask(`Take out: ${s.plain}`);   // words that moved into another sentence are not gone
+      else if (!text.includes(squash(s.plain))) edit(`Take out: ${s.plain}`);   // words that moved into another sentence are not gone
     }
   };
 
@@ -256,7 +290,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, onRead, onEvents, ask: hos
         const known = reg.current.get(el.dataset.line!);
         if (known) known.plain = words;   // what the server has for it now, to find it by if it goes
       }
-      else if (words) ask(words);
+      else if (words) edit(words);
       reconcile();
     },
     removed: (lines) => {
