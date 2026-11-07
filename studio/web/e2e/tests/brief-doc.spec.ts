@@ -533,7 +533,11 @@ test.describe('the mock answers a patch as the API does', () => {
       expect(await send({ patches: [{ path: 'rules.-' }] })).toEqual([invalid, 'Each patch that sets needs a path and a value']);
       expect(await send({ patches: 'rules' })).toEqual([invalid, 'Patches are a list']);
       expect(await send({})).toEqual([invalid, 'Send patches or data']);
-      expect((await send({ patches: [{ path: 'rules.-', value: { text: '' } }] }))[0]).toBe(invalid);   // a set the schema refuses
+      // a set the schema refuses: the API's one sentence (studio-shared `refusal`), naming where and why
+      const [status, message] = await send({ patches: [{ path: 'rules.-', value: { text: '' } }] });
+      expect(status).toBe(invalid);
+      expect(message).toMatch(/^That change doesn’t fit the brief — rules\.\d+\.text: \S/);
+      expect((await send({ patches: [{ path: 'app', value: 7 }] }))[1]).toMatch(/^That change doesn’t fit the brief — app: /);
       expect(await versions()).toBe(before);
     } finally {
       await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } });

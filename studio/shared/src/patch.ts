@@ -7,6 +7,7 @@
  * index says: Studio may have added or taken out a sentence since the page was built, and the person's removal still
  * has to take out the sentence they meant, or nothing. One walker serves the app Brief and the website Brief.
  */
+import { ZodError } from 'zod';
 import { briefSchema, type Brief } from './brief';
 
 export type SetPatch = { op?: 'set'; path: string; value: unknown };
@@ -24,6 +25,17 @@ export const BRIEF_MOVED = 'The brief changed while you were approving it. Have 
 /** An interview turn's patches could not be saved (the turn's `error` event, code `unsaved`). */
 export const BRIEF_UNSAVED = 'Studio couldn’t save that to the brief.';
 
+/**
+ * The sentence a change the Brief refuses is told in (400): "That change doesn’t fit the brief — <what is wrong>". The API answers with it and
+ * the mock with the same function, so the two cannot drift.
+ */
+export function refusal(e: unknown): string {
+  const why = e instanceof ZodError
+    ? e.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'brief'}: ${i.message}`).join('; ')
+    : e instanceof Error ? e.message.slice(0, 300) : '';
+  return `That change doesn’t fit the brief${why ? ` — ${why}` : ''}`;
+}
+
 /** What a list item says: a rule's text, a notification's trigger, or the string itself. */
 export const itemText = (item: unknown): string =>
   typeof item === 'string' ? item : ((item as { text?: string; when?: string } | null)?.text ?? (item as { when?: string } | null)?.when ?? '');
@@ -40,7 +52,7 @@ export function walkPatch<T extends object>(root: T, patch: BriefPatch): T {
   for (let i = 0; i < parts.length - 1; i++) {
     const k = parts[i];
     const idx = k === '-' ? node.length : isIndex(k) ? Number(k) : k;
-    if (node[idx] === undefined) {
+    if (node[idx] == null) {   // missing or null: a removal has nothing to take out of; a set makes it
       if (patch.op === 'remove') throw new PatchConflict(`Nothing at "${parts.slice(0, i + 1).join('.')}" to remove from`);
       node[idx] = /^\d+$|^-$/.test(parts[i + 1]) ? [] : {};
     }

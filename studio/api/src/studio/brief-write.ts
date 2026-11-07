@@ -1,8 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { z } from 'zod';
 import type { Brief as BriefRow, Prisma } from '../prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
-import { BRIEF_MOVED, PatchConflict, PatchInvalid, REMOVE_CONFLICT, parseBriefPatches, type BriefPatch } from './shared';
+import { BRIEF_MOVED, PatchConflict, PatchInvalid, REMOVE_CONFLICT, parseBriefPatches, refusal, type BriefPatch } from './shared';
 
 const BUSY = 'Studio is changing this brief right now. Try again in a moment.';
 const TRIES = 3;
@@ -20,10 +19,7 @@ export function parsePatches(raw: unknown): BriefPatch[] {
 /** A change that could not be applied, in the words of the API: a removal that found nothing is a 409, anything else the Brief refuses is a 400. */
 export function refuseChange(e: unknown): never {
   if (e instanceof PatchConflict) throw new ConflictException(REMOVE_CONFLICT);
-  const why = e instanceof z.ZodError
-    ? e.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'brief'}: ${i.message}`).join('; ')
-    : e instanceof Error ? e.message.slice(0, 300) : '';
-  throw new BadRequestException(`That change doesn’t fit the brief${why ? ` — ${why}` : ''}`);
+  throw new BadRequestException(refusal(e));
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { emptyBrief, type Brief } from '../src/brief';
-import { PatchConflict, PatchInvalid, applyPatch, itemText, parseBriefPatches, type BriefPatch } from '../src/patch';
+import { briefSchema, emptyBrief, type Brief } from '../src/brief';
+import { PatchConflict, PatchInvalid, applyPatch, itemText, parseBriefPatches, refusal, walkPatch, type BriefPatch } from '../src/patch';
 import { emptySiteBrief } from '../src/site/brief';
 import { applySitePatch } from '../src/site/patch';
 
@@ -59,6 +59,23 @@ describe('remove', () => {
   });
   test('a list that is not there is a PatchConflict, and walking to it does not make it', () => {
     expect(() => applyPatch(emptyBrief(), remove('nothing.0', 'x'))).toThrow(PatchConflict);
+  });
+  test('a path through a null node is a PatchConflict too, not a TypeError', () => {
+    const nulled = (patch: (b: Record<string, any>) => void) => { const b = structuredClone(emptyBrief()) as Record<string, any>; patch(b); return b as Brief; };
+    const nullPalette = nulled((b) => { b.design.palette = null; });
+    expect(() => walkPatch(nullPalette, remove('design.palette.accent'))).toThrow(PatchConflict);
+    expect(() => walkPatch(nullPalette, remove('design.palette.accent', 'x'))).toThrow(PatchConflict);
+    const nullItem = nulled((b) => { b.rules = [null]; });
+    expect(() => walkPatch(nullItem, remove('rules.0.text'))).toThrow(PatchConflict);
+    expect(() => walkPatch(nullItem, remove('rules.0.text.deeper'))).toThrow(PatchConflict);
+    expect(() => walkPatch(nulled((b) => { b.design = null; }), remove('design.palette.accent'))).toThrow(PatchConflict);
+    // through a node that is not there at all, as before
+    expect(() => walkPatch(emptyBrief(), remove('nothing.here.at.all'))).toThrow(PatchConflict);
+  });
+  test('a set through a null node makes the node, as through a missing one', () => {
+    const b = structuredClone(emptyBrief()) as Record<string, any>;
+    b.design.palette = null;
+    expect((walkPatch(b as Brief, { path: 'design.palette.accent', value: '#fff' }) as Record<string, any>).design.palette).toEqual({ accent: '#fff' });
   });
   test('an item that is a string, and one that is a notification, are read by their words', () => {
     const b = { ...emptyBrief(), openQuestions: ['Who pays?', 'When?'], notifications: [{ when: 'A visit is booked', to: 'the patient' }] };
@@ -129,5 +146,20 @@ describe('parseBriefPatches', () => {
     expect(why([{ op: 'set', path: 'a' }])).toBe('Each patch that sets needs a path and a value');
     expect(why([{ op: 'move', path: 'a', value: 1 }])).toBe('A patch is a set or a remove');
     expect(why([{ op: 'remove', path: 'a', match: 4 }])).toBe('A removal’s match is the words of what it removes');
+  });
+});
+
+describe('refusal', () => {
+  test('a schema that refuses the change says where and why, in the API’s one sentence', () => {
+    let why = '';
+    try { applyPatch(emptyBrief(), { path: 'rules.-', value: { text: '' } }); } catch (e) { why = refusal(e); }
+    expect(why).toMatch(/^That change doesn’t fit the brief — rules\.0\.text: /);
+  });
+  test('at most three problems, and a plain error’s own words, cut', () => {
+    let many = '';
+    try { briefSchema.parse({}); } catch (e) { many = refusal(e); }
+    expect(many.split('; ')).toHaveLength(3);
+    expect(refusal(new Error('x'.repeat(1000))).length).toBeLessThan(400);
+    expect(refusal('not an error')).toBe('That change doesn’t fit the brief');
   });
 });

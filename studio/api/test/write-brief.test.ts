@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { approveBrief, parsePatches, refuseChange, writeBrief } from '../src/studio/brief-write';
-import { BRIEF_MOVED, PatchConflict, REMOVE_CONFLICT, applyPatch, briefSchema, coverage, emptyBrief, type Brief, type BriefPatch } from '../src/studio/shared';
+import { BRIEF_MOVED, PatchConflict, REMOVE_CONFLICT, applyPatch, briefSchema, coverage, emptyBrief, refusal, type Brief, type BriefPatch } from '../src/studio/shared';
 
 /**
  * writeBrief on plain inputs: a hand-made prisma whose `brief` table is an array, with `updateMany` honouring `rev`
@@ -155,6 +155,15 @@ describe('refuseChange', () => {
     expect(() => refuseChange(new PatchConflict('x'))).toThrow(ConflictException);
     try { refuseChange(new PatchConflict('x')); } catch (e) { expect((e as Error).message).toBe(REMOVE_CONFLICT); }
     expect(REMOVE_CONFLICT).toBe('That sentence changed, so it wasn’t removed.');
+  });
+  test('what the Brief refuses is the shared sentence, word for word: the mock answers with the same function', () => {
+    let refused: unknown;
+    try { applyPatch(emptyBrief(), { path: 'rules.-', value: { text: '' } }); } catch (e) { refused = e; }
+    try { refuseChange(refused); } catch (e) {
+      expect(e).toBeInstanceOf(BadRequestException);
+      expect((e as Error).message).toBe(refusal(refused));
+      expect((e as Error).message).toMatch(/^That change doesn’t fit the brief — rules\.0\.text: /);
+    }
   });
   test('anything else is a 400, short', () => {
     expect(() => refuseChange(new Error('x'.repeat(1000)))).toThrow(BadRequestException);

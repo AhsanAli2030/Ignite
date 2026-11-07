@@ -1,4 +1,4 @@
-import { PatchConflict, REMOVE_CONFLICT, coverage, lint, parseBriefPatches, questionsLeft, type Brief, type BriefPatch } from 'studio-shared';
+import { PatchConflict, PatchInvalid, REMOVE_CONFLICT, coverage, lint, parseBriefPatches, questionsLeft, refusal, type Brief, type BriefPatch } from 'studio-shared';
 import { bad, conflict, notFound, ok } from '../../../_lib';
 import { answeredCount, db, patchBrief } from '@/lib/mock/studio/store';
 import { isSite, patchSiteBrief, siteBriefView } from '@/lib/mock/studio/site/store';
@@ -13,8 +13,8 @@ const view = (slug: string, version?: number) => {
   return { ...cur, detail: coverage(cur.data), lint: lint(cur.data), left: cur.approvedAt ? null : questionsLeft(cur.data, answeredCount(slug)), versions: all.map((v) => ({ version: v.version, coverage: v.coverage, approvedAt: v.approvedAt, createdAt: v.createdAt })) };
 };
 
-/** The API's answers to a change that does not apply: a removal that found nothing is a 409, the rest 400. */
-const refused = (e: unknown) => (e instanceof PatchConflict ? conflict(REMOVE_CONFLICT) : bad(e instanceof Error ? e.message : 'That change doesn’t fit the brief'));
+/** The API's answers to a change that does not apply, in its words (studio-shared): a removal that found nothing is a 409; patches that are not patches, and a change the schema refuses, are 400s of their own sentences. */
+const refused = (e: unknown) => (e instanceof PatchConflict ? conflict(REMOVE_CONFLICT) : e instanceof PatchInvalid ? bad(e.message) : bad(refusal(e)));
 
 export async function GET(req: Request, { params }: Ctx) {
   const { slug } = await params;
