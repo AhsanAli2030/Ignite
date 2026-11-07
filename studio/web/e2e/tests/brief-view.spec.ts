@@ -13,8 +13,10 @@ import { test, expect, shot, consoleErrors } from '../fixtures';
  * Each test sets Harbour's status with `_scenario` first; approving in the approval test does change the store, and the next
  * test's `_scenario` puts it back.
  */
-/** How long the server lets an interview run take (studio-shared `INTERVIEW_TURN_LIMIT_MS`, read from its source: a spec can't import the TypeScript of another package). */
-const INTERVIEW_TURN_LIMIT_MS = Number(/INTERVIEW_TURN_LIMIT_MS = ([\d_]+)/.exec(readFileSync(path.join(import.meta.dirname, '..', '..', '..', 'shared', 'src', 'events.ts'), 'utf8'))![1].replaceAll('_', ''));
+/** What studio-shared `events.ts` says (a spec can't import the TypeScript of another package, so it reads the source): how long the server lets an interview run take, and the grace the page adds before it reads the brief for a run it lost. */
+const eventsSource = readFileSync(path.join(import.meta.dirname, '..', '..', '..', 'shared', 'src', 'events.ts'), 'utf8');
+const constant = (name: string) => Number(new RegExp(`${name} = ([\\d_]+)`).exec(eventsSource)![1].replaceAll('_', ''));
+const INTERVIEW_TURN_LIMIT_MS = constant('INTERVIEW_TURN_LIMIT_MS'), INTERVIEW_RUN_GRACE_MS = constant('INTERVIEW_RUN_GRACE_MS');
 const MOCK = '/api/mock/studio';
 const PROJECT = /\/api\/mock\/studio\/projects\/harbour$/;
 const BRIEF = /\/api\/mock\/studio\/projects\/harbour\/brief$/;
@@ -583,8 +585,8 @@ test.describe('the Brief view', () => {
       await expect(words).toHaveText(KEEPS);   // the page is the brief as the server has it now
       await expect(doc(page).locator('[data-line="screen-my-day"]')).toHaveCount(0);
       expect(await thread(page).innerText()).toBe(lines);
-      // not again until the server's run would have timed out, then once
-      await page.clock.fastForward(INTERVIEW_TURN_LIMIT_MS - 1000);
+      // not again until the server's run would have timed out and saved (its limit and the grace for the kill and the save), then once
+      await page.clock.fastForward(INTERVIEW_TURN_LIMIT_MS + INTERVIEW_RUN_GRACE_MS - 1000);
       await page.waitForTimeout(300);
       expect(reads).toBe(before + 1);
       await page.clock.fastForward(2000);

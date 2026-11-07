@@ -21,7 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, SITE_REVIEW_AT, applySitePatch, keepDepth, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteStageOf, spendOf, type BriefPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, applySitePatch, keepDepth, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, spendOf, type BriefPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { authProblem, claudeEnv } from '../auth.ts';
 import { supportedFonts } from '../fonts.ts';
 
@@ -66,7 +66,7 @@ const dimsOf = (earlier: Earlier) => earlier.map((m) => m.dimension);
  */
 function finished(b: SiteBrief, earlier: Earlier) {
   const cov = siteCoverage(b);
-  if (cov.total < SITE_REVIEW_AT) return false;
+  if (!siteReady(b, cov)) return false;
   if (earlier.length >= DEPTH_CAP[b.context.depth]) return true;
   return earlier.length >= DEPTH_FLOOR[b.context.depth] && siteStageOf(b, cov, dimsOf(earlier)).key === 'review';
 }
@@ -74,7 +74,7 @@ function finished(b: SiteBrief, earlier: Earlier) {
 /** A button must be a real answer: not a template to fill in, nor a promise of one that records nothing. */
 const NOT_AN_ANSWER = /\[[^\]]*\]|\b(?:i'?ll|i will|let me)\b.*\b(?:now|next|below|in a (?:moment|second|minute))\b|\b(?:below|here it is|pasted)\b/i;
 function cleanSuggestions(list: string[], b: SiteBrief) {
-  const ready = siteCoverage(b).total >= SITE_REVIEW_AT;
+  const ready = siteReady(b);
   return list.map((s) => s.trim()).filter((s) => s && !NOT_AN_ANSWER.test(s) && (ready || s !== REVIEW_CHIP)).slice(0, 4);
 }
 

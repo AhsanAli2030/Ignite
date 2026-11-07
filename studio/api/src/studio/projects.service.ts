@@ -9,7 +9,7 @@ import { parsePatches, refuseChange, writeBrief } from './brief-write';
 import { PictureCache } from './pictures';
 import { PreviewService } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
-import { APPROVE_AT, DEPTHS, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, questionsLeft, siteBriefSchema, siteCoverage, siteReady, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
+import { APPROVE_AT, DEPTHS, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, questionsLeft, readInterview, siteBriefSchema, siteCoverage, siteReady, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
 import { UsageService } from './usage.service';
 
 /** Deep, quiet tones for a project's mark; picked from the slug so a project keeps its colour. */
@@ -362,13 +362,9 @@ export class ProjectsService implements OnModuleInit {
     return { version: row.version, data: this.briefData(row), coverage: row.coverage, approvedAt: iso(row.approvedAt), createdAt: row.createdAt.toISOString() };
   }
 
-  /**
-   * Where the interview stands: the questions the person has answered (their messages less the first, which is the one-liner) and the
-   * dimensions Studio has asked about. The count of questions left (`left` in the brief view) is measured against them.
-   */
+  /** Where the interview stands (studio-shared `readInterview`): the answers given and the topics asked about, from one read of the project's messages. */
   async interviewed(projectId: string) {
-    const rows = await this.prisma.message.findMany({ where: { projectId }, select: { role: true, dimension: true } });
-    return { answered: Math.max(0, rows.filter((m) => m.role === 'PERSON').length - 1), asked: rows.filter((m) => m.role === 'STUDIO').map((m) => m.dimension) };
+    return readInterview(await this.prisma.message.findMany({ where: { projectId }, orderBy: { createdAt: 'asc' }, select: { role: true, dimension: true } }));
   }
 
   async briefView(user: AuthUser, slug: string, version?: number) {

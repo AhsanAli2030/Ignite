@@ -124,3 +124,18 @@ export function coverage(b: Brief): Coverage {
   const byDimension = Object.fromEntries(DIMENSIONS.map((d) => [d.key, Math.round(score[d.key] * 100)])) as Record<DimensionKey, number>;
   return { total: Math.round(total), byDimension, weakest };
 }
+
+/**
+ * Where an interview stands, from its messages in the order they were made: `answered`, the questions the person has answered (their
+ * messages less the first, the one-liner), and `asked`, the dimensions of Studio's questions that have had their answer. The question that is
+ * still open (Studio's last message, with nothing of the person's after it) is not among them: the count of questions left includes it, as the
+ * Brief head says "About 3 more questions" while the first of the three is open.
+ */
+export function readInterview(rows: readonly { role: string; dimension?: string | null }[]): { answered: number; asked: (string | null)[] } {
+  const last = rows.at(-1);
+  const closed = last?.role === 'STUDIO' ? rows.slice(0, -1) : rows;
+  return {
+    answered: Math.max(0, rows.filter((m) => m.role === 'PERSON').length - 1),
+    asked: closed.filter((m) => m.role === 'STUDIO').map((m) => m.dimension ?? null),
+  };
+}

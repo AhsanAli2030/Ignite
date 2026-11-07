@@ -238,6 +238,8 @@ export type StoredJobEvent = JobEvent & { seq: number; at: string };
 
 /** How long an interview run (a turn, or an edit) may take before the API stops it: the page reads the brief again by then. */
 export const INTERVIEW_TURN_LIMIT_MS = 240_000;
+/** What the page adds to the limit before it reads the brief for a run it lost: the API waits up to 1 s for a stopped run to die (`killGroup`), then saves. */
+export const INTERVIEW_RUN_GRACE_MS = 5_000;
 
 export type InterviewEvent =
   | { type: 'question.delta'; text: string }

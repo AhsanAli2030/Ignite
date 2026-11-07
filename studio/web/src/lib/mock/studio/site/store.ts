@@ -4,7 +4,7 @@
  * the site, its CHANGE jobs edit it. Job progress is derived from the clock against a recorded script.
  */
 import {
-  applySitePatch, emptySiteBrief, isBlocked, LOOK_REQUEST, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, SITE_APPROVE_AT, tileNeed, tilePicture,
+  applySitePatch, emptySiteBrief, isBlocked, LOOK_REQUEST, siteBriefSchema, siteCoverage, readInterview, siteLint, siteQuestionsLeft, siteReady, SITE_APPROVE_AT, tileNeed, tilePicture,
   type BriefPatch, type JobEvent, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type StoredJobEvent,
 } from 'studio-shared';
 import type { Container, Job, Message, Project, ProjectStatus } from '../schemas';
@@ -269,18 +269,12 @@ export function createSite(line: string, depth?: string): Project {
 
 /* ---------- brief ---------- */
 
-/** Where the interview stands, as the API reads it: the answers given (messages less the one-liner) and the topics Studio has asked about. */
-function interviewed(slug: string) {
-  const messages = sdb().messages[slug] ?? [];
-  return { answered: Math.max(0, messages.filter((m) => m.role === 'PERSON').length - 1), asked: messages.filter((m) => m.role === 'STUDIO').map((m) => m.dimension) };
-}
-
 export function siteBriefView(slug: string, version?: number) {
   const all = sdb().briefs[slug];
   const found = version ? all.find((v) => v.version === version) : all[all.length - 1];
   if (!found) return null;
   const cur = withAssets(slug, found);
-  const { answered, asked } = interviewed(slug);
+  const { answered, asked } = readInterview(sdb().messages[slug] ?? []);
   return { ...cur, detail: siteCoverage(cur.data), lint: siteLint(cur.data), left: cur.approvedAt ? null : siteQuestionsLeft(cur.data, answered, asked), versions: all.map((v) => ({ version: v.version, coverage: v.coverage, approvedAt: v.approvedAt, createdAt: v.createdAt })) };
 }
 

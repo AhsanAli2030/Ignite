@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { BRIEFS } from '../../web/src/lib/mock/studio/fixtures';
 import { SITES } from '../../web/src/lib/mock/studio/site/fixtures';
 import {
-  DEPTH_QUESTIONS, SITE_DEPTH_QUESTIONS, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, questionsLeft, siteCoverage, siteQuestionsLeft, siteReady, siteStageOf, stageOf,
+  DEPTH_QUESTIONS, SITE_DEPTH_QUESTIONS, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, questionsLeft, siteCoverage, siteQuestionsLeft, readInterview, siteReady, siteStageOf, stageOf,
   type Brief, type SiteBrief,
 } from '../src';
 
@@ -177,5 +177,33 @@ describe('siteReady', () => {
     b.content = { ...b.content, story: '', offerings: [], proof: [], people: [], faqs: [] };
     expect(siteCoverage(b).total).toBeLessThan(65);
     expect(siteReady(b)).toBe(false);
+  });
+});
+
+describe('readInterview', () => {
+  const say = (...said: string[]) => said.map((s) => (s === 'P' ? { role: 'PERSON', dimension: null } : { role: 'STUDIO', dimension: s }));
+
+  test('the answers given are the person’s messages less the one-liner; the topics asked are the dimensions of Studio’s answered questions', () => {
+    expect(readInterview(say('P', 'purpose', 'P', 'audience', 'P'))).toEqual({ answered: 2, asked: ['purpose', 'audience'] });
+    expect(readInterview(say())).toEqual({ answered: 0, asked: [] });
+    expect(readInterview(say('P'))).toEqual({ answered: 0, asked: [] });
+  });
+
+  test('the question still open is not among them: Studio’s last message, with nothing of the person’s after it', () => {
+    expect(readInterview(say('P', 'purpose'))).toEqual({ answered: 0, asked: [] });   // the opening question
+    expect(readInterview(say('P', 'purpose', 'P', 'audience'))).toEqual({ answered: 1, asked: ['purpose'] });
+  });
+
+  test('a question without a dimension counts as none, and the person speaking last closes the open one', () => {
+    expect(readInterview([{ role: 'PERSON' }, { role: 'STUDIO', dimension: null }, { role: 'PERSON' }])).toEqual({ answered: 1, asked: [null] });
+  });
+
+  test('an open question counts in the website’s number: one more than once it is answered', () => {
+    const north = SITES.find((s) => s.slug === 'northfieldarchitecture')!;
+    const brief = structuredClone(north.brief);
+    brief.context.depth = 'standard';
+    const open = readInterview(say('P', 'purpose', 'P', 'audience', 'P', 'pages'));
+    const done = readInterview(say('P', 'purpose', 'P', 'audience', 'P', 'pages', 'P'));
+    expect(siteQuestionsLeft(brief, open.answered, open.asked)).toBe(siteQuestionsLeft(brief, done.answered, done.asked) + 1);
   });
 });
