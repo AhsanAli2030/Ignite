@@ -11,5 +11,6 @@ export async function POST(_: Request, { params }: Ctx) {
   if (!row) return notFound('No such project');
   await sleep(1200);
   row.previewAwake = true;
+  row.idle = false;
   return ok(getProject(slug));
 }

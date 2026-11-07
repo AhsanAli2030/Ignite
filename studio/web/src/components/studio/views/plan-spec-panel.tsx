@@ -6,10 +6,10 @@
  * `pick(key)` opens a page's module or the data model for a record, and says whether it found one.
  */
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react';
+import type { MapData } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { useSwap } from '@/components/kiln/use-swap';
-import type { MapData } from '@/components/studio/map/types';
 import { JsonView, prettyJson } from '@/components/studio/spec/json-view';
 import { MarkdownView } from '@/components/studio/spec/markdown-view';
 import type { SpecNode } from '@/lib/mock/studio/schemas';

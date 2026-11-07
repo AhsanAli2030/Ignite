@@ -4,7 +4,7 @@
  * imports this file, so react-dom/server stays in the Build view's chunk.
  */
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { MapNode } from '@/components/studio/map/types';
+import type { MapNode } from 'studio-shared';
 import { PageMini, type MiniCtx, type MiniPart } from './page-sketch';
 
 export const miniHTML = (node: MapNode, parts: MiniPart[], ctx: MiniCtx) => renderToStaticMarkup(<PageMini node={node} parts={parts} ctx={ctx} />);

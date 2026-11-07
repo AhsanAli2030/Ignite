@@ -2,10 +2,8 @@
 
 /** A page as the Build map draws it in its node (PageMini, below), and the app's typefaces loaded for it. */
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
-import type { MapData, MapNode, MapRecord, MapSection, RecordRow } from '@/components/studio/map/types';
-import { roleName } from '@/lib/studio/map/from-brief';
+import { formFields, type MapData, type MapNode, type MapRecord, type MapSection, type RecordRow } from 'studio-shared';
 import { cn } from '@/lib/utils';
-import { formFields } from './fields';
 import './page-sketch.css';
 
 /** Loads a Google font family once per page (only the app's two typefaces are ever asked for). */
@@ -33,20 +31,8 @@ export function useGoogleFonts(families: (string | undefined)[]) {
    Classes: s-build-* (page-sketch.css).
    ===================================================================== */
 export type MiniPart = 'in' | 'hot' | 'raw' | 'failed';
-/** What a page is drawn from beyond its node: the app's name, the map (its lanes, menus and records), who is signed in per lane, the gate's email. */
+/** What a page is drawn from beyond its node: the app's name, the map (its lanes, menus and records), who is signed in per lane and the gate's email (`miniWho`, or a tile's picture). */
 export type MiniCtx = { app: string; data: MapData; me: Record<number, string>; email: string; tech: boolean };
-type Demo = { email: string; role: string; firstName: string; lastName: string };
-
-/** The context of a map's pages: who is signed in per lane (the seed's demo person for the role, else the role's initials) and the gate's email. */
-export function miniCtx(app: string, data: MapData, demo: Demo[] | undefined, tech: boolean): MiniCtx {
-  const me: Record<number, string> = {};
-  data.lanes.forEach(([label, key], i) => {
-    const d = demo?.find((x) => x.role === roleName(key));
-    me[i] = d ? `${d.firstName[0] ?? ''}${d.lastName[0] ?? ''}`.toUpperCase() : label.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-  });
-  const staff = data.gate ? data.lanes.slice(data.gate.from, data.gate.to + 1).map(([, k]) => roleName(k)) : [];
-  return { app, data, me, email: demo?.find((x) => staff.includes(x.role))?.email ?? demo?.[0]?.email ?? '', tech };
-}
 
 const SK = [[64, 40], [52, 72], [70, 46], [58, 64]];
 const COMPACT = new Set(['nums', 'chips', 'search']);

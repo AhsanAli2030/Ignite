@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test';
-import type { JobEvent, StoredJobEvent } from 'studio-shared';
-import type { MapData } from '@/components/studio/map/types';
+import type { JobEvent, MapData, StoredJobEvent } from 'studio-shared';
 import { BuildRun, journey, partsOf } from './build-run';
 
 let seq = 0;

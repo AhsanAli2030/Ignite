@@ -10,10 +10,8 @@
  * differs is which event fires which piece. Events that were already there when the stream opened are applied at once, with
  * no motion; the rest play. No React here: the host (plan.tsx) re-renders on `subscribe`.
  */
-import type { SitePlan, StoredJobEvent } from 'studio-shared';
-import type { MapData, MapLook, PieceState } from '@/components/studio/map/types';
+import { lookFromSite, type MapData, type MapLook, type PieceState, type SitePlan, type StoredJobEvent } from 'studio-shared';
 import { siteEdit, type SiteEdit } from '@/lib/studio/site-plan';
-import { lookFromSite } from '@/lib/studio/map/from-site';
 import { PlanRun, ROWS, SECTIONS, type Board, type RunStep } from './plan-run';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

@@ -347,7 +347,7 @@ View locks keep today's flags (`briefReady`, `briefApproved`, `specApproved`, `p
   exactly as in `preview.html`; behaviour comes from `window.Kiln` through small hooks. shadcn tokens in
   `globals.css` map to Kiln tokens so the remaining kit components (dialogs, menus) match.
 - The flow map engine (`studio/design/screens/assets/flowmap.js`) is ported to TypeScript as one module
-  (`components/studio/map/flowmap.ts`) behind a `<FlowMap>` component; its data comes from `lib/studio/map/*.ts`
+  (`components/studio/map/flowmap.ts`) behind a `<FlowMap>` component; its data comes from `studio/shared/src/map/*.ts` (studio-shared: the web and the API derive the same map; moved there by Task 20, item 7)
   derivations of the real Brief, ScreensPlan, SpecModel and build page states — never from fixtures.
 - Data only through `lib/studio/api.ts`; mock mode (`NEXT_PUBLIC_STUDIO_MOCK=1`) and the real API both keep working.
   Mock fixtures for Harbour Clinics mirror the artifact so the app can be compared screen by screen.
@@ -389,3 +389,35 @@ const REMOVE_CONFLICT = 'That sentence changed, so it wasn’t removed.';
 **Approval and the interview use `rev` too.**
 - Approving a brief reads it (lint, coverage), then approves only if `rev` is still what was read and the version is not yet approved (`updateMany({ where: { id, rev, approvedAt: null }, … rev + 1 })`). A turn or an edit that landed in between would otherwise be approved without being checked. A refused approval is **409** "The brief changed while you were approving it. Have a look, then approve again." The approval card shows that sentence, the brief is read again, and the card is ready to approve again.
 - An interview turn whose patches cannot be saved (the brief too busy, or it refuses them) fails: the stream ends with the existing `error` event, now with `code: 'unsaved'` and the message "Studio couldn’t save that to the brief."; no next question is asked. The page shows that sentence, then reads the brief again, so what was shown live is taken back. Other `error` events keep "Studio couldn’t read that."
+
+#### Item 7 — `/projects` carries the tile picture
+Home's tiles draw a miniature of the page their project opens on. Each tile used to fetch the brief, the spec model or the site, and the jobs, then derive a whole map to draw one page: about two requests per tile (55–60 at 30 projects, ledger #157). The list now carries what each tile draws, and Home makes no per-tile request.
+
+**The derivation moves to studio-shared** (`studio/shared/src/map/`), one for the web and the API, with no re-export left behind: `types.ts` (was `components/studio/map/types.ts`), `from-brief.ts`, `from-plan.ts`, `from-site.ts`, `icons.ts`, `check.ts`, `build-states.ts`, `fields.ts` (`formFields`, was `build/fields.ts`) and `fonts.ts` (`familyOf`, from `site-fonts.ts`). Two names change because studio-shared already had them: the map's `Stage` is `MapStage`, and the map's `roleName` is the contract's (the two agree on every valid role key). Their tests move to `shared/test/map/`.
+
+**`TilePicture`** (studio-shared, `map/tile.ts`):
+```ts
+type TilePicture =
+  | { kind: 'sketch'; pages: string[] }   // up to 5 screen names: nothing is settled enough to draw a page
+  | { kind: 'page'; map: MapData; node: string; me: Record<number, string>; email: string };
+type TileNeed = 'sketch' | 'page' | 'full';
+type TileInput =
+  | { kind: 'APP'; brief: Brief; model?: TileModel | null }          // model: the spec model on disk, as GET /spec/model reads it
+  | { kind: 'SITE'; brief: SiteBrief; site?: { plan: SitePlan | null; look: SiteLook | null } | null };
+tilePicture(input: TileInput, need: TileNeed): TilePicture
+tileNeed(status: string, built: boolean): TileNeed
+```
+- `tileNeed` is what the tile used to decide in the web: `SPECCING` and `BUILDING` are `full`; `SPEC_READY`, `LIVE` and `STOPPED` are `page`; `SPEC_FAILED` and `FAILED` are `page` when a build was ever made (the last version made is drawn), else `sketch`; `DRAFTING`, `READY` and `ARCHIVED` are `sketch`.
+- `tilePicture` is `sketch` for `need: 'sketch'`, or when the map has no page to open on (a brief with no screens). Otherwise it is a `page`, drawn from the plan when there is one (an app's model with screens; a site's plan) and from the brief when there is not yet (an app's brief map; a site's pages by name, without sections), as the tile always drew it. A sketch lists the names of the brief's pages (a site's pages), not the sign-in gate, at most five.
+- `page.node` is the page the project opens on (`landing`): a site's home page; an app's page for the first role that signs in, the one that role lands on (the plan's `auth.landing`, else the Brief's `landsOn`; `landsOn` finds it), else the top page of that role's lane. (The tile used to take the top page of the lane, which is not where the role lands: Harbour's front desk lands on Today, whose row sits below Appointments.) `me` is who is signed in on each lane's pages (the seed's demo person for the role, else the role's initials) and `email` the gate's; `miniWho` computes them. A site has `me: {}` and `email: ''`.
+- `page.map` is trimmed to what `PageMini` reads: `name`, `cols`, `lanes`, `keeps`, `gate`, `look` and `layout`; the landing page whole; the other pages of its lane (for a site, every other page) as menu stubs (`id`, `lane`, `col`, `depth`, `idx`, `name`, `icon`, `route`, `secs: []`); only the records its sections use; no `edges`, `verbs` or `notes`.
+- `full` keeps every page whole (and the gate), with the records they use, so the lead tile can draw the page being written.
+- Budget: Harbour's `page` picture is under 4 KB of JSON (a test holds it); `full` is about 6 KB.
+
+**`GET /projects`** adds `picture?: TilePicture | null` to every `ProjectView` of the list. `GET /projects/:slug` does not carry it. `null` when there is no brief or the picture will not draw (a log line says why, once): the tile draws its sketch. `lastBuild` adds `id` and `startedAt` (null until the job starts), so a building tile follows its stream and ticks its clock without polling the jobs.
+
+**The list cache** (`api/src/studio/pictures.ts`, `PictureCache`): one entry per slug, `{ key, pic }`. The key is `${brief.id}.${brief.rev}|${need}|${mtimes}`, where `mtimes` are stat calls on `specs/<slug>/{<slug>.manifest.json, screens.json, look.json, seed/catalog.json, seed/users.json}` (APP) or `site-specs/<slug>/{plan.json, look.json}` (SITE), each `missing` when the file is not there, and nothing for `sketch`. A hit returns the stored picture; a miss reads the model with `readSpecModel(slug)` (extracted from `SpecService.model` into `spec-disk.ts`, so Projects does not need Spec) or the site's plan and look (`site/site-disk.ts`), derives, and stores it, a failure included (it is not tried again until the key changes). Files that are gone (`missing` in the key) leave the picture to the brief alone. No schema change.
+
+**The mock** attaches the same `picture` (from the same `tilePicture`, the mock brief, `planOf` and the site fixtures) to `listProjects()` and `listSites()`, and `lastBuild.{id,startedAt}`.
+
+**The tile (UI)** reads `p.picture`: `sketch` draws the dashed sketch with the project's name; `page` draws `PageMini` with `ctx = { app: p.name, data: picture.map, me, email, tech }`. The lead building tile streams the build by `p.lastBuild.id` and draws the page being written (`run.current`) from the `full` map; its clock counts from `p.lastBuild.startedAt`. A tile still loads fonts and starts its stream only once it has been on screen. No picture (null or absent) and a picture that does not draw (a malformed payload, caught by the tile's guard) both draw the sketch. Home's network is the list, the lead's event stream and the screenshots.

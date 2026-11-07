@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import path from 'node:path';
 import type { FlowMapEngine } from '../../src/components/studio/map/flowmap';
-import type { MapData, MapNode, Stage } from '../../src/components/studio/map/types';
+import type { MapData, MapNode, MapStage } from '../../../shared/src/map/types';
 import { test, expect, shot, consoleErrors } from '../fixtures';
 
 /**
@@ -82,7 +82,7 @@ test.describe('flow map', () => {
         d.style.cssText = `position:fixed;left:0;top:0;width:${w}px;height:${h}px;visibility:hidden`;
         document.body.append(d); return d;
       };
-      const content = (n: MapNode, s: Stage) => (s === 'build' && n.id === 'today' ? '<span data-mini="today"></span>' : null);
+      const content = (n: MapNode, s: MapStage) => (s === 'build' && n.id === 'today' ? '<span data-mini="today"></span>' : null);
       const SITE: MapData = {
         name: 'A site', layout: 'tree', cols: 0, lanes: [], verbs: [], keeps: ['What it collects', 'forms'], look: HARBOUR.look,
         nodes: [

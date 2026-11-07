@@ -3,8 +3,8 @@
  * first, with their values, then its other columns, empty. A record with no examples (its rows are its details, `withDetails`)
  * gives labels only: a value is never a column's name or type.
  */
-import type { MapRecord } from '@/components/studio/map/types';
-import { cap } from '@/lib/studio/map/from-brief';
+import type { MapRecord } from './types';
+import { cap } from './from-brief';
 
 const label = (col: string) => cap(col.replace(/_id$/, '').replace(/_/g, ' '));
 

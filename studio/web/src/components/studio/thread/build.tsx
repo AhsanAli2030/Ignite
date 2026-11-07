@@ -12,12 +12,12 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import type { MapData } from 'studio-shared';
 import { ErrorCard } from '@/components/kiln/error-card';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { Notice } from '@/components/kiln/notice';
 import { Steps, type StepItem } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
-import type { MapData } from '@/components/studio/map/types';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { keys, useJobAction, useJobs, useRequestChange } from '@/lib/studio/api';
 import type { View } from '@/lib/studio/views';

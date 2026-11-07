@@ -1,13 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import type { ScreensPlan } from 'studio-shared';
-import { BRIEFS } from '@/lib/mock/studio/fixtures';
-import { HARBOUR_LOOK, HARBOUR_SCREENS, HARBOUR_SEED, harbourModel } from '@/lib/mock/studio/harbour';
-import { planOf } from '@/lib/mock/studio/spec-model';
-import { HARBOUR } from '@/app/(studio)/dev/kiln/harbour-map';
-import type { MapData } from '@/components/studio/map/types';
-import { mapFromBrief, lookFromTokens } from './from-brief';
-import { mapFromPlan } from './from-plan';
-import { problems } from './check';
+import type { MapData, ScreensPlan } from '../../src';
+import { BRIEFS } from '../../../web/src/lib/mock/studio/fixtures';
+import { HARBOUR_LOOK, HARBOUR_SCREENS, HARBOUR_SEED, harbourModel } from '../../../web/src/lib/mock/studio/harbour';
+import { planOf } from '../../../web/src/lib/mock/studio/spec-model';
+import { HARBOUR } from '../../../web/src/app/(studio)/dev/kiln/harbour-map';
+import { mapFromBrief, lookFromTokens } from '../../src/map/from-brief';
+import { mapFromPlan } from '../../src/map/from-plan';
+import { problems } from '../../src/map/check';
 
 const harbour = BRIEFS.harbour;
 const lane = (m: MapData, i: number) => m.nodes.filter((n) => n.lane === i).sort((a, b) => a.col! - b.col!).map((n) => n.id);

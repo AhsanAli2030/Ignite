@@ -154,12 +154,13 @@ export const BRIEFS: Record<string, Brief> = {
   'northwind-kitchen': briefSchema.parse({
     app: { name: 'Northwind Kitchen', slug: 'northwind-kitchen', oneLiner: 'Orders from 14 cafés to one central kitchen, with prep lists and deliveries.', audience: 'Café managers, kitchen leads and drivers', locale: 'en-GB', currency: 'GBP', timezone: 'Europe/London' },
     roles: [
-      { key: 'cafe', label: 'Café manager', description: 'Orders for tomorrow before 2pm', staff: true, landsOn: 'orderForm' },
       { key: 'kitchen', label: 'Kitchen lead', description: 'Turns orders into prep lists', staff: true, landsOn: 'prep' },
+      { key: 'cafe', label: 'Café manager', description: 'Orders for tomorrow before 2pm', staff: true, landsOn: 'orderForm' },
       { key: 'driver', label: 'Driver', description: 'Delivers and gets a signature', staff: true, landsOn: 'route' },
     ],
     records: [
       { key: 'order', label: 'Order', description: 'A café’s order for a day', fields: fields(['cafe', 'Café', 'text', true], ['forDate', 'For', 'date', true], ['status', 'Status', 'enum', true, opts('Draft', 'Placed', 'Prepped', 'Out', 'Delivered')]) },
+      { key: 'prep', label: 'Prep line', description: 'How much of a product to make for a day', fields: fields(['name', 'Name', 'text', true], ['quantity', 'Quantity', 'number', true]) },
       { key: 'product', label: 'Product', description: 'Something the kitchen makes', fields: fields(['name', 'Name', 'text', true], ['unit', 'Unit', 'text', true], ['price', 'Price', 'money', true]) },
       { key: 'delivery', label: 'Delivery', description: 'A drop at a café', fields: fields(['order', 'Order', 'relation', true, rel('order')], ['driver', 'Driver', 'text', true], ['signedBy', 'Signed by', 'text']) },
     ],
@@ -169,7 +170,7 @@ export const BRIEFS: Record<string, Brief> = {
     notifications: [{ when: 'An order is placed late', to: 'The kitchen lead' }],
     reports: [{ title: 'Waste', measures: 'Made minus ordered, by product', roles: ['kitchen'] }],
     design: { direction: 'Utility: big type, high contrast, works in a bright kitchen', palette: { canvas: '#FFFFFF', ink: '#111111', accent: '#C2410C' }, typeface: { heading: 'Archivo', body: 'Archivo' }, density: 'comfortable', corners: 'sharp', darkMode: true },
-    demo: { personas: [{ name: 'Ben', role: 'cafe', story: 'Orders for the Quayside café' }, { name: 'Marta', role: 'kitchen', story: 'Leads the early shift' }], volume: 'small' },
+    demo: { personas: [{ name: 'Ben Hughes', role: 'cafe', story: 'Orders for the Quayside café' }, { name: 'Marta Kowalski', role: 'kitchen', story: 'Leads the early shift' }], volume: 'small' },
     openQuestions: [],
   }),
 

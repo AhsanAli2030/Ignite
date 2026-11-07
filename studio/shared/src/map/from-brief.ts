@@ -3,16 +3,17 @@
  * journey from the first lifecycle, what the app keeps from its records. Pure functions: no DOM, no fixtures. The Plan
  * and Build views draw the same map from the plan (`mapFromPlan`, which shares `buildMap`); a website's is `mapFromSite`.
  */
-import { fieldInfo, type Brief, type BriefRecord, type DesignTokens, type Sketch, type SketchKind, type SpecModel } from 'studio-shared';
-import type { MapData, MapEdge, MapLook, MapNode, MapRecord, MapSection, MapVerb, Pair, RecordCol, RecordRow, SecKind } from '@/components/studio/map/types';
+import type { Brief, BriefRecord } from '../brief';
+import type { DesignTokens } from '../events';
+import type { Sketch, SketchKind } from '../page-sketch';
+import { fieldInfo, type SpecModel } from '../spec-graph';
+import type { MapData, MapEdge, MapLook, MapNode, MapRecord, MapSection, MapVerb, Pair, RecordCol, RecordRow, SecKind } from './types';
 import { iconOf } from './icons';
 
 /* ---------------- words ---------------- */
 export const snake = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
 export const kebab = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 export const pascal = (s: string) => s.replace(/(^|[^A-Za-z0-9]+)(.)/g, (_, __, c: string) => c.toUpperCase()).replace(/[^A-Za-z0-9]/g, '');
-/** The name a plan gives a role: `frontDesk` → `FRONT_DESK`. */
-export const roleName = (key: string) => snake(key).toUpperCase();
 // ponytail: English plurals by suffix (no irregulars: person, child); a record the rule gets wrong shows a plain table name
 export const plural = (s: string) => (/[^aeiou]y$/i.test(s) ? s.slice(0, -1) + 'ies' : /(s|x|z|ch|sh)$/i.test(s) ? s + 'es' : s + 's');
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -282,7 +283,7 @@ export function buildMap(b: Brief, screens: Screen[], x: Extras = {}): MapData {
   });
   const byRow = lanes.map((lane) => [...lane].sort((p, q) => rowOf.get(p.id)! - rowOf.get(q.id)!));
 
-  const recs = new Map(b.records.map((r): [string, RecInfo] => [r.key, { key: r.key, label: r.label, table: tableOf(r.key), rels: [...new Set(r.fields.flatMap((f) => (f.relation && b.records.some((o) => o.key === f.relation!.to) ? [f.relation.to] : [])))] }]));
+  const recs = new Map(b.records.map((r): [string, RecInfo] => [r.key, { key: r.key, label: r.label, table: tableOf(r.key), rels: [...new Set(r.fields.flatMap((f) => (f.relation && f.relation.to !== r.key && b.records.some((o) => o.key === f.relation!.to) ? [f.relation.to] : [])))] }]));
   const nodes: MapNode[] = byRow.flatMap((lane, li) => lane.map((s): MapNode => ({
     id: s.id, lane: li, col: rowOf.get(s.id)!, name: s.title, icon: iconOf(s.iconKind ?? s.kind), route: s.route, ...(s.sub ? { sub: s.sub } : {}), ...secsOf(s.kind, s.rec ? recs.get(s.rec) : undefined),
   })));

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import type { MapRecord } from '@/components/studio/map/types';
-import { withDetails } from '@/lib/studio/map/from-plan';
-import { formFields } from './fields';
+import type { MapRecord } from '../../src';
+import { withDetails } from '../../src/map/from-plan';
+import { formFields } from '../../src/map/fields';
 
 const rec = (o: Partial<MapRecord>): MapRecord => ({ id: 'order', col: 0, name: 'Orders', table: 'orders', n: 12, rows: [], cols: [['id', 'id'], ['cafe', 'text'], ['delivery_date', 'date'], ['notes', 'text'], ['created_at', 'datetime']], ...o });
 

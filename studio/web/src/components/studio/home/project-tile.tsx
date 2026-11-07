@@ -9,27 +9,23 @@
  *   building  the page Studio is writing on the kiln's stage: made parts in the app's colours, the hot one ember, the rest dashed
  *   live      the page made (or the app's screenshot when Studio has one)
  *   failed    the last version that was made, untouched (the sketch when nothing was); Kiln draws the danger edge
- * A tile loads what it draws once it comes on screen; only the lead (the building project, else the newest) follows its build's
- * stream and ticks its clock. One malformed brief or plan can't blank Home: that picture is the sketch until its data is good.
+ * What a tile draws comes with the project list (`picture`, studio-shared `tilePicture`): the sketch's page names, or the page
+ * the project opens on with the map pieces it needs (every page while it is built, so the lead can draw the one being written).
+ * A tile makes no request of its own. It loads its fonts and, for the lead (the building project, else the newest), follows its
+ * build's stream and ticks its clock, once it has come on screen. One malformed picture can't blank Home: it is the sketch.
  */
-import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { Brief, SiteBrief } from 'studio-shared';
+import type { MapLook, MapNode, TilePicture } from 'studio-shared';
 import { ErrorBoundary } from '@/components/common';
 import { Icon } from '@/components/kiln/icon';
 import { tip } from '@/components/kiln/tooltip-attrs';
-import { fitMini, miniCtx, PageMini, useGoogleFonts, type MiniCtx, type MiniPart } from '@/components/studio/build/page-sketch';
-import type { MapData, MapLook, MapNode } from '@/components/studio/map/types';
+import { fitMini, PageMini, useGoogleFonts, type MiniCtx, type MiniPart } from '@/components/studio/build/page-sketch';
 import { BuildRun, partsOf } from '@/components/studio/thread/build-run';
 import { useTicks } from '@/components/studio/thread/runs';
 import type { Project, ProjectStatus } from '@/lib/mock/studio/schemas';
-import type { SiteView } from '@/lib/mock/studio/site/schemas';
-import { keys, siteKeys, srcUrl, subscribeJob, useBrief, useJobs, useSite, useSiteBrief, useSpecModel, type SpecModelView } from '@/lib/studio/api';
+import { srcUrl, subscribeJob } from '@/lib/studio/api';
 import { useDetail, type Detail } from '@/lib/studio/detail';
-import { mapFromBrief } from '@/lib/studio/map/from-brief';
-import { mapFromPlan } from '@/lib/studio/map/from-plan';
-import { lookFromSite, mapFromSite } from '@/lib/studio/map/from-site';
 import { homeHref, statusWords } from '@/lib/studio/views';
 import { cn } from '@/lib/utils';
 import { fitKilnPage, useResize, useSeen } from './measure';
@@ -84,12 +80,9 @@ export function Badge({ p, detail, meta }: { p: Project; detail: Detail; meta?: 
 }
 
 /* ---------------- the build in the kiln ---------------- */
-/** A building project's job (polled); the lead app's build also followed from its events, with the BuildRun the Build view tells. */
+/** The lead app's build, followed from its events with the BuildRun the Build view tells (its id comes with the list). */
 function useTileBuild(p: Project, lead: boolean, seen: boolean) {
-  const on = p.status === 'BUILDING' && seen;
-  const { data: jobs } = useJobs(p.slug, on);
-  const job = on ? jobs?.find((j) => j.kind === 'BUILD' && (j.status === 'RUNNING' || j.status === 'QUEUED')) ?? null : null;
-  const id = lead && p.kind === 'APP' ? job?.id : undefined;   // one stream on Home; a website's build streams site pages (Task 14)
+  const id = lead && seen && p.kind === 'APP' && p.status === 'BUILDING' ? p.lastBuild?.id : undefined;   // one stream on Home; a website's build streams site pages (Task 14)
   const run = useMemo(() => (id ? new BuildRun(id, p.name) : null), [id, p.name]);
   useEffect(() => {
     if (!run) return;
@@ -97,28 +90,10 @@ function useTileBuild(p: Project, lead: boolean, seen: boolean) {
     return () => { off(); run.dispose(); };
   }, [run]);
   useTicks(run);
-  return { run, job };
-}
-
-/** What a tile draws is fetched again when its project changed: a status, a brief version, the brief's coverage. */
-function useFresh(p: Project) {
-  const qc = useQueryClient();
-  const mark = `${p.status} ${p.briefVersion} ${p.coverage}`, last = useRef(mark);
-  useEffect(() => {
-    if (last.current === mark) return;
-    last.current = mark;
-    for (const k of [keys.brief(p.slug), keys.spec(p.slug), siteKeys.site(p.slug)]) void qc.invalidateQueries({ queryKey: k });
-  }, [mark, p.slug, qc]);
+  return run;
 }
 
 /* ---------------- the miniature ---------------- */
-/** The page a project opens on: a site's home page; an app's first page for the first role that signs in, else its first page. */
-function landing(d: MapData): MapNode | undefined {
-  if (d.layout === 'tree') return d.nodes.find((n) => n.depth === 0);
-  const pages = d.nodes.filter((n) => !n.gate), lane = d.gate?.from ?? 0;
-  return pages.filter((n) => n.lane === lane).sort((a, b) => (a.col ?? 0) - (b.col ?? 0))[0] ?? pages[0];
-}
-
 /** The app's look as the page's `--a-*` (flowmap.ts lookVars). */
 const lookStyle = (L: MapLook | undefined): CSSProperties | undefined => L && ({
   '--a-canvas': L.canvas, '--a-surface': L.surface, '--a-ink': L.ink, '--a-muted': L.muted, '--a-accent': L.accent, '--a-on': L.on,
@@ -154,22 +129,27 @@ function Page({ node, parts, ctx, style, kind }: { node: MapNode; parts: MiniPar
 }
 const fitPage = (el: HTMLElement) => fitMini(el, MAX_SCALE);
 
-type Demo = NonNullable<SpecModelView>['seed']['demo'];
+/** Counts how many times `value` was replaced by another (by identity): the list returns the same picture while it did not change. */
+function useRevision(value: unknown) {
+  const [seen, setSeen] = useState({ value, n: 0 });
+  if (seen.value !== value) setSeen({ value, n: seen.n + 1 });
+  return seen.n;
+}
 
 /**
- * The miniature: the page the project opens on (while the lead builds, the page Studio is writing), in the app's look; the
- * sketch until there is a plan (or a made page). `made`: the page was built (live, or the last version of a failed build).
+ * The page the project opens on (while the lead builds, the page Studio is writing), in the app's look. `made`: the page was
+ * built (live, or the last version of a failed build). A picture that doesn't hold a page to draw throws, and the guard draws the sketch.
  */
-function Mini({ name, data, state, run, made, demo }: { name: string; data: MapData; state: TileState; run: BuildRun | null; made: boolean; demo?: Demo }) {
+function PageTile({ name, pic, state, run, made, seen }: { name: string; pic: Extract<TilePicture, { kind: 'page' }>; state: TileState; run: BuildRun | null; made: boolean; seen: boolean }) {
   const [detail] = useDetail();
-  const node = (run?.current && data.nodes.find((n) => n.id === run.current)) || landing(data);
-  const drawn = !!node && (state === 'planned' || state === 'building' || made);
-  useGoogleFonts(drawn ? [data.look?.head, data.look?.body] : []);   // the app's type, only where its page is drawn
-  const ctx = useMemo(() => miniCtx(name, data, demo, detail === 'technical'), [name, data, demo, detail]);
-  if (!node || !drawn) return <Sketch name={name} pages={data.nodes.filter((x) => !x.gate).map((x) => x.name)} />;
+  const { map, me, email } = pic;
+  const node = (run?.current && map.nodes.find((n) => n.id === run.current)) || map.nodes.find((n) => n.id === pic.node);
+  useGoogleFonts(seen && node ? [map.look?.head, map.look?.body] : []);   // the app's type, only where its page is drawn and seen
+  const ctx = useMemo((): MiniCtx => ({ app: name, data: map, me, email, tech: detail === 'technical' }), [name, map, me, email, detail]);
+  if (!node) throw new Error(`The picture's page "${pic.node}" is not in its map`);
   const n = 1 + node.secs.length, all = (b: MiniPart) => Array.from({ length: n }, () => b);
   const parts = state === 'building' ? (run ? partsOf(run.pages.find((x) => x.id === node.id), n) : all('raw')) : all(made ? 'in' : 'raw');
-  const style = lookStyle(data.look);
+  const style = lookStyle(map.look);
   return (
     <span className="k-ptile__mini" aria-hidden="true">
       {state === 'planned' && <><i className="s-home-sheet" style={style} /><i className="s-home-sheet" style={style} /></>}
@@ -178,38 +158,20 @@ function Mini({ name, data, state, run, made, demo }: { name: string; data: MapD
   );
 }
 
-const Empty = () => <span className="k-ptile__mini" aria-hidden="true" />;
-
 /**
- * A picture is mapped and drawn inside a guard: a brief or a plan that won't draw (a malformed payload) shows the sketch, and the
- * guard tries again with the next data (`at`: the brief's version and when each source last arrived).
+ * The miniature: the project's picture from the list, the sketch when it has none. It is drawn inside a guard: a picture that
+ * won't draw (a malformed payload) shows the sketch, and the guard tries again with the next picture (`rev` counts them: the
+ * list keeps the picture it had while it did not change).
  */
-function Guard({ name, at, children }: { name: string; at: string; children: React.ReactNode }) {
-  return <ErrorBoundary key={at} fallback={<Sketch name={name} pages={[]} />}>{children}</ErrorBoundary>;
-}
-
-type Drawn = { name: string; state: TileState; made: boolean };
-
-function AppMini({ p, state, run, made, seen }: { p: Project; state: TileState; run: BuildRun | null; made: boolean; seen: boolean }) {
-  const { data: brief, dataUpdatedAt: briefAt } = useBrief(p.slug, undefined, seen);
-  const { data: model, dataUpdatedAt: modelAt } = useSpecModel(p.slug, seen && state !== 'drafting');
-  if (!brief) return <Empty />;
-  return <Guard name={p.name} at={`${brief.version} ${briefAt} ${modelAt}`}><AppPicture name={p.name} brief={brief.data} model={model} state={state} run={run} made={made} /></Guard>;
-}
-function AppPicture({ name, brief, model, state, run, made }: Drawn & { brief: Brief; model: SpecModelView | undefined; run: BuildRun | null }) {
-  const data = useMemo(() => (model?.screens ? mapFromPlan(brief, model.screens, model, { seed: { counts: model.seed.counts, sample: model.seed.sample }, look: model.look ?? undefined }) : mapFromBrief(brief)), [brief, model]);
-  return <Mini name={name} data={data} state={state} run={run} made={made} demo={model?.seed.demo} />;
-}
-
-function SiteMini({ p, state, made, seen }: { p: Project; state: TileState; made: boolean; seen: boolean }) {
-  const { data: brief, dataUpdatedAt: briefAt } = useSiteBrief(p.slug, undefined, seen);
-  const { data: site, dataUpdatedAt: siteAt } = useSite(p.slug, false, seen && state !== 'drafting');
-  if (!brief) return <Empty />;
-  return <Guard name={p.name} at={`${brief.version} ${briefAt} ${siteAt}`}><SitePicture name={p.name} brief={brief.data} site={site} state={state} made={made} /></Guard>;
-}
-function SitePicture({ name, brief, site, state, made }: Drawn & { brief: SiteBrief; site: SiteView | undefined }) {
-  const data = useMemo(() => mapFromSite(brief, site?.plan ?? null, site?.look ? lookFromSite(site.look) : undefined), [brief, site]);
-  return <Mini name={name} data={data} state={state} run={null} made={made} />;
+function Mini({ p, state, run, made, seen }: { p: Project; state: TileState; run: BuildRun | null; made: boolean; seen: boolean }) {
+  const pic = p.picture, rev = useRevision(pic);
+  return (
+    <ErrorBoundary key={rev} fallback={<Sketch name={p.name} pages={[]} />}>
+      {pic?.kind === 'sketch' ? <Sketch name={p.name} pages={pic.pages} />
+        : pic ? <PageTile name={p.name} pic={pic} state={state} run={run} made={made} seen={seen} />
+        : <Sketch name={p.name} pages={[]} />}
+    </ErrorBoundary>
+  );
 }
 
 /** A live app's screenshot when Studio has one; the drawn page until then, or if it won't load. */
@@ -227,13 +189,13 @@ export function ProjectTile({ p, i, sm, lead = false }: { p: Project; i: number;
   const frame = useRef<HTMLSpanElement>(null);
   const seen = useSeen(frame);
   const state = tileState(p);
-  const { run, job } = useTileBuild(p, lead, seen);
-  useEverySecond(lead && !!job?.startedAt);
-  useFresh(p);
+  const run = useTileBuild(p, lead, seen);
+  const clock = p.status === 'BUILDING' ? p.lastBuild?.startedAt : null;   // the build's clock (a plan being written has none)
+  useEverySecond(lead && !!clock);
   const made = state === 'live' || (state === 'failed' && !!p.lastBuild);
-  const mini = p.kind === 'SITE' ? <SiteMini p={p} state={state} made={made} seen={seen} /> : <AppMini p={p} state={state} run={run} made={made} seen={seen} />;
+  const mini = <Mini p={p} state={state} run={run} made={made} seen={seen} />;
   const site = p.kind === 'SITE' && <span className="k-ptile__kind" role="img" aria-label="Website" {...tip('Website')}><Icon name="globe" size="sm" /></span>;
-  const meta = p.status === 'DRAFTING' ? `${p.coverage}%` : state === 'building' && job?.startedAt ? since(job.startedAt) : null;
+  const meta = p.status === 'DRAFTING' ? `${p.coverage}%` : state === 'building' && clock ? since(clock) : null;
   const total = run?.pages.length ?? 0, built = run?.pages.filter((x) => x.show === 'built').length ?? 0;
   const next = NEXT[p.status];
   return (

@@ -5,7 +5,8 @@
 
 export type Pair = [simple: string, technical: string];
 
-export type Stage = 'brief' | 'plan' | 'build';
+/** The flow map's stage: which of the three pages it is drawn for. */
+export type MapStage = 'brief' | 'plan' | 'build';
 
 /** A node's or a record's state. Notes are always planned; edges derive theirs from their ends. */
 export type PieceState = 'raw' | 'firing' | 'planned' | 'built' | 'failed' | 'stopped';

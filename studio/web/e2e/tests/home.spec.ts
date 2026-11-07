@@ -162,16 +162,62 @@ test.describe('Home', () => {
     expect(errors).toEqual([]);
   });
 
-  test('a tile loads what it draws only once it is on screen', async ({ page, request }) => {
+  test('Home asks for the list and nothing per tile: no brief, plan, site or jobs, however many tiles are on screen', async ({ page, request }) => {
     const seen = gets(page);
     await page.setViewportSize({ width: 1440, height: 500 });
     await open(page);
-    const shelf = (await projects(request)).find((p) => p.status === 'LIVE' && p.kind === 'APP')!;
-    await expect.poll(() => seen.some((u) => u === '/projects/harbour/brief')).toBe(true);   // on screen: loaded
+    const all = (await projects(request)).filter((p) => p.status !== 'ARCHIVED');
+    expect(all.length).toBeGreaterThanOrEqual(9);
+    // a tile loads its app's typeface only once it is on screen: Tidemark's, on the shelf below the fold, is not asked for yet
+    const fonts = (family: string) => page.locator(`link[href*="fonts.googleapis.com"][href*="${family}"]`);
+    await expect(fonts('Fraunces')).toHaveCount(1);   // Harbour's, in view
     await page.waitForTimeout(1000);
-    expect(seen.filter((u) => u.startsWith(`/projects/${shelf.slug}/`))).toEqual([]);
-    await named(page, '.k-plist__shelf', shelf.name).scrollIntoViewIfNeeded();
-    await expect.poll(() => seen.includes(`/projects/${shelf.slug}/brief`)).toBe(true);
+    await expect(fonts('Geist')).toHaveCount(0);
+    // every tile comes on screen, one after the other
+    for (const p of all) await tile(page, p.name).scrollIntoViewIfNeeded();
+    await expect(fonts('Geist')).toHaveCount(1);
+    await page.waitForTimeout(1500);
+    await expect(page.locator('.s-build-page')).not.toHaveCount(0);
+    // the list, the lead's event stream and the screenshots: nothing else
+    const asked = [...new Set(seen)].sort();
+    const rest = asked.filter((u) => u !== '/projects' && !/^\/jobs\/[^/]+\/events$/.test(u) && !/^\/(app|site)-shot\//.test(u));
+    expect(rest).toEqual([]);
+    expect(asked.filter((u) => /\/(brief|spec|site|jobs)(\/|$)/.test(u) && !/\/events$/.test(u))).toEqual([]);
+    expect(asked).toContain('/projects');
+    expect(seen.filter((u) => /^\/jobs\/[^/]+\/events$/.test(u))).toEqual(['/jobs/job_harbour_2/events']);   // the lead's, once
+  });
+
+  test('the list is read again every few seconds, and a tile whose picture did not change is not drawn again', async ({ page }) => {
+    test.setTimeout(45_000);
+    const seen = gets(page);
+    await open(page);
+    const drawn = tile(page, 'Tidemark').locator('.s-build-page');
+    await expect(drawn).toBeAttached();
+    await drawn.evaluate((el) => el.setAttribute('data-mark', 'drawn once'));
+    const lists = () => seen.filter((u) => u === '/projects').length;
+    const first = lists();
+    await expect.poll(lists, { timeout: 20_000 }).toBeGreaterThanOrEqual(first + 2);
+    await expect(drawn).toHaveAttribute('data-mark', 'drawn once');
+  });
+
+  test('each tile draws what its picture says: the page it names, or the pages of its sketch', async ({ page, request }) => {
+    await open(page);
+    await settled(page);
+    const list: { name: string; status: string; thumb: string | null; picture: { kind: string; pages?: string[]; node?: string } | null }[] = await projects(request) as never;
+    expect(list.filter((p) => p.picture?.kind === 'page').length).toBeGreaterThan(3);
+    expect(list.filter((p) => p.picture?.kind === 'sketch').length).toBeGreaterThan(1);
+    for (const p of list.filter((x) => x.status !== 'ARCHIVED' && x.status !== 'BUILDING')) {
+      const t = tile(page, p.name);
+      if (p.status === 'LIVE' && p.thumb) {   // a live project with a screenshot shows it, not the drawn page
+        await expect(t.locator('img.s-home-shot')).toBeAttached();
+      } else if (p.picture?.kind === 'page') {
+        await expect(t.locator('.s-build-page')).toHaveAttribute('data-page', p.picture.node!);
+      } else {
+        const words = await t.locator('.s-home-m--sketch .m-row > p > span').allTextContents();
+        expect(words).toEqual(p.picture?.pages ?? []);
+        expect(words.length).toBeLessThanOrEqual(5);
+      }
+    }
   });
 
   test('two apps building: only the lead follows its build’s stream', async ({ page, request }) => {
@@ -275,12 +321,17 @@ test.describe('Home', () => {
     const seen = gets(page);
     await scenario(request, 'SPECCING');
     await open(page);
+    const harbour = tile(page, 'Harbour Clinics');
     await expect(lead(page)).toHaveAttribute('data-state', 'building');
-    await expect.poll(() => seen.filter((u) => u === '/projects/harbour/spec/model').length).toBe(1);
+    // no plan yet: the brief's page, which has no example rows to draw
+    await expect(harbour.locator('.s-build-page')).toBeAttached();
+    await expect(harbour.locator('.s-build-row--table')).toHaveCount(0);
     await scenario(request, 'SPEC_READY');
-    await expect(tile(page, 'Harbour Clinics')).toHaveAttribute('data-state', 'planned', { timeout: 15_000 });
-    await expect.poll(() => seen.filter((u) => u === '/projects/harbour/spec/model').length).toBe(2);   // fetched again on the change
-    await expect(tile(page, 'Harbour Clinics').locator('.s-home-pg--sheet .s-build-part')).not.toHaveCount(0);
+    await expect(harbour).toHaveAttribute('data-state', 'planned', { timeout: 15_000 });
+    await expect(harbour.locator('.s-home-pg--sheet .s-build-part')).not.toHaveCount(0);
+    await expect(harbour.locator('.s-build-row--table').first()).toBeAttached({ timeout: 15_000 });   // the plan's seed: its example rows
+    // the list carried the change; the tile asked for nothing
+    expect(seen.filter((u) => /\/(brief|spec|site|jobs)(\/|$)/.test(u) && !/\/events$/.test(u))).toEqual([]);
   });
 
   test('(Review Focus 1) a 60-character name is cut in its tile and shown whole in its tooltip', async ({ page }) => {
@@ -311,28 +362,32 @@ test.describe('Home', () => {
     await expect(page.locator('#k-tip')).toHaveAttribute('data-open', '');
   });
 
-  test('a malformed brief draws the sketch; the mended brief draws again, at the same status', async ({ page }) => {
+  test('a malformed picture draws the sketch; the mended picture draws again, at the same status', async ({ page }) => {
     const errors = consoleErrors(page);
     let mended = false;
-    await page.route(`**${MOCK}/projects/copperleaf-lettings/brief`, async (r) => {
-      const res = await r.fetch(), body = await res.json();
-      await r.fulfill({ response: res, json: mended ? { ...body, version: 2 } : { ...body, data: { ...body.data, roles: null } } });
-    });
+    type Pic = { kind: string; node: string; map: { nodes: unknown } };
     await page.route(`**${MOCK}/projects`, async (r) => {
       if (r.request().method() !== 'GET') return r.fallback();
       const res = await r.fetch();
-      await r.fulfill({ response: res, json: (await res.json()).map((p: P) => (p.slug === 'copperleaf-lettings' && mended ? { ...p, briefVersion: 2 } : p)) });
+      const broke = (pic: Pic, slug: string): Pic | null | undefined => slug === 'tidemark' ? { ...pic, map: { ...pic.map, nodes: null } }   // a map with no pages
+        : slug === 'harbour' ? { ...pic, node: 'no-such-page' }   // a page that is not in the map
+        : slug === 'copperleaf-lettings' ? null                     // no picture yet
+        : pic;
+      await r.fulfill({ response: res, json: (await res.json()).map((p: { slug: string; picture: Pic }) => (mended ? p : { ...p, picture: broke(p.picture, p.slug) })) });
     });
     await open(page);
-    const t = tile(page, 'Copperleaf Lettings'), sketch = t.locator('.s-home-m--sketch');
-    await expect(sketch.locator('.m-hero > span')).toHaveText('Copperleaf Lettings');   // the guard's sketch: the name, no pages
-    await expect(sketch.locator('.m-row > p > span')).toHaveCount(0);
-    expect(await page.locator('.k-plist__bench .k-ptile__name').count()).toBeGreaterThan(1);   // the rest of Home stands
-    mended = true;   // the next list says version 2; the tile fetches the brief again
-    await expect(sketch.locator('.m-row > p > span').first()).toHaveText('My homes', { timeout: 15_000 });
-    await expect(t).toHaveAttribute('data-state', 'drafting');
-    // the one broken drawing is all that's logged: React reports the error the tile's guard caught
-    const caught = errors.filter((e) => /roles|boundary|above error/i.test(e));
+    for (const name of ['Tidemark', 'Harbour Clinics', 'Copperleaf Lettings']) {
+      const sketch = tile(page, name).locator('.s-home-m--sketch');
+      await expect(sketch.locator('.m-hero > span')).toHaveText(name);   // the guard's sketch: the name, no pages
+      await expect(sketch.locator('.m-row > p > span')).toHaveCount(0);
+      await expect(tile(page, name).locator('.s-build-page')).toHaveCount(0);
+    }
+    await expect(tile(page, 'Northwind Kitchen').locator('.s-build-page')).toBeAttached();   // the rest of Home stands
+    mended = true;   // the next list carries good pictures
+    for (const name of ['Tidemark', 'Harbour Clinics']) await expect(tile(page, name).locator('.s-build-page')).toBeAttached({ timeout: 15_000 });
+    await expect(tile(page, 'Copperleaf Lettings').locator('.s-home-m--sketch .m-row > p > span').first()).toHaveText('My homes', { timeout: 15_000 });
+    // the broken drawings are all that's logged: React reports the errors the tiles' guards caught
+    const caught = errors.filter((e) => /nodes|not in its map|boundary|above error/i.test(e));
     expect(caught.length).toBeGreaterThan(0);
     expect(errors.filter((e) => !caught.includes(e))).toEqual([]);
   });

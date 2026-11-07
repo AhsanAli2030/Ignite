@@ -14,7 +14,9 @@ const H = 3_600_000;
 const SETTINGS = { apiKeyPresent: true, auth: 'subscription', limits: { turns: 120, costUsd: 12, minutes: 45, gateRounds: 3 }, concurrency: 2, review: false, image: { tag: 'codecraft-builder:7f3c2e1', builtAt: '' } };
 const reset = async (request: APIRequestContext) => {
   expect((await request.patch(`${MOCK}/admin/settings`, { data: { limits: SETTINGS.limits, concurrency: 2, review: false } })).ok()).toBe(true);
-  expect((await request.post(`${MOCK}/projects/tidemark/preview/wake`)).ok()).toBe(true);
+  // the previews as the mock seeds them (settings.html): Tidemark running, Atelier Tejo idle; both up
+  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'tidemark', idle: false } })).ok()).toBe(true);
+  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'ateliertejo', idle: true } })).ok()).toBe(true);
 };
 const settings = async (request: APIRequestContext) => (await request.get(`${MOCK}/admin/settings`)).json();
 
@@ -81,10 +83,7 @@ test.afterEach(async ({ page, request }) => {
 });
 
 test.describe('Settings looks', () => {
-  const twoPreviews = (page: Page) => page.route(`**${MOCK}/admin/containers`, (r) => r.fulfill({ json: previews() }));
-
   test('settings-1440-dark', async ({ page, artifact }) => {
-    await twoPreviews(page);
     await open(page);
     await expect(group(page, 'Running previews').getByText('Atelier Tejo')).toBeVisible();
     await shot(page, 'settings');
@@ -94,7 +93,6 @@ test.describe('Settings looks', () => {
   test('settings-1280-light', async ({ page, artifact }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.addInitScript(() => localStorage.setItem('theme', 'light'));
-    await twoPreviews(page);
     await open(page);
     await expect(group(page, 'Running previews').getByText('Atelier Tejo')).toBeVisible();
     await shot(page, 'settings-1280-light');
@@ -103,7 +101,6 @@ test.describe('Settings looks', () => {
 
   test('settings-1100', async ({ page, artifact }) => {
     await page.setViewportSize({ width: 1100, height: 760 });
-    await twoPreviews(page);
     await open(page);
     await expect(group(page, 'Running previews').getByText('Atelier Tejo')).toBeVisible();
     await shot(page, 'settings-1100');
@@ -112,7 +109,6 @@ test.describe('Settings looks', () => {
 
   test('settings-390', async ({ page, artifact }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await twoPreviews(page);
     await open(page);
     await expect(group(page, 'Running previews').getByText('Atelier Tejo')).toBeVisible();
     await shot(page, 'settings-390');
@@ -120,7 +116,6 @@ test.describe('Settings looks', () => {
   });
 
   test('settings-bottom: Builder and Running previews', async ({ page, artifact }) => {
-    await twoPreviews(page);
     await open(page);
     await expect(group(page, 'Running previews').getByText('Atelier Tejo')).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
@@ -132,7 +127,6 @@ test.describe('Settings looks', () => {
 
   test('settings-technical', async ({ page, artifact }) => {
     await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
-    await twoPreviews(page);
     await open(page);
     await expect(group(page, 'Running previews').getByText('Atelier Tejo')).toBeVisible();
     await shot(page, 'settings-technical');
@@ -717,6 +711,30 @@ test.describe('Settings', () => {
 
   test.describe('Running previews', () => {
     const row = (page: Page, name: string) => group(page, 'Running previews').locator('[data-preview]', { hasText: name });
+
+    test('the mock lists two previews as settings.html draws them: Tidemark running, Atelier Tejo (a website) idle; Stop works on each', async ({ page, request }) => {
+      const errors = consoleErrors(page);
+      const listed = async () => (await (await request.get(`${MOCK}/admin/containers`)).json()) as { projectSlug: string; state: string; startedAt: string }[];
+      expect((await listed()).filter((c) => ['tidemark', 'ateliertejo'].includes(c.projectSlug)).map((c) => [c.projectSlug, c.state])).toEqual([['tidemark', 'running'], ['ateliertejo', 'idle']]);
+      await open(page);
+      // the longest up first, each with its time up: 1d 1h and 23h 40m when the mock was seeded, a little more as its server runs on
+      await expect(row(page, 'Tidemark').locator('.k-status')).toHaveText(/^Running · 1d \dh$/);
+      await expect(row(page, 'Atelier Tejo').locator('.k-status')).toHaveText(/^Idle · (23h \d+m|1d 0h)$/);
+      await expect(row(page, 'Atelier Tejo').locator('.k-status')).toHaveAttribute('data-status', 'idle');
+      const order = await group(page, 'Running previews').locator('[data-preview]').evaluateAll((els) => els.map((e) => e.textContent ?? ''));
+      expect(order.findIndex((t) => t.includes('Tidemark'))).toBeLessThan(order.findIndex((t) => t.includes('Atelier Tejo')));
+      // Stop on the idle one: it goes, Tidemark stays up
+      await page.getByRole('button', { name: 'Stop Atelier Tejo' }).click();
+      await expect(row(page, 'Atelier Tejo').locator('.k-status')).toHaveText('Stopped');
+      await expect(row(page, 'Atelier Tejo')).toHaveCount(0, { timeout: 5000 });
+      await expect(row(page, 'Tidemark').locator('.k-status')).toContainText('Running');
+      expect((await listed()).map((c) => c.projectSlug)).not.toContain('ateliertejo');
+      expect((await (await request.get(`${MOCK}/projects/ateliertejo`)).json()).status).toBe('STOPPED');
+      // wake the site again: up and running, not idle, so two previews run at once
+      expect((await request.post(`${MOCK}/projects/ateliertejo/preview/wake`)).ok()).toBe(true);
+      expect((await listed()).filter((c) => ['tidemark', 'ateliertejo'].includes(c.projectSlug)).map((c) => [c.projectSlug, c.state])).toEqual([['tidemark', 'running'], ['ateliertejo', 'running']]);
+      expect(errors).toEqual([]);
+    });
 
     test('Stop: a spinner while it works, then Stopped and Stop off, then the row leaves; nothing asks first', async ({ page, request }) => {
       const errors = consoleErrors(page);

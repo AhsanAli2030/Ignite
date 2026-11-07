@@ -2,14 +2,20 @@
  * In-memory state behind the mock routes (one copy per dev server, kept on globalThis so hot reload
  * doesn't reset it). Job progress is derived from the wall clock against a recorded script.
  */
-import { applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, type Brief, type BriefPatch, type JobEvent, type StoredJobEvent } from 'studio-shared';
+import { applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, tileNeed, tilePicture, type Brief, type BriefPatch, type JobEvent, type StoredJobEvent } from 'studio-shared';
 import { ACCENTS, BRIEFS, TRANSCRIPTS } from './fixtures';
 import { DOCS, buildRun, changeRun, failingRun, harbourChanges, passingRun, scriptLength, specRun, type Scripted } from './job-scripts';
 import { planOf, type Plan } from './spec-model';
-import { previewOrigin } from './site/store';
+import { previewOrigin, siteContainers } from './site/store';
 import type { BriefVersion, Container, Job, Message, Project, ProjectStatus, Settings } from './schemas';
 
-type ProjectRow = { id: string; slug: string; name: string; oneLiner: string | null; archived: boolean; createdAt: string; updatedAt: string; previewAwake: boolean };
+type ProjectRow = {
+  id: string; slug: string; name: string; oneLiner: string | null; archived: boolean; createdAt: string; updatedAt: string; previewAwake: boolean;
+  /** Its preview is up but nobody has opened it lately (Settings says Idle). The real API says so after 5 minutes unseen; here it is a flag, so a test can rely on it. */
+  idle?: boolean;
+  /** When its preview started, where the seed says (Settings counts its uptime from it); else when its build ended. */
+  upSince?: number;
+};
 type JobRow = {
   id: string; number: number; slug: string; kind: 'SPEC' | 'BUILD' | 'CHANGE'; briefVersion: number; script: Scripted[]; startedAt: number; cancelledAt?: number; port: number;
   prompt?: string | null; approvedAt?: string | null; ref?: string | null; pagePath?: string | null;
@@ -40,19 +46,19 @@ function seed(): State {
     review: false,
     image: { tag: 'codecraft-builder:7f3c2e1', builtAt: iso(now - 26 * H) },
   } };
-  const add = (slug: string, name: string, ageH: number, opts: { archived?: boolean } = {}) => {
+  const add = (slug: string, name: string, ageH: number, opts: { archived?: boolean; upSince?: number; changedAgoH?: number } = {}) => {
     const brief = BRIEFS[slug];
-    s.projects.push({ id: `prj_${slug}`, slug, name, oneLiner: brief.app.oneLiner || null, archived: !!opts.archived, createdAt: iso(now - ageH * H), updatedAt: iso(now - Math.min(ageH, 3) * H / 3), previewAwake: true });
+    s.projects.push({ id: `prj_${slug}`, slug, name, oneLiner: brief.app.oneLiner || null, archived: !!opts.archived, createdAt: iso(now - ageH * H), updatedAt: iso(now - (opts.changedAgoH ?? Math.min(ageH, 3) / 3) * H), previewAwake: true, upSince: opts.upSince });
     s.messages[slug] = (TRANSCRIPTS[slug] ?? []).map(([role, text, dimension, suggestions], i, all) => ({
       id: `msg_${slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], createdAt: iso(now - ageH * H + (i - all.length) * 90_000 + ageH * H * 0.5),
     }));
   };
   add('harbour', 'Harbour Clinics', 30);
   add('fieldnote', 'Fieldnote', 2);
-  add('tidemark', 'Tidemark', 72);
+  add('tidemark', 'Tidemark', 72, { upSince: now - 25 * H, changedAgoH: 72 });   // settings.html: Running · 1d 1h; home.html: 3d ago
   add('copperleaf-lettings', 'Copperleaf Lettings', 20);
   add('northwind-kitchen', 'Northwind Kitchen', 50);
-  add('brightside-tutors', 'Brightside Tutors', 400, { archived: true });
+  add('brightside-tutors', 'Brightside Tutors', 466, { archived: true, changedAgoH: 466 });   // home.html: 19 Oct
 
   const version = (slug: string, v: number, approvedAgoH: number | null, data = BRIEFS[slug]): BriefVersion => ({
     version: v, data, coverage: coverage(data).total, approvedAt: approvedAgoH === null ? null : iso(now - approvedAgoH * H), createdAt: iso(now - (approvedAgoH ?? 1) * H - H),
@@ -68,7 +74,10 @@ function seed(): State {
     s.jobs.push({ id: `job_${slug}_${number}`, number, slug, kind: 'BUILD', briefVersion, script, startedAt: now - startedAgoS * 1000, port, ...extra });
   job('tidemark', 1, 1, passingRun('tidemark', DOCS, 4700, BRIEFS.tidemark, true), 69 * 3600, 4700);
   job('tidemark', 2, 2, passingRun('tidemark', DOCS, 4700, BRIEFS.tidemark, true), 25 * 3600, 4700);
-  job('northwind-kitchen', 1, 1, failingRun('northwind-kitchen'), 21 * 3600, 5012);
+  // Northwind: its plan passed and was approved, and the build after it failed (home.html: build 6, the app's sixth job)
+  s.plans['northwind-kitchen'] = planOf('northwind-kitchen', BRIEFS['northwind-kitchen']);
+  job('northwind-kitchen', 5, 1, specRun(s.plans['northwind-kitchen']), 22 * 3600, 5012, { kind: 'SPEC', approvedAt: iso(now - 21.5 * H) });
+  job('northwind-kitchen', 6, 1, failingRun('northwind-kitchen'), 21 * 3600, 5012);
   // Harbour: its plan passed and was approved half an hour ago; its build started a moment before the prototype opened
   s.plans.harbour = planOf('harbour', BRIEFS.harbour);
   job('harbour', 1, 1, specRun(s.plans.harbour), 30 * 60, 4120, { kind: 'SPEC', approvedAt: iso(now - 25 * 60_000) });
@@ -77,7 +86,7 @@ function seed(): State {
 }
 
 const g = globalThis as unknown as { __studioMock?: State & { rev?: number } };
-const REV = 5;
+const REV = 8;
 
 /** Runs recorded before builds were marked simulated: only Tidemark (and Harbour, whose preview is a page) has an app behind it. */
 function relabel(s: State) {
@@ -295,7 +304,7 @@ export function projectView(p: ProjectRow): Project {
   return {
     id: p.id, slug: p.slug, name: p.name, oneLiner: p.oneLiner, status, kind: 'APP',
     coverage: brief?.coverage ?? 0, briefVersion: brief?.version ?? 1,
-    lastBuild: last ? { number: last.number, status: last.status, endedAt: last.endedAt } : null,
+    lastBuild: last ? { id: last.id, number: last.number, status: last.status, startedAt: last.startedAt, endedAt: last.endedAt } : null,
     // Harbour's app is a page the mock serves; every other app would answer on its own port
     preview: passed?.webPort ? { webUrl: p.slug === 'harbour' ? `${previewOrigin()}/api/mock/studio/app-preview/harbour` : `http://localhost:${passed.webPort}`, awake: p.previewAwake, logins: loginsOf(p.slug) } : null,
     thumb: null,
@@ -308,7 +317,14 @@ export function projectView(p: ProjectRow): Project {
   };
 }
 
-export const listProjects = () => db().projects.map(projectView).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+/** A project of the list: with the picture its tile draws, derived as the API derives it (studio-shared `tilePicture`) from the mock brief and plan. */
+function listed(p: ProjectRow): Project {
+  const v = projectView(p), need = tileNeed(v.status, !!v.lastBuild);
+  const plan = need !== 'sketch' && hasPlan(p.slug) ? planFor(p.slug) : null;
+  const model = plan && { ...plan.model, screens: plan.screens, look: plan.look, seed: plan.seed };
+  return { ...v, picture: tilePicture({ kind: 'APP', brief: latestBrief(p.slug)!.data, model }, need) };
+}
+export const listProjects = () => db().projects.map(listed).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 export const getProject = (slug: string) => { const p = db().projects.find((x) => x.slug === slug); return p ? projectView(p) : null; };
 export const projectRow = (slug: string) => db().projects.find((x) => x.slug === slug);
 
@@ -361,15 +377,28 @@ export function addMessage(slug: string, m: Omit<Message, 'id' | 'createdAt'>): 
   return msg;
 }
 
+/**
+ * The previews that are up, apps and websites alike, the longest up first. A preview that is stopped (asleep) is not listed.
+ * The seed has two, as settings.html draws them: Tidemark running, Atelier Tejo idle; a third (Harbour, once built) joins them.
+ */
 export function containers(): Container[] {
-  return db().projects.flatMap((p) => {
+  const apps = db().projects.flatMap((p) => {
     const built = jobsFor(p.slug).find((j) => j.kind === 'BUILD' && j.status === 'PASSED' && j.webPort);
-    // a preview that is stopped (asleep) is not running, so it is not listed
     return built && p.previewAwake ? [{
       id: `ctr_${p.slug}`, projectSlug: p.slug, projectName: p.name, webPort: built.webPort!, apiPort: built.apiPort!,
-      startedAt: built.endedAt ?? p.updatedAt, state: 'running' as const,
+      startedAt: p.upSince ? iso(p.upSince) : built.endedAt ?? p.updatedAt, state: p.idle ? 'idle' as const : 'running' as const,
     }] : [];
   });
+  return [...apps, ...siteContainers()].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+}
+
+/** Puts an app's preview up and running, or up and idle (for tests; `_scenario` with `idle` and no status). */
+export function setPreviewIdle(slug: string, idle: boolean): Project | string {
+  const row = projectRow(slug);
+  if (!row) return 'No such app';
+  row.previewAwake = true;
+  row.idle = idle;
+  return projectView(row);
 }
 
 /**

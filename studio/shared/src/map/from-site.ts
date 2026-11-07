@@ -1,8 +1,10 @@
-import type { PlanSection, SectionKind, SiteBrief, SiteForm, SiteLook, SitePlan } from 'studio-shared';
-import type { MapData, MapEdge, MapLook, MapNode, MapRecord, MapSection, RecordCol, RecordRow, SecKind } from '@/components/studio/map/types';
+import type { SiteBrief, SiteForm } from '../site/brief';
+import type { SiteLook } from '../site/look';
+import type { PlanSection, SectionKind, SitePlan } from '../site/plan';
+import type { MapData, MapEdge, MapLook, MapNode, MapRecord, MapSection, RecordCol, RecordRow, SecKind } from './types';
 import { areasOf, cap, paletteLook } from './from-brief';
 import { pageIcon } from './icons';
-import { familyOf } from '../site-fonts';
+import { familyOf } from './fonts';
 
 /** A website's map: the home page on top, its pages in a row under it, what it collects (its forms) in the band below. No roles, no journey. */
 const SITE_SEC: Record<Exclude<SectionKind, 'contact'>, SecKind> = {

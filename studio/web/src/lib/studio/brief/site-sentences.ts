@@ -6,8 +6,7 @@
  * A sentence that is exactly one text field of the Brief carries `bind`, and editing it patches that field. The rest are
  * composed from several fields and have no `bind`: an edit goes to Studio in the person's words.
  */
-import type { SiteBrief } from 'studio-shared';
-import { pageIcon } from '@/lib/studio/map/icons';
+import { pageIcon, type SiteBrief } from 'studio-shared';
 import { linker, mark, type DocSentence } from './sentences';
 
 export type SiteGroup = 'visitors' | 'pages' | 'says' | 'contact' | 'look' | 'open';

@@ -10,14 +10,14 @@
  */
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { miniWho, type MapData, type MapNode } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Split } from '@/components/kiln/split';
 import { miniHTML } from '@/components/studio/build/mini';
-import { fitMini, miniCtx, useGoogleFonts, type MiniPart } from '@/components/studio/build/page-sketch';
+import { fitMini, useGoogleFonts, type MiniCtx, type MiniPart } from '@/components/studio/build/page-sketch';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
-import type { MapData, MapNode } from '@/components/studio/map/types';
 import { useBuild, type Turn } from '@/components/studio/thread/build';
 import type { BuildRun } from '@/components/studio/thread/build-run';
 import { usePlan } from '@/components/studio/thread/plan';
@@ -86,7 +86,7 @@ export default function BuildView() {
   // each page is drawn in the app's own look with what the plan knows: the app's name, its lanes' menus, who signs in, the records
   const { data: model } = useSpecModel(slug, !site);
   const demo = model?.seed.demo;
-  const ctx = useMemo(() => (data && !site ? miniCtx(project?.name ?? data.name, data, demo, detail === 'technical') : null), [data, demo, project?.name, detail, site]);
+  const ctx = useMemo((): MiniCtx | null => (data && !site ? { app: project?.name ?? data.name, data, tech: detail === 'technical', ...miniWho(data, demo) } : null), [data, demo, project?.name, detail, site]);
   const draw = useCallback((node: MapNode, parts: MiniPart[]) => (ctx ? miniHTML(node, parts, ctx) : ''), [ctx]);
 
   // the run drives the map: a map drawn again (new data, Simple ↔ Technical, another run) is brought up to date at once

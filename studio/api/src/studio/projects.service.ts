@@ -6,9 +6,10 @@ import { Prisma, type BuildJob, type Brief as BriefRow, type Message as MessageR
 import { PrismaService } from '../prisma/prisma.service';
 import { GEN, GEN_SITES, NAMER_ENTRY, REPO, SITE_SPECS, SPECS, claudeChildEnv, claudeProblem } from './paths';
 import { parsePatches, refuseChange, writeBrief } from './brief-write';
+import { PictureCache } from './pictures';
 import { PreviewService } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
-import { APPROVE_AT, DEPTHS, SITE_REVIEW_AT, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, siteBriefSchema, siteCoverage, type Brief, type BriefPatch, type ModelSpend } from './shared';
+import { APPROVE_AT, DEPTHS, SITE_REVIEW_AT, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, siteBriefSchema, siteCoverage, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
 import { UsageService } from './usage.service';
 
 /** Deep, quiet tones for a project's mark; picked from the slug so a project keeps its colour. */
@@ -47,7 +48,8 @@ const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
 export type ProjectView = {
   id: string; slug: string; name: string; oneLiner: string | null; status: string; kind: 'APP' | 'SITE'; coverage: number; briefVersion: number;
-  lastBuild: { number: number; status: string; endedAt: string | null } | null;
+  /** The newest build: `id` and `startedAt` let the lead's tile follow its stream and tick its clock without asking for the jobs. */
+  lastBuild: { id: string; number: number; status: string; startedAt: string | null; endedAt: string | null } | null;
   /** The latest Spec job: the Spec page's run and the one the person approves. */
   spec: { jobId: string; number: number; status: string; approvedAt: string | null; editing: boolean } | null;
   /** A change from the Preview is being applied to the running app. */
@@ -64,6 +66,8 @@ export type ProjectView = {
   /** What the AI has spent on the project so far (API-equivalent USD), from the interview on. */
   costUsd: number;
   accent: string; createdAt: string; updatedAt: string;
+  /** What the project's tile on Home draws (studio-shared `tilePicture`); on the list only. Null when it will not draw: the tile draws its sketch. */
+  picture?: TilePicture | null;
 };
 
 /** The opening question when Claude can't write one: about the business, not the software. */
@@ -78,6 +82,8 @@ export class ProjectsService implements OnModuleInit {
   private readonly log = new Logger('Projects');
   /** Slugs whose opening question is being written (POST /projects returns before it is). */
   readonly thinking = new Set<string>();
+  /** Each project's tile picture, drawn again only when its brief or plan files change. */
+  private readonly pictures = new PictureCache(undefined, (slug, e) => this.log.warn(`no tile picture for "${slug}": ${e instanceof Error ? e.message.slice(0, 200) : e}`));
 
   constructor(private readonly prisma: PrismaService, private readonly preview: PreviewService, private readonly usage: UsageService) {}
 
@@ -153,7 +159,7 @@ export class ProjectsService implements OnModuleInit {
     return {
       id: p.id, slug: p.slug, name: p.name, oneLiner: p.oneLiner, status, kind: p.kind,
       coverage: this.coverageOf(p.kind, brief), briefVersion: brief?.version ?? 1,
-      lastBuild: last ? { number: last.number, status: last.status, endedAt: iso(last.endedAt) } : null,
+      lastBuild: last ? { id: last.id, number: last.number, status: last.status, startedAt: iso(last.startedAt), endedAt: iso(last.endedAt) } : null,
       changing: jobs.some((j) => j.kind === 'CHANGE' && active(j)),
       spec: lastSpec ? { jobId: lastSpec.id, number: lastSpec.number, status: lastSpec.status, approvedAt: iso(lastSpec.approvedAt), editing: !!lastSpec.prompt } : null,
       // older projects were built before the Spec stage: their build stands for an approved spec
@@ -188,7 +194,11 @@ export class ProjectsService implements OnModuleInit {
   async list(user: AuthUser): Promise<ProjectView[]> {
     const rows = await this.prisma.project.findMany({ where: this.visible(user), orderBy: { updatedAt: 'desc' } });
     const spent = await this.usage.totals(rows.map((p) => p.id));
-    return Promise.all(rows.map((p) => this.view(p, { costUsd: spent.get(p.id) ?? 0 })));
+    return Promise.all(rows.map(async (p) => {
+      const brief = await this.latestBrief(p.id);
+      const v = await this.view(p, { brief, costUsd: spent.get(p.id) ?? 0 });
+      return { ...v, picture: this.pictures.of(p, brief, v.status, !!v.lastBuild) };
+    }));
   }
 
   async get(user: AuthUser, slug: string) {

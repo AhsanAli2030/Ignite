@@ -11,19 +11,15 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { Brief, SiteBrief } from 'studio-shared';
+import { type Brief, type MapData, mapFromBrief, mapFromPlan, pascal, readSiteMap, type SiteBrief, withDetails } from 'studio-shared';
 import { ApprovalCard } from '@/components/kiln/approval';
 import { ErrorCard } from '@/components/kiln/error-card';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { Notice } from '@/components/kiln/notice';
 import { Steps, type StepItem } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
-import type { MapData } from '@/components/studio/map/types';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { keys, useApproveSpec, useBrief, useEditSpec, useJobAction, useJobs, useSiteBrief, useSpecModel, useTryLook } from '@/lib/studio/api';
-import { mapFromBrief, pascal } from '@/lib/studio/map/from-brief';
-import { mapFromPlan, withDetails } from '@/lib/studio/map/from-plan';
-import { readSiteMap } from '@/lib/studio/map/from-site';
 import { foldSitePlan, siteSize } from '@/lib/studio/site-plan';
 import { foldSpec, type SpecState } from '@/lib/studio/spec-state';
 import { useDetail } from '@/lib/studio/detail';

@@ -33,7 +33,7 @@ describe('status → view and composer (spec §11.4)', () => {
   test('ARCHIVED opens the last view the project reached', () => {
     expect(defaultView(project('ARCHIVED'))).toBe('brief');
     expect(defaultView(project('ARCHIVED', { briefApproved: true }))).toBe('plan');
-    expect(defaultView(project('ARCHIVED', { briefApproved: true, specApproved: true, lastBuild: { number: 1, status: 'FAILED', endedAt: null } }))).toBe('build');
+    expect(defaultView(project('ARCHIVED', { briefApproved: true, specApproved: true, lastBuild: { id: 'job1', number: 1, status: 'FAILED', startedAt: null, endedAt: null } }))).toBe('build');
   });
   test('a change in progress turns the composer into Stop', () => {
     expect(composerMode(project('LIVE', { preview: live, changing: true }))).toBe('stop');

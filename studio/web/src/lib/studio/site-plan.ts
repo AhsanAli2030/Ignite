@@ -2,9 +2,7 @@
  * What a website's Plan job tells (its `site.plan`, `site.look`, agent and check events), folded; what an edit changed, in
  * words and as its tool; how big a plan is. Pure, for thread/site-plan-run.ts, the host, the Plan view and `bun test`.
  */
-import type { LaneState, PlanPage, SiteLook, SitePlan, StoredJobEvent } from 'studio-shared';
-import type { MapData } from '@/components/studio/map/types';
-import { sectionLabel } from './map/from-site';
+import { sectionLabel, type LaneState, type MapData, type PlanPage, type SiteLook, type SitePlan, type StoredJobEvent } from 'studio-shared';
 
 export type SiteLane = { state: LaneState; text?: string; label?: string };
 export type SiteFold = {

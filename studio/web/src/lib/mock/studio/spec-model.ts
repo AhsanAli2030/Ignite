@@ -4,6 +4,7 @@
  */
 import type { Brief, BriefField, DesignTokens, RawEntity, RawField, RawWorkflow, ScreensPlan, Sketch, SpecModel } from 'studio-shared';
 import { HARBOUR_DIRECTION, HARBOUR_LOOK, HARBOUR_SCREENS, HARBOUR_SEED, HARBOUR_SKETCH, harbourModel } from './harbour';
+import { SAMPLES } from './samples';
 
 export type PlanSeed = { counts: Record<string, number>; rows: number; users: number; demo: { email: string; password: string; role: string; firstName: string; lastName: string }[]; sample: Record<string, Record<string, unknown>[]> };
 export type Plan = {
@@ -56,7 +57,9 @@ function screensOf(b: Brief): { screens: ScreensPlan; sketches: Record<string, S
   const pages = b.screens.map((s) => {
     const id = kebab(s.key);
     sketches[id] = SECTIONS[s.kind](s.title);
-    return { id, surface: 'app', path: `/${id}`, title: s.title, roles: s.roles.map(snake).join('|'), kind: KIND[s.kind], about: s.purpose };
+    // a dashboard counts and lists what the app is mostly about: its first record
+    const entity = s.kind === 'dashboard' && b.records[0] ? pascal(b.records[0].label) : undefined;
+    return { id, surface: 'app', path: `/${id}`, title: s.title, roles: s.roles.map(snake).join('|'), kind: KIND[s.kind], about: s.purpose, ...(entity ? { entity } : {}) };
   });
   const home = pages[0]?.id ?? 'home';
   return {
@@ -77,11 +80,11 @@ export function planOf(slug: string, b: Brief, version: 1 | 2 = 1): Plan {
   }
   const { screens, sketches } = screensOf(b);
   const model = modelOf(b);
-  const counts = Object.fromEntries(model.entities.map((e) => [e.model, 12]));
+  const own = SAMPLES[slug], counts = own?.counts ?? Object.fromEntries(model.entities.map((e) => [e.model, 12]));
   const demo = b.demo.personas.map((p) => ({ email: `${p.name.toLowerCase().replace(/[^a-z]+/g, '.')}@${b.app.slug}.dev`, password: `${b.app.slug}123`, role: snake(p.role), firstName: p.name.split(' ')[0], lastName: p.name.split(' ').slice(1).join(' ') }));
   const p = b.design.palette;
   return {
-    model, screens, sketches, seed: { counts, rows: model.entities.length * 12, users: demo.length, demo, sample: {} },
+    model, screens, sketches, seed: { counts, rows: Object.values(counts).reduce((a, b) => a + b, 0), users: demo.length, demo, sample: own?.sample ?? {} },
     look: {
       colors: { background: p.canvas || '#FAFAF9', foreground: p.ink || '#18181B', primary: p.accent || '#3F51B5', 'primary-foreground': '#FFFFFF', card: '#FFFFFF', muted: '#F0EFEC', 'muted-foreground': '#6B655C', border: '#E4E2DD' },
       fonts: { heading: b.design.typeface.heading.toLowerCase() || 'geist', body: b.design.typeface.body.toLowerCase() || 'inter', headingFamily: b.design.typeface.heading || 'Geist', bodyFamily: b.design.typeface.body || 'Inter' },

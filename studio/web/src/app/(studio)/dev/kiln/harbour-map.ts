@@ -1,4 +1,4 @@
-import type { MapData } from '@/components/studio/map/types';
+import type { MapData } from 'studio-shared';
 
 /**
  * Mock only: Harbour Clinics as the flow map draws it, a typed copy of `FlowMap.HARBOUR` in

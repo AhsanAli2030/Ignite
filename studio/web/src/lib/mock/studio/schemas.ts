@@ -4,7 +4,7 @@
  * Nest endpoints must satisfy the same schemas (the UI Contract).
  */
 import { z } from 'zod';
-import { briefSchema } from 'studio-shared';
+import { briefSchema, type TilePicture } from 'studio-shared';
 
 /** LIVE: the last build passed and the app answers on its port; STOPPED: it passed but isn't running. */
 /** SPECCING: the Spec stage is writing the data model and workflows; SPEC_READY: they passed and await approval. */
@@ -21,7 +21,8 @@ export const projectSchema = z.object({
   kind: z.enum(['APP', 'SITE']).default('APP'),
   coverage: z.number(),
   briefVersion: z.number(),
-  lastBuild: z.object({ number: z.number(), status: jobStatus, endedAt: z.string().nullable() }).nullable(),
+  /** The newest build: `id` and `startedAt` (null until it starts) let the lead's tile follow its stream and tick its clock. */
+  lastBuild: z.object({ id: z.string(), number: z.number(), status: jobStatus, startedAt: z.string().nullable(), endedAt: z.string().nullable() }).nullable(),
   preview: z.object({
     webUrl: z.string(),
     awake: z.boolean(),
@@ -45,6 +46,8 @@ export const projectSchema = z.object({
   accent: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /** What the tile on Home draws (studio-shared `tilePicture`); on the list only. Not parsed here: a malformed one is caught by the tile and draws its sketch. */
+  picture: z.custom<TilePicture>().nullable().optional(),
 });
 
 export const messageSchema = z.object({

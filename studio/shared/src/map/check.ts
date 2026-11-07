@@ -1,4 +1,4 @@
-import type { MapData } from '@/components/studio/map/types';
+import type { MapData } from './types';
 
 /** What would stop the engine laying a map out: empty when the map is sound (the tests' invariant for every fixture). */
 export function problems(m: MapData): string[] {

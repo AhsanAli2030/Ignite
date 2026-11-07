@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { SITES } from '@/lib/mock/studio/site/fixtures';
-import { mapFromSite, readSiteMap } from './from-site';
+import { SITES } from '../../../web/src/lib/mock/studio/site/fixtures';
+import { mapFromSite, readSiteMap } from '../../src/map/from-site';
 
 const site = (slug: string) => SITES.find((s) => s.slug === slug)!;
 
@@ -113,7 +113,7 @@ describe('mapFromSite: a plan under way', () => {
 
 describe('lookFromSite: the faces are the ones Google knows', () => {
   test('a catalog key is its family, and the look is named by its character', async () => {
-    const { lookFromSite } = await import('./from-site');
+    const { lookFromSite } = await import('../../src/map/from-site');
     const { look } = site('marrowgrain');
     const l = lookFromSite({ ...look!, type: { ...look!.type, heading: 'bricolage', body: 'figtree' }, character: 'warm, nerdy, a little loud' })!;
     expect([l.head, l.body, l.name]).toEqual(['Bricolage Grotesque', 'Figtree', 'Warm, nerdy, a little loud']);

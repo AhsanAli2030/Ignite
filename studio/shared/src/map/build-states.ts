@@ -1,4 +1,4 @@
-import type { PageState } from 'studio-shared';
+import type { PageState } from '../screens';
 
 /** A page's card on the Build page, as its node on the map: raw (planned, nothing written), firing (being made, checked or fixed), built, failed. */
 export function nodeStateOf(s: PageState): 'raw' | 'firing' | 'built' | 'failed' {

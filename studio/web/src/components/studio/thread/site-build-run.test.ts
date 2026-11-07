@@ -1,9 +1,7 @@
 import { expect, test } from 'bun:test';
-import type { JobEvent, StoredJobEvent } from 'studio-shared';
+import { type JobEvent, mapFromSite, type MapNode, type StoredJobEvent } from 'studio-shared';
 import { SITES } from '@/lib/mock/studio/site/fixtures';
 import { buildRun } from '@/lib/mock/studio/site/scripts';
-import type { MapNode } from '@/components/studio/map/types';
-import { mapFromSite } from '@/lib/studio/map/from-site';
 import { foldSiteBuild } from '../build/site-build-state';
 import { partsOf } from './build-run';
 import { SiteBuildRun } from './site-build-run';

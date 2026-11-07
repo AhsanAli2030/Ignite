@@ -7,10 +7,8 @@
  * composed from several fields ("The front desk starts on Today: …") and have no `bind`: an edit goes to Studio in the
  * person's words.
  */
-import type { Brief, BriefRole } from 'studio-shared';
+import { type Brief, type BriefRole, iconOf, kebab, plural, snake } from 'studio-shared';
 import type { Detail } from '@/lib/studio/detail';
-import { iconOf } from '@/lib/studio/map/icons';
-import { kebab, plural, snake } from '@/lib/studio/map/from-brief';
 
 export type Group = 'people' | 'how' | 'screens' | 'messages' | 'look';
 /** Section headings, in the order the document has them; a heading shows only when something is under it. */

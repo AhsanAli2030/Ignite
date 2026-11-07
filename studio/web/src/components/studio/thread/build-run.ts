@@ -13,14 +13,13 @@
  * continues another (`base`: that build's run) starts from that run's pages as they stand, and follows them while they replay.
  * No React here: the host (build.tsx) re-renders on `subscribe`.
  */
-import type { DesignTokens, PageState, Sketch, StopInfo, StoredJobEvent } from 'studio-shared';
+import type { DesignTokens, MapData, MapNode, PageState, PieceState, Sketch, StopInfo, StoredJobEvent } from 'studio-shared';
 import { foldBuild } from '@/components/studio/build/build-state';
 import { describe } from '@/components/studio/build/describe';
 import type { MiniPart } from '@/components/studio/build/page-sketch';
 import type { StepState } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
-import type { MapData, MapNode, PieceState } from '@/components/studio/map/types';
 import type { CinderApi } from '@/hooks/use-cinder';
 
 /** A page of the build as the map and the thread show it. */

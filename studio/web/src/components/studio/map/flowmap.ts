@@ -40,17 +40,17 @@
    Simple and Technical: the engine re-renders its words when html[data-view] changes (routes, tables and columns in mono,
    verbs as moves). Needs window.Kiln (icons). Classes: s-fm-* (flowmap.css). */
 
-import type { MapData, MapLook, MapNode, MapNote, MapRecord, MapSection, Pair, PieceState, Stage, StateInit } from './types';
+import type { MapData, MapLook, MapNode, MapNote, MapRecord, MapSection, MapStage, Pair, PieceState, StateInit } from 'studio-shared';
 
 export type FlowMapOptions = {
   data: MapData;
-  stage?: Stage;
+  stage?: MapStage;
   /** Initial states; a string sets every node and record. */
   state?: StateInit;
   /** The app's look, worn by the nodes you wear(). */
   look?: MapLook | null;
   /** The HTML for a node's slot; null for the page plan (Build: the miniature once the page is written). */
-  content?: (node: MapNode, stage: Stage) => string | null | undefined;
+  content?: (node: MapNode, stage: MapStage) => string | null | undefined;
   /** A click on a node, record or note. */
   onPick?: (key: string, el: HTMLElement) => void;
   /** What the pointer or focus lights (null when it leaves). */
@@ -151,7 +151,7 @@ export class FlowMapEngine {
   grid: Grid | undefined;
 
   private o: FlowMapOptions;
-  private M: { stage: Stage; look: MapLook | null; st: Record<string, PieceState>; fill: Record<string, number | null | undefined>; wear: Record<string, Worn>; lit: string | string[] | null };
+  private M: { stage: MapStage; look: MapLook | null; st: Record<string, PieceState>; fill: Record<string, number | null | undefined>; wear: Record<string, Worn>; lit: string | string[] | null };
   private byId: Record<string, MapNode> = {};
   private noteById: Record<string, MapNote> = {};
   private all: string[] = [];
@@ -525,7 +525,7 @@ export class FlowMapEngine {
   };
 
   /* ---------------- API ---------------- */
-  setStage(s: Stage) { this.M.stage = s; this.render(); this.layout(); }
+  setStage(s: MapStage) { this.M.stage = s; this.render(); this.layout(); }
   stage() { return this.M.stage; }
   /** After a change to the data (a section, a row, a column): the same states, redrawn. */
   redraw() { this.render(); this.layout(); }

@@ -9,7 +9,7 @@
  * click on a screen opens its first sentence and keeps both lit until a click elsewhere or Esc.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Brief, SiteBrief } from 'studio-shared';
+import { type Brief, type MapData, mapFromBrief, mapFromSite, type SiteBrief } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Split } from '@/components/kiln/split';
@@ -17,15 +17,12 @@ import { BriefDoc, refsIn } from '@/components/studio/brief/brief-doc';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
-import type { MapData } from '@/components/studio/map/types';
 import { useInterview, type Line } from '@/components/studio/thread/interview';
 import type { CinderApi } from '@/hooks/use-cinder';
 import { useSplits } from '@/hooks/use-split';
 import { useBrief, useSiteBrief } from '@/lib/studio/api';
 import { docModel, type AnyBrief } from '@/lib/studio/brief/doc-model';
 import { linker } from '@/lib/studio/brief/sentences';
-import { mapFromBrief } from '@/lib/studio/map/from-brief';
-import { mapFromSite } from '@/lib/studio/map/from-site';
 import { readOnly, type View } from '@/lib/studio/views';
 import './brief-view.css';
 

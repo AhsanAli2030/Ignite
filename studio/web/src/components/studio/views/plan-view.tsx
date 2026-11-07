@@ -8,12 +8,12 @@
  * in one split (key `tplan`) whose panes widen or fold; a piece on the map opens its file there.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { MapData, PieceState } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Split } from '@/components/kiln/split';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
-import type { MapData, PieceState } from '@/components/studio/map/types';
 import { usePlan } from '@/components/studio/thread/plan';
 import type { PlanRun } from '@/components/studio/thread/plan-run';
 import { useTicks } from '@/components/studio/thread/runs';

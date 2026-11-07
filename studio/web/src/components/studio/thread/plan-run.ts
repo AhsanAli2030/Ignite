@@ -10,13 +10,11 @@
  * the rest play. The pieces' states live here, not in the map, so a map mounted later (another view, Simple ↔ Technical) shows
  * the run as it stands: `attach()` it. No React here: the host (plan.tsx) re-renders on `subscribe`.
  */
-import { LOOK_REQUEST, type DesignTokens, type RawEntity, type ScreensPlan, type StoredJobEvent } from 'studio-shared';
+import { clause, type DesignTokens, LOOK_REQUEST, lookFromTokens, type MapData, type MapLook, type PieceState, plural, type RawEntity, type ScreensPlan, snake, type StoredJobEvent } from 'studio-shared';
 import type { StepState } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
-import type { MapData, MapLook, PieceState } from '@/components/studio/map/types';
 import type { CinderApi } from '@/hooks/use-cinder';
-import { clause, lookFromTokens, plural, snake } from '@/lib/studio/map/from-brief';
 
 export type RunKind = 'first' | 'edit' | 'look';
 export type StepKey = 'keeps' | 'pages' | 'look' | 'relook' | 'lay' | 'edit' | 'check';

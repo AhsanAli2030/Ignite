@@ -1,14 +1,14 @@
 'use client';
 
 import { useImperativeHandle, useLayoutEffect, useRef, type Ref } from 'react';
+import type { MapData, MapLook, MapStage, StateInit } from 'studio-shared';
 import { cn } from '@/lib/utils';
 import { FlowMapEngine, type FlowMapOptions } from './flowmap';
-import type { MapData, MapLook, Stage, StateInit } from './types';
 import './flowmap.css';
 
 export type FlowMapProps = {
   data: MapData;
-  stage?: Stage;
+  stage?: MapStage;
   /** Initial states (a string sets every node and record); a later change sets the pieces whose value changed. */
   state?: StateInit;
   look?: MapLook | null;

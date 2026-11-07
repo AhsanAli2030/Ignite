@@ -10,6 +10,7 @@
  */
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { MapData, MapNode, MapStage } from 'studio-shared';
 import { Answered, AnsweredFold } from '@/components/kiln/answered';
 import { ApprovalCard, type ApprovalKind } from '@/components/kiln/approval';
 import { ChangeCard, type ChangeState } from '@/components/kiln/change-card';
@@ -25,7 +26,6 @@ import { toast } from '@/components/kiln/toast';
 import { BriefDoc, refsIn } from '@/components/studio/brief/brief-doc';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import { FlowMapEngine } from '@/components/studio/map/flowmap';
-import type { MapData, MapNode, Stage } from '@/components/studio/map/types';
 import { useSiteFonts } from '@/lib/studio/site-fonts';
 import { Thread } from '@/components/studio/thread/thread';
 import type { Dictation } from '@/components/studio/voice/use-dictation';
@@ -501,7 +501,7 @@ declare global {
 
 const STAGES = [['brief', 'Brief'], ['plan', 'Plan'], ['build', 'Build']] as const;
 /** Build: Today's slot holds its page miniature (Task 10 draws real ones), so a record still lights it through its sections. */
-const miniature = (n: MapNode, stage: Stage) => (stage === 'build' && n.id === 'today' ? '<span data-mini="today"></span>' : null);
+const miniature = (n: MapNode, stage: MapStage) => (stage === 'build' && n.id === 'today' ? '<span data-mini="today"></span>' : null);
 
 /**
  * Harbour's map in the workspace's panel (beside the conversation's column, under a top bar's height), as plan-ready.html
@@ -509,7 +509,7 @@ const miniature = (n: MapNode, stage: Stage) => (stage === 'build' && n.id === '
  */
 function HarbourMap() {
   const map = useRef<FlowMapEngine>(null);
-  const [stage, setStage] = useState<Stage>('plan');
+  const [stage, setStage] = useState<MapStage>('plan');
   const [detail, setDetail] = useDetail();
   const [lit, setLit] = useState<string | null>(null);
   const [picked, setPicked] = useState('none');

@@ -1,5 +1,5 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
-import { test, expect, shot, consoleErrors } from '../fixtures';
+import { test, expect, shot, consoleErrors, drained } from '../fixtures';
 
 /**
  * Websites in the same workspace (src/components/studio/views/*, thread/site-plan-run.ts, thread/site-build-run.ts,
@@ -108,6 +108,7 @@ async function watchPieces(page: Page, early = false) {
 }
 
 test.afterEach(async ({ page }) => {
+  await drained(page);   // a write a test only saw sent (Carry on, Approve) is finished before the next test sets its state
   await page.goto('about:blank');   // a stream still open, a sentence still being saved goes now, not into the next test's store
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });

@@ -1,6 +1,10 @@
-import type { Brief, DesignTokens, ScreensPlan, SpecModel } from 'studio-shared';
-import type { MapData, RecordRow } from '@/components/studio/map/types';
-import { buildMap, clause, kebab, lookFromTokens, pascal, recOfName, roleName, type Screen, type Seed } from './from-brief';
+import type { Brief } from '../brief';
+import type { DesignTokens } from '../events';
+import type { ScreensPlan } from '../screens';
+import type { SpecModel } from '../spec-graph';
+import type { MapData, RecordRow } from './types';
+import { roleName } from '../contract';
+import { buildMap, clause, kebab, lookFromTokens, pascal, recOfName, type Screen, type Seed } from './from-brief';
 
 /**
  * The same map from the plan: a node per planned page (its id is the page's id, so the Build's page states and the

@@ -4,16 +4,22 @@
  * the site, its CHANGE jobs edit it. Job progress is derived from the clock against a recorded script.
  */
 import {
-  applySitePatch, emptySiteBrief, isBlocked, LOOK_REQUEST, siteBriefSchema, siteCoverage, siteLint, SITE_APPROVE_AT,
+  applySitePatch, emptySiteBrief, isBlocked, LOOK_REQUEST, siteBriefSchema, siteCoverage, siteLint, SITE_APPROVE_AT, tileNeed, tilePicture,
   type BriefPatch, type JobEvent, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type StoredJobEvent,
 } from 'studio-shared';
-import type { Job, Message, Project, ProjectStatus } from '../schemas';
+import type { Container, Job, Message, Project, ProjectStatus } from '../schemas';
 import type { Scripted } from '../job-scripts';
 import { ASSET_STAND_INS, SITES, TEJO_OUTBOX } from './fixtures';
 import type { OutboxMessage, SiteBriefVersion, SiteView } from './schemas';
 import { buildRun, changeRun, planRun, TEJO_FOOTER } from './scripts';
 
-type Row = { id: string; slug: string; name: string; oneLiner: string | null; archived: boolean; createdAt: string; updatedAt: string; awake: boolean; accent: string };
+type Row = {
+  id: string; slug: string; name: string; oneLiner: string | null; archived: boolean; createdAt: string; updatedAt: string; awake: boolean; accent: string;
+  /** Its preview is up but nobody has opened it lately (Settings says Idle): a flag in the mock. */
+  idle?: boolean;
+  /** When its preview started, where the seed says; else when its build ended. */
+  upSince?: number;
+};
 type JobRow = {
   id: string; number: number; slug: string; kind: 'SPEC' | 'BUILD' | 'CHANGE'; briefVersion: number; script: Scripted[];
   startedAt: number; cancelledAt?: number; port: number; prompt?: string | null; ref?: string | null; pagePath?: string | null; approvedAt?: string | null;
@@ -40,7 +46,7 @@ function seed(): State {
   const s: State = { rows: [], messages: {}, briefs: {}, plans: {}, looks: {}, jobs: [], outbox: {}, uploads: {}, seq: 1, assets: {} };
   for (const f of SITES) {
     const created = now - f.ageH * H;
-    s.rows.push({ id: `prj_${f.slug}`, slug: f.slug, name: f.name, oneLiner: f.brief.site.oneLiner, archived: false, createdAt: iso(created), updatedAt: iso(now - Math.min(f.ageH, 2) * H / 4), awake: true, accent: f.accent });
+    s.rows.push({ id: `prj_${f.slug}`, slug: f.slug, name: f.name, oneLiner: f.brief.site.oneLiner, archived: false, createdAt: iso(created), updatedAt: iso(now - (f.stage === 'live' ? f.ageH : Math.min(f.ageH, 2) / 4) * H), awake: true, accent: f.accent, ...(f.slug === 'ateliertejo' ? { idle: true, upSince: now - (23 * H + 40 * 60_000) } : {}) });   // settings.html: Idle · 23h 40m
     s.messages[f.slug] = f.transcript.map(([role, text, dimension, suggestions], i) => ({
       id: `msg_${f.slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], createdAt: iso(created + i * 90_000),
     }));
@@ -74,7 +80,7 @@ function outboxMessage(slug: string, formKey: string, values: Record<string, str
 }
 
 /** Bumped when the seed's shape changes, so a running dev server reseeds instead of keeping stale state. */
-const REV = 7;
+const REV = 9;
 const g = globalThis as unknown as { __studioSiteMock?: State & { rev?: number } };
 const db0 = () => (g.__studioSiteMock ?? ({ plans: {} } as unknown as State));
 export const sdb = (): State => {
@@ -214,7 +220,7 @@ export function siteProjectView(r: Row): Project & { kind: 'SITE' } {
   return {
     id: r.id, slug: r.slug, name: r.name, oneLiner: r.oneLiner, status, kind: 'SITE',
     coverage: brief?.coverage ?? 0, briefVersion: brief?.version ?? 1,
-    lastBuild: last ? { number: last.number, status: last.status, endedAt: last.endedAt } : null,
+    lastBuild: last ? { id: last.id, number: last.number, status: last.status, startedAt: last.startedAt, endedAt: last.endedAt } : null,
     preview: passed ? { webUrl: `${origin}/api/mock/studio/site-preview/${r.slug}`, awake: r.awake, logins: [] } : null,
     thumb: passed ? `/api/mock/studio/site-shot/${r.slug}?mode=desktop` : null,
     costUsd: jobs.reduce((n, j) => n + j.costUsd, 0) + 0.08 * (sdb().messages[r.slug]?.length ?? 0),
@@ -226,7 +232,13 @@ export function siteProjectView(r: Row): Project & { kind: 'SITE' } {
   };
 }
 
-export const listSites = () => sdb().rows.map(siteProjectView);
+/** A site of the list, with the picture its tile draws (studio-shared `tilePicture`, as the API derives it). */
+function listed(r: Row): Project {
+  const v = siteProjectView(r), need = tileNeed(v.status, !!v.lastBuild);
+  const { plan, look } = need === 'sketch' ? { plan: null, look: null } : siteView(r.slug);   // a Plan still writing shows what it has written so far
+  return { ...v, picture: tilePicture({ kind: 'SITE', brief: latest(r.slug)!.data, site: { plan, look } }, need) };
+}
+export const listSites = () => sdb().rows.map(listed);
 export const getSite = (slug: string) => { const r = sdb().rows.find((x) => x.slug === slug); return r ? siteProjectView(r) : null; };
 export const siteRow = (slug: string) => sdb().rows.find((x) => x.slug === slug);
 
@@ -562,7 +574,27 @@ export function receive(slug: string, formKey: string, values: Record<string, st
   return msg;
 }
 
-export function wakeSite(slug: string) { const r = siteRow(slug); if (r) r.awake = true; return getSite(slug); }
+export function wakeSite(slug: string) { const r = siteRow(slug); if (r) { r.awake = true; r.idle = false; } return getSite(slug); }
+
+/** The sites whose previews are up (Settings' list, with the apps'). */
+export function siteContainers(): Container[] {
+  return sdb().rows.flatMap((r) => {
+    const built = siteJobsFor(r.slug).find((j) => j.kind === 'BUILD' && j.status === 'PASSED' && j.webPort);
+    return built && r.awake ? [{
+      id: `ctr_${r.slug}`, projectSlug: r.slug, projectName: r.name, webPort: built.webPort!, apiPort: built.webPort! + 1,
+      startedAt: r.upSince ? iso(r.upSince) : built.endedAt ?? r.updatedAt, state: r.idle ? 'idle' as const : 'running' as const,
+    }] : [];
+  });
+}
+
+/** Puts a site's preview up and running, or up and idle (for tests; `_scenario` with `idle` and no status). */
+export function setSiteIdle(slug: string, idle: boolean): Project | string {
+  const r = siteRow(slug);
+  if (!r) return 'No such site';
+  r.awake = true;
+  r.idle = idle;
+  return siteProjectView(r);
+}
 export const sitePlan = (slug: string) => sdb().plans[slug] ?? null;
 export const siteLook = (slug: string) => sdb().looks[slug] ?? null;
 export const siteBrief = (slug: string) => latest(slug)?.data ?? null;

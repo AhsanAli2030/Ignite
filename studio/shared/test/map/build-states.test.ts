@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import type { PageState } from 'studio-shared';
-import { nodeStateOf } from './build-states';
+import type { PageState } from '../../src';
+import { nodeStateOf } from '../../src/map/build-states';
 
 test('a page card is a node state: nothing written is raw, work in progress fires, ready is built', () => {
   const rows: [PageState, ReturnType<typeof nodeStateOf>][] = [

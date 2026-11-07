@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Page, type Request } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -32,6 +32,18 @@ export type ArtifactOptions = {
   act?: (screen: Page) => Promise<void>;
 };
 
+/** The mock API's writes (POST, PATCH, DELETE) each page has sent and not yet had an answer to. */
+const writing = new WeakMap<Page, Set<Request>>();
+
+/**
+ * Waits until every write the page sent to the mock API has been answered. A test that clicks and checks only that the request
+ * was *sent* ends with the server still working on it (a route compiled for the first time takes seconds), and the work lands in
+ * the next test's state. Call it first in an `afterEach` that leaves the page. Streams are not writes.
+ */
+export async function drained(page: Page, timeout = 15_000) {
+  await expect.poll(() => writing.get(page)?.size ?? 0, { message: 'writes to the mock API still unanswered', timeout }).toBe(0);
+}
+
 export const test = base.extend<{
   /** false: no persisted user, for the sign-in screen. */
   signedIn: boolean;
@@ -41,6 +53,11 @@ export const test = base.extend<{
 
   page: async ({ page, signedIn }, provide) => {
     if (signedIn) await page.addInitScript((value) => localStorage.setItem('auth-storage', value), JSON.stringify(AUTH_STORAGE));
+    const open = new Set<Request>();
+    writing.set(page, open);
+    page.on('request', (r) => { if (r.method() !== 'GET' && r.url().includes('/api/mock/')) open.add(r); });
+    page.on('requestfinished', (r) => open.delete(r));
+    page.on('requestfailed', (r) => open.delete(r));
     await provide(page);
   },
 

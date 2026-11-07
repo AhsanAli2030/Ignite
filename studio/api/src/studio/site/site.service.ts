@@ -5,13 +5,14 @@ import { z } from 'zod';
 import type { Brief as BriefRow, Prisma, Project as ProjectRow } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { parsePatches, refuseChange, writeBrief } from '../brief-write';
-import { GEN_SITES, SITE_SPECS } from '../paths';
+import { GEN_SITES } from '../paths';
 import { ProjectsService } from '../projects.service';
 import {
-  applySitePatch, siteAssetSchema, siteBriefSchema, siteCoverage, siteLint, siteLookSchema, sitePlanSchema,
+  applySitePatch, siteAssetSchema, siteBriefSchema, siteCoverage, siteLint,
   type BriefPatch, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan,
 } from '../shared';
 import { imageInfo } from './image-info';
+import { readSiteFile, readSiteLook, readSitePlan, siteSpecDir } from './site-disk';
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
@@ -32,27 +33,19 @@ export class SiteService {
   /* ---------- on disk ---------- */
 
   specDir(slug: string) {
-    return path.join(SITE_SPECS, slug);
+    return siteSpecDir(slug);
   }
 
   private assetsDir(slug: string) {
     return path.join(this.specDir(slug), 'assets');
   }
 
-  private read<T>(slug: string, file: string, schema: z.ZodType<T>): T | null {
-    try {
-      return schema.parse(JSON.parse(readFileSync(path.join(this.specDir(slug), file), 'utf8')));
-    } catch {
-      return null;
-    }
-  }
-
   plan(slug: string): SitePlan | null {
-    return this.read(slug, 'plan.json', sitePlanSchema) as SitePlan | null;
+    return readSitePlan(slug);
   }
 
   look(slug: string): SiteLook | null {
-    return this.read(slug, 'look.json', siteLookSchema) as SiteLook | null;
+    return readSiteLook(slug);
   }
 
   hasPlan(slug: string) {
@@ -60,7 +53,7 @@ export class SiteService {
   }
 
   assets(slug: string): SiteAsset[] {
-    return (this.read(slug, 'assets.json', z.array(siteAssetSchema)) as SiteAsset[] | null) ?? [];
+    return (readSiteFile(slug, 'assets.json', z.array(siteAssetSchema)) as SiteAsset[] | null) ?? [];
   }
 
   private saveAssets(slug: string, list: SiteAsset[]) {

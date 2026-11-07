@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { briefSchema, emptyBrief, type Brief } from 'studio-shared';
-import { BRIEFS } from '@/lib/mock/studio/fixtures';
-import { HARBOUR } from '@/app/(studio)/dev/kiln/harbour-map';
-import type { MapData } from '@/components/studio/map/types';
-import { areasOf, mapFromBrief } from './from-brief';
-import { problems } from './check';
+import { briefSchema, emptyBrief, type Brief, type MapData } from '../../src';
+import { BRIEFS } from '../../../web/src/lib/mock/studio/fixtures';
+import { HARBOUR } from '../../../web/src/app/(studio)/dev/kiln/harbour-map';
+import { areasOf, mapFromBrief } from '../../src/map/from-brief';
+import { problems } from '../../src/map/check';
 
 const harbour = BRIEFS.harbour;
 const lane = (m: MapData, i: number) => m.nodes.filter((n) => n.lane === i).sort((a, b) => a.col! - b.col!).map((n) => n.id);
@@ -190,6 +189,17 @@ describe('mapFromBrief: edges of the data', () => {
     expect(mapFromBrief(withBrief({ design: { ...harbour.design, palette: { canvas: 'cream', ink: '#000', accent: '#f00' } } })).look).toBeUndefined();
     const L = mapFromBrief(withBrief({ design: { ...harbour.design, palette: { canvas: '#111', ink: '#EEE', accent: '#FA0' }, typeface: { heading: '', body: '' } } })).look!;
     expect([L.head, L.body, L.serif, L.on]).toEqual(['Inter', 'Inter', false, '#111']);
+  });
+});
+
+describe('mapFromBrief: records that point at themselves', () => {
+  test('a work item\'s parent is a work item: a page about work items counts it once, beside the people it is assigned to', () => {
+    const tidemark = BRIEFS.tidemark;
+    expect(tidemark.records.find((r) => r.key === 'workItem')!.fields.some((f) => f.relation?.to === 'workItem')).toBe(true);
+    const m = mapFromBrief({ ...tidemark, screens: tidemark.screens.map((s) => (s.key === 'workItemList' ? { ...s, kind: 'dashboard' as const } : s)) });
+    const nums = m.nodes.find((n) => n.id === 'work-item-list')!.secs.find((x) => x.kind === 'nums')!;
+    expect(nums.uses).toEqual(['workItem', 'employee']);
+    for (const sec of m.nodes.flatMap((n) => n.secs)) expect(new Set(sec.uses).size).toBe(sec.uses.length);
   });
 });
 

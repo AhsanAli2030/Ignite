@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import type { JobEvent, SitePlan, StoredJobEvent } from 'studio-shared';
+import { mapFromSite, type JobEvent, type SitePlan, type StoredJobEvent } from 'studio-shared';
 import { SITES } from '@/lib/mock/studio/site/fixtures';
 import { planRun } from '@/lib/mock/studio/site/scripts';
 import { foldSitePlan, siteEdit, siteSize } from './site-plan';
-import { mapFromSite } from './map/from-site';
 
 const marrow = SITES.find((s) => s.slug === 'marrowgrain')!;
 const plan = marrow.plan!, look = marrow.look!;
