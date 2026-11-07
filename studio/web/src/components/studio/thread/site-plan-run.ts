@@ -14,7 +14,7 @@ import type { SitePlan, StoredJobEvent } from 'studio-shared';
 import type { MapData, MapLook, PieceState } from '@/components/studio/map/types';
 import { siteEdit, type SiteEdit } from '@/lib/studio/site-plan';
 import { lookFromSite } from '@/lib/studio/map/from-site';
-import { PlanRun, type Board, type RunStep } from './plan-run';
+import { PlanRun, ROWS, SECTIONS, type Board, type RunStep } from './plan-run';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -107,10 +107,7 @@ export class SitePlanRun extends PlanRun {
       const n = Math.max(this.drawn.size, this.board.data()?.nodes.length ?? 0);
       this.go('pages', { name: page.title, i: this.drawn.size, n });
       if (instant) { this.made(page.key); continue; }
-      this.fill(page.key, 0); this.set(page.key, 'firing'); this.work(page.key);
-      for (let j = 0; j < page.sections.length; j++) { await sleep(j ? 150 : 220); if (this.halted) return; this.fill(page.key, j + 1); }
-      await sleep(240); if (this.halted) return;
-      this.fill(page.key, null); this.set(page.key, 'planned'); this.landed();
+      if (!(await this.make(page.key, page.sections.length, SECTIONS))) return;
     }
   }
 
@@ -177,11 +174,7 @@ export class SitePlanRun extends PlanRun {
     for (const key of this.records()) {
       if (this.pieces[key] === 'planned') continue;
       if (instant) { this.made(key); continue; }
-      const rows = this.parts(key);
-      this.fill(key, 0); this.set(key, 'firing'); this.work(key);
-      for (let i = 0; i < rows; i++) { await sleep(i ? 100 : 160); if (this.halted) return; this.fill(key, i + 1); }
-      await sleep(200); if (this.halted) return;
-      this.fill(key, null); this.set(key, 'planned'); this.landed();
+      if (!(await this.make(key, this.parts(key), ROWS))) return;
     }
     const s = this.step('pages');
     if (s) { s.sub = null; this.finish('pages'); }

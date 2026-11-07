@@ -172,32 +172,48 @@ export function buildRun(slug: string, plan: SitePlan, port: number, opts: { fai
   return byTime(out);
 }
 
-/** A change from the Preview's chat: read, edit, check, live, reply. */
-export function changeRun(prompt: string, page: { key: string; title: string; path: string }, undo = false): Scripted[] {
-  const file = `src/sections/${page.key}/hero.tsx`;
-  if (undo) {
+/** What a change reads as in the thread, when the mock knows what it did (the seeded one): its name, what Studio says, its steps. */
+type Made = { title: string; say: string; reply: string; read: string; edit: string; everywhere?: boolean };
+
+/** Atelier Tejo's one change before the prototype opens: a darker footer, which every page shares. */
+export const TEJO_FOOTER = {
+  prompt: 'Make the footer darker, with the address on one line',
+  page: { key: 'home', title: 'Home', path: '/' },
+  made: { title: 'Darker footer, one-line address', say: 'The footer is shared, so one change reaches every page.', reply: 'The footer is dark now, and the address sits on one line.', read: 'Read the footer', edit: 'Made the footer darker', everywhere: true } satisfies Made,
+};
+
+/**
+ * A change from the Site view's chat, step by step, worded as the app's (job-scripts.ts changeRun): the steps name the page, Studio
+ * says what it will do, then one plain sentence of what it did and a short name for the change. Only a seeded change (`made`) knows
+ * what it did; any other is "<page> is updated" under "<page> page changed".
+ */
+export function changeRun(prompt: string, page: { key: string; title: string; path: string }, opts: { undo?: boolean; made?: Made } = {}): Scripted[] {
+  const pg = { id: page.key, title: page.title, path: page.path };
+  const e = (o: number, ev: JobEvent): Scripted => [o, ev];
+  if (opts.undo) {
     return [
-      [0, { type: 'step', id: 's1', verb: 'update', label: 'Putting the files back as they were', state: 'run' }],
-      [2, { type: 'step', id: 's1', verb: 'update', label: 'Putting the files back as they were', state: 'ok' }],
+      [0, { type: 'step', id: 's1', verb: 'update', label: 'Putting the pages back as they were', state: 'run' }],
+      [2, { type: 'step', id: 's1', verb: 'update', label: 'Putting the pages back as they were', state: 'ok' }],
       [2, { type: 'live', pages: [page.key] }],
-      [3, { type: 'reply', text: 'Done — the site is back as it was before that change.', title: 'Undo' }],
+      [3, { type: 'reply', text: `Done: ${page.title} is back as it was before that change.`, title: 'Undo' }],
       [3, { type: 'done', ok: true, summary: 'Undone.', gaps: [] }],
     ];
   }
-  const e = (o: number, ev: JobEvent): Scripted => [o, ev];
+  const m = opts.made, read = m?.read ?? `Read the ${page.title} page`, edit = m?.edit ?? `Edited the ${page.title} page`;
+  const step = (o: number, id: string, verb: 'read' | 'edit' | 'check' | 'update', label: string, state: 'run' | 'ok', withPage = true): Scripted =>
+    e(o, { type: 'step', id, verb, label, state, ...(withPage ? { page: pg } : {}) });
+  const shot = (when: 'before' | 'after') => `/api/mock/studio/site-shot/ateliertejo${page.path === '/' ? '' : page.path}?mode=desktop${when === 'after' ? '&v=2' : ''}`;
   return byTime([
-    e(0, { type: 'say', text: `I’ll do that on ${page.title}.` }),
-    e(1, { type: 'step', id: 's1', verb: 'read', label: `Reading ${file}`, page: { id: page.key, title: page.title, path: page.path }, state: 'run' }),
-    e(2, { type: 'step', id: 's1', verb: 'read', label: `Reading ${file}`, page: { id: page.key, title: page.title, path: page.path }, state: 'ok' }),
-    e(2, { type: 'change.shot', page: page.key, title: page.title, path: page.path, when: 'before', url: `/api/mock/studio/site-shot/ateliertejo${page.path === '/' ? '' : page.path}?mode=desktop` }),
-    e(3, { type: 'step', id: 's2', verb: 'edit', label: `Editing ${file}`, page: { id: page.key, title: page.title, path: page.path }, state: 'run' }),
-    e(6, { type: 'step', id: 's2', verb: 'edit', label: `Editing ${file}`, page: { id: page.key, title: page.title, path: page.path }, state: 'ok', detail: 'SplitText by word, 60 ms apart' }),
-    e(6, { type: 'live', pages: [page.key] }),
-    e(7, { type: 'step', id: 's3', verb: 'check', label: 'Checking the types', state: 'run' }),
-    e(9, { type: 'step', id: 's3', verb: 'check', label: 'Checking the types', state: 'ok' }),
-    e(9, { type: 'change.shot', page: page.key, title: page.title, path: page.path, when: 'after', url: `/api/mock/studio/site-shot/ateliertejo${page.path === '/' ? '' : page.path}?mode=desktop&v=2` }),
+    e(0, { type: 'say', text: m?.say ?? `I’ll do that on ${page.title}.` }),
+    step(1, 's1', 'read', read, 'run'), step(2, 's1', 'read', read, 'ok'),
+    e(2, { type: 'change.shot', page: page.key, title: page.title, path: page.path, when: 'before', url: shot('before') }),
+    step(3, 's2', 'edit', edit, 'run'), step(6, 's2', 'edit', edit, 'ok'),
+    e(6, { type: 'live', pages: m?.everywhere ? ['*'] : [page.key] }),
+    step(7, 's3', 'check', `Checked that ${m?.everywhere ? 'every page' : page.title} works`, 'run', false), step(9, 's3', 'check', `Checked that ${m?.everywhere ? 'every page' : page.title} works`, 'ok', false),
+    step(9, 's4', 'update', 'Updated your site', 'run', false), step(10, 's4', 'update', 'Updated your site', 'ok', false),
+    e(9.5, { type: 'change.shot', page: page.key, title: page.title, path: page.path, when: 'after', url: shot('after') }),
     e(10, { type: 'usage', turns: 5, costUsd: 0.18 }),
-    e(10, { type: 'reply', text: `Done: ${prompt.charAt(0).toLowerCase()}${prompt.slice(1).replace(/\.$/, '')} — on ${page.title}. It respects “reduce motion”.`, title: prompt.split(/\s+/).slice(0, 5).join(' ') }),
+    e(10, { type: 'reply', text: m?.reply ?? `${page.title} is updated.`, title: m?.title ?? `${page.title} page changed` }),
     e(10, { type: 'done', ok: true, summary: 'Change applied.', gaps: [] }),
   ]);
 }

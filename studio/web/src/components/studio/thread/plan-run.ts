@@ -37,6 +37,9 @@ export type RunStep = {
 const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 export const numWord = (n: number) => NUM[n] ?? String(n);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** The beats of a page's sections arriving, and of a record's rows (ms). */
+export const SECTIONS = { first: 220, each: 150, last: 240 };
+export const ROWS = { first: 160, each: 100, last: 200 };
 const shown = (el: Element | null | undefined): el is HTMLElement => !!el && el.getClientRects().length > 0;
 const words = (field: string) => snake(field).replace(/_/g, ' ');
 const an = (w: string) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
@@ -264,12 +267,19 @@ export class PlanRun {
       this.landed();
       return;
     }
-    if (!key) return;
-    const rows = this.parts(key);
-    this.fill(key, 0); this.set(key, 'firing'); this.work(key);
-    for (let i = 0; i < rows; i++) { await sleep(i ? 100 : 160); if (this.halted) return; this.fill(key, i + 1); }
-    await sleep(200); if (this.halted) return;
-    this.fill(key, null); this.set(key, 'planned'); this.landed();
+    if (key) await this.make(key, this.parts(key), ROWS);
+  }
+
+  /**
+   * A piece is made: it fires, its parts (sections, rows) appear one after another, then it cools. `t`: the beat before the first part,
+   * between parts, and before the cool (ms). false: it was stopped on the way.
+   */
+  protected async make(id: string, parts: number, t: { first: number; each: number; last: number }): Promise<boolean> {
+    this.fill(id, 0); this.set(id, 'firing'); this.work(id);
+    for (let i = 0; i < parts; i++) { await sleep(i ? t.each : t.first); if (this.halted) return false; this.fill(id, i + 1); }
+    await sleep(t.last); if (this.halted) return false;
+    this.fill(id, null); this.set(id, 'planned'); this.landed();
+    return true;
   }
 
   /** The pages, planned one after another; then the look, if it came first. */
@@ -283,11 +293,7 @@ export class PlanRun {
       if (this.pieces[id] === 'planned' && this.kind !== 'first') continue;
       this.go('pages', { name: d?.nodes.find((n) => n.id === id)?.name ?? id, i: i + 1, n: ids.length });
       if (instant) { this.made(id); continue; }
-      const k = this.parts(id);
-      this.fill(id, 0); this.set(id, 'firing'); this.work(id);
-      for (let j = 0; j < k; j++) { await sleep(j ? 150 : 220); if (this.halted) return; this.fill(id, j + 1); }
-      await sleep(240); if (this.halted) return;
-      this.fill(id, null); this.set(id, 'planned'); this.landed();
+      if (!(await this.make(id, this.parts(id), SECTIONS))) return;
     }
     if (s) { s.sub = null; this.finish('pages'); }
     if (this.pendingLook) { const L = this.pendingLook; this.pendingLook = null; await this.ripple(L, 'look', instant); }

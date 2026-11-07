@@ -63,7 +63,8 @@ export type BuildStep = {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const shown = (el: Element | null | undefined): el is HTMLElement => !!el && el.getClientRects().length > 0;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const busy = (s: PageState) => s === 'writing' || s === 'checking' || s === 'fixing';
+/** A page a writer is at work on. */
+export const busy = (s: PageState) => s === 'writing' || s === 'checking' || s === 'fixing';
 
 /** Draws a page of the map (its node) with its parts in these states: markup for the slot. */
 export type DrawPage = (node: MapNode, parts: MiniPart[]) => string;
@@ -78,7 +79,30 @@ export function partsOf(p: BuildPage | undefined, n: number): MiniPart[] {
   if (p.state !== 'writing') return each(() => 'in');   // written: being checked or fixed
   return each((i) => (i < k ? 'in' : i === k && p.show === 'firing' ? 'hot' : 'raw'));
 }
-const ms = (e: StoredJobEvent) => Date.parse(e.at) || 0;
+export const ms = (e: StoredJobEvent) => Date.parse(e.at) || 0;
+
+/** When a page began and ended, whether it was written whole before it was checked, and the order pages were last begun in (1 is first). */
+export type PageTimes = { t0?: number; t1?: number; begun?: number; checked?: boolean };
+/**
+ * Every page's times, from its events: `of` says which page an event is about (by the key the run names pages by) and which state it
+ * puts it in (a website's are told in the app's: its checked page is ready), or null for an event about no page.
+ */
+export function pageTimes(events: readonly StoredJobEvent[], of: (e: StoredJobEvent) => { key: string; state: PageState } | null): Record<string, PageTimes> {
+  const times: Record<string, PageTimes> = {}, was: Record<string, PageState | undefined> = {};
+  let n = 0;
+  for (const e of events) {
+    const at = of(e);
+    if (!at) continue;
+    const x = (times[at.key] ??= {});
+    if ((at.state === 'writing' || at.state === 'fixing') && was[at.key] !== at.state) x.begun = ++n;
+    if (at.state === 'writing') x.t0 ??= ms(e);
+    if (at.state === 'writing' && was[at.key] !== 'writing') x.checked = false;   // written again: from nothing
+    if (at.state === 'checking' || at.state === 'fixing') x.checked = true;
+    if (at.state === 'ready') x.t1 = ms(e);
+    was[at.key] = at.state;
+  }
+  return times;
+}
 
 /** A part of a page in words, for the step's sub-line while it is written. */
 const PART: Partial<Record<Sketch['k'], string>> = {
@@ -249,22 +273,8 @@ export class BuildRun {
     this.outcome = f.done ? { ok: f.done.ok, summary: f.done.summary, stop: f.done.stop } : null;
 
     // when each page was started, finished and last begun (writing or fixing): the one begun last is the one being made
-    const times: Record<string, { t0?: number; t1?: number; begun?: number; checked?: boolean }> = {}, was: Record<string, PageState | undefined> = {};
-    let n = 0;
-    for (const e of this.events) {
-      if (e.type === 'phase') this.phase = e.phase;
-      if (e.type === 'phase' && e.phase === 'check') this.at.check ??= ms(e);
-      if (e.type === 'phase' && e.phase === 'start') this.at.start ??= ms(e);
-      if (e.type === 'done') this.at.end = ms(e);
-      if (e.type !== 'build.page' || e.op !== 'put') continue;
-      const x = (times[e.id] ??= {});
-      if ((e.state === 'writing' || e.state === 'fixing') && was[e.id] !== e.state) x.begun = ++n;
-      if (e.state === 'writing') x.t0 ??= ms(e);
-      if (e.state === 'writing' && was[e.id] !== 'writing') x.checked = false;   // written again: from nothing
-      if (e.state === 'checking' || e.state === 'fixing') x.checked = true;
-      if (e.state === 'ready') x.t1 = ms(e);
-      was[e.id] = e.state;
-    }
+    this.clock();
+    const times = pageTimes(this.events, (e) => (e.type === 'build.page' && e.op === 'put' ? { key: e.id, state: e.state ?? 'ready' } : null));
 
     // the pages: the build it continues first (as that run has them now), then this one's, which have the last word
     const base = this.base?.pages ?? [];
@@ -277,19 +287,8 @@ export class BuildRun {
       pages.set(p.id, { id: p.id, title: p.title, path: p.path, state, show: 'raw', k, last: p.sketch[p.sketch.length - 1]?.k ?? old?.last,
         checked: t.checked ?? old?.checked ?? false, errors: p.errors, t0: t.t0 ?? old?.t0, t1: t.t1 ?? old?.t1 });
     }
-    const list = [...pages.values()];
-    const begun = (id: string) => times[id]?.begun ?? 0;
-    const making = list.filter((p) => busy(p.state)).sort((a, b) => begun(b.id) - begun(a.id))[0];
-    const over = !!this.outcome || this.halted;
-    this.current = !over && making ? making.id : null;
-    for (const p of list) {
-      p.show = this.outcome?.ok ? 'built'
-        : p.state === 'ready' ? 'built'
-        : p.state === 'failed' ? 'failed'
-        : busy(p.state) ? (over ? 'stopped' : p.id === this.current ? 'firing' : 'planned')
-        : base.find((b) => b.id === p.id && b.show !== 'raw' && b.show !== 'firing')?.show ?? 'raw';
-    }
-    this.pages = list;
+    this.settle([...pages.values()], (p) => times[p.id] ?? {}, base);
+    const list = this.pages, over = !!this.outcome || this.halted;
 
     // the steps: a page each, then the checks, then the start
     const ok = !!this.outcome?.ok, ph = this.phase, end: StepState = this.cancelled ? 'stopped' : 'failed';
@@ -310,6 +309,38 @@ export class BuildRun {
         secs: ok && this.at.start && this.at.end ? (this.at.end - this.at.start) / 1000 : undefined },
     ];
   }
+
+  /** The build's phase now, and when it reached the checks, the start and the end (ms). */
+  protected clock() {
+    this.phase = '';
+    for (const e of this.events) {
+      if (e.type === 'phase') this.phase = e.phase;
+      if (e.type === 'phase' && e.phase === 'check') this.at.check ??= ms(e);
+      if (e.type === 'phase' && e.phase === 'start') this.at.start ??= ms(e);
+      if (e.type === 'done') this.at.end = ms(e);
+    }
+  }
+
+  /**
+   * The pages, and what each shows on the map: the one begun last fires, a page another writer is still checking shows made, a stop
+   * leaves the one it was on stopped, a page a build it continues made stays made. `base`: that build's pages.
+   */
+  protected settle(list: BuildPage[], timeOf: (p: BuildPage) => PageTimes, base: BuildPage[] = []) {
+    const making = list.filter((p) => busy(p.state)).sort((a, b) => (timeOf(b).begun ?? 0) - (timeOf(a).begun ?? 0))[0];
+    const over = !!this.outcome || this.halted;
+    this.current = !over && making ? making.id : null;
+    for (const p of list) {
+      p.show = this.outcome?.ok ? 'built'
+        : p.state === 'ready' ? 'built'
+        : p.state === 'failed' ? 'failed'
+        : busy(p.state) ? (over ? 'stopped' : p.id === this.current ? 'firing' : 'planned')
+        : base.find((b) => b.id === p.id && b.show !== 'raw' && b.show !== 'firing')?.show ?? 'raw';
+    }
+    this.pages = list;
+  }
+
+  /** Tells the run again what it has been told (a page's name on the map may have changed since it was); no motion. */
+  reread() { this.safely(() => this.update(false)); }
 
   /* ---------------- the map: states, the page in each slot, Cinder ---------------- */
   private update(motion: boolean) {

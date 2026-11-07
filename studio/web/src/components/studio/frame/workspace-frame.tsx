@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Composer } from '@/components/kiln/composer';
+import { YouMsg } from '@/components/kiln/msg';
 import { Split } from '@/components/kiln/split';
 import { IMAGE_TYPES, useAttachments } from '@/components/studio/thread/attachments';
 import { BuildContext, BuildThread, useBuildHost } from '@/components/studio/thread/build';
@@ -105,6 +106,14 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const build = useBuildHost(slug, p, giveBack, plan.map);
   const site = p?.kind === 'SITE';
   const attach = useAttachments(slug, site);   // a website's images ride with the next message
+  const [held, setHeld] = useState<{ key: number; text: string }[]>([]);   // words waiting for an image that is being added
+  const heldKey = useRef(0);
+  useEffect(() => {   // words the person typed are not lost with the page: it asks first
+    if (!held.length) return;
+    const ask = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [held.length]);
   const change = useChangeHost(slug, p, giveBack, setView, cinder);
   useDetailShortcut();
 
@@ -182,10 +191,18 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     else if (mode === 'stop' && building) { setDraft(''); build.queue(text.trim()); }
     else if (mode === 'change' || mode === 'wake') { setDraft(''); change.request(text.trim()); }
   };
-  // words that refer to an image go after it has been added (the chip says it is being added)
+  // words that refer to an image go after it has been added (its chip says so); until then they show in the thread, and if the image
+  // did not go they come back to the composer with its chip and Try again, never sent without it
   const send = (text: string) => {
     const go = () => { dispatch(text); attach.sent(); };
-    if (site && attach.busy) { setDraft(''); void attach.settled().then(go); } else go();
+    if (!(site && attach.busy)) { go(); return; }
+    const key = ++heldKey.current;
+    setDraft('');
+    setHeld((h) => [...h, { key, text }]);
+    void attach.settled().then((ok) => {
+      setHeld((h) => h.filter((x) => x.key !== key));
+      if (ok) go(); else giveBack(text);
+    });
   };
   const stop = () => { if (planning) plan.stop(); else if (building) build.stop(); else if (p?.changing) change.stop(); };
   // in the App view the page on screen goes with what is said, as a chip that can be removed
@@ -193,6 +210,9 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const chip = here ? { text: here.title, tech: here.path, tip: 'The page you’re on', removeLabel: 'Remove the page', onRemove: () => change.setChip(false) } : undefined;
   // an approval waits in the thread: the brief when it is ready (interview-brief.js), the plan when it has passed
   const approving = (p?.status === 'SPEC_READY' && !!plan.newest?.run.outcome?.ok && !plan.newest.job.approvedAt) || (p?.status === 'DRAFTING' && p.briefReady);
+  // a website's images are added where the person talks about the site: the Brief's interview, and the Site's changes (live.html,
+  // asleep.html); not while Studio plans or builds, and not on the Plan's changes
+  const offersImages = site && (mode === 'answer' || mode === 'change' || mode === 'wake');
   const shownTab: Tab = tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel');
   return (
     <Ctx.Provider value={ws}><InterviewContext.Provider value={interview}><PlanContext.Provider value={plan}><BuildContext.Provider value={build}><ChangeContext.Provider value={change}>
@@ -209,9 +229,9 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
           }}
           a={{
             className: 's-convo', label: 'Conversation', children: <>
-              <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}{changeThread}</Thread>
+              <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}{changeThread}{held.map((h) => <YouMsg key={h.key} text={h.text} />)}</Thread>
               <div className="s-composer" data-cinder-scope>
-                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} images={site ? attach.chips : undefined} attach={site ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
+                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} images={site ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
               </div>
             </>,
           }}

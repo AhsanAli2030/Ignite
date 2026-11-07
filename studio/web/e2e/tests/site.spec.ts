@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { test, expect, shot, consoleErrors } from '../fixtures';
 
 /**
@@ -9,7 +9,7 @@ import { test, expect, shot, consoleErrors } from '../fixtures';
  * a status with `_scenario` first (`play`: a stage under way runs to its end instead of holding).
  */
 const MOCK = '/api/mock/studio';
-type Opts = { play?: boolean; from?: number; at?: number; changes?: boolean; noForms?: boolean };
+type Opts = { play?: boolean; from?: number; at?: number; changes?: boolean; noForms?: boolean; rekey?: boolean; longNames?: boolean };
 const scenario = async (request: APIRequestContext, slug: string, status: string, opts: Opts = {}) =>
   expect((await request.post(`${MOCK}/_scenario`, { data: { slug, status, ...opts } })).ok()).toBe(true);
 
@@ -26,6 +26,8 @@ const live = (page: Page) => page.frameLocator('.s-live-frame iframe');
 const toast = (page: Page, text: string) => page.locator('.k-toast__text', { hasText: text });
 /** Console errors that are the app's: a response a test made fail on purpose is logged by the browser, and is not one. */
 const own = (errors: string[]) => errors.filter((e) => !/Failed to load resource/.test(e));
+/** The job of a project that plans it (its events are what the map is drawn from). */
+const planJob = async (request: APIRequestContext, slug: string) => ((await (await request.get(`${MOCK}/projects/${slug}/jobs`)).json()) as { id: string; kind: string }[]).find((j) => j.kind === 'SPEC')!.id;
 const params = (page: Page) => Object.fromEntries(new URL(page.url()).searchParams);
 const posts = (page: Page) => {
   const seen: { url: string; method: string }[] = [];
@@ -45,6 +47,44 @@ async function settled(page: Page) {
     const moving = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).length;
     return moving + (window.Kiln.cinder.live().state().mode === 'rest' ? 0 : 1);
   }), { timeout: 15_000 }).toBe(0);
+}
+
+/**
+ * The preview has painted: its document is loaded, its images are in, what reveals on scroll has revealed (an element can be
+ * "visible" to Playwright while an ancestor is still at opacity 0), and nothing in it is moving but what moves forever.
+ * `settled` looks at the top document only, and a screenshot of the iframe before this is a blank frame.
+ */
+async function previewReady(page: Page) {
+  await expect.poll(async () => {
+    const inner = page.frames().find((f) => f !== page.mainFrame() && f.url().includes('/site-preview/'));
+    if (!inner) return 'no preview yet';
+    return inner.evaluate(() => {
+      if (document.readyState !== 'complete') return 'loading';
+      if (![...document.images].every((i) => i.complete)) return 'images';
+      const unrevealed = [...document.querySelectorAll('[data-reveal]:not(.in)')].filter((el) => {
+        const r = el.getBoundingClientRect();   // the page reveals an element once about an eighth of it is on screen
+        return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= r.height * 0.15;
+      });
+      if (unrevealed.length) return 'revealing';
+      const moving = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity);
+      return moving.length ? 'moving' : 'ready';
+    });
+  }, { timeout: 20_000 }).toBe('ready');
+}
+
+/** The plan job's events with a page's sections taken out, as an event that doesn't fit the plan would arrive. */
+async function breakPlan(page: Page, request: APIRequestContext, slug: string) {
+  const id = await planJob(request, slug);
+  await page.route(new RegExp(`/jobs/${id}/events`), async (r) => {
+    const res = await r.fetch();
+    const body = (await res.text()).replace(/^data: (.*)$/gm, (line, json: string) => {
+      const e = JSON.parse(json);
+      if (e.type !== 'site.plan') return line;
+      if (e.plan.pages[1]) e.plan.pages[1].sections = null;   // the first of them comes before the pages
+      return `data: ${JSON.stringify(e)}`;
+    });
+    await r.fulfill({ status: 200, contentType: 'text/event-stream', body });
+  });
 }
 
 type Seen = { most: number; back: string[]; fired: Record<string, number> };
@@ -101,6 +141,8 @@ test.describe('the four websites open on their views', () => {
     await scenario(request, TEJO, 'LIVE');
     await open(page, TEJO, '?view=brief', '.s-brief-doc');
     await page.keyboard.press('Control+k');
+    await expect(page.getByRole('option', { name: 'Open in a new tab' })).toBeVisible();   // the bar's own words, so typing "Open the site" finds only the view
+    await expect(page.getByRole('option', { name: /the app/ })).toHaveCount(0);   // a website is never "the app"
     await page.getByRole('option', { name: 'Open the site' }).click();
     await expect.poll(() => params(page)).toEqual({ view: 'app' });
     await expect(frame(page)).toBeVisible();
@@ -162,16 +204,38 @@ test.describe('the Brief view of a website', () => {
     await expect(page.locator('.s-plan-state')).toHaveAttribute('data-state', 'running', { timeout: 10_000 });
   });
 
+  test('a brief that does not fit a website’s is one sentence, never a crash', async ({ page, request }) => {
+    const errors = consoleErrors(page);
+    await scenario(request, MARROW, 'DRAFTING');
+    await page.route(new RegExp(`/projects/${MARROW}/brief(\\?.*)?$`), (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, json: { version: 1, data: { site: null }, coverage: 0 } }) : r.continue()));
+    await page.goto(`/p/${MARROW}`);
+    await expect(page.locator('.k-briefpanel__meta', { hasText: 'The brief didn’t load.' })).toBeVisible();
+    await expect(page.locator('.s-brief-doc')).toHaveCount(0);
+    expect(own(errors)).toEqual([]);
+  });
+
   test('an interview answer streams, and the brief and the map take what Studio wrote', async ({ page, request }) => {
     const errors = consoleErrors(page);
     await scenario(request, NORTH, 'DRAFTING');
     await open(page, NORTH, '', '.s-brief-doc');
+    const doc = page.locator('.s-brief-doc');
     await expect(page.locator('.k-question')).toBeVisible();
+    const asked = (await page.locator('.k-question').first().innerText()).slice(0, 30);
+    await expect(page.locator('.s-fm-node')).toHaveCount(2);   // Home and Courses
+    await expect(doc.locator('.k-briefpiece[data-line^="page-"]')).toHaveCount(2);
     await page.keyboard.press('Escape');
-    await input(page).fill('Mostly the degree show and the research groups');
+    await input(page).fill('Degree show, Research');   // the pages it asked about
     await input(page).press('Enter');
-    await expect(page.locator('.k-question')).toBeVisible({ timeout: 15_000 });   // the next question
-    await expect(thread(page).locator('.k-answered, .k-msg--you').first()).toBeVisible();
+    await expect(thread(page).locator('.k-answered, .k-msg--you').filter({ hasText: 'Degree show, Research' }).first()).toBeVisible();
+    await expect(page.locator('.k-question')).not.toContainText(asked, { timeout: 15_000 });   // the next question
+    // what Studio wrote is in the brief, as sentences about the two pages, and on the map, as two more nodes under Home
+    await expect(doc.locator('.k-briefpiece[data-line="page-degreeShow"] .k-mention')).toHaveText('Degree show');
+    await expect(doc.locator('.k-briefpiece[data-line="page-research"] .k-mention')).toHaveText('Research');
+    await expect(doc.locator('.k-briefpiece[data-line^="page-"]')).toHaveCount(4);
+    await expect(page.locator('.s-fm-node')).toHaveCount(4);
+    for (const id of ['degreeShow', 'research']) await expect(node(page, id)).toBeVisible();
+    const home = await node(page, 'home').boundingBox(), added = await node(page, 'degreeShow').boundingBox();
+    expect(home!.y + home!.height).toBeLessThan(added!.y);
     expect(errors).toEqual([]);
   });
 });
@@ -362,10 +426,56 @@ test.describe('the Plan view of a website', () => {
     await expect(thread(page).locator('.k-approval__line').last()).toContainText('Plan approved · 4 pages');
   });
 
-  test('a long page name in the plan fits: nothing runs past its box', async ({ page, request }) => {
+  test('a long page name and a long form name in the plan are cut inside their boxes, and whole in their tooltips', async ({ page, request }) => {
+    await scenario(request, MARROW, 'SPEC_READY', { longNames: true });
+    await open(page, MARROW);
+    const tip = page.locator('#k-tip');
+    const cases: [Locator, string][] = [[node(page, 'wholesale'), '.s-fm-node__name'], [page.locator('.s-fm [data-rec]').first(), '.s-fm-rec__name']];
+    for (const [box, name] of cases) {
+      const text = box.locator(name);
+      const whole = ((await text.textContent()) ?? '').trim();
+      expect(whole.length, `${name} is a long one`).toBeGreaterThan(60);
+      await expect(text).toHaveAttribute('data-trunc', '');
+      await expect.poll(() => text.evaluate((el) => el.scrollWidth > el.clientWidth), { message: `${name} is cut` }).toBe(true);
+      const outer = (await box.boundingBox())!, inner = (await text.boundingBox())!;
+      expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+      await text.hover();
+      await expect(tip).toHaveText(whole);   // the tooltip is the whole name
+      await page.mouse.move(0, 0);
+    }
+    await expect(node(page, 'wholesale').locator('.s-fm-node__name')).toContainText('accounts, trade pricing and delivery terms');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+  });
+});
+
+test.describe('a plan that does not read', () => {
+  const SENTENCE = 'The plan didn’t read, so the map shows the brief’s pages.';
+  for (const [slug, status, view, pages] of [[MARROW, 'SPEC_READY', 'Plan', 4], [LUMEN, 'FAILED', 'Build', 4]] as const) {
+    test(`${view}: one sentence says so, the map is the brief’s pages, and the console hears of it once`, async ({ page, request }) => {
+      const errors = consoleErrors(page);
+      await scenario(request, slug, status);
+      await breakPlan(page, request, slug);
+      await open(page, slug);
+      await expect(page.locator('.s-unread .k-notice-slot')).toHaveAttribute('data-open', '');
+      await expect(page.locator('.s-unread .k-notice')).toContainText(SENTENCE);
+      await expect(page.locator('.s-fm-node')).toHaveCount(pages);   // the brief's pages, home on top; nothing blank
+      const home = await node(page, 'home').boundingBox(), second = await page.locator('.s-fm-node').nth(1).boundingBox();
+      expect(home!.y + home!.height).toBeLessThan(second!.y);
+      // the page goes on rendering (the mouse, the clock, a poll): the console is not written to each time
+      await page.mouse.move(500, 400);
+      await page.mouse.move(520, 420);
+      await page.waitForTimeout(2500);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain('The site’s plan didn’t read');
+      await expect(page.locator('.s-unread .k-notice-slot')).toHaveAttribute('data-open', '');
+    });
+  }
+
+  test('a plan that reads shows no sentence', async ({ page, request }) => {
     await scenario(request, MARROW, 'SPEC_READY');
     await open(page, MARROW);
-    expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.s-fm-node__name, .s-fm-rec__name')].every((el) => el.scrollWidth <= el.clientWidth + 1 || el.hasAttribute('data-trunc')))).toBe(true);
+    await expect(node(page, 'wholesale').locator('.s-fm-sec').first()).toBeVisible();
+    await expect(page.locator('.s-unread .k-notice-slot')).not.toHaveAttribute('data-open', '');
   });
 });
 
@@ -430,6 +540,42 @@ test.describe('the Build view of a website', () => {
     await expect(input(page)).toHaveAttribute('placeholder', 'Tell me what to change');
     expect(errors).toEqual([]);
   });
+
+  // The planner keys a page as it likes and keeps its address (here `pressKit` at /press-kit); the build's events name the page by
+  // that address. Both streams are read from the start when the view opens, and the build's can arrive first.
+  for (const status of ['LIVE', 'FAILED'] as const) {
+    test(`${status}: a page keyed differently from its address is the page the build lights, though the build is read before the plan`, async ({ page, request }) => {
+      test.setTimeout(45_000);
+      const errors = consoleErrors(page);
+      await scenario(request, LUMEN, status, { rekey: true });
+      const jobs = (await (await request.get(`${MOCK}/projects/${LUMEN}/jobs`)).json()) as { id: string; kind: string }[];
+      const plan = jobs.find((j) => j.kind === 'SPEC')!.id, build = jobs.find((j) => j.kind === 'BUILD')!.id;
+      let buildRead = false, buildFirst = false;
+      page.on('requestfinished', (r) => { if (r.url().includes(`/jobs/${build}/events`)) buildRead = true; });
+      await page.route(new RegExp(`/jobs/${plan}/events`), async (r) => {
+        await expect.poll(() => buildRead, { timeout: 10_000 }).toBe(true).catch(() => undefined);
+        buildFirst = buildRead;
+        await new Promise((done) => setTimeout(done, 400));
+        await r.continue();
+      });
+      await page.goto(`/p/${LUMEN}?view=build`);
+      await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible({ timeout: 15_000 });
+      await expect(node(page, 'pressKit')).toBeVisible();
+      expect(buildFirst, 'the build was read first').toBe(true);
+      await expect(page.locator('.s-fm-node')).toHaveCount(4);
+      await expect(node(page, 'stories')).toHaveCount(0);   // no page that is only its address
+      await expect(node(page, 'pressKit')).toHaveAttribute('data-state', status === 'LIVE' ? 'built' : 'failed');
+      await expect(node(page, 'home')).toHaveAttribute('data-state', 'built');
+      if (status === 'LIVE') {
+        for (const id of ['home', 'pressKit', 'about', 'enquire']) await expect(node(page, id)).toHaveAttribute('data-state', 'built');
+        await expect(page.locator('.s-build-counts')).toContainText('4 pages');
+      } else {
+        await expect(page.getByRole('group', { name: 'The build didn’t finish' })).toContainText('I couldn’t finish the Press kit page.');
+        await expect(node(page, 'about')).toHaveAttribute('data-state', 'raw');   // not begun
+      }
+      expect(errors).toEqual([]);
+    });
+  }
 
   test('Fix it for me goes on from the pages it had: one POST to continue, the card says it is fixing, then folds to "Fixed" once the site runs', async ({ page, request }) => {
     test.setTimeout(150_000);
@@ -562,7 +708,7 @@ test.describe('the Site view', () => {
     await open(page, TEJO, '', '.s-live-frame .k-deviceframe__bar');
     await page.getByRole('button', { name: 'Versions' }).click();
     const rows = page.locator('.k-versions[aria-label="Versions"] .k-versions__row');
-    await expect(rows.locator('.k-versions__title')).toHaveText(['Make the footer darker, with', 'First full build']);
+    await expect(rows.locator('.k-versions__title')).toHaveText(['Darker footer, one-line address', 'First full build']);
     await expect(rows.first().locator('.k-versions__status')).toHaveText('Live');
     await page.keyboard.press('Escape');
   });
@@ -605,6 +751,26 @@ test.describe('the Inbox', () => {
     await expect(trigger(page)).toHaveAccessibleName('Inbox');   // and remembered
     expect(errors).toEqual([]);
   });
+
+  for (const way of ['Esc', 'the button again', 'a click outside', 'a click in the site itself', 'tabbing out']) {
+    test(`closed by ${way}: the messages are read`, async ({ page, request }) => {
+      await scenario(request, TEJO, 'LIVE');
+      await open(page, TEJO, '', bar);
+      await expect(live(page).getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(trigger(page)).toHaveAccessibleName('Inbox, 3 new');
+      if (way === 'tabbing out') { await trigger(page).focus(); await page.keyboard.press('Enter'); } else await trigger(page).click();
+      await expect(panel(page)).toBeVisible();
+      if (way === 'Esc') await page.keyboard.press('Escape');
+      else if (way === 'the button again') await trigger(page).click();
+      else if (way === 'a click outside') await thread(page).click({ position: { x: 8, y: 8 } });
+      else if (way === 'a click in the site itself') await live(page).locator('body').click({ position: { x: 20, y: 300 } });   // an iframe's clicks never reach this page
+      else for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');   // its three rows, then out
+      await expect(panel(page)).toBeHidden();
+      await expect(trigger(page)).toHaveAccessibleName('Inbox');
+      await page.reload();
+      await expect(trigger(page)).toHaveAccessibleName('Inbox');   // and remembered
+    });
+  }
 
   test('a message sent through the site’s form arrives, new', async ({ page, request }) => {
     await scenario(request, TEJO, 'LIVE');
@@ -710,6 +876,23 @@ test.describe('the Inbox', () => {
   });
 });
 
+test.describe('the Inbox opened before its list is there', () => {
+  test('from the keyboard: focus waits on the button, then goes to the first row when the rows arrive', async ({ page, request }) => {
+    await scenario(request, TEJO, 'LIVE');
+    await page.route(/\/site\/outbox$/, async (r) => { await new Promise((done) => setTimeout(done, 2000)); await r.continue(); });
+    await open(page, TEJO, '', '.s-live-frame .k-deviceframe__bar');
+    const trigger = page.getByRole('button', { name: /^Inbox/ }), panel = page.getByRole('dialog', { name: 'Inbox' });
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('.s-inbox__row')).toHaveCount(0);   // nothing to land on yet
+    await expect(trigger).toBeFocused();
+    await expect(panel.locator('.s-inbox__row').first()).toBeFocused({ timeout: 10_000 });
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+  });
+});
+
 test.describe('"Add images" in the composer', () => {
   // a 1×1 PNG
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -717,16 +900,40 @@ test.describe('"Add images" in the composer', () => {
   const picker = (page: Page) => page.locator('.k-composer input[type="file"]');
   const chips = (page: Page) => page.locator('.k-composer .s-attach');
   const ASSETS = /\/site\/assets$/;
-  const assets = async (request: APIRequestContext) => ((await (await request.get(`${MOCK}/projects/${TEJO}/site`)).json()) as { assets: { key: string; label: string }[] }).assets;
+  const assets = async (request: APIRequestContext, slug = TEJO) => ((await (await request.get(`${MOCK}/projects/${slug}/site`)).json()) as { assets: { key: string; label: string }[] }).assets;
 
-  test('a website’s composer offers it, an app’s does not', async ({ page, request }) => {
-    await scenario(request, TEJO, 'LIVE');
-    await open(page, TEJO, '', '.s-live-frame .k-deviceframe__bar');
-    await expect(page.getByRole('button', { name: 'Add images' })).toBeVisible();
-    await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'LIVE' } });
-    await page.goto('/p/harbour');
-    await expect(page.locator('.k-composer')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Add images' })).toHaveCount(0);
+  // The ruling: where the person talks about the site. The Brief's composer offers it too (live.html and asleep.html have it on the
+  // Site; the Brief answers the interview), which interview-v2.html does not draw: a deviation, for a website's pictures and logo.
+  const WHERE: [string, string, string, string, boolean][] = [
+    // slug, status, what the view shows, what the composer is for, offered
+    [NORTH, 'DRAFTING', '.s-brief-doc', 'Brief, answering the interview', true],
+    [MARROW, 'DRAFTING', '.s-brief-doc', 'Brief, ready to plan', true],
+    [MARROW, 'SPEC_READY', '.s-plan-map .s-fm-board', 'Plan, changing the plan', false],
+    [LUMEN, 'BUILDING', '.s-build-map .s-fm-board', 'Build, words wait for it', false],
+    [LUMEN, 'FAILED', '.s-build-map .s-fm-board', 'Build that needs help', false],
+    [TEJO, 'LIVE', '.s-live-frame .k-deviceframe__bar', 'Site, asking for a change', true],
+    [TEJO, 'STOPPED', '.s-live-frame .k-deviceframe__bar', 'Site, asleep (sending wakes it)', true],
+    ['harbour', 'LIVE', '.s-live-frame .k-deviceframe__bar', 'an app’s App view', false],
+  ];
+  for (const [slug, status, ready, what, offered] of WHERE) {
+    test(`${what}: “Add images” is ${offered ? 'there' : 'not there'}`, async ({ page, request }) => {
+      await scenario(request, slug, status);
+      await page.goto(`/p/${slug}`);
+      await expect(page.locator(ready).first()).toBeVisible();
+      await expect(page.locator('.k-composer')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Add images' })).toHaveCount(offered ? 1 : 0);
+      await expect(picker(page)).toHaveCount(offered ? 1 : 0);
+    });
+  }
+
+  test('an image added on the Brief is in the site’s images before the plan is made', async ({ page, request }) => {
+    await scenario(request, NORTH, 'DRAFTING');
+    await open(page, NORTH, '', '.s-brief-doc');
+    const before = (await assets(request, NORTH)).length;
+    await picker(page).setInputFiles(file('degree-show.jpg', 'image/jpeg'));
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
+    expect((await assets(request, NORTH)).map((a) => a.label)).toContain('degree show');
+    expect((await assets(request, NORTH)).length).toBe(before + 1);
   });
 
   test('an image is added at once, shown as a chip, goes with the next message and then belongs to the site', async ({ page, request }) => {
@@ -819,14 +1026,24 @@ test.describe('"Add images" in the composer', () => {
     await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
   });
 
-  test('the API refuses it in its own words (400): the sentence is shown, the chip can be removed', async ({ page, request }) => {
+  test('the API refuses it in its own words (400): its sentence is shown as a plain one, the chip can be removed', async ({ page, request }) => {
     await scenario(request, TEJO, 'LIVE');
     await page.route(ASSETS, (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 400, json: { message: 'A site can hold 60 images; remove one first' } }) : r.continue()));
     await open(page, TEJO, '', '.s-live-frame .k-deviceframe__bar');
     await picker(page).setInputFiles(file('one-too-many.png'));
-    await expect(toast(page, 'A site can hold 60 images; remove one first.')).toBeVisible();
+    await expect(toast(page, 'A site holds 60 images: remove one first.')).toBeVisible();
     await page.getByRole('button', { name: 'Remove one-too-many.png' }).click();
     await expect(chips(page)).toHaveCount(0);
+  });
+
+  test('a refusal in words Studio does not know is its own plain sentence: never the framework’s', async ({ page, request }) => {
+    await scenario(request, TEJO, 'LIVE');
+    await page.route(ASSETS, (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 400, json: { message: 'Unexpected field "file" (MulterError: LIMIT_UNEXPECTED_FILE)' } }) : r.continue()));
+    await open(page, TEJO, '', '.s-live-frame .k-deviceframe__bar');
+    await picker(page).setInputFiles(file('odd.png'));
+    await expect(toast(page, 'odd.png can’t be used.')).toBeVisible();
+    await expect(page.getByText(/Multer|Unexpected field/)).toHaveCount(0);
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'failed');
   });
 
   test('a removal that fails leaves the chip: nothing is lost', async ({ page, request }) => {
@@ -840,17 +1057,72 @@ test.describe('"Add images" in the composer', () => {
     await expect(chips(page)).toHaveCount(1);
   });
 
-  test('words sent while an image is still being added go after it', async ({ page, request }) => {
+  test('words sent while an image is still being added show at once, and go after it', async ({ page, request }) => {
     await scenario(request, TEJO, 'LIVE');
     const order: string[] = [];
+    const words = 'Use this photo on the home page', said = thread(page).locator('.k-msg--you', { hasText: words });
     page.on('request', (r) => { if (r.method() === 'POST' && /\/(site\/assets|changes)$/.test(r.url())) order.push(r.url().split('/').pop()!); });
-    await page.route(ASSETS, async (r) => { if (r.request().method() === 'POST') await new Promise((done) => setTimeout(done, 1200)); await r.continue(); });
+    await page.route(ASSETS, async (r) => { if (r.request().method() === 'POST') await new Promise((done) => setTimeout(done, 1500)); await r.continue(); });
     await open(page, TEJO, '', '.s-live-frame .k-deviceframe__bar');
     await picker(page).setInputFiles(file('slow.png'));
     await expect(chips(page).first()).toHaveAttribute('data-state', 'uploading');
+    await input(page).fill(words);
+    await input(page).press('Enter');
+    await expect(said).toHaveCount(1);   // in the thread now, not gone for as long as the upload takes
+    await expect(input(page)).toHaveValue('');
+    expect(order).toEqual(['assets']);   // nothing asked for yet
+    await expect.poll(() => order, { timeout: 15_000 }).toEqual(['assets', 'changes']);
+    await expect(said).toHaveCount(1);   // the same words, now as the change's own
+  });
+
+  test('words sent while an image is being added, and it fails: the words come back with the failed chip; nothing goes without it', async ({ page, request }) => {
+    test.setTimeout(30_000);
+    const errors = consoleErrors(page);
+    await scenario(request, TEJO, 'LIVE');
+    const order: string[] = [];
+    const words = 'Use this photo on the home page', said = thread(page).locator('.k-msg--you', { hasText: words });
+    page.on('request', (r) => { if (r.method() === 'POST' && /\/(site\/assets|changes)$/.test(r.url())) order.push(r.url().split('/').pop()!); });
+    let fail!: () => void;
+    const failing = new Promise<void>((done) => { fail = done; });
+    await page.route(ASSETS, async (r) => {
+      if (r.request().method() !== 'POST') { await r.continue(); return; }
+      await failing;
+      await r.fulfill({ status: 500, json: { message: 'EIO: write failed' } });
+    });
+    await open(page, TEJO, '', '.s-live-frame .k-deviceframe__bar');
+    await picker(page).setInputFiles(file('doomed.png'));
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'uploading');
+    await input(page).fill(words);
+    await input(page).press('Enter');
+    await expect(said).toHaveCount(1);
+    await expect(input(page)).toHaveValue('');
+    fail();
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'failed');
+    await expect(toast(page, 'Studio couldn’t save that image. Try again.')).toBeVisible();
+    await expect(said).toHaveCount(0);   // no longer shown as said
+    await expect(input(page)).toHaveValue(words);   // handed back, to send again
+    expect(order).toEqual(['assets']);   // never sent without the image
+    await page.unroute(ASSETS);
+    await page.getByRole('button', { name: 'Try doomed.png again' }).click();
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
+    await input(page).press('Enter');
+    await expect.poll(() => order, { timeout: 15_000 }).toEqual(['assets', 'assets', 'changes']);
+    await expect(said).toHaveCount(1);
+    expect(own(errors)).toEqual([]);
+  });
+
+  test('leaving while words wait for an image asks first; once it is added, it does not', async ({ page, request }) => {
+    await scenario(request, TEJO, 'LIVE');
+    await page.route(ASSETS, async (r) => { if (r.request().method() === 'POST') await new Promise((done) => setTimeout(done, 1500)); await r.continue(); });
+    await open(page, TEJO, '', '.s-live-frame .k-deviceframe__bar');
+    const asks = () => page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+    expect(await asks()).toBe(false);
+    await picker(page).setInputFiles(file('slow.png'));
     await input(page).fill('Use this photo on the home page');
     await input(page).press('Enter');
-    await expect.poll(() => order, { timeout: 15_000 }).toEqual(['assets', 'changes']);
+    await expect(thread(page).locator('.k-msg--you', { hasText: 'Use this photo' })).toHaveCount(1);
+    expect(await asks()).toBe(true);
+    await expect.poll(asks, { timeout: 15_000 }).toBe(false);
   });
 
   test('from the keyboard: Tab reaches "Add images", Enter opens the file chooser', async ({ page, request }) => {
@@ -1065,6 +1337,7 @@ test.describe('screenshots', () => {
     await scenario(request, TEJO, 'LIVE', { changes: true });
     await open(page, TEJO, '', '.s-live-frame .k-deviceframe__bar');
     await expect(live(page).getByRole('heading', { level: 1 })).toBeVisible();
+    await previewReady(page);
     await settled(page);
     await shot(page, 'site-live');
     await artifact('live', { as: 'site-live' });
@@ -1074,6 +1347,9 @@ test.describe('screenshots', () => {
   test('site, asleep', async ({ page, request, artifact }) => {
     await scenario(request, TEJO, 'STOPPED');
     await open(page, TEJO, '', '.s-live-frame .k-deviceframe__bar');
+    await expect(frame(page)).toHaveAttribute('data-state', 'asleep');
+    await expect(page.locator('.k-deviceframe__sleep')).toBeVisible();
+    await previewReady(page);   // the page behind the card, as it was when it went to sleep
     await settled(page);
     await shot(page, 'site-asleep');
     await artifact('asleep', { as: 'site-asleep' });

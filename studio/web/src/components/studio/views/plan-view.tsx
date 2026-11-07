@@ -22,6 +22,7 @@ import { useSiteFonts } from '@/lib/studio/site-fonts';
 import { useSplits } from '@/hooks/use-split';
 import type { View } from '@/lib/studio/views';
 import { PlanSpecPanel, type SpecPick } from './plan-spec-panel';
+import { Unreadable } from './unreadable';
 import './plan-view.css';
 
 const MAP_LABEL = 'The plan, on the map of how the app flows';
@@ -121,7 +122,7 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
           b={{ className: 's-plan-spec', label: 'Spec', children: <PlanSpecPanel ref={spec} slug={slug} data={data} /> }}
         />
       ) : (
-        <div className="s-plan-body"><section className="s-plan-map" aria-label={label}>{flow}</section></div>
+        <div className="s-plan-body"><section className="s-plan-map" aria-label={label}>{flow}<Unreadable open={plan.unreadable} /></section></div>
       )}
     </div>
   );

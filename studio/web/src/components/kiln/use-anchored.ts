@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type FocusEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type FocusEvent } from 'react';
 
 /**
  * How Kiln's popover (VersionsPopover; `.k-versions-anchor` with its trigger and panel) opens and closes. Opened with the pointer it
  * grows from the trigger; from the keyboard it opens at once on its first button. Esc closes and gives focus back, tabbing out or a
- * click outside closes.
+ * click outside (or in the preview's iframe) closes. `onClosed` hears every way it closes (the trigger, Esc, a click outside, tabbing out), as the latest closure.
  */
-export function useAnchored() {
+export function useAnchored(onClosed?: () => void) {
   const [open, setOpen] = useState(false);
   const [instant, setInstant] = useState(false);
   const [origin, setOrigin] = useState('12px 0');
@@ -21,18 +21,37 @@ export function useAnchored() {
     setInstant(kbd);
     setOpen(true);
   };
+  const heard = useRef(onClosed);
+  useLayoutEffect(() => { heard.current = onClosed; });
   const close = (kbd: boolean, back = kbd) => {
     setInstant(kbd);
     setOpen(false);
     if (back) trig.current?.focus();
+    heard.current?.();
   };
 
   useEffect(() => {
     if (!open) return;
-    if (instant) panel.current?.querySelector('button')?.focus({ preventScroll: true });
-    const away = (e: PointerEvent) => { if (!anchor.current?.contains(e.target as Node)) { setInstant(false); setOpen(false); } };
+    // from the keyboard, focus goes to the panel's first button: when it has none yet (a list still loading), to the first that comes,
+    // unless the person has gone somewhere else meanwhile
+    let watch: MutationObserver | undefined;
+    if (instant && panel.current) {
+      const p = panel.current;
+      const focusFirst = () => {
+        const at = document.activeElement;
+        if (p.contains(at) || (at && at !== trig.current && at !== document.body)) return true;
+        const first = p.querySelector('button');
+        first?.focus({ preventScroll: true });
+        return !!first;
+      };
+      if (!focusFirst()) { watch = new MutationObserver(() => { if (focusFirst()) watch?.disconnect(); }); watch.observe(p, { childList: true, subtree: true }); }
+    }
+    const away = (e: PointerEvent) => { if (!anchor.current?.contains(e.target as Node)) close(false, false); };
+    // a click inside an iframe (the preview under the bar) never reaches this document: the window loses focus to the frame instead
+    const intoFrame = () => setTimeout(() => { if (document.activeElement instanceof HTMLIFrameElement) close(false, false); });
     document.addEventListener('pointerdown', away);
-    return () => document.removeEventListener('pointerdown', away);
+    window.addEventListener('blur', intoFrame);
+    return () => { watch?.disconnect(); document.removeEventListener('pointerdown', away); window.removeEventListener('blur', intoFrame); };
   }, [open, instant]);
 
   return {

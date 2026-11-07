@@ -11,7 +11,7 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { Brief, SiteBrief, SiteLook, SitePlan } from 'studio-shared';
+import type { Brief, SiteBrief } from 'studio-shared';
 import { ApprovalCard } from '@/components/kiln/approval';
 import { ErrorCard } from '@/components/kiln/error-card';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
@@ -23,7 +23,7 @@ import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { keys, useApproveSpec, useBrief, useEditSpec, useJobAction, useJobs, useSiteBrief, useSpecModel, useTryLook } from '@/lib/studio/api';
 import { mapFromBrief, pascal } from '@/lib/studio/map/from-brief';
 import { mapFromPlan, withDetails } from '@/lib/studio/map/from-plan';
-import { lookFromSite, mapFromSite } from '@/lib/studio/map/from-site';
+import { readSiteMap } from '@/lib/studio/map/from-site';
 import { foldSitePlan, siteSize } from '@/lib/studio/site-plan';
 import { foldSpec, type SpecState } from '@/lib/studio/spec-state';
 import { useDetail } from '@/lib/studio/detail';
@@ -44,16 +44,6 @@ function planMap(b: Brief, s: SpecState, sample?: Record<string, Record<string, 
     ? mapFromPlan(b, s.screens, { roles: s.roles, entities: s.order.map((m) => s.entities[m]) }, { seed: { counts: s.seed?.counts, sample }, look: s.look?.design })
     : mapFromBrief(b);
   return withDetails(d);
-}
-
-/** A website's map as its plan stands: the brief's pages until the plan has them, then the plan's, in the same places, in its look. */
-function sitePlanMap(b: SiteBrief, plan: SitePlan | null, look: SiteLook | null, unwritten: boolean): MapData {
-  try {
-    return mapFromSite(b, plan, look ? lookFromSite(look) : undefined, { unwritten });
-  } catch (e) {
-    console.error(e);   // a plan that doesn't read (a malformed event): the brief's pages stand until it does
-    return mapFromSite(b);
-  }
 }
 
 /** `giveBack`: words Studio couldn't take go back to the composer. */
@@ -98,11 +88,15 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
   const unwritten = !list.some((x) => x.run.outcome?.ok);   // until a plan has passed, it may still reach the pages it has not written
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `shape` is everything an app's map is made of
   const appMap = useMemo(() => (brief && fold ? planMap(brief as Brief, fold, sample) : null), [brief, sample, shape]);
-  const siteMap = brief && siteFold ? sitePlanMap(brief as SiteBrief, siteFold.plan, siteFold.look, unwritten) : null;
-  const siteKey = siteMap ? JSON.stringify(siteMap) : '';
+  // a website's map is made again when its plan, its look or its brief change (an event, an edit), never on a render; and it is the
+  // same map while what it draws is the same (a layout only the composers see changes nothing on it)
+  const siteRead = useMemo(() => (brief && siteFold ? readSiteMap(brief as SiteBrief, siteFold.plan, siteFold.look, unwritten) : null), [brief, siteFold, unwritten]);
+  const siteKey = useMemo(() => (siteRead ? JSON.stringify(siteRead.data) : ''), [siteRead]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the map's own words are its identity
-  const siteStable = useMemo(() => siteMap, [siteKey]);
-  const map = site ? siteStable : appMap;
+  const siteStable = useMemo(() => siteRead, [siteKey]);
+  const unreadable = !!siteStable?.bad;
+  useEffect(() => { if (siteStable?.bad) console.error('The site’s plan didn’t read, so the map shows the brief’s pages:', siteStable.bad); }, [siteStable?.bad]);   // once per plan that doesn't
+  const map = site ? siteStable?.data ?? null : appMap;
 
   const latest = useRef({ map, brief });
   useLayoutEffect(() => { latest.current = { map, brief }; });
@@ -148,6 +142,8 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     /** Words waiting for the plan, each as it was sent. */
     pending: waiting,
     map,
+    /** A website's plan did not read (an event that doesn't fit it): the map is the brief's pages. */
+    unreadable,
     /** A website's look, as the plan has it so far (its typefaces are loaded for the map). */
     look: siteFold?.look ?? null,
     /** Stop the run: what is made is kept; words waiting for it go back to the composer. */
@@ -165,7 +161,7 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     approve: (onDone: () => void) => approveSpec(undefined, { onSuccess: onDone, onError: () => toast.error('The plan wasn’t approved.') }),
     approving: approvePending || approved,
     anotherLook: () => tryLook(undefined, { onError: () => toast.error('Another look couldn’t start.') }),
-  }), [slug, list, newest, waiting, map, siteFold, act, retrying, editSpecAsync, approveSpec, approvePending, approved, tryLook, returnQueued, words.queue]);
+  }), [slug, list, newest, waiting, map, unreadable, siteFold, act, retrying, editSpecAsync, approveSpec, approvePending, approved, tryLook, returnQueued, words.queue]);
 }
 
 export type PlanHost = ReturnType<typeof usePlanHost>;

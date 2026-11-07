@@ -9,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, StoredJobEvent } from 'studio-shared';
 import { containerSchema, settingsSchema } from '@/lib/mock/studio/schemas';
 import type { BriefVersion, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
-import { outboxMessageSchema, siteViewSchema, type SiteAssetView, type SiteBriefVersion, type SiteView } from '@/lib/mock/studio/site/schemas';
+import { outboxMessageSchema, siteBriefVersionSchema, siteViewSchema, type SiteAssetView, type SiteBriefVersion, type SiteView } from '@/lib/mock/studio/site/schemas';
 import { renewSession, signInHref } from '@/lib/services/session';
 
 export const MOCK = process.env.NEXT_PUBLIC_STUDIO_MOCK === '1';
@@ -210,10 +210,14 @@ export function useArchiveProject(slug: string) {
   });
 }
 
-export function usePatchBrief(slug: string) {
+/** What the brief endpoint answers with: an app's Brief, or a website's. */
+type BriefViewOf<B> = B extends SiteBrief ? SiteBriefView : BriefView;
+
+/** A change to the brief (patches, or the whole of it). One endpoint answers for both kinds; `B` is the Brief the project has. */
+export function usePatchBrief<B extends Brief | SiteBrief = Brief>(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { patches: BriefPatch[] } | { data: Brief }) => call<BriefView>(`/projects/${slug}/brief`, { method: 'PATCH', body: JSON.stringify(body) }),
+    mutationFn: (body: { patches: BriefPatch[] } | { data: B }) => call<BriefViewOf<B>>(`/projects/${slug}/brief`, { method: 'PATCH', body: JSON.stringify(body) }),
     onSuccess: (v) => { qc.setQueryData(keys.brief(slug), v); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
   });
 }
@@ -337,17 +341,21 @@ export const siteKeys = {
   outbox: (slug: string) => ['studio', 'site-outbox', slug] as const,
 };
 
+/**
+ * A brief that doesn't fit the site's is an error here (the screens say it in one sentence), never a crash in the sentences or the
+ * map. Checked in `select`, not the fetch: an app's brief and a website's share one query (`keys.brief`), and the fetch is the same
+ * for both whichever hook's observer refetches it.
+ */
+const siteBriefChecked = (raw: SiteBriefView) => { siteBriefVersionSchema.parse(raw); return raw; };
+
 /** A website's brief (the same endpoint as an app's; the server answers with the site Brief). */
 export const useSiteBrief = (slug: string, version?: number, enabled = true) =>
-  useQuery({ queryKey: keys.brief(slug, version), queryFn: () => call<SiteBriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`), enabled });
-
-export function usePatchSiteBrief(slug: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: { patches: BriefPatch[] } | { data: SiteBrief }) => call<SiteBriefView>(`/projects/${slug}/brief`, { method: 'PATCH', body: JSON.stringify(body) }),
-    onSuccess: (v) => { qc.setQueryData(keys.brief(slug), v); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
+  useQuery({
+    queryKey: keys.brief(slug, version),
+    queryFn: () => call<SiteBriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`),
+    select: siteBriefChecked,
+    enabled,
   });
-}
 
 /** The website's plan and look (null before the Plan stage), its pages and its uploads. `live`: poll while a job writes. */
 export const useSite = (slug: string, live = false, enabled = true) =>

@@ -44,7 +44,12 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
   const [store] = useState(() => new Runs<BuildRun>());
   const version = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
   const nodes = useRef(map?.nodes ?? []);
-  useLayoutEffect(() => { nodes.current = map?.nodes ?? []; });
+  // a website's pages are told by path and named by the plan's keys, which the plan may still be choosing: when the map's pages
+  // change, every run tells itself again with them
+  useLayoutEffect(() => {
+    nodes.current = map?.nodes ?? [];
+    if (site) store.each((r) => r.reread());
+  }, [map, site, store]);
 
   const builds = useMemo(() => (jobs ?? []).filter((j) => j.kind === 'BUILD').sort((a, b) => a.number - b.number), [jobs]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` says the runs changed

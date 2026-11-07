@@ -25,28 +25,25 @@ const whoOf = (m: OutboxMessage) => (m.fields.find((f) => /name/i.test(f.key) &&
 
 export function SiteInbox({ slug }: { slug: string }) {
   const { data: messages, error, isFetching, refetch } = useSiteOutbox(slug);
-  const { open, close, anchor, trig, panel, toggle, anchorProps, panelProps } = useAnchored();
+  const list = messages ?? [];
   const [seen, setSeen] = useState(() => readSeen(slug));   // the newest message read; those after it are new
   const [shown, setShown] = useState<string | null>(null);   // the message opened to read
   const [quick, setQuick] = useState(false);   // opened from the keyboard: it unfolds at once
-  const list = messages ?? [];
   const fresh = list.filter((m) => m.at > seen).length;
   const label = `Inbox${fresh ? `, ${fresh} new` : ''}`;
 
-  /** Closing reads them: the marks stay while the panel is open, and go once it is closed. */
-  const leave = (kbd: boolean, back?: boolean) => {
-    close(kbd, back);
+  /** However it closes (the icon, Esc, a click outside, tabbing out), what was on screen is read: the marks stay while it is open. */
+  const read = () => {
     const newest = list[0]?.at;
-    if (newest && newest > seen) {
-      setSeen(newest);
-      try { localStorage.setItem(seenKey(slug), newest); } catch { /* private mode: it holds for this visit */ }
-    }
+    if (!newest || newest <= seen) return;
+    setSeen(newest);
+    try { localStorage.setItem(seenKey(slug), newest); } catch { /* private mode: it holds for this visit */ }
   };
-  const aClose = { ...anchorProps, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); leave(true); } } };
+  const { open, anchor, trig, panel, toggle, anchorProps, panelProps } = useAnchored(read);
 
   return (
-    <div className="k-versions-anchor s-inbox" ref={anchor} {...aClose}>
-      <button ref={trig} type="button" className="k-iconbtn" aria-haspopup="dialog" aria-expanded={open} aria-label={label} {...tip(label)} onClick={(e) => (open ? leave(e.detail === 0) : toggle(e))}>
+    <div className="k-versions-anchor s-inbox" ref={anchor} {...anchorProps}>
+      <button ref={trig} type="button" className="k-iconbtn" aria-haspopup="dialog" aria-expanded={open} aria-label={label} {...tip(label)} onClick={toggle}>
         <Icon name="envelope-simple" />
       </button>
       <div ref={panel} className="k-versions" role="dialog" aria-label="Inbox" {...panelProps}>

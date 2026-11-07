@@ -20,7 +20,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BriefPatch, InterviewEvent, LintItem } from 'studio-shared';
 import { toast } from '@/components/kiln/toast';
 import { useKilnWrite } from '@/hooks/use-kiln-write';
-import { keys, sendAnswer, usePatchBrief, usePatchSiteBrief } from '@/lib/studio/api';
+import { keys, sendAnswer, usePatchBrief } from '@/lib/studio/api';
 import { docModel, type AnyBrief, type DocModel } from '@/lib/studio/brief/doc-model';
 import { plainOf, type DocSentence } from '@/lib/studio/brief/sentences';
 import './brief-doc.css';
@@ -118,8 +118,7 @@ export type BriefDocProps = {
 export function BriefDoc({ slug, kind = 'APP', brief, onRead, onEvents, ask: host, asking = null, readOnly = false }: BriefDocProps) {
   const qc = useQueryClient();
   const m = docModel(kind);
-  const patchApp = usePatchBrief(slug), patchSite = usePatchSiteBrief(slug);
-  const patchBrief = (kind === 'SITE' ? patchSite : patchApp) as unknown as { mutateAsync: (body: { patches: BriefPatch[] } | { data: AnyBrief }) => Promise<unknown> };
+  const patchBrief = usePatchBrief<AnyBrief>(slug);
   const ref = useRef<HTMLElement>(null);
   const latest = useRef(brief.data);      // the Brief as the server has it
   const seen = useRef(brief.data);        // what the page shows: the last build, and the person's own changes since

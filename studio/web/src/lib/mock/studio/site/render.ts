@@ -72,9 +72,10 @@ export function renderSitePage(o: { slug: string; name: string; plan: SitePlan; 
   const scale = o.look.type.scale === 'display' ? 'clamp(2.8rem,7vw,6.2rem)' : o.look.type.scale === 'calm' ? 'clamp(2.2rem,4.5vw,3.6rem)' : 'clamp(2.6rem,6vw,5rem)';
   const body = page.sections.map((s) => section(s, { slug: o.slug, base, forms: o.plan.forms, plan: o.plan })).join('\n');
   const logo = o.look.logo.mode === 'image' && o.logoUrl ? `<img class="logo" src="${o.logoUrl}" alt="${esc(o.name)}"/>` : `<span class="wordmark">${esc(o.name)}</span>`;
+  // The fonts load after the first paint: a render-blocking link keeps the page blank until the request answers or gives up.
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>${esc(page.seo.title || `${page.title} — ${o.name}`)}</title><meta name="description" content="${esc(page.seo.description)}"/>
-<link rel="preconnect" href="https://fonts.googleapis.com"/><link href="https://fonts.googleapis.com/css2?family=${encodeURIComponent(fam(o.look.type.heading))}:wght@400;500;600;700&family=${encodeURIComponent(fam(o.look.type.body))}:wght@400;500;600&display=swap" rel="stylesheet"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/><link href="https://fonts.googleapis.com/css2?family=${encodeURIComponent(fam(o.look.type.heading))}:wght@400;500;600;700&family=${encodeURIComponent(fam(o.look.type.body))}:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'"/>
 <style>
 :root{--canvas:${p.canvas};--surface:${p.surface};--ink:${p.ink};--muted:${p.muted};--accent:${p.accent};--accent-ink:${p.accentInk};--rule:${p.rule};--r:${r}px;--br:${btnR}px}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--canvas);color:var(--ink);font:400 17px/1.6 '${fam(o.look.type.body)}',system-ui,sans-serif;-webkit-font-smoothing:antialiased}

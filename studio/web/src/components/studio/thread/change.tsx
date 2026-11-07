@@ -115,6 +115,8 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
   const running = changes.asks.find((j) => changes.standing(j) === 'applying') ?? changes.undoing;
   return useMemo(() => ({
     slug,
+    /** What the project is, in the person's word, for the sentences about it. */
+    thing: (site ? 'site' : 'app') as 'app' | 'site',
     pages,
     changes,
     runOf: (id: string) => store.get(id),
@@ -140,7 +142,7 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
     /** Needs new data: the Plan, with the ask in the composer. */
     toPlan: (ask: string) => { setView('plan'); latest.current.giveBack(ask); },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` says a run was added
-  }), [slug, pages, changes, version, store, running, shown, cinder, request, act, undoChange, restoring, wakeOnce, waking, here, setHere, chip, follow, setFollow, following, go, setView, comparing]);
+  }), [slug, site, pages, changes, version, store, running, shown, cinder, request, act, undoChange, restoring, wakeOnce, waking, here, setHere, chip, follow, setFollow, following, go, setView, comparing]);
 }
 
 export type ChangeHost = ReturnType<typeof useChangeHost>;
@@ -301,7 +303,8 @@ function ChangeTurn({ job }: { job: Job }) {
           when={job.endedAt ? agoOf(job.endedAt) : undefined}
           tip={job.endedAt ? (standing === 'stopped' ? `Stopped after ${took} · nothing changed` : `Change ${job.number} · ${took} · ${usd(job.costUsd)}`) : undefined}
           latest={latest}
-          say={standing === 'failed' ? 'Nothing changed in the app.' : undefined}
+          thing={ch.thing}
+          say={standing === 'failed' ? `Nothing changed in the ${ch.thing}.` : undefined}
           detail={standing === 'data' ? job.needsSpec ?? undefined : undefined}
           startedAt={applying ? t0 : undefined}
           fresh={!!run?.watched && standing === 'applied'}

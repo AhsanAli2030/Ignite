@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { SITES } from '@/lib/mock/studio/site/fixtures';
-import { mapFromSite } from './from-site';
+import { mapFromSite, readSiteMap } from './from-site';
 
 const site = (slug: string) => SITES.find((s) => s.slug === slug)!;
 
@@ -117,5 +117,26 @@ describe('lookFromSite: the faces are the ones Google knows', () => {
     const { look } = site('marrowgrain');
     const l = lookFromSite({ ...look!, type: { ...look!.type, heading: 'bricolage', body: 'figtree' }, character: 'warm, nerdy, a little loud' })!;
     expect([l.head, l.body, l.name]).toEqual(['Bricolage Grotesque', 'Figtree', 'Warm, nerdy, a little loud']);
+  });
+});
+
+describe('readSiteMap: a plan that does not read is the brief’s pages, said once', () => {
+  const { brief, plan, look } = site('marrowgrain');
+
+  test('a plan that reads is its map, nothing bad', () => {
+    const r = readSiteMap(brief, plan, look, false);
+    expect(r.bad).toBeNull();
+    expect(r.data.nodes.every((n) => n.secs.length > 0)).toBe(true);
+    expect(r.data.nodes.map((n) => n.id)).toEqual(['home', 'coffees', 'wholesale', 'visit']);
+  });
+
+  test('a page with no sections (an event that does not fit the plan): the brief’s pages, and what went wrong is returned, not thrown', () => {
+    const broken = structuredClone(plan);
+    (broken.pages[1] as unknown as { sections: unknown }).sections = null;
+    const r = readSiteMap(brief, broken, look, false);
+    expect(r.bad).toBeInstanceOf(Error);
+    expect(r.data.nodes.map((n) => n.id)).toEqual(brief.pages.map((p) => p.key));   // every page of the brief, home on top
+    expect(r.data.nodes.every((n) => n.secs.length === 0)).toBe(true);
+    expect(r.data.layout).toBe('tree');
   });
 });

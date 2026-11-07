@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import type { JobEvent, StoredJobEvent } from 'studio-shared';
 import { SITES } from '@/lib/mock/studio/site/fixtures';
 import { buildRun } from '@/lib/mock/studio/site/scripts';
+import type { MapNode } from '@/components/studio/map/types';
 import { mapFromSite } from '@/lib/studio/map/from-site';
 import { foldSiteBuild } from '../build/site-build-state';
 import { SiteBuildRun } from './site-build-run';
@@ -99,4 +100,35 @@ test('foldSiteBuild: sections by page, the header and footer apart, the latest g
   expect(f.pages[0].sections.map((s) => s.state)).toEqual(plan.pages[0].sections.map(() => 'ready'));
   expect(f.gates.get('types')).toMatchObject({ ok: true });   // it failed first
   expect(f.done).toMatchObject({ ok: true });
+});
+
+/** The plan chooses a page's key, and may change it: the run is told pages by path, and asks the map for the key. */
+const rekeyed = { ...plan, pages: plan.pages.map((p, i) => (i === 1 ? { ...p, key: 'pressRoom', title: 'Press room', path: '/press-kit' } : p)) };
+
+test('a page the plan keyed differently from its address: named by its address until the map knows it, then by its key', () => {
+  let known: MapNode[] = [];
+  const r = new SiteBuildRun('b7', 'Lumen Weddings', null, undefined, () => known);
+  stored(buildRun('lumenweddings', rekeyed, 5202)).forEach((e) => r.push(e, true));   // the build was replayed before the plan was
+  expect(r.pages.map((p) => [p.id, p.show])).toEqual([[plan.pages[0].key, 'built'], ['pressKit', 'built'], [plan.pages[2].key, 'built'], [plan.pages[3].key, 'built']]);   // pressKit: its address, in camelCase
+  known = mapFromSite(lumen.brief, rekeyed).nodes;   // the plan arrives
+  r.reread();
+  expect(r.pages.map((p) => p.id)).toEqual([plan.pages[0].key, 'pressRoom', plan.pages[2].key, plan.pages[3].key]);
+  expect(r.pages.every((p) => p.show === 'built')).toBe(true);
+  expect(r.steps.find((s) => s.words[0] === 'Make the Press room page')!.page).toBe('pressRoom');   // the thread's link goes to its node
+});
+
+test('a page that failed keeps its danger edge under the key the plan gave it', () => {
+  let known: MapNode[] = [];
+  const r = new SiteBuildRun('b8', 'Lumen Weddings', null, undefined, () => known);
+  stored(buildRun('lumenweddings', rekeyed, 5202, { fail: 1 })).forEach((e) => r.push(e, true));
+  known = mapFromSite(lumen.brief, rekeyed).nodes;
+  r.reread();
+  expect(shows(r)).toMatchObject({ pressRoom: 'failed', [plan.pages[0].key]: 'built' });
+  expect(r.steps.find((s) => s.page === 'pressRoom')).toMatchObject({ state: 'failed' });
+});
+
+test('the pages the map has when the run is made are used at once', () => {
+  const r = new SiteBuildRun('b9', 'Lumen Weddings', null, undefined, () => mapFromSite(lumen.brief, rekeyed).nodes);
+  stored(buildRun('lumenweddings', rekeyed, 5202)).forEach((e) => r.push(e, true));
+  expect(r.pages.map((p) => p.id)).toContain('pressRoom');
 });

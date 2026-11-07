@@ -66,6 +66,7 @@ export class Runs<R> {
   snapshot = () => this.version;
   changed = () => { this.version++; this.subs.forEach((f) => f()); };
   get = (id: string) => this.all.get(id)?.run;
+  each = (f: (run: R) => void) => { for (const x of this.all.values()) f(x.run); };
   /** Runs for the jobs that have none yet, in order: each starts from where the one before it left the map. */
   sync(jobs: Job[], make: (job: Job, prev: R | null, changed: () => void) => { run: R; off: () => void }) {
     let prev: R | null = null;

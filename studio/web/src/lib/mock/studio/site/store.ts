@@ -11,7 +11,7 @@ import type { Job, Message, Project, ProjectStatus } from '../schemas';
 import type { Scripted } from '../job-scripts';
 import { ASSET_STAND_INS, SITES, TEJO_OUTBOX } from './fixtures';
 import type { OutboxMessage, SiteBriefVersion, SiteView } from './schemas';
-import { buildRun, changeRun, planRun } from './scripts';
+import { buildRun, changeRun, planRun, TEJO_FOOTER } from './scripts';
 
 type Row = { id: string; slug: string; name: string; oneLiner: string | null; archived: boolean; createdAt: string; updatedAt: string; awake: boolean; accent: string };
 type JobRow = {
@@ -60,7 +60,7 @@ function seed(): State {
   // Atelier Tejo: its Inbox, and one change already made in the preview
   s.outbox.ateliertejo = TEJO_OUTBOX.map((m, i) => outboxMessage('ateliertejo', m.form, m.fields, now - m.agoMin * 60_000, m.delivered, i));
   const tejo = SITES[0];
-  s.jobs.push({ id: 'job_ateliertejo_3', number: 3, slug: 'ateliertejo', kind: 'CHANGE', briefVersion: 1, prompt: 'Make the footer darker, with the address on one line', pagePath: '/', script: changeRun('Make the footer darker, with the address on one line', { key: 'home', title: 'Home', path: '/' }), startedAt: now - 5 * H, port: 5202 });
+  s.jobs.push({ id: 'job_ateliertejo_3', number: 3, slug: 'ateliertejo', kind: 'CHANGE', briefVersion: 1, prompt: TEJO_FOOTER.prompt, pagePath: '/', script: changeRun(TEJO_FOOTER.prompt, TEJO_FOOTER.page, { made: TEJO_FOOTER.made }), startedAt: now - 5 * H, port: 5202 });
   void tejo;
   return s;
 }
@@ -74,7 +74,7 @@ function outboxMessage(slug: string, formKey: string, values: Record<string, str
 }
 
 /** Bumped when the seed's shape changes, so a running dev server reseeds instead of keeping stale state. */
-const REV = 5;
+const REV = 7;
 const g = globalThis as unknown as { __studioSiteMock?: State & { rev?: number } };
 const db0 = () => (g.__studioSiteMock ?? ({ plans: {} } as unknown as State));
 export const sdb = (): State => {
@@ -402,7 +402,7 @@ function draftLook(b: SiteBrief): SiteLook {
  * looked at, until it is stopped; `play`: it starts now and runs to the end, a build `from` that many seconds into its run; `at`: a
  * build held that many seconds into its run; `changes`: Atelier Tejo has had its change). Its brief stays approved unless DRAFTING.
  */
-export function setSiteScenario(slug: string, status: ProjectStatus, { play = false, from = 0, changes = false, at, noForms = false }: { play?: boolean; from?: number; changes?: boolean; at?: number; noForms?: boolean } = {}): Project | string {
+export function setSiteScenario(slug: string, status: ProjectStatus, { play = false, from = 0, changes = false, at, noForms = false, rekey = false, longNames = false }: { play?: boolean; from?: number; changes?: boolean; at?: number; noForms?: boolean; rekey?: boolean; longNames?: boolean } = {}): Project | string {
   const s = sdb();
   const row = siteRow(slug), fixture = SITES.find((f) => f.slug === slug);
   const versions = s.briefs[slug];
@@ -422,6 +422,23 @@ export function setSiteScenario(slug: string, status: ProjectStatus, { play = fa
   const look = fixture?.look ?? s.looks[slug] ?? draftLook(brief.data);
   // a website with no forms: none to collect, and no section that holds one
   if (noForms) plan = { ...plan, forms: [], pages: plan.pages.map((p) => ({ ...p, sections: p.sections.filter((x) => !x.copy.form) })) };
+  // the planner may key a page as it likes, and keeps its address: the second page is `pressKit` at /press-kit in the plan, while the
+  // brief still has it under its own key
+  if (rekey && plan.pages[1]) {
+    plan = structuredClone(plan);
+    const was = plan.pages[1].key, link = (l: { page?: string }) => { if (l.page === was) l.page = 'pressKit'; };
+    Object.assign(plan.pages[1], { key: 'pressKit', title: 'Press kit', path: '/press-kit' });
+    plan.nav.links.forEach(link); if (plan.nav.cta) link(plan.nav.cta); plan.footer.columns.forEach((c) => c.links.forEach(link));
+    if (brief.data.pages[1]) Object.assign(brief.data.pages[1], { title: 'Press kit', path: '/press-kit' });
+  }
+  // names that do not fit a node: a page and a form
+  if (longNames) {
+    plan = structuredClone(plan);
+    const at = Math.min(2, plan.pages.length - 1), page = `${plan.pages[at].title} accounts, trade pricing and delivery terms for independent cafés and restaurants across the south west`;
+    plan.pages[at].title = page;
+    if (brief.data.pages[at]) brief.data.pages[at].title = page;
+    if (plan.forms[0]) { const f = `${plan.forms[0].title} for independent cafés, restaurants and hotels in the south west`; plan.forms[0].title = f; if (brief.data.contact.forms[0]) brief.data.contact.forms[0].title = f; }
+  }
   const now = Date.now(), port = s.jobs.find((j) => j.slug === slug)?.port ?? 5200 + s.rows.length * 2;
   s.jobs = s.jobs.filter((j) => j.slug !== slug);
   row.archived = status === 'ARCHIVED';
@@ -451,8 +468,7 @@ export function setSiteScenario(slug: string, status: ProjectStatus, { play = fa
     case 'LIVE': case 'STOPPED': case 'ARCHIVED': planned(); add('BUILD', buildRun(slug, plan, port), 24); break;
   }
   if (changes && slug === 'ateliertejo' && (status === 'LIVE' || status === 'STOPPED')) {
-    const prompt = 'Make the footer darker, with the address on one line';
-    add('CHANGE', changeRun(prompt, { key: 'home', title: 'Home', path: '/' }), 5, { prompt, pagePath: '/' });
+    add('CHANGE', changeRun(TEJO_FOOTER.prompt, TEJO_FOOTER.page, { made: TEJO_FOOTER.made }), 5, { prompt: TEJO_FOOTER.prompt, pagePath: '/' });
   }
   return siteProjectView(row);
 }
@@ -473,7 +489,7 @@ export function undoSiteChange(slug: string, id: string): Job | string {
   if (busy(slug)) return 'Something is already running for this site';
   const plan = sdb().plans[slug]!;
   const page = plan.pages.find((p) => p.path === (change.pagePath ?? '/')) ?? plan.pages[0];
-  return queue(slug, 'CHANGE', changeRun('', { key: page.key, title: page.title, path: page.path }, true), { prompt: `Undo: ${change.prompt ?? 'the change'}`, ref: change.id });
+  return queue(slug, 'CHANGE', changeRun('', { key: page.key, title: page.title, path: page.path }, { undo: true }), { prompt: `Undo: ${change.prompt ?? 'the change'}`, ref: change.id });
 }
 
 /* ---------- interview ---------- */

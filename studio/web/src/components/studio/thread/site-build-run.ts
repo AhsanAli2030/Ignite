@@ -6,67 +6,55 @@
  * page and form is visited. One page fires at a time: the one Studio began last. The motion (Cinder, the wave when the site
  * runs, the failed page it attends) is the app's.
  *
- * A page is told by its path in the events and by its key on the map: `nodes` (the map's pages, read as they stand) says which.
+ * A page is told by its path in the events and by its key on the map, which the plan chooses (and may change): the run reads the
+ * map's pages (`nodes`, or the engine drawn on) each time it tells itself, and again when they change (`reread`, `attach`).
  * The base class calls `derive()` from its constructor, so nothing here may depend on a field this class declares.
  */
-import type { SiteGateKey, StoredJobEvent } from 'studio-shared';
+import type { SiteGateKey } from 'studio-shared';
 import type { StepState } from '@/components/kiln/steps';
 import { busySection, foldSiteBuild } from '@/components/studio/build/site-build-state';
-import { BuildRun, type BuildPage, type BuildStep } from './build-run';
+import type { FlowMapEngine } from '@/components/studio/map/flowmap';
+import type { CinderApi } from '@/hooks/use-cinder';
+import { BuildRun, pageTimes, type BuildPage, type BuildStep, type DrawPage } from './build-run';
 
-const ms = (e: StoredJobEvent) => Date.parse(e.at) || 0;
 const CODE: BuildStep['words'] = ['Check the code', 'Checking the code', 'Checked the code'];
 const PAGES: BuildStep['words'] = ['Check that every page works', 'Checking that every page works', 'Checked that every page works'];
 const CHROME: BuildStep['words'] = ['Make the header and footer', 'Making the header and footer', 'Made the header and footer'];
 const GATES = ['types', 'bundle', 'pages', 'forms'] as const;
+/** A website's page states, told in the app's: a checked page is a ready one. */
+const READY = { planned: 'planned', writing: 'writing', fixing: 'fixing', failed: 'failed', checked: 'ready', visited: 'ready' } as const;
+/** The key a plan gives a page whose map has not named it yet: its address, in the plan's camelCase (`/press-kit` is `pressKit`). */
+const keyOfPath = (path: string) => path.replace(/^\//, '').split(/[-/]/).filter(Boolean).map((w, i) => (i ? w[0].toUpperCase() + w.slice(1) : w)).join('') || 'home';
 
 export class SiteBuildRun extends BuildRun {
+  /** The map's pages as they stand now: the engine drawn on (the freshest), else what the host last knew. */
+  private pagesOnMap() { return this.map?.data.nodes ?? this.nodes(); }
+
+  /** The engine takes the run: told again first, with the pages the engine has now. */
+  attach(map: FlowMapEngine | null, cinder: CinderApi | null, draw: DrawPage | null = null) {
+    this.map = map;
+    if (map) this.reread();
+    super.attach(map, cinder, draw);
+  }
+
   protected derive() {
-    const f = foldSiteBuild(this.events), nodes = this.nodes();
+    const f = foldSiteBuild(this.events), nodes = this.pagesOnMap();
     this.error = f.error;
     this.outcome = f.done ? { ok: f.done.ok, summary: f.done.summary } : null;
 
-    // when each page started, finished and was last begun (writing or fixing): the one begun last is the one being made
-    let n = 0;
-    const times: Record<string, { t0?: number; t1?: number; begun?: number; checked?: boolean }> = {}, was: Record<string, string | undefined> = {};
-    this.phase = '';
-    for (const e of this.events) {
-      if (e.type === 'phase') {
-        this.phase = e.phase;
-        if (e.phase === 'check') this.at.check ??= ms(e);
-      }
-      if (e.type === 'done') this.at.end = ms(e);
-      if (e.type !== 'site.page') continue;
-      const x = (times[e.path] ??= {});
-      if ((e.state === 'writing' || e.state === 'fixing') && was[e.path] !== e.state) x.begun = ++n;
-      if (e.state === 'writing') x.t0 ??= ms(e);
-      if (e.state === 'writing' && was[e.path] !== 'writing') x.checked = false;
-      if (e.state === 'checked' || e.state === 'fixing') x.checked = true;
-      if (e.state === 'checked' || e.state === 'visited') x.t1 ??= ms(e);
-      was[e.path] = e.state;
-    }
-
-    const over = !!this.outcome || this.halted;
-    const keyOf = (path: string) => nodes.find((nd) => nd.route === path)?.id ?? (path === '/' ? 'home' : path.replace(/^\//, '').replace(/\//g, '-'));
-    const busy = (s: BuildPage['state']) => s === 'writing' || s === 'checking' || s === 'fixing';
+    // a page is told by its path in the events and by its key on the map; the plan names its keys itself (and may change them), so the
+    // map is asked every time this is read, and again whenever it changes (`reread`, `attach`)
+    this.clock();
+    const times = pageTimes(this.events, (e) => (e.type === 'site.page' ? { key: e.path, state: READY[e.state] } : null));
+    const keyOf = (path: string) => nodes.find((nd) => nd.route === path)?.id ?? keyOfPath(path);
     const list: BuildPage[] = f.pages.map((p) => {
       // the sections its writers have reached; the ones after them are still the plan
       const k = p.sections.reduce((m, s, i) => (s.state === 'queued' ? m : i + 1), 0);
-      const state: BuildPage['state'] = p.state === 'checked' || p.state === 'visited' ? 'ready' : p.state;
       const t = times[p.path] ?? {};
-      return { id: keyOf(p.path), title: p.title, path: p.path, state, show: 'raw', k, checked: t.checked ?? false, errors: p.state === 'failed' || p.state === 'fixing' ? 1 : undefined, t0: t.t0, t1: t.t1 };
+      return { id: keyOf(p.path), title: p.title, path: p.path, state: READY[p.state], show: 'raw', k, checked: t.checked ?? false, errors: p.state === 'failed' || p.state === 'fixing' ? 1 : undefined, t0: t.t0, t1: t.t1 };
     });
-    const begun = (id: string) => times[f.pages.find((p) => keyOf(p.path) === id)?.path ?? '']?.begun ?? 0;
-    const making = list.filter((p) => busy(p.state)).sort((a, b) => begun(b.id) - begun(a.id))[0];
-    this.current = !over && making ? making.id : null;
-    for (const p of list) {
-      p.show = this.outcome?.ok ? 'built'
-        : p.state === 'ready' ? 'built'
-        : p.state === 'failed' ? 'failed'
-        : busy(p.state) ? (over ? 'stopped' : p.id === this.current ? 'firing' : 'planned')
-        : 'raw';
-    }
-    this.pages = list;
+    this.settle(list, (p) => times[p.path!] ?? {});
+    const over = !!this.outcome || this.halted;
 
     // the steps: the header and footer, a page each, the code, every page and form, the start
     const ok = !!this.outcome?.ok, ph = this.phase, end: StepState = this.cancelled ? 'stopped' : 'failed';

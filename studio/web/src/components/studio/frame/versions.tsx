@@ -57,9 +57,9 @@ const COUNT = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight
 
 /** Restore to before a change (from its card or from Versions): the question, with what it undoes and what stays. */
 export function RestoreDialog() {
-  const { restoring: c, closeRestore, undo, changes } = useChange();
+  const { restoring: c, closeRestore, undo, changes, thing } = useChange();
   const later = c ? changes.asks.filter((x) => x.number > c.number && changes.standing(x) === 'applied').length : 0;
-  const body = c ? `This undoes “${titleOf(c)}”${later ? ` and ${COUNT[later] ?? later} later change${later === 1 ? '' : 's'}` : ''}. Everything saved in the app stays.` : '';
+  const body = c ? `This undoes “${titleOf(c)}”${later ? ` and ${COUNT[later] ?? later} later change${later === 1 ? '' : 's'}` : ''}. Everything saved in the ${thing} stays.` : '';
   return (
     <ConfirmDialog open={!!c} title="Restore to before this change?" body={body} confirm="Restore" onClose={closeRestore} onConfirm={() => { if (c) undo(c.id); }} />
   );

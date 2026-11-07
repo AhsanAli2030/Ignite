@@ -38,6 +38,18 @@ export function lookFromSite(l: SiteLook): MapLook | undefined {
   return paletteLook({ ...p, on: p.accentInk }, familyOf(l.type.heading), familyOf(l.type.body), l.character ? cap(l.character) : undefined);
 }
 
+/**
+ * A website's map as its plan stands, or the brief's pages when the plan doesn't read (an event that doesn't fit the plan):
+ * `bad` is what went wrong, for the screen to say once and the console to log once.
+ */
+export function readSiteMap(b: SiteBrief, plan: SitePlan | null, look: SiteLook | null, unwritten: boolean): { data: MapData; bad: unknown } {
+  try {
+    return { data: mapFromSite(b, plan, look ? lookFromSite(look) : undefined, { unwritten }), bad: null };
+  } catch (e) {
+    return { data: mapFromSite(b), bad: e };
+  }
+}
+
 /** What a section is called on the map: its heading when it is short, else its id. */
 export const sectionLabel = (s: Pick<PlanSection, 'id' | 'heading'>) => (s.heading && s.heading.length <= 20 ? s.heading : cap(s.id.replace(/-/g, ' ')));
 
