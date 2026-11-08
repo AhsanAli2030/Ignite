@@ -48,7 +48,7 @@ const review = (page: Page) => page.getByRole('switch', { name: 'Check the look 
 const builds = (page: Page, n: number) => group(page, 'Concurrency').getByRole('button', { name: String(n), exact: true });
 const errorOf = (page: Page, key: 'turns' | 'cost' | 'time' | 'gates') => page.locator(`#lim-${key}-e`);
 /* ---------- the API's /auth/*, answered by the test ---------- */
-const CORS = { 'access-control-allow-origin': 'http://localhost:3220', 'access-control-allow-credentials': 'true', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
+const CORS = { 'access-control-allow-origin': `http://localhost:${process.env.E2E_PORT ?? '3220'}`, 'access-control-allow-credentials': 'true', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
 const USER = { id: 'u1', email: 'admin@studio.dev', firstName: 'Iris', lastName: 'Vance', fullName: 'Iris Vance', roles: ['ADMIN'] };
 const SIGNED_IN = { status: 200, json: { user: USER, expiresAt: Date.now() + 900_000 } };
 type Reply = { status: number; json?: unknown } | 'refuse' | undefined;

@@ -1,6 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
-export const BASE_URL = 'http://localhost:3220';
+// E2E_PORT lets a second checkout run its own server beside this one (reuseExistingServer would otherwise test the other checkout's code)
+const PORT = process.env.E2E_PORT ?? '3220';
+export const BASE_URL = `http://localhost:${PORT}`;
 const viewport = { width: 1440, height: 900 };
 
 export default defineConfig({
@@ -19,7 +21,7 @@ export default defineConfig({
   ],
   webServer: {
     // An unreachable API makes AuthProvider keep the user fixtures.ts persists, so no backend is needed.
-    command: 'NEXT_PUBLIC_STUDIO_MOCK=1 NEXT_PUBLIC_API_URL=http://127.0.0.1:3299 ./node_modules/.bin/next dev --port 3220',
+    command: `NEXT_PUBLIC_STUDIO_MOCK=1 NEXT_PUBLIC_API_URL=http://127.0.0.1:3299 ./node_modules/.bin/next dev --port ${PORT}`,
     cwd: '..',
     url: BASE_URL,
     reuseExistingServer: true,
