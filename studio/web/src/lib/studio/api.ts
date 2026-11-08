@@ -6,7 +6,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, StoredJobEvent } from 'studio-shared';
+import type { Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecVersion, StoredJobEvent } from 'studio-shared';
 import { containerSchema, settingsSchema } from '@/lib/mock/studio/schemas';
 import type { BriefVersion, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
 import { outboxMessageSchema, siteBriefVersionSchema, siteViewSchema, type SiteAssetView, type SiteBriefVersion, type SiteView } from '@/lib/mock/studio/site/schemas';
@@ -70,7 +70,13 @@ export type BriefView = BriefVersion & {
   left?: number | null;
   versions: { version: number; coverage: number; approvedAt: string | null; createdAt: string }[];
 };
-export type SpecView = { tree: SpecNode[] | null; builds: { jobId: string; number: number; briefVersion: number; endedAt: string | null }[] };
+/** The spec's files as one version left them, and every version (oldest first). `version`: the one `tree` is of (null: no version made yet). */
+export type SpecView = {
+  tree: SpecNode[] | null;
+  builds: { jobId: string; number: number; briefVersion: number; endedAt: string | null }[];
+  versions: SpecVersion[];
+  version: number | null;
+};
 
 export const keys = {
   projects: ['studio', 'projects'] as const,
@@ -79,8 +85,9 @@ export const keys = {
   brief: (slug: string, v?: number) => ['studio', 'brief', slug, v ?? 'latest'] as const,
   jobs: (slug: string) => ['studio', 'jobs', slug] as const,
   job: (id: string) => ['studio', 'job', id] as const,
-  spec: (slug: string) => ['studio', 'spec', slug] as const,
-  specFile: (slug: string, path: string) => ['studio', 'spec-file', slug, path] as const,
+  /** No version is the latest, and the prefix of every version's: invalidating it covers them all. */
+  spec: (slug: string, version?: number) => (version === undefined ? (['studio', 'spec', slug] as const) : (['studio', 'spec', slug, version] as const)),
+  specFile: (slug: string, path: string, version?: number) => ['studio', 'spec-file', slug, path, version ?? 'latest'] as const,
   settings: ['studio', 'settings'] as const,
   containers: ['studio', 'containers'] as const,
   usage: (slug: string) => ['studio', 'usage', slug] as const,
@@ -121,9 +128,31 @@ export const useBrief = (slug: string, version?: number, enabled = true) =>
   useQuery({ queryKey: keys.brief(slug, version), queryFn: () => call<BriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`), enabled });
 export const useJobs = (slug: string, enabled = true) => useQuery({ queryKey: keys.jobs(slug), queryFn: () => call<Job[]>(`/projects/${slug}/jobs`), refetchInterval: 3000, enabled });
 export const useJob = (id: string) => useQuery({ queryKey: keys.job(id), queryFn: () => call<Job>(`/jobs/${id}`), refetchInterval: (q) => (q.state.data?.status === 'RUNNING' || q.state.data?.status === 'QUEUED' ? 2000 : false) });
-export const useSpec = (slug: string) => useQuery({ queryKey: keys.spec(slug), queryFn: () => call<SpecView>(`/projects/${slug}/spec`) });
-export const useSpecFile = (slug: string, path: string | null) =>
-  useQuery({ queryKey: keys.specFile(slug, path ?? ''), queryFn: () => call<{ path: string; content: string }>(`/projects/${slug}/spec/file?path=${encodeURIComponent(path!)}`), enabled: !!path, staleTime: 60_000 });
+/** A refusal (404: no such file, not kept) is the answer, and asking again will not change it; a failure of the network or the server is tried twice more. */
+const retryUnlessRefused = (tries: number, e: Error) => tries < 2 && !(e instanceof StudioError && e.status >= 400 && e.status < 500);
+const versionQuery = (version?: number) => (version === undefined ? '' : `version=${version}`);
+/** The spec's tree and versions; `version` reads another version's tree (the latest without one). The list of versions comes with either. */
+export const useSpec = (slug: string, version?: number) =>
+  useQuery({
+    queryKey: keys.spec(slug, version),
+    queryFn: () => call<SpecView>(`/projects/${slug}/spec${version === undefined ? '' : `?${versionQuery(version)}`}`),
+    retry: retryUnlessRefused,
+    // another version loading keeps the one on screen, so nothing jumps (never another project's)
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === slug ? previous : undefined),
+  });
+/**
+ * One file of a version (the latest without one). A version's file never changes, so another version of the same file keeps the
+ * one on screen while it loads (`placeholderData`: only for the same path: another file starts empty).
+ */
+export const useSpecFile = (slug: string, path: string | null, version?: number, enabled = true) =>
+  useQuery({
+    queryKey: keys.specFile(slug, path ?? '', version),
+    queryFn: () => call<{ path: string; version: number | null; content: string }>(`/projects/${slug}/spec/file?path=${encodeURIComponent(path!)}${version === undefined ? '' : `&${versionQuery(version)}`}`),
+    enabled: !!path && enabled,
+    staleTime: 60_000,
+    retry: retryUnlessRefused,
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === slug && previousQuery.queryKey[3] === path ? previous : undefined),
+  });
 /** The data part of the spec on disk (roles, entities, workflows, demo data), or null before there is one. */
 export type SpecModelView = {
   roles: RawRole[];

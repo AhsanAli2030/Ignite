@@ -8,7 +8,7 @@ test.describe.configure({ mode: 'serial' });
 
 const STATUSES = ['DRAFTING', 'READY', 'SPECCING', 'SPEC_READY', 'SPEC_FAILED', 'BUILDING', 'LIVE', 'STOPPED', 'FAILED', 'ARCHIVED'] as const;
 
-const scenario = (request: APIRequestContext, status: string) => request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, finished: true } });
+const scenario = (request: APIRequestContext, status: string) => request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, finished: true, onePlan: true } });
 const project = async (request: APIRequestContext) => (await request.get(`${MOCK}/projects/harbour`)).json();
 const jobs = async (request: APIRequestContext) => (await request.get(`${MOCK}/projects/harbour/jobs`)).json();
 
@@ -121,6 +121,46 @@ test('a plan edit and a new look are Plan jobs; a live app takes changes, and ea
   expect((await request.post(`${MOCK}/projects/harbour/changes/${id}/undo`)).status()).toBe(201);
   expect((await request.get(`${MOCK}/projects/harbour/usage`)).ok()).toBe(true);
   expect((await (await request.get(`${MOCK}/jobs/${(await jobs(request)).find((j: { kind: string }) => j.kind === 'BUILD').id}/qa`)).json()).status).toBe('done');
+});
+
+test('the spec has versions, and its routes answer for a version as the API does', async ({ request }) => {
+  const spec = (query = '') => request.get(`${MOCK}/projects/harbour/spec${query}`);
+  const file = (path: string, query = '') => request.get(`${MOCK}/projects/harbour/spec/file?path=${encodeURIComponent(path)}${query}`);
+  const said = async (res: { json: () => Promise<{ message: string }> }) => (await res.json()).message;
+  // Harbour's plan was written, then changed once (the default): two versions, the newest the one the plan is now
+  await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'SPEC_READY' } });
+  const both = await (await spec()).json();
+  expect(both.versions.map((v: { version: number; kind: string; title: string | null; kept: boolean }) => [v.version, v.kind, v.title, v.kept])).toEqual([[1, 'plan', null, true], [2, 'plan', 'Added an emergency contact', true]]);
+  expect(both.versions[1].prompt).toBe('Add an emergency contact for each patient');
+  expect(both.version).toBe(2);
+  const one = await (await spec('?version=1')).json();
+  expect([one.version, one.versions.length]).toEqual([1, 2]);
+  const text = async (v: number) => (await (await file('screens.json', `&version=${v}`)).json()).content as string;
+  const [first, second] = [await text(1), await text(2)];
+  expect(second).toContain('emergencyContact');
+  expect(first).not.toContain('emergencyContact');
+  expect(first.split('\n').length + 1).toBe(second.split('\n').length);   // one line more: the field in the form
+  expect((await (await file('screens.json')).json())).toMatchObject({ version: 2, content: second });   // none is the latest
+  // the sentences are the API's
+  const none = await spec('?version=9');
+  expect([none.status(), await said(none)]).toEqual([404, 'There is no such version.']);
+  const word = await spec('?version=two');
+  expect([word.status(), await said(word)]).toEqual([400, 'Which version?']);
+  const lacks = await file('nothing.md', '&version=1');
+  expect([lacks.status(), await said(lacks)]).toEqual([404, 'No such file']);
+  // a plan written, a build, a change: each passed job is a version, in the order they ended
+  await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'LIVE', changes: true } });
+  const live = (await (await spec()).json()).versions as { version: number; kind: string }[];
+  expect(live.slice(0, 3).map((v) => v.kind)).toEqual(['plan', 'plan', 'build']);
+  expect(live.slice(3).length).toBeGreaterThan(0);
+  expect(live.slice(3).every((v) => v.kind === 'change')).toBe(true);
+  // a project from before versions were kept: its versions are listed, off, and only the latest can be read (from the spec as it is)
+  const old = (await (await request.get(`${MOCK}/projects/tidemark/spec`)).json()).versions as { kept: boolean }[];
+  expect(old.map((v) => v.kept)).toEqual([false, false]);
+  expect((await request.get(`${MOCK}/projects/tidemark/spec?version=1`)).status()).toBe(404);
+  expect((await request.get(`${MOCK}/projects/tidemark/spec?version=2`)).status()).toBe(200);
+  await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'SPEC_READY', onePlan: true } });
+  expect((await (await spec()).json()).versions).toHaveLength(1);
 });
 
 test('a change that needs data the app does not keep is answered, not made', async ({ request }) => {

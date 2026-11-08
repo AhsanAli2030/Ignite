@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  baseTables, briefSchema, deriveContract, roleName, workflowKey,
+  baseTables, briefSchema, cleanSpecTitle, deriveContract, roleName, workflowKey,
   type Brief, type Contract, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
 } from 'studio-shared';
 import { DesignSchema, EntitySchema, FrontendSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
@@ -53,6 +53,8 @@ const ROOT = process.cwd();
 const prompt = (name: string) => readFileSync(path.join(HERE, '..', 'prompt', name), 'utf8').replace(/^<!--.*?-->\n/, '');
 const FIX_ROUNDS = 3;
 const SCREENS_ROUNDS = 2;
+/** What the editor's `done` summary is asked to be: the name of the spec version its change makes (the picker's row, "Added an emergency contact"). */
+const TITLE_ASK = 'What changed, for the person who asked: past tense, 3–6 words, no full stop (“Added an emergency contact”).';
 
 const RESERVED_MODELS = new Set(['User', 'RefreshToken', 'Notification', 'AppSequence', 'WorkflowEvent', 'Role', 'Option']);
 const RESERVED_FIELDS = new Set(['id', 'state', 'createdAt', 'updatedAt', 'createdById', 'updatedById']);
@@ -830,7 +832,14 @@ async function main() {
     readSpec(a);
     emit({ type: 'spec.base', erd: baseTables(spec.roles.map((r) => r.name)) });
     snapshot();
-    editor.tools = [...schemaTools('editor'), ...workflowTools('editor'), ...lookTools(a.slug, 'as approved'), ...screensTools(a, brief), doneTool(() => {})];
+    // the editor's first `done` names the change; one in a fix round says something else, so it is not read
+    let naming = true;
+    const titled = (summary: string) => {
+      const title = naming ? cleanSpecTitle(summary) : undefined;
+      naming = false;
+      if (title) emit({ type: 'spec.title', title });
+    };
+    editor.tools = [...schemaTools('editor'), ...workflowTools('editor'), ...lookTools(a.slug, 'as approved'), ...screensTools(a, brief), doneTool(titled, TITLE_ASK)];
     emit({ type: 'phase', phase: 'design', label: 'Making the change' });
     lane('schema', 'working', 'Reading your change');
     lane('workflows', 'working', 'Reading your change');
@@ -840,6 +849,7 @@ async function main() {
     const ask = readFileSync(a.prompt!, 'utf8').trim();
     const current = `<spec>\n${JSON.stringify({ roles: spec.roles, entities: [...spec.entities.values()], workflows: [...spec.workflows.values()], look: spec.look, screens: spec.screens })}\n</spec>`;
     await run(editor, `${briefText}\n\n${current}\n\n<change>\n${ask}\n</change>\n\nMake this change now, then call done.`, 'editor');
+    naming = false;
     lane('schema', 'done', `${spec.entities.size} tables`);
     lane('workflows', 'done', `${spec.workflows.size} workflows`);
   }

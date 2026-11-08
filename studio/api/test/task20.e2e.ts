@@ -210,3 +210,72 @@ describe('item 5: a question carries what each of its answers would do, and a pi
     }
   });
 });
+
+describe('item 2: the spec has versions, one for each plan, build and change that passed', () => {
+  type Versions = { tree: { path: string; kind: string; children?: unknown[] }[] | null; version: number | null; versions: { version: number; jobId: string; at: string; kind: string; title: string | null; prompt: string | null; kept: boolean }[] };
+  const specOf = (project: string, query = '') => call(`/studio/projects/${project}/spec${query}`);
+  const fileOf = (project: string, file: string, version?: number) => call(`/studio/projects/${project}/spec/file?path=${encodeURIComponent(file)}${version ? `&version=${version}` : ''}`);
+  const said = async (res: Response) => ((await res.json()) as { message: string }).message;
+
+  test('a project that has made nothing: no versions, no tree; every way of asking for one is a sentence', async () => {
+    const res = await specOf(slug);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Versions;
+    expect(body).toMatchObject({ tree: null, versions: [], version: null });
+    const nope = await specOf(slug, '?version=1');
+    expect(nope.status).toBe(404);
+    expect(await said(nope)).toBe('There is no such version.');
+    const bad = await specOf(slug, '?version=one');
+    expect(bad.status).toBe(400);
+    expect(await said(bad)).toBe('Which version?');
+    expect((await fileOf(slug, 'README.md')).status).toBe(404);
+  });
+
+  test('without a session it is 401', async () => {
+    expect((await call(`/studio/projects/${slug}/spec`, { anonymous: true })).status).toBe(401);
+  });
+
+  // a plan, an edit of it: two jobs that spend real money, one after the other, as long as a plan takes
+  test.skipIf(!withClaude)('a plan is version 1, an edit of it version 2, and the same file differs between them', async () => {
+    const { BRIEFS } = await import('../../web/src/lib/mock/studio/fixtures');
+    const made = await call('/studio/projects', { method: 'POST', json: { line: 'Bookings and billing for a physiotherapy clinic', depth: 'quick' } });
+    expect(made.ok).toBe(true);
+    const project = ((await made.json()) as { slug: string }).slug;
+    const put = await call(`/studio/projects/${project}/brief`, { method: 'PATCH', json: { data: { ...BRIEFS.harbour, app: { ...BRIEFS.harbour.app, slug: project } } } });
+    expect(put.ok).toBe(true);
+    expect((await call(`/studio/projects/${project}/brief/approve`, { method: 'POST' })).ok).toBe(true);
+
+    const passed = async (count: number) => {
+      for (let i = 0; i < 600; i++) {
+        const jobs = await get<{ status: string; kind: string; error: string | null }[]>(`/studio/projects/${project}/jobs`);
+        expect(jobs.some((j) => j.status === 'FAILED' || j.status === 'CANCELLED')).toBe(false);
+        if (jobs.filter((j) => j.status === 'PASSED').length >= count) return;
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+      throw new Error('the job did not pass in 30 minutes');
+    };
+    await passed(1);
+    const first = (await (await specOf(project)).json()) as Versions;
+    expect(first.versions.map((v) => [v.version, v.kind, v.kept])).toEqual([[1, 'plan', true]]);
+    expect(first.version).toBe(1);
+
+    expect((await call(`/studio/projects/${project}/spec/edit`, { method: 'POST', json: { prompt: 'Keep an emergency contact for each patient' } })).ok).toBe(true);
+    await passed(2);
+    const both = (await (await specOf(project)).json()) as Versions;
+    expect(both.versions.map((v) => [v.version, v.kind, v.kept])).toEqual([[1, 'plan', true], [2, 'plan', true]]);
+    expect(both.versions[1].prompt).toBe('Keep an emergency contact for each patient');
+    expect(both.versions[1].title === null || typeof both.versions[1].title === 'string').toBe(true);   // the editor names its change; it may not
+
+    const manifest = both.tree!.map((n) => n.path).find((p) => p.endsWith('.manifest.json'))!;
+    expect(manifest).toBeDefined();
+    const one = (await (await fileOf(project, manifest, 1)).json()) as { content: string; version: number };
+    const two = (await (await fileOf(project, manifest, 2)).json()) as { content: string; version: number };
+    expect([one.version, two.version]).toEqual([1, 2]);
+    expect(one.content).not.toBe(two.content);
+    // no version asked for is the latest
+    expect(((await (await fileOf(project, manifest)).json()) as { content: string }).content).toBe(two.content);
+    // the path guard holds inside a snapshot
+    expect((await fileOf(project, '../../README.md', 1)).status).toBe(400);
+    expect((await fileOf(project, 'nothing.md', 1)).status).toBe(404);
+  }, 3_600_000);
+});

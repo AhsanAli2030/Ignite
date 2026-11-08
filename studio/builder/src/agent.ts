@@ -27,8 +27,9 @@ export function parseJson(text: string): { ok: true; value: unknown } | { ok: fa
   }
 }
 
-export const doneTool = (onDone: (summary: string) => void): AnyTool =>
-  def(tool('done', 'Finish: a one-line summary of what you did.', { summary: z.string() }, async ({ summary }) => {
+/** `says`: what the summary is asked to be, where the caller reads it (the spec editor's is the name of its version). */
+export const doneTool = (onDone: (summary: string) => void, says?: string): AnyTool =>
+  def(tool('done', 'Finish: a one-line summary of what you did.', { summary: says ? z.string().describe(says) : z.string() }, async ({ summary }) => {
     onDone(summary);
     return reply('ok — finished; stop here.');
   }));

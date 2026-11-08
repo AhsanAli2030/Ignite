@@ -2,11 +2,12 @@
  * In-memory state behind the mock routes (one copy per dev server, kept on globalThis so hot reload
  * doesn't reset it). Job progress is derived from the wall clock against a recorded script.
  */
-import { applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type StoredJobEvent } from 'studio-shared';
+import { applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, pickVersion, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type SpecVersion, type StoredJobEvent, type VersionRefusal } from 'studio-shared';
 import { ACCENTS, BRIEFS, TRANSCRIPTS, harbourMid } from './fixtures';
 import { messagesOf } from './previews';
 import { DOCS, buildRun, changeRun, failingRun, harbourChanges, passingRun, scriptLength, specRun, type Scripted } from './job-scripts';
 import { planOf, type Plan } from './spec-model';
+import { specFolder } from './spec';
 import { previewOrigin, siteContainers } from './site/store';
 import type { BriefVersion, Container, Job, Message, Project, ProjectStatus, Settings } from './schemas';
 
@@ -22,6 +23,10 @@ type JobRow = {
   prompt?: string | null; approvedAt?: string | null; ref?: string | null; pagePath?: string | null;
   /** Scripted offset (s) after which nothing more happens: the job stays RUNNING (a held scenario, until it is stopped). */
   hold?: number;
+  /** What the spec was made from when this job ran (the Brief and the plan), so its version keeps the files it left; absent: as they are now. */
+  spec?: { brief: Brief; plan: Plan };
+  /** A job from before versions were kept: nothing was saved with it (the API's projects that predate its snapshots). */
+  legacy?: true;
 };
 type State = {
   projects: ProjectRow[];
@@ -30,6 +35,8 @@ type State = {
   /** What the Plan stage wrote for each app (made when the brief is approved, changed by plan edits). */
   plans: Record<string, Plan>;
   jobs: JobRow[];
+  /** The spec folder each job left (made the first time a version is read, from `JobRow.spec`): the real API copies it when the job passes. */
+  specSnapshots: Record<string, Record<string, ReturnType<typeof specFolder>>>;
   settings: Settings;
   seq: number;
 };
@@ -39,7 +46,7 @@ const iso = (t: number) => new Date(t).toISOString();
 
 function seed(): State {
   const now = Date.now();
-  const s: State = { projects: [], messages: {}, briefs: {}, plans: {}, jobs: [], seq: 1, settings: {
+  const s: State = { projects: [], messages: {}, briefs: {}, plans: {}, jobs: [], specSnapshots: {}, seq: 1, settings: {
     apiKeyPresent: true,
     auth: 'subscription',
     limits: { turns: 120, costUsd: 12, minutes: 45, gateRounds: 3 },
@@ -71,12 +78,13 @@ function seed(): State {
 
   const job = (slug: string, number: number, briefVersion: number, script: Scripted[], startedAgoS: number, port: number, extra: Partial<JobRow> = {}) =>
     s.jobs.push({ id: `job_${slug}_${number}`, number, slug, kind: 'BUILD', briefVersion, script, startedAt: now - startedAgoS * 1000, port, ...extra });
-  job('tidemark', 1, 1, passingRun('tidemark', DOCS, 4700, BRIEFS.tidemark, true), 69 * 3600, 4700);
-  job('tidemark', 2, 2, passingRun('tidemark', DOCS, 4700, BRIEFS.tidemark, true), 25 * 3600, 4700);
+  // Tidemark and Northwind were built before versions were kept: their versions are listed, but nothing was saved with them
+  job('tidemark', 1, 1, passingRun('tidemark', DOCS, 4700, BRIEFS.tidemark, true), 69 * 3600, 4700, { legacy: true });
+  job('tidemark', 2, 2, passingRun('tidemark', DOCS, 4700, BRIEFS.tidemark, true), 25 * 3600, 4700, { legacy: true });
   // Northwind: its plan passed and was approved, and the build after it failed (home.html: build 6, the app's sixth job)
   s.plans['northwind-kitchen'] = planOf('northwind-kitchen', BRIEFS['northwind-kitchen']);
-  job('northwind-kitchen', 5, 1, specRun(s.plans['northwind-kitchen']), 22 * 3600, 5012, { kind: 'SPEC', approvedAt: iso(now - 21.5 * H) });
-  job('northwind-kitchen', 6, 1, failingRun('northwind-kitchen'), 21 * 3600, 5012);
+  job('northwind-kitchen', 5, 1, specRun(s.plans['northwind-kitchen']), 22 * 3600, 5012, { kind: 'SPEC', approvedAt: iso(now - 21.5 * H), legacy: true });
+  job('northwind-kitchen', 6, 1, failingRun('northwind-kitchen'), 21 * 3600, 5012, { legacy: true });
   // Harbour: its plan passed and was approved half an hour ago; its build started a moment before the prototype opened
   s.plans.harbour = planOf('harbour', BRIEFS.harbour);
   job('harbour', 1, 1, specRun(s.plans.harbour), 30 * 60, 4120, { kind: 'SPEC', approvedAt: iso(now - 25 * 60_000) });
@@ -85,7 +93,7 @@ function seed(): State {
 }
 
 const g = globalThis as unknown as { __studioMock?: State & { rev?: number } };
-const REV = 8;
+const REV = 9;
 
 /** Runs recorded before builds were marked simulated: only Tidemark (and Harbour, whose preview is a page) has an app behind it. */
 function relabel(s: State) {
@@ -126,6 +134,7 @@ export function jobView(j: JobRow): Job {
   const usage = [...ev].reverse().find((e) => e.type === 'usage') as Extract<JobEvent, { type: 'usage' }> | undefined;
   const phase = [...ev].reverse().find((e) => e.type === 'phase') as Extract<JobEvent, { type: 'phase' }> | undefined;
   const reply = ev.find((e) => e.type === 'reply') as Extract<JobEvent, { type: 'reply' }> | undefined;
+  const named = ev.find((e) => e.type === 'spec.title') as Extract<JobEvent, { type: 'spec.title' }> | undefined;
   const status = j.cancelledAt ? 'CANCELLED' : done ? (done.ok ? 'PASSED' : 'FAILED') : Date.now() < j.startedAt ? 'QUEUED' : 'RUNNING';
   const err = ev.find((e) => e.type === 'error') as Extract<JobEvent, { type: 'error' }> | undefined;
   const end = j.cancelledAt ?? (done ? j.startedAt + scriptLength(j.script) * 1000 : null);
@@ -134,7 +143,7 @@ export function jobView(j: JobRow): Job {
   return {
     id: j.id, number: j.number, projectSlug: j.slug, briefVersion: j.briefVersion, status, phase: phase?.phase ?? 'queued', kind: j.kind,
     prompt: j.prompt ?? null, approvedAt: j.approvedAt ?? null, ref: j.ref ?? null, reply: reply?.text ?? null, needsSpec: reply?.needsSpec ?? null, unchanged: !!reply?.needsSpec || reply?.unchanged,
-    title: reply?.title ?? null, pagePath: j.pagePath ?? null,
+    title: reply?.title ?? named?.title ?? null, pagePath: j.pagePath ?? null,
     costUsd: usage?.costUsd ?? 0, turns: usage?.turns ?? 0, billing: 'api-key',
     webPort: built ? j.port : null, apiPort: built ? j.port + 1 : null,
     error: err?.message ?? null, startedAt: iso(j.startedAt), endedAt: end ? iso(end) : null, createdAt: iso(j.startedAt - 4000),
@@ -157,7 +166,8 @@ const portOf = (slug: string) => (slug === 'harbour' ? 4120 : slug === 'tidemark
 function queue(slug: string, kind: JobRow['kind'], script: Scripted[], extra: Partial<JobRow> = {}): JobRow {
   const s = db();
   const number = s.jobs.filter((j) => j.slug === slug).reduce((m, j) => Math.max(m, j.number), 0) + 1;
-  const row: JobRow = { id: `job_${slug}_${number}_${Date.now().toString(36)}`, number, slug, kind, briefVersion: latestBrief(slug)!.version, script, startedAt: Date.now() + 1500, port: s.jobs.find((j) => j.slug === slug && j.kind === 'BUILD')?.port ?? portOf(slug), ...extra };
+  const brief = latestBrief(slug)!;
+  const row: JobRow = { id: `job_${slug}_${number}_${Date.now().toString(36)}`, number, slug, kind, briefVersion: brief.version, script, startedAt: Date.now() + 1500, port: s.jobs.find((j) => j.slug === slug && j.kind === 'BUILD')?.port ?? portOf(slug), spec: { brief: brief.data, plan: planFor(slug)! }, ...extra };
   s.jobs.push(row);
   touch(slug);
   return row;
@@ -191,6 +201,8 @@ export function editSpec(slug: string, prompt: string, lookOnly = false): Job | 
   return jobView(queue(slug, 'SPEC', specRun(next, { prev, edit: lookOnly ? undefined : prompt, lookOnly }), { prompt: lookOnly ? LOOK_REQUEST : prompt }));
 }
 
+/** The change a live Harbour's plan has had: what plan-spec.js's version 2 holds. */
+const PLAN_EDIT = 'Add an emergency contact for each patient';
 const ACCENTS_TRY = ['#3B5B7A', '#7A3B5B', '#2F5D46', '#8A5A12', '#A4462A'];
 /** "Try another look" in the prototype: the same plan with its primary colour turned. */
 function shiftLook(plan: Plan): Plan {
@@ -267,6 +279,34 @@ export function undoChange(slug: string, id: string): Job | string {
   const pages = planFor(slug)!.screens.pages;
   const page = pages.find((p) => p.path === change.pagePath) ?? pages[0];
   return jobView(queue(slug, 'CHANGE', changeRun('', page, { undo: true }), { prompt: `Undo: ${change.prompt ?? 'the change'}`, ref: change.id, pagePath: change.pagePath }));
+}
+
+/* ---------- spec versions ---------- */
+
+const KIND_OF = { SPEC: 'plan', BUILD: 'build', CHANGE: 'change' } as const;
+
+/** An app's versions, oldest first, as the API lists them: one for each passed SPEC, BUILD and CHANGE job, ranked by when it ended, then id. */
+export function specVersions(slug: string): SpecVersion[] {
+  return db().jobs.filter((j) => j.slug === slug)
+    .map((j) => ({ j, v: jobView(j) }))
+    .filter(({ v }) => v.status === 'PASSED')
+    .sort((a, b) => a.v.endedAt!.localeCompare(b.v.endedAt!) || (a.j.id < b.j.id ? -1 : a.j.id > b.j.id ? 1 : 0))
+    .map(({ j, v }, i): SpecVersion => ({ version: i + 1, jobId: j.id, at: v.endedAt!, kind: KIND_OF[j.kind], title: v.title ?? null, prompt: v.prompt?.slice(0, 200) ?? null, kept: !j.legacy }));
+}
+
+/**
+ * The spec folder a request names: the version asked for (else the latest), by `pickVersion`, as the API answers. A kept version is
+ * the folder its job left (made the first time it is read, from what the job ran with); the latest one that was not kept is the
+ * spec as it is now. A project with no passed job has the spec of its plan as it is, with no version.
+ */
+export function specAt(slug: string, want: string | null): { versions: SpecVersion[]; version: number | null; folder: ReturnType<typeof specFolder> } | VersionRefusal {
+  const versions = specVersions(slug), brief = latestBrief(slug)!, plan = planFor(slug)!;
+  const r = pickVersion(versions, want);
+  if ('status' in r) return r;
+  if (r.from === 'live') return { versions, version: r.version, folder: specFolder(slug, brief.data, plan) };
+  const jobId = versions.find((v) => v.version === r.version)!.jobId, job = db().jobs.find((j) => j.id === jobId)!;
+  const kept = ((db().specSnapshots[slug] ??= {})[jobId] ??= specFolder(slug, job.spec?.brief ?? brief.data, job.spec?.plan ?? plan));
+  return { versions, version: r.version, folder: kept };
 }
 
 /* ---------- projects, briefs, messages ---------- */
@@ -428,17 +468,23 @@ export function setPreviewIdle(slug: string, idle: boolean): Project | string {
  * Harbour always starts from its own brief and transcript, as a website's fixture does: DRAFTING reads like interview-v2 partway through (`harbourMid`: six
  * answers in, two questions held open, the seventh asked with what each answer would do); `finished` (and any other status) is the whole interview, the closing
  * line and the brief it ends with.
+ *
+ * Harbour's plan has had one edit by the time it is ready (`plan-spec.js`: the first plan, then "Added an emergency contact"), so the spec
+ * has two versions to compare; `onePlan` keeps only the first plan, as the plan was before this history existed.
  */
-export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false, at?: number, finished = false, limit?: 'cost' | 'time'): Project | string {
+export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false, at?: number, finished = false, limit?: 'cost' | 'time', onePlan = false): Project | string {
   const s = db();
   const row = projectRow(slug);
   if (slug === 'harbour') resetHarbour(status === 'DRAFTING' && !finished);
   const brief = latestBrief(slug);
   if (!row || !brief) return 'No such app';
-  const plan = (s.plans[slug] = planOf(slug, brief.data));
+  const first = planOf(slug, brief.data);
+  const edited = slug === 'harbour' && !onePlan && ['SPEC_READY', 'BUILDING', 'FAILED', 'LIVE', 'STOPPED', 'ARCHIVED'].includes(status);
+  const plan = (s.plans[slug] = edited ? planOf(slug, brief.data, 2) : first);
   const now = Date.now();
   const port = portOf(slug);
   s.jobs = s.jobs.filter((j) => j.slug !== slug);
+  delete s.specSnapshots[slug];   // the same job ids come back with other plans
   row.archived = status === 'ARCHIVED';
   row.previewAwake = status !== 'STOPPED';
   row.updatedAt = iso(now);   // a status change is the project's newest change (Home sorts by it)
@@ -449,10 +495,19 @@ export function setScenario(slug: string, status: ProjectStatus, play = false, f
   };
   const held = (script: Scripted[], at: number): Partial<JobRow> => ({ hold: scriptLength(script) * at, startedAt: now - scriptLength(script) * at * 1000 });
   const spec = specRun(plan);
-  const planned = () => add('SPEC', spec, 26, { approvedAt: iso(now - 25 * H) });
+  // the plan's jobs, oldest first: written once, then (Harbour) changed once; the newest is the one that is approved
+  const plans = (agoH: number, extra: Partial<JobRow> = {}) => {
+    if (!edited) return add('SPEC', spec, agoH, extra);
+    add('SPEC', specRun(first), agoH + 0.2, { spec: { brief: brief.data, plan: first } });
+    add('SPEC', specRun(plan, { prev: first, edit: PLAN_EDIT }), agoH, { ...extra, prompt: PLAN_EDIT, spec: { brief: brief.data, plan } });
+  };
+  // live.html's changes are placed by the clock (two of them "yesterday"), so the build is made before the earliest of them, and the plan before it
+  const made = changes && slug === 'harbour' && (status === 'LIVE' || status === 'STOPPED') ? harbourChanges(plan.screens.pages, SHOTS.harbour, now) : [];
+  const built = Math.max(24, ...made.map((c) => (now - c.ended) / H + scriptLength(c.script) / 3600 + 0.5));
+  const planned = () => plans(built + 2, { approvedAt: iso(now - (built + 1) * H) });
   switch (status) {
     case 'SPECCING': add('SPEC', spec, 0, play ? {} : held(spec, 0.6)); break;
-    case 'SPEC_READY': add('SPEC', spec, 1); break;
+    case 'SPEC_READY': plans(1); break;
     case 'SPEC_FAILED': add('SPEC', specRun(plan, { fail: true }), 1); break;
     case 'BUILDING': { planned(); const b = buildRun(plan, brief.data, port); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4)); break; }
     case 'FAILED': {   // `play`: the build is still going and fails a few seconds from now, while you watch
@@ -462,10 +517,10 @@ export function setScenario(slug: string, status: ProjectStatus, play = false, f
       add('BUILD', b, play ? 0 : 24, play ? { startedAt: now - Math.max(0, scriptLength(b) - 6) * 1000 } : {});
       break;
     }
-    case 'LIVE': case 'STOPPED': case 'ARCHIVED': planned(); add('BUILD', buildRun(plan, brief.data, port), 24); break;
+    case 'LIVE': case 'STOPPED': case 'ARCHIVED': planned(); add('BUILD', buildRun(plan, brief.data, port), built); break;
   }
-  if (changes && slug === 'harbour' && (status === 'LIVE' || status === 'STOPPED')) {
-    for (const c of harbourChanges(plan.screens.pages, SHOTS.harbour, now)) {
+  if (made.length) {
+    for (const c of made) {
       const took = scriptLength(c.script);
       add('CHANGE', c.script, (now - c.ended) / H + took / 3600, { prompt: c.prompt, pagePath: c.pagePath });
       if (!c.undone) continue;

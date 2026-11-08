@@ -10,7 +10,7 @@ import { GEN, GEN_SITES, SITE_SPECS, SPECS, claudeAuth } from '../paths';
 import { listening } from '../proc';
 import { ProjectsService } from '../projects.service';
 import { SiteService } from '../site/site.service';
-import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, coverage, isBlocked, lint, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
+import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, cleanSpecTitle, coverage, isBlocked, lint, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
 import { UsageService } from '../usage.service';
 import { resumeInfo, simplifiedOf } from './stop-reason';
 
@@ -63,6 +63,7 @@ export class JobsService {
     if (event.type === 'phase') job.phase = event.phase;
     if (event.type === 'usage') { job.turns = event.turns; job.costUsd = event.costUsd; }
     if (event.type === 'error') job.error = event.message;
+    if (event.type === 'spec.title') job.title = cleanSpecTitle(event.title) ?? null;
     if (event.type === 'reply') {
       job.reply = event.text;
       job.needsSpec = event.needsSpec ?? null;

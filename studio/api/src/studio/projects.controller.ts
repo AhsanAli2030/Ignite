@@ -204,14 +204,15 @@ export class ProjectsController {
     return this.jobs.list(user, slug);
   }
 
+  /** The spec's tree and its versions (one per passed SPEC, BUILD or CHANGE job); `?version=N` reads that version, else the latest. */
   @Get(':slug/spec')
-  specTree(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
-    return this.spec.tree(user, slug);
+  specTree(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Query('version') version?: string) {
+    return this.spec.tree(user, slug, version);
   }
 
   @Get(':slug/spec/file')
-  specFile(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Query('path') file?: string) {
-    return this.spec.file(user, slug, file);
+  specFile(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Query('path') file?: string, @Query('version') version?: string) {
+    return this.spec.file(user, slug, file, version);
   }
 
   /** What the AI spent on the project, from the interview on: tokens and API-equivalent cost per call. */

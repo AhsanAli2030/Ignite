@@ -5,8 +5,9 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import type { Brief } from 'studio-shared';
+import { fieldInfo, type Brief, type RawEntity } from 'studio-shared';
 import type { SpecNode } from './schemas';
+import type { Plan } from './spec-model';
 
 const REAL: Record<string, string> = { tidemark: 'specs/tidemark' };
 
@@ -36,7 +37,29 @@ const order = (n: string) => { const i = ORDER.indexOf(n); return i === -1 ? (n.
 
 const mermaidId = (s: string) => s.replace(/[^A-Za-z0-9_]/g, '_');
 
-function synth(b: Brief): Record<string, string> {
+/** A model's fields as rows of a table in its spec file: name and type, and (`more`) whether it must be filled and a note. */
+function fieldRows(e: RawEntity, more = true): string {
+  return Object.entries(e.fields).map(([key, raw]) => {
+    const f = fieldInfo(key, raw);
+    const type = f.type === 'relation' ? `→ ${f.target}` : f.type === 'enum' ? `one of ${f.values?.join(' · ')}` : f.type;
+    return more ? `| ${key} | ${type} | ${f.optional ? '' : 'yes'} | ${f.unique ? 'Unique' : f.default ? `Starts as ${f.default}` : ''} |` : `| ${key} | ${type} |`;
+  }).join('\n');
+}
+
+/**
+ * What the spec stage writes for `plan`'s screens: each model's lists and forms. A list shows a model's first three plain fields; a
+ * form every field, the ones that point at another model last.
+ */
+function entityUi(plan: Plan) {
+  return Object.fromEntries(plan.model.entities.map((e) => {
+    const infos = Object.entries(e.fields).map(([key, raw]) => fieldInfo(key, raw));
+    const plain = infos.filter((f) => f.type !== 'relation').map((f) => f.name);
+    return [e.model, { ui: { list: plain.slice(0, 3), form: [...plain, ...infos.filter((f) => f.type === 'relation').map((f) => f.name)] } }];
+  }));
+}
+
+/** The folder the Spec stage writes for `plan` (its model, pages and look) from the approved Brief. */
+function synth(b: Brief, plan: Plan): Record<string, string> {
   const name = b.app.name;
   const files: Record<string, string> = {};
   files['README.md'] = `# ${name} — spec folder
@@ -102,12 +125,11 @@ ${b.reports.map((r) => `- **${r.title}:** ${r.measures}`).join('\n')}
 `;
   files['data-model.md'] = `# ${name} — data model
 
-${b.records.map((r) => `## ${r.label}
-${r.description}${r.ownedBy ? ` Scoped to the ${b.roles.find((x) => x.key === r.ownedBy)?.label.toLowerCase()} who owns it.` : ''}
+${plan.model.entities.map((e) => `## ${e.model}
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-${r.fields.map((f) => `| ${f.label} | ${f.type === 'relation' ? `→ ${b.records.find((x) => x.key === f.relation?.to)?.label ?? f.relation?.to}` : f.type === 'enum' ? `one of ${f.options?.join(' · ')}` : f.type} | ${f.required ? 'yes' : ''} | ${f.notes ?? ''} |`).join('\n')}`).join('\n\n')}
+${fieldRows(e)}`).join('\n\n')}
 `;
   files['access.md'] = `# ${name} — access
 
@@ -155,10 +177,17 @@ ${(first?.moves ?? []).slice(0, 5).map((m) => `  ${mermaidId(m.roles[0] ?? b.rol
 `;
   b.screens.forEach((sc, i) => {   // one file per page, as the Builder writes them (specs/tidemark/modules)
     const id = sc.key.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+    const entity = plan.model.entities.find((e) => e.model === plan.screens.pages.find((p) => p.id === id)?.entity);
     files[`modules/${String(i + 1).padStart(2, '0')}-${id}.md`] = `# ${sc.title}
 
 ${sc.purpose}.
+${entity ? `
+## What it shows
 
+| Field | Type |
+|---|---|
+${fieldRows(entity, false)}
+` : ''}
 ## Where it shows up
 
 \`/${id}\` is for ${sc.roles.map((r) => b.roles.find((x) => x.key === r)?.label ?? r).join(', ') || 'everyone'}.
@@ -166,9 +195,10 @@ ${sc.purpose}.
   });
   files[`${b.app.slug}.manifest.json`] = JSON.stringify({
     app: { name: b.app.slug, title: name, description: b.app.oneLiner, currency: b.app.currency, locale: b.app.locale, timezone: b.app.timezone },
-    backend: { roles: b.roles.filter((r) => r.key !== 'admin').map((r) => ({ name: r.key.toUpperCase(), label: r.label, staff: r.staff })), entities: b.records.map((r) => ({ model: r.label.replace(/\s+/g, ''), fields: Object.fromEntries(r.fields.map((f) => [f.key, f.type === 'relation' ? { rel: f.relation?.to } : `${f.type}${f.required ? '' : '?'}`])) })) },
+    backend: { roles: plan.model.roles.filter((r) => r.name !== 'ADMIN').map(({ name, label, staff }) => ({ name, label, staff })), entities: plan.model.entities },
     frontend: { brand: { name }, design: { colors: { background: b.design.palette.canvas, foreground: b.design.palette.ink, primary: b.design.palette.accent }, typography: { heading: b.design.typeface.heading.toLowerCase(), body: b.design.typeface.body.toLowerCase() } }, pages: b.screens.map((s) => ({ id: s.key, title: s.title, roles: s.roles.map((r) => r.toUpperCase()).join('|') })) },
   }, null, 2);
+  files['screens.json'] = JSON.stringify({ ...plan.screens, entities: entityUi(plan) }, null, 2);
   for (const l of b.lifecycles) {
     files[`workflows/${l.record}.workflow.json`] = JSON.stringify({ name: l.record, entity: b.records.find((r) => r.key === l.record)?.label.replace(/\s+/g, ''), states: l.states.map((s) => s.key), transitions: l.moves.map((m) => ({ action: m.key, from: m.from.length === 1 ? m.from[0] : m.from, to: m.to, roles: m.roles.map((r) => r.toUpperCase()).join('|'), ...(m.needsNote ? { input: { note: 'text!' } } : {}) })) }, null, 2);
   }
@@ -193,19 +223,23 @@ function treeOf(files: Record<string, string>): SpecNode[] {
   return root;
 }
 
-export function specTree(slug: string, brief: Brief): SpecNode[] {
+/**
+ * The spec folder of an app as one job left it: the files and their tree. Tidemark's is the real folder on disk, whatever the
+ * job; the others are written from the Brief and the plan the job ran with.
+ */
+export function specFolder(slug: string, brief: Brief, plan: Plan): { files: Record<string, string> | null; tree: SpecNode[] } {
   if (REAL[slug]) {
     const abs = path.join(repoRoot(), REAL[slug]);
-    if (existsSync(abs)) return walk(abs);
+    if (existsSync(abs)) return { files: null, tree: walk(abs) };
   }
-  return treeOf(synth(brief));
+  const files = synth(brief, plan);
+  return { files, tree: treeOf(files) };
 }
 
-export function specFile(slug: string, brief: Brief, rel: string): string | null {
+/** One file of a folder `specFolder` made (null: the folder is Tidemark's, on disk): its text, or null when there is none. */
+export function specFile(slug: string, files: Record<string, string> | null, rel: string): string | null {
   if (rel.includes('..')) return null;
-  if (REAL[slug]) {
-    const abs = path.join(repoRoot(), REAL[slug], rel);
-    return existsSync(abs) ? readFileSync(abs, 'utf8') : null;
-  }
-  return synth(brief)[rel] ?? null;
+  if (files) return files[rel] ?? null;
+  const abs = path.join(repoRoot(), REAL[slug], rel);
+  return existsSync(abs) ? readFileSync(abs, 'utf8') : null;
 }

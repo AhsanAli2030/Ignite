@@ -2,18 +2,22 @@
 
 /**
  * The spec beside the map in Technical (technical-plan.html; studio/design/screens/assets/plan-spec.js): the plan's files in
- * Kiln's SpecDoc (markdown) and CodeBlock (JSON), every file one click away in SpecDoc's own list. The map is the navigator:
+ * Kiln's SpecDoc (markdown) and CodeBlock (JSON), every file one click away in SpecDoc's own list, every version of them in its
+ * picker, and Compare for what a version changed (use-spec-doc.ts holds which one is read). The map is the navigator:
  * `pick(key)` opens a page's module or the data model for a record, and says whether it found one.
  */
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import type { MapData } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { useSwap } from '@/components/kiln/use-swap';
+import { JsonDiffView } from '@/components/studio/spec/json-diff';
 import { JsonView, prettyJson } from '@/components/studio/spec/json-view';
 import { MarkdownView } from '@/components/studio/spec/markdown-view';
-import type { SpecNode } from '@/lib/mock/studio/schemas';
-import { useSpec, useSpecFile } from '@/lib/studio/api';
+import { useListbox } from '@/components/studio/spec/use-listbox';
+import { useSpecDoc } from '@/components/studio/spec/use-spec-doc';
+import { VersionPick } from '@/components/studio/spec/version-pick';
+import { addedLines } from '@/lib/studio/spec/diff';
 
 export type SpecPick = { pick: (key: string) => boolean };
 
@@ -23,9 +27,6 @@ const HOLDS: Record<string, string> = {
   'design.md': 'The look', 'elements.md': 'Kit parts and gaps', 'screens.json': 'Pages and paths',
 };
 const holds = (path: string) => HOLDS[path] ?? (path.endsWith('.manifest.json') ? 'The manifest' : path.endsWith('.workflow.json') ? 'A lifecycle' : '');
-
-/** Every file path in the tree, in display order. */
-const flatten = (nodes: SpecNode[]): string[] => nodes.flatMap((n) => (n.kind === 'dir' ? flatten(n.children ?? []) : [n.path]));
 
 /** The folders, then the file: the folders give way first when the header is narrow; the whole path is the tooltip while cut. */
 function Path({ full, kind }: { full: string; kind: 'specdoc' | 'code' }) {
@@ -49,29 +50,14 @@ function Path({ full, kind }: { full: string; kind: 'specdoc' | 'code' }) {
 }
 
 /** SpecDoc's own list, listing the files. */
-function Files({ files, sel, onPick }: { files: string[]; sel: string; onPick: (p: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const btn = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    (menu.current?.querySelector<HTMLElement>('[aria-selected="true"]') ?? menu.current?.querySelector<HTMLElement>('button'))?.focus();
-    const away = (e: MouseEvent) => { if (!(e.target as Element).closest?.('.s-plan-files')) setOpen(false); };
-    document.addEventListener('click', away);
-    return () => document.removeEventListener('click', away);
-  }, [open]);
-  const onKey = (e: KeyboardEvent) => {
-    if (!open) return;
-    const all = [...(menu.current?.querySelectorAll<HTMLElement>('.k-specdoc__opt') ?? [])], i = all.indexOf(document.activeElement as HTMLElement);
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); btn.current?.focus(); }
-    if (e.key === 'ArrowDown') { e.preventDefault(); all[Math.min(i + 1, all.length - 1)]?.focus(); }
-    if (e.key === 'ArrowUp') { e.preventDefault(); all[Math.max(i - 1, 0)]?.focus(); }
-  };
+function Files({ files, sel, onPick }: { files: string[]; sel: string | null; onPick: (p: string) => void }) {
+  const { open, btn, menu, close, toggle, wrapper, menuProps } = useListbox('s-plan-files');
   return (
-    <div className="k-specdoc__pick s-plan-files" onKeyDown={onKey}>
-      <button ref={btn} type="button" className="k-iconbtn" aria-haspopup="listbox" aria-expanded={open} aria-label="All files" {...tip('All files')} onClick={() => setOpen((o) => !o)}><Icon name="files" /></button>
-      <div ref={menu} className="k-specdoc__menu" role="listbox" aria-label="Files" data-open={open ? '' : undefined}>
+    <div className="k-specdoc__pick s-plan-files" {...wrapper}>
+      <button ref={btn} type="button" className="k-iconbtn" aria-haspopup="listbox" aria-expanded={open} aria-label="All files" {...tip('All files')} onClick={toggle}><Icon name="files" /></button>
+      <div ref={menu} className="k-specdoc__menu" role="listbox" aria-label="Files" {...menuProps}>
         {files.map((p) => (
-          <button key={p} type="button" className="k-specdoc__opt" role="option" aria-selected={p === sel} onClick={() => { setOpen(false); onPick(p); btn.current?.focus(); }}>
+          <button key={p} type="button" className="k-specdoc__opt" role="option" aria-selected={p === sel} onClick={(e) => { close(e.detail === 0); onPick(p); }}>
             <Icon name="check" size="sm" /><span className="k-specdoc__opt-t" data-trunc>{p.split('/').pop()}</span><span className="k-specdoc__opt-w">{holds(p)}</span>
           </button>
         ))}
@@ -92,13 +78,13 @@ function Copy({ text }: { text: string }) {
   return <button type="button" className="k-iconbtn k-code__copy" aria-label="Copy" {...tip(shown ? 'Copied' : 'Copy')} data-swapping={swapping ? '' : undefined} onClick={copy}><Icon name={shown ? 'check' : 'copy'} /></button>;
 }
 
+/** One sentence in the place of a file (it is not in this version, or it did not load): in a document's own column, or in a code block's body. */
+const Say = ({ text, doc }: { text: string; doc?: boolean }) => (doc ? <article className="k-specdoc__doc"><p className="k-specdoc__p">{text}</p></article> : <p className="s-plan-say">{text}</p>);
+
 export function PlanSpecPanel({ slug, data, ref }: { slug: string; data: MapData; ref?: Ref<SpecPick> }) {
-  const { data: spec, error } = useSpec(slug);
-  const files = useMemo(() => (spec?.tree ? flatten(spec.tree) : []), [spec]);
-  const [chosen, setChosen] = useState<string | null>(null);
-  const sel = (chosen && files.includes(chosen) ? chosen : null) ?? files.find((f) => f.startsWith('modules/')) ?? files.find((f) => f === 'README.md') ?? files[0] ?? null;
-  const file = useSpecFile(slug, sel);
-  const body = useRef<HTMLDivElement>(null);
+  const doc = useSpecDoc(slug);
+  const { files, path, body: view, busy, empty, version, choose } = doc;
+  const scroll = useRef<HTMLDivElement>(null);
   const root = `specs/${slug}/`;
 
   // a piece of the map → its file (plan-spec.js `pick`): a page its module (by its id, else its name), Sign in the access
@@ -107,37 +93,56 @@ export function PlanSpecPanel({ slug, data, ref }: { slug: string; data: MapData
     pick: (key) => {
       const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
       const node = data.nodes.find((n) => n.id === id), name = node?.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-      const path = kind === 'rec' ? files.find((f) => f === 'data-model.md')
+      const found = kind === 'rec' ? files.find((f) => f === 'data-model.md')
         : kind !== 'node' ? undefined
         : node?.gate ? files.find((f) => f === 'access.md')
         : files.find((f) => f.startsWith('modules/') && [id, name].some((x) => x && new RegExp(`(^|[-/])${x}\\.md$`).test(f)));
-      if (path) setChosen(path);
-      return !!path;
+      if (found) choose(found);
+      return !!found;
     },
-  }), [files, data]);
+  }), [files, data, choose]);
   const known = useRef(files);
   useLayoutEffect(() => { known.current = files; });
-  const openLink = useCallback((path: string) => { if (known.current.includes(path)) setChosen(path); }, []);
-  useEffect(() => { body.current?.scrollTo({ top: 0 }); }, [sel]);
+  const openLink = useCallback((p: string) => { if (known.current.includes(p)) choose(p); }, [choose]);
+  useEffect(() => { scroll.current?.scrollTo({ top: 0 }); }, [path]);
+  const added = useMemo(() => (view?.kind === 'md' && view.compare ? addedLines(view.compare.diff) : undefined), [view]);
 
-  if (!sel) {
-    return <div className="k-specdoc"><div className="k-specdoc__empty"><span>{error ? 'The spec didn’t load.' : spec ? 'No spec yet' : ''}</span></div></div>;
-  }
-  const content = file.data?.content ?? '';
-  const list = <Files files={files} sel={sel} onPick={setChosen} />;
-  if (sel.endsWith('.json')) {
+  if (!path) return <div className="k-specdoc"><div className="k-specdoc__empty"><span>{empty}</span></div></div>;
+  const list = <Files files={files} sel={path} onPick={choose} />;
+  const picker = version === undefined ? null : <VersionPick versions={doc.versions} version={version} titles={doc.titles} onPick={doc.pick} compare={doc.compare} />;
+
+  if (path.endsWith('.json')) {
+    const c = view?.kind === 'json' ? view.compare : null, lines = c && !c.diff.capped;
     return (
-      <figure className="k-code" data-doc>
-        <div className="k-code__head"><Icon name="brackets-curly" /><Path full={root + sel} kind="code" />{list}<Copy text={prettyJson(content)} /></div>
-        <div ref={body} className="k-code__scroll" tabIndex={0} role="region" aria-label={sel.split('/').pop()}>{file.data && <JsonView content={content} />}</div>
+      <figure className={`k-code${lines ? ' k-code--diff' : ''}`} data-doc>
+        <div className="k-code__head">
+          <Icon name={lines ? 'git-diff' : 'brackets-curly'} /><Path full={root + path} kind="code" />
+          {c && <span className="k-code__stat k-num" {...tip(`${c.diff.added} added · ${c.diff.removed} removed`)}><span className="k-code__plus">+{c.diff.added}</span><span className="k-code__minus">−{c.diff.removed}</span></span>}
+          {list}{picker}<Copy text={view?.kind === 'json' ? prettyJson(view.content) : ''} />
+        </div>
+        <div ref={scroll} className="k-code__scroll" tabIndex={0} role="region" aria-label={path.split('/').pop()} aria-busy={busy || undefined}>
+          {view?.kind === 'say' ? <Say text={view.text} />
+            : view?.kind === 'json' ? (c?.diff.capped ? <Say text="This file changed throughout" /> : c ? <JsonDiffView diff={c.diff} /> : <JsonView content={view.content} />)
+            : null}
+        </div>
       </figure>
     );
   }
+  const c = view?.kind === 'md' ? view.compare : null;
   return (
-    <div className="k-specdoc" data-doc>
-      <header className="k-specdoc__head"><Icon name="file-text" /><Path full={root + sel} kind="specdoc" />{list}</header>
-      <div ref={body} className="k-specdoc__body">
-        {file.error ? <p className="k-specdoc__p">This file didn’t open.</p> : file.data && <MarkdownView content={content} path={sel} onOpen={openLink} />}
+    <div className="k-specdoc" data-doc {...(c ? { 'data-compare': '' } : {})}>
+      <header className="k-specdoc__head"><Icon name="file-text" /><Path full={root + path} kind="specdoc" />{list}{picker}</header>
+      <div className="k-specdoc__note" role="status">
+        {c && (
+          <>
+            <Icon name="git-diff" size="sm" />
+            {c.diff.added + c.diff.removed ? <><span className="k-specdoc__plus k-num">+{c.diff.added}</span><span className="k-specdoc__minus k-num">−{c.diff.removed}</span><span>since version {c.since}</span></> : <span>No changes since version {c.since}</span>}
+            {c.diff.capped && <span>· This file changed throughout</span>}
+          </>
+        )}
+      </div>
+      <div ref={scroll} className="k-specdoc__body" aria-busy={busy || undefined}>
+        {view?.kind === 'say' ? <Say text={view.text} doc /> : view?.kind === 'md' && <MarkdownView content={view.content} path={path} onOpen={openLink} added={added} />}
       </div>
     </div>
   );

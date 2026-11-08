@@ -5,6 +5,7 @@
  * undone. An undo on its way counts already; one that failed or was stopped does not. Pure, for the thread, the top bar and
  * `bun test`.
  */
+import { LOOK_REQUEST, type SpecVersion } from 'studio-shared';
 import type { Job } from '@/lib/mock/studio/schemas';
 
 export type Standing = 'applying' | 'applied' | 'undone' | 'stopped' | 'failed' | 'data' | 'unchanged';
@@ -48,13 +49,16 @@ export function versionsOf(jobs: readonly Job[]): Version[] {
   const { asks, standing, current } = changesOf(jobs);
   const builds = jobs.filter((j) => j.kind === 'BUILD' && j.status === 'PASSED').sort((a, b) => a.number - b.number);
   const rows: Version[] = [
-    ...builds.map((j, i): Version => ({ job: j, kind: 'build', title: i ? 'Full build' : 'First full build', status: !current && i === builds.length - 1 ? 'live' : null })),
+    ...builds.map((j, i): Version => ({ job: j, kind: 'build', title: buildTitle(i === 0), status: !current && i === builds.length - 1 ? 'live' : null })),
     ...asks.filter((j) => standing(j) === 'applied' || standing(j) === 'undone').map((j): Version => ({
       job: j, kind: 'change', title: titleOf(j), status: j === current ? 'live' : standing(j) === 'undone' ? 'undone' : 'restore',
     })),
   ];
   return rows.sort((a, b) => b.job.number - a.job.number);
 }
+
+/** A build's name in a list of versions: the first one the app had, then each later one. The Versions popover and the spec's picker word it alike. */
+export const buildTitle = (first: boolean) => (first ? 'First full build' : 'Full build');
 
 /** A change's name: Studio's, else the person's words cut at a word (live-app.js). */
 export function titleOf(j: Pick<Job, 'title' | 'prompt'>): string {
@@ -95,3 +99,19 @@ export function tookOf(from: string | null | undefined, to: string | null | unde
 
 /** Money as the screens write it: "$0.27"; a call that cost less than a cent says so. */
 export const usd = (n: number) => (n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`);
+
+/**
+ * The picker's row for each version of the spec, by version number: a build and a change as the App view's Versions popover words them
+ * (`buildTitle`, `titleOf`); a plan as "First plan" (the first plan written from the brief), "A new look", its editor's own name for
+ * what it changed, else the person's words cut at a word, else "Plan written again". Never a number or a hash.
+ */
+export function versionTitles(versions: readonly SpecVersion[]): Map<number, string> {
+  const out = new Map<number, string>();
+  let plans = 0, builds = 0;
+  for (const v of versions) {
+    if (v.kind === 'build') out.set(v.version, buildTitle(builds++ === 0));
+    else if (v.kind === 'change') out.set(v.version, titleOf(v));
+    else out.set(v.version, v.prompt === LOOK_REQUEST ? 'A new look' : plans++ === 0 && !v.prompt ? 'First plan' : v.title || titleOf(v) || 'Plan written again');
+  }
+  return out;
+}

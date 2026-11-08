@@ -7,7 +7,7 @@ const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ESC[c]);
 
 /** One line of JSON in Kiln CodeBlock's palette (plan-spec.js `jsonLine`): keys, strings, numbers, true/false/null, punctuation. */
-function jsonLine(l: string) {
+export function jsonLine(l: string) {
   return esc(l).replace(/(&quot;)((?:[^&\\]|\\.|&(?!quot;))*?)&quot;(\s*:)?|(-?\b\d+(?:\.\d+)?\b)|\b(true|false|null)\b|([{}[\],:])/g, (_, q, str, colon, num, kw, pun) => {
     if (q) return colon ? `<span class="k-code__key">"${str}"</span><span class="k-code__pun">:</span>` : `<span class="k-code__${str.startsWith('$') ? 'hot' : 'str'}">"${str}"</span>`;
     if (num) return `<span class="k-code__num">${num}</span>`;

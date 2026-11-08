@@ -49,6 +49,8 @@ export type StopInfo = { kind: StopKind; resumable: boolean; ready?: number; tot
 export const REASON_MAX = 140;
 /** A website's plan line (`plan.say`) is cut here. */
 export const SAY_MAX = 280;
+/** What a spec edit calls itself in the version list ("Added an emergency contact"): asked for at 3–6 words, cut here. */
+export const SPEC_TITLE_MAX = 80;
 
 /** Cuts `text` to at most `max` characters, at a word when it can. */
 function clip(text: string, max: number): string {
@@ -76,6 +78,13 @@ export function cleanLead(raw: { page?: unknown; because?: unknown } | null | un
   if (!raw || typeof raw.page !== 'string' || !raw.page) return undefined;
   const because = cleanReason(raw.because);
   return { page: raw.page, ...(because ? { because } : {}) };
+}
+
+/** A spec edit's name for what it changed, as the version list carries it: whitespace folded, no closing `.!…:;,`, at most SPEC_TITLE_MAX characters. `undefined` when empty or not a string. */
+export function cleanSpecTitle(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const out = clip(raw.replace(/\s+/g, ' ').trim(), SPEC_TITLE_MAX).replace(/[\s.!…:;,]+$/, '');
+  return out || undefined;
 }
 
 /** A website's plan line: whitespace folded, at most SAY_MAX characters (a cut one ends “…”). `undefined` when empty or not a string. */
@@ -164,6 +173,8 @@ export type JobEvent =
   | { type: 'lane'; lane: LaneKey; state: LaneState; text?: string }
   /** The look the look agent set: its colours and fonts, and the direction it was drawn from. */
   | { type: 'spec.look'; design: DesignTokens; direction: string }
+  /** What a spec edit changed, in a few words (past tense: "Added an emergency contact"): the name of its version. Sent once, by the editor. */
+  | { type: 'spec.title'; title: string }
   /* ---- Builds: the look and the pages as they are made, then the real app ---- */
   /** What a build starts from, in its first second: the approved data model's size and the brief's screens. */
   | { type: 'build.plan'; tables: number; workflows: number; people: number; screens: { title: string; roles?: string }[] }
@@ -290,6 +301,15 @@ export type DesignTokens = {
 };
 
 export type StoredJobEvent = JobEvent & { seq: number; at: string };
+
+/**
+ * One version of an app's spec: what the spec was when a SPEC, BUILD or CHANGE job passed (`GET /projects/:slug/spec`, oldest first).
+ * `version` is the job's 1-based rank among the project's passed jobs of those kinds (by when they ended, then id), so it never changes
+ * for a version that exists; `at` is when it ended; `title` is the job's own (`BuildJob.title`) and `prompt` what the person asked,
+ * cut at 200 characters, for the label of a version with none; `kept`: its snapshot of the files can be read (a project from before
+ * versions were kept has none).
+ */
+export type SpecVersion = { version: number; jobId: string; at: string; kind: 'plan' | 'build' | 'change'; title: string | null; prompt: string | null; kept: boolean };
 
 /** How long an interview run (a turn, or an edit) may take before the API stops it: the page reads the brief again by then. */
 export const INTERVIEW_TURN_LIMIT_MS = 240_000;

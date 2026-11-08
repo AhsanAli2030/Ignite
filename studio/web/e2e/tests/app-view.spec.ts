@@ -9,7 +9,7 @@ import { test, expect, shot, consoleErrors, answered } from '../fixtures';
  */
 const MOCK = '/api/mock/studio';
 const scenario = async (request: APIRequestContext, status: string, changes = false) =>
-  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, changes, finished: true } })).ok()).toBe(true);
+  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, changes, finished: true, onePlan: true } })).ok()).toBe(true);
 
 const ASK = 'Put a Book appointment button at the top of Today';
 const thread = (page: Page) => page.locator('.s-thread');

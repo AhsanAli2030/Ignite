@@ -10,7 +10,7 @@ import { test, expect, shot, consoleErrors } from '../fixtures';
 const MOCK = '/api/mock/studio';
 type P = { slug: string; name: string; status: string; kind: 'APP' | 'SITE' };
 const scenario = async (request: APIRequestContext, status: string, o: { slug?: string; at?: number } = {}) =>
-  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: o.slug ?? 'harbour', status, at: o.at, finished: true } })).ok()).toBe(true);
+  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: o.slug ?? 'harbour', status, at: o.at, finished: true, onePlan: true } })).ok()).toBe(true);
 /** Harbour's build held 6.5 s in: Today has its top and first section made, its second in the kiln, its third still raw. */
 const midBuild = (request: APIRequestContext) => scenario(request, 'BUILDING', { at: 6.5 });
 const projects = async (request: APIRequestContext): Promise<P[]> => (await request.get(`${MOCK}/projects`)).json();

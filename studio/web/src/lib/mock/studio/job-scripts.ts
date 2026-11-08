@@ -76,6 +76,9 @@ export const scriptLength = (s: Scripted[]) => s[s.length - 1][0];
 const byTime = (xs: Scripted[]) => xs.sort((a, b) => a[0] - b[0]);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** What the spec editor calls a change in the version list (the real editor writes it; the prototype knows the one edit it can make). Any other edit has no title. */
+const EDIT_TITLES: [RegExp, string][] = [[/emergency contact/i, 'Added an emergency contact']];
+
 /**
  * The Plan job of an app (a SPEC job): the data model, workflows, screens and look written side by side, the demo
  * data, then the checker. With `prev` it is an edit: it starts from that plan and writes only what differs
@@ -142,6 +145,8 @@ export function specRun(plan: Plan, opts: { prev?: Plan; edit?: string; lookOnly
   at(t + 2, { type: 'spec.issue', level: 'warning', where: '#/backend/entities/0', message: 'No unique key besides the id: duplicates are possible' });
   at(t + 3, { type: 'spec.check', ok: true, errors: 0, warnings: 1, round: 1 });
   lane(t + 3, 'check', 'done', '1 note');
+  const named = opts.edit ? EDIT_TITLES.find(([re]) => re.test(opts.edit!))?.[1] : undefined;
+  if (named) at(t + 4, { type: 'spec.title', title: named });
   at(t + 4, { type: 'phase', phase: 'done', label: 'Done' });
   at(t + 4, { type: 'done', ok: true, summary: lookOnly ? 'A new look, ready for you to review.' : prev ? 'The plan is changed and checked.' : `${model.entities.length} tables, ${model.workflows.length} workflow${model.workflows.length === 1 ? '' : 's'}, ${plan.screens.pages.length} pages and a look, ready for you to review.`, gaps: [] });
   return byTime(out);

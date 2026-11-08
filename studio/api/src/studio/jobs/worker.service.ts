@@ -6,7 +6,8 @@ import { BUILDER_ENTRY, CRAWL, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, claudeChild
 import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, waitHttp, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
-import { LOOK_REQUEST, briefSchema, cleanLead, cleanReason, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type StopKind, type TokenTotals } from '../shared';
+import { snapshotSpec } from '../spec-versions';
+import { LOOK_REQUEST, briefSchema, cleanLead, cleanReason, cleanSpecTitle, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type StopKind, type TokenTotals } from '../shared';
 import { SiteRun, SiteWorker } from '../site/site-worker';
 import { UsageService } from '../usage.service';
 import { JobsService } from './jobs.service';
@@ -63,7 +64,7 @@ const ANSI = /\u001b\[[0-9;]*m/g;
 const FORWARD = new Set([
   'phase', 'note', 'file', 'gate', 'screenshot', 'error', 'activity', 'lane', 'build.plan', 'build.lead', 'build.design', 'build.page', 'build.shot', 'build.agent', 'reply',
   'spec.base', 'spec.plan', 'spec.snapshot', 'spec.roles', 'spec.entity', 'spec.workflow', 'spec.seed', 'spec.issue', 'spec.check', 'spec.look',
-  'spec.screens', 'spec.direction',
+  'spec.screens', 'spec.direction', 'spec.title',
   // a change from the Preview: the agent's steps and words, the app catching up, the pictures before and after
   'step', 'say', 'live', 'change.shot',
 ]);
@@ -203,6 +204,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       await this.builder(run, 'build', undefined, pages ? PAGES_ENTRY : BUILDER_ENTRY, pages ? await this.continueArgs(run) : []);
       await this.verify(run);
 
+      // the spec as built is this build's version, kept before `done` so a page that reads the versions on `done` finds it
+      snapshotSpec(run.slug, jobDir(run.id));
       await this.phase(run, 'done', 'Done');
       await this.emit(run, { type: 'done', ok: true, summary: this.summary(run), webPort: run.webPort, apiPort: run.apiPort, gaps: this.gaps(run.slug) });
       await this.jobs.finish(run.id, 'PASSED');
@@ -290,6 +293,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         throw new BuildStop(code === 2 ? 'The spec still has problems after its fix rounds.' : `The spec run stopped unexpectedly (exit ${code})${tail ? `: ${tail}` : '.'}`,
           code === 2 ? 'Stopped: the checker still finds problems. Ask for a change, or build the spec again.' : undefined);
       }
+      snapshotSpec(run.slug, dir);   // this plan is a version of the spec, kept before `done` (see the build's)
       await this.emit(run, { type: 'done', ok: true, summary: run.prompt ? 'The change is in the spec, checked and seeded.' : 'The data model and workflows are written, checked and seeded. Review them, then approve the spec to build the app.', gaps: [] });
       await this.jobs.finish(run.id, 'PASSED');
     } catch (e) {
@@ -357,6 +361,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       // the preview should be answering with the change; start it if it isn't
       if (!(await listening(run.webPort))) await this.preview.start(run.slug, run.webPort, run.apiPort);
       void this.preview.snap(run.slug, run.webPort);
+      snapshotSpec(run.slug, dir);   // the spec with this change (or put back) is a version of it, kept before `done`
       await this.phase(run, 'done', 'Done');
       await this.emit(run, { type: 'done', ok: true, summary: run.reply || 'The change is live.', gaps: [] });
       await this.jobs.finish(run.id, 'PASSED');
@@ -580,6 +585,11 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     if (!FORWARD.has(e.type)) return;
     // the words a person reads on the Build page are cut here, whatever the builder sent: a fixer's reason for a failed page
     if (e.type === 'build.page' && 'reason' in e) e = { ...e, reason: cleanReason(e.reason) };
+    if (e.type === 'spec.title') {   // the name of a spec edit's version, cut as a title is
+      const title = cleanSpecTitle(e.title);
+      if (!title) return;
+      e = { type: 'spec.title', title };
+    }
     if (e.type === 'build.lead') {   // the page it begins with must name one; its reason is read as every reason is
       const lead = cleanLead(e);
       if (!lead) return;

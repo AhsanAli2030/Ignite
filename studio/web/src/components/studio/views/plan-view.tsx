@@ -119,7 +119,7 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
             fold: { a: { icon: 'flow-arrow', label: 'Map' }, b: { icon: 'file-text', label: 'Spec' } },
           }}
           a={{ className: 's-plan-map', label, live: !!run?.live, children: flow }}
-          b={{ className: 's-plan-spec', label: 'Spec', children: <PlanSpecPanel ref={spec} slug={slug} data={data} /> }}
+          b={{ className: 's-plan-spec', label: 'Spec', children: <PlanSpecPanel key={slug} ref={spec} slug={slug} data={data} /> }}
         />
       ) : (
         <div className="s-plan-body"><section className="s-plan-map" aria-label={label}>{flow}<Unreadable open={plan.unreadable} /></section></div>

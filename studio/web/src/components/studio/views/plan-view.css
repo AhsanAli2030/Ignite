@@ -35,5 +35,16 @@
 .s-plan-files .k-specdoc__menu { width: 304px; max-height: min(560px, calc(100vh - 220px)); overflow: auto; scrollbar-width: thin; }
 .s-plan-files .k-specdoc__opt-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* the version picker (SpecDoc's own menu, listing versions): a long history scrolls inside it; a version made before versions were kept is listed but off */
+.s-plan-versions .k-specdoc__menu { max-height: min(420px, calc(100vh - 220px)); overflow: auto; scrollbar-width: thin; }
+.s-plan-versions .k-specdoc__opt[aria-disabled="true"] { cursor: not-allowed; }
+.s-plan-versions .k-specdoc__opt[aria-disabled="true"]:is(:hover, :active) { background: transparent; }
+.s-plan-versions .k-specdoc__opt[aria-disabled="true"] :is(.k-specdoc__opt-t, .k-specdoc__opt-w, .k-specdoc__opt-d) { color: var(--text-disabled); }
+.s-plan-versions__kind { display: inline-block; margin: -2px 4px 0 0; vertical-align: middle; }   /* a build or a change says so before its words, as the Versions popover does */
+/* a list opened or closed from the keyboard shows no motion (the pointer's grows from its corner) */
+.s-plan-spec .k-specdoc__menu[data-instant] { transition: none; }
+/* one sentence where a file would be: it is not in this version, or it did not load */
+.s-plan-say { margin: 0; padding: 16px 20px; color: var(--text-muted); font: 400 13px/18px var(--font-sans); }
+
 /* phones: the spec waits for a wider screen */
 @media (max-width: 760px) { .s-plan-body > .s-plan-spec { display: none; } .s-plan-body { grid-template-columns: minmax(0, 1fr); } }

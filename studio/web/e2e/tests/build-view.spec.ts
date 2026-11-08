@@ -10,7 +10,7 @@ import { test, expect, shot, consoleErrors, answered } from '../fixtures';
  */
 const MOCK = '/api/mock/studio';
 const scenario = async (request: APIRequestContext, status: string, opts: { play?: boolean; from?: number; stop?: 'cost' | 'time' } = {}) =>
-  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, ...opts } })).ok()).toBe(true);
+  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, onePlan: true, ...opts } })).ok()).toBe(true);
 
 const PAGES = ['today', 'my-day', 'appointments', 'patients', 'clinics', 'invoices', 'book', 'sign-in'];
 const HARBOUR_CANVAS = 'rgb(246, 248, 247)';   // #F6F8F7: the plan's look, the app's own ground
