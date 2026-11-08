@@ -143,3 +143,58 @@ describe('the map of windows', () => {
   });
 });
 
+describe('a database that fails is not a wrong password', () => {
+  /** A service whose lookup throws while `down.on` and can be held (`gate`) so a test can move the clock during an attempt. */
+  function flaky() {
+    const down = { on: true, gate: null as Promise<void> | null };
+    const user = { id: 'u1', email: 'iris@studio.dev', firstName: 'Iris', lastName: 'Vance', role: 'ADMIN', isActive: true, passwordHash: hash };
+    const prisma = {
+      user: { findUnique: async () => { if (down.gate) await down.gate; if (down.on) throw new Error('P1001 cannot reach the database'); return user; } },
+      refreshToken: { create: async () => ({}) },
+    };
+    const svc = new AuthService(prisma as never, { signAsync: async () => 'token' } as never, { get: () => 'x' } as never);
+    return { svc, down, windows: () => (svc as unknown as { attempts: Map<string, { fails: number; until: number }> }).attempts };
+  }
+  const thrown = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e as Error);
+
+  test('ten lookups that fail are not ten guesses: the original error comes back, and the right password signs in afterwards, not 429', async () => {
+    const { svc, down, windows } = flaky();
+    for (let i = 0; i < LOGIN_MAX_FAILS; i++) {
+      const e = await thrown(svc.login('iris@studio.dev', 'right-password', '10.0.0.1'));
+      expect(e?.message).toBe('P1001 cannot reach the database');
+    }
+    expect(windows().size).toBe(0);   // each attempt was given back
+    down.on = false;
+    expect(await outcome(svc.login('iris@studio.dev', 'right-password', '10.0.0.1'))).toBe('in');
+  });
+
+  test('a burst that meets the outage is given back too, and the wrong passwords before it still count', async () => {
+    const { svc, down, windows } = flaky();
+    down.on = false;
+    for (let i = 0; i < 3; i++) await outcome(wrongTo(svc));   // three real wrong passwords
+    down.on = true;
+    await Promise.all(Array.from({ length: 5 }, () => thrown(svc.login('iris@studio.dev', 'x', '10.0.0.1'))));
+    expect(windows().get('10.0.0.1|iris@studio.dev')?.fails).toBe(3);
+    down.on = false;
+    for (let i = 0; i < LOGIN_MAX_FAILS - 3; i++) expect(await outcome(wrongTo(svc))).toBe(401);
+    expect(await outcome(wrongTo(svc))).toBe(429);
+  });
+
+  test('an attempt that fails after its window ended and a new one began gives nothing back to the new one', async () => {
+    setSystemTime(new Date('2026-11-09T10:00:00Z'));
+    const { svc, down, windows } = flaky();
+    let open!: () => void;
+    down.gate = new Promise<void>((r) => { open = r; });
+    const first = thrown(svc.login('iris@studio.dev', 'x', '10.0.0.1'));   // counted in the first window, held at the lookup
+    setSystemTime(new Date(Date.now() + LOGIN_WINDOW_MS));                 // that window ends
+    down.gate = null;
+    down.on = false;
+    await outcome(wrongTo(svc));                                           // a new window opens, with one wrong password
+    down.on = true;
+    open();                                                                // the held lookup now fails
+    expect((await first)?.message).toBe('P1001 cannot reach the database');
+    expect(windows().get('10.0.0.1|iris@studio.dev')?.fails).toBe(1);
+  });
+});
+const wrongTo = (svc: AuthService) => svc.login('iris@studio.dev', 'nope', '10.0.0.1');
+

@@ -68,15 +68,23 @@ export class AuthService {
     return a && a.until > now && a.fails >= LOGIN_MAX_FAILS ? Math.ceil((a.until - now) / 1000) : 0;
   }
 
-  /** Counts an attempt in `key`'s window, opening a new one (at the end of the map) when it has none or its last has ended. */
+  /** Counts an attempt in `key`'s window, opening a new one (at the end of the map) when it has none or its last has ended; returns the window it counted in. */
   private count(key: string, now: number) {
     const a = this.attempts.get(key);
     if (a && a.until > now) {
       a.fails++;
-      return;
+      return a;
     }
+    const opened = { fails: 1, until: now + LOGIN_WINDOW_MS };
     this.attempts.delete(key);
-    this.attempts.set(key, { fails: 1, until: now + LOGIN_WINDOW_MS });
+    this.attempts.set(key, opened);
+    return opened;
+  }
+
+  /** Gives an attempt back: only to the window it was counted in (one that ended and started again during the wait is not touched), and never below 0. */
+  private release(key: string, slot: { fails: number }) {
+    if (this.attempts.get(key) !== slot || slot.fails < 1) return;
+    if (--slot.fails === 0) this.attempts.delete(key);
   }
 
   private accessSecret() {
@@ -133,16 +141,25 @@ export class AuthService {
    * Signs in. After LOGIN_MAX_FAILS attempts inside LOGIN_WINDOW_MS from one address for one email it answers 429 until the window ends, whatever
    * password comes (so a guess cannot tell it was right); a success clears the count. An attempt is counted before anything is awaited, so a burst
    * of parallel guesses is counted as they arrive, not after the first has been checked: exactly LOGIN_MAX_FAILS of them get an answer. The password is
-   * checked without blocking the loop that serves builds.
+   * checked without blocking the loop that serves builds. An attempt that fails for another reason (the database is down) is not a wrong password and is not counted.
    */
   async login(email: string, password: string, from = ''): Promise<IssuedSession> {
     const key = `${from}|${email.trim().toLowerCase()}`;
     const now = Date.now();
     const wait = this.wait(key, now);
     if (wait) throw new TooManySignIns(wait);
-    this.count(key, now);
-    const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user || !user.isActive || !(await bcrypt.compare(password, user.passwordHash))) throw new UnauthorizedException('Invalid email or password');
+    const slot = this.count(key, now);
+    let user: User | null;
+    let right = false;
+    try {
+      user = await this.prisma.user.findUnique({ where: { email } });
+      right = !!user && user.isActive && (await bcrypt.compare(password, user.passwordHash));
+    } catch (e) {
+      // the database (or the check) failed, which says nothing about the password: the attempt is given back, so an outage cannot lock a person out
+      this.release(key, slot);
+      throw e;
+    }
+    if (!user || !right) throw new UnauthorizedException('Invalid email or password');
     this.attempts.delete(key);
     return this.issueSession(user);
   }
