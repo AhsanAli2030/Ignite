@@ -1,5 +1,6 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
@@ -86,6 +87,7 @@ const moodOf = (p: Project) =>
  * default, so with no view chosen it follows the status as it changes (the status-change rule); a chosen view stays.
  */
 export function WorkspaceFrame({ slug }: { slug: string }) {
+  const qc = useQueryClient();
   const projectRead = useProject(slug);
   const { data: p, error } = projectRead;
   const gone = !!error && whyFailed(error) === 'gone';   // no such project: it was never here, or it was deleted while it was open
@@ -230,7 +232,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
       sentence={why === 'gone' ? 'This project isn’t here.' : why === 'forbidden' ? 'You don’t have access to this project.' : loadFailed(error, 'This project')}
       tech={error instanceof Error ? error.message : undefined}
     >
-      {why !== 'gone' && why !== 'forbidden' && <StateButton primary busy={projectRead.isFetching} onClick={() => void projectRead.refetch()}>Try again</StateButton>}
+      {why !== 'gone' && why !== 'forbidden' && <StateButton primary busy={projectRead.isFetching} onClick={() => void qc.invalidateQueries({ queryKey: ['studio'] })}>Try again</StateButton>}   {/* everything that failed with it is read again, not only the project */}
       <StateButton primary={why === 'gone' || why === 'forbidden'} onClick={() => router.push('/')}>All projects</StateButton>
     </Gone>
   );
