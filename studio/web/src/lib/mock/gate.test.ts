@@ -28,7 +28,7 @@ test('in mock mode nothing is rewritten: the mock routes answer as they are', as
 const METHODS = ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 const root = path.join(import.meta.dir, '../../app/api/mock');
 const routes = (dir: string): string[] =>
-  readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? routes(path.join(dir, e.name)) : e.name === 'route.ts' ? [path.join(dir, e.name)] : []));
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? routes(path.join(dir, e.name)) : /^route\.[cm]?[jt]sx?$/.test(e.name) ? [path.join(dir, e.name)] : []));
 type Handler = (req: Request, ctx: { params: Promise<Record<string, unknown>> }) => Response | Promise<Response>;
 // whatever params a dynamic segment asks for ('x'; a catch-all gets an array, which is also a string-like for the handlers' purposes)
 const params = () => Promise.resolve(new Proxy({}, { get: (_, key) => (key === 'then' ? undefined : ['x']) }) as Record<string, unknown>);
