@@ -6,7 +6,7 @@
 'use client';
 
 import { AuthGuard, AuthProvider } from '@/components/auth';
-import { ErrorBoundary } from '@/components/common';
+import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 
 export default function StudioLayout({ children }: { children: React.ReactNode }) {
   return (

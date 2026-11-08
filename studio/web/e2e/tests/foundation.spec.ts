@@ -42,19 +42,28 @@ test.describe('foundation', () => {
     await page.goto('/');
     const style = await page.evaluate(() => {
       const b = document.createElement('button');
-      b.className = 'inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground mt-3 ml-2';
+      b.className = 'inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground mt-3 mr-2';   // Tailwind builds only the utilities the source uses: these are all in src
       b.textContent = 'Button';
       document.body.append(b);
       const probe = document.createElement('i');
       const resolve = (token: string) => { probe.style.color = `var(${token})`; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; };
       const cs = getComputedStyle(b);
-      return { color: cs.color, onPrimary: resolve('--on-primary'), bg: cs.backgroundColor, primary: resolve('--primary'), mt: cs.marginTop, ml: cs.marginLeft, weight: cs.fontWeight, size: cs.fontSize };
+      return { color: cs.color, onPrimary: resolve('--on-primary'), bg: cs.backgroundColor, primary: resolve('--primary'), mt: cs.marginTop, mr: cs.marginRight, weight: cs.fontWeight, size: cs.fontSize };
     });
     expect(style.color).toBe(style.onPrimary);
     expect(style.bg).toBe(style.primary);
     expect(style.color).not.toBe(style.bg);
-    expect([style.mt, style.ml]).toEqual(['12px', '8px']);
+    expect([style.mt, style.mr]).toEqual(['12px', '8px']);
     expect([style.weight, style.size]).toEqual(['500', '14px']);
+  });
+
+  test('a page that is not there says so, and Go home goes to Home', async ({ page }) => {
+    const res = await page.goto('/nowhere-at-all');
+    expect(res?.status()).toBe(404);
+    await expect(page.getByRole('heading', { level: 1, name: 'Page Not Found' })).toBeVisible();
+    await page.getByRole('link', { name: 'Go home' }).click();
+    await expect(page).toHaveURL('/');
+    await expect(page.locator('main')).toBeVisible();
   });
 
   test('no console errors', async ({ page }) => {

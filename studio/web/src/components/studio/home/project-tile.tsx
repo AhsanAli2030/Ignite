@@ -17,7 +17,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { MapLook, MapNode, TilePicture } from 'studio-shared';
-import { ErrorBoundary } from '@/components/common';
+import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { Icon } from '@/components/kiln/icon';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { fitMini, PageMini, useGoogleFonts, type MiniCtx, type MiniPart } from '@/components/studio/build/page-sketch';

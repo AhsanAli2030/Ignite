@@ -57,9 +57,9 @@ function Head({ run, job, turn, data, detail, site, onOpen }: { run: BuildRun | 
       <h2 className="k-sr">Build</h2>
       <div className="s-build-state" data-state={state ?? ''}>
         <span className="s-build-state__run"><span className="k-live" aria-hidden="true" /><span>Building</span>{state === 'running' && <Clock from={start} />}</span>
-        <span className="s-build-state__stop"><Icon name="stop" size="sm" /><span>Stopped</span></span>
-        <span className="s-build-state__fail"><Icon name="warning-circle" size="sm" /><span>Didn’t finish</span></span>
-        <span className="s-build-state__done"><Icon name="check-circle" size="sm" /><span>Live</span></span>
+        <span className="s-build-state__stop"><Icon name="stop" size="sm" className="s-build-state__stop-i" /><span>Stopped</span></span>
+        <span className="s-build-state__fail"><Icon name="warning-circle" size="sm" className="s-build-state__fail-i" /><span>Didn’t finish</span></span>
+        <span className="s-build-state__done"><Icon name="check-circle" size="sm" className="s-build-state__done-i" /><span>Live</span></span>
       </div>
       <span className="k-briefpanel__meta s-build-counts" aria-live="off" data-trunc>
         {state !== 'done' ? <>{n(made)} of {n(pages)} {tech ? 'routes' : 'pages'}</>

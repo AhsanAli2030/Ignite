@@ -203,7 +203,7 @@ function TurnBody({ turn, newest, project: p, setView }: { turn: Turn; newest: b
           context={`build ${helped.job.number}${failedPage?.path ? ` · page ${failedPage.path}` : ''} · attempt ${ATTEMPTS - build.tries} of ${ATTEMPTS}`}
           state={card} verb={build.acting === 'retry' ? 'Trying again' : 'Fixing it'}
           work={failedPage ? `Writing the ${failedPage.title} page again` : 'Building it again'}
-          tries={build.tries} safe="Every page made so far is kept" className="s-build-err" glyph
+          tries={build.tries} safe="Every page made so far is kept" glyph
           fixed={failedPage ? { what: `made the ${failedPage.title} page`, tip: `Show the ${failedPage.title} page`, onOpen: () => show(failedPage.id) } : undefined}
           onFix={() => build.fix()} onRetry={build.retry}
         />

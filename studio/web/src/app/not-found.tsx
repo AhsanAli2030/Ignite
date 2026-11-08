@@ -32,9 +32,9 @@ export default function NotFound() {
         </p>
         <div className="flex flex-col gap-3 sm:flex-row">
           <Button asChild>
-            <Link href="/template/dashboard">
+            <Link href="/">
               <Home className="mr-2 h-4 w-4" />
-              Go to Dashboard
+              Go home
             </Link>
           </Button>
           <Button variant="outline" onClick={() => router.back()}>

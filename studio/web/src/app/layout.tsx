@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { KilnScript } from '@/components/kiln/kiln-script';
-import { ThemeProvider } from '@/components/theme';
+import { ThemeProvider } from '@/components/theme/ThemeProvider';
 import { QueryProvider } from '@/components/query-provider';
 import { Toaster } from '@/components/ui/sonner';
 import './fonts.css';

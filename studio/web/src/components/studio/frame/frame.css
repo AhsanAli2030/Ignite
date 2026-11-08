@@ -8,7 +8,6 @@
 .s-thread { overflow: auto; padding: 20px 8px 48px 4px; display: flex; flex-direction: column; gap: 20px; min-height: 0; scroll-behavior: smooth; }   /* 48px of air above the composer for Cinder */
 .s-thread > :first-child { margin-top: auto; }   /* every workspace screen: the thread sits at the bottom */
 .s-ask { padding: 0 8px; }   /* a question in the thread lines up with the words above it */
-.s-build-err .k-err__s[data-for="error"] > .k-i { color: var(--danger); }   /* the build's card: the live Cinder replaces its mark, a glyph keeps its place (build.css) */
 .s-panel { min-height: 0; min-width: 0; display: grid; }
 .s-panel > * { grid-area: 1 / 1; min-height: 0; min-width: 0; }
 
@@ -45,6 +44,3 @@
 
 /* a project that isn't there */
 .s-gone { display: grid; place-content: center; justify-items: center; gap: 16px; min-height: 100dvh; color: var(--text-secondary); }
-
-/* an image that did not go (the composer's "Add images"): its glyph and name say so; the chip itself is Kiln's */
-.s-attach[data-state="failed"] > .k-i, .s-attach[data-state="failed"] > .k-chip__text { color: var(--danger); }

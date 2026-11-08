@@ -73,8 +73,8 @@ function Head({ run, data, detail, startedAt, site }: { run: PlanRun | null; dat
       <h2 className="k-sr">Plan</h2>
       <div className="s-plan-state" data-state={state ?? ''}>
         <span className="s-plan-state__run"><span className="k-live" aria-hidden="true" /><span>Planning</span>{state === 'running' && <Clock from={startedAt} />}</span>
-        <span className="s-plan-state__stop"><Icon name="stop" size="sm" /><span>Stopped</span></span>
-        <span className="s-plan-state__fail"><Icon name="warning-circle" size="sm" /><span>Needs a fix</span></span>
+        <span className="s-plan-state__stop"><Icon name="stop" size="sm" className="s-plan-state__stop-i" /><span>Stopped</span></span>
+        <span className="s-plan-state__fail"><Icon name="warning-circle" size="sm" className="s-plan-state__fail-i" /><span>Needs a fix</span></span>
         <span className="s-plan-state__ready"><Icon name="check" size="sm" /><span>Plan ready</span></span>
       </div>
       <span className="k-briefpanel__meta s-plan-counts" aria-live="off" data-trunc>
