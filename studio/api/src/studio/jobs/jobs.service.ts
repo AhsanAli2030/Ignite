@@ -35,6 +35,8 @@ export class JobsService {
   readonly bus = new EventEmitter();
   private seqs = new Map<string, number>();
   private chains = new Map<string, Promise<unknown>>();
+  /** The words of the last `error` stored for each job that has had one: the same failure is told once. */
+  private lastError = new Map<string, string>();
 
   constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService, private readonly sites: SiteService, private readonly assets: AssetsService) {
     this.bus.setMaxListeners(200);
@@ -51,6 +53,12 @@ export class JobsService {
   }
 
   private async write(jobId: string, event: JobEvent): Promise<StoredJobEvent> {
+    // A runner says why it failed and the worker says it again, in the same words (both are forwarded): the log and the Build page have it once.
+    if (event.type === 'error') {
+      if (this.lastError.get(jobId) === event.message) return { ...event, seq: this.seqs.get(jobId) ?? 0, at: new Date().toISOString() } as StoredJobEvent;
+      this.lastError.set(jobId, event.message);
+    }
+    if (event.type === 'done') this.lastError.delete(jobId);
     let seq = this.seqs.get(jobId);
     if (seq === undefined) {
       const last = await this.prisma.jobEvent.findFirst({ where: { jobId }, orderBy: { seq: 'desc' }, select: { seq: true } });
