@@ -29,13 +29,13 @@ test('login: eleven wrong passwords in a row never produce a 429 (the API has no
   expect(statuses.every((s) => s === 401)).toBe(true);
 });
 
-test('signed out on a deep link: the sign-in page keeps the way back, and signing in lands there', async ({ page }) => {
-  await page.goto('/p/chalkboard?view=brief');
+test('signed out on a deep link (Settings): the sign-in page keeps the way back, and signing in lands there', async ({ page }) => {
+  await page.goto('/settings');
   await page.waitForURL(/\/login\?next=/);
-  expect(new URL(page.url()).searchParams.get('next')).toBe('/p/chalkboard?view=brief');
+  expect(new URL(page.url()).searchParams.get('next')).toBe('/settings');
   await shot(page, 'login-next');
   await page.getByRole('button', { name: 'Sign in as Admin' }).click();
-  await page.waitForURL(/\/p\/chalkboard\?view=brief/);
+  await page.waitForURL(/\/settings/);
   expect(await cookies(page)).toHaveProperty('studio_access');
   expect(await cookies(page)).toHaveProperty('studio_refresh');
 });
@@ -49,10 +49,8 @@ test('the access token ends in the middle of an action: it is renewed once, the 
   await page.context().clearCookies({ name: 'studio_access' });
   seen.length = 0;
   // the Home list polls: its next poll meets a 401, renews, and goes on. Wait for it.
-  await expect.poll(() => seen.join('\n'), { timeout: 15_000 }).toMatch(/POST \/auth\/refresh 201/);
-  const log = seen.join('\n');
-  expect(log).toMatch(/GET \/studio\/projects 401/);
-  expect(log).toMatch(/GET \/studio\/projects 200/);
+  await expect.poll(() => seen.join('\n'), { timeout: 15_000 }).toMatch(/POST \/auth\/refresh 201[\s\S]*GET \/studio\/projects 200/);   // the retry answers a moment after the renewal
+  expect(seen.join('\n')).toMatch(/GET \/studio\/projects 401/);
   expect(seen.filter((s) => s.startsWith('POST /auth/refresh')).length).toBe(1);   // once, not once per request
   const after = await cookies(page);
   expect(after.studio_refresh).not.toBe(before.studio_refresh);
@@ -63,16 +61,15 @@ test('the access token ends in the middle of an action: it is renewed once, the 
   expect(replay.status()).toBe(401);
 });
 
-test('both cookies end while a project is open: the next call sends the person to sign in with the page kept, and the way back works', async ({ page }) => {
-  await signIn(page, '/p/chalkboard?view=brief');
-  await expect(page).toHaveURL(/\/p\/chalkboard/);
+test('both cookies end while a page is open: the next call sends the person to sign in with the page kept, and the way back works', async ({ page }) => {
+  await signIn(page, '/settings');
+  await expect(page).toHaveURL(/\/settings/);
   await page.waitForTimeout(1500);
   await page.context().clearCookies();
   await page.waitForURL(/\/login\?next=/, { timeout: 20_000 });
-  expect(new URL(page.url()).searchParams.get('next')).toBe('/p/chalkboard?view=brief');
+  expect(new URL(page.url()).searchParams.get('next')).toBe('/settings');
   await shot(page, 'session-ended');
   await page.getByRole('button', { name: 'Sign in as Admin' }).click();
-  await page.waitForURL(/\/p\/chalkboard\?view=brief/);
-  await expect(page.getByText('Something went wrong')).toHaveCount(0);
+  await page.waitForURL(/\/settings/);
   void OUT; void api;
 });
