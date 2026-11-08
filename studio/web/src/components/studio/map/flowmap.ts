@@ -406,9 +406,8 @@ export class FlowMapEngine {
     board.dataset.density = NW >= K.NWfull && NH >= K.NHfull ? 'full' : 'lite';
     if (NW < 132) board.dataset.narrow = '2'; else if (NW < 160) board.dataset.narrow = '1'; else board.removeAttribute('data-narrow');
     const used = 2 * NH + 2 * G + drop + (RH ? HH + RH + G : 0), y0 = P + G + Math.max(0, (lh - 2 * P - used) / 2), rowW = nk * NW + (nk - 1) * GS, x0 = (lw - rowW) / 2;
-    const reach = D.held ? Math.max(lw, ...kids.map((n) => x0 + (n.idx ?? 0) * (NW + GS) + NW + P)) : lw;   // a page the preview adds lies past the row: the board grows, the row stays
-    if (reach > lw) { board.style.width = reach + 'px'; root.toggleAttribute('data-pan', true); }
-    D.nodes.forEach((n) => {
+    let reach = lw;   // the board's width: a page a preview adds that finds no place in view lies past the row, and the board grows
+    D.nodes.filter((n) => !n.free).forEach((n) => {
       const e = this.el(n.id), full = n.depth === 0 ? { x: (lw - NW) / 2, y: y0, w: NW, h: NH } : { x: x0 + (n.idx ?? 0) * (NW + GS), y: y0 + NH + G + drop, w: NW, h: NH };
       const c = brief ? { ...full, h: K.BH } : full;
       if (e) { box4(e, c.x, c.y, c.w, c.h); R[n.id] = this.ab(c); }
@@ -420,6 +419,44 @@ export class FlowMapEngine {
       const v0 = x.anchor === home?.id ? c - 8 - s.v : c - s.v / 2, B: Box = { u0: u, u1: u + s.u, v0, v1: v0 + s.v, uc: u + s.u / 2, vc: x.anchor === home?.id ? v0 + s.v - 10 : c };   // vc: where the quiet line meets it
       this.moveTo(e, u, v0); R['note:' + x.id] = B; hangs.set(x.anchor, B); above.set('note:' + x.id, A);
     });
+    /* the pages a preview adds (`free`): each takes the nearest free place wholly in view: beside the row first (the right of it, then the left, then further
+       out), then rows below it, nearest to the home page's line first. It must clear every piece and note, and so must the line from the bus down to it, which
+       enters its top where that is clear (the middle if it can, else nearer a side); when no place does, it follows the row past the visible map. */
+    const bus = (y0 + (brief ? K.BH : NH) + y0 + NH + G + drop) / 2, rc = (b: Box): Rect => ({ x: b.v0, y: b.u0, w: b.v1 - b.v0, h: b.u1 - b.u0 });
+    const enters = new Map<string, number>();   // where the line to a page that was placed enters its top
+    const lands = D.nodes.filter((n) => n.free && n.depth === 1);
+    if (lands.length) {
+      const pitch = NW + GS, hcx = lw / 2, hh = brief ? K.BH : NH, rowY = y0 + NH + G + drop, below = brief ? K.BH + 48 : NH + G, gap = 8;
+      const view = { x0: root.scrollLeft + P, x1: root.scrollLeft + aw - P, y0: root.scrollTop + P, y1: root.scrollTop + ah - P };
+      const used: Rect[] = [...D.nodes.filter((n) => !n.free && R[n.id]).map((n) => rc(R[n.id]!)), ...[...hangs.values()].map(rc)];
+      const clear = (r: Rect) => !used.some((u) => r.x < u.x + u.w + gap && u.x < r.x + r.w + gap && r.y < u.y + u.h + gap && u.y < r.y + r.h + gap);
+      const columns = Array.from({ length: Math.max(0, Math.floor((view.x1 - view.x0 - NW) / 20) + 1) }, (_, k) => view.x0 + k * 20);   // every place along a row below
+      const places = function* () {
+        for (let i = 0; i < 12; i++) yield { x: x0 + (i % 2 ? -(i + 1) / 2 : nk + (i >> 1)) * pitch, y: rowY };   // beside the row: its right, its left, further out
+        for (let r = 1; r < 8; r++) for (const x of [...columns].sort((a, b) => Math.abs(a + NW / 2 - hcx) - Math.abs(b + NW / 2 - hcx))) yield { x, y: rowY + r * below };
+      };
+      /** Where the line enters the page's top: the middle if the line down is clear, else the nearest point of its top that is. */
+      const entry = (t: Rect) => {
+        const xs = Array.from({ length: Math.floor((NW - 28) / 8) + 1 }, (_, k) => t.x + 14 + k * 8).sort((a, b) => Math.abs(a - (t.x + NW / 2)) - Math.abs(b - (t.x + NW / 2)));
+        return xs.find((x) => clear({ x: x - 2, y: bus, w: 4, h: t.y - bus }));
+      };
+      for (const n of lands) {
+        let c: Rect | undefined, at: number | undefined;
+        for (const p of places()) {
+          const t = { x: p.x, y: p.y, w: NW, h: hh };
+          if (t.x < view.x0 || t.x + t.w > view.x1 || t.y < view.y0 || t.y + t.h > view.y1 || !clear(t)) continue;   // not wholly in view, or on a piece
+          at = entry(t);
+          if (at !== undefined) { c = t; break; }
+        }
+        c ??= { x: x0 + (n.idx ?? 0) * pitch, y: rowY, w: NW, h: hh };   // none in view: past the row, where the data put it
+        const e = this.el(n.id);
+        if (e) { box4(e, c.x, c.y, c.w, c.h); R[n.id] = this.ab(c); }
+        enters.set(n.id, at ?? c.x + NW / 2);
+        used.push(c);
+        reach = Math.max(reach, c.x + c.w + P);
+      }
+      if (reach > lw) { board.style.width = reach + 'px'; root.toggleAttribute('data-pan', true); }
+    }
     const deep = Math.max(lh, ...[...hangs.values()].map((b) => b.u1 + P));   // a page with many questions reaches past the board: it grows to hold them
     if (deep > lh) { board.style.height = deep + 'px'; root.toggleAttribute('data-pan', true); }
     const ry = y0 + 2 * NH + G + drop + G, rw = Math.min(Math.max(NW, 140), 232), rx = (lw - (recs.length * rw + (recs.length - 1) * GS)) / 2;
@@ -428,7 +465,8 @@ export class FlowMapEngine {
     this.fitRows();
     (D.edges || []).forEach((e) => {   // home to each page: down, along a bus, down into its top; a question hangs from its page (or the question above it) by a quiet line
       const B = R[e.b], A = above.get(e.b) ?? R[e.a], gEl = $<SVGGElement>('[data-edge="' + e.id + '"]', board); if (!A || !B || !gEl) return;
-      const mid = (A.u1 + B.u0) / 2, pts: Pt[] = e.kind === 'soft' ? [[A.u1, B.vc], [B.u0 - 3, B.vc]] : Math.abs(A.vc - B.vc) < 1 ? [[A.u1, A.vc], [B.u0 - 3, B.vc]] : [[A.u1, A.vc], [mid, A.vc], [mid, B.vc], [B.u0 - 3, B.vc]];
+      const into = enters.get(e.b) ?? B.vc, mid = enters.has(e.b) ? bus : (A.u1 + B.u0) / 2;   // a page a preview placed is entered where the line down to it is clear
+      const pts: Pt[] = e.kind === 'soft' ? [[A.u1, B.vc], [B.u0 - 3, B.vc]] : Math.abs(A.vc - into) < 1 ? [[A.u1, A.vc], [B.u0 - 3, into]] : [[A.u1, A.vc], [mid, A.vc], [mid, into], [B.u0 - 3, into]];
       const r = route(pts.map((p) => this.xy(p)), e.kind !== 'soft'); gEl.children[0].setAttribute('d', r[0]); gEl.children[1].setAttribute('d', r[1]);
     });
     const svg = $<SVGSVGElement>('.s-fm-edges', board)!; svg.setAttribute('width', String(reach)); svg.setAttribute('height', String(deep));
@@ -469,6 +507,21 @@ export class FlowMapEngine {
       } else cell[n.id] = at(n.lane ?? 0, n.col ?? 0);
     });
     (D.records || []).forEach((r) => { cell['rec:' + r.id] = at(D.lanes.length, r.col); });
+    /* a piece a preview adds takes the nearest row of its lane that is free and wholly in view (the board's visible part: no pan, no zoom for a preview);
+       only when its lane has none does it stay where the data put it, past the grid, and the board grows */
+    const free = D.nodes.filter((n) => n.free && !n.gate);
+    if (free.length) {
+      const inset = P, sx = root.scrollLeft / z, sy = root.scrollTop / z, vw = aw / z, vh = ah / z;
+      const inView = (c: Rect) => c.x >= sx + inset && c.x + c.w <= sx + vw - inset && c.y >= sy + inset && c.y + (brief ? K.BH : c.h) <= sy + vh - inset;
+      const taken = new Set<string>([...D.nodes.filter((n) => !n.free && !n.gate).map((n) => `${n.lane ?? 0}:${n.col ?? 0}`), ...(D.notes ?? []).map((x) => `${x.lane ?? 0}:${x.col ?? 0}`)]);
+      for (const n of free) {
+        const lane = n.lane ?? 0, want = n.col ?? 0, ok = (r: number) => r >= 0 && r < nc && !taken.has(`${lane}:${r}`) && inView(at(lane, r));
+        let spot: number | undefined = ok(want) ? want : undefined;
+        for (let d = 1; spot === undefined && d <= nc; d++) spot = [want + d, want - d].find(ok);   // nearest first, the later row on a tie
+        if (spot !== undefined) cell[n.id] = at(lane, spot);
+        taken.add(`${lane}:${spot ?? want}`);
+      }
+    }
     let lw = g.lw, lh = g.lh;   // under a preview, what falls outside the real map's grid grows the board
     const reach = (c: Rect) => { if (D.held) { lw = Math.max(lw, c.x + c.w + P); lh = Math.max(lh, c.y + c.h + P); } };
     Object.keys(cell).forEach((id) => {

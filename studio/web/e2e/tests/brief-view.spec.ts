@@ -1414,7 +1414,12 @@ test.describe('answer previews', () => {
   /** Where every piece of the real map is (screens, notes and Cinder's perch aside): its box, by key. */
   const placed = (page: Page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('.s-fm [data-key]')].filter((e) => e.dataset.state !== 'ghost' && !e.closest('[data-state="ghost"]')).map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.key!, [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 2) / 2)]; })));
 
-  test('what is real does not move while a preview shows: every screen and note keeps its box, the new screen takes a cell of its own, and the map is as it was when the pointer leaves', async ({ page, request }) => {
+  /** Whether `inner` lies wholly inside `outer`. */
+  const within = (inner: { x: number; y: number; width: number; height: number }, outer: { x: number; y: number; width: number; height: number }) =>
+    inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
+
+  for (const [w, h] of [[1440, 900], [1280, 800]] as const) test(`what is real does not move while a preview shows (${w}): every screen and note keeps its box, the new screen takes a cell of its own, wholly in the map, and the map is as it was when the pointer leaves`, async ({ page, request }) => {
+    await page.setViewportSize({ width: w, height: h });
     await scenario(request, 'DRAFTING');
     await asking(page, request, { answered: 7, effects: PHYSIO });
     await open(page);
@@ -1428,6 +1433,7 @@ test.describe('answer previews', () => {
       expect(await placed(page)).toEqual(before);
       // the new screen is a cell of its own: it covers no screen and no note
       const mine = await box(node(page, 'my-day'));
+      expect(within(mine, await box(page.locator('.s-fm'))), 'my-day lies in the visible map').toBe(true);
       for (const key of Object.keys(before)) {
         const r = before[key] as number[];
         expect(mine.x < r[0] + r[2] && r[0] < mine.x + mine.width && mine.y < r[1] + r[3] && r[1] < mine.y + mine.height, `my-day over ${key}`).toBe(false);
@@ -1628,6 +1634,10 @@ test.describe('answer previews', () => {
     await expect(note(page, 'q-open')).toHaveText('If they miss it?');
     await expect(note(page, 'q-0')).toHaveText('Who hears about changes?');   // the artifact's own pending pieces
     await expect(note(page, 'q-1')).toHaveText('Their first screen?');
+    // "Their first screen?" hangs in the physio's lane, level with Patients, as the artifact draws it
+    const physio = await box(page.locator('.s-fm-lane[data-lane="2"]')), first = await box(note(page, 'q-1')), patients = await box(node(page, 'patients'));
+    expect(first.x >= physio.x && first.x + first.width <= physio.x + physio.width).toBe(true);
+    expect(Math.abs(first.y - patients.y)).toBeLessThan(2);
     await expect(thread(page).locator('.k-msg').last()).toHaveText('I set the look to clinical but warm.');   // Studio's recap, then the question
     await expect(question(page).locator('.k-question__title')).toHaveText(last.text);
     await expect(page.locator('.s-brief-ready')).toHaveCount(0);   // not ready: no approval card either

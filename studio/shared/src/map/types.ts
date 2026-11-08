@@ -45,6 +45,11 @@ export type MapNode = {
   idx?: number;
   /** The Sign in gate across `MapData.gate`'s lanes. */
   gate?: boolean;
+  /**
+   * A piece a preview adds (`holdPlaces`): its `lane`/`col` or `idx` are only where it would like to be. The engine puts it on the nearest free cell that lies
+   * wholly in the visible map, and past the map only when none does, so a preview shows it whole without panning or moving what is real.
+   */
+  free?: boolean;
   name: string;
   /** A Kiln sprite icon (`#ph-<name>`). */
   icon: string;

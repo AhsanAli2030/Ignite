@@ -1620,7 +1620,8 @@ test.describe('answer previews on a website', () => {
   const option = (page: Page, i: number) => page.locator('.s-thread .k-question .k-option').nth(i);
   const ghosts = (page: Page) => page.locator('.s-fm [data-state="ghost"]');
 
-  test('DRAFTING reads like an interview partway; pointing at an answer previews the pages it adds as dashed nodes on the tree, leaving clears them, and picking makes them real', async ({ page, request }) => {
+  for (const [w, h] of [[1440, 900], [1280, 800]] as const) test(`DRAFTING reads like an interview partway; pointing at an answer previews the pages it adds as dashed nodes on the tree, wholly in the map (${w}), leaving clears them, and picking makes them real`, async ({ page, request }) => {
+    await page.setViewportSize({ width: w, height: h });
     const errors = consoleErrors(page);
     await scenario(request, MARROW, 'DRAFTING', { finished: false });
     const seed = (await (await request.get(`${MOCK}/projects/${MARROW}/messages`)).json()) as { id: string; text: string; label: string | null; about: string | null; suggestions: string[]; effects: unknown[][] | null }[];
@@ -1642,10 +1643,22 @@ test.describe('answer previews on a website', () => {
     await expect(node(page, 'wholesale')).toHaveAttribute('data-state', 'ghost');
     await page.waitForTimeout(200);
     expect(await placed()).toEqual(before);
-    const kept = await node(page, 'coffees').boundingBox(), added = await node(page, 'wholesale').boundingBox();
-    expect(added!.x).toBeGreaterThan(kept!.x + kept!.width);   // the new pages follow the real one in its row
+    // the new pages lie wholly in the visible map, on no piece, and the lines to them end on their tops
+    const pane = (await page.locator('.s-fm').boundingBox())!;
+    const inside = (b: { x: number; y: number; width: number; height: number }) => b.x >= pane.x && b.y >= pane.y && b.x + b.width <= pane.x + pane.width && b.y + b.height <= pane.y + pane.height;
+    const pieces = Object.entries(before).map(([key, r]) => ({ key, x: (r as number[])[0], y: (r as number[])[1], width: (r as number[])[2], height: (r as number[])[3] }));
+    for (const id of ['wholesale', 'visit']) {
+      const b = (await node(page, id).boundingBox())!;
+      expect(inside(b), `${id} lies in the map`).toBe(true);
+      for (const p of pieces) expect(b.x < p.x + p.width && p.x < b.x + b.width && b.y < p.y + p.height && p.y < b.y + b.height, `${id} over ${p.key}`).toBe(false);
+    }
+    for (const line of await page.locator('.s-fm-edge[data-state="ghost"] .s-fm-line').all()) {   // and each line stays in the map
+      const b = (await line.boundingBox())!;
+      expect(b.x >= pane.x - 1 && b.x + b.width <= pane.x + pane.width + 1, 'a ghost line stays in the map').toBe(true);
+    }
     await expect(page.locator('.s-brief-doc .s-brief-ghost')).toHaveCount(3);   // and the brief says what they write: the two pages and the form
     await expect(page.locator('.s-brief-doc .s-brief-ghost').first()).toHaveAttribute('aria-hidden', 'true');
+    if (w === 1440) await shot(page, 'brief-view-ghost-site-1440-dark');
     await expect(node(page, 'visit')).toHaveAttribute('data-state', 'ghost');
     await expect(page.locator('.s-fm-edge[data-state="ghost"]')).toHaveCount(2);   // a line from Home to each
     expect(await node(page, 'wholesale').evaluate((el) => getComputedStyle(el).borderStyle)).toBe('dashed');

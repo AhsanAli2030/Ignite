@@ -1,8 +1,9 @@
 /**
  * A map drawn for a preview (the answer being pointed at): the real map with what the answer adds or changes, in which **what is real does not move**.
  * The preview's own layout would shift the real pieces (a page more in a website's row centres the row again; a screen more can change a lane's rows),
- * so every piece the real map has keeps its cell, and a piece only the preview has takes a free one beside where it would have gone. Pure; the engine
- * lays out the result on the real map's grid (`MapData.held`) and the board grows to hold what falls outside it.
+ * so every piece the real map has keeps its cell, and a piece only the preview has (`free`) takes a free one beside where it would have gone. Pure; the engine
+ * lays out the result on the real map's grid (`MapData.held`), moves a `free` piece to the nearest free cell that lies in view, and grows the board only when
+ * none does.
  */
 import type { MapData, MapEdge, MapNode } from './types';
 import { journeyCells } from './notes';
@@ -39,11 +40,11 @@ export function holdPlaces(real: MapData, preview: MapData): { map: MapData; rem
     const old = was.get(n.id);
     if (old) return { ...n, lane: old.lane, col: old.col, depth: old.depth, idx: old.idx };   // the answer's words, where it already is
     if (n.gate) return n;
-    if (n.depth !== undefined) return n.depth === 0 ? n : { ...n, idx: nextSlot++ };          // a website's page: the next slot in its row
+    if (n.depth !== undefined) return n.depth === 0 ? n : { ...n, idx: nextSlot++, free: true };   // a website's page: the next slot in its row, if the engine finds none in view
     const lane = laneIn(n.lane) ?? 0, want = n.col ?? 0;
     for (let d = 0; ; d++) {   // nearest free row in its lane, the later one first
       const at = [want + d, want - d].find((c, i) => c >= 0 && (d > 0 || i === 0) && !taken.has(cell(lane, c)));
-      if (at !== undefined) { taken.add(cell(lane, at)); cols = Math.max(cols, at + 1); return { ...n, lane, col: at }; }
+      if (at !== undefined) { taken.add(cell(lane, at)); cols = Math.max(cols, at + 1); return { ...n, lane, col: at, free: true }; }
     }
   });
   const removed = real.nodes.filter((n) => !preview.nodes.some((x) => x.id === n.id));

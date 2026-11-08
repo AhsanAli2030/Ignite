@@ -259,11 +259,11 @@ export function harbourMid(): { brief: Brief; transcript: Line[] } {
   brief.rules = brief.rules.filter((r) => !/missed appointment|get a text/.test(r.text));
   brief.notifications = [];
   brief.screens = brief.screens.filter((x) => x.key !== 'myDay');
-  // the artifact's two other pending pieces (`ASKS`): who hears about changes, and the physio's first screen. Both hang by Appointments, where bookings move and
-  // physios work: the physio has no screen of their own yet (My day is what the second question settles), so a note about "the physio" would have no screen to hang by
+  // the artifact's two other pending pieces (`ASKS`): who hears about changes (by Appointments, where bookings move), and the physio's first screen. The physio has
+  // no screen of their own yet (My day is what that question settles), so it hangs in the physio's lane by Patients, as the artifact draws it
   brief.openQuestions = [
     { text: 'Who should hear when an appointment is moved or cancelled, and how?', label: 'Who hears about changes?', about: 'page:appointments' },
-    { text: 'What should a physio see first each morning?', label: 'Their first screen?', about: 'page:appointments' },
+    { text: 'What should a physio see first each morning?', label: 'Their first screen?', about: 'page:patients' },
   ];
   const screen = (key: string) => brief.screens.findIndex((x) => x.key === key);
   const rule = (text: string, kind: 'computation' | 'automation' | 'validation') => ({ path: 'rules.-', value: { text, kind } });

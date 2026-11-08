@@ -190,7 +190,7 @@ test.describe('answer previews', () => {
     expect(mid.at(-1)!.effects).toHaveLength(4);
     expect(mid.slice(0, -1).every((m) => m.effects === null)).toBe(true);
     expect(brief.left).toBe(5);   // questionsLeft, not a stub
-    expect(brief.data.openQuestions.map((q) => [q.label, q.about])).toEqual([['Who hears about changes?', 'page:appointments'], ['Their first screen?', 'page:appointments']]);
+    expect(brief.data.openQuestions.map((q) => [q.label, q.about])).toEqual([['Who hears about changes?', 'page:appointments'], ['Their first screen?', 'page:patients']]);
     expect(((await project(request)) as { briefReady: boolean }).briefReady).toBe(false);
 
     await scenario(request, 'DRAFTING');   // this file's helper asks for the finished one
