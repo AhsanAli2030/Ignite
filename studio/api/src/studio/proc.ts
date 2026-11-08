@@ -8,8 +8,11 @@ import net from 'node:net';
 
 export type Running = { child: ChildProcess; done: Promise<number> };
 
-/** What a child may inherit from this process: the shell basics, never Studio's own .env. */
-const INHERIT = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR', 'TERM'];
+/**
+ * What a child may inherit from this process: the shell basics, never Studio's own .env, and where the browser is (`STUDIO_CHROME`: the builder's
+ * pictures and a website's page checks launch it, and its default is a macOS path, so on any other machine every child needs to be told).
+ */
+const INHERIT = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR', 'TERM', 'STUDIO_CHROME'];
 
 /**
  * The environment for a child process. This API runs with studio/api/.env loaded (DATABASE_URL =
