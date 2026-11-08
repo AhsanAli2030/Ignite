@@ -114,7 +114,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
   }, [held.length]);
-  const change = useChangeHost(slug, p, giveBack, setView, cinder);
+  const change = useChangeHost(slug, p, giveBack, attach.adopt, setView, cinder);
   useDetailShortcut();
 
   const asked = VIEWS.find((v) => v === search.get('view')) ?? null;
@@ -124,6 +124,9 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const view: View = !p ? asked ?? 'brief' : asked && !viewLocks(p)[asked] ? asked : kept.build && p.status === 'LIVE' ? 'build' : defaultView(p);
   // a live app's Plan view changes the plan: a change that needs new data is made there (spec §5.3, the card's Open the plan)
   const mode: ComposerMode = !p ? 'none' : view === 'plan' && composerMode(p) === 'change' ? 'edit-plan' : composerMode(p);
+  // the images attached go with a message sent in these modes (a website's with any message; an app's only with a change), wherever it is sent from
+  const asking = mode === 'change' || mode === 'wake';
+  const takes = site || asking;
   const label = viewLabel(p ?? { kind: 'APP' }, view);
   const mood = p ? moodOf(p) : null;
 
@@ -199,7 +202,6 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   // did not go they come back to the composer with its chip and Try again, never sent without it. A website's images go with any message;
   // an app's only with a change
   const send = (text: string) => {
-    const takes = site || mode === 'change' || mode === 'wake';
     const go = () => dispatch(text, takes ? attach.take() : null);
     if (!(takes && attach.busy)) { go(); return; }
     const key = ++heldKey.current;
@@ -219,7 +221,6 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   // a website's images are added where the person talks about the site: the Brief's interview, and the Site's changes (live.html,
   // asleep.html); an app's only where they ask for a change to the running app (the App view: live.html, asleep.html); never while Studio
   // plans or builds, and not on the Plan's changes
-  const asking = mode === 'change' || mode === 'wake';
   const offersImages = site ? asking || mode === 'answer' : asking && view === 'app';
   const shownTab: Tab = tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel');
   return (
@@ -239,7 +240,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
             className: 's-convo', label: 'Conversation', children: <>
               <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}{changeThread}{held.map((h) => <YouMsg key={h.key} text={h.text} />)}</Thread>
               <div className="s-composer" data-cinder-scope>
-                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} images={site || view === 'app' ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
+                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
               </div>
             </>,
           }}

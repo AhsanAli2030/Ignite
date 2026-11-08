@@ -7,6 +7,7 @@ import type { ComposerMode } from '@/lib/studio/views';
 import { Icon } from './icon';
 import { toast } from './toast';
 import { tip } from './tooltip-attrs';
+import './composer-drop.css';
 
 /** What rides along with the message: the page the person is on. Removable. */
 export type ComposerChip = { text: string; tip?: string; icon?: string; removeLabel?: string; onRemove?: () => void; /** Technical's mono line (a page's path). */ tech?: string };

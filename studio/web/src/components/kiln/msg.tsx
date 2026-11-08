@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import { Icon } from './icon';
 import { Mentions } from './mention';
 import { tip } from './tooltip-attrs';
+import './msg-images.css';
 
 /** The line that names the task: live while it runs ("Choosing what goes on the Today page"), then "Thought for 4s" over its summary. */
 export type Think = {
@@ -78,11 +79,12 @@ export function YouMsg({ text, page, images }: { text: string; page?: { name: st
       <span className="k-msg__page">{page.name}{page.path && <span className="k-msg__path">{page.path}</span>}</span>
     </button>
   );
+  // an image opens in its own tab (a button, as the page chip is); one that was removed is a plain label
   const imageChips = images?.map((x, i) => {
     const body = <><Icon name="image" size="sm" /><span className="k-msg__page">{x.name}</span></>;
     return x.href
-      ? <a key={i} className="k-msg__chip" href={x.href} target="_blank" rel="noreferrer" {...tip(`Open ${x.name}`)}>{body}</a>
-      : <span key={i} className="k-msg__chip s-you-chip--still" {...tip('This image was removed')}>{body}</span>;
+      ? <button key={i} type="button" className="k-msg__chip" {...tip(`Open ${x.name}`)} onClick={() => window.open(x.href, '_blank', 'noopener,noreferrer')}>{body}</button>
+      : <span key={i} className="k-chip" {...tip('This image was removed')}>{body}</span>;
   });
   return (
     <div className="k-msg k-msg--you">

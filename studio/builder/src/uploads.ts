@@ -23,6 +23,9 @@ const readList = <T>(file: string, schema: z.ZodType<T>): T[] => {
 /** Every image of the app, as the API keeps them: what a page may name as `/media/<file>`. */
 export const appUploads = (root: string, slug: string): SiteAsset[] => readList(path.join(root, 'studio-data', 'assets', slug, 'index.json'), siteAssetSchema);
 
+/** The files of the app's uploads: the only `/media/<file>` a page may name (a build's pages and a change's alike). */
+export const uploadedFiles = (root: string, slug: string): Set<string> => new Set(appUploads(root, slug).map((u) => path.basename(u.file)));
+
 /** The images attached to this change (`--assets <file>`), in the order attached; none when there is no file or it does not read. */
 export const readAttached = (file: string | undefined): ChangeContextAsset[] => (file ? readList(file, changeContextAssetSchema) : []);
 
@@ -54,3 +57,7 @@ export function mediaProblem(where: string, json: unknown, files: ReadonlySet<st
   const have = [...files].map(mediaUrl).join(', ');
   return `${where}: uses ${missing.map(mediaUrl).join(', ')}, but no image like that was uploaded (the uploaded images are ${have || 'none'}); use one of those, or no picture`;
 }
+
+/** The same rule for a piece the builder holds (a page, a shared view, an area's header and footer, the 404 page); `files` null: the rule is not on. */
+export const pieceMedia = (p: { kind: string; name: string; json: unknown }, files: ReadonlySet<string> | null): string | null =>
+  files && mediaProblem(`${p.kind === 'page' ? 'pages' : p.kind}/${p.name}`, p.json, files);

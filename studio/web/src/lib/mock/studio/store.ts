@@ -2,7 +2,7 @@
  * In-memory state behind the mock routes (one copy per dev server, kept on globalThis so hot reload
  * doesn't reset it). Job progress is derived from the wall clock against a recorded script.
  */
-import { applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type SpecCurrent, type SpecVersion, type StoredJobEvent, type VersionJob, type VersionRefusal } from 'studio-shared';
+import { ASSET_PENDING, applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type SpecCurrent, type SpecVersion, type StoredJobEvent, type VersionJob, type VersionRefusal } from 'studio-shared';
 import { ACCENTS, BRIEFS, TRANSCRIPTS, harbourMid } from './fixtures';
 import { messagesOf } from './previews';
 import { DOCS, buildRun, changeRun, failingRun, harbourChanges, passingRun, scriptLength, specRun, type Scripted } from './job-scripts';
@@ -293,17 +293,20 @@ export function requestChange(slug: string, prompt: string, pagePath?: string | 
 }
 
 /**
- * Why an app's image can't go (its sentence), or null: a change that passed, was not undone since and named it, on the page it was
- * made on (the API's `appUse`, which reads the manifest those changes wrote).
+ * Why an app's image can't go (its sentence), or null: a change that passed, was not undone since and named it, on the page it was made on
+ * (the API's `appUse`, which reads the manifest those changes wrote); or a change still waiting or running that was given it (not in the
+ * manifest yet, and about to be).
  */
 export function assetUse(slug: string, a: { key: string }): string | null {
   const jobs = db().jobs.filter((j) => j.slug === slug && j.kind === 'CHANGE');
   const passed = (j: JobRow) => jobView(j).status === 'PASSED';
   const used = jobs.find((j) => j.assets?.includes(a.key) && !j.ref && passed(j) && !jobView(j).unchanged && !jobs.some((u) => u.ref === j.id && passed(u)));
-  if (!used) return null;
-  const pages = planFor(slug)!.screens.pages;
-  const page = pages.find((p) => p.path === used.pagePath) ?? pages[0];
-  return `That image is used on ${page.title}. Ask for it to be replaced first.`;
+  if (used) {
+    const pages = planFor(slug)!.screens.pages;
+    const page = pages.find((p) => p.path === used.pagePath) ?? pages[0];
+    return `That image is used on ${page.title}. Ask for it to be replaced first.`;
+  }
+  return jobs.some((j) => j.assets?.includes(a.key) && activeJob(jobView(j))) ? ASSET_PENDING : null;
 }
 
 export function undoChange(slug: string, id: string): Job | string {

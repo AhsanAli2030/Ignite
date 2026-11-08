@@ -186,10 +186,11 @@ export class ProjectsController {
     return this.store.patch(await this.owner(user, slug), key, body ?? {});
   }
 
-  /** 409 when a page, the plan or the look still shows the image. */
+  /** 409 when a page, the plan or the look still shows the image, or a change that is waiting or running was given it. */
   @Delete(':slug/assets/:key')
   async removeAsset(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string) {
-    return this.store.remove(await this.owner(user, slug), key);
+    const p = await this.projects.find(user, slug);
+    return this.store.remove({ slug: p.slug, kind: p.kind }, key, await this.jobs.attachedToRunning(p.id));
   }
 
   /** An upload's file, for Studio's own pages. An SVG can't run anything here: it is sandboxed if opened directly. */

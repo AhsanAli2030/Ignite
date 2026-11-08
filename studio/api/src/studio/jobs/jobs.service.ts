@@ -11,7 +11,7 @@ import { GEN, GEN_SITES, SITE_SPECS, SPECS, claudeAuth } from '../paths';
 import { listening } from '../proc';
 import { ProjectsService } from '../projects.service';
 import { SiteService } from '../site/site.service';
-import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, cleanSpecTitle, coverage, isBlocked, lint, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
+import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, cleanSpecTitle, coverage, isBlocked, lint, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type SiteAsset, type StoredJobEvent } from '../shared';
 import { UsageService } from '../usage.service';
 import { resumeInfo, simplifiedOf } from './stop-reason';
 
@@ -92,14 +92,15 @@ export class JobsService {
 
   /* ---------- views ---------- */
 
-  view(j: BuildJob, slug: string) {
+  /** `stored`: the project's images, when the caller has read them already (a list of jobs reads them once, not once for each job). */
+  view(j: BuildJob, slug: string, stored?: SiteAsset[]) {
     const passed = j.status === 'PASSED';
     return {
       id: j.id, number: j.number, projectSlug: slug, briefVersion: j.briefVersion, status: j.status, phase: j.phase,
       kind: j.kind, prompt: j.prompt, approvedAt: iso(j.approvedAt), ref: j.ref, reply: j.reply, needsSpec: j.needsSpec, unchanged: j.unchanged,
       title: j.title, pagePath: j.pagePath,
       // a change's attached images, as the store has them now (one removed since reads "Removed image")
-      assets: this.assets.forJob({ slug, kind: 'APP' }, assetKeys(j.assets)),
+      assets: this.assets.forJob({ slug, kind: 'APP' }, assetKeys(j.assets), stored),
       costUsd: Number(j.costUsd), turns: j.turns, billing: j.billing === 'subscription' ? 'subscription' : 'api-key',
       webPort: passed ? j.webPort : null, apiPort: passed ? j.apiPort : null,
       error: j.error, startedAt: iso(j.startedAt), endedAt: iso(j.endedAt), createdAt: j.createdAt.toISOString(),
@@ -109,7 +110,14 @@ export class JobsService {
   async list(user: AuthUser, slug: string) {
     const p = await this.projects.find(user, slug);
     const rows = await this.prisma.buildJob.findMany({ where: { projectId: p.id }, orderBy: { number: 'desc' } });
-    return rows.map((j) => this.view(j, p.slug));
+    const stored = rows.some((j) => assetKeys(j.assets).length) ? this.assets.list({ slug: p.slug, kind: 'APP' }) : undefined;
+    return rows.map((j) => this.view(j, p.slug, stored));
+  }
+
+  /** The keys of the images attached to a change that is waiting or running: not in the manifest yet, and about to be. */
+  async attachedToRunning(projectId: string): Promise<string[]> {
+    const rows = await this.prisma.buildJob.findMany({ where: { projectId, kind: 'CHANGE', status: { in: ['QUEUED', 'RUNNING'] } }, select: { assets: true } });
+    return [...new Set(rows.flatMap((r) => assetKeys(r.assets)))];
   }
 
   /** A job the user may see, with its project's slug. */

@@ -28,16 +28,19 @@ describe('whyUpload: the API’s own sentences, each as a plain one; nothing a f
   });
 });
 
-describe('whyRemove', () => {
-  test('a page uses it (409): says which', () => {
-    expect(whyRemove(new StudioError('That image is used on Home. Ask for it to be replaced first.', 409))).toBe('That image is used on Home: ask for it to be replaced first.');
-    expect(whyRemove(new StudioError('That image is used on the app. Ask for it to be replaced first.', 409))).toBe('That image is used on the app: ask for it to be replaced first.');
+describe('whyRemove: the API’s own sentence for a 409, as it wrote it (an app’s and a website’s alike)', () => {
+  const said = (message: string) => whyRemove(new StudioError(message, 409));
+  test('a page, the plan, the look or a change still being made uses it', () => {
+    expect(said('That image is used on Home. Ask for it to be replaced first.')).toBe('That image is used on Home. Ask for it to be replaced first.');
+    expect(said('That image is used on the app. Ask for it to be replaced first.')).toBe('That image is used on the app. Ask for it to be replaced first.');
+    expect(said('That image is the site’s logo. Ask for another look or upload a new logo first.')).toBe('That image is the site’s logo. Ask for another look or upload a new logo first.');
+    expect(said('That image is part of a change that is still being made. Wait for it to finish.')).toBe('That image is part of a change that is still being made. Wait for it to finish.');
   });
-  test('the site’s logo, an image already gone, and nothing answering', () => {
-    expect(whyRemove(new StudioError('That image is the site’s logo. Ask for another look or upload a new logo first.', 409))).toBe('That image is the site’s logo: ask for another look first.');
+  test('an image already gone, nothing answering, anything else', () => {
     expect(whyRemove(new StudioError('No such image', 404))).toBe('That image was already gone.');
     expect(whyRemove(new StudioError('x', 0))).toBe('Studio’s server isn’t answering. The image is still there.');
     expect(whyRemove(new StudioError('boom', 500))).toBe('Studio couldn’t remove that image.');
+    expect(whyRemove(new StudioError('', 409))).toBe('Studio couldn’t remove that image.');   // a conflict that says nothing is not shown as one
   });
 });
 

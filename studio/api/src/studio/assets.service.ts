@@ -5,8 +5,8 @@ import { z } from 'zod';
 import { APP_ASSETS, GEN, SITE_SPECS, SPECS } from './paths';
 import { readSiteLook, readSitePlan } from './site/site-disk';
 import {
-  ASSET_GONE, MAX_ASSETS, MAX_ASSET_BYTES, MAX_CHANGE_ASSETS, REMOVED_IMAGE, imageInfo, mediaRefs, mediaUrl, siteAssetSchema,
-  type AssetView, type ChangeAsset, type ChangeContextAsset, type SiteAsset,
+  ASSET_PENDING, REMOVED_IMAGE, assetKindOf, assetLabel, checkChangeKeys, checkUpload, isAssetRefusal, issueKey, mediaRefs, mediaUrl, siteAssetSchema,
+  type AssetRefusal, type AssetView, type ChangeAsset, type ChangeContextAsset, type SiteAsset,
 } from './shared';
 
 /** Whose images: a project, by its slug and kind. */
@@ -22,6 +22,11 @@ const atomic = (file: string, text: string) => {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(`${file}.tmp`, text);
   renameSync(`${file}.tmp`, file);
+};
+
+/** A refusal the shared rules decided (`checkUpload`, `checkChangeKeys`), as the exception that answers with its status and sentence. */
+const refuse = (r: AssetRefusal): never => {
+  throw r.status === 422 ? new UnprocessableEntityException(r.message) : r.status === 409 ? new ConflictException(r.message) : r.status === 404 ? new NotFoundException(r.message) : new BadRequestException(r.message);
 };
 
 /** The keys a job stored (`BuildJob.assets`): the strings in it, whatever else it holds. */
@@ -65,13 +70,13 @@ export class AssetsService {
     return path.join(this.layout(o).files, path.basename(a.file));
   }
 
-  /** The number after the highest `photo<N>` ever issued, kept beside the list so a removed image's key is never handed out again. */
-  private nextPhoto(o: AssetOwner, list: SiteAsset[]) {
+  /** The key a new image gets (`issueKey`); the highest number ever issued is kept beside the list, so a removed image's key is never handed out again. */
+  private issue(o: AssetOwner, list: SiteAsset[], kind: 'logo' | 'photo') {
     let seen = 0;
     try { seen = Number(readFileSync(this.layout(o).seq, 'utf8')) || 0; } catch { /* none yet */ }
-    const highest = Math.max(seen, 0, ...list.map((a) => Number(/^photo(\d+)$/.exec(a.key)?.[1] ?? 0)));
-    atomic(this.layout(o).seq, String(highest + 1));
-    return highest + 1;
+    const issued = issueKey(list.map((a) => a.key), seen, kind);
+    if (issued.seen !== seen) atomic(this.layout(o).seq, String(issued.seen));
+    return issued.key;
   }
 
   /* ---------- as the UI reads them ---------- */
@@ -87,23 +92,20 @@ export class AssetsService {
   /* ---------- uploads ---------- */
 
   add(o: AssetOwner, file: Upload | undefined, meta: { kind?: unknown; label?: unknown; alt?: unknown }): AssetView {
-    if (!file?.buffer?.length) throw new BadRequestException('Choose an image to upload');
-    if (file.size > MAX_ASSET_BYTES) throw new BadRequestException('That image is over 8 MB');
-    const info = imageInfo(file.buffer);
-    if (info.ok === false) throw new BadRequestException(info.why);
     const list = this.list(o);
-    if (list.length >= MAX_ASSETS) throw new BadRequestException(o.kind === 'SITE' ? `A site can hold ${MAX_ASSETS} images; remove one first` : `This project holds ${MAX_ASSETS} images. Remove one first.`);
-    const kind = meta.kind === 'logo' ? 'logo' : 'photo';
-    const key = kind === 'logo' && !list.some((a) => a.key === 'logo') ? 'logo' : `photo${this.nextPhoto(o, list)}`;
-    const name = String(file.originalname ?? '').replace(/\.[^.]*$/, '').replace(/[-_]+/g, ' ').replace(/[^\p{L}\p{N} .,'&()]/gu, '').trim().slice(0, 120);
+    const checked = checkUpload(file, list.length, o.kind);
+    if (isAssetRefusal(checked)) return refuse(checked);
+    const { info } = checked;
+    const kind = assetKindOf(meta.kind, o.kind);
+    const key = this.issue(o, list, kind);
     const asset: SiteAsset = {
       key, kind, file: `${key}.${info.ext}`,
-      label: (typeof meta.label === 'string' && meta.label.trim() ? meta.label.trim().slice(0, 120) : name) || key,
+      label: assetLabel(meta.label, file!.originalname, key),
       alt: typeof meta.alt === 'string' ? meta.alt.trim().slice(0, 300) : '',
       ...(info.width ? { width: info.width } : {}), ...(info.height ? { height: info.height } : {}),
     };
     mkdirSync(this.layout(o).files, { recursive: true });
-    writeFileSync(this.fileOf(o, asset), file.buffer);
+    writeFileSync(this.fileOf(o, asset), file!.buffer);
     this.save(o, [...list, asset]);
     return this.view(o, asset);
   }
@@ -124,12 +126,15 @@ export class AssetsService {
     return this.view(o, next);
   }
 
-  /** Removes an upload, unless a page (an app's) or the plan or look (a website's) still shows it: 409. */
-  remove(o: AssetOwner, key: string) {
+  /**
+   * Removes an upload, unless a page (an app's) or the plan or look (a website's) still shows it: 409. `pending`: the keys of images attached
+   * to a change that is waiting or running (the caller reads them from its jobs): not in the manifest yet, and about to be, so they stay too.
+   */
+  remove(o: AssetOwner, key: string, pending: string[] = []) {
     const list = this.list(o);
     const a = list.find((x) => x.key === key);
     if (!a) throw new NotFoundException('No such image');
-    const used = o.kind === 'SITE' ? this.siteUse(o, a) : this.appUse(o, a);
+    const used = o.kind === 'SITE' ? this.siteUse(o, a) : this.appUse(o, a) ?? (pending.includes(key) ? ASSET_PENDING : null);
     if (used) throw new ConflictException(used);
     rmSync(this.fileOf(o, a), { force: true });
     this.save(o, list.filter((x) => x.key !== key));
@@ -170,23 +175,19 @@ export class AssetsService {
   /* ---------- a change's attachments ---------- */
 
   /**
-   * The keys a change request names, checked: none, or a list of at most six, each an image of the project. A key that is not is the 422
-   * (the image was removed since it was attached, in another tab say): the request is not made.
+   * The keys a change request names, checked (`checkChangeKeys`): none, or a list of at most six, each an image of the project. A key that is
+   * not is the 422 (the image was removed since it was attached, in another tab say): the request is not made.
    */
   parseKeys(o: AssetOwner, raw: unknown): string[] {
-    if (raw === undefined || raw === null) return [];
-    if (!Array.isArray(raw) || raw.some((k) => typeof k !== 'string')) throw new BadRequestException('assets is a list of image keys');
-    const keys = [...new Set(raw as string[])];
-    if (keys.length > MAX_CHANGE_ASSETS) throw new BadRequestException(`Attach at most ${MAX_CHANGE_ASSETS} images to one change.`);
-    const have = new Set(this.list(o).map((a) => a.key));
-    if (keys.some((k) => !have.has(k))) throw new UnprocessableEntityException(ASSET_GONE);
-    return keys;
+    const checked = checkChangeKeys(raw, this.list(o).map((a) => a.key));
+    return isAssetRefusal(checked) ? refuse(checked) : checked;
   }
 
-  /** A job's attachments as its view lists them: each key's label and url now; an image since removed reads "Removed image", with no url. */
-  forJob(o: AssetOwner, keys: string[]): ChangeAsset[] {
-    if (!keys.length) return [];
-    const list = this.list(o);
+  /**
+   * A job's attachments as its view lists them: each key's label and url now; an image since removed reads "Removed image", with no url.
+   * `list`: the project's images when the caller already has them (a list of jobs reads them once).
+   */
+  forJob(o: AssetOwner, keys: string[], list: SiteAsset[] = keys.length ? this.list(o) : []): ChangeAsset[] {
     return keys.map((key) => {
       const a = list.find((x) => x.key === key);
       return a ? { key, label: a.label || key, url: this.view(o, a).url } : { key, label: REMOVED_IMAGE };
@@ -225,12 +226,12 @@ export class AssetsService {
     if (!existsSync(web)) return;
     const o: AssetOwner = { slug, kind: 'APP' };
     const media = path.join(web, 'public', 'media');
-    const files = new Set(this.list(o).map((a) => a.file));
+    const files = new Set(this.list(o).map((a) => path.basename(a.file)));
     mkdirSync(media, { recursive: true });
     for (const name of readdirSync(media)) if (!files.has(name)) rmSync(path.join(media, name), { recursive: true, force: true });
     for (const a of this.list(o)) {
       const from = this.fileOf(o, a);
-      const to = path.join(media, a.file);
+      const to = path.join(media, path.basename(a.file));
       if (existsSync(from) && !existsSync(to)) copyFileSync(from, to);
     }
   }

@@ -6,12 +6,12 @@
  * carries), shown as chips until the message goes. A chip is uploading, attached or failed (with the reason, and Try again);
  * removing an attached one takes the upload out of the project. Nothing the person did is lost: a refused or failed file leaves
  * every other chip, and the words they typed, as they were, and a failed file stays in its chip to be sent again; a message that
- * could not be started gives its chips back (`restore`), minus any image that is gone.
+ * could not be started gives its chips back (`restore`, `adopt`), minus any image that is gone.
  */
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from '@/components/kiln/toast';
 import type { ComposerImage } from '@/components/kiln/composer';
-import type { AssetView, ChangeAsset } from 'studio-shared';
+import { MAX_CHANGE_ASSETS, TOO_MANY_ASSETS, type AssetView, type ChangeAsset } from 'studio-shared';
 import { StudioError, useAssets, useRemoveAsset, useUploadAsset } from '@/lib/studio/api';
 
 /** What the API takes (studio/api assets.service.ts) and its limit. */
@@ -58,12 +58,11 @@ export function whyUpload(e: unknown, name: string, kind: AttachKind = 'SITE'): 
   return 'Studio couldn’t save that image. Try again.';
 }
 
-/** Why an image could not be taken out of the project, as one sentence: the API (409) refuses one a page, the plan or the look uses. */
+/** Why an image could not be taken out of the project, as one sentence: the API's own (409: a page, the plan, the look or a change still being made uses it). */
 export function whyRemove(e: unknown): string {
   const status = e instanceof StudioError ? e.status : -1, said = e instanceof Error ? e.message : '';
   if (status === 0) return 'Studio’s server isn’t answering. The image is still there.';
-  if (status === 409 && /used on/.test(said)) return `That image is used on ${/used on (.+?)\./.exec(said)?.[1] ?? 'a page'}: ask for it to be replaced first.`;
-  if (status === 409 && /logo/.test(said)) return 'That image is the site’s logo: ask for another look first.';
+  if (status === 409 && said) return said;
   if (status === 404) return 'That image was already gone.';
   return 'Studio couldn’t remove that image.';
 }
@@ -76,7 +75,8 @@ export function refuse(f: File, kind: AttachKind = 'SITE'): string | null {
   return null;
 }
 
-type Item = { id: number; file: File; state: 'uploading' | 'done' | 'failed'; asset?: AssetView; why?: string };
+/** A chip: the file while it is sent (one `adopt`ed from an earlier request has none: it is in the project already). */
+type Item = { id: number; name: string; file?: File; state: 'uploading' | 'done' | 'failed'; asset?: Pick<AssetView, 'key' | 'label' | 'url' | 'kind'>; why?: string };
 
 /** What a message takes with it: the attached images (an app's change names their keys; the thread shows each one's label and opens its url); `items` is what `restore` puts back. */
 export type Taken = { images: ChangeAsset[]; items: Item[] };
@@ -98,10 +98,12 @@ export function useAttachments(slug: string, kind: AttachKind | undefined) {
   const set = useCallback((id: number, to: Partial<Item>) => commit((xs) => xs.map((x) => (x.id === id ? { ...x, ...to } : x))), [commit]);
 
   const send = useCallback((item: Item, as: 'logo' | 'photo') => {
+    const file = item.file;
+    if (!file) return;
     set(item.id, { state: 'uploading', why: undefined });
-    const job = upload({ file: item.file, kind: as, label: labelOf(item.file) }).then(
+    const job = upload({ file, kind: as, label: labelOf(file) }).then(
       (asset) => { set(item.id, { state: 'done', asset }); return true; },
-      (e) => { const why = whyUpload(e, item.file.name, attaches); set(item.id, { state: 'failed', why }); toast.error(why); return false; },
+      (e) => { const why = whyUpload(e, file.name, attaches); set(item.id, { state: 'failed', why }); toast.error(why); return false; },
     );
     inflight.current.add(job);
     void job.finally(() => inflight.current.delete(job));
@@ -109,18 +111,21 @@ export function useAttachments(slug: string, kind: AttachKind | undefined) {
 
   const add = useCallback((files: File[]) => {
     let hasLogo = logo.current;   // the first image that looks like a logo is the logo, even when several come at once
+    let over = false;
     for (const file of files) {
       const why = refuse(file, attaches);
       if (why) { toast.error(why); continue; }   // nothing is added: the others go on
-      const item: Item = { id: ++seq.current, file, state: 'uploading' };
+      if (attaches === 'APP' && now.current.length >= MAX_CHANGE_ASSETS) { over = true; continue; }   // an app's change takes at most six: the chip is not added
+      const item: Item = { id: ++seq.current, name: file.name, file, state: 'uploading' };
       const as = guessKind(file, hasLogo);
       hasLogo ||= as === 'logo';
       commit((xs) => [...xs, item]);
       send(item, as);
     }
+    if (over) toast.error(TOO_MANY_ASSETS);   // once, however many were refused
   }, [send, attaches, commit]);
 
-  const retry = useCallback((id: number) => { const item = now.current.find((x) => x.id === id); if (item && item.state === 'failed') send(item, guessKind(item.file, logo.current)); }, [send]);
+  const retry = useCallback((id: number) => { const item = now.current.find((x) => x.id === id); if (item?.file && item.state === 'failed') send(item, guessKind(item.file, logo.current)); }, [send]);
   const remove = useCallback((id: number) => {
     const item = now.current.find((x) => x.id === id);
     if (!item || item.state === 'uploading') return;
@@ -132,7 +137,7 @@ export function useAttachments(slug: string, kind: AttachKind | undefined) {
   }, [removeAsset, commit]);
 
   const chips = useMemo<ComposerImage[]>(() => items.map((i) => ({
-    key: String(i.id), name: i.file.name, state: i.state, why: i.why,
+    key: String(i.id), name: i.name, state: i.state, why: i.why,
     onRemove: i.state === 'uploading' ? undefined : () => remove(i.id),
     onRetry: i.state === 'failed' ? () => retry(i.id) : undefined,
   })), [items, remove, retry]);
@@ -141,29 +146,33 @@ export function useAttachments(slug: string, kind: AttachKind | undefined) {
   const take = useCallback((): Taken => {
     const taken = now.current.filter((x) => x.state === 'done' && x.asset);
     if (taken.length) commit((xs) => xs.filter((x) => !taken.includes(x)));
-    return { images: taken.map((x) => ({ key: x.asset!.key, label: x.asset!.label || x.file.name, url: x.asset!.url })), items: taken };
+    return { images: taken.map((x) => ({ key: x.asset!.key, label: x.asset!.label || x.name, url: x.asset!.url })), items: taken };
   }, [commit]);
 
-  /**
-   * The message could not be started: its chips come back, so nothing the person attached is lost. `gone`: an image was reported gone (the
-   * 422), so the project's images are read again and the chips of those that are not there any more go; the rest stay.
-   */
-  const restore = useCallback(async (taken: Taken, gone = false) => {
-    commit((xs) => [...taken.items, ...xs.filter((x) => !taken.items.includes(x))]);
+  /** Chips back in the composer, ahead of the ones there; `gone`: an image was reported gone (the 422), so the project's images are read again and the chips of those not there any more go. */
+  const bringBack = useCallback(async (back: Item[], gone: boolean) => {
+    commit((xs) => [...back, ...xs.filter((x) => !back.includes(x) && !(x.asset && back.some((b) => b.asset?.key === x.asset?.key)))]);
     if (!gone) return;
     const list = (await refetch()).data;
     if (!list) return;   // the list could not be read: every chip stays, and the person sends again
     const have = new Set(list.map((a) => a.key));
-    commit((xs) => xs.filter((x) => !(taken.items.includes(x) && x.asset && !have.has(x.asset.key))));
+    commit((xs) => xs.filter((x) => !(back.includes(x) && x.asset && !have.has(x.asset.key))));
   }, [refetch, commit]);
+
+  /** The message could not be started: its chips come back, so nothing the person attached is lost. */
+  const restore = useCallback((taken: Taken, gone = false) => bringBack(taken.items, gone), [bringBack]);
+
+  /** The same for a request made again from the thread (Try again), whose images are the job's: the ones that are still there come back as attached chips. */
+  const adopt = useCallback((images: ChangeAsset[], gone = false) => bringBack(
+    images.map((a): Item => ({ id: ++seq.current, name: a.label, state: 'done', asset: { key: a.key, label: a.label, url: a.url ?? '', kind: 'photo' } })), gone,
+  ), [bringBack]);
 
   return {
     chips,
     add,
     take,
     restore,
-    /** The message went and nothing hangs on it: the attached images are Studio's now, and their chips go. */
-    sent: useCallback(() => { take(); }, [take]),
+    adopt,
     /** Every upload under way has ended: true when each of them went (words that refer to an image go after it, and only then). */
     settled: useCallback(() => Promise.all([...inflight.current]).then((done) => done.every(Boolean)), []),
     /** An image is being added now (its chip is spinning). */

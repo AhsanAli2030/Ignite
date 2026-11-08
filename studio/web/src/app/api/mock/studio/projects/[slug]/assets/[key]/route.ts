@@ -10,7 +10,10 @@ export async function GET(_: Request, { params }: Ctx) {
   const f = assetsOf(slug)?.file(key);
   if (!f) return notFound('No such image');
   if ('redirect' in f) return NextResponse.redirect(f.redirect);
-  return new Response(new Blob([f.bytes as BlobPart]), { headers: { 'content-type': f.mime, 'cache-control': 'no-store' } });
+  // as the API serves it (projects.controller.ts): an SVG can't run anything here, and the browser takes it for what its bytes say
+  return new Response(new Blob([f.bytes as BlobPart]), { headers: {
+    'content-type': f.mime, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-cache',
+  } });
 }
 
 export async function PATCH(req: Request, { params }: Ctx) {

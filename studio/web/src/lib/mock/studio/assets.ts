@@ -5,14 +5,15 @@
  * Pure functions over a `Bag`: the site store and the app store each hold one, and the routes pick by slug (asset-routes.ts).
  */
 import {
-  ASSET_GONE, MAX_ASSETS, MAX_ASSET_BYTES, MAX_CHANGE_ASSETS, REMOVED_IMAGE, imageInfo,
-  type AssetView, type ChangeAsset, type SiteAsset,
+  REMOVED_IMAGE, assetKindOf, assetLabel, checkChangeKeys, checkUpload, isAssetRefusal, issueKey,
+  type AssetRefusal, type AssetView, type ChangeAsset, type SiteAsset,
 } from 'studio-shared';
 
 export type Upload = { mime: string; bytes: Uint8Array };
 /** What a store keeps for its projects: each one's list, every file's bytes (`<slug>/<key>`) and the highest `photo<N>` issued. */
 export type Bag = { assets: Record<string, SiteAsset[]>; uploads: Record<string, Upload>; assetSeq: Record<string, number> };
-export type Refusal = { status: 400 | 404 | 409 | 422; message: string };
+/** The rules are studio-shared's (`checkUpload`, `issueKey`, `assetLabel`, `checkChangeKeys`): the API decides with the same functions. */
+export type Refusal = AssetRefusal;
 
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml' };
 const urlOf = (slug: string, key: string) => `/api/mock/studio/projects/${slug}/assets/${key}`;
@@ -21,18 +22,16 @@ export const viewOf = (slug: string, a: SiteAsset): AssetView => ({ ...a, url: u
 export const listOf = (bag: Bag, slug: string): AssetView[] => (bag.assets[slug] ?? []).map((a) => viewOf(slug, a));
 
 export function addAsset(bag: Bag, slug: string, file: { name: string; bytes: Uint8Array }, meta: { kind: 'logo' | 'photo'; label: string; alt: string }, project: 'APP' | 'SITE'): AssetView | Refusal {
-  if (!file.bytes.length) return { status: 400, message: 'Choose an image to upload' };
-  if (file.bytes.length > MAX_ASSET_BYTES) return { status: 400, message: 'That image is over 8 MB' };
-  const info = imageInfo(Buffer.from(file.bytes));
-  if (info.ok === false) return { status: 400, message: info.why };
   const list = (bag.assets[slug] ??= []);
-  if (list.length >= MAX_ASSETS) return { status: 400, message: project === 'SITE' ? `A site can hold ${MAX_ASSETS} images; remove one first` : `This project holds ${MAX_ASSETS} images. Remove one first.` };
-  const highest = Math.max(bag.assetSeq[slug] ?? 0, 0, ...list.map((a) => Number(/^photo(\d+)$/.exec(a.key)?.[1] ?? 0)));
-  const key = meta.kind === 'logo' && !list.some((a) => a.key === 'logo') ? 'logo' : `photo${highest + 1}`;
-  if (key !== 'logo') bag.assetSeq[slug] = highest + 1;
-  const name = file.name.replace(/\.[^.]*$/, '').replace(/[-_]+/g, ' ').replace(/[^\p{L}\p{N} .,'&()]/gu, '').trim().slice(0, 120);
+  const checked = checkUpload({ size: file.bytes.length, buffer: Buffer.from(file.bytes) }, list.length, project);
+  if (isAssetRefusal(checked)) return checked;
+  const { info } = checked;
+  const kind = assetKindOf(meta.kind, project);
+  const issued = issueKey(list.map((a) => a.key), bag.assetSeq[slug] ?? 0, kind);
+  if (issued.key !== 'logo') bag.assetSeq[slug] = issued.seen;
+  const { key } = issued;
   const asset: SiteAsset = {
-    key, kind: meta.kind, file: `${key}.${info.ext}`, label: (meta.label.trim().slice(0, 120) || name) || key, alt: meta.alt.trim().slice(0, 300),
+    key, kind, file: `${key}.${info.ext}`, label: assetLabel(meta.label, file.name, key), alt: meta.alt.trim().slice(0, 300),
     ...(info.width ? { width: info.width } : {}), ...(info.height ? { height: info.height } : {}),
   };
   bag.uploads[`${slug}/${key}`] = { mime: MIME[info.ext], bytes: file.bytes };
@@ -67,12 +66,7 @@ export function removeAsset(bag: Bag, slug: string, key: string, blocked: (a: Si
 
 /** A change's keys: none, or at most six, each an image of the project (else 422). */
 export function parseKeys(bag: Bag, slug: string, raw: unknown): string[] | Refusal {
-  if (raw === undefined || raw === null) return [];
-  if (!Array.isArray(raw) || raw.some((k) => typeof k !== 'string')) return { status: 400, message: 'assets is a list of image keys' };
-  const keys = [...new Set(raw as string[])];
-  if (keys.length > MAX_CHANGE_ASSETS) return { status: 400, message: `Attach at most ${MAX_CHANGE_ASSETS} images to one change.` };
-  const have = new Set((bag.assets[slug] ?? []).map((a) => a.key));
-  return keys.some((k) => !have.has(k)) ? { status: 422, message: ASSET_GONE } : keys;
+  return checkChangeKeys(raw, (bag.assets[slug] ?? []).map((a) => a.key));
 }
 
 /** A job's attachments as its view lists them: an image removed since reads "Removed image", with no url. */
@@ -84,4 +78,4 @@ export function forJob(bag: Bag, slug: string, keys: string[]): ChangeAsset[] {
   });
 }
 
-export const isRefusal = (x: unknown): x is Refusal => !!x && typeof x === 'object' && 'status' in x && 'message' in x;
+export const isRefusal = isAssetRefusal;

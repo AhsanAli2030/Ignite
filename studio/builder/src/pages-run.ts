@@ -44,7 +44,7 @@ import { PageShots } from './build-shots.ts';
 import { Checker, pointer, STUB, stubPage, type Manifest, type Owner, type Verdict } from './checker.ts';
 import { catalogCounts, compactEntities, compactWorkflows, readJson, roleWords, specOnDisk } from './context.ts';
 import { emit, log } from './events.ts';
-import { appUploads, mediaProblem, readAttached, shownImages } from './uploads.ts';
+import { pieceMedia, readAttached, shownImages, uploadedFiles } from './uploads.ts';
 import { cli } from './generator.ts';
 import { designTokens, pageTitle } from './live-pages.ts';
 import { pagesPack } from './pack.ts';
@@ -323,7 +323,7 @@ function keyOf(o: Owner): string | null {
   return null;
 }
 
-/** The files of the app's uploaded images (a change reads them: spec §11.7, item 3): a piece may name no other `/media/<file>`. */
+/** The files of the app's uploaded images (read when the run starts, a build's and a change's alike: spec §11.7, item 3): a piece may name no other `/media/<file>`. */
 let uploadFiles: Set<string> | null = null;
 
 /** The builder's own rules for a piece, beyond the generator's: checked with them, the moment the piece lands. */
@@ -332,7 +332,7 @@ function rules(p: Piece): string[] {
   if (p.kind === 'page' && p.name === plan.auth.signInPage && !JSON.stringify(p.json).replace(/\s/g, '').includes('"auth":"signIn"')) {
     out.push(`pages/${p.name}: the sign-in page must be a view (layout "auth") with { "el": "form", "action": { "auth": "signIn" } }`);
   }
-  const media = uploadFiles && mediaProblem(`${p.kind === 'page' ? 'pages' : p.kind}/${p.name}`, p.json, uploadFiles);
+  const media = pieceMedia(p, uploadFiles);
   if (media) out.push(media);
   return out;
 }
@@ -1998,7 +1998,6 @@ async function change(a: Args) {
   // the images the person attached: every one is told by its path; up to four are shown. A page may name no other /media/ file
   const attached = readAttached(a.assets);
   const pictures = shownImages(attached);
-  uploadFiles = new Set(appUploads(ROOT, a.slug).map((u) => u.file));
   log(`change: ${history.length} earlier exchange(s)${lookingAt ? ` · looking at ${lookingAt.id}` : at ? ` · at ${at}` : ''}${attached.length ? ` · ${attached.length} image(s), ${pictures.images.length} shown` : ''}`);
   shots = new ChangeShots({ job: a.job, dir: a.dir, webPort: a.webPort, apiPort: a.apiPort, users: seeded, rolesFor: rolesFor(original) });
 
@@ -2088,6 +2087,7 @@ async function main() {
   } catch (e) {
     return fail(`the brief at ${a.brief} isn't a valid Brief: ${(e as Error).message.slice(0, 200)}`);
   }
+  uploadFiles = uploadedFiles(ROOT, a.slug);   // a build and a change are held to the same rule: a page names no /media file that is no upload
   if (a.mode === 'change') return change(a);
   const spec = specOnDisk(ROOT, a.slug);
   manifest = spec.manifest;

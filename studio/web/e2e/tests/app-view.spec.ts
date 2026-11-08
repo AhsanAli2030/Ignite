@@ -581,8 +581,11 @@ test.describe('"Add images" in the App composer', () => {
     await page.reload();
     await expect(app(page).getByRole('main')).toBeVisible();
     const again = thread(page).locator('.k-msg--you', { hasText: WORDS });
-    await expect(again.locator('a.k-msg__chip')).toHaveCount(2);
-    await expect(again.locator('a.k-msg__chip').first()).toHaveAttribute('href', /\/api\/mock\/studio\/projects\/harbour\/assets\/photo\d+$/);
+    await expect(again.locator('button.k-msg__chip', { hasText: /clinic front|waiting room/ })).toHaveCount(2);
+    const popup = page.waitForEvent('popup');
+    await again.locator('button.k-msg__chip', { hasText: 'clinic front' }).click();   // opens the image in its own tab
+    expect((await popup).url()).toMatch(/\/api\/mock\/studio\/projects\/harbour\/assets\/photo\d+$/);
+    await (await popup).close();
     expect(errors).toEqual([]);
   });
 
@@ -625,7 +628,7 @@ test.describe('"Add images" in the App composer', () => {
     await open(page);
     // the bytes are not an image, whatever the name and the type say
     await picker(page).setInputFiles(file('photo.png', 'image/png', Buffer.from('this is only text, not an image at all')));
-    await expect(toast(page, 'That image can’t be used.').or(toast(page, 'Use a PNG, JPG, WebP, AVIF or SVG image.'))).toBeVisible();
+    await expect(toast(page, 'Use a PNG, JPG, WebP, AVIF or SVG image.')).toBeVisible();   // the API refused the bytes, not the type: its sentence for an app
     await expect(chips(page).first()).toHaveAttribute('data-state', 'failed');
     await page.getByRole('button', { name: 'Remove photo.png' }).click();
     await expect(chips(page)).toHaveCount(0);
@@ -774,6 +777,116 @@ test.describe('"Add images" in the App composer', () => {
     await expect(chips(page)).toHaveCount(2);
   });
 
+  test('a seventh image is refused before it is sent, with the sentence; the six stay, and the message goes with them', async ({ page, request }) => {
+    const sent = sentOf(page);
+    await scenario(request, 'LIVE');
+    await open(page);
+    await input(page).fill(WORDS);
+    await picker(page).setInputFiles(Array.from({ length: 7 }, (_, i) => file(`shot-${i + 1}.png`)));
+    await expect(toast(page, 'Attach at most 6 images to one change.')).toBeVisible();
+    await expect(chips(page)).toHaveCount(6);
+    for (let i = 0; i < 6; i++) await expect(chips(page).nth(i)).toHaveAttribute('data-state', 'done');
+    await expect(page.locator('.k-composer .s-attach', { hasText: 'shot-7.png' })).toHaveCount(0);
+    expect(uploads(sent)).toHaveLength(6);   // the seventh was never uploaded
+    // one more chosen later is refused the same way
+    await picker(page).setInputFiles(file('shot-8.png'));
+    await expect(chips(page)).toHaveCount(6);
+    expect(uploads(sent)).toHaveLength(6);
+    expect(await mine(request)).toHaveLength(6);
+    await input(page).press('Enter');
+    await expect.poll(() => changes(sent).length).toBe(1);
+    expect((changes(sent)[0].body as { assets: string[] }).assets).toHaveLength(6);
+    await expect(chips(page)).toHaveCount(0);
+    await expect(input(page)).toHaveValue('');
+  });
+
+  test('an old tab sends seven anyway: the API’s own sentence, not “couldn’t start”; the words and every chip come back', async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await page.route(CHANGES, (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 400, json: { message: 'Attach at most 6 images to one change.' } }) : r.continue()));
+    await open(page);
+    await picker(page).setInputFiles([file('one.png'), file('two.png')]);
+    for (let i = 0; i < 2; i++) await expect(chips(page).nth(i)).toHaveAttribute('data-state', 'done');
+    await ask(page, WORDS);
+    await expect(toast(page, 'Attach at most 6 images to one change.')).toBeVisible();
+    await expect(page.locator('.k-toast__text', { hasText: 'Studio couldn’t start that change.' })).toHaveCount(0);
+    await expect(input(page)).toHaveValue(WORDS);
+    await expect(chips(page)).toHaveCount(2);
+  });
+
+  test('chips that will be sent are visible wherever the composer sends them: attached on the App view, still there, removable, on the Build view', async ({ page, request }) => {
+    const sent = sentOf(page);
+    await scenario(request, 'LIVE');
+    await open(page);
+    await picker(page).setInputFiles(file('stays.png'));
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
+    await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Build' }).click();
+    await expect(page).toHaveURL(/view=build/);
+    await expect(page.getByRole('button', { name: 'Add images' })).toHaveCount(0);   // the paperclip is on the App view only
+    await expect(chips(page)).toHaveCount(1);   // the chip is not hidden while it would still go
+    await expect(chips(page).first().locator('.k-chip__text')).toHaveText('stays.png');
+    await expect(page.getByRole('button', { name: 'Remove stays.png' })).toBeVisible();
+    await ask(page, WORDS);
+    await expect.poll(() => changes(sent).length).toBe(1);
+    const [{ key }] = await mine(request);
+    expect(changes(sent)[0].body).toMatchObject({ prompt: WORDS, assets: [key] });
+    await expect(chips(page)).toHaveCount(0);
+  });
+
+  test('Try again on a failed change that cannot be started gives back the words and the images that are still there', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    const sent = sentOf(page);
+    await scenario(request, 'LIVE');
+    await open(page);
+    await picker(page).setInputFiles(file('clinic-front.jpg', 'image/jpeg'));
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
+    const [{ key }] = await mine(request);
+    await ask(page, WORDS);
+    await expect.poll(() => changes(sent).length).toBe(1);
+    // the mock's changes do not fail: the jobs list says this one did
+    await page.route(/\/projects\/harbour\/jobs$/, async (r) => {
+      const res = await r.fetch();
+      const jobs = (await res.json()) as { kind: string; prompt: string }[];
+      await r.fulfill({ response: res, json: jobs.map((j) => (j.kind === 'CHANGE' && j.prompt === WORDS ? { ...j, status: 'FAILED', error: 'The change didn’t make it', endedAt: new Date().toISOString() } : j)) });
+    });
+    await page.reload();
+    await expect(app(page).getByRole('main')).toBeVisible();
+    const card = cards(page).last();
+    await expect(card).toHaveAttribute('data-state', 'failed');
+    await page.route(CHANGES, (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 500, json: { message: 'boom' } }) : r.continue()));
+    await card.getByRole('button', { name: 'Try again' }).click();
+    await expect(toast(page, 'Studio couldn’t start that change.')).toBeVisible();
+    await expect(input(page)).toHaveValue(WORDS);   // the words are back
+    // (the mock's own change is still running, so the composer waits to be asked again: its chips show once it asks for a change)
+    await expect(input(page)).toHaveAttribute('placeholder', 'Tell me what to change', { timeout: 20_000 });
+    await expect(chips(page)).toHaveCount(1);   // and the image that is still there
+    await expect(chips(page).first().locator('.k-chip__text')).toHaveText('clinic front');
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
+    expect(changes(sent)[1].body).toMatchObject({ prompt: WORDS, assets: [key] });   // Try again asked for the same image
+    await page.unroute(CHANGES);
+    await input(page).press('Enter');
+    await expect.poll(() => changes(sent).length).toBe(3);
+    expect(changes(sent)[2].body).toMatchObject({ prompt: WORDS, assets: [key] });   // and sending it again takes the chip with it
+  });
+
+  test('an app’s image is a photo whatever was asked: a logo asked for through the API gets a photo key, so `logo` never comes back; and an image given to a running change stays (409)', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    await scenario(request, 'LIVE');
+    const url = `${MOCK}/projects/harbour/assets`;
+    const made = (await (await request.post(url, { multipart: { file: file('logo.png'), kind: 'logo' } })).json()) as { key: string; kind: string };
+    expect([made.key, made.kind]).toEqual(['photo1', 'photo']);
+    await open(page);
+    await picker(page).setInputFiles(file('hero.png'));
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
+    const hero = (await mine(request)).find((a) => a.label === 'hero')!;
+    await ask(page, WORDS);
+    await expect(cards(page).last()).toHaveAttribute('data-state', 'applying', { timeout: 10_000 });
+    const busy = await request.delete(`${MOCK}/projects/harbour/assets/${hero.key}`);   // the change has not written it yet, and will
+    expect(busy.status()).toBe(409);
+    expect(((await busy.json()) as { message: string }).message).toBe('That image is part of a change that is still being made. Wait for it to finish.');
+    expect((await request.delete(`${MOCK}/projects/harbour/assets/${made.key}`)).status()).toBe(200);   // an image no change was given goes
+    await expect(cards(page).last()).toHaveAttribute('data-state', 'applied', { timeout: 25_000 });
+  });
+
   test('asleep: sending wakes the preview first, and the images go with the request', async ({ page, request }) => {
     const sent = sentOf(page);
     await scenario(request, 'STOPPED');
@@ -805,7 +918,7 @@ test.describe('"Add images" in the App composer', () => {
     await expect.poll(async () => (await request.delete(`${MOCK}/projects/harbour/assets/${key}`)).status(), { timeout: 15_000 }).toBe(200);   // refused until the undo has put the page back
     await page.reload();
     await expect(app(page).getByRole('main')).toBeVisible();
-    await expect(thread(page).locator('.k-msg--you', { hasText: WORDS }).locator('span.k-msg__chip', { hasText: 'Removed image' })).toBeVisible();   // a plain label now, not a link
+    await expect(thread(page).locator('.k-msg--you', { hasText: WORDS }).locator('span.k-chip', { hasText: 'Removed image' })).toBeVisible();   // a plain label now, not a button that opens it
   });
 });
 

@@ -159,10 +159,11 @@ The routes an app uses keep their paths; the server sends a SITE project to the 
 | `PATCH /projects/:slug/brief` | `{ patches } \| { data }`; anything sent for `assets` is ignored | `SiteBriefView` |
 | `POST /projects/:slug/brief/approve` | site lint and `SITE_APPROVE_AT`; queues a SPEC job (the Plan) | `{ brief, job }` |
 | `GET /projects/:slug/site` | plan and look (null before the Plan), pages, uploads | `SiteView` |
-| `POST /projects/:slug/site/assets` | multipart `file`, `kind`, `label`, `alt`; §12 rules | `SiteAssetView` |
-| `PATCH /projects/:slug/site/assets/:key` | `{ label?, alt?, kind? }` | `SiteAssetView` |
-| `DELETE /projects/:slug/site/assets/:key` | removes the file and its list entry | `{ ok: true }` |
-| `GET /projects/:slug/site/assets/:key` | the image, with its content type | bytes |
+| `GET /projects/:slug/assets` | the project's images (an app's and a website's alike; moved here from `/site/assets*` by Task 20, item 3) | `AssetView[]` |
+| `POST /projects/:slug/assets` | multipart `file`, `kind`, `label`, `alt`; §12 rules | `AssetView` |
+| `PATCH /projects/:slug/assets/:key` | `{ label?, alt?, kind? }` | `AssetView` |
+| `DELETE /projects/:slug/assets/:key` | removes the file and its list entry; 409 when the plan or the look uses it (was 400) | `{ ok: true }` |
+| `GET /projects/:slug/assets/:key` | the image, with its content type | bytes |
 | `GET /projects/:slug/site/outbox` | files in `gen-sites/<slug>/.outbox/`, newest first | `OutboxMessage[]` |
 | `POST /projects/:slug/spec/edit` | `{ prompt }`; needs `plan.json`; a SPEC job that edits the plan | `Job` |
 | `POST /projects/:slug/spec/look` | a SPEC job with `LOOK_REQUEST`: a new look only | `Job` |
@@ -175,7 +176,7 @@ The routes an app uses keep their paths; the server sends a SITE project to the 
 | `GET /projects/:slug/spec/model` | answers `null` for a website (the UI reads `/site`) | `null` |
 
 Response shapes are the zod schemas in `studio/web/src/lib/mock/studio/site/schemas.ts` and `…/schemas.ts`.
-`SiteAssetView.url` is an API path (`/studio/projects/:slug/site/assets/:key`); the web turns it into a URL with `srcUrl`.
+`AssetView.url` (studio-shared; it was `SiteAssetView`) is an API path (`/studio/projects/:slug/assets/:key`); the web turns it into a URL with `srcUrl`.
 
 ## 9. The pipeline
 Reworked on 2026-11-04 for speed: the thinking lives in the Plan, and the Build only implements it, in parallel, checked as

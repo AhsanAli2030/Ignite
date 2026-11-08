@@ -447,13 +447,14 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       orderBy: { number: 'asc' },
       select: { id: true, number: true, prompt: true, reply: true, title: true, status: true, needsSpec: true, unchanged: true, ref: true, assets: true },
     });
+    const stored = rows.some((r) => assetKeys(r.assets).length) ? this.assets.list({ slug: run.slug, kind: 'APP' }) : undefined;   // read once for every request
     const numberOf = new Map(rows.map((r) => [r.id, r.number]));
     const undos = rows.filter((r) => r.ref && r.status === 'PASSED').map((r) => ({ from: numberOf.get(r.ref!) ?? Infinity, at: r.number }));
     const undone = (n: number) => undos.some((u) => n >= u.from && n < u.at);
     return rows.filter((r) => !r.ref).slice(-HISTORY).map((r) => ({
       asked: r.prompt ?? '',
       // what each request attached, by the labels of the images still in the store
-      images: this.assets.forJob({ slug: run.slug, kind: 'APP' }, assetKeys(r.assets)).filter((a) => a.url).map((a) => a.label),
+      images: this.assets.forJob({ slug: run.slug, kind: 'APP' }, assetKeys(r.assets), stored).filter((a) => a.url).map((a) => a.label),
       answered: r.reply ?? '',
       ...(r.title ? { title: r.title } : {}),
       outcome: r.status === 'FAILED' ? 'failed'

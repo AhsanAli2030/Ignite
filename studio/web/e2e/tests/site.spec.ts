@@ -1210,6 +1210,10 @@ test.describe('"Add images" in the composer', () => {
     expect((await assets(request)).map((a) => a.key)).toContain(made.key);   // the site's own view carries it too
     const bytes = await request.get(made.url);
     expect([bytes.status(), bytes.headers()['content-type']]).toEqual([200, 'image/png']);
+    // served as the API serves it: sandboxed, and taken for what its bytes say
+    expect(bytes.headers()['content-security-policy']).toBe("default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    expect(bytes.headers()['x-content-type-options']).toBe('nosniff');
+    expect(bytes.headers()['cache-control']).toBe('private, no-cache');
     expect((await request.delete(made.url)).status()).toBe(200);
     expect((await list()).map((a) => a.key)).not.toContain(made.key);
     expect((await request.get(made.url)).status()).toBe(404);
@@ -1356,7 +1360,7 @@ test.describe('"Add images" in the composer', () => {
     await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
     await page.route(/\/assets\/[a-z0-9-]+$/, (r) => (r.request().method() === 'DELETE' ? r.fulfill({ status: 409, json: { message: 'That image is used on Home. Ask for it to be replaced first.' } }) : r.continue()));
     await page.getByRole('button', { name: 'Remove keeps.png' }).click();
-    await expect(toast(page, 'That image is used on Home: ask for it to be replaced first.')).toBeVisible();
+    await expect(toast(page, 'That image is used on Home. Ask for it to be replaced first.')).toBeVisible();   // the API's own sentence, as it wrote it
     await expect(chips(page)).toHaveCount(1);
   });
 

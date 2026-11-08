@@ -18,7 +18,7 @@ import type { Think } from '@/components/kiln/msg';
 import { YouMsg } from '@/components/kiln/msg';
 import { Steps, type StepItem } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
-import { ASSET_GONE, type ChangeAsset } from 'studio-shared';
+import { ASSET_GONE, TOO_MANY_ASSETS, type ChangeAsset } from 'studio-shared';
 import { pageAt } from '@/components/studio/preview/change-state';
 import type { CinderApi } from '@/hooks/use-cinder';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
@@ -43,8 +43,11 @@ const NONE: AppPage[] = [];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const openable = (path?: string | null): path is string => !!path && !path.includes('[');
 
-/** `giveBack`: words Studio couldn't take go back to the composer. */
-export function useChangeHost(slug: string, p: Project | undefined, giveBack: (text: string) => void, setView: (v: View) => void, cinder: CinderApi | null) {
+/**
+ * `giveBack`: words Studio couldn't take go back to the composer. `giveBackImages`: so do the images of a request made again from the
+ * thread (`retry`); `gone`: one of them was reported gone, so the chips of those that no longer exist go.
+ */
+export function useChangeHost(slug: string, p: Project | undefined, giveBack: (text: string) => void, giveBackImages: (images: ChangeAsset[], gone: boolean) => void, setView: (v: View) => void, cinder: CinderApi | null) {
   const qc = useQueryClient();
   const site = p?.kind === 'SITE', built = !!p?.preview;
   const { data: jobs } = useJobs(slug, built);
@@ -111,9 +114,12 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
     const send = () => requestChange({ prompt: text, page: page?.path ?? null, assets: assets.map((a) => a.key) }).then(
       (j): Requested => { setPending((xs) => xs.map((x) => (x.key === key ? { ...x, id: j.id } : x))); return 'sent'; },
       (e): Requested => {
-        if (!(e instanceof StudioError && e.status === 422)) return fail('Studio couldn’t start that change.');
-        fail(ASSET_GONE);   // an image it names was removed (another tab): the words come back, the chips of the gone images go
-        return 'gone';
+        if (e instanceof StudioError && e.status === 422) {
+          fail(ASSET_GONE);   // an image it names was removed (another tab): the words come back, the chips of the gone images go
+          return 'gone';
+        }
+        // more images than one change takes (the composer stops the seventh; an old tab or a race can still get here): the API's own sentence
+        return fail(e instanceof StudioError && e.status === 400 && e.message === TOO_MANY_ASSETS ? TOO_MANY_ASSETS : 'Studio couldn’t start that change.');
       },
     );
     setPending((xs) => [...xs, { key, text, page, images: assets }]);
@@ -121,6 +127,12 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
     // sending while asleep wakes it first
     return sleeping || wakeRef.current ? wakeOnce().then(send, () => fail('Studio couldn’t wake the preview.')) : send();
   }, [requestChange, wakeOnce]);
+
+  // Try again on a change that failed: the same words and the images of it that are still there; if it can't be started they all come back to the composer
+  const retry = useCallback((job: Job) => {
+    const images = job.assets.filter((a) => a.url);
+    void request(job.prompt ?? '', images).then((out) => { if (out !== 'sent') giveBackImages(images, out === 'gone'); });
+  }, [request, giveBackImages]);
 
   const running = changes.asks.find((j) => changes.standing(j) === 'applying') ?? changes.undoing;
   return useMemo(() => ({
@@ -135,6 +147,7 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
     pending: shown,
     cinder,
     request,
+    retry,
     /** Stop the change being made: the app stays as it was. */
     stop: () => { if (running) act({ id: running.id, action: 'cancel' }).catch(() => toast.error('Studio couldn’t stop.')); },
     undo: (id: string) => { undoChange(id).catch(() => toast.error('Studio couldn’t undo that.')); },
@@ -152,7 +165,7 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
     /** Needs new data: the Plan, with the ask in the composer. */
     toPlan: (ask: string) => { setView('plan'); latest.current.giveBack(ask); },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` says a run was added
-  }), [slug, site, pages, changes, version, store, running, shown, cinder, request, act, undoChange, restoring, wakeOnce, waking, here, setHere, chip, follow, setFollow, following, go, setView, comparing]);
+  }), [slug, site, pages, changes, version, store, running, shown, cinder, request, retry, act, undoChange, restoring, wakeOnce, waking, here, setHere, chip, follow, setFollow, following, go, setView, comparing]);
 }
 
 export type ChangeHost = ReturnType<typeof useChangeHost>;
@@ -323,7 +336,7 @@ function ChangeTurn({ job }: { job: Job }) {
           onUndo={standing === 'applied' && latest ? () => ch.undo(job.id) : undefined}
           onRestore={standing === 'applied' && !latest ? () => ch.askRestore(job) : undefined}
           onCompare={shots ? () => ch.compare(job.id) : undefined}
-          onRetry={standing === 'failed' && job.prompt ? () => { void ch.request(job.prompt!, job.assets.filter((a) => a.url)); } : undefined}
+          onRetry={standing === 'failed' && job.prompt ? () => ch.retry(job) : undefined}
           onPlan={standing === 'data' ? () => ch.toPlan(job.needsSpec ?? job.prompt ?? '') : undefined}
           onOpenPage={(pg) => { if (openable(pg.path)) ch.open(pg.path); }}
         />

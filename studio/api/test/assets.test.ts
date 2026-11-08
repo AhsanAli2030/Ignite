@@ -2,12 +2,12 @@ import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { appUploads, mediaProblem, readAttached, shownImages } from '../../builder/src/uploads';
+import { appUploads, mediaProblem, pieceMedia, readAttached, shownImages, uploadedFiles } from '../../builder/src/uploads';
 import { SITES } from '../../web/src/lib/mock/studio/site/fixtures';
 import { AssetsService, assetKeys, type AssetOwner, type AssetRoots } from '../src/studio/assets.service';
 import { JobsService } from '../src/studio/jobs/jobs.service';
 import { APP_ASSETS, SPECS } from '../src/studio/paths';
-import { ASSET_GONE, MAX_ASSETS, MAX_VISION_IMAGES, REMOVED_IMAGE, attachmentsNote, visionPicks, type ChangeContextAsset } from '../src/studio/shared';
+import { ASSET_GONE, ASSET_PENDING, MAX_ASSETS, MAX_VISION_IMAGES, REMOVED_IMAGE, attachmentsNote, visionPicks, type ChangeContextAsset } from '../src/studio/shared';
 import { snapshotSpec } from '../src/studio/spec-versions';
 
 /**
@@ -100,6 +100,13 @@ describe('keys', () => {
   test('the first logo is "logo"; a second image of that kind is a photo', () => {
     expect(store.add(SITE, up('logo.png', PNG), { kind: 'logo' }).key).toBe('logo');
     expect(store.add(SITE, up('logo2.png', PNG), { kind: 'logo' }).key).toBe('photo1');
+  });
+
+  test('an app has photos only: a logo asked for is a photo, so the `logo` key never comes back to leave a stale file in the app', () => {
+    const a = store.add(APP, up('logo.png', PNG), { kind: 'logo' });
+    expect([a.key, a.kind, a.file]).toEqual(['photo1', 'photo', 'photo1.png']);
+    expect(store.add(APP, up('mark.svg', SVG), { kind: 'logo' }).key).toBe('photo2');
+    expect(store.list(APP).every((x) => x.kind === 'photo')).toBe(true);
   });
 
   test('a store with a list from before the counter existed goes on after its highest key', () => {
@@ -201,6 +208,21 @@ describe('an image in use stays (409)', () => {
     const logo = refused(() => store.remove(SITE, 'logo'));
     expect([logo.getStatus(), logo.message]).toEqual([409, 'That image is the site’s logo. Ask for another look or upload a new logo first.']);
     expect(store.list(SITE)).toHaveLength(3);
+  });
+
+  test('an image attached to a change that is waiting or running stays too: it is not in the manifest yet, and will be', () => {
+    store.add(APP, up('a.png', PNG), {});
+    store.add(APP, up('b.png', PNG), {});
+    const e = refused(() => store.remove(APP, 'photo1', ['photo1']));
+    expect([e.getStatus(), e.message]).toEqual([409, ASSET_PENDING]);
+    expect(store.list(APP)).toHaveLength(2);
+    expect(store.remove(APP, 'photo2', ['photo1'])).toEqual({ ok: true });   // only the one that was given to the change
+    // the page it is on, once the manifest names it, is the better sentence
+    manifest({ pages: [{ id: 'today', title: 'Today', view: [{ image: '/media/photo1.png' }] }] });
+    expect(refused(() => store.remove(APP, 'photo1', ['photo1'])).message).toBe('That image is used on Today. Ask for it to be replaced first.');
+    // a website's own rules are unchanged by it
+    store.add(SITE, up('a.png', PNG), {});
+    expect(store.remove(SITE, 'photo1', ['photo1'])).toEqual({ ok: true });
   });
 
   test('an image that is not there is a 404', () => {
@@ -333,6 +355,19 @@ describe('the builder reads what the API wrote', () => {
     expect(mediaProblem('views/hero', { image: '/media/nothing.png' }, new Set())).toContain('the uploaded images are none');
   });
 
+  test('a build is held to the rule as a change is: in a project with no images at all, a page naming a /media file is refused', () => {
+    const repo = path.join(root, 'repo-build');
+    const none = uploadedFiles(repo, 'harbour');   // the files of the project's uploads, read as the run starts (pages-run.ts main, before it chooses build or change)
+    expect(none.size).toBe(0);
+    const problem = pieceMedia({ kind: 'page', name: 'home', json: { el: 'card', image: '/media/photo1.jpg' } }, none)!;
+    expect(problem).toBe('pages/home: uses /media/photo1.jpg, but no image like that was uploaded (the uploaded images are none); use one of those, or no picture');
+    expect(pieceMedia({ kind: 'view', name: 'hero', json: { image: '/media/photo1.jpg' } }, none)).toContain('view/hero: uses /media/photo1.jpg');
+    expect(pieceMedia({ kind: 'page', name: 'home', json: { image: 'unsplash:abc' } }, none)).toBeNull();   // a picture that is not an upload is not this rule's
+    expect(pieceMedia({ kind: 'page', name: 'home', json: { image: '/media/photo1.jpg' } }, null)).toBeNull();   // the rule is not on until the run has read the uploads
+    new AssetsService({ ...roots, appAssets: path.join(repo, 'studio-data', 'assets') }).add(APP, up('a.jpg', JPEG), {});
+    expect(pieceMedia({ kind: 'page', name: 'home', json: { image: '/media/photo1.jpg' } }, uploadedFiles(repo, 'harbour'))).toBeNull();   // an upload the project has is fine
+  });
+
   test('appUploads reads the store where the API keeps it', () => {
     const repo = path.join(root, 'repo');
     const own = new AssetsService({ ...roots, appAssets: path.join(repo, 'studio-data', 'assets') });
@@ -367,6 +402,17 @@ describe('the app’s copy of its images', () => {
     store.remove(APP, 'photo1');
     store.syncAppMedia('harbour');
     expect(readdirSync(media())).toEqual(['photo2.jpg']);
+  });
+
+  test('a list that names a file outside the folder (a hand-edited index) is copied by its own name only, and nothing is written outside public/media', () => {
+    app();
+    store.add(APP, up('a.png', PNG), {});
+    const list = path.join(roots.appAssets, 'harbour', 'index.json');
+    writeFileSync(list, JSON.stringify([{ ...JSON.parse(readFileSync(list, 'utf8'))[0], file: '../../escape/photo1.png' }]));
+    store.syncAppMedia('harbour');
+    expect(readdirSync(media())).toEqual(['photo1.png']);   // the name it is looked up by in the store
+    expect(existsSync(path.join(roots.gen, 'harbour', 'web', 'escape'))).toBe(false);
+    expect(existsSync(path.join(roots.gen, 'harbour', 'escape'))).toBe(false);
   });
 
   test('regenerating the app leaves them: public/ is outside what the generator writes, and a re-created app gets them back', () => {
@@ -474,5 +520,27 @@ describe('the job view and the change request', () => {
     const p = prisma();
     await asks('SITE', p, ['photo9']);
     expect('assets' in p.made[0]).toBe(false);
+  });
+
+  test('a list of jobs reads the project’s images once, not once for each job', async () => {
+    for (let i = 0; i < 3; i++) store.add(APP, up(`p${i}.png`, PNG), {});
+    const rows = [row(['photo1']), row(['photo2', 'photo3']), row(null), row(['photo3'])].map((r, i) => ({ ...r, id: `j${i}`, number: i + 1 }));
+    let reads = 0;
+    const list = store.list.bind(store);
+    store.list = (o) => { reads++; return list(o); };
+    const j = new JobsService({ buildJob: { findMany: async () => rows } } as never, { find: async () => ({ id: 'p1', slug: 'harbour', kind: 'APP' }) } as never, {} as never, {} as never, store);
+    const views = await j.list({ id: 'u1', role: 'ADMIN' } as never, 'harbour');
+    expect(views.map((v) => v.assets.map((a) => a.key))).toEqual([['photo1'], ['photo2', 'photo3'], [], ['photo3']]);
+    expect(reads).toBe(1);
+    reads = 0;
+    await new JobsService({ buildJob: { findMany: async () => [row(null)] } } as never, { find: async () => ({ id: 'p1', slug: 'harbour', kind: 'APP' }) } as never, {} as never, {} as never, store).list({ id: 'u1', role: 'ADMIN' } as never, 'harbour');
+    expect(reads).toBe(0);   // no job has an attachment: nothing is read
+  });
+
+  test('the keys of images given to a change that is waiting or running are read from the jobs, once each', async () => {
+    let asked: unknown;
+    const j = new JobsService({ buildJob: { findMany: async (q: unknown) => { asked = q; return [{ assets: ['photo1', 'photo2'] }, { assets: ['photo2'] }, { assets: null }]; } } } as never, {} as never, {} as never, {} as never, store);
+    expect(await j.attachedToRunning('p1')).toEqual(['photo1', 'photo2']);
+    expect(asked).toMatchObject({ where: { projectId: 'p1', kind: 'CHANGE', status: { in: ['QUEUED', 'RUNNING'] } } });
   });
 });
