@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { SpecService } from '../src/studio/spec.service';
 import type { VersionJob } from '../src/studio/shared';
-import { isKept, readSpecFile, serve, snapshotSpec, versionJobs, versionRoot, versionsOf, walkSpec } from '../src/studio/spec-versions';
+import { isKept, readSpecFile, serve, snapshotSpec, versionAtEnd, versionJobs, versionRoot, versionsOf, walkSpec } from '../src/studio/spec-versions';
 
 /**
  * Versions of an app's spec on plain inputs (spec §11.7, item 2): a temp dir for `specs/` and for the job folders, hand-made job
@@ -168,6 +168,38 @@ describe('versionsOf: the rank is among passed SPEC, BUILD and CHANGE jobs, by e
     } finally {
       chmodSync(versionRoot(dirOf('closed')), 0o755);
     }
+  });
+});
+
+describe('versionAtEnd: the number a job says in its done, before it is finished', () => {
+  type Row = Parameters<typeof versionJobs>[0][number];
+  const row = (id: string, kind: Row['kind'], status: string, h: number, over: Partial<Row> = {}): Row =>
+    ({ id, kind, status, title: null, prompt: null, startedAt: at(h - 1), endedAt: status === 'RUNNING' ? null : at(h), createdAt: at(h - 1), ...over });
+  const now = at(30).getTime();
+  /** What the list says of the job once the worker has finished it: PASSED, ended at `now`. */
+  const listed = (rows: Row[], id: string) => versionsOf(versionJobs(rows.map((r) => (r.id === id ? { ...r, status: 'PASSED', endedAt: new Date(now) } : r))), jobs).find((v) => v.jobId === id)?.version;
+
+  test('a plan after a plan, a build and a change is the fourth: the job passed last, among every kind', () => {
+    const rows = [row('a', 'SPEC', 'PASSED', 1), row('b', 'BUILD', 'PASSED', 2), row('c', 'CHANGE', 'PASSED', 3), row('d', 'SPEC', 'RUNNING', 4)];
+    expect(versionAtEnd(rows, 'd', now)).toBe(4);
+    expect(versionAtEnd(rows, 'd', now)).toBe(listed(rows, 'd'));
+  });
+
+  test('jobs that did not pass are not versions, so the number skips them', () => {
+    const rows = [row('a', 'SPEC', 'PASSED', 1), row('f', 'SPEC', 'FAILED', 2), row('x', 'BUILD', 'CANCELLED', 3), row('d', 'SPEC', 'RUNNING', 4)];
+    expect(versionAtEnd(rows, 'd', now)).toBe(2);
+    expect(versionAtEnd(rows, 'd', now)).toBe(listed(rows, 'd'));
+  });
+
+  test('the first job is version 1, and the answer is the list’s whatever the order of the rows', () => {
+    expect(versionAtEnd([row('d', 'SPEC', 'RUNNING', 1)], 'd', now)).toBe(1);
+    const rows = [row('d', 'CHANGE', 'RUNNING', 9), row('b', 'BUILD', 'PASSED', 2), row('a', 'SPEC', 'PASSED', 1)];
+    expect(versionAtEnd(rows, 'd', now)).toBe(3);
+    expect(versionAtEnd(rows, 'd', now)).toBe(listed(rows, 'd'));
+  });
+
+  test('a job that is not in the rows has no number', () => {
+    expect(versionAtEnd([row('a', 'SPEC', 'PASSED', 1)], 'nope', now)).toBeUndefined();
   });
 });
 

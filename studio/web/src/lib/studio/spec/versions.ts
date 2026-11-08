@@ -25,3 +25,14 @@ export function compareOf(versions: readonly SpecVersion[], viewing: Viewing): {
   if (base === undefined) return { can: false, why: 'Nothing earlier to compare with' };
   return versions.find((v) => v.version === base)?.kept ? { can: true, why: '', base } : { can: false, why: 'The earlier version wasn’t kept', base };
 }
+
+/**
+ * What a line that names a spec version says (the plan edit's "That’s version 4.", the cards' "spec v4"): the number its `done` carried, else the
+ * one the list of versions gives it. While that list is still being read the line is not said at all (`'wait'`): it never shows without the number
+ * and then grows. When the list cannot be read, or has no such job, there is no number and the line is said without it, once.
+ */
+export function versionSaid(carried: number | undefined, found: number | undefined, lookup: 'loading' | 'ready' | 'failed'): number | 'wait' | undefined {
+  if (carried !== undefined) return carried;
+  if (lookup === 'loading') return 'wait';
+  return lookup === 'ready' ? found : undefined;
+}

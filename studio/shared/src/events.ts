@@ -148,9 +148,10 @@ export type JobEvent =
   /**
    * `simulated`: a rehearsal run (the prototype's mock Builder); it generates no app and serves no preview. `stop`: a
    * build that ended before Ready — why, and whether it can continue from where it stopped (keeping `ready` of `total`
-   * pages).
+   * pages). `version`: an app's SPEC, BUILD or CHANGE job that passed says which version of the spec it made (its rank among the app's passed
+   * jobs, as `rankVersions` gives it: the number the picker lists), so what says it ("That's version 4.") has it from the first frame.
    */
-  | { type: 'done'; ok: boolean; summary: string; webPort?: number; apiPort?: number; gaps: string[]; simulated?: boolean; stop?: StopInfo }
+  | { type: 'done'; ok: boolean; summary: string; webPort?: number; apiPort?: number; gaps: string[]; simulated?: boolean; stop?: StopInfo; version?: number }
   | { type: 'error'; message: string; phase: PhaseKey }
   /* ---- Spec jobs ---- */
   /** The tables every app starts with (sign-in), drawn before anything else. */

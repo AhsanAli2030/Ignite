@@ -176,6 +176,22 @@ test('the spec has versions, and its routes answer for a version as the API does
   expect((await (await spec()).json()).versions).toHaveLength(1);
 });
 
+test('a passed job’s done says the version it made, as the worker’s does; a job that did not pass says none', async ({ request }) => {
+  const done = async (id: string) => {
+    const frames = [...(await (await request.get(`${MOCK}/jobs/${id}/events`)).text()).matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]));
+    return frames.find((e) => e.type === 'done');
+  };
+  await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'LIVE' } });   // the plan, its edit, the build
+  const versions = (await (await request.get(`${MOCK}/projects/harbour/spec`)).json()).versions as { version: number; jobId: string }[];
+  expect(versions.map((v) => v.version)).toEqual([1, 2, 3]);
+  for (const v of versions) expect(await done(v.jobId)).toMatchObject({ ok: true, version: v.version });   // the number the list gives it
+  await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'SPEC_FAILED' } });
+  const failed = await done('job_harbour_3');
+  expect(failed).toMatchObject({ ok: false });
+  expect(failed).not.toHaveProperty('version');
+  await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'SPEC_READY', onePlan: true } });
+});
+
 test('a change that needs data the app does not keep is answered, not made', async ({ request }) => {
   await scenario(request, 'LIVE');
   const id = (await (await request.post(`${MOCK}/projects/harbour/changes`, { data: { prompt: 'Show a patient’s emergency contact', page: '/patients' } })).json()).id;

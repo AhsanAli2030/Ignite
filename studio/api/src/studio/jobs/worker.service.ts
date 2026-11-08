@@ -6,7 +6,7 @@ import { BUILDER_ENTRY, CRAWL, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, claudeChild
 import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, waitHttp, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
-import { snapshotSpec } from '../spec-versions';
+import { snapshotSpec, versionAtEnd } from '../spec-versions';
 import { LOOK_REQUEST, briefSchema, cleanLead, cleanReason, cleanSay, cleanSpecTitle, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type StopKind, type TokenTotals } from '../shared';
 import { SiteRun, SiteWorker } from '../site/site-worker';
 import { UsageService } from '../usage.service';
@@ -208,8 +208,9 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
 
       // the spec as built is this build's version, kept before `done` so a page that reads the versions on `done` finds it
       snapshotSpec(run.slug, jobDir(run.id));
+      const version = await this.versionOf(run);
       await this.phase(run, 'done', 'Done');
-      await this.emit(run, { type: 'done', ok: true, summary: this.summary(run), webPort: run.webPort, apiPort: run.apiPort, gaps: this.gaps(run.slug) });
+      await this.emit(run, { type: 'done', ok: true, summary: this.summary(run), webPort: run.webPort, apiPort: run.apiPort, gaps: this.gaps(run.slug), ...(version ? { version } : {}) });
       await this.jobs.finish(run.id, 'PASSED');
       this.preview.touch(run.slug);
       // ready now; every page is opened as every role in the background, for the Build page to show
@@ -233,6 +234,19 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     } finally {
       clearTimeout(deadline);
       this.usage.clearPending(run.id);
+    }
+  }
+
+  /**
+   * The version this job makes once it passes (its `done` says so, so what reads "That’s version 4." has the number from the first frame): the
+   * rank it would have among the project's passed jobs had it ended now. A read that fails leaves it out; the page then looks it up in the list.
+   */
+  private async versionOf(run: Run): Promise<number | undefined> {
+    try {
+      return versionAtEnd(await this.prisma.buildJob.findMany({ where: { projectId: run.projectId } }), run.id);
+    } catch (e) {
+      this.log.warn(`no version for job ${run.id}: ${(e as Error).message}`);
+      return undefined;
     }
   }
 
@@ -296,7 +310,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
           code === 2 ? 'Stopped: the checker still finds problems. Ask for a change, or build the spec again.' : undefined);
       }
       snapshotSpec(run.slug, dir);   // this plan is a version of the spec, kept before `done` (see the build's)
-      await this.emit(run, { type: 'done', ok: true, summary: run.prompt ? run.say || 'The change is in the spec, checked and seeded.' : 'The data model and workflows are written, checked and seeded. Review them, then approve the spec to build the app.', gaps: [] });
+      const version = await this.versionOf(run);
+      await this.emit(run, { type: 'done', ok: true, summary: run.prompt ? run.say || 'The change is in the spec, checked and seeded.' : 'The data model and workflows are written, checked and seeded. Review them, then approve the spec to build the app.', gaps: [], ...(version ? { version } : {}) });
       await this.jobs.finish(run.id, 'PASSED');
     } catch (e) {
       const cancelled = run.cancelled && run.reason === 'Cancelled by you';
@@ -364,8 +379,9 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       if (!(await listening(run.webPort))) await this.preview.start(run.slug, run.webPort, run.apiPort);
       void this.preview.snap(run.slug, run.webPort);
       snapshotSpec(run.slug, dir);   // the spec with this change (or put back) is a version of it, kept before `done`
+      const version = await this.versionOf(run);
       await this.phase(run, 'done', 'Done');
-      await this.emit(run, { type: 'done', ok: true, summary: run.reply || 'The change is live.', gaps: [] });
+      await this.emit(run, { type: 'done', ok: true, summary: run.reply || 'The change is live.', gaps: [], ...(version ? { version } : {}) });
       await this.jobs.finish(run.id, 'PASSED');
     } catch (e) {
       // a change that didn't make it leaves the spec as it was

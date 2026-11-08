@@ -23,6 +23,7 @@ import { keys, useApproveSpec, useBrief, useEditSpec, useJobAction, useJobs, use
 import { foldSitePlan, siteSize } from '@/lib/studio/site-plan';
 import { foldSpec, type SpecState } from '@/lib/studio/spec-state';
 import { useDetail } from '@/lib/studio/detail';
+import { versionSaid } from '@/lib/studio/spec/versions';
 import type { View } from '@/lib/studio/views';
 import { PlanRun, type RunStep } from './plan-run';
 import { fresh, followJob, Line, Runs, Streamed, useQueuedWords } from './runs';
@@ -54,8 +55,9 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
   const running = p?.status === 'SPECCING' || p?.status === 'READY';
   const { data: model } = useSpecModel(slug, app && planned && !running);
   // an app's spec versions are what the picker lists: each is a passed Plan, Build or Change job, and every number the thread says is its rank there
-  const { data: spec } = useSpecList(slug, app && planned);
-  const versions = spec?.versions;
+  const versionList = useSpecList(slug, app && planned);
+  const versions = versionList.data?.versions;
+  const reading = versionList.isFetching;
   const { mutate: act, isPending: retrying } = useJobAction(slug);
   const { mutate: editSpec, mutateAsync: editSpecAsync } = useEditSpec(slug);
   const { mutate: approveSpec, isPending: approvePending, isSuccess: approved } = useApproveSpec(slug);
@@ -140,6 +142,13 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     newest,
     /** The number of the spec version a Plan job made (its rank among the app's passed jobs, as the picker lists it); none for a job that did not pass, or before the list is read. */
     versionOf: (jobId: string): number | undefined => versions?.find((v) => v.jobId === jobId)?.version,
+    /**
+     * Whether that list can be trusted for a job whose `done` did not say its version (an older run): not while it is being read, and not while the
+     * list that was read lacks the job and is being read again (a job that passed a moment ago). Such a line waits; it never grows.
+     */
+    lookup: (jobId: string): 'loading' | 'ready' | 'failed' => (!app || !planned ? 'ready'
+      : !versions ? (versionList.error ? 'failed' : 'loading')
+      : !versions.some((v) => v.jobId === jobId) && reading ? 'loading' : 'ready'),
     /** Words waiting for the plan, each as it was sent. */
     pending: waiting,
     map,
@@ -162,7 +171,7 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     approve: (onDone: () => void) => approveSpec(undefined, { onSuccess: onDone, onError: () => toast.error('The plan wasn’t approved.') }),
     approving: approvePending || approved,
     anotherLook: () => tryLook(undefined, { onError: () => toast.error('Another look couldn’t start.') }),
-  }), [slug, list, newest, versions, waiting, map, unreadable, siteFold, act, retrying, editSpecAsync, approveSpec, approvePending, approved, tryLook, returnQueued, words.queue]);
+  }), [slug, list, newest, versions, reading, app, planned, versionList.error, waiting, map, unreadable, siteFold, act, retrying, editSpecAsync, approveSpec, approvePending, approved, tryLook, returnQueued, words.queue]);
 }
 
 export type PlanHost = ReturnType<typeof usePlanHost>;
@@ -222,15 +231,17 @@ function Turn({ job, run, index, next, newest, folded, project: p, setView }: { 
   const sizes = site ? <>{countOf(pieces.pages, 'page', 'pages')} · {countOf(pieces.sections, 'section', 'sections')} · {countOf(pieces.forms, 'form', 'forms')}</>
     : <>{countOf(size.pages, 'page', 'pages')} · {countOf(size.things, 'kind of thing', 'kinds of things')} · {countOf(size.details, 'detail', 'details')}</>;
   const cost = plan.runs.slice(0, index).reduce((c, x) => c + x.job.costUsd, 0);
-  // an app's number is the picker's for this job; a run that did not pass has none. A website's plan keeps its own count of plans.
-  const version = site ? index : plan.versionOf(job.id);
-  const specTag = version === undefined ? 'spec' : <>spec v<span className="k-num">{version}</span></>;
   const ok = run.outcome?.ok;
+  // an app's number is the picker's for this job: its `done` says it, else the list does (and the line waits for the list: it never grows); a run that
+  // did not pass has none. A website's plan keeps its own count of plans.
+  const said = site ? index : ok ? versionSaid(run.outcome!.version, plan.versionOf(job.id), plan.lookup(job.id)) : undefined;
+  const version = typeof said === 'number' ? said : undefined;
+  const specTag = version === undefined ? 'spec' : <>spec v<span className="k-num">{version}</span></>;
   const stopped = !ok && (run.halted || run.cancelled);
   const say = run instanceof SitePlanRun ? run.say : null;   // what the plan says of its own choices: after Studio's intro, before the steps (site-plan.html)
 
   const card = (() => {
-    if (!ok) return null;
+    if (!ok || said === 'wait') return null;
     if (next) {
       return <ApprovalCard kind="plan" state="done" title="The plan is ready" facts={null} done={{ text: next.kind === 'look' ? 'Asked for another look' : 'Asked for a change', rest: version === undefined ? undefined : <>version <span className="k-num">{version}</span></> }} onApprove={() => {}} onOpen={() => setView('plan')} />;
     }
@@ -274,7 +285,7 @@ function Turn({ job, run, index, next, newest, folded, project: p, setView }: { 
           onFix={plan.carryOn}
         />
       )}
-      {ok && run.kind !== 'first' && <StudioLine text={version === undefined ? run.outcome!.summary : `${run.outcome!.summary} That’s version ${version}.`} />}
+      {ok && run.kind !== 'first' && said !== 'wait' && <StudioLine text={version === undefined ? run.outcome!.summary : `${run.outcome!.summary} That’s version ${version}.`} />}
       {card}
     </>
   );

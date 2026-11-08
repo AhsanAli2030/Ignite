@@ -152,9 +152,16 @@ export function jobView(j: JobRow): Job {
   };
 }
 
+/** A passed job's `done` says the version it made, as the worker's does: the job's rank in the app's list of versions. */
+function withVersion(j: JobRow, events: StoredJobEvent[]): StoredJobEvent[] {
+  if (!events.some((e) => e.type === 'done' && e.ok)) return events;
+  const version = specVersions(j.slug).find((v) => v.jobId === j.id)?.version;
+  return version === undefined ? events : events.map((e) => (e.type === 'done' && e.ok ? { ...e, version } : e));
+}
+
 export const jobEvents = (id: string) => {
   const j = db().jobs.find((x) => x.id === id);
-  return j ? { job: j, events: emitted(j), scriptEnd: j.startedAt + scriptLength(j.script) * 1000 } : null;
+  return j ? { job: j, events: withVersion(j, emitted(j)), scriptEnd: j.startedAt + scriptLength(j.script) * 1000 } : null;
 };
 export const jobsFor = (slug: string) => db().jobs.filter((j) => j.slug === slug).sort((a, b) => b.number - a.number).map(jobView);
 export const findJob = (id: string) => db().jobs.find((x) => x.id === id);

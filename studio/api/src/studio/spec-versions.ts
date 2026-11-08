@@ -105,6 +105,15 @@ export const versionJobs = (rows: readonly JobRow[]): VersionJob[] => rows.map((
   id: j.id, kind: j.kind, status: j.status, title: j.title, prompt: j.prompt, started: !!j.startedAt, at: (j.endedAt ?? j.startedAt ?? j.createdAt).getTime(),
 }));
 
+/**
+ * The version a running job will be once it passes: its rank among the project's passed jobs had it ended now. The worker says it in the job's
+ * `done` event, right after the snapshot and before `finish`, with the same `rankVersions` the list uses, so the two agree.
+ */
+export function versionAtEnd(rows: readonly JobRow[], jobId: string, now = Date.now()): number | undefined {
+  const jobs = versionJobs(rows).map((j) => (j.id === jobId ? { ...j, status: 'PASSED', at: now } : j));
+  return rankVersions(jobs).find((v) => v.jobId === jobId)?.version;
+}
+
 /** The project's versions, oldest first: its passed jobs ranked by when they ended, then id (`rankVersions`), each with whether its snapshot can be read. */
 export function versionsOf(jobs: readonly VersionJob[], jobsRoot = path.join(DATA, 'jobs')): SpecVersion[] {
   return rankVersions(jobs).map((v) => ({ ...v, kept: isKept(jobFolder(v.jobId, jobsRoot)) }));

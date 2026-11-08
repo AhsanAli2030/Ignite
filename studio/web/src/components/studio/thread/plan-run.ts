@@ -80,7 +80,8 @@ export class PlanRun {
   watched = false;
   halted = false;
   cancelled = false;
-  outcome: { ok: boolean; summary: string } | null = null;
+  /** `version`: the spec version a passed run says it made, in its `done` (an app's; older runs have none). */
+  outcome: { ok: boolean; summary: string; version?: number } | null = null;
   error: string | null = null;
   /** The plan's pages, in the plan's order, once they are known. */
   screens: ScreensPlan | null = null;
@@ -207,7 +208,7 @@ export class PlanRun {
       case 'spec.look': return this.lookLands(e.design, e.direction, instant, this.at(e));
       case 'spec.check': { const s = this.step('check'); if (s) { s.t1 = this.at(e); if (e.ok) this.finish('check'); else { s.state = 'failed'; this.emit(); } } return; }
       case 'error': this.error = e.message; if (e.message === 'Cancelled by you') this.cancelled = true; return;
-      case 'done': return this.end(e.ok, e.summary, instant);
+      case 'done': return this.end(e.ok, e.summary, instant, e.version);
     }
   }
 
@@ -323,9 +324,9 @@ export class PlanRun {
     this.landed();
   }
 
-  protected async end(ok: boolean, summary: string, instant: boolean) {
+  protected async end(ok: boolean, summary: string, instant: boolean, version?: number) {
     if (this.pendingLook && ok) { const L = this.pendingLook; this.pendingLook = null; await this.ripple(L, 'look', instant); }
-    this.outcome = { ok, summary };
+    this.outcome = { ok, summary, version };
     if (ok) {
       for (const s of this.steps) if (s.state !== 'done') s.state = 'done';
     } else if (!this.halted) {

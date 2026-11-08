@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { SpecCurrent, SpecVersion } from 'studio-shared';
-import { compareOf, shownVersion } from './versions';
+import { compareOf, shownVersion, versionSaid } from './versions';
 
 const v = (version: number, kept = true): SpecVersion => ({ version, jobId: `j${version}`, at: '2026-11-07T10:00:00Z', kind: 'plan', title: null, prompt: null, kept });
 const stopped: SpecCurrent = { jobId: 'x', at: '2026-11-07T11:00:00Z', kind: 'plan', title: null, prompt: 'Keep a room for each appointment' };
@@ -45,5 +45,22 @@ describe('compareOf', () => {
     expect(compareOf([v(1), v(2)], 'current')).toEqual({ can: true, why: '', base: 2 });
     expect(compareOf([v(1, false), v(2, false)], 'current')).toEqual({ can: false, why: 'The earlier version wasn’t kept', base: 2 });
     expect(compareOf([], 'current')).toEqual({ can: false, why: 'Nothing earlier to compare with' });
+  });
+});
+
+describe('versionSaid: the number a line names, said from the first frame or not at all until it is known', () => {
+  test('the number the run’s own done carried is said at once, whatever the list is doing', () => {
+    expect(versionSaid(4, undefined, 'loading')).toBe(4);
+    expect(versionSaid(4, undefined, 'failed')).toBe(4);
+    expect(versionSaid(4, 3, 'ready')).toBe(4);   // the run’s own word wins: it is what the list will say
+  });
+  test('an older run, whose done carried none, waits for the list: no line yet, never a line that grows', () => {
+    expect(versionSaid(undefined, undefined, 'loading')).toBe('wait');
+    expect(versionSaid(undefined, 2, 'loading')).toBe('wait');
+  });
+  test('the list read: its number; a list that has no such job, or cannot be read, says no number, once', () => {
+    expect(versionSaid(undefined, 2, 'ready')).toBe(2);
+    expect(versionSaid(undefined, undefined, 'ready')).toBeUndefined();
+    expect(versionSaid(undefined, undefined, 'failed')).toBeUndefined();
   });
 });

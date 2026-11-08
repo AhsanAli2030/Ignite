@@ -145,6 +145,16 @@ test.describe('the Plan view', () => {
     await scenario(request, 'SPEC_READY');
     await open(page);
     const seen = await watchPieces(page);
+    // every text the closing line and the plan card's gate line ever have, from the first frame: the number is in them when they appear
+    await page.evaluate(() => {
+      const closing = new Set<string>(), gate = new Set<string>();
+      (window as unknown as { __said: { closing: Set<string>; gate: Set<string> } }).__said = { closing, gate };
+      const look = () => {
+        document.querySelectorAll('.s-thread .k-msg__text').forEach((el) => { if (el.textContent?.startsWith('Patients now keep')) closing.add(el.textContent); });
+        document.querySelectorAll('.s-thread .k-approval__detail').forEach((el) => { if (el.textContent?.startsWith('spec')) gate.add(el.textContent.split(' · ')[0]); });
+      };
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
     const input = page.getByRole('textbox', { name: 'Message', exact: true });
     await input.fill('Add an emergency contact for each patient');
     await input.press('Enter');
@@ -156,6 +166,10 @@ test.describe('the Plan view', () => {
     await expect(card(page)).toHaveCount(2);
     await expect(card(page).last()).toHaveAttribute('data-state', 'waiting');
     await expect(card(page).last()).toContainText('spec v2');
+    // the run's own done said the number, so the closing line and the card's gate line never showed without it (a line that grew would show up here as a second text)
+    const said = await page.evaluate(() => { const w = (window as unknown as { __said: { closing: Set<string>; gate: Set<string> } }).__said; return { closing: [...w.closing], gate: [...w.gate] }; });
+    expect(said.closing).toEqual(['Patients now keep an emergency contact, and a patient’s page shows it. That’s version 2.']);
+    expect(said.gate).toEqual(['spec v1', 'spec v2']);
     const { fired, back } = await seen();
     expect(fired).toEqual({ 'rec:patient': 1, 'node:patients': 1 });
     expect(back).toEqual([]);
