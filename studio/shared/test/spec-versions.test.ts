@@ -62,7 +62,14 @@ describe('stoppedAfter', () => {
     const c = stoppedAfter([job('SPEC', 'PASSED', 9), job('SPEC', 'PASSED', 10), job('SPEC', 'FAILED', 11, { prompt: 'Keep a room for each appointment' })]);
     expect(c).toMatchObject({ kind: 'plan', prompt: 'Keep a room for each appointment', title: null, at: new Date(T(11)).toISOString() });
     expect(stoppedAfter([job('BUILD', 'PASSED', 1), job('BUILD', 'CANCELLED', 2)])).toMatchObject({ kind: 'build' });
-    expect(stoppedAfter([job('CHANGE', 'FAILED', 3, { title: 'A bigger Check in button' })])).toMatchObject({ kind: 'change', title: 'A bigger Check in button' });   // nothing passed before it
+    expect(stoppedAfter([job('SPEC', 'FAILED', 3, { title: 'Added a room' })])).toMatchObject({ kind: 'plan', title: 'Added a room' });   // nothing passed before it
+  });
+  test('a change that did not pass leaves nothing of its own: the worker puts the manifest back, so the spec is the latest version', () => {
+    expect(stoppedAfter([job('BUILD', 'PASSED', 1), job('CHANGE', 'FAILED', 2)])).toBeNull();
+    expect(stoppedAfter([job('BUILD', 'PASSED', 1), job('CHANGE', 'CANCELLED', 2)])).toBeNull();
+    expect(stoppedAfter([job('CHANGE', 'FAILED', 3, { title: 'A bigger Check in button' })])).toBeNull();
+    // a change that passed after a plan that stopped is a version, which has the plan's leftovers in it: nothing stopped after it
+    expect(stoppedAfter([job('SPEC', 'FAILED', 1), job('CHANGE', 'PASSED', 2)])).toBeNull();
   });
   test('a later job that passed is the latest version: nothing stopped', () => {
     expect(stoppedAfter([job('SPEC', 'FAILED', 5), job('SPEC', 'PASSED', 6)])).toBeNull();
@@ -78,7 +85,7 @@ describe('stoppedAfter', () => {
     expect(stoppedAfter([job('SPEC', 'FAILED', 5), job('CHANGE', 'CANCELLED', 6, { started: false })])).toMatchObject({ kind: 'plan' });   // the earlier one still is
   });
   test('the prompt is cut at its ceiling', () => {
-    expect(stoppedAfter([job('CHANGE', 'FAILED', 1, { prompt: 'y'.repeat(400) })])!.prompt).toHaveLength(PROMPT_MAX);
+    expect(stoppedAfter([job('SPEC', 'FAILED', 1, { prompt: 'y'.repeat(400) })])!.prompt).toHaveLength(PROMPT_MAX);
   });
 });
 

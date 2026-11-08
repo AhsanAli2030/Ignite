@@ -118,11 +118,11 @@ export function versionTitles(versions: readonly SpecVersion[]): Map<number, str
 
 /**
  * The second line of the picker's "Where it stopped" row, after "Not a version · ": the run's own name for what it was doing (a plan
- * edit's title, the person's words cut as a version's are), else the kind's word: "the plan", "the build", "the change".
+ * edit's title, the person's words cut as a version's are), else the kind's word: "the plan", "the build".
  */
 export function stoppedTitle(c: Pick<SpecCurrent, 'kind' | 'title' | 'prompt'>): string {
   if (c.title) return c.title;
   if (c.kind === 'build') return 'the build';
-  if (c.kind === 'plan' && c.prompt === LOOK_REQUEST) return 'a new look';
-  return titleOf({ title: null, prompt: c.prompt }) || (c.kind === 'plan' ? 'the plan' : 'the change');
+  if (c.prompt === LOOK_REQUEST) return 'a new look';
+  return titleOf({ title: null, prompt: c.prompt }) || 'the plan';
 }

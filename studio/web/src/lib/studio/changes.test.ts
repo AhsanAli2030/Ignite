@@ -101,12 +101,11 @@ describe('stoppedTitle: the second line of "Where it stopped"', () => {
   test('its own name when it had one; else the person’s words, cut as a version’s are', () => {
     expect(stoppedTitle({ kind: 'plan', title: 'Added a room', prompt: 'Keep a room' })).toBe('Added a room');
     expect(stoppedTitle({ kind: 'plan', title: null, prompt: 'keep a room for each appointment.' })).toBe('Keep a room for each appointment');
-    expect(stoppedTitle({ kind: 'change', title: null, prompt: 'make the buttons bigger' })).toBe('Make the buttons bigger');
+    expect(stoppedTitle({ kind: 'build', title: null, prompt: 'make the buttons bigger' })).toBe('the build');
   });
   test('a new look, and the kind’s own word when there are no words', () => {
     expect(stoppedTitle({ kind: 'plan', title: null, prompt: 'Try another look' })).toBe('a new look');
     expect(stoppedTitle({ kind: 'build', title: null, prompt: null })).toBe('the build');
     expect(stoppedTitle({ kind: 'plan', title: null, prompt: null })).toBe('the plan');
-    expect(stoppedTitle({ kind: 'change', title: null, prompt: null })).toBe('the change');
   });
 });

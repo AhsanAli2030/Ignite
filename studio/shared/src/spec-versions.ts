@@ -37,14 +37,16 @@ export function rankVersions(jobs: readonly VersionJob[]): Omit<SpecVersion, 'ke
 }
 
 /**
- * The run that stopped after the latest version, or null: the newest finished job (one that began) when it did not pass. A job on its
- * way means null, because it is rewriting the spec: while it runs, the latest version is what is read.
+ * The run that stopped after the latest version, or null: the newest finished job (one that began) when it is a SPEC or a BUILD that
+ * did not pass. A CHANGE that did not pass leaves nothing of its own (the worker puts the manifest back and generates the app again),
+ * so the spec is the latest version. A job on its way means null, because it is rewriting the spec: while it runs, the latest version
+ * is what is read.
  */
 export function stoppedAfter(jobs: readonly VersionJob[]): SpecCurrent | null {
   if (jobs.some((j) => j.status === 'QUEUED' || j.status === 'RUNNING')) return null;
   const newest = jobs.filter((j) => j.status === 'PASSED' || j.started).sort(byEnd).at(-1);
-  if (!newest || newest.status === 'PASSED') return null;
-  return { jobId: newest.id, at: new Date(newest.at).toISOString(), kind: KIND[newest.kind], title: newest.title, prompt: newest.prompt ? newest.prompt.slice(0, PROMPT_MAX) : null };
+  if (!newest || newest.status === 'PASSED' || newest.kind === 'CHANGE') return null;
+  return { jobId: newest.id, at: new Date(newest.at).toISOString(), kind: KIND[newest.kind] as SpecCurrent['kind'], title: newest.title, prompt: newest.prompt ? newest.prompt.slice(0, PROMPT_MAX) : null };
 }
 
 export type VersionPick = {

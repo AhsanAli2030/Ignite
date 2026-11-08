@@ -308,12 +308,14 @@ describe('SpecService on a fake database', () => {
       expect(await text(svc, '1')).toBe('# Today v1');
     });
 
-    test('a stopped build or a failed change counts the same', async () => {
+    test('a stopped build counts the same; a failed change does not (it puts the manifest back, so the latest version is the spec)', async () => {
       setup();
-      for (const [kind, status] of [['BUILD', 'CANCELLED'], ['CHANGE', 'FAILED']] as const) {
-        const { svc } = service([...passed, row('s3', kind, status, 3)]);
-        expect((await svc.tree(user, slug)).current).toMatchObject({ jobId: 's3', kind: kind === 'BUILD' ? 'build' : 'change' });
-      }
+      const stoppedBuild = service([...passed, row('s3', 'BUILD', 'CANCELLED', 3)]);
+      expect((await stoppedBuild.svc.tree(user, slug)).current).toMatchObject({ jobId: 's3', kind: 'build' });
+      const failedChange = service([...passed, row('s3', 'CHANGE', 'FAILED', 3)]);
+      const r = await failedChange.svc.tree(user, slug);
+      expect([r.current, r.version]).toEqual([null, 2]);
+      expect(await text(failedChange.svc)).toBe('# Today v2');
     });
 
     test('a job running now: the latest version is read, and nothing is said to have stopped', async () => {

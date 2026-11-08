@@ -314,11 +314,11 @@ export type StoredJobEvent = JobEvent & { seq: number; at: string };
 export type SpecVersion = { version: number; jobId: string; at: string; kind: 'plan' | 'build' | 'change'; title: string | null; prompt: string | null; kept: boolean };
 
 /**
- * The run that stopped after the latest version: the newest finished SPEC, BUILD or CHANGE job when it did not pass, and no job is running now.
+ * The run that stopped after the latest version: the newest finished SPEC or BUILD job when it did not pass (a CHANGE that did not pass leaves nothing: the manifest is put back), and no job is running now.
  * The files it left are on disk (a spec is written in place), so the unversioned read serves them (`current`), and the picker shows them as
  * "Where it stopped", not as a version. `title` and `prompt` are the job's, as a version's (the web words them alike).
  */
-export type SpecCurrent = { jobId: string; at: string; kind: 'plan' | 'build' | 'change'; title: string | null; prompt: string | null };
+export type SpecCurrent = { jobId: string; at: string; kind: 'plan' | 'build'; title: string | null; prompt: string | null };
 
 /** How long an interview run (a turn, or an edit) may take before the API stops it: the page reads the brief again by then. */
 export const INTERVIEW_TURN_LIMIT_MS = 240_000;

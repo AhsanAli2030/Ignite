@@ -775,6 +775,21 @@ test.describe('the Plan view', () => {
         await expect(stopped(page)).toHaveText('Where it stopped');
       });
 
+      test('the thread numbers its versions as the picker does, and the run that stopped has no number', async ({ page }) => {
+        // the ErrorCard's technical line: a run that did not pass is not a version
+        await expect(thread(page).locator('.k-err__ctx')).toHaveText('not a version · failed');
+        await expect(thread(page).locator('.k-err__ctx')).not.toContainText(/\bv\d/);
+        // each earlier plan says the number the picker gives it: two plans passed, so 1 and 2, and nothing names a third
+        const done = thread(page).locator('.k-approval[data-kind="plan"] .k-approval__done');
+        await expect(done).toHaveCount(2);
+        await expect(done.nth(0)).toContainText('Asked for a change · version 1');
+        await expect(done.nth(1)).toContainText('Asked for a change · version 2');
+        await expect(thread(page).locator('.k-msg:not(.k-msg--you) .k-msg__text', { hasText: 'That’s version' })).toHaveText(['Patients now keep an emergency contact, and a patient’s page shows it. That’s version 2.']);
+        await stopped(page).click();
+        await expect(versions(page).getByRole('option')).toHaveCount(3);   // the row, version 2, version 1: no version 3
+        await expect(versions(page).getByRole('option', { name: /^Version 3/ })).toHaveCount(0);
+      });
+
       test('a later job that passes takes the row away: the latest version is read again', async ({ page, request }) => {
         test.setTimeout(60_000);
         await expect(stopped(page)).toBeVisible();
@@ -806,6 +821,21 @@ test.describe('the Plan view', () => {
         view: 'technical', as: 'plan-spec-stopped-1440-dark',
         act: async (screen) => { await screen.locator('[data-pick]').click(); await screen.mouse.move(0, 0); await screen.waitForTimeout(500); },
       });
+    });
+
+    test('a plan edit after a build says the picker’s number: the build is a version between the plans', async ({ page, request }) => {
+      test.setTimeout(90_000);
+      await history(request, 'LIVE');   // the first plan, its edit, the build: versions 1, 2, 3
+      expect((await request.post(`${MOCK}/projects/harbour/spec/edit`, { data: { prompt: 'Add an emergency contact for each patient' } })).ok()).toBe(true);
+      await technical(page, '/p/harbour?view=plan');
+      // the third plan job passes as version 4, because the build between is version 3: the thread, the card and the picker say 4
+      await expect(versionButton(page)).toHaveText('Version 4', { timeout: 60_000 });
+      const line = 'Patients now keep an emergency contact, and a patient’s page shows it.';
+      await expect(thread(page).locator('.k-msg:not(.k-msg--you) .k-msg__text', { hasText: 'That’s version' })).toHaveText([`${line} That’s version 2.`, `${line} That’s version 4.`]);   // not 3: the build is
+      await expect(card(page).last()).toContainText('spec v4');
+      await versionButton(page).click();
+      await expect(versions(page).getByRole('option').nth(0)).toContainText('Version 4');
+      await expect(versions(page).getByRole('option').nth(1)).toContainText('First full build');
     });
 
     test('a list that cannot be read again leaves the one that was read: the picker still works', async ({ page, request }) => {

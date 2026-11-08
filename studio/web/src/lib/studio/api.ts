@@ -6,6 +6,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import type { Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, StoredJobEvent } from 'studio-shared';
 import { containerSchema, settingsSchema } from '@/lib/mock/studio/schemas';
 import type { BriefVersion, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
@@ -138,14 +139,33 @@ export const useJob = (id: string) => useQuery({ queryKey: keys.job(id), queryFn
 const retryUnlessRefused = (tries: number, e: Error) => tries < 2 && !(e instanceof StudioError && e.status >= 400 && e.status < 500);
 const versionQuery = (version?: number) => (version === undefined ? '' : `version=${version}`);
 /** The spec's tree and versions; `version` reads another version's tree (the latest without one). The list of versions comes with either. */
-export const useSpec = (slug: string, version?: number) =>
+export const useSpec = (slug: string, version?: number, enabled = true) =>
   useQuery({
     queryKey: keys.spec(slug, version),
     queryFn: () => call<SpecView>(`/projects/${slug}/spec${version === undefined ? '' : `?${versionQuery(version)}`}`),
     retry: retryUnlessRefused,
+    enabled,
     // another version loading keeps the one on screen, so nothing jumps (never another project's)
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === slug ? previous : undefined),
   });
+/**
+ * The spec's list of versions (and the tree it reads with no version): read again whenever a job of the project starts, passes or stops, because
+ * that is what makes a version, a run that stopped, or neither once another is running. The page that says a version's number (the thread) and
+ * the one that lists them (the panel) use the same query, so they cannot disagree.
+ */
+export function useSpecList(slug: string, enabled = true) {
+  const list = useSpec(slug, undefined, enabled);
+  const { data: jobs } = useJobs(slug, enabled);
+  const now = jobs?.map((j) => `${j.id}:${j.status}`).join(',');
+  const then = useRef<string | undefined>(undefined);
+  const { refetch } = list;
+  useEffect(() => {
+    if (now === undefined) return;
+    if (then.current !== undefined && then.current !== now && list.data) void refetch({ cancelRefetch: false });
+    then.current = now;
+  }, [now, list.data, refetch]);
+  return list;
+}
 /**
  * One file of a version (the spec as it stands without one: what a stopped run left, else the latest version). A version's file never changes, so another version of the same file keeps the
  * one on screen while it loads (`placeholderData`: only for the same path: another file starts empty).

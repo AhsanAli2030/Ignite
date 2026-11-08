@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { SPEC_FILE_ABSENT, type SpecVersion } from 'studio-shared';
 import type { SpecNode } from '@/lib/mock/studio/schemas';
-import { StudioError, useJobs, useSpec, useSpecFile, type SpecAt } from '@/lib/studio/api';
+import { StudioError, useSpec, useSpecFile, useSpecList, type SpecAt } from '@/lib/studio/api';
 import { versionTitles } from '@/lib/studio/changes';
 import { diffLines, linesOf, type Diff } from '@/lib/studio/spec/diff';
 import { compareOf, shownVersion } from '@/lib/studio/spec/versions';
@@ -33,7 +33,7 @@ const NONE: SpecVersion[] = [];
  * file the version lacks, or one that did not load, is one sentence.
  */
 export function useSpecDoc(slug: string) {
-  const list = useSpec(slug);
+  const list = useSpecList(slug);
   const versions = list.data?.versions ?? NONE;
   const current = list.data?.current ?? null;
   const latest = versions.at(-1)?.version;
@@ -47,17 +47,6 @@ export function useSpecDoc(slug: string) {
   // the file read first is kept as the one chosen, so a version whose files do not load still has a header and its pickers
   if (chosen === null && first) setChosen(first);
   const path = chosen ?? first;
-
-  // a job that started, passed or stopped changes what there is to read (a version, or a run that stopped): read the list again when the jobs change
-  const { data: jobs } = useJobs(slug);
-  const jobsNow = jobs?.map((j) => `${j.id}:${j.status}`).join(',');
-  const jobsThen = useRef<string | undefined>(undefined);
-  const { refetch } = list;
-  useEffect(() => {
-    if (jobsNow === undefined) return;
-    if (jobsThen.current !== undefined && jobsThen.current !== jobsNow && list.data) void refetch();
-    jobsThen.current = jobsNow;
-  }, [jobsNow, list.data, refetch]);
 
   // Compare reads this version's file against the one before it, and a stopped run's against the latest version, when that one was kept
   const { can, why, base } = compareOf(versions, viewing);
