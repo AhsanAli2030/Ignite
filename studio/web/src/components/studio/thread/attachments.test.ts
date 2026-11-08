@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { StudioError } from '@/lib/studio/api';
-import { whyUpload, whyRemove } from './attachments';
+import { MAX_IMAGE_BYTES, refuse, whyUpload, whyRemove } from './attachments';
 
 describe('whyUpload: the API’s own sentences, each as a plain one; nothing a framework said', () => {
   const said = (message: string, status = 400) => whyUpload(new StudioError(message, status), 'logo.png');
@@ -29,7 +29,35 @@ describe('whyUpload: the API’s own sentences, each as a plain one; nothing a f
 });
 
 describe('whyRemove', () => {
-  test('a page uses it: says which', () => {
-    expect(whyRemove(new StudioError('That image is used on Home. Ask for it to be replaced in the plan first.', 400))).toBe('That image is used on Home: ask for it to be replaced first.');
+  test('a page uses it (409): says which', () => {
+    expect(whyRemove(new StudioError('That image is used on Home. Ask for it to be replaced first.', 409))).toBe('That image is used on Home: ask for it to be replaced first.');
+    expect(whyRemove(new StudioError('That image is used on the app. Ask for it to be replaced first.', 409))).toBe('That image is used on the app: ask for it to be replaced first.');
+  });
+  test('the site’s logo, an image already gone, and nothing answering', () => {
+    expect(whyRemove(new StudioError('That image is the site’s logo. Ask for another look or upload a new logo first.', 409))).toBe('That image is the site’s logo: ask for another look first.');
+    expect(whyRemove(new StudioError('No such image', 404))).toBe('That image was already gone.');
+    expect(whyRemove(new StudioError('x', 0))).toBe('Studio’s server isn’t answering. The image is still there.');
+    expect(whyRemove(new StudioError('boom', 500))).toBe('Studio couldn’t remove that image.');
+  });
+});
+
+describe('an app’s sentences are the design’s: nameless; a website’s name the file', () => {
+  const said = (message: string, status = 400) => whyUpload(new StudioError(message, status), 'front.jpg', 'APP');
+  test('what the API refuses, for an app', () => {
+    expect(said('That image is over 8 MB')).toBe('That image is over 8 MB.');
+    expect(said('Upload a PNG, JPG, WebP, AVIF or SVG image')).toBe('Use a PNG, JPG, WebP, AVIF or SVG image.');
+    expect(said('This project holds 60 images. Remove one first.')).toBe('This project holds 60 images. Remove one first.');
+    expect(said('That SVG contains scripts or embedded pages, so it can’t be used')).toBe('That image has scripts in it, so it can’t be used.');
+    expect(said('Unexpected field')).toBe('That image can’t be used.');
+    expect(said('x', 404)).toBe('This app isn’t here any more.');
+  });
+  test('the checks made before anything is sent', () => {
+    const png = (over: { name?: string; type?: string; size?: number } = {}) => ({ name: 'front.jpg', type: 'image/jpeg', size: 1000, ...over }) as File;
+    expect(refuse(png(), 'APP')).toBeNull();
+    expect(refuse(png({ size: MAX_IMAGE_BYTES + 1 }), 'APP')).toBe('That image is over 8 MB.');
+    expect(refuse(png({ type: 'text/plain' }), 'APP')).toBe('Use a PNG, JPG, WebP, AVIF or SVG image.');
+    expect(refuse(png({ size: 0 }), 'APP')).toBe('That image is empty.');
+    expect(refuse(png({ size: MAX_IMAGE_BYTES + 1 }))).toBe('front.jpg is over 8 MB.');   // a website's
+    expect(refuse(png({ type: 'text/plain' }))).toBe('front.jpg isn’t a PNG, JPG, WebP, AVIF or SVG image.');
   });
 });

@@ -7,10 +7,10 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import type { Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, StoredJobEvent } from 'studio-shared';
+import type { AssetView, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, StoredJobEvent } from 'studio-shared';
 import { containerSchema, settingsSchema } from '@/lib/mock/studio/schemas';
 import type { BriefVersion, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
-import { outboxMessageSchema, siteBriefVersionSchema, siteViewSchema, type SiteAssetView, type SiteBriefVersion, type SiteView } from '@/lib/mock/studio/site/schemas';
+import { outboxMessageSchema, siteBriefVersionSchema, siteViewSchema, type SiteBriefVersion, type SiteView } from '@/lib/mock/studio/site/schemas';
 import { renewSession, signInHref } from '@/lib/services/session';
 
 export const MOCK = process.env.NEXT_PUBLIC_STUDIO_MOCK === '1';
@@ -98,6 +98,8 @@ export const keys = {
   settings: ['studio', 'settings'] as const,
   containers: ['studio', 'containers'] as const,
   usage: (slug: string) => ['studio', 'usage', slug] as const,
+  /** A project's images (an app's and a website's alike). */
+  assets: (slug: string) => ['studio', 'assets', slug] as const,
   qa: (id: string) => ['studio', 'qa', id] as const,
 };
 
@@ -301,14 +303,14 @@ export function useEditSpec(slug: string) {
 
 /**
  * A change to the running app, in the person's words (the Preview's chat). `page`: the page they are looking at,
- * so "make this bigger" means that page.
+ * so "make this bigger" means that page. `assets`: the keys of the project's images that go with it (an app's; at most six).
  */
 export function useRequestChange(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (req: string | { prompt: string; page?: string | null }) => {
-      const { prompt, page } = typeof req === 'string' ? { prompt: req, page: null } : req;
-      return call<Job>(`/projects/${slug}/changes`, { method: 'POST', body: JSON.stringify(page ? { prompt, page } : { prompt }) });
+    mutationFn: (req: string | { prompt: string; page?: string | null; assets?: string[] }) => {
+      const { prompt, page, assets } = typeof req === 'string' ? { prompt: req, page: null, assets: undefined } : req;
+      return call<Job>(`/projects/${slug}/changes`, { method: 'POST', body: JSON.stringify({ prompt, ...(page ? { page } : {}), ...(assets?.length ? { assets } : {}) }) });
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
   });
@@ -439,8 +441,16 @@ export const useSiteOutbox = (slug: string, enabled = true) =>
     enabled, retry: false, refetchInterval: enabled ? 5000 : false,
   });
 
+/** A project's images, an app's and a website's alike (`url`: the API path of each one's bytes, for `srcUrl`). */
+export const useAssets = (slug: string, enabled = true) =>
+  useQuery({ queryKey: keys.assets(slug), queryFn: () => call<AssetView[]>(`/projects/${slug}/assets`), enabled });
+
 /** An upload that hasn't been answered in this long is given up on: a 8 MB image over a slow line still gets a minute. */
 const UPLOAD_WAIT = 60_000;
+/** What an image's change refreshes: the project's images, and where a website's brief and view carry them. */
+const assetsChanged = (qc: ReturnType<typeof useQueryClient>, slug: string) => {
+  for (const key of [keys.assets(slug), siteKeys.site(slug), keys.brief(slug)]) void qc.invalidateQueries({ queryKey: key });
+};
 /**
  * Uploads a logo or photo (multipart). A failure is a StudioError with the status (0: the server never answered, 408: it took
  * too long) and, for a refusal (400, 413), the API's own sentence about the image.
@@ -453,7 +463,7 @@ export function useUploadAsset(slug: string) {
       body.set('file', file); body.set('kind', kind); body.set('label', label); body.set('alt', alt);
       let res: Response;
       try {
-        res = await authed(`${BASE}/projects/${slug}/site/assets`, { method: 'POST', body, signal: AbortSignal.timeout(UPLOAD_WAIT) });
+        res = await authed(`${BASE}/projects/${slug}/assets`, { method: 'POST', body, signal: AbortSignal.timeout(UPLOAD_WAIT) });
       } catch (e) {
         if (e instanceof StudioError) throw e;
         if (e instanceof DOMException && e.name === 'TimeoutError') throw new StudioError('Studio took too long to save that image', 408);
@@ -461,25 +471,25 @@ export function useUploadAsset(slug: string) {
       }
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new StudioError((out as { message?: string }).message ?? 'That image couldn’t be uploaded', res.status);
-      return out as SiteAssetView;
+      return out as AssetView;
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: siteKeys.site(slug) }); qc.invalidateQueries({ queryKey: keys.brief(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
+    onSuccess: () => { assetsChanged(qc, slug); void qc.invalidateQueries({ queryKey: keys.project(slug) }); },
   });
 }
 
 export function usePatchAsset(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ key, ...body }: { key: string; label?: string; alt?: string; kind?: 'logo' | 'photo' }) => call<SiteAssetView>(`/projects/${slug}/site/assets/${key}`, { method: 'PATCH', body: JSON.stringify(body) }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: siteKeys.site(slug) }); qc.invalidateQueries({ queryKey: keys.brief(slug) }); },
+    mutationFn: ({ key, ...body }: { key: string; label?: string; alt?: string; kind?: 'logo' | 'photo' }) => call<AssetView>(`/projects/${slug}/assets/${key}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    onSuccess: () => assetsChanged(qc, slug),
   });
 }
 
 export function useRemoveAsset(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (key: string) => call<{ ok: true }>(`/projects/${slug}/site/assets/${key}`, { method: 'DELETE' }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: siteKeys.site(slug) }); qc.invalidateQueries({ queryKey: keys.brief(slug) }); },
+    mutationFn: (key: string) => call<{ ok: true }>(`/projects/${slug}/assets/${key}`, { method: 'DELETE' }),
+    onSuccess: () => assetsChanged(qc, slug),
   });
 }
 

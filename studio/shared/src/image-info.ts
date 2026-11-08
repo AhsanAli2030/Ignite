@@ -1,7 +1,8 @@
 /**
  * What an uploaded file really is, read from its bytes (never its name or the browser's word for it): the extension
  * to store it under and its size in pixels when the header says. Refuses anything else, and an SVG that could run
- * something: an SVG is a document, and a site serves it from its own origin.
+ * something: an SVG is a document, and a site or an app serves it from its own origin. The API and the mock both read an upload
+ * with it, so they refuse alike.
  */
 export type ImageInfo = { ok: true; ext: 'png' | 'jpg' | 'webp' | 'avif' | 'svg'; width?: number; height?: number } | { ok: false; why: string };
 

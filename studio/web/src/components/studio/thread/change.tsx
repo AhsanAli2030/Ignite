@@ -18,10 +18,11 @@ import type { Think } from '@/components/kiln/msg';
 import { YouMsg } from '@/components/kiln/msg';
 import { Steps, type StepItem } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
+import { ASSET_GONE, type ChangeAsset } from 'studio-shared';
 import { pageAt } from '@/components/studio/preview/change-state';
 import type { CinderApi } from '@/hooks/use-cinder';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
-import { keys, siteKeys, useJobAction, useJobs, useRequestChange, useSite, useSpecModel, useUndoChange, useWakePreview } from '@/lib/studio/api';
+import { StudioError, keys, siteKeys, srcUrl, useJobAction, useJobs, useRequestChange, useSite, useSpecModel, useUndoChange, useWakePreview } from '@/lib/studio/api';
 import { agoOf, changesOf, titleOf, tookOf, usd } from '@/lib/studio/changes';
 import type { View } from '@/lib/studio/views';
 import { ChangeRun } from './change-run';
@@ -30,8 +31,12 @@ import './change.css';
 
 /** A page of the running app (the spec's pages; `param`: it needs a record, so it opens from its list). */
 export type AppPage = { id: string; title: string; path: string; surface: string | null; param: boolean };
-/** Words sent and not yet a change in the thread (`id`: its job, once Studio took it). */
-type Pending = { key: number; text: string; page: AppPage | null; id?: string };
+/** Words sent and not yet a change in the thread (`id`: its job, once Studio took it; `images`: what went with them). */
+type Pending = { key: number; text: string; page: AppPage | null; images: ChangeAsset[]; id?: string };
+/** How a request ended: Studio took it, an image it names is gone (the 422), or it could not be started (the words and the images go back). */
+export type Requested = 'sent' | 'gone' | 'failed';
+/** An attached image as the thread shows it: its label, and where it opens (none once it has been removed). */
+const youImages = (assets: ChangeAsset[]) => assets.map((a) => ({ name: a.label, href: a.url ? srcUrl(a.url) : undefined }));
 
 const FOLLOW_KEY = 'studio.workspace.follow';
 const NONE: AppPage[] = [];
@@ -98,18 +103,23 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
   const wakeRef = useRef<Promise<unknown> | null>(null);
   const wakeOnce = useCallback(() => (wakeRef.current ??= wakeUp().finally(() => { wakeRef.current = null; })), [wakeUp]);
   const seq = useRef(0);
-  const request = useCallback((text: string) => {
+  // `assets`: the images that go with the words (an app's); they go with the request, after the wake when it is asleep
+  const request = useCallback((text: string, assets: ChangeAsset[] = []): Promise<Requested> => {
     const { here: pg, chip: on, asleep: sleeping, giveBack: back } = latest.current;
     const page = on ? pg : null, key = ++seq.current;
-    const fail = (why: string) => { toast.error(why); setPending((xs) => xs.filter((x) => x.key !== key)); back(text); };
-    const send = () => requestChange({ prompt: text, page: page?.path ?? null }).then(
-      (j) => setPending((xs) => xs.map((x) => (x.key === key ? { ...x, id: j.id } : x))),
-      () => fail('Studio couldn’t start that change.'),
+    const fail = (why: string): Requested => { toast.error(why); setPending((xs) => xs.filter((x) => x.key !== key)); back(text); return 'failed'; };
+    const send = () => requestChange({ prompt: text, page: page?.path ?? null, assets: assets.map((a) => a.key) }).then(
+      (j): Requested => { setPending((xs) => xs.map((x) => (x.key === key ? { ...x, id: j.id } : x))); return 'sent'; },
+      (e): Requested => {
+        if (!(e instanceof StudioError && e.status === 422)) return fail('Studio couldn’t start that change.');
+        fail(ASSET_GONE);   // an image it names was removed (another tab): the words come back, the chips of the gone images go
+        return 'gone';
+      },
     );
-    setPending((xs) => [...xs, { key, text, page }]);
+    setPending((xs) => [...xs, { key, text, page, images: assets }]);
     setComparing(null);
-    if (sleeping || wakeRef.current) { void wakeOnce().then(send, () => fail('Studio couldn’t wake the preview.')); }   // sending while asleep wakes it first
-    else { void send(); }
+    // sending while asleep wakes it first
+    return sleeping || wakeRef.current ? wakeOnce().then(send, () => fail('Studio couldn’t wake the preview.')) : send();
   }, [requestChange, wakeOnce]);
 
   const running = changes.asks.find((j) => changes.standing(j) === 'applying') ?? changes.undoing;
@@ -201,7 +211,7 @@ export function ChangeThread({ project: p }: { project: Project | undefined }) {
       {asks.slice(at).map((j) => <ChangeTurn key={j.id} job={j} />)}
       {ch.pending.map((w) => {
         const said = mentioned(w.text, ch.pages);
-        return <div key={w.key} className="s-live-turn"><YouMsg text={said.text} page={w.page && !said.named ? { name: w.page.title, path: w.page.path } : undefined} /></div>;
+        return <div key={w.key} className="s-live-turn"><YouMsg text={said.text} page={w.page && !said.named ? { name: w.page.title, path: w.page.path } : undefined} images={youImages(w.images)} /></div>;
       })}
     </>
   );
@@ -292,7 +302,7 @@ function ChangeTurn({ job }: { job: Job }) {
 
   return (
     <div className="s-live-turn" ref={turn}>
-      <YouMsg text={said.text} page={from && !said.named ? { name: from.title, path: from.path, onOpen: openable(from.path) ? () => ch.open(from.path) : undefined } : undefined} />
+      <YouMsg text={said.text} page={from && !said.named ? { name: from.title, path: from.path, onOpen: openable(from.path) ? () => ch.open(from.path) : undefined } : undefined} images={youImages(job.assets)} />
       <Streamed text={sentence} think={think} whole />
       {applying && steps.length > 0 && <div className="s-live-run"><Steps steps={items(true)} enter label="Steps" className="s-live-steps" /></div>}
       {standing !== 'unchanged' && (
@@ -313,7 +323,7 @@ function ChangeTurn({ job }: { job: Job }) {
           onUndo={standing === 'applied' && latest ? () => ch.undo(job.id) : undefined}
           onRestore={standing === 'applied' && !latest ? () => ch.askRestore(job) : undefined}
           onCompare={shots ? () => ch.compare(job.id) : undefined}
-          onRetry={standing === 'failed' && job.prompt ? () => ch.request(job.prompt!) : undefined}
+          onRetry={standing === 'failed' && job.prompt ? () => { void ch.request(job.prompt!, job.assets.filter((a) => a.url)); } : undefined}
           onPlan={standing === 'data' ? () => ch.toPlan(job.needsSpec ?? job.prompt ?? '') : undefined}
           onOpenPage={(pg) => { if (openable(pg.path)) ch.open(pg.path); }}
         />

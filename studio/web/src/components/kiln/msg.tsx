@@ -63,20 +63,31 @@ export function StudioLine({ text, streaming, think }: { text?: string; streamin
   );
 }
 
+/** An image that went with a message: its name, and where to open it (none once it has been removed). */
+export type YouImage = { name: string; href?: string };
+
 /**
  * Kiln's `k-msg--you`: the person's words as typed, in a quiet block. `[[Today|page:today]]` in `text` is a mention. `page` is
- * where they sent it from: a chip that opens it (its path shows in Technical).
+ * where they sent it from: a chip that opens it (its path shows in Technical). `images` are what they attached: a chip each,
+ * which opens the image in its own tab.
  */
-export function YouMsg({ text, page }: { text: string; page?: { name: string; path?: string; onOpen?: () => void } }) {
+export function YouMsg({ text, page, images }: { text: string; page?: { name: string; path?: string; onOpen?: () => void }; images?: YouImage[] }) {
+  const pageChip = page && (
+    <button type="button" className="k-msg__chip" {...tip(`Open ${page.name}`)} onClick={page.onOpen}>
+      <Icon name="browser" size="sm" />
+      <span className="k-msg__page">{page.name}{page.path && <span className="k-msg__path">{page.path}</span>}</span>
+    </button>
+  );
+  const imageChips = images?.map((x, i) => {
+    const body = <><Icon name="image" size="sm" /><span className="k-msg__page">{x.name}</span></>;
+    return x.href
+      ? <a key={i} className="k-msg__chip" href={x.href} target="_blank" rel="noreferrer" {...tip(`Open ${x.name}`)}>{body}</a>
+      : <span key={i} className="k-msg__chip s-you-chip--still" {...tip('This image was removed')}>{body}</span>;
+  });
   return (
     <div className="k-msg k-msg--you">
       <p className="k-msg__text"><Mentions text={text} /></p>
-      {page && (
-        <button type="button" className="k-msg__chip" {...tip(`Open ${page.name}`)} onClick={page.onOpen}>
-          <Icon name="browser" size="sm" />
-          <span className="k-msg__page">{page.name}{page.path && <span className="k-msg__path">{page.path}</span>}</span>
-        </button>
-      )}
+      {imageChips?.length ? <div className="s-you-chips">{pageChip}{imageChips}</div> : pageChip}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import { createReadStream, existsSync } from 'node:fs';
 import type { Project as ProjectRow } from '../prisma/client';
 import { CurrentUser, type AuthUser } from '../common/decorators/current-user.decorator';
+import { AssetsService, type AssetOwner } from './assets.service';
 import { readPick } from './interview-ask';
 import { interviewErrorEvent } from './interview-error';
 import { InterviewService } from './interview.service';
@@ -31,7 +32,14 @@ export class ProjectsController {
     private readonly usage: UsageService,
     private readonly sites: SiteService,
     private readonly siteInterview: SiteInterviewService,
+    private readonly store: AssetsService,
   ) {}
+
+  /** A project's images: an app's and a website's alike. */
+  private async owner(user: AuthUser, slug: string): Promise<AssetOwner> {
+    const p = await this.projects.find(user, slug);
+    return { slug: p.slug, kind: p.kind };
+  }
 
   /** A website's own routes answer only for a website. */
   private async site(user: AuthUser, slug: string) {
@@ -159,27 +167,35 @@ export class ProjectsController {
     return this.sites.view(await this.site(user, slug));
   }
 
-  /** Uploads a logo or photo. The hard limit here only cuts off a runaway body: the service refuses over 8 MB in words. */
-  @Post(':slug/site/assets')
+  /* ---------- a project's images (an app's and a website's alike) ---------- */
+
+  @Get(':slug/assets')
+  async assets(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    return this.store.views(await this.owner(user, slug));
+  }
+
+  /** Uploads an image. The hard limit here only cuts off a runaway body: the store refuses over 8 MB in words. */
+  @Post(':slug/assets')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 16 * 1024 * 1024, files: 1 } }))
   async addAsset(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @UploadedFile() file: { originalname: string; size: number; buffer: Buffer } | undefined, @Body() body: Record<string, unknown>) {
-    return this.sites.addAsset(await this.site(user, slug), file, body ?? {});
+    return this.store.add(await this.owner(user, slug), file, body ?? {});
   }
 
-  @Patch(':slug/site/assets/:key')
+  @Patch(':slug/assets/:key')
   async patchAsset(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Body() body: Record<string, unknown>) {
-    return this.sites.patchAsset(await this.site(user, slug), key, body ?? {});
+    return this.store.patch(await this.owner(user, slug), key, body ?? {});
   }
 
-  @Delete(':slug/site/assets/:key')
+  /** 409 when a page, the plan or the look still shows the image. */
+  @Delete(':slug/assets/:key')
   async removeAsset(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string) {
-    return this.sites.removeAsset(await this.site(user, slug), key);
+    return this.store.remove(await this.owner(user, slug), key);
   }
 
   /** An upload's file, for Studio's own pages. An SVG can't run anything here: it is sandboxed if opened directly. */
-  @Get(':slug/site/assets/:key')
+  @Get(':slug/assets/:key')
   async assetFile(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Res() res: Response) {
-    const f = this.sites.assetFile(await this.site(user, slug), key);
+    const f = this.store.file(await this.owner(user, slug), key);
     res.setHeader('Content-Type', f.type);
     res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -240,10 +256,10 @@ export class ProjectsController {
     return this.jobs.editSpec(user, slug, typeof body?.prompt === 'string' ? body.prompt : '');
   }
 
-  /** A change to the running app, in the person's words (the Preview's chat); `page`: the path they are looking at. */
+  /** A change to the running app, in the person's words (the Preview's chat); `page`: the path they are looking at; `assets`: keys of the project's images that go with it. */
   @Post(':slug/changes')
   requestChange(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
-    return this.jobs.requestChange(user, slug, typeof body?.prompt === 'string' ? body.prompt : '', typeof body?.page === 'string' ? body.page : undefined);
+    return this.jobs.requestChange(user, slug, typeof body?.prompt === 'string' ? body.prompt : '', typeof body?.page === 'string' ? body.page : undefined, body?.assets);
   }
 
   /** Undoes a change: the app goes back to how it was before it. */

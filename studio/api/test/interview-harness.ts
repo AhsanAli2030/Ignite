@@ -21,6 +21,7 @@ let InterviewService: typeof import('../src/studio/interview.service').Interview
 let SiteInterviewService: typeof import('../src/studio/site/site-interview.service').SiteInterviewService;
 let ProjectsService: typeof import('../src/studio/projects.service').ProjectsService;
 let SiteService: typeof import('../src/studio/site/site.service').SiteService;
+let AssetsService: typeof import('../src/studio/assets.service').AssetsService;
 
 export async function install() {
   Logger.overrideLogger(false);   // the services log what they do; a test's output is only its results
@@ -41,6 +42,7 @@ export async function install() {
   ({ SiteInterviewService } = await import('../src/studio/site/site-interview.service'));
   ({ ProjectsService } = await import('../src/studio/projects.service'));
   ({ SiteService } = await import('../src/studio/site/site.service'));
+  ({ AssetsService } = await import('../src/studio/assets.service'));
 }
 
 const now = new Date('2026-11-07T10:00:00Z');
@@ -75,7 +77,7 @@ export function world(kind: 'APP' | 'SITE', rows: ReturnType<typeof msg>[], data
   };
   const usage = { record: async (a: { label: string }) => { w.usage.push(a); } };
   const projects = new ProjectsService(prisma as never, {} as never, usage as never);
-  const sites = new SiteService(prisma as never, projects);
+  const sites = new SiteService(prisma as never, projects, new AssetsService());
   const project = { id: 'p1', slug: kind === 'APP' ? 'editapp' : 'editsite', name: 'P', oneLiner: 'one line', kind } as never;
   /** The service under test; `limitMs` shortens how long a run may take. */
   const svc = (limitMs?: number) => {

@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { AuthUser } from '../../common/decorators/current-user.decorator';
 import { Prisma, type BuildJob, type JobKind } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AssetsService, assetKeys } from '../assets.service';
 import { approveBrief } from '../brief-write';
 import { GEN, GEN_SITES, SITE_SPECS, SPECS, claudeAuth } from '../paths';
 import { listening } from '../proc';
@@ -35,7 +36,7 @@ export class JobsService {
   private seqs = new Map<string, number>();
   private chains = new Map<string, Promise<unknown>>();
 
-  constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService, private readonly sites: SiteService) {
+  constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService, private readonly sites: SiteService, private readonly assets: AssetsService) {
     this.bus.setMaxListeners(200);
   }
 
@@ -97,6 +98,8 @@ export class JobsService {
       id: j.id, number: j.number, projectSlug: slug, briefVersion: j.briefVersion, status: j.status, phase: j.phase,
       kind: j.kind, prompt: j.prompt, approvedAt: iso(j.approvedAt), ref: j.ref, reply: j.reply, needsSpec: j.needsSpec, unchanged: j.unchanged,
       title: j.title, pagePath: j.pagePath,
+      // a change's attached images, as the store has them now (one removed since reads "Removed image")
+      assets: this.assets.forJob({ slug, kind: 'APP' }, assetKeys(j.assets)),
       costUsd: Number(j.costUsd), turns: j.turns, billing: j.billing === 'subscription' ? 'subscription' : 'api-key',
       webPort: passed ? j.webPort : null, apiPort: passed ? j.apiPort : null,
       error: j.error, startedAt: iso(j.startedAt), endedAt: iso(j.endedAt), createdAt: j.createdAt.toISOString(),
@@ -147,11 +150,11 @@ export class JobsService {
     throw new BadRequestException(`No free ports left for a preview (${pool.from}–${pool.to})`);
   }
 
-  private async queue(projectId: string, briefVersion: number, kind: JobKind = 'BUILD', prompt?: string | null, ref?: string | null, pagePath?: string | null) {
+  private async queue(projectId: string, briefVersion: number, kind: JobKind = 'BUILD', prompt?: string | null, ref?: string | null, pagePath?: string | null, assets: string[] = []) {
     const ports = await this.ports(projectId);
     const last = await this.prisma.buildJob.findFirst({ where: { projectId }, orderBy: { number: 'desc' }, select: { number: true } });
     return this.prisma.buildJob.create({
-      data: { billing: claudeAuth(), projectId, number: (last?.number ?? 0) + 1, briefVersion, kind, prompt: prompt ?? null, ref: ref ?? null, pagePath: pagePath ?? null, ...ports },
+      data: { billing: claudeAuth(), projectId, number: (last?.number ?? 0) + 1, briefVersion, kind, prompt: prompt ?? null, ref: ref ?? null, pagePath: pagePath ?? null, ...(assets.length ? { assets } : {}), ...ports },
     });
   }
 
@@ -254,18 +257,20 @@ export class JobsService {
 
   /**
    * A change in the person's words, applied to the running app (a CHANGE job). `page`: the path of the page they
-   * are looking at in the preview, so "this page" means it.
+   * are looking at in the preview, so "this page" means it. `assets`: keys of the project's images that go with it
+   * (at most six, each one of the project's, else 422); a website's change takes none, it reads the whole store.
    */
-  async requestChange(user: AuthUser, slug: string, prompt: string, page?: string) {
+  async requestChange(user: AuthUser, slug: string, prompt: string, page?: string, assets?: unknown) {
     const p = await this.projects.find(user, slug);
     const text = prompt.trim();
     if (text.length < 3) throw new BadRequestException('Describe the change you want');
     // a path in the app, without its query or hash: no spaces or control characters
     const pagePath = page?.trim().split(/[?#]/)[0] || null;
     if (pagePath && !/^\/[^\s\u0000-\u001f]*$/.test(pagePath)) throw new BadRequestException('The page must be a path in the app, like /orders');
+    const keys = p.kind === 'SITE' ? [] : this.assets.parseKeys({ slug: p.slug, kind: p.kind }, assets);
     const build = await this.liveBuild(p.id);
     await this.assertIdle(p.id);
-    const job = await this.queue(p.id, build.briefVersion, 'CHANGE', text.slice(0, 4000), null, pagePath?.slice(0, 190));
+    const job = await this.queue(p.id, build.briefVersion, 'CHANGE', text.slice(0, 4000), null, pagePath?.slice(0, 190), keys);
     await this.projects.touch(p.id);
     return this.view(job, p.slug);
   }
@@ -289,7 +294,7 @@ export class JobsService {
     const brief = await this.prisma.brief.findFirst({ where: { projectId: j.projectId, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
     if (!brief) throw new BadRequestException('Approve the brief before building');
     // Build again starts over: a BUILD's `ref` means "continue that one", which only Continue from here asks for
-    const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.kind === 'BUILD' ? null : j.ref, j.pagePath);
+    const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.kind === 'BUILD' ? null : j.ref, j.pagePath, assetKeys(j.assets));
     await this.projects.touch(j.projectId);
     return this.view(job, j.project.slug);
   }

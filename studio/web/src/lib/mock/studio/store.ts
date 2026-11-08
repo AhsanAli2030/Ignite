@@ -9,6 +9,7 @@ import { DOCS, buildRun, changeRun, failingRun, harbourChanges, passingRun, scri
 import { planOf, type Plan } from './spec-model';
 import { specFolder } from './spec';
 import { previewOrigin, siteContainers } from './site/store';
+import { forJob, type Bag } from './assets';
 import type { BriefVersion, Container, Job, Message, Project, ProjectStatus, Settings } from './schemas';
 
 type ProjectRow = {
@@ -21,6 +22,8 @@ type ProjectRow = {
 type JobRow = {
   id: string; number: number; slug: string; kind: 'SPEC' | 'BUILD' | 'CHANGE'; briefVersion: number; script: Scripted[]; startedAt: number; cancelledAt?: number; port: number;
   prompt?: string | null; approvedAt?: string | null; ref?: string | null; pagePath?: string | null;
+  /** A CHANGE: the keys of the project's images attached to the request. */
+  assets?: string[];
   /** Scripted offset (s) after which nothing more happens: the job stays RUNNING (a held scenario, until it is stopped). */
   hold?: number;
   /** What the spec was made from when this job ran (the Brief and the plan), so its version keeps the files it left; absent: as they are now. */
@@ -28,7 +31,7 @@ type JobRow = {
   /** A job from before versions were kept: nothing was saved with it (the API's projects that predate its snapshots). */
   legacy?: true;
 };
-type State = {
+type State = Bag & {
   projects: ProjectRow[];
   messages: Record<string, Message[]>;
   briefs: Record<string, BriefVersion[]>;
@@ -46,7 +49,7 @@ const iso = (t: number) => new Date(t).toISOString();
 
 function seed(): State {
   const now = Date.now();
-  const s: State = { projects: [], messages: {}, briefs: {}, plans: {}, jobs: [], specSnapshots: {}, seq: 1, settings: {
+  const s: State = { projects: [], messages: {}, briefs: {}, plans: {}, jobs: [], specSnapshots: {}, assets: {}, uploads: {}, assetSeq: {}, seq: 1, settings: {
     apiKeyPresent: true,
     auth: 'subscription',
     limits: { turns: 120, costUsd: 12, minutes: 45, gateRounds: 3 },
@@ -94,7 +97,7 @@ function seed(): State {
 }
 
 const g = globalThis as unknown as { __studioMock?: State & { rev?: number } };
-const REV = 9;
+const REV = 10;
 
 /** Runs recorded before builds were marked simulated: only Tidemark (and Harbour, whose preview is a page) has an app behind it. */
 function relabel(s: State) {
@@ -145,6 +148,7 @@ export function jobView(j: JobRow): Job {
     id: j.id, number: j.number, projectSlug: j.slug, briefVersion: j.briefVersion, status, phase: phase?.phase ?? 'queued', kind: j.kind,
     prompt: j.prompt ?? null, approvedAt: j.approvedAt ?? null, ref: j.ref ?? null, reply: reply?.text ?? null, needsSpec: reply?.needsSpec ?? null, unchanged: !!reply?.needsSpec || reply?.unchanged,
     title: reply?.title ?? named?.title ?? null, pagePath: j.pagePath ?? null,
+    assets: forJob(db(), j.slug, j.assets ?? []),
     costUsd: usage?.costUsd ?? 0, turns: usage?.turns ?? 0, billing: 'api-key',
     webPort: built ? j.port : null, apiPort: built ? j.port + 1 : null,
     error: err?.message ?? null, startedAt: iso(j.startedAt), endedAt: end ? iso(end) : null, createdAt: iso(j.startedAt - 4000),
@@ -277,14 +281,29 @@ export function cancelJob(id: string) {
 /** Where the prototype draws an app's pages before and after a change (Harbour only: its pages are mocked). */
 const SHOTS: Record<string, string> = { harbour: '/api/mock/studio/app-shot/harbour' };
 
-/** A change to the running app, in the person's words (a CHANGE job). */
-export function requestChange(slug: string, prompt: string, pagePath?: string | null): Job | string {
+/** A change to the running app, in the person's words (a CHANGE job); `assets`: the keys of the project's images that go with it (already checked). */
+export function requestChange(slug: string, prompt: string, pagePath?: string | null, assets: string[] = []): Job | string {
   if (!jobsFor(slug).some((j) => j.kind === 'BUILD' && j.status === 'PASSED')) return 'Build the app before asking for changes';
   if (busy(slug)) return 'Something is already running for this project';
   const pages = planFor(slug)!.screens.pages;
   const page = pages.find((p) => p.path === pagePath) ?? pages[0];
   const needsData = /emergency contact|\bnew (field|record|table)\b/i.test(prompt) ? (/emergency contact/i.test(prompt) ? 'Keep each patient’s emergency contact' : prompt) : undefined;
-  return jobView(queue(slug, 'CHANGE', changeRun(prompt, page, { needsData, shots: SHOTS[slug] }), { prompt, pagePath: pagePath ?? null }));
+  const images = forJob(db(), slug, assets).map((a) => a.label);
+  return jobView(queue(slug, 'CHANGE', changeRun(prompt, page, { needsData, shots: SHOTS[slug], images }), { prompt, pagePath: pagePath ?? null, ...(assets.length ? { assets } : {}) }));
+}
+
+/**
+ * Why an app's image can't go (its sentence), or null: a change that passed, was not undone since and named it, on the page it was
+ * made on (the API's `appUse`, which reads the manifest those changes wrote).
+ */
+export function assetUse(slug: string, a: { key: string }): string | null {
+  const jobs = db().jobs.filter((j) => j.slug === slug && j.kind === 'CHANGE');
+  const passed = (j: JobRow) => jobView(j).status === 'PASSED';
+  const used = jobs.find((j) => j.assets?.includes(a.key) && !j.ref && passed(j) && !jobView(j).unchanged && !jobs.some((u) => u.ref === j.id && passed(u)));
+  if (!used) return null;
+  const pages = planFor(slug)!.screens.pages;
+  const page = pages.find((p) => p.path === used.pagePath) ?? pages[0];
+  return `That image is used on ${page.title}. Ask for it to be replaced first.`;
 }
 
 export function undoChange(slug: string, id: string): Job | string {
@@ -346,7 +365,7 @@ function resetHarbour(mid: boolean) {
 export const latestBrief = (slug: string) => db().briefs[slug]?.[db().briefs[slug].length - 1];
 /** The questions the person has answered: their messages less the first, the one-liner (as the API counts them). */
 export const answeredCount = (slug: string) => Math.max(0, (db().messages[slug] ?? []).filter((m) => m.role === 'PERSON').length - 1);
-const touch = (slug: string) => { const p = db().projects.find((x) => x.slug === slug); if (p) p.updatedAt = iso(Date.now()); };
+export const touch = (slug: string) => { const p = db().projects.find((x) => x.slug === slug); if (p) p.updatedAt = iso(Date.now()); };
 
 /** The demo accounts of each app's preview. */
 function loginsOf(slug: string) {
@@ -507,6 +526,10 @@ export function setScenario(slug: string, status: ProjectStatus, play = false, f
   const port = portOf(slug);
   s.jobs = s.jobs.filter((j) => j.slug !== slug);
   delete s.specSnapshots[slug];   // the same job ids come back with other plans
+  // the images uploaded in an earlier scenario go with the jobs that named them
+  for (const k of Object.keys(s.uploads)) if (k.startsWith(`${slug}/`)) delete s.uploads[k];
+  delete s.assets[slug];
+  delete s.assetSeq[slug];
   row.archived = status === 'ARCHIVED';
   row.previewAwake = status !== 'STOPPED';
   row.updatedAt = iso(now);   // a status change is the project's newest change (Home sorts by it)

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type KeyboardEvent, type Ref } from 'react';
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from 'react';
 import { useCanDictate, useDictation, type Dictation } from '@/components/studio/voice/use-dictation';
 import { withSpoken } from '@/components/studio/voice/voice';
 import type { ComposerMode } from '@/lib/studio/views';
@@ -13,7 +13,7 @@ export type ComposerChip = { text: string; tip?: string; icon?: string; removeLa
 
 /** An image attached to the message: being added, attached, or failed (`why`, and Try again). It can be removed unless it is being added. */
 export type ComposerImage = { key: string; name: string; state: 'uploading' | 'done' | 'failed'; why?: string; onRemove?: () => void; onRetry?: () => void };
-/** "Add images": the kinds of file it takes, and what it does with the ones chosen. */
+/** "Add images": the kinds of file it takes, and what it does with the ones chosen, pasted or dropped on the composer. */
 export type ComposerAttach = { accept: string; onFiles: (files: File[]) => void };
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -32,9 +32,9 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, images, 
   onSend: (text: string) => void;
   onStop: () => void;
   chip?: ComposerChip;
-  /** Images attached to the message (a website's), after the page chip. */
+  /** Images attached to the message, after the page chip. */
   images?: ComposerImage[];
-  /** Where "Add images" is offered (a website's). */
+  /** Where "Add images" is offered: the paperclip, and an image pasted or files dropped on the composer. */
   attach?: ComposerAttach;
   /** What to do now, in the person's words. */
   placeholder: string;
@@ -49,6 +49,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, images, 
 }) {
   const typed = useRef('');
   const files = useRef<HTMLInputElement>(null);
+  const [dropping, setDropping] = useState(false);
   const own = useDictation((spoken) => onChange(withSpoken(typed.current, spoken)), () => onChange(typed.current));
   const canDictate = useCanDictate();
   const dictation = voice ?? own;
@@ -69,6 +70,21 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, images, 
   const onEsc = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape' && mode === 'stop' && !e.nativeEvent.isComposing) { e.preventDefault(); onStop(); }
   };
+  // an image pasted into the text is attached (a paste with words in it is still a paste of words); files dropped on the composer are
+  // all handed over, so a file that isn't an image is told so as it is when chosen
+  const takes = !!attach && !off;
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+    if (takes && pasted.length && !e.clipboardData.getData('text/plain')) { e.preventDefault(); attach?.onFiles(pasted); }
+  };
+  const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+  const onDragOver = (e: DragEvent) => { if (takes && hasFiles(e)) { e.preventDefault(); setDropping(true); } };
+  const onDragLeave = (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); };
+  const onDrop = (e: DragEvent) => {
+    setDropping(false);
+    const dropped = [...(e.dataTransfer?.files ?? [])];
+    if (takes && dropped.length) { e.preventDefault(); attach?.onFiles(dropped); }
+  };
   const mic = () => {
     if (dictation.listening) dictation.stop();
     else { typed.current = value; dictation.start(); }
@@ -76,7 +92,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, images, 
   const micLabel = dictation.listening ? 'Stop listening' : 'Speak';
 
   return (
-    <div className="k-composer" data-busy={busy ? '' : undefined} data-recording={dictation.listening ? '' : undefined} onKeyDown={onEsc}>
+    <div className={dropping ? 'k-composer s-dropping' : 'k-composer'} data-busy={busy ? '' : undefined} data-recording={dictation.listening ? '' : undefined} onKeyDown={onEsc} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       {(chip || !!images?.length) && (
         <div className="k-composer__chips">
           {chip && (
@@ -110,6 +126,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, images, 
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onEnter}
+        onPaste={onPaste}
       />
       <div className="k-composer__bar">
         {(voice || canDictate) && (

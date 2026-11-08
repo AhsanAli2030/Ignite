@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { Composer } from '@/components/kiln/composer';
 import { YouMsg } from '@/components/kiln/msg';
 import { Split } from '@/components/kiln/split';
-import { IMAGE_TYPES, useAttachments } from '@/components/studio/thread/attachments';
+import { IMAGE_TYPES, useAttachments, type Taken } from '@/components/studio/thread/attachments';
 import { BuildContext, BuildThread, useBuildHost } from '@/components/studio/thread/build';
 import { ChangeContext, ChangeThread, useChangeHost } from '@/components/studio/thread/change';
 import { Interview, InterviewContext, useInterviewHost } from '@/components/studio/thread/interview';
@@ -105,7 +105,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const plan = usePlanHost(slug, p, giveBack);
   const build = useBuildHost(slug, p, giveBack, plan.map);
   const site = p?.kind === 'SITE';
-  const attach = useAttachments(slug, site);   // a website's images ride with the next message
+  const attach = useAttachments(slug, p?.kind);   // the images ride with the next message: a website's, and an app's change
   const [held, setHeld] = useState<{ key: number; text: string }[]>([]);   // words waiting for an image that is being added
   const heldKey = useRef(0);
   useEffect(() => {   // words the person typed are not lost with the page: it asks first
@@ -182,20 +182,26 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   // first); while a change is made, they stay in the composer for the next one. They come back if Studio couldn't take them
   const planning = p?.status === 'SPECCING' || p?.status === 'READY';
   const building = p?.status === 'BUILDING';
-  const dispatch = (text: string) => {
+  const dispatch = (text: string, taken: Taken | null) => {
     const back = (ok: boolean) => { if (!ok) setDraft((d) => d || text); };
     if (mode === 'answer') { setDraft(''); void interview.ask(text.trim()).then(back); }
     else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { setDraft(''); void plan.edit(text.trim()).then(back); }
     else if (mode === 'fix' && p?.status === 'FAILED') { setDraft(''); build.queue(text.trim()); build.fix(); }   // the change waits for the app; the fix goes now
     else if (mode === 'stop' && planning) { setDraft(''); plan.queue(text.trim()); }
     else if (mode === 'stop' && building) { setDraft(''); build.queue(text.trim()); }
-    else if (mode === 'change' || mode === 'wake') { setDraft(''); change.request(text.trim()); }
+    else if (mode === 'change' || mode === 'wake') {
+      setDraft('');
+      // an app's change names the images that go with it; a website's reads them all. A change that could not be started gives its chips back
+      void change.request(text.trim(), site ? [] : taken?.images ?? []).then((out) => { if (taken && out !== 'sent') void attach.restore(taken, out === 'gone'); });
+    }
   };
   // words that refer to an image go after it has been added (its chip says so); until then they show in the thread, and if the image
-  // did not go they come back to the composer with its chip and Try again, never sent without it
+  // did not go they come back to the composer with its chip and Try again, never sent without it. A website's images go with any message;
+  // an app's only with a change
   const send = (text: string) => {
-    const go = () => { dispatch(text); attach.sent(); };
-    if (!(site && attach.busy)) { go(); return; }
+    const takes = site || mode === 'change' || mode === 'wake';
+    const go = () => dispatch(text, takes ? attach.take() : null);
+    if (!(takes && attach.busy)) { go(); return; }
     const key = ++heldKey.current;
     setDraft('');
     setHeld((h) => [...h, { key, text }]);
@@ -211,8 +217,10 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   // an approval waits in the thread: the brief when it is ready (interview-brief.js), the plan when it has passed
   const approving = (p?.status === 'SPEC_READY' && !!plan.newest?.run.outcome?.ok && !plan.newest.job.approvedAt) || (p?.status === 'DRAFTING' && p.briefReady);
   // a website's images are added where the person talks about the site: the Brief's interview, and the Site's changes (live.html,
-  // asleep.html); not while Studio plans or builds, and not on the Plan's changes
-  const offersImages = site && (mode === 'answer' || mode === 'change' || mode === 'wake');
+  // asleep.html); an app's only where they ask for a change to the running app (the App view: live.html, asleep.html); never while Studio
+  // plans or builds, and not on the Plan's changes
+  const asking = mode === 'change' || mode === 'wake';
+  const offersImages = site ? asking || mode === 'answer' : asking && view === 'app';
   const shownTab: Tab = tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel');
   return (
     <Ctx.Provider value={ws}><InterviewContext.Provider value={interview}><PlanContext.Provider value={plan}><BuildContext.Provider value={build}><ChangeContext.Provider value={change}>
@@ -231,7 +239,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
             className: 's-convo', label: 'Conversation', children: <>
               <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}{changeThread}{held.map((h) => <YouMsg key={h.key} text={h.text} />)}</Thread>
               <div className="s-composer" data-cinder-scope>
-                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} images={site ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
+                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} images={site || view === 'app' ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
               </div>
             </>,
           }}

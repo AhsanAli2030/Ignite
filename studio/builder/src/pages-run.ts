@@ -9,12 +9,13 @@
  *
  * `--mode change`: a change from the Preview's chat, made by one Sonnet session (medium effort) with the writers'
  * tools and a few of its own (new and removed pages, menus, wording, the look, "this needs new data"), from the
- * build's saved prompt. It is told the page the person is looking at (`--page`) and the conversation so far
+ * build's saved prompt. It is told the page the person is looking at (`--page`), the images they attached
+ * (`--assets`: it is shown up to four, and told every one's `/media/<file>`) and the conversation so far
  * (`--history`), reports its steps and words as it goes, and the running app is regenerated while it works.
  *
  *   bun studio/builder/src/pages-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir>
  *        --web-port <n> --api-port <n> [--max-cost 12]
- *        [--mode change --feedback <file> [--page <path>] [--history <file>]]
+ *        [--mode change --feedback <file> [--page <path>] [--assets <file>] [--history <file>]]
  *
  * stdout: NDJSON JobEvents (never a `session`: these sessions are never resumed). Exit 0 = generated (or a change
  * that answered); 2 = a piece still failing after its fixes, or the cost limit; 1 = a crash or bad input;
@@ -25,7 +26,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { briefSchema, buildLead, cleanReason, PAGE_KINDS, sketchOf, type Brief, type LaneState, type PageState, type RawEntity, type RawRole, type ScreenPage, type ScreensPlan, type StepPage, type StepVerb } from 'studio-shared';
+import { attachmentsNote, briefSchema, buildLead, cleanReason, PAGE_KINDS, sketchOf, type Brief, type LaneState, type PageState, type RawEntity, type RawRole, type ScreenPage, type ScreensPlan, type StepPage, type StepVerb } from 'studio-shared';
 import { DesignSchema, EntitySchema, FrontendSchema, PageSchema } from '../../../tools/modctl/src/app/schema.ts';
 import { abort, costStopped, def, fixDoneTool, parseJson, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
 import { DesignNotes, recordStructure, type LookFile } from './design-notes.ts';
@@ -43,6 +44,7 @@ import { PageShots } from './build-shots.ts';
 import { Checker, pointer, STUB, stubPage, type Manifest, type Owner, type Verdict } from './checker.ts';
 import { catalogCounts, compactEntities, compactWorkflows, readJson, roleWords, specOnDisk } from './context.ts';
 import { emit, log } from './events.ts';
+import { appUploads, mediaProblem, readAttached, shownImages } from './uploads.ts';
 import { cli } from './generator.ts';
 import { designTokens, pageTitle } from './live-pages.ts';
 import { pagesPack } from './pack.ts';
@@ -69,8 +71,8 @@ type Args = {
    * manifest it wrote instead (a build that stopped after writing the app, from before progress was kept). */
   resumeFrom?: string;
   resumeManifest: boolean;
-  /** A change: the path of the page the person is looking at; the conversation so far (a JSON file). */
-  page?: string; history?: string;
+  /** A change: the path of the page the person is looking at; the images attached to the request and the conversation so far (JSON files). */
+  page?: string; assets?: string; history?: string;
 };
 
 /** `at`: the page it is stuck on and why its fixer said, when it is one page (stop.json: the Build page's ErrorCard). */
@@ -91,7 +93,7 @@ function parseArgs(argv: string[]): Args {
   const a: Args = {
     job: need('job'), slug: need('slug'), brief: need('brief'), dir: need('dir'),
     webPort: Number(need('web-port')), apiPort: Number(need('api-port')), maxCost: Number(get('max-cost') ?? 12),
-    mode: get('mode') === 'change' ? 'change' : 'build', feedback: get('feedback'), page: get('page'), history: get('history'),
+    mode: get('mode') === 'change' ? 'change' : 'build', feedback: get('feedback'), page: get('page'), assets: get('assets'), history: get('history'),
     resumeFrom: get('resume-from'), resumeManifest: argv.includes('--resume-manifest'),
   };
   if (!/^[a-z][a-z0-9-]{1,40}$/.test(a.slug)) fail(`--slug must be lowercase letters, digits and dashes (got ${a.slug})`);
@@ -321,12 +323,18 @@ function keyOf(o: Owner): string | null {
   return null;
 }
 
+/** The files of the app's uploaded images (a change reads them: spec §11.7, item 3): a piece may name no other `/media/<file>`. */
+let uploadFiles: Set<string> | null = null;
+
 /** The builder's own rules for a piece, beyond the generator's: checked with them, the moment the piece lands. */
 function rules(p: Piece): string[] {
+  const out: string[] = [];
   if (p.kind === 'page' && p.name === plan.auth.signInPage && !JSON.stringify(p.json).replace(/\s/g, '').includes('"auth":"signIn"')) {
-    return [`pages/${p.name}: the sign-in page must be a view (layout "auth") with { "el": "form", "action": { "auth": "signIn" } }`];
+    out.push(`pages/${p.name}: the sign-in page must be a view (layout "auth") with { "el": "form", "action": { "auth": "signIn" } }`);
   }
-  return [];
+  const media = uploadFiles && mediaProblem(`${p.kind === 'page' ? 'pages' : p.kind}/${p.name}`, p.json, uploadFiles);
+  if (media) out.push(media);
+  return out;
 }
 
 /**
@@ -1841,8 +1849,8 @@ function changeTools(w: Writer): AnyTool[] {
 
 /* ---------- a change: what the agent is told ---------- */
 
-/** One earlier exchange of the Preview's chat (the worker's history.json). */
-type Exchange = { asked: string; answered: string; title?: string; outcome: string };
+/** One earlier exchange of the Preview's chat (the worker's history.json); `images`: the labels of what the request attached. */
+type Exchange = { asked: string; images?: string[]; answered: string; title?: string; outcome: string };
 
 function readHistory(file: string | undefined): Exchange[] {
   const raw = file ? readJson(file) : null;
@@ -1850,7 +1858,10 @@ function readHistory(file: string | undefined): Exchange[] {
   return raw
     .filter((x) => x && typeof x.asked === 'string')
     .slice(-8)
-    .map((x) => ({ asked: x.asked, answered: typeof x.answered === 'string' ? x.answered : '', ...(typeof x.title === 'string' && x.title ? { title: x.title } : {}), outcome: typeof x.outcome === 'string' ? x.outcome : 'applied' }));
+    .map((x) => ({
+      asked: x.asked, answered: typeof x.answered === 'string' ? x.answered : '', ...(typeof x.title === 'string' && x.title ? { title: x.title } : {}), outcome: typeof x.outcome === 'string' ? x.outcome : 'applied',
+      ...(Array.isArray(x.images) && x.images.length ? { images: x.images.filter((l: unknown): l is string => typeof l === 'string').slice(0, 6) } : {}),
+    }));
 }
 
 const OUTCOME: Record<string, string> = {
@@ -1872,14 +1883,14 @@ function pageAtPath(at: string): ScreenPage | null {
 }
 
 /** What the change agent is told after the build's own prompt: the conversation, the message, how to make it, the app as it is now. */
-function changeTask(request: string, history: Exchange[], at: string | undefined): string {
+function changeTask(request: string, history: Exchange[], at: string | undefined, attached = ''): string {
   const d = design() as { styles?: Record<string, string> };
   const entities = (current?.backend?.entities ?? []) as RawEntity[];
   const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
   const conversation = history.length
     ? [
       '<conversation>',
-      ...history.map((h, i) => `${i + 1}. They asked: "${clip(h.asked, 500)}"\n   You answered: "${clip(h.answered || '(nothing)', 400)}"${h.title ? ` [${h.title}]` : ''}\n   Outcome: ${OUTCOME[h.outcome] ?? h.outcome}`),
+      ...history.map((h, i) => `${i + 1}. They asked: "${clip(h.asked, 500)}"${h.images?.length ? ` (with the images: ${h.images.map((l) => `‘${clip(l, 60)}’`).join(', ')})` : ''}\n   You answered: "${clip(h.answered || '(nothing)', 400)}"${h.title ? ` [${h.title}]` : ''}\n   Outcome: ${OUTCOME[h.outcome] ?? h.outcome}`),
       '</conversation>',
       'That is this conversation so far, oldest first. Read before you change: the app may have changed since (a change undone or failed, another made) — get_page and get_frontend show it as it is now.',
     ].join('\n')
@@ -1890,6 +1901,7 @@ function changeTask(request: string, history: Exchange[], at: string | undefined
   return [
     conversation,
     `The person is looking at the running app${where}, and wrote:\n\n"${request}"`,
+    attached,
     [
       '## How to answer',
       '- A question about the app: answer it — call done with the answer, and change nothing.',
@@ -1983,7 +1995,11 @@ async function change(a: Args) {
   const at = a.page?.replace(/[\u0000-\u001f]/g, '').slice(0, 300) || undefined;
   lookingAt = at ? pageAtPath(at) : null;
   const history = readHistory(a.history);
-  log(`change: ${history.length} earlier exchange(s)${lookingAt ? ` · looking at ${lookingAt.id}` : at ? ` · at ${at}` : ''}`);
+  // the images the person attached: every one is told by its path; up to four are shown. A page may name no other /media/ file
+  const attached = readAttached(a.assets);
+  const pictures = shownImages(attached);
+  uploadFiles = new Set(appUploads(ROOT, a.slug).map((u) => u.file));
+  log(`change: ${history.length} earlier exchange(s)${lookingAt ? ` · looking at ${lookingAt.id}` : at ? ` · at ${at}` : ''}${attached.length ? ` · ${attached.length} image(s), ${pictures.images.length} shown` : ''}`);
   shots = new ChangeShots({ job: a.job, dir: a.dir, webPort: a.webPort, apiPort: a.apiPort, users: seeded, rolesFor: rolesFor(original) });
 
   designNotes = new DesignNotes(ROOT, a.slug, readJson(path.join(spec.dir, 'look.json')) as LookFile, log);
@@ -1998,7 +2014,8 @@ async function change(a: Args) {
       const said = words(text);
       if (said) emit({ type: 'say', text: said });
     },
-  }, changeTask(request, history, at), 'change');
+    ...(pictures.images.length ? { images: pictures.images } : {}),
+  }, changeTask(request, history, at, attachmentsNote(attached, pictures.keys)), 'change');
   // a put_page written but never made: its step ends
   for (const [id, sid] of drafting) step('edit', `Stopped on ${stepPage(id)?.title ?? id}`, 'fail', { id: sid, page: stepPage(id) });
   drafting.clear();

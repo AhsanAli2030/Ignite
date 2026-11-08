@@ -37,6 +37,8 @@ export const SITE_BUILD_ENTRY = path.join(SITE_BUILDER, 'build-run.ts');
 export const SITE_CHANGE_ENTRY = path.join(SITE_BUILDER, 'change-run.ts');
 /** Runtime state that is not source: job folders (brief, feedback, logs) and preview logs/pids. */
 export const DATA = path.join(REPO, 'studio-data');
+/** An app's uploads (a website's are in its site-specs folder): runtime state, never under specs/, so a spec version never holds one. */
+export const APP_ASSETS = path.join(DATA, 'assets');
 
 export const jobDir = (id: string) => ensure(path.join(DATA, 'jobs', id));
 export const previewDir = () => ensure(path.join(DATA, 'previews'));

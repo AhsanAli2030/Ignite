@@ -12,3 +12,5 @@ export * from './site';
 export * from './resume';
 export * from './spec-versions';
 export * from './map';
+export * from './assets';
+export * from './image-info';

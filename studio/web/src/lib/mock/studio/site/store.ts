@@ -13,6 +13,7 @@ import { ASSET_STAND_INS, SITES, TEJO_OUTBOX } from './fixtures';
 import { messagesOf } from '../previews';
 import type { OutboxMessage, SiteBriefVersion, SiteView } from './schemas';
 import { buildRun, changeRun, planRun, TEJO_FOOTER } from './scripts';
+import type { Bag } from '../assets';
 
 type Row = {
   id: string; slug: string; name: string; oneLiner: string | null; archived: boolean; createdAt: string; updatedAt: string; awake: boolean; accent: string;
@@ -29,13 +30,11 @@ type JobRow = {
   /** The seed's build that never stays over (Lumen Weddings): it starts again once it has been over for a while. */
   keep?: boolean;
 };
-type Upload = { mime: string; bytes: Uint8Array };
-type State = {
+type State = Bag & {
   rows: Row[]; messages: Record<string, Message[]>; briefs: Record<string, SiteBriefVersion[]>;
   plans: Record<string, SitePlan | null>; looks: Record<string, SiteLook | null>;
-  jobs: JobRow[]; outbox: Record<string, OutboxMessage[]>; uploads: Record<string, Upload>; seq: number;
-  /** Uploads belong to the project, not to a brief version: adding one never unapproves the brief. */
-  assets: Record<string, SiteAsset[]>;
+  jobs: JobRow[]; outbox: Record<string, OutboxMessage[]>; seq: number;
+  /** Uploads belong to the project, not to a brief version (`assets`, with their bytes and key counter: a `Bag`): adding one never unapproves the brief. */
 };
 
 const H = 3600_000;
@@ -45,7 +44,7 @@ const firstPlan = (slug: string) => ({ say: SITES.find((f) => f.slug === slug)?.
 const end = (s: Scripted[]) => s.reduce((m, [o]) => Math.max(m, o), 0);
 function seed(): State {
   const now = Date.now();
-  const s: State = { rows: [], messages: {}, briefs: {}, plans: {}, looks: {}, jobs: [], outbox: {}, uploads: {}, seq: 1, assets: {} };
+  const s: State = { rows: [], messages: {}, briefs: {}, plans: {}, looks: {}, jobs: [], outbox: {}, uploads: {}, seq: 1, assets: {}, assetSeq: {} };
   for (const f of SITES) {
     const created = now - f.ageH * H;
     s.rows.push({ id: `prj_${f.slug}`, slug: f.slug, name: f.name, oneLiner: f.brief.site.oneLiner, archived: false, createdAt: iso(created), updatedAt: iso(now - (f.stage === 'live' ? f.ageH : Math.min(f.ageH, 2) / 4) * H), awake: true, accent: f.accent, ...(f.slug === 'ateliertejo' ? { idle: true, upSince: now - (23 * H + 40 * 60_000) } : {}) });   // settings.html: Idle · 23h 40m
@@ -80,7 +79,7 @@ function outboxMessage(slug: string, formKey: string, values: Record<string, str
 }
 
 /** Bumped when the seed's shape changes, so a running dev server reseeds instead of keeping stale state. */
-const REV = 9;
+const REV = 10;
 const g = globalThis as unknown as { __studioSiteMock?: State & { rev?: number } };
 const db0 = () => (g.__studioSiteMock ?? ({ plans: {} } as unknown as State));
 export const sdb = (): State => {
@@ -119,7 +118,7 @@ function jobView(j: JobRow): Job {
   return {
     id: j.id, number: j.number, projectSlug: j.slug, briefVersion: j.briefVersion, status, phase: phase?.phase ?? 'queued', kind: j.kind,
     prompt: j.prompt ?? null, approvedAt: j.approvedAt ?? null, ref: j.ref ?? null, reply: reply?.text ?? null, needsSpec: null, unchanged: false,
-    title: reply?.title ?? null, pagePath: j.pagePath ?? null,
+    title: reply?.title ?? null, pagePath: j.pagePath ?? null, assets: [],
     costUsd: usage?.costUsd ?? 0, turns: usage?.turns ?? 0, billing: 'subscription',
     webPort: passed ? j.port : null, apiPort: null,
     error: (ev.find((e) => e.type === 'error') as { message?: string } | undefined)?.message ?? null,
@@ -191,7 +190,7 @@ const withAssets = (slug: string, v: SiteBriefVersion): SiteBriefVersion => {
   const data = { ...v.data, assets: sdb().assets[slug] ?? [] };
   return { ...v, data, coverage: siteCoverage(data).total };
 };
-const touch = (slug: string) => { const r = sdb().rows.find((x) => x.slug === slug); if (r) r.updatedAt = iso(Date.now()); };
+export const touch = (slug: string) => { const r = sdb().rows.find((x) => x.slug === slug); if (r) r.updatedAt = iso(Date.now()); };
 
 /** Where previews of sites load from in the prototype (the mock renders the plan as a page). */
 let origin = 'http://localhost:23200';
@@ -329,7 +328,7 @@ export function siteView(slug: string): SiteView {
   return {
     plan, look,
     pages: (plan?.pages ?? []).map((p) => ({ id: p.key, path: p.path, title: p.title })),
-    assets: (brief?.assets ?? []).map((a) => ({ ...a, url: `/api/mock/studio/projects/${slug}/site/assets/${a.key}` })),
+    assets: (brief?.assets ?? []).map((a) => ({ ...a, url: `/api/mock/studio/projects/${slug}/assets/${a.key}` })),
   };
 }
 
@@ -433,6 +432,8 @@ export function setSiteScenario(slug: string, status: ProjectStatus, { play = fa
     const start = status === 'DRAFTING' && !finished && fixture.mid ? fixture.mid() : fixture;
     versions.splice(0, versions.length, { version: 1, data: structuredClone(start.brief), coverage: siteCoverage(start.brief).total, approvedAt: was.approvedAt, createdAt: was.createdAt });
     s.assets[slug] = structuredClone(start.brief.assets);
+    for (const k of Object.keys(s.uploads)) if (k.startsWith(`${slug}/`)) delete s.uploads[k];   // what was uploaded in an earlier scenario goes with it
+    delete s.assetSeq[slug];
     const t = Date.now() - fixture.ageH * H;
     s.messages[slug] = messagesOf(slug, start.transcript, (i) => t + i * 90_000);
     s.outbox[slug] = slug === 'ateliertejo' ? TEJO_OUTBOX.map((m, i) => outboxMessage(slug, m.form, m.fields, Date.now() - m.agoMin * 60_000, m.delivered, i)) : [];
@@ -526,38 +527,11 @@ export function addSiteMessage(slug: string, m: Omit<Message, 'id' | 'createdAt'
 
 /* ---------- uploads ---------- */
 
-const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/avif': 'avif', 'image/svg+xml': 'svg' };
-
-export function addAsset(slug: string, file: { name: string; type: string; bytes: Uint8Array }, meta: { kind: 'logo' | 'photo'; label: string; alt: string }): SiteAsset | string {
-  const ext = EXT[file.type];
-  if (!ext) return 'Upload a PNG, JPG, WebP, AVIF or SVG image';
-  if (file.bytes.length > 8 * 1024 * 1024) return 'That image is over 8 MB';
-  if (ext === 'svg' && /<script|\son[a-z]+\s*=|javascript:/i.test(new TextDecoder().decode(file.bytes))) return 'That SVG contains scripts, so it can’t be used';
-  const list = (sdb().assets[slug] ??= []);
-  const key = meta.kind === 'logo' && !list.some((a) => a.key === 'logo') ? 'logo' : `photo${list.filter((a) => a.key.startsWith('photo')).length + 1}`;
-  const asset: SiteAsset = { key, kind: meta.kind, label: meta.label || file.name.replace(/\.[^.]+$/, ''), alt: meta.alt, file: `${key}.${ext}` };
-  sdb().uploads[`${slug}/${key}`] = { mime: file.type, bytes: file.bytes };
-  list.push(asset);
-  touch(slug);
-  return asset;
-}
-
-export function patchAsset(slug: string, key: string, body: { label?: string; alt?: string; kind?: 'logo' | 'photo' }) {
-  const list = sdb().assets[slug] ?? [];
-  const i = list.findIndex((a) => a.key === key);
-  if (i < 0) return null;
-  list[i] = { ...list[i], ...body };
-  touch(slug);
-  return list[i];
-}
-
-export function removeAsset(slug: string, key: string) {
-  const list = sdb().assets[slug] ?? [];
-  if (!list.some((a) => a.key === key)) return false;
-  sdb().assets[slug] = list.filter((a) => a.key !== key);
-  delete sdb().uploads[`${slug}/${key}`];
-  touch(slug);
-  return true;
+/** Why a website's image can't go (its sentence), or null: a plan section's media, or the look's logo (the API's `siteUse`). */
+export function assetUse(slug: string, a: SiteAsset): string | null {
+  const usedOn = sdb().plans[slug]?.pages.find((pg) => pg.sections.some((sec) => sec.media.includes(`asset:${a.key}`)));
+  if (usedOn) return `That image is used on ${usedOn.title}. Ask for it to be replaced first.`;
+  return sdb().looks[slug]?.logo.asset === a.key ? 'That image is the site’s logo. Ask for another look or upload a new logo first.' : null;
 }
 
 export function assetFile(slug: string, key: string): { mime: string; bytes: Uint8Array } | { redirect: string } | null {

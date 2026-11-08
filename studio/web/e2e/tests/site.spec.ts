@@ -1162,7 +1162,7 @@ test.describe('"Add images" in the composer', () => {
   const file = (name: string, type = 'image/png', buffer: Buffer = PNG) => ({ name, mimeType: type, buffer });
   const picker = (page: Page) => page.locator('.k-composer input[type="file"]');
   const chips = (page: Page) => page.locator('.k-composer .s-attach');
-  const ASSETS = /\/site\/assets$/;
+  const ASSETS = /\/assets$/;
   const assets = async (request: APIRequestContext, slug = TEJO) => ((await (await request.get(`${MOCK}/projects/${slug}/site`)).json()) as { assets: { key: string; label: string }[] }).assets;
 
   // The ruling: where the person talks about the site. The Brief's composer offers it too (live.html and asleep.html have it on the
@@ -1176,7 +1176,12 @@ test.describe('"Add images" in the composer', () => {
     [LUMEN, 'FAILED', '.s-build-map .s-fm-board', 'Build that needs help', false],
     [TEJO, 'LIVE', '.s-live-frame .k-deviceframe__bar', 'Site, asking for a change', true],
     [TEJO, 'STOPPED', '.s-live-frame .k-deviceframe__bar', 'Site, asleep (sending wakes it)', true],
-    ['harbour', 'LIVE', '.s-live-frame .k-deviceframe__bar', 'an app’s App view', false],
+    // an app's: only where they ask for a change to the running app (live.html and asleep.html), not on the Brief, the Plan or the Build
+    ['harbour', 'LIVE', '.s-live-frame .k-deviceframe__bar', 'an app’s App view, asking for a change', true],
+    ['harbour', 'STOPPED', '.s-live-frame .k-deviceframe__bar', 'an app’s App view, asleep (sending wakes it)', true],
+    ['harbour', 'DRAFTING', '.s-brief-doc', 'an app’s Brief', false],
+    ['harbour', 'SPEC_READY', '.s-plan-map .s-fm-board', 'an app’s Plan', false],
+    ['harbour', 'BUILDING', '.s-build-map .s-fm-board', 'an app’s Build', false],
   ];
   for (const [slug, status, ready, what, offered] of WHERE) {
     test(`${what}: “Add images” is ${offered ? 'there' : 'not there'}`, async ({ page, request }) => {
@@ -1188,6 +1193,41 @@ test.describe('"Add images" in the composer', () => {
       await expect(picker(page)).toHaveCount(offered ? 1 : 0);
     });
   }
+
+  // Item 3: one store and one set of routes for a project's images, a website's and an app's alike (`/projects/:slug/assets*`)
+  test('the project’s image routes upload, list, serve and remove a website’s image; the old /site/assets routes are gone', async ({ request }) => {
+    await scenario(request, TEJO, 'LIVE');
+    const url = `${MOCK}/projects/${TEJO}/assets`;
+    const list = async () => (await (await request.get(url)).json()) as { key: string; label: string; url: string }[];
+    const before = (await list()).length;
+    const up = await request.post(url, { multipart: { file: { name: 'rooftop-view.png', mimeType: 'image/png', buffer: PNG }, kind: 'photo' } });
+    expect(up.status()).toBe(201);
+    const made = (await up.json()) as { key: string; label: string; url: string };
+    expect(made.label).toBe('rooftop view');
+    expect(made.url).toBe(`${MOCK}/projects/${TEJO}/assets/${made.key}`);
+    expect((await list()).map((a) => a.key)).toContain(made.key);
+    expect((await list()).length).toBe(before + 1);
+    expect((await assets(request)).map((a) => a.key)).toContain(made.key);   // the site's own view carries it too
+    const bytes = await request.get(made.url);
+    expect([bytes.status(), bytes.headers()['content-type']]).toEqual([200, 'image/png']);
+    expect((await request.delete(made.url)).status()).toBe(200);
+    expect((await list()).map((a) => a.key)).not.toContain(made.key);
+    expect((await request.get(made.url)).status()).toBe(404);
+    for (const old of [`${MOCK}/projects/${TEJO}/site/assets`, `${MOCK}/projects/${TEJO}/site/assets/photo1`]) expect((await request.get(old)).status()).toBe(404);
+  });
+
+  test('an image the plan or the look shows is a 409 in the API’s own sentence, and stays', async ({ request }) => {
+    await scenario(request, TEJO, 'LIVE');
+    const site = (await (await request.get(`${MOCK}/projects/${TEJO}/site`)).json()) as { plan: { pages: { title: string; sections: { media: string[] }[] }[] }; assets: { key: string }[] };
+    const home = site.plan.pages.find((p) => p.sections.some((x) => x.media.includes('asset:photo1')))!;
+    const used = await request.delete(`${MOCK}/projects/${TEJO}/assets/photo1`);
+    expect(used.status()).toBe(409);
+    expect(((await used.json()) as { message: string }).message).toBe(`That image is used on ${home.title}. Ask for it to be replaced first.`);
+    const logo = await request.delete(`${MOCK}/projects/${TEJO}/assets/logo`);
+    expect(logo.status()).toBe(409);
+    expect(((await logo.json()) as { message: string }).message).toBe('That image is the site’s logo. Ask for another look or upload a new logo first.');
+    expect((await assets(request)).map((a) => a.key)).toEqual(expect.arrayContaining(['photo1', 'logo']));
+  });
 
   test('an image added on the Brief is in the site’s images before the plan is made', async ({ page, request }) => {
     await scenario(request, NORTH, 'DRAFTING');
@@ -1209,7 +1249,7 @@ test.describe('"Add images" in the composer', () => {
     await expect(chips(page)).toHaveCount(1);
     await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
     await expect(chips(page).first().locator('.k-chip__text')).toHaveText('clinic-front.jpg');
-    expect(sent.filter((x) => x.method === 'POST' && x.url === `/projects/${TEJO}/site/assets`)).toHaveLength(1);
+    expect(sent.filter((x) => x.method === 'POST' && x.url === `/projects/${TEJO}/assets`)).toHaveLength(1);
     expect((await assets(request)).map((a) => a.label)).toContain('clinic front');
     await input(page).fill('Put this photo above the studio’s story');
     await input(page).press('Enter');
@@ -1229,7 +1269,7 @@ test.describe('"Add images" in the composer', () => {
     expect((await assets(request)).length).toBe(before + 1);
     await page.getByRole('button', { name: 'Remove studio-desk.png' }).click();
     await expect(chips(page)).toHaveCount(0);
-    expect(sent.some((x) => x.method === 'DELETE' && /\/site\/assets\/[a-z0-9-]+$/.test(x.url))).toBe(true);
+    expect(sent.some((x) => x.method === 'DELETE' && /\/assets\/[a-z0-9-]+$/.test(x.url))).toBe(true);
     expect((await assets(request)).length).toBe(before);
   });
 
@@ -1243,7 +1283,7 @@ test.describe('"Add images" in the composer', () => {
     await expect(chips(page)).toHaveCount(1);   // the other one went on
     await expect(chips(page).first().locator('.k-chip__text')).toHaveText('ok.png');
     await expect(input(page)).toHaveValue('Use the big one');
-    expect(sent.filter((x) => x.url.endsWith('/site/assets'))).toHaveLength(1);
+    expect(sent.filter((x) => x.url.endsWith('/assets'))).toHaveLength(1);
   });
 
   test('the wrong kind of file: never sent, one sentence', async ({ page, request }) => {
@@ -1253,7 +1293,7 @@ test.describe('"Add images" in the composer', () => {
     await picker(page).setInputFiles(file('notes.txt', 'text/plain', Buffer.from('hello')));
     await expect(toast(page, 'notes.txt isn’t a PNG, JPG, WebP, AVIF or SVG image.')).toBeVisible();
     await expect(chips(page)).toHaveCount(0);
-    expect(sent.filter((x) => x.url.endsWith('/site/assets'))).toHaveLength(0);
+    expect(sent.filter((x) => x.url.endsWith('/assets'))).toHaveLength(0);
   });
 
   test('the server answers 500: the chip says it failed, the words stay, and Try again sends it', async ({ page, request }) => {
@@ -1314,7 +1354,7 @@ test.describe('"Add images" in the composer', () => {
     await open(page, TEJO, '', '.s-live-frame .k-deviceframe__bar');
     await picker(page).setInputFiles(file('keeps.png'));
     await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
-    await page.route(/\/site\/assets\/[a-z0-9-]+$/, (r) => (r.request().method() === 'DELETE' ? r.fulfill({ status: 400, json: { message: 'That image is used on Home. Ask for it to be replaced in the plan first.' } }) : r.continue()));
+    await page.route(/\/assets\/[a-z0-9-]+$/, (r) => (r.request().method() === 'DELETE' ? r.fulfill({ status: 409, json: { message: 'That image is used on Home. Ask for it to be replaced first.' } }) : r.continue()));
     await page.getByRole('button', { name: 'Remove keeps.png' }).click();
     await expect(toast(page, 'That image is used on Home: ask for it to be replaced first.')).toBeVisible();
     await expect(chips(page)).toHaveCount(1);
@@ -1324,7 +1364,7 @@ test.describe('"Add images" in the composer', () => {
     await scenario(request, TEJO, 'LIVE');
     const order: string[] = [];
     const words = 'Use this photo on the home page', said = thread(page).locator('.k-msg--you', { hasText: words });
-    page.on('request', (r) => { if (r.method() === 'POST' && /\/(site\/assets|changes)$/.test(r.url())) order.push(r.url().split('/').pop()!); });
+    page.on('request', (r) => { if (r.method() === 'POST' && /\/(assets|changes)$/.test(r.url())) order.push(r.url().split('/').pop()!); });
     await page.route(ASSETS, async (r) => { if (r.request().method() === 'POST') await new Promise((done) => setTimeout(done, 1500)); await r.continue(); });
     await open(page, TEJO, '', '.s-live-frame .k-deviceframe__bar');
     await picker(page).setInputFiles(file('slow.png'));
@@ -1344,7 +1384,7 @@ test.describe('"Add images" in the composer', () => {
     await scenario(request, TEJO, 'LIVE');
     const order: string[] = [];
     const words = 'Use this photo on the home page', said = thread(page).locator('.k-msg--you', { hasText: words });
-    page.on('request', (r) => { if (r.method() === 'POST' && /\/(site\/assets|changes)$/.test(r.url())) order.push(r.url().split('/').pop()!); });
+    page.on('request', (r) => { if (r.method() === 'POST' && /\/(assets|changes)$/.test(r.url())) order.push(r.url().split('/').pop()!); });
     let fail!: () => void;
     const failing = new Promise<void>((done) => { fail = done; });
     await page.route(ASSETS, async (r) => {

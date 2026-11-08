@@ -10,7 +10,7 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '
 
 export function mediaUrl(ref: string, slug: string, w = 1600) {
   if (ref.startsWith('unsplash:')) return `https://images.unsplash.com/photo-${ref.slice(9)}?w=${w}&q=70&auto=format&fit=crop`;
-  if (ref.startsWith('asset:')) return `/api/mock/studio/projects/${slug}/site/assets/${ref.slice(6)}`;
+  if (ref.startsWith('asset:')) return `/api/mock/studio/projects/${slug}/assets/${ref.slice(6)}`;
   return ref;
 }
 

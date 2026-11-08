@@ -280,3 +280,96 @@ describe('item 2: the spec has versions, one for each plan, build and change tha
     expect((await fileOf(project, 'nothing.md', 1)).status).toBe(404);
   }, 3_600_000);
 });
+
+describe('item 3: a project’s images, and a change that carries them', () => {
+  // a 1×1 PNG
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  type Asset = { key: string; kind: string; label: string; file: string; width?: number; height?: number; url: string };
+  const route = (project = slug) => `/studio/projects/${project}/assets`;
+  const upload = (name: string, bytes: Buffer, type = 'image/png', project = slug) => {
+    const body = new FormData();
+    body.set('file', new File([new Uint8Array(bytes)], name, { type }));
+    body.set('kind', 'photo');
+    return call(route(project), { method: 'POST', body });
+  };
+  const said = async (res: Response) => ((await res.json()) as { message: string }).message;
+  const keys: string[] = [];
+
+  test('without a session it is 401', async () => {
+    expect((await call(route(), { anonymous: true })).status).toBe(401);
+  });
+
+  test('an upload is 201 with its key and url; the list has it; its bytes come back sandboxed', async () => {
+    const res = await upload('clinic-front.png', PNG);
+    expect(res.status).toBe(201);
+    const a = (await res.json()) as Asset;
+    keys.push(a.key);
+    expect(a).toMatchObject({ kind: 'photo', label: 'clinic front', width: 1, height: 1, url: `/studio/projects/${slug}/assets/${a.key}` });
+    expect(((await get<Asset[]>(route())).map((x) => x.key))).toContain(a.key);
+    const bytes = await call(`${route()}/${a.key}`);
+    expect(bytes.status).toBe(200);
+    expect(bytes.headers.get('content-type')).toBe('image/png');
+    expect(bytes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(bytes.headers.get('content-security-policy')).toContain('sandbox');
+    expect(Buffer.from(await bytes.arrayBuffer()).equals(PNG)).toBe(true);
+  });
+
+  test('a file that only says it is an image is 400, in a sentence', async () => {
+    const res = await upload('photo.png', Buffer.from('this is only text, not an image'));
+    expect(res.status).toBe(400);
+    expect(await said(res)).toBe('Upload a PNG, JPG, WebP, AVIF or SVG image');
+  });
+
+  test('a key is never issued twice: the next upload after a removal has a new key', async () => {
+    const b = (await (await upload('b.png', PNG)).json()) as Asset;
+    expect(b.key).not.toBe(keys[0]);
+    expect((await call(`${route()}/${b.key}`, { method: 'DELETE' })).status).toBe(200);
+    const c = (await (await upload('c.png', PNG)).json()) as Asset;
+    expect(c.key).not.toBe(b.key);
+    keys.push(c.key);
+  });
+
+  test('the website route is gone: /site/assets is not found', async () => {
+    expect((await call(`/studio/projects/${slug}/site/assets`)).status).toBe(404);
+  });
+
+  test('a change request with a key that is not an image of the project is 422 and makes no job; seven keys are 400', async () => {
+    const before = (await get<unknown[]>(`/studio/projects/${slug}/jobs`)).length;
+    const gone = await call(`/studio/projects/${slug}/changes`, { method: 'POST', json: { prompt: 'Put this on Today', assets: [keys[0], 'photo99'] } });
+    expect(gone.status).toBe(422);
+    expect(await said(gone)).toBe('One of the images is gone. Attach it again.');
+    const seven = await call(`/studio/projects/${slug}/changes`, { method: 'POST', json: { prompt: 'Put these on Today', assets: Array.from({ length: 7 }, (_, i) => `photo${i + 1}`) } });
+    expect(seven.status).toBe(400);
+    expect(await said(seven)).toBe('Attach at most 6 images to one change.');
+    expect((await get<unknown[]>(`/studio/projects/${slug}/jobs`)).length).toBe(before);
+  });
+
+  test('an image of the project is accepted: with no build yet the sentence is about the build, not the image', async () => {
+    const res = await call(`/studio/projects/${slug}/changes`, { method: 'POST', json: { prompt: 'Put this on Today', assets: [keys[0]] } });
+    expect(res.status).toBe(400);
+    expect(await said(res)).toBe('Build it before asking for changes');
+  });
+
+  // needs an app that is built: STUDIO_E2E_BUILT=<slug of a live app of the admin's>. The job it makes is cancelled at once, so nothing is spent.
+  const built = process.env.STUDIO_E2E_BUILT;
+  test.skipIf(!built)('a change with assets: the job view lists them by label and url, and an image removed after reads “Removed image”', async () => {
+    const up = (await (await upload('hero.png', PNG, 'image/png', built)).json()) as Asset;
+    const res = await call(`/studio/projects/${built}/changes`, { method: 'POST', json: { prompt: 'Put the hero photo on the home page', assets: [up.key] } });
+    expect(res.status).toBe(201);
+    const job = (await res.json()) as { id: string; assets: { key: string; label: string; url?: string }[] };
+    expect(job.assets).toEqual([{ key: up.key, label: 'hero', url: `/studio/projects/${built}/assets/${up.key}` }]);
+    await call(`/studio/jobs/${job.id}/cancel`, { method: 'POST' });
+    const listed = (await get<{ id: string; assets: unknown[] }[]>(`/studio/projects/${built}/jobs`)).find((j) => j.id === job.id)!;
+    expect(listed.assets).toHaveLength(1);
+    expect((await call(`${route(built)}/${up.key}`, { method: 'DELETE' })).status).toBe(200);
+    const after = (await get<{ id: string; assets: { label: string; url?: string }[] }[]>(`/studio/projects/${built}/jobs`)).find((j) => j.id === job.id)!;
+    expect(after.assets).toEqual([{ key: up.key, label: 'Removed image' }]);
+  }, 120_000);
+
+  test('an image comes out of the project; then its bytes are 404', async () => {
+    const key = keys[0];
+    expect((await call(`${route()}/${key}`, { method: 'DELETE' })).status).toBe(200);
+    expect((await call(`${route()}/${key}`)).status).toBe(404);
+    expect((await call(`${route()}/${key}`, { method: 'DELETE' })).status).toBe(404);
+  });
+});

@@ -5,6 +5,8 @@ export const ok = (data: unknown, init?: number) => NextResponse.json(data, { st
 export const notFound = (what = 'Not found') => NextResponse.json({ message: what }, { status: 404 });
 export const bad = (message: string) => NextResponse.json({ message }, { status: 400 });
 export const conflict = (message: string) => NextResponse.json({ message }, { status: 409 });
+/** An answer by a refusal's own status and sentence (lib/mock/studio/assets.ts). */
+export const refused = (r: { status: number; message: string }) => NextResponse.json({ message: r.message }, { status: r.status });
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** A text/event-stream response fed by an async writer; `send` frames one event. */

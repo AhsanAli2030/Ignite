@@ -3,10 +3,10 @@
  * The mock routes serve them now; the real Nest endpoints must satisfy the same schemas (the UI Contract).
  */
 import { z } from 'zod';
-import { siteAssetSchema, siteBriefSchema, siteLookSchema, sitePlanSchema } from 'studio-shared';
+import { assetViewSchema, siteBriefSchema, siteLookSchema, sitePlanSchema } from 'studio-shared';
 
-/** An upload, with the URL Studio's own pages show it from. */
-export const siteAssetViewSchema = siteAssetSchema.extend({ url: z.string() });
+/** An upload, with the URL Studio's own pages show it from (studio-shared's `AssetView`: an app's are the same). */
+export const siteAssetViewSchema = assetViewSchema;
 
 /** GET /projects/:slug/site — the plan and look (null before the Plan stage), the pages for the preview, the uploads. */
 export const siteViewSchema = z.object({

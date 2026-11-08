@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { AssetsService } from '../src/studio/assets.service';
 import { ProjectsService } from '../src/studio/projects.service';
 import { SiteService } from '../src/studio/site/site.service';
 import { DEPTH_QUESTIONS, SITE_DEPTH_QUESTIONS, emptyBrief, emptySiteBrief } from '../src/studio/shared';
@@ -25,7 +26,7 @@ function fake(kind: 'APP' | 'SITE', briefs: ReturnType<typeof row>[], rows: { ro
     message: { findMany: async (q: unknown) => { asked.push(q); return rows; } },   // the messages, in the order asked for
   };
   const projects = new ProjectsService(prisma as never, {} as never, {} as never);
-  const sites = new SiteService(prisma as never, projects);
+  const sites = new SiteService(prisma as never, projects, new AssetsService());
   const admin = { id: 'u1', role: 'ADMIN' } as never;
   return { asked, app: () => projects.briefView(admin, 'leftapp'), site: () => sites.briefView(project('SITE') as never) };
 }

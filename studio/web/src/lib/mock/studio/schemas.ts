@@ -96,6 +96,8 @@ export const jobSchema = z.object({
   /** A CHANGE's short name (its card in the Preview's chat), and the page the person was on when they asked. */
   title: z.string().nullable().optional(),
   pagePath: z.string().nullable().optional(),
+  /** A CHANGE's attached images (item 3), as the store has them now: one removed since reads "Removed image" and has no url. */
+  assets: z.array(z.object({ key: z.string(), label: z.string(), url: z.string().optional() })).default([]),
   costUsd: z.number(),
   turns: z.number(),
   /** How Claude was paid: the logged-in Claude plan (cost is an API-equivalent estimate) or an API key. */

@@ -126,6 +126,7 @@ export type BuildJobCountAggregateOutputType = {
   unchanged: number
   pagePath: number
   title: number
+  assets: number
   billing: number
   status: number
   phase: number
@@ -245,6 +246,7 @@ export type BuildJobCountAggregateInputType = {
   unchanged?: true
   pagePath?: true
   title?: true
+  assets?: true
   billing?: true
   status?: true
   phase?: true
@@ -363,6 +365,7 @@ export type BuildJobGroupByOutputType = {
   unchanged: boolean
   pagePath: string | null
   title: string | null
+  assets: runtime.JsonValue | null
   billing: string
   status: $Enums.JobStatus
   phase: string
@@ -417,6 +420,7 @@ export type BuildJobWhereInput = {
   unchanged?: Prisma.BoolFilter<"BuildJob"> | boolean
   pagePath?: Prisma.StringNullableFilter<"BuildJob"> | string | null
   title?: Prisma.StringNullableFilter<"BuildJob"> | string | null
+  assets?: Prisma.JsonNullableFilter<"BuildJob">
   billing?: Prisma.StringFilter<"BuildJob"> | string
   status?: Prisma.EnumJobStatusFilter<"BuildJob"> | $Enums.JobStatus
   phase?: Prisma.StringFilter<"BuildJob"> | string
@@ -451,6 +455,7 @@ export type BuildJobOrderByWithRelationInput = {
   unchanged?: Prisma.SortOrder
   pagePath?: Prisma.SortOrderInput | Prisma.SortOrder
   title?: Prisma.SortOrderInput | Prisma.SortOrder
+  assets?: Prisma.SortOrderInput | Prisma.SortOrder
   billing?: Prisma.SortOrder
   status?: Prisma.SortOrder
   phase?: Prisma.SortOrder
@@ -490,6 +495,7 @@ export type BuildJobWhereUniqueInput = Prisma.AtLeast<{
   unchanged?: Prisma.BoolFilter<"BuildJob"> | boolean
   pagePath?: Prisma.StringNullableFilter<"BuildJob"> | string | null
   title?: Prisma.StringNullableFilter<"BuildJob"> | string | null
+  assets?: Prisma.JsonNullableFilter<"BuildJob">
   billing?: Prisma.StringFilter<"BuildJob"> | string
   status?: Prisma.EnumJobStatusFilter<"BuildJob"> | $Enums.JobStatus
   phase?: Prisma.StringFilter<"BuildJob"> | string
@@ -524,6 +530,7 @@ export type BuildJobOrderByWithAggregationInput = {
   unchanged?: Prisma.SortOrder
   pagePath?: Prisma.SortOrderInput | Prisma.SortOrder
   title?: Prisma.SortOrderInput | Prisma.SortOrder
+  assets?: Prisma.SortOrderInput | Prisma.SortOrder
   billing?: Prisma.SortOrder
   status?: Prisma.SortOrder
   phase?: Prisma.SortOrder
@@ -563,6 +570,7 @@ export type BuildJobScalarWhereWithAggregatesInput = {
   unchanged?: Prisma.BoolWithAggregatesFilter<"BuildJob"> | boolean
   pagePath?: Prisma.StringNullableWithAggregatesFilter<"BuildJob"> | string | null
   title?: Prisma.StringNullableWithAggregatesFilter<"BuildJob"> | string | null
+  assets?: Prisma.JsonNullableWithAggregatesFilter<"BuildJob">
   billing?: Prisma.StringWithAggregatesFilter<"BuildJob"> | string
   status?: Prisma.EnumJobStatusWithAggregatesFilter<"BuildJob"> | $Enums.JobStatus
   phase?: Prisma.StringWithAggregatesFilter<"BuildJob"> | string
@@ -593,6 +601,7 @@ export type BuildJobCreateInput = {
   unchanged?: boolean
   pagePath?: string | null
   title?: string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: string
   status?: $Enums.JobStatus
   phase?: string
@@ -627,6 +636,7 @@ export type BuildJobUncheckedCreateInput = {
   unchanged?: boolean
   pagePath?: string | null
   title?: string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: string
   status?: $Enums.JobStatus
   phase?: string
@@ -659,6 +669,7 @@ export type BuildJobUpdateInput = {
   unchanged?: Prisma.BoolFieldUpdateOperationsInput | boolean
   pagePath?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumJobStatusFieldUpdateOperationsInput | $Enums.JobStatus
   phase?: Prisma.StringFieldUpdateOperationsInput | string
@@ -693,6 +704,7 @@ export type BuildJobUncheckedUpdateInput = {
   unchanged?: Prisma.BoolFieldUpdateOperationsInput | boolean
   pagePath?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumJobStatusFieldUpdateOperationsInput | $Enums.JobStatus
   phase?: Prisma.StringFieldUpdateOperationsInput | string
@@ -726,6 +738,7 @@ export type BuildJobCreateManyInput = {
   unchanged?: boolean
   pagePath?: string | null
   title?: string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: string
   status?: $Enums.JobStatus
   phase?: string
@@ -756,6 +769,7 @@ export type BuildJobUpdateManyMutationInput = {
   unchanged?: Prisma.BoolFieldUpdateOperationsInput | boolean
   pagePath?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumJobStatusFieldUpdateOperationsInput | $Enums.JobStatus
   phase?: Prisma.StringFieldUpdateOperationsInput | string
@@ -787,6 +801,7 @@ export type BuildJobUncheckedUpdateManyInput = {
   unchanged?: Prisma.BoolFieldUpdateOperationsInput | boolean
   pagePath?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumJobStatusFieldUpdateOperationsInput | $Enums.JobStatus
   phase?: Prisma.StringFieldUpdateOperationsInput | string
@@ -839,6 +854,7 @@ export type BuildJobCountOrderByAggregateInput = {
   unchanged?: Prisma.SortOrder
   pagePath?: Prisma.SortOrder
   title?: Prisma.SortOrder
+  assets?: Prisma.SortOrder
   billing?: Prisma.SortOrder
   status?: Prisma.SortOrder
   phase?: Prisma.SortOrder
@@ -1046,6 +1062,7 @@ export type BuildJobCreateWithoutProjectInput = {
   unchanged?: boolean
   pagePath?: string | null
   title?: string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: string
   status?: $Enums.JobStatus
   phase?: string
@@ -1078,6 +1095,7 @@ export type BuildJobUncheckedCreateWithoutProjectInput = {
   unchanged?: boolean
   pagePath?: string | null
   title?: string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: string
   status?: $Enums.JobStatus
   phase?: string
@@ -1140,6 +1158,7 @@ export type BuildJobScalarWhereInput = {
   unchanged?: Prisma.BoolFilter<"BuildJob"> | boolean
   pagePath?: Prisma.StringNullableFilter<"BuildJob"> | string | null
   title?: Prisma.StringNullableFilter<"BuildJob"> | string | null
+  assets?: Prisma.JsonNullableFilter<"BuildJob">
   billing?: Prisma.StringFilter<"BuildJob"> | string
   status?: Prisma.EnumJobStatusFilter<"BuildJob"> | $Enums.JobStatus
   phase?: Prisma.StringFilter<"BuildJob"> | string
@@ -1170,6 +1189,7 @@ export type BuildJobCreateWithoutEventsInput = {
   unchanged?: boolean
   pagePath?: string | null
   title?: string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: string
   status?: $Enums.JobStatus
   phase?: string
@@ -1203,6 +1223,7 @@ export type BuildJobUncheckedCreateWithoutEventsInput = {
   unchanged?: boolean
   pagePath?: string | null
   title?: string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: string
   status?: $Enums.JobStatus
   phase?: string
@@ -1250,6 +1271,7 @@ export type BuildJobUpdateWithoutEventsInput = {
   unchanged?: Prisma.BoolFieldUpdateOperationsInput | boolean
   pagePath?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumJobStatusFieldUpdateOperationsInput | $Enums.JobStatus
   phase?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1283,6 +1305,7 @@ export type BuildJobUncheckedUpdateWithoutEventsInput = {
   unchanged?: Prisma.BoolFieldUpdateOperationsInput | boolean
   pagePath?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumJobStatusFieldUpdateOperationsInput | $Enums.JobStatus
   phase?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1314,6 +1337,7 @@ export type BuildJobCreateWithoutArtifactsInput = {
   unchanged?: boolean
   pagePath?: string | null
   title?: string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: string
   status?: $Enums.JobStatus
   phase?: string
@@ -1347,6 +1371,7 @@ export type BuildJobUncheckedCreateWithoutArtifactsInput = {
   unchanged?: boolean
   pagePath?: string | null
   title?: string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: string
   status?: $Enums.JobStatus
   phase?: string
@@ -1394,6 +1419,7 @@ export type BuildJobUpdateWithoutArtifactsInput = {
   unchanged?: Prisma.BoolFieldUpdateOperationsInput | boolean
   pagePath?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumJobStatusFieldUpdateOperationsInput | $Enums.JobStatus
   phase?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1427,6 +1453,7 @@ export type BuildJobUncheckedUpdateWithoutArtifactsInput = {
   unchanged?: Prisma.BoolFieldUpdateOperationsInput | boolean
   pagePath?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumJobStatusFieldUpdateOperationsInput | $Enums.JobStatus
   phase?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1458,6 +1485,7 @@ export type BuildJobCreateManyProjectInput = {
   unchanged?: boolean
   pagePath?: string | null
   title?: string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: string
   status?: $Enums.JobStatus
   phase?: string
@@ -1488,6 +1516,7 @@ export type BuildJobUpdateWithoutProjectInput = {
   unchanged?: Prisma.BoolFieldUpdateOperationsInput | boolean
   pagePath?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumJobStatusFieldUpdateOperationsInput | $Enums.JobStatus
   phase?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1520,6 +1549,7 @@ export type BuildJobUncheckedUpdateWithoutProjectInput = {
   unchanged?: Prisma.BoolFieldUpdateOperationsInput | boolean
   pagePath?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumJobStatusFieldUpdateOperationsInput | $Enums.JobStatus
   phase?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1552,6 +1582,7 @@ export type BuildJobUncheckedUpdateManyWithoutProjectInput = {
   unchanged?: Prisma.BoolFieldUpdateOperationsInput | boolean
   pagePath?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   title?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  assets?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   billing?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumJobStatusFieldUpdateOperationsInput | $Enums.JobStatus
   phase?: Prisma.StringFieldUpdateOperationsInput | string
@@ -1623,6 +1654,7 @@ export type BuildJobSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   unchanged?: boolean
   pagePath?: boolean
   title?: boolean
+  assets?: boolean
   billing?: boolean
   status?: boolean
   phase?: boolean
@@ -1660,6 +1692,7 @@ export type BuildJobSelectScalar = {
   unchanged?: boolean
   pagePath?: boolean
   title?: boolean
+  assets?: boolean
   billing?: boolean
   status?: boolean
   phase?: boolean
@@ -1677,7 +1710,7 @@ export type BuildJobSelectScalar = {
   createdAt?: boolean
 }
 
-export type BuildJobOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "number" | "projectId" | "briefVersion" | "kind" | "prompt" | "approvedAt" | "ref" | "reply" | "needsSpec" | "unchanged" | "pagePath" | "title" | "billing" | "status" | "phase" | "sessionId" | "pid" | "webPort" | "apiPort" | "fixRounds" | "reviewRounds" | "costUsd" | "turns" | "error" | "startedAt" | "endedAt" | "createdAt", ExtArgs["result"]["buildJob"]>
+export type BuildJobOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "number" | "projectId" | "briefVersion" | "kind" | "prompt" | "approvedAt" | "ref" | "reply" | "needsSpec" | "unchanged" | "pagePath" | "title" | "assets" | "billing" | "status" | "phase" | "sessionId" | "pid" | "webPort" | "apiPort" | "fixRounds" | "reviewRounds" | "costUsd" | "turns" | "error" | "startedAt" | "endedAt" | "createdAt", ExtArgs["result"]["buildJob"]>
 export type BuildJobInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
   events?: boolean | Prisma.BuildJob$eventsArgs<ExtArgs>
@@ -1726,6 +1759,10 @@ export type $BuildJobPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
      * A CHANGE's short name (3–6 words), on its card in the Preview's chat.
      */
     title: string | null
+    /**
+     * A CHANGE: the keys of the project's images the person attached to the request (a JSON array of strings, at most six).
+     */
+    assets: runtime.JsonValue | null
     /**
      * How Claude was paid for this build: "subscription" (the logged-in Claude plan) or "api-key".
      */
@@ -2135,6 +2172,7 @@ export interface BuildJobFieldRefs {
   readonly unchanged: Prisma.FieldRef<"BuildJob", 'Boolean'>
   readonly pagePath: Prisma.FieldRef<"BuildJob", 'String'>
   readonly title: Prisma.FieldRef<"BuildJob", 'String'>
+  readonly assets: Prisma.FieldRef<"BuildJob", 'Json'>
   readonly billing: Prisma.FieldRef<"BuildJob", 'String'>
   readonly status: Prisma.FieldRef<"BuildJob", 'JobStatus'>
   readonly phase: Prisma.FieldRef<"BuildJob", 'String'>

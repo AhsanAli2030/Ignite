@@ -5,11 +5,12 @@
  *
  *   bun studio/builder/src/builder.ts --job <id> --slug <slug> --brief <file> --web-port <n> --api-port <n>
  *        [--mode build|fix|review|change] [--resume <sessionId> --feedback <file>] [--max-turns 120] [--max-cost 12] [--dry-run]
- *        [--page <path> --history <file>]
+ *        [--page <path> --assets <file> --history <file>]
  *
  * `change`: a change the person asked for in the Preview (the request in --feedback), applied to the
  * running app — a fresh Sonnet session that edits the spec and runs app:gen without --seed. `--page`: the page
- * the person is looking at; `--history`: the conversation so far (the worker's history.json). It is the fallback
+ * the person is looking at; `--assets`: the images they attached (named in the task, never shown to this session);
+ * `--history`: the conversation so far (the worker's history.json). It is the fallback
  * for apps the page writers' change agent can't change (pages-run.ts --mode change).
  *
  * cwd must be the CodeCraftStarter root. stdout: NDJSON events (src/events.ts). Exit 0 = gates passed (app:check
@@ -20,7 +21,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { query, type HookCallback, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { briefSchema, dataFingerprint, estimateCost, spendOf, type Brief, type GateKey, type PhaseKey, type RawEntity, type RawWorkflow, type SpecModel, type StepVerb, type TokenTotals } from 'studio-shared';
+import { attachmentsNote, briefSchema, dataFingerprint, estimateCost, spendOf, type Brief, type GateKey, type PhaseKey, type RawEntity, type RawWorkflow, type SpecModel, type StepVerb, type TokenTotals } from 'studio-shared';
 import { drawDesignSeed, seedPrompt, seedSummary, type DesignSeed } from './design-seed.ts';
 import { PageAnnouncer, decodeContent, decodeKey } from './live-pages.ts';
 
@@ -31,6 +32,7 @@ import { checkTool, TOOLS, type GuardContext } from './guard.ts';
 import { authProblem, claudeAuth, claudeEnv } from './auth.ts';
 import { referencePack } from './pack.ts';
 import { quality, type Quality } from './quality.ts';
+import { readAttached } from './uploads.ts';
 import { readScreens, screensFromManifest, writeScreens } from './screens-file.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -44,8 +46,8 @@ type Args = {
   mode: Mode; resume?: string; feedback?: string; maxTurns: number; maxCost: number; dryRun: boolean;
   /** The Spec stage's data model, workflows and seed were approved: build the rest around them. */
   frozen: boolean;
-  /** A change: the path of the page the person is looking at, and the conversation so far (a JSON file). */
-  page?: string; history?: string;
+  /** A change: the path of the page the person is looking at, the images attached to the request and the conversation so far (JSON files). */
+  page?: string; assets?: string; history?: string;
 };
 
 function fail(msg: string, code = 1): never {
@@ -71,7 +73,7 @@ function parseArgs(argv: string[]): Args {
     mode, resume: get('resume'), feedback: get('feedback'),
     maxTurns: Number(get('max-turns') ?? 120), maxCost: Number(get('max-cost') ?? 12), dryRun,
     frozen: argv.includes('--frozen'),
-    page: get('page'), history: get('history'),
+    page: get('page'), assets: get('assets'), history: get('history'),
   };
   if (!Number.isInteger(a.webPort) || !Number.isInteger(a.apiPort)) fail('--web-port and --api-port must be integers');
   // a fix after the page writers (pages-run) has no session to resume: it starts fresh with the start log
@@ -181,16 +183,18 @@ const OUTCOME: Record<string, string> = {
   cancelled: 'stopped before it finished — the app stayed as it was',
 };
 
-/** A change's context: the conversation so far (--history) and the page the person is looking at (--page). */
-function changeContext(a: Args): { conversation: string; where: string } {
+/** A change's context: the conversation so far (--history), the page the person is looking at (--page) and the images they attached (--assets). */
+function changeContext(a: Args): { conversation: string; where: string; attached: string } {
   const clip = (s: unknown, n: number) => { const t = typeof s === 'string' ? s : ''; return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
   const raw = a.history ? readJson(a.history) : null;
-  const items = (Array.isArray(raw) ? raw : []).filter((x) => x && typeof x.asked === 'string').slice(-8) as { asked: string; answered?: string; title?: string; outcome?: string }[];
+  const items = (Array.isArray(raw) ? raw : []).filter((x) => x && typeof x.asked === 'string').slice(-8) as { asked: string; images?: string[]; answered?: string; title?: string; outcome?: string }[];
   const conversation = items.length
-    ? `<conversation>\n${items.map((h, i) => `${i + 1}. They asked: "${clip(h.asked, 500)}"\n   You answered: "${clip(h.answered, 400) || '(nothing)'}"${h.title ? ` [${h.title}]` : ''}\n   Outcome: ${OUTCOME[h.outcome ?? ''] ?? h.outcome ?? 'made'}`).join('\n')}\n</conversation>\nThat is this conversation so far, oldest first. Read before you change: the app may have changed since (a change undone or failed, another made) — read the manifest as it is now.\n\n`
+    ? `<conversation>\n${items.map((h, i) => `${i + 1}. They asked: "${clip(h.asked, 500)}"${h.images?.length ? ` (with the images: ${h.images.map((l) => `‘${clip(l, 60)}’`).join(', ')})` : ''}\n   You answered: "${clip(h.answered, 400) || '(nothing)'}"${h.title ? ` [${h.title}]` : ''}\n   Outcome: ${OUTCOME[h.outcome ?? ''] ?? h.outcome ?? 'made'}`).join('\n')}\n</conversation>\nThat is this conversation so far, oldest first. Read before you change: the app may have changed since (a change undone or failed, another made) — read the manifest as it is now.\n\n`
     : '';
   const at = a.page?.replace(/[\u0000-\u001f]/g, '').slice(0, 300);
-  return { conversation, where: at ? `, on the page at ${at} ("this page" and "here" mean it)` : '' };
+  // this session is shown no pictures: each image is named by its path
+  const attached = attachmentsNote(readAttached(a.assets));
+  return { conversation, where: at ? `, on the page at ${at} ("this page" and "here" mean it)` : '', attached: attached ? `${attached}\n\n` : '' };
 }
 
 function userPrompt(a: Args, brief: Brief | null): string {
@@ -202,12 +206,12 @@ function userPrompt(a: Args, brief: Brief | null): string {
   ].map((r) => `- ${r}`).join('\n');
   if (a.mode === 'change') {
     const request = readFileSync(a.feedback!, 'utf8').trim();
-    const { conversation, where } = changeContext(a);
+    const { conversation, where, attached } = changeContext(a);
     return `${conversation}The person is looking at their running app (web on :${a.webPort})${where} and asked for a change:
 
 "${request}"
 
-## Rules
+${attached}## Rules
 ${rules}
 - The data model is approved and fixed: roles, entities' fields/system/numbering/unique/audit/expose, the workflow files and the seed. Any change to them is put back.
 - **If the request needs a new field, table, workflow state or rule, change nothing.** Reply with exactly one line: \`NEEDS_SPEC: <the data change it needs, in plain words>\` and stop.

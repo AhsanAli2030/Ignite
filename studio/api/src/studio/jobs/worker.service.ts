@@ -2,6 +2,7 @@ import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AssetsService, assetKeys } from '../assets.service';
 import { BUILDER_ENTRY, CRAWL, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, claudeChildEnv, claudeProblem, jobDir, playwrightEntry } from '../paths';
 import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, waitHttp, type Running } from '../proc';
@@ -47,6 +48,8 @@ class Run {
     readonly ref: string | null = null,
     /** A CHANGE: the path of the page the person was looking at. */
     readonly pagePath: string | null = null,
+    /** A CHANGE: the keys of the project's images attached to the request. */
+    readonly assets: string[] = [],
   ) {}
 }
 
@@ -99,6 +102,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     private readonly settings: SettingsService,
     private readonly usage: UsageService,
     private readonly sites: SiteWorker,
+    private readonly assets: AssetsService,
   ) {}
 
   async onModuleInit() {
@@ -145,7 +149,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         const brief = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: next.projectId, version: next.briefVersion } } });
         const limits = await this.settings.limits();
         const frozen = next.kind !== 'SPEC' && !!(await this.prisma.buildJob.findFirst({ where: { projectId: next.projectId, kind: 'SPEC', approvedAt: { not: null } } }));
-        const run = new Run(next.id, next.projectId, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind, next.prompt, frozen, next.ref, next.pagePath);
+        const run = new Run(next.id, next.projectId, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind, next.prompt, frozen, next.ref, next.pagePath, assetKeys(next.assets));
         this.runs.set(next.id, run);
         void this.execute(run).finally(() => this.runs.delete(next.id));
       }
@@ -204,6 +208,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       // a stopped build (`ref`), only what it hadn't finished
       const pages = this.writesPages(run);
       await this.builder(run, 'build', undefined, pages ? PAGES_ENTRY : BUILDER_ENTRY, pages ? await this.continueArgs(run) : []);
+      // app:create may have laid the project down again: the person's images go back into it before the app starts
+      this.assets.syncAppMedia(run.slug);
       await this.verify(run);
 
       // the spec as built is this build's version, kept before `done` so a page that reads the versions on `done` finds it
@@ -352,6 +358,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     let touched = false;
     try {
       if (!existsSync(manifest)) throw new BuildStop('This app has no spec to change.');
+      // the project's images are in the app's public/media before the agent names one, and while the app reloads with the change
+      this.assets.syncAppMedia(run.slug);
       copyFileSync(manifest, before);
       writeFileSync(path.join(dir, 'brief.json'), JSON.stringify(run.brief, null, 2));
       if (run.ref) {
@@ -405,9 +413,14 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
-  /** A change's context for its runner: the page the person is looking at (--page), the conversation so far (--history). */
+  /**
+   * A change's context for its runner: the page the person is looking at (--page), the images attached to the request (--assets: the
+   * file `assets.json` in the job folder, only the images still in the store) and the conversation so far (--history).
+   */
   private async changeContext(run: Run): Promise<string[]> {
     const args = run.pagePath ? ['--page', run.pagePath] : [];
+    const attached = this.assets.writeContext({ slug: run.slug, kind: 'APP' }, run.assets, jobDir(run.id));
+    if (attached) args.push('--assets', attached);
     try {
       const items = await this.history(run);
       if (items.length) {
@@ -432,13 +445,15 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     const rows = await this.prisma.buildJob.findMany({
       where: { projectId: run.projectId, kind: 'CHANGE', number: { lt: me.number }, status: { in: ['PASSED', 'FAILED', 'CANCELLED'] } },
       orderBy: { number: 'asc' },
-      select: { id: true, number: true, prompt: true, reply: true, title: true, status: true, needsSpec: true, unchanged: true, ref: true },
+      select: { id: true, number: true, prompt: true, reply: true, title: true, status: true, needsSpec: true, unchanged: true, ref: true, assets: true },
     });
     const numberOf = new Map(rows.map((r) => [r.id, r.number]));
     const undos = rows.filter((r) => r.ref && r.status === 'PASSED').map((r) => ({ from: numberOf.get(r.ref!) ?? Infinity, at: r.number }));
     const undone = (n: number) => undos.some((u) => n >= u.from && n < u.at);
     return rows.filter((r) => !r.ref).slice(-HISTORY).map((r) => ({
       asked: r.prompt ?? '',
+      // what each request attached, by the labels of the images still in the store
+      images: this.assets.forJob({ slug: run.slug, kind: 'APP' }, assetKeys(r.assets)).filter((a) => a.url).map((a) => a.label),
       answered: r.reply ?? '',
       ...(r.title ? { title: r.title } : {}),
       outcome: r.status === 'FAILED' ? 'failed'

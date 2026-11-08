@@ -253,7 +253,7 @@ const shotsOf = (shots: string | undefined, pg: { id: string; title: string; pat
 ] : []);
 
 /** A change from the App view's chat, step by step. Data the app doesn't keep yet is answered, not changed. */
-export function changeRun(prompt: string, page: { id: string; title: string; path: string }, opts: { undo?: boolean; needsData?: string; shots?: string } = {}): Scripted[] {
+export function changeRun(prompt: string, page: { id: string; title: string; path: string }, opts: { undo?: boolean; needsData?: string; shots?: string; images?: string[] } = {}): Scripted[] {
   const e = (o: number, ev: JobEvent): Scripted => [o, ev];
   const pg = { id: page.id, title: page.title, path: page.path };
   if (opts.undo) {
@@ -276,15 +276,18 @@ export function changeRun(prompt: string, page: { id: string; title: string; pat
   }
   const step = (o: number, id: string, verb: 'read' | 'edit' | 'check' | 'update', label: string, state: 'run' | 'ok', withPage = true): Scripted =>
     e(o, { type: 'step', id, verb, label, state, ...(withPage ? { page: pg } : {}) });
+  // a change with images attached says which one it used: its first sentence, its edit step and its reply
+  const named = opts.images?.length ? opts.images.map((l) => `‘${l}’`).join(' and ') : '';
+  const edited = named ? `Put ${named} on the ${page.title} page` : `Edited the ${page.title} page`;
   return byTime([
-    e(0, { type: 'say', text: `I’ll do that on ${page.title}.` }),
+    e(0, { type: 'say', text: named ? `I’ll put ${named} on ${page.title}.` : `I’ll do that on ${page.title}.` }),
     step(1, 's1', 'read', `Read the ${page.title} page`, 'run'), step(2, 's1', 'read', `Read the ${page.title} page`, 'ok'),
-    step(3, 's2', 'edit', `Edited the ${page.title} page`, 'run'), step(6, 's2', 'edit', `Edited the ${page.title} page`, 'ok'),
+    step(3, 's2', 'edit', edited, 'run'), step(6, 's2', 'edit', edited, 'ok'),
     e(6, { type: 'live', pages: [page.id] }),
     step(7, 's3', 'check', `Checked that ${page.title} works`, 'run', false), step(9, 's3', 'check', `Checked that ${page.title} works`, 'ok', false),
     step(9, 's4', 'update', 'Updated your app', 'run', false), step(10, 's4', 'update', 'Updated your app', 'ok', false),
     e(10, { type: 'usage', turns: 5, costUsd: 0.18 }),
-    e(10, { type: 'reply', text: `${page.title} is updated.`, title }),
+    e(10, { type: 'reply', text: named ? `${page.title} now shows ${named}.` : `${page.title} is updated.`, title }),
     e(10, { type: 'done', ok: true, summary: 'Change applied.', gaps: [] }),
     ...shotsOf(opts.shots, pg, 1, 9.5),
   ]);

@@ -1,4 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { test, expect, shot, consoleErrors, answered } from '../fixtures';
 
 /**
@@ -504,6 +506,309 @@ test.describe('the App view', () => {
   });
 });
 
+/**
+ * "Add images" in the App composer (spec §11.7, item 3): the paperclip, and an image pasted or dropped, attach images to a change; the
+ * request names them by key, the thread shows them under the person's words, and the change says which one it used. The chips are
+ * the website composer's (Task 14: site.spec.ts), for an app.
+ */
+test.describe('"Add images" in the App composer', () => {
+  // a 1×1 PNG
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const file = (name: string, type = 'image/png', buffer: Buffer = PNG) => ({ name, mimeType: type, buffer });
+  const picker = (page: Page) => page.locator('.k-composer input[type="file"]');
+  const chips = (page: Page) => page.locator('.k-composer .s-attach');
+  const toast = (page: Page, text: string) => page.locator('.k-toast__text', { hasText: text });
+  const ASSETS = /\/assets$/, CHANGES = /\/changes$/;
+  const WORDS = 'Put this photo at the top of the page';   // names no page: the page on screen goes with it, as a chip
+  const mine = (request: APIRequestContext) => request.get(`${MOCK}/projects/harbour/assets`).then((r) => r.json() as Promise<{ key: string; label: string; url: string }[]>);
+  /** What the page sent to the mock that matters here, in order: the multipart upload is not read, a JSON body is. */
+  const sentOf = (page: Page) => {
+    const seen: { method: string; url: string; body?: Record<string, unknown> }[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'GET' || !r.url().includes(MOCK)) return;
+      let body: Record<string, unknown> | undefined;
+      if ((r.headers()['content-type'] ?? '').includes('json')) body = r.postDataJSON();
+      seen.push({ method: r.method(), url: r.url().replace(/^.*\/api\/mock\/studio/, ''), body });
+    });
+    return seen;
+  };
+  const changes = (sent: ReturnType<typeof sentOf>) => sent.filter((x) => x.method === 'POST' && x.url === '/projects/harbour/changes');
+  const uploads = (sent: ReturnType<typeof sentOf>) => sent.filter((x) => x.method === 'POST' && x.url === '/projects/harbour/assets');
+  const mine422 = 'One of the images is gone. Attach it again.';
+
+  test('the paperclip opens the picker for images, and a chosen image is added as a chip: the page chip stays', async ({ page, request }) => {
+    const errors = consoleErrors(page);
+    await scenario(request, 'LIVE');
+    await open(page);
+    await expect(page.getByRole('button', { name: 'Add images' })).toHaveCount(1);
+    await expect(picker(page)).toHaveAttribute('accept', 'image/png,image/jpeg,image/webp,image/avif,image/svg+xml');
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Add images' }).click();
+    const picked = await chooser;
+    expect(picked.isMultiple()).toBe(true);
+    await picked.setFiles(file('clinic-front.jpg', 'image/jpeg'));
+    await expect(chips(page)).toHaveCount(1);
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
+    await expect(chips(page).first().locator('.k-chip__text')).toHaveText('clinic-front.jpg');
+    await expect(page.locator('.k-composer__chips .k-chip__text').first()).toHaveText('Today');   // the page on screen still goes with the message
+    expect((await mine(request)).map((a) => a.label)).toEqual(['clinic front']);
+    expect(errors).toEqual([]);
+  });
+
+  test('the message goes with the image: the request names its key, the chip goes, the thread shows the image and the change says it used it', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    const errors = consoleErrors(page);
+    const sent = sentOf(page);
+    await scenario(request, 'LIVE');
+    await open(page);
+    await picker(page).setInputFiles([file('clinic-front.jpg', 'image/jpeg'), file('waiting-room.png')]);
+    await expect(chips(page)).toHaveCount(2);
+    for (let i = 0; i < 2; i++) await expect(chips(page).nth(i)).toHaveAttribute('data-state', 'done');
+    const keys = (await mine(request)).map((a) => a.key);
+    expect(keys).toHaveLength(2);
+    await ask(page, WORDS);
+    await expect.poll(() => changes(sent)[0]?.body).toEqual({ prompt: WORDS, page: '/today', assets: keys });
+    await expect(chips(page)).toHaveCount(0);   // they went with the message
+    await expect(input(page)).toHaveValue('');
+    const bubble = thread(page).locator('.k-msg--you', { hasText: WORDS });
+    await expect(bubble.locator('.k-msg__chip', { hasText: 'clinic front' })).toBeVisible();   // under the words, at once
+    await expect(bubble.locator('.k-msg__chip', { hasText: 'waiting room' })).toBeVisible();
+    await expect(bubble.locator('.k-msg__chip', { hasText: 'Today' })).toBeVisible();   // beside the page chip
+    const card = cards(page).last();
+    await expect(card).toHaveAttribute('data-state', 'applied', { timeout: 25_000 });
+    await expect(thread(page).locator('.s-live-turn').last().locator('.k-msg:not(.k-msg--you) .k-msg__text')).toHaveText('Today now shows ‘clinic front’ and ‘waiting room’.');
+    // the job carries them: after a reload the bubble still shows both, each a link to its image
+    await page.reload();
+    await expect(app(page).getByRole('main')).toBeVisible();
+    const again = thread(page).locator('.k-msg--you', { hasText: WORDS });
+    await expect(again.locator('a.k-msg__chip')).toHaveCount(2);
+    await expect(again.locator('a.k-msg__chip').first()).toHaveAttribute('href', /\/api\/mock\/studio\/projects\/harbour\/assets\/photo\d+$/);
+    expect(errors).toEqual([]);
+  });
+
+  test('words sent while an image is still being added show at once, and go after it with its key', async ({ page, request }) => {
+    const sent = sentOf(page);
+    await scenario(request, 'LIVE');
+    await page.route(ASSETS, async (r) => { if (r.request().method() === 'POST') await new Promise((done) => setTimeout(done, 1500)); await r.continue(); });
+    await open(page);
+    await picker(page).setInputFiles(file('slow.png'));
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'uploading');
+    await ask(page, WORDS);
+    await expect(thread(page).locator('.k-msg--you', { hasText: WORDS })).toHaveCount(1);   // in the thread now, not gone for as long as the upload takes
+    await expect(input(page)).toHaveValue('');
+    expect(changes(sent)).toHaveLength(0);   // nothing asked for yet
+    await expect.poll(() => changes(sent).length, { timeout: 15_000 }).toBe(1);
+    const [{ key }] = await mine(request);
+    expect(changes(sent)[0].body).toEqual({ prompt: WORDS, page: '/today', assets: [key] });
+    await expect(chips(page)).toHaveCount(0);
+    await expect(thread(page).locator('.k-msg--you', { hasText: WORDS })).toHaveCount(1);   // the same words, now as the change's own
+  });
+
+  test('too big or not an image: refused before anything is sent, in the design’s sentences; the other files and the words are kept', async ({ page, request }) => {
+    const sent = sentOf(page);
+    await scenario(request, 'LIVE');
+    await open(page);
+    await input(page).fill('Use the big one');
+    await picker(page).setInputFiles([file('ok.png'), file('big.png', 'image/png', Buffer.alloc(9 * 1024 * 1024))]);
+    await expect(toast(page, 'That image is over 8 MB.')).toBeVisible();
+    await expect(chips(page)).toHaveCount(1);
+    await expect(chips(page).first().locator('.k-chip__text')).toHaveText('ok.png');
+    await picker(page).setInputFiles(file('notes.txt', 'text/plain', Buffer.from('hello')));
+    await expect(toast(page, 'Use a PNG, JPG, WebP, AVIF or SVG image.')).toBeVisible();
+    await expect(chips(page)).toHaveCount(1);
+    await expect(input(page)).toHaveValue('Use the big one');
+    expect(uploads(sent)).toHaveLength(1);   // only the good one was ever sent
+  });
+
+  test('the server refuses what the browser let through: the API’s own sentence for an app, the chip stays to be removed', async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await open(page);
+    // the bytes are not an image, whatever the name and the type say
+    await picker(page).setInputFiles(file('photo.png', 'image/png', Buffer.from('this is only text, not an image at all')));
+    await expect(toast(page, 'That image can’t be used.').or(toast(page, 'Use a PNG, JPG, WebP, AVIF or SVG image.'))).toBeVisible();
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'failed');
+    await page.getByRole('button', { name: 'Remove photo.png' }).click();
+    await expect(chips(page)).toHaveCount(0);
+    expect(await mine(request)).toEqual([]);
+  });
+
+  test('sixty images is the limit: the sentence, and the chip can be removed', async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await page.route(ASSETS, (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 400, json: { message: 'This project holds 60 images. Remove one first.' } }) : r.continue()));
+    await open(page);
+    await picker(page).setInputFiles(file('one-too-many.png'));
+    await expect(toast(page, 'This project holds 60 images. Remove one first.')).toBeVisible();
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'failed');
+    await page.getByRole('button', { name: 'Remove one-too-many.png' }).click();
+    await expect(chips(page)).toHaveCount(0);
+  });
+
+  test('an upload that fails keeps its chip with the reason, the words stay, and Try again sends it', async ({ page, request }) => {
+    const errors = consoleErrors(page);
+    await scenario(request, 'LIVE');
+    await page.route(ASSETS, (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 500, json: { message: 'EIO: write failed' } }) : r.continue()));
+    await open(page);
+    await input(page).fill(WORDS);
+    await picker(page).setInputFiles(file('first.png'));
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'failed');
+    await expect(toast(page, 'Studio couldn’t save that image. Try again.')).toBeVisible();
+    await expect(page.getByText('EIO')).toHaveCount(0);
+    await expect(input(page)).toHaveValue(WORDS);
+    await page.unroute(ASSETS);
+    await page.getByRole('button', { name: 'Try first.png again' }).click();
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
+    expect((await mine(request)).map((a) => a.label)).toEqual(['first']);
+    expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
+  });
+
+  test('the server is not answering: the chip keeps the file and says why; back online, Try again sends it', async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await page.route(ASSETS, (r) => (r.request().method() === 'POST' ? r.abort('connectionfailed') : r.continue()));
+    await open(page);
+    await input(page).fill(WORDS);
+    await picker(page).setInputFiles(file('offline.png'));
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'failed');
+    await expect(toast(page, 'Studio’s server isn’t answering. Try again when it is back.')).toBeVisible();
+    await expect(input(page)).toHaveValue(WORDS);
+    await page.unroute(ASSETS);
+    await page.getByRole('button', { name: 'Try offline.png again' }).click();
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
+  });
+
+  test('an image removed in another tab before the send: a 422 takes only its chip, the other chip and the words stay, and the next send goes', async ({ page, request }) => {
+    const sent = sentOf(page);
+    await scenario(request, 'LIVE');
+    await open(page);
+    await picker(page).setInputFiles([file('gone.png'), file('stays.png')]);
+    for (let i = 0; i < 2; i++) await expect(chips(page).nth(i)).toHaveAttribute('data-state', 'done');
+    const [gone, stays] = await mine(request);
+    expect((await request.delete(`${MOCK}/projects/harbour/assets/${gone.key}`)).status()).toBe(200);   // the other tab
+    await ask(page, WORDS);
+    await expect(toast(page, mine422)).toBeVisible();
+    await expect.poll(() => changes(sent).length).toBe(1);
+    expect(changes(sent)[0].body).toEqual({ prompt: WORDS, page: '/today', assets: [gone.key, stays.key] });
+    await expect(chips(page)).toHaveCount(1);   // only the gone image's chip went
+    await expect(chips(page).first().locator('.k-chip__text')).toHaveText('stays.png');
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
+    await expect(input(page)).toHaveValue(WORDS);   // the words are back
+    await expect(thread(page).locator('.k-msg--you', { hasText: WORDS })).toHaveCount(0);   // and are not shown as sent
+    await input(page).press('Enter');
+    await expect.poll(() => changes(sent).length).toBe(2);
+    expect(changes(sent)[1].body).toEqual({ prompt: WORDS, page: '/today', assets: [stays.key] });
+    await expect(chips(page)).toHaveCount(0);
+  });
+
+  test('a change that could not be started gives back the words and the chips', async ({ page, request }) => {
+    const sent = sentOf(page);
+    await scenario(request, 'LIVE');
+    await page.route(CHANGES, (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 500, json: { message: 'boom' } }) : r.continue()));
+    await open(page);
+    await picker(page).setInputFiles(file('kept.png'));
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
+    await ask(page, WORDS);
+    await expect(toast(page, 'Studio couldn’t start that change.')).toBeVisible();
+    await expect(input(page)).toHaveValue(WORDS);
+    await expect(chips(page)).toHaveCount(1);
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
+    await expect(thread(page).locator('.k-msg--you', { hasText: WORDS })).toHaveCount(0);
+    await page.unroute(CHANGES);
+    await input(page).press('Enter');
+    await expect.poll(() => changes(sent).length).toBe(2);
+    expect((changes(sent)[1].body as { assets: string[] }).assets).toHaveLength(1);
+  });
+
+  test('an image removed from its chip leaves the project; a double Enter asks once', async ({ page, request }) => {
+    const sent = sentOf(page);
+    await scenario(request, 'LIVE');
+    await open(page);
+    await picker(page).setInputFiles([file('drop.png'), file('keep.png')]);
+    for (let i = 0; i < 2; i++) await expect(chips(page).nth(i)).toHaveAttribute('data-state', 'done');
+    await page.getByRole('button', { name: 'Remove drop.png' }).click();
+    await expect(chips(page)).toHaveCount(1);
+    expect((await mine(request)).map((a) => a.label)).toEqual(['keep']);
+    await input(page).fill(WORDS);
+    await input(page).press('Enter');
+    await input(page).press('Enter');
+    await expect.poll(() => changes(sent).length).toBe(1);
+    await page.waitForTimeout(300);
+    expect(changes(sent)).toHaveLength(1);
+  });
+
+  test('an image pasted into the words, and files dropped on the composer, are attached the same way; a paste of words is a paste of words', async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await open(page);
+    const dropping = page.locator('.k-composer');
+    // dragging files over the composer says it takes them
+    await page.evaluate((b64) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'dragged.png', { type: 'image/png' }));
+      document.querySelector('.k-composer')!.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, PNG.toString('base64'));
+    await expect(dropping).toHaveClass(/s-dropping/);
+    await page.evaluate((b64) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'dropped.png', { type: 'image/png' }));
+      document.querySelector('.k-composer')!.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, PNG.toString('base64'));
+    await expect(dropping).not.toHaveClass(/s-dropping/);
+    await expect(chips(page)).toHaveCount(1);
+    await expect(chips(page).first().locator('.k-chip__text')).toHaveText('dropped.png');
+    await page.evaluate((b64) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'pasted.png', { type: 'image/png' }));
+      document.querySelector('textarea[aria-label="Message"]')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    }, PNG.toString('base64'));
+    await expect(chips(page)).toHaveCount(2);
+    await expect(chips(page).nth(1).locator('.k-chip__text')).toHaveText('pasted.png');
+    for (let i = 0; i < 2; i++) await expect(chips(page).nth(i)).toHaveAttribute('data-state', 'done');
+    // an image that comes with words (a copied table cell) leaves the paste to the words
+    const kept = await page.evaluate((b64) => {
+      const dt = new DataTransfer();
+      dt.setData('text/plain', 'pasted words');
+      dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'cell.png', { type: 'image/png' }));
+      const e = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+      document.querySelector('textarea[aria-label="Message"]')!.dispatchEvent(e);
+      return e.defaultPrevented;
+    }, PNG.toString('base64'));
+    expect(kept).toBe(false);
+    await expect(chips(page)).toHaveCount(2);
+  });
+
+  test('asleep: sending wakes the preview first, and the images go with the request', async ({ page, request }) => {
+    const sent = sentOf(page);
+    await scenario(request, 'STOPPED');
+    await open(page);
+    await expect(page.getByRole('button', { name: 'Add images' })).toHaveCount(1);   // asleep.html has it too
+    await picker(page).setInputFiles(file('while-asleep.png'));
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
+    const [{ key }] = await mine(request);
+    await ask(page, WORDS);
+    await expect.poll(() => sent.map((x) => x.url).filter((u) => /wake|changes$/.test(u)), { timeout: 10_000 }).toEqual(['/projects/harbour/preview/wake', '/projects/harbour/changes']);
+    expect(changes(sent)[0].body).toMatchObject({ prompt: WORDS, assets: [key] });
+    await expect(thread(page).locator('.k-msg--you', { hasText: WORDS }).locator('.k-msg__chip', { hasText: 'while asleep' })).toBeVisible();
+  });
+
+  test('an image the app now shows stays: removing its chip’s image from the project is a 409 naming the page', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    await scenario(request, 'LIVE');
+    await open(page);
+    await picker(page).setInputFiles(file('hero.png'));
+    await expect(chips(page).first()).toHaveAttribute('data-state', 'done');
+    const [{ key }] = await mine(request);
+    await ask(page, WORDS);
+    await expect(cards(page).last()).toHaveAttribute('data-state', 'applied', { timeout: 25_000 });
+    const used = await request.delete(`${MOCK}/projects/harbour/assets/${key}`);
+    expect(used.status()).toBe(409);
+    expect(((await used.json()) as { message: string }).message).toBe('That image is used on Today. Ask for it to be replaced first.');
+    await cards(page).last().getByRole('button', { name: 'Undo' }).click();   // put back: the image is no longer used
+    await expect(cards(page).last()).toHaveAttribute('data-state', 'undone', { timeout: 25_000 });   // an undo on its way counts already
+    await expect.poll(async () => (await request.delete(`${MOCK}/projects/harbour/assets/${key}`)).status(), { timeout: 15_000 }).toBe(200);   // refused until the undo has put the page back
+    await page.reload();
+    await expect(app(page).getByRole('main')).toBeVisible();
+    await expect(thread(page).locator('.k-msg--you', { hasText: WORDS }).locator('span.k-msg__chip', { hasText: 'Removed image' })).toBeVisible();   // a plain label now, not a link
+  });
+});
+
 test.describe('screenshots', () => {
   /** Nothing in the frame's bar or the thread runs past its edge. */
   const fits = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.k-deviceframe__bar, .s-thread .k-change, .s-thread .k-msg--you, .k-topbar')].every((el) => el.scrollWidth <= el.clientWidth + 1));
@@ -556,6 +861,44 @@ test.describe('screenshots', () => {
     await shot(page, 'live-technical');
     await artifact('live', { view: 'technical', as: 'live-technical' });
     expect(await fits(page)).toBe(true);
+  });
+
+  // the composer with two images attached, the second still being added: read beside live.html (its paperclip) and Kiln's Composer "With context"
+  test('attach', async ({ page, request, artifact, browser }) => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    let release!: () => void;
+    const held = new Promise<void>((done) => { release = done; });
+    await page.route(/\/assets$/, async (r) => {
+      if (r.request().method() === 'POST' && (r.request().postDataBuffer()?.toString('latin1') ?? '').includes('waiting-room.png')) await held;
+      await r.continue();
+    });
+    await scenario(request, 'LIVE', true);
+    await open(page);
+    await page.locator('.k-composer input[type="file"]').setInputFiles([{ name: 'clinic-front.jpg', mimeType: 'image/jpeg', buffer: png }, { name: 'waiting-room.png', mimeType: 'image/png', buffer: png }]);
+    const chips = page.locator('.k-composer .s-attach');
+    await expect(chips).toHaveCount(2);
+    await expect(chips.nth(0)).toHaveAttribute('data-state', 'done');
+    await expect(chips.nth(1)).toHaveAttribute('data-state', 'uploading');
+    await input(page).fill(ASK);
+    await settled(page);
+    await shot(page, 'app-attach-1440-dark');
+    await artifact('live', { as: 'app-attach' });
+    // Kiln's Composer card (its preview.html, wrapped as design/kiln/tools/harness.mjs wraps it), for the "With context" group
+    const design = path.join(import.meta.dirname, '..', '..', '..', 'design');
+    const kiln = await browser.newContext({ viewport: page.viewportSize() ?? undefined });
+    try {
+      const card = await kiln.newPage();
+      const read = (...file: string[]) => readFileSync(path.join(design, ...file), 'utf8');
+      const preview = read('kiln', 'project', 'components', 'Composer', 'preview.html').replace(/^<!--.*?-->\n/, '');
+      await card.setContent(`<!DOCTYPE html><html data-theme="dark"><head><meta charset="utf-8"><style>${read('screens', 'kiln', 'tokens.css')}</style><style>${read('kiln', 'project', 'components', 'bundle.css').replace(/^@import[^\n]*\n/, '')}</style><script>${read('kiln', 'project', 'components', 'bundle.js')}</script></head><body style="margin:0;background:var(--canvas)">${preview}</body></html>`);
+      await card.evaluate(() => document.fonts.ready);
+      await card.screenshot({ path: path.join(import.meta.dirname, '..', 'out', 'app-attach.kiln.artifact.png'), fullPage: true });
+    } finally {
+      await kiln.close();
+      release();
+    }
+    expect(await fits(page)).toBe(true);
+    await expect(chips.nth(0).locator('.k-chip__text')).toHaveText('clinic-front.jpg');
   });
 
   test('versions', async ({ page, request }) => {

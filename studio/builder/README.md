@@ -32,13 +32,17 @@ Most apps now take two runners instead of one Builder session:
   - **The end:** the manifest is assembled, checked and generated with `app:gen` (no seed: the data is in the
     database already).
   - **It never emits `session`:** if the app then won't start, the fix round is a fresh `builder.ts --mode fix`.
-  - **`--mode change --feedback <file> [--page <path>] [--history <file>]`:** a message from the Preview's workspace
+  - **`--mode change --feedback <file> [--page <path>] [--assets <file>] [--history <file>]`:** a message from the Preview's workspace
     about an app it built, made by **one Sonnet 5.5 session at medium effort** with the writers' tools and change
     tools: `add_page`, `remove_page`, `get_frontend` / `set_frontend` (menus, navbar, footer, wording, labels, brand,
     theme, design), `needs_data_change`, and `done({ summary, title })`. It answers a question itself (nothing
     changes), and sends a data change to the Spec page.
     - It is given the page the person is on (`--page`) and the conversation so far (`--history`, the last 8 exchanges,
       written by the worker).
+    - **Images the person attached** (`--assets`, the job's `assets.json`; at most 6): the task names each one with its
+      label, size and `/media/<file>`, and the agent is **shown up to four** (PNG, JPEG, WebP or GIF, 3.75 MB or less, as
+      base64; an AVIF, an SVG and the rest are named only). A builder rule (`src/uploads.ts`) refuses a page, view or header
+      that names a `/media/<file>` that is no upload of the project. `builder.ts --mode change` is told them by name only.
     - It streams its reasoning (`change.thinking`), its words (`say`) and each step (`step`; `put_page` starts its step
       while the page is still being written, so the preview can open it).
     - Each part that passes the checker is generated into the running app (`live`, debounced, one at a time).

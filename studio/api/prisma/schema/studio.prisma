@@ -158,6 +158,8 @@ model BuildJob {
   pagePath     String?
   /// A CHANGE's short name (3–6 words), on its card in the Preview's chat.
   title        String?
+  /// A CHANGE: the keys of the project's images the person attached to the request (a JSON array of strings, at most six).
+  assets       Json?
   /// How Claude was paid for this build: "subscription" (the logged-in Claude plan) or "api-key".
   billing      String    @default("api-key")
   status       JobStatus @default(QUEUED)
