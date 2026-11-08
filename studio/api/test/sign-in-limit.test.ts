@@ -4,17 +4,18 @@ import { HttpException, UnauthorizedException } from '@nestjs/common';
 import { AuthService, LOGIN_MAX_FAILS, LOGIN_WINDOW_MS, TooManySignIns } from '../src/auth/auth.service';
 
 /**
- * Sign-in stops answering after LOGIN_MAX_FAILS wrong passwords inside LOGIN_WINDOW_MS from one address for one email (429, in the words
+ * Sign-in stops answering after LOGIN_MAX_FAILS attempts inside LOGIN_WINDOW_MS from one address for one email (429, in the words
  * the sign-in screen has a sentence for), starts again when the window ends, is cleared by a success, and does not touch anyone else.
+ * An attempt is counted when it arrives, so a burst of parallel guesses gets exactly that many answers.
  */
 let hash = '';
 beforeAll(async () => { hash = await bcrypt.hash('right-password', 4); });
 afterEach(() => setSystemTime());
 
-function service() {
+function service(lookupMs = 0) {
   const user = { id: 'u1', email: 'iris@studio.dev', firstName: 'Iris', lastName: 'Vance', role: 'ADMIN', isActive: true, passwordHash: '' };
   const prisma = {
-    user: { findUnique: async ({ where }: { where: { email: string } }) => (where.email === user.email ? { ...user, passwordHash: hash } : null) },
+    user: { findUnique: async ({ where }: { where: { email: string } }) => { if (lookupMs) await new Promise((r) => setTimeout(r, lookupMs)); return where.email === user.email ? { ...user, passwordHash: hash } : null; } },
     refreshToken: { create: async () => ({}) },
   };
   const jwt = { signAsync: async () => 'token' };
@@ -85,3 +86,60 @@ describe('the attempt limit', () => {
     expect(await outcome(wrong(svc, '10.0.3.1', 'ghost@studio.dev'))).toBe(429);
   });
 });
+
+describe('a burst of parallel attempts', () => {
+  const login = (svc: AuthService, password: string, email = 'iris@studio.dev', from = '10.0.0.1') => outcome(svc.login(email, password, from));
+
+  test('200 parallel wrong passwords from one address for one email get ten 401s and 190 429s', async () => {
+    const svc = service(5);   // a lookup that takes a moment, as the database does: every attempt is in flight before the first is checked
+    const res = await Promise.all(Array.from({ length: 200 }, (_, i) => login(svc, `bad${i}`)));
+    expect(res.filter((r) => r === 401)).toHaveLength(LOGIN_MAX_FAILS);
+    expect(res.filter((r) => r === 429)).toHaveLength(200 - LOGIN_MAX_FAILS);
+    expect(res.filter((r) => r === 'in' || r === 'other')).toHaveLength(0);
+  });
+
+  test('the right password among the first ten of a burst signs in; sent as the eleventh it is refused like the rest', async () => {
+    const first = service(5);
+    const among = await Promise.all([...Array.from({ length: 9 }, (_, i) => login(first, `bad${i}`)), login(first, 'right-password'), login(first, 'bad9'), login(first, 'bad10')]);
+    expect(among.slice(0, 9)).toEqual(Array(9).fill(401));
+    expect(among[9]).toBe('in');   // the tenth
+    const after = service(5);
+    const eleventh = await Promise.all([...Array.from({ length: 10 }, (_, i) => login(after, `bad${i}`)), login(after, 'right-password')]);
+    expect(eleventh[10]).toBe(429);
+  });
+
+  test('a burst for one email leaves another email, and another address, answering', async () => {
+    const svc = service(5);
+    const burst = await Promise.all(Array.from({ length: 30 }, (_, i) => login(svc, `bad${i}`)));
+    expect(burst.filter((r) => r === 429)).toHaveLength(20);
+    expect(await login(svc, 'right-password', 'iris@studio.dev', '10.0.0.2')).toBe('in');
+    expect(await login(svc, 'x', 'maker@studio.dev')).toBe(401);
+  });
+});
+
+describe('the map of windows', () => {
+  const windows = (svc: AuthService) => (svc as unknown as { attempts: Map<string, { fails: number; until: number }> }).attempts;
+
+  test('it stays in the order the windows end, so the scan can stop at the first live one: a window that starts again goes to the end', async () => {
+    setSystemTime(new Date('2026-11-09T10:00:00Z'));
+    const svc = service();
+    await outcome(wrong(svc, '10.0.0.1', 'a@studio.dev'));
+    setSystemTime(new Date('2026-11-09T10:00:10Z'));
+    await outcome(wrong(svc, '10.0.0.1', 'b@studio.dev'));
+    setSystemTime(new Date('2026-11-09T10:01:05Z'));   // a's window ended five seconds ago, b's has not
+    await outcome(wrong(svc, '10.0.0.1', 'a@studio.dev'));   // a starts again
+    const order = [...windows(svc).entries()].map(([k, w]) => [k, w.until]);
+    expect(order.map(([k]) => k)).toEqual(['10.0.0.1|b@studio.dev', '10.0.0.1|a@studio.dev']);
+    expect(order[0][1] as number).toBeLessThan(order[1][1] as number);
+  });
+
+  test('a window that has ended is never held against its key, even when the scan has not dropped it (a clock stepped back leaves it behind a live one)', async () => {
+    setSystemTime(new Date('2026-11-09T10:00:00Z'));
+    const svc = service();
+    const now = Date.now();
+    windows(svc).set('10.0.9.9|other@studio.dev', { fails: 1, until: now + 30_000 });                 // live, first in the map
+    windows(svc).set('10.0.0.1|iris@studio.dev', { fails: LOGIN_MAX_FAILS, until: now - 1_000 });     // ended, behind it
+    expect(await outcome(svc.login('iris@studio.dev', 'right-password', '10.0.0.1'))).toBe('in');
+  });
+});
+

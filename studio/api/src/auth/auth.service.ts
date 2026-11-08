@@ -14,7 +14,7 @@ export function durationMs(value: string): number {
   return m ? Number(m[1]) * UNIT_MS[m[2]] : 15 * UNIT_MS.m;
 }
 
-/** Wrong passwords one address may send for one email before sign-in stops answering, and how long the count (and then the wait) lasts. */
+/** Sign-in attempts one address may make for one email before sign-in stops answering, and how long the count (and then the wait) lasts. */
 export const LOGIN_MAX_FAILS = 10;
 export const LOGIN_WINDOW_MS = 60_000;
 
@@ -48,22 +48,35 @@ const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 
 @Injectable()
 export class AuthService {
-  /** Wrong passwords in the current window, by `address|email`. ponytail: in memory, so one API process and an empty start after a restart; keep it in the database (or Redis) if the API ever runs as several processes. */
+  /** Attempts in the current window, by `address|email`: each is counted the moment it is made (see `login`). ponytail: in memory, so one API process and an empty start after a restart; keep it in the database (or Redis) if the API ever runs as several processes. */
   private attempts = new Map<string, { fails: number; until: number }>();
 
   constructor(private prisma: PrismaService, private jwt: JwtService, private config: ConfigService) {}
 
-  /** Seconds left of the wait when `key` has used its attempts, else 0. Windows that have ended are dropped here, so the map never holds more than a minute of attempts. */
+  /**
+   * Seconds left of the wait when `key` has used its attempts, else 0. Ended windows are dropped from the front of the map: it is in the order
+   * the windows end (a window is LOGIN_WINDOW_MS from its first attempt, it is never extended, and `count` appends a window that starts again), so the
+   * first live one ends the scan and the map never holds more than a minute of attempts. A clock stepped back would leave an ended one behind
+   * a live one a little longer, so the key's own window is checked here, not trusted to the scan.
+   */
   private wait(key: string, now: number): number {
-    for (const [k, a] of this.attempts) if (a.until <= now) this.attempts.delete(k);
+    for (const [k, a] of this.attempts) {
+      if (a.until > now) break;
+      this.attempts.delete(k);
+    }
     const a = this.attempts.get(key);
-    return a && a.fails >= LOGIN_MAX_FAILS ? Math.ceil((a.until - now) / 1000) : 0;
+    return a && a.until > now && a.fails >= LOGIN_MAX_FAILS ? Math.ceil((a.until - now) / 1000) : 0;
   }
 
-  private failed(key: string, now: number) {
+  /** Counts an attempt in `key`'s window, opening a new one (at the end of the map) when it has none or its last has ended. */
+  private count(key: string, now: number) {
     const a = this.attempts.get(key);
-    if (a && a.until > now) a.fails++;
-    else this.attempts.set(key, { fails: 1, until: now + LOGIN_WINDOW_MS });
+    if (a && a.until > now) {
+      a.fails++;
+      return;
+    }
+    this.attempts.delete(key);
+    this.attempts.set(key, { fails: 1, until: now + LOGIN_WINDOW_MS });
   }
 
   private accessSecret() {
@@ -117,19 +130,19 @@ export class AuthService {
   }
 
   /**
-   * Signs in. After LOGIN_MAX_FAILS wrong passwords inside LOGIN_WINDOW_MS from one address for one email it answers 429 until the window ends, whatever
-   * password comes (so a guess cannot tell it was right); a success clears the count. The password is checked without blocking the loop that serves builds.
+   * Signs in. After LOGIN_MAX_FAILS attempts inside LOGIN_WINDOW_MS from one address for one email it answers 429 until the window ends, whatever
+   * password comes (so a guess cannot tell it was right); a success clears the count. An attempt is counted before anything is awaited, so a burst
+   * of parallel guesses is counted as they arrive, not after the first has been checked: exactly LOGIN_MAX_FAILS of them get an answer. The password is
+   * checked without blocking the loop that serves builds.
    */
   async login(email: string, password: string, from = ''): Promise<IssuedSession> {
     const key = `${from}|${email.trim().toLowerCase()}`;
     const now = Date.now();
     const wait = this.wait(key, now);
     if (wait) throw new TooManySignIns(wait);
+    this.count(key, now);
     const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user || !user.isActive || !(await bcrypt.compare(password, user.passwordHash))) {
-      this.failed(key, now);
-      throw new UnauthorizedException('Invalid email or password');
-    }
+    if (!user || !user.isActive || !(await bcrypt.compare(password, user.passwordHash))) throw new UnauthorizedException('Invalid email or password');
     this.attempts.delete(key);
     return this.issueSession(user);
   }

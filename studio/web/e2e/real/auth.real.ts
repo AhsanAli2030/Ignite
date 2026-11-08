@@ -38,6 +38,14 @@ test('login: after ten wrong passwords in a minute the API answers 429 in the wo
   expect((await login(ADMIN.email, ADMIN.password)).status()).toBe(201);   // another email from the same address is not limited
 });
 
+test('login: sixty parallel wrong passwords get ten 401s and fifty 429s (the attempts are counted as they arrive)', async ({ request }) => {
+  const who = `burst-${Date.now()}@studio.dev`;
+  const res = await Promise.all(Array.from({ length: 60 }, (_, i) => request.post(`${REAL_API}/apis/v1/auth/login`, { data: { email: who, password: `no-${i}` } })));
+  const statuses = res.map((r) => r.status());
+  expect(statuses.filter((s) => s === 401)).toHaveLength(10);
+  expect(statuses.filter((s) => s === 429)).toHaveLength(50);
+});
+
 test('the sign-in screen says "Too many tries" on the eleventh wrong password, and keeps what was typed', async ({ page }) => {
   test.setTimeout(120_000);
   const who = `typist-${Date.now()}@studio.dev`;
