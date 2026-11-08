@@ -53,6 +53,21 @@ describe('remove', () => {
     expect(() => applyPatch(b, remove('rules.9', 'A!'))).toThrow(PatchConflict);
     expect(texts(b)).toEqual(['A', 'B']);
   });
+  // the real interviewer writes `{ op: 'remove', path: 'openQuestions', match }`, the list itself and the words: it used to take the whole list out
+  test('a path that names the list with the words takes out that item, not the list', () => {
+    expect(texts(applyPatch(withRules('A', 'B', 'C'), remove('rules', 'B')))).toEqual(['A', 'C']);
+    const b = { ...emptyBrief(), openQuestions: [{ text: 'Who pays?', label: 'Who pays?', about: '' }, { text: 'Who hears?', label: '', about: 'role:owner' }] };
+    expect(applyPatch(b, remove('openQuestions', 'Who pays?')).openQuestions).toEqual([{ text: 'Who hears?', label: '', about: 'role:owner' }]);
+    expect(applyPatch(b, remove('openQuestions', 'Who hears?')).openQuestions.map((q) => q.text)).toEqual(['Who pays?']);
+  });
+  test('a path that names the list with words it does not hold is a PatchConflict, and the list stays', () => {
+    const b = withRules('A', 'B');
+    expect(() => applyPatch(b, remove('rules', 'C'))).toThrow(PatchConflict);
+    expect(texts(b)).toEqual(['A', 'B']);
+  });
+  test('a path that names the list with no words still takes the list out (a key)', () => {
+    expect(texts(applyPatch(withRules('A', 'B'), remove('rules')))).toEqual([]);
+  });
   test('without the words, an index with nothing at it is a PatchConflict', () => {
     expect(() => applyPatch(withRules('A'), remove('rules.4'))).toThrow(PatchConflict);
     expect(() => applyPatch(withRules('A'), remove('rules.-'))).toThrow(PatchConflict);

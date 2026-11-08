@@ -5,7 +5,8 @@
  *
  * `remove` takes a list item or an object key out. An item is found by its words (`match`) when it is not where the
  * index says: Studio may have added or taken out a sentence since the page was built, and the person's removal still
- * has to take out the sentence they meant, or nothing. One walker serves the app Brief and the website Brief.
+ * has to take out the sentence they meant, or nothing. A path that names the list itself with a `match` ("openQuestions",
+ * "Who pays?") takes out the item that says it: without a `match` it would take the whole list. One walker serves the app Brief and the website Brief.
  */
 import { ZodError } from 'zod';
 import { briefSchema, type Brief, type DEPTHS } from './brief';
@@ -92,6 +93,12 @@ export function walkPatch<T extends object>(root: T, patch: BriefPatch): T {
       : typeof at === 'number' && at < node.length && itemText(node[at]) === match ? at : node.findIndex((x) => itemText(x) === match);
     if (i < 0) throw new PatchConflict(`Nothing at "${patch.path}"${match === undefined ? '' : ` says “${match}”`}`);
     node.splice(i, 1);
+  } else if (patch.match !== undefined && node !== null && typeof node === 'object' && Array.isArray(node[at])) {
+    // The path names the list itself ("openQuestions") and `match` the item in it, as the interviewer writes it: that item goes, not the whole list.
+    const list = node[at] as unknown[];
+    const i = list.findIndex((x) => itemText(x) === patch.match);
+    if (i < 0) throw new PatchConflict(`Nothing at "${patch.path}" says “${patch.match}”`);
+    list.splice(i, 1);
   } else if (node !== null && typeof node === 'object' && Object.prototype.hasOwnProperty.call(node, at)) {   // an own key: "toString" is on every object and is not in the brief
     delete node[at];
   } else {
