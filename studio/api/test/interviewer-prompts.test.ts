@@ -48,3 +48,52 @@ test('the website prompt shows an open question as the object it is, in its one 
   expect(text).toContain('{"text": "The address for the Visit page", "label": "The Visit address?", "about": "page:visit"}');
   expect(text).not.toContain('("The address for the Visit page")');
 });
+
+/**
+ * Answer previews (item 5): the interviewer writes each suggestion's effect right after its question, in one `preview_answers` call, and the
+ * Brief is closed once `ask` has been called. The app's and the website's say it the same way; an edit has neither tool.
+ */
+describe.each([
+  ['the app interviewer', 'src/interviewer.ts', 'prompt/interviewer.md'],
+  ['the website interviewer', 'src/site/interviewer.ts', 'prompt/site/interviewer.md'],
+])('%s previews its answers', (_, source, prompt) => {
+  test('its prompt’s last step is preview_answers, with exactly the patches it would make, skipping what it cannot predict', () => {
+    const text = builder(prompt);
+    expect(text).toContain('3. After a successful ask, call preview_answers once.');
+    expect(text).toContain('exactly the update_brief patches you would make if the person sent that suggestion as written');
+    expect(text).toContain('skip a suggestion you can’t predict');
+    expect(text).toContain('update_brief is closed once ask has been called.');
+    expect(text).not.toContain('Nothing after a successful ask.');
+  });
+
+  test('ask answers "now call preview_answers, then stop", and preview_answers ends the turn', () => {
+    const text = builder(source);
+    expect(text).toContain('ok — now call preview_answers, then stop.');
+    expect(text).toContain("'preview_answers'");
+    expect(text).toContain("out({ type: 'effects', effects:");
+    expect(text).toContain('previewEffects(brief,');
+  });
+
+  test('update_brief is refused after ask, and the tools of a turn include preview_answers while an edit’s are update_brief alone', () => {
+    const text = builder(source);
+    expect(text).toContain('The question is asked, so the Brief is closed for this turn. Call preview_answers, or stop.');
+    expect(text).toContain('tools: edit ? [updateBrief] : [updateBrief, ask, previewAnswers]');
+    expect(text).toContain("allowedTools: edit ? ['mcp__studio__update_brief'] : ['mcp__studio__update_brief', 'mcp__studio__ask', 'mcp__studio__preview_answers']");
+  });
+
+  test('a picked suggestion’s effect is already in the brief: the model is told so, and to record only what more it implies', () => {
+    const text = builder(source);
+    expect(text).toContain('The person picked this suggestion; its effect is already in the brief');
+    expect(text).toContain('record only what it implies beyond that.');
+    expect(text).toContain('picked: z.object({ option: z.number(), applied: z.array(z.unknown()) }).optional()');
+  });
+
+  test('an edit is told to use update_brief only', () => {
+    expect(builder(source)).toContain('Use only update_brief: there is no ask and no preview_answers this turn.');
+  });
+});
+
+test('the website’s closing line, which only offers "Review the brief", needs no preview', () => {
+  const text = builder('src/site/interviewer.ts');
+  expect(text).toMatch(/shown = \[REVIEW_CHIP\];\s+previewed = true;/);
+});

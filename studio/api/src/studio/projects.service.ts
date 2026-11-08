@@ -9,7 +9,7 @@ import { parsePatches, refuseChange, writeBrief } from './brief-write';
 import { PictureCache } from './pictures';
 import { PreviewService } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
-import { APPROVE_AT, DEPTHS, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, questionsLeft, readInterview, siteBriefSchema, siteCoverage, siteReady, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
+import { APPROVE_AT, DEPTHS, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, questionsLeft, readEffects, readInterview, siteBriefSchema, siteCoverage, siteReady, type AnswerEffects, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
 import { UsageService } from './usage.service';
 
 /** Deep, quiet tones for a project's mark; picked from the slug so a project keeps its colour. */
@@ -315,10 +315,14 @@ export class ProjectsService implements OnModuleInit {
   /* ---------- messages ---------- */
 
   messageView(m: MessageRow) {
+    const suggestions = Array.isArray(m.suggestions) ? (m.suggestions as string[]) : [];
+    const effects = readEffects(m.effects, suggestions.length);
     return {
       id: m.id, role: m.role, text: m.text, dimension: m.dimension ?? null,
-      suggestions: Array.isArray(m.suggestions) ? (m.suggestions as string[]) : [],
+      suggestions,
       label: m.label ?? null, about: m.about ?? null,
+      /** What each suggestion would do to the brief (item 5), by index; null when the interviewer has written none (yet). */
+      effects: effects?.some(Boolean) ? effects : null,
       createdAt: m.createdAt.toISOString(),
     };
   }
@@ -351,6 +355,11 @@ export class ProjectsService implements OnModuleInit {
     });
     await this.touch(projectId);
     return row;
+  }
+
+  /** Keeps what each of a question's suggestions would do to the brief (the interviewer's `preview_answers`). */
+  async setEffects(messageId: string, effects: AnswerEffects) {
+    await this.prisma.message.update({ where: { id: messageId }, data: { effects: effects as unknown as Prisma.InputJsonValue } });
   }
 
   /* ---------- briefs ---------- */

@@ -427,7 +427,7 @@ test.describe('the brief is written in place', () => {
   test('a rule Studio put before it does not shift what goes: the words find it, and Studio’s rule stays', async ({ page, request }) => {
     // the mock store is the server here: Harbour as the fixtures made it, then a rule in front of the ones the page shows
     const brief = `${MOCK}/projects/harbour/brief`;
-    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } })).ok()).toBe(true);
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true } })).ok()).toBe(true);
     const before = ((await (await request.get(brief)).json()) as Brief).data;
     const sent: unknown[] = [];
     page.on('request', (r) => { if (r.method() === 'PATCH' && r.url().endsWith('/projects/harbour/brief')) sent.push(r.postDataJSON()); });
@@ -572,7 +572,7 @@ test.describe('the mock answers a patch as the API does', () => {
       expect((await send({ patches: [{ path: 'app', value: 7 }] }))[1]).toMatch(/^That change doesn’t fit the brief — app: /);
       expect(await versions()).toBe(before);
     } finally {
-      await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } });
+      await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true } });
     }
   });
 });
@@ -583,7 +583,7 @@ test.describe('the mock reads an edit as the API does', () => {
 
   test('words become a rule and "Take out: …" takes it out again: patches, coverage, edit.done; no message, no new version; nothing else is accepted', async ({ request }) => {
     const brief = `${MOCK}/projects/harbour/brief`, edits = `${brief}/edits`, messages = `${MOCK}/projects/harbour/messages`;
-    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } })).ok()).toBe(true);
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true } })).ok()).toBe(true);
     const read = async () => (await (await request.get(brief)).json()) as { data: Brief['data']; versions: unknown[] };
     const start = await read(), thread = await (await request.get(messages)).json();
     const rule = 'Physios never see two patients at once';
@@ -632,7 +632,7 @@ test.describe('the mock records words that ask something as an open question', (
   ] as const) {
     test(`${name}: an open question the words name, not a rule or an idea; nothing else changes; no message`, async ({ request }) => {
       const brief = `${MOCK}/projects/${slug}/brief`, edits = `${brief}/edits`, messages = `${MOCK}/projects/${slug}/messages`;
-      expect((await request.post(`${MOCK}/_scenario`, { data: { slug, status: 'DRAFTING' } })).ok()).toBe(true);
+      expect((await request.post(`${MOCK}/_scenario`, { data: { slug, status: 'DRAFTING', finished: true } })).ok()).toBe(true);
       const read = async () => (await (await request.get(brief)).json()) as { data: { openQuestions: Held[]; rules?: unknown[]; motion?: { ideas: string[] } } };
       const start = await read(), thread = await (await request.get(messages)).json();
       try {
@@ -654,7 +654,7 @@ test.describe('the mock records words that ask something as an open question', (
 
   test('a question in the middle of words is a statement: it stays a rule, as before', async ({ request }) => {
     const brief = `${MOCK}/projects/harbour/brief`, words = 'Who asks? Nobody does, ever';
-    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } })).ok()).toBe(true);
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true } })).ok()).toBe(true);
     try {
       const got = await frames(await request.post(`${brief}/edits`, { data: { text: words } }));
       expect(got[0]).toMatchObject({ type: 'brief.patch', path: 'rules.-', value: { text: words } });

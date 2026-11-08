@@ -454,9 +454,9 @@ async function* frames(res: Response): AsyncGenerator<unknown> {
   }
 }
 
-/** Sends words to the interview at `path` and yields its streamed events. */
-async function* streamed(path: string, text: string, signal?: AbortSignal): AsyncGenerator<InterviewEvent> {
-  const res = await authed(`${BASE}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }), signal });
+/** Sends words to the interview at `path` (and what else the body carries) and yields its streamed events. */
+async function* streamed(path: string, text: string, signal?: AbortSignal, more: object = {}): AsyncGenerator<InterviewEvent> {
+  const res = await authed(`${BASE}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, ...more }), signal });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new StudioError((body as { message?: string }).message ?? 'The interview could not continue', res.status);
@@ -464,8 +464,12 @@ async function* streamed(path: string, text: string, signal?: AbortSignal): Asyn
   for await (const f of frames(res)) yield f as InterviewEvent;
 }
 
-/** Sends an answer and yields the interview's streamed events. */
-export const sendAnswer = (slug: string, text: string, signal?: AbortSignal) => streamed(`/projects/${slug}/messages`, text, signal);
+/**
+ * Sends an answer and yields the interview's streamed events. `pick`: the answer is the suggestion `option` of the question `message`, so the
+ * server applies the effects it stored for it, when they still apply; without it, or when they do not, the words are read as typed.
+ */
+export const sendAnswer = (slug: string, text: string, opts: { signal?: AbortSignal; pick?: { message: string; option: number } } = {}) =>
+  streamed(`/projects/${slug}/messages`, text, opts.signal, opts.pick ? { pick: opts.pick } : {});
 
 /**
  * Sends words the person wrote into the brief (a sentence of their own, "Take out: …") and yields the events of their being read:

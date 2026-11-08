@@ -8,7 +8,7 @@ test.describe.configure({ mode: 'serial' });
 
 const STATUSES = ['DRAFTING', 'READY', 'SPECCING', 'SPEC_READY', 'SPEC_FAILED', 'BUILDING', 'LIVE', 'STOPPED', 'FAILED', 'ARCHIVED'] as const;
 
-const scenario = (request: APIRequestContext, status: string) => request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status } });
+const scenario = (request: APIRequestContext, status: string) => request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, finished: true } });
 const project = async (request: APIRequestContext) => (await request.get(`${MOCK}/projects/harbour`)).json();
 const jobs = async (request: APIRequestContext) => (await request.get(`${MOCK}/projects/harbour/jobs`)).json();
 
@@ -171,4 +171,69 @@ test('the app preview draws in a page with Harbour’s own look', async ({ page 
   await expect(page.getByText('Today at Harbour Quay')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Appointments' })).toHaveAttribute('href', `${MOCK}/app-preview/harbour/appointments`);
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(246, 248, 247)');
+});
+
+/* ---------- answer previews (item 5): the mock says what the API says ---------- */
+
+type Ev = { type: string; id?: string; path?: string; value?: unknown; effects?: unknown };
+type Said = { id: string; role: string; text: string; suggestions: string[]; effects: ({ path: string; value?: unknown }[] | null)[] | null };
+const said = async (request: APIRequestContext) => (await (await request.get(`${MOCK}/projects/harbour/messages`)).json()) as Said[];
+const turn = async (request: APIRequestContext, body: object) => [...(await (await request.post(`${MOCK}/projects/harbour/messages`, { data: body })).text()).matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]) as Ev);
+const rules = async (request: APIRequestContext) => ((await (await request.get(`${MOCK}/projects/harbour/brief`)).json()) as { data: { rules: { text: string }[] } }).data.rules.map((r) => r.text);
+
+test.describe('answer previews', () => {
+  test.afterAll(async ({ request }) => { await scenario(request, 'DRAFTING'); });   // the whole interview again: the other specs start from it
+  test('DRAFTING is the interview partway, and `finished` the whole of it', async ({ request }) => {
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } })).ok()).toBe(true);
+    const mid = await said(request), brief = (await (await request.get(`${MOCK}/projects/harbour/brief`)).json()) as { left: number; data: { openQuestions: { label: string; about: string }[]; screens: unknown[] } };
+    expect(mid).toHaveLength(14);
+    expect(mid.at(-1)!.effects).toHaveLength(4);
+    expect(mid.slice(0, -1).every((m) => m.effects === null)).toBe(true);
+    expect(brief.left).toBe(5);   // questionsLeft, not a stub
+    expect(brief.data.openQuestions.map((q) => [q.label, q.about])).toEqual([['Who do insurers pay?', 'page:invoices'], ['A clinic closed?', 'page:clinics']]);
+    expect(((await project(request)) as { briefReady: boolean }).briefReady).toBe(false);
+
+    await scenario(request, 'DRAFTING');   // this file's helper asks for the finished one
+    const whole = await said(request);
+    expect(whole).toHaveLength(20);
+    expect(whole.at(-1)!.suggestions).toEqual([]);   // the closing line
+    expect(whole.every((m) => m.effects === null)).toBe(true);
+    expect(((await project(request)) as { briefReady: boolean }).briefReady).toBe(true);
+  });
+
+  test('an answer’s stream says the question, then its previews (`question.effects`), stored on the message and readable on the next read', async ({ request }) => {
+    await scenario(request, 'DRAFTING');
+    const events = await turn(request, { text: 'Patients, appointments and invoices' });
+    const done = events.findIndex((e) => e.type === 'question.done'), fx = events.findIndex((e) => e.type === 'question.effects');
+    expect(fx).toBeGreaterThan(done);
+    expect(events[fx].id).toBe(events[done].id);
+    expect((await said(request)).find((m) => m.id === events[done].id)!.effects).toEqual(events[fx].effects);
+  });
+
+  test('a pick applies the stored effects at once, before the answer is read, once, and uses them up', async ({ request }) => {
+    await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } });
+    const asked = (await said(request)).at(-1)!;
+    const events = await turn(request, { text: 'Ask them to rebook', pick: { message: asked.id, option: 1 } });
+    // the effects' two patches come first, with no question word before them
+    expect(events.slice(0, 2).map((e) => [e.type, e.path])).toEqual([['brief.patch', 'rules.-'], ['brief.patch', expect.stringMatching(/^screens\.\d+\.purpose$/)]]);
+    expect(events.slice(0, 2)[0].value).toEqual({ text: 'A missed appointment texts the patient open times that week', kind: 'automation' });
+    expect(events.findIndex((e) => e.type === 'question.delta')).toBeGreaterThan(1);
+    expect((await rules(request)).filter((t) => /missed appointment/.test(t))).toEqual(['A missed appointment texts the patient open times that week']);   // once: the answer made no second rule
+    expect((await said(request)).find((m) => m.id === asked.id)!.effects).toBeNull();   // used up
+    // the same pick again (a retry) is typed now: no effects left to apply
+    const again = await turn(request, { text: 'Ask them to rebook', pick: { message: asked.id, option: 1 } });
+    expect(again.some((e) => e.type === 'brief.patch' && e.path === 'rules.-' && (e.value as { text: string }).text.startsWith('A missed appointment texts'))).toBe(false);
+  });
+
+  test('a pick that is not what it says is the answer typed: the message is not the latest, the words are not the suggestion, or the option is not one', async ({ request }) => {
+    for (const bad of [() => ({ text: 'Ask them to rebook', pick: { message: 'msg_harbour_3', option: 1 } }), (id: string) => ({ text: 'Something else', pick: { message: id, option: 1 } }), (id: string) => ({ text: 'Ask them to rebook', pick: { message: id, option: 9 } }), () => ({ text: 'Ask them to rebook', pick: 'x' }), (id: string) => ({ text: 'Decide for me', pick: { message: id, option: 2 } })]) {
+      await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } });
+      const asked = (await said(request)).at(-1)!;
+      const events = await turn(request, bad(asked.id));
+      const texts = await rules(request);
+      expect(texts.some((t) => t.startsWith('A missed appointment texts the patient'))).toBe(false);   // not the effects' rule
+      expect((await said(request)).find((m) => m.id === asked.id)!.effects).not.toBeNull();   // and not used up
+      expect(events.at(-1)!.type === 'question.effects' || events.some((e) => e.type === 'question.done')).toBe(true);   // the turn went on
+    }
+  });
 });

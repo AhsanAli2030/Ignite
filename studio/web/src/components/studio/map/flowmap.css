@@ -19,8 +19,8 @@
 .s-fm-piece { position: absolute; box-sizing: border-box; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
   transition: border-color var(--dur-hover) ease, background-color var(--dur-hover) ease, color var(--dur-hover) ease, opacity var(--dur-hover) ease; }
 .s-fm-piece[data-cool] { transition: border-color var(--dur-cool) var(--ease-cool), background-color var(--dur-cool) var(--ease-cool), color var(--dur-cool) var(--ease-cool), opacity var(--dur-hover) ease; }
-.s-fm-piece:is([data-state="raw"], [data-state="stopped"], [data-state="ask"]) { border-style: dashed; background: transparent; }
-.s-fm-piece[data-state="ask"] { border-color: var(--line-control); }
+.s-fm-piece:is([data-state="raw"], [data-state="stopped"], [data-state="ask"], [data-state="ghost"]) { border-style: dashed; background: transparent; }
+.s-fm-piece:is([data-state="ask"], [data-state="ghost"]) { border-color: var(--line-control); }   /* ghost: the answer under the pointer, before it is picked (interview-v2 `ghost`) */
 .s-fm-piece[data-state="firing"] { border-color: var(--ember); transition: border-color var(--dur-base) ease, background-color var(--dur-base) ease, opacity var(--dur-hover) ease; }
 .s-fm-piece[data-state="failed"] { border-color: var(--danger); }
 .s-fm-glow { position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--dur-cool) var(--ease-cool); }
@@ -40,7 +40,7 @@
 [data-view="technical"] .s-fm-node__sub { font-family: var(--font-mono); }
 .s-fm-node__mark { display: none; color: var(--danger); }
 .s-fm-node[data-state="failed"] .s-fm-node__mark { display: block; }
-.s-fm-node:is([data-state="raw"], [data-state="stopped"]) .s-fm-node__name { color: var(--text-secondary); }
+.s-fm-node:is([data-state="raw"], [data-state="stopped"], [data-state="ghost"]) .s-fm-node__name { color: var(--text-secondary); }
 @media (hover: hover) and (pointer: fine) { .s-fm-node:hover, .s-fm-rec:hover { background: var(--surface-hover); } }
 .s-fm-node.is-lit, .s-fm-rec.is-lit { background: var(--surface-hover); border-color: var(--line-control); }
 .s-fm-node.is-lit .s-fm-node__head > .k-i, .s-fm-node:hover .s-fm-node__head > .k-i { color: var(--text); }
@@ -264,7 +264,7 @@
 .s-fm-verb { position: absolute; padding: 0 4px; border-radius: var(--radius-xs); background: var(--surface-sunken); white-space: nowrap;
   font: 400 11px/14px var(--font-sans); color: var(--text-muted); transition: color var(--dur-hover) ease; }   /* hit-testable for Cinder's perch check; it lights nothing */
 [data-view="technical"] .s-fm-verb { font-family: var(--font-mono); }
-.s-fm-verb[data-state="raw"] { color: var(--text-subtle); }
+.s-fm-verb:is([data-state="raw"], [data-state="ghost"]) { color: var(--text-subtle); }
 .s-fm-board .s-fm-verb[data-cramped] { visibility: hidden; }   /* not in the artifact: a verb longer than its segment would sit on the nodes (the artifact's never are); brief, plan and build alike */
 .s-fm-verb[data-state="hot"] { color: var(--ember-text); }
 
@@ -275,7 +275,7 @@
 .s-fm-edge[data-cool] { transition: color var(--dur-cool) var(--ease-cool); }
 .s-fm-line { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 .s-fm-head { fill: currentColor; }
-.s-fm-edge:is([data-state="raw"], [data-state="ask"]) > .s-fm-line { stroke-dasharray: 3 5; }   /* ask: the link to the question being asked (interview-v2 q3c) */
+.s-fm-edge:is([data-state="raw"], [data-state="ask"], [data-state="ghost"]) > .s-fm-line { stroke-dasharray: 3 5; }   /* ask: the link to the question being asked (interview-v2 q3c) */
 .s-fm-edge[data-state="raw"] { color: var(--line-strong); }
 .s-fm-edge[data-state="hot"] { color: var(--ember); transition: color var(--dur-base) ease; }
 .s-fm-edge[data-state="hot"] > .s-fm-line { stroke-dasharray: 4 6; animation: k-stagelinks-flow calc(var(--dur-breathe) * .375) linear infinite; }

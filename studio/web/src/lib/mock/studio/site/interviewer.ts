@@ -3,7 +3,7 @@
  * It records the answer against the dimension that was asked, then asks about the weakest one in the current
  * stage, so the prototype behaves like the real loop.
  */
-import { siteCoverage, siteStageOf, type BriefPatch, type SetPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { applySitePatch, siteCoverage, siteStageOf, type AnswerEffects, type BriefPatch, type SetPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { siteThings } from '@/lib/studio/brief/site-sentences';
 import { linker } from '@/lib/studio/brief/sentences';
 import { asksQuestion, openQuestionPatch, removalOf, takeOut } from '../interviewer';
@@ -77,9 +77,24 @@ export function siteEditPatches(b: SiteBrief, text: string): BriefPatch[] {
   return [asksQuestion(words) ? openQuestionPatch(linker(siteThings(b)), words) : { path: 'motion.ideas.-', value: words }];
 }
 
-export function siteInterviewTurn(b: SiteBrief, asked: SiteDimensionKey | null, answer: string, apply: (b: SiteBrief, p: SetPatch) => SiteBrief): Turn {
+/** What each suggestion of the question about `dim` would do to the brief (the interviewer's `preview_answers`): the patches its answer makes, null where it makes none or they would not apply. */
+export function siteEffectsFor(b: SiteBrief, dim: SiteDimensionKey, suggestions: string[]): AnswerEffects {
+  return suggestions.map((s) => {
+    if (s === 'Review the brief') return null;
+    try {
+      const patches = patchesFor(b, dim, s);
+      patches.reduce(applySitePatch, b);
+      return patches.length ? patches : null;
+    } catch {
+      return null;
+    }
+  });
+}
+
+/** `forced`: the patches are these and not what the answer makes (a picked suggestion's effects are already in `b`, so `[]`). */
+export function siteInterviewTurn(b: SiteBrief, asked: SiteDimensionKey | null, answer: string, apply: (b: SiteBrief, p: SetPatch) => SiteBrief, forced?: SetPatch[]): Turn {
   const dim = asked ?? 'purpose';
-  const patches = patchesFor(b, dim, answer);
+  const patches = forced ?? patchesFor(b, dim, answer);
   let next = b;
   for (const p of patches) { try { next = apply(next, p); } catch { /* the mock keeps going */ } }
   const cov = siteCoverage(next);

@@ -1,5 +1,7 @@
 import { test as base, expect, type Page, type Request } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -115,4 +117,30 @@ export async function shot(page: Page, name: string): Promise<string> {
   const file = path.join(OUT, `${name}.png`);
   await page.screenshot({ path: file });
   return file;
+}
+
+/**
+ * A server that streams an interview turn the way the API does and holds it open: the `before` frames at once, then, when `release()` is called, the
+ * `after` frames (or, with `drop`, the socket is cut) and the end. What `route.fulfill` cannot do. Send the page's POST to `url` with `route.continue({ url })`;
+ * `bodies` is what was posted to it, in order.
+ */
+export async function held(before: object[], after: object[] = [], opts: { drop?: boolean } = {}) {
+  let release!: () => void;
+  const released = new Promise<void>((done) => { release = done; });
+  const bodies: Record<string, unknown>[] = [];
+  const frames = (list: object[]) => list.map((f) => `data: ${JSON.stringify(f)}\n\n`).join('');
+  const server = http.createServer((req, res) => {
+    const cors = { 'access-control-allow-origin': req.headers.origin ?? '*', 'access-control-allow-credentials': 'true', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST' };
+    if (req.method === 'OPTIONS') return void res.writeHead(204, cors).end();
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      bodies.push(JSON.parse(body || '{}'));
+      res.writeHead(200, { ...cors, 'content-type': 'text/event-stream' });
+      res.write(frames(before));
+      void released.then(() => { if (opts.drop) return void res.destroy(); res.write(frames(after)); res.end(); });
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/turn`, bodies, release, close: () => new Promise<void>((done) => { release(); server.closeAllConnections(); server.close(() => done()); }) };
 }

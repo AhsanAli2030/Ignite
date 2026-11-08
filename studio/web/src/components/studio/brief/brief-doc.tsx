@@ -10,6 +10,8 @@
  * Lint findings are notes under their section; "Ask me about it" asks Studio for a question about the finding, in the conversation
  * (after the open question, when one is open). `readOnly`: the brief is shown, not written in (no Kiln.write, no Add rows, no asking).
  * What Studio changes is tinted when the page is rebuilt, and said once in a polite live region beside the document.
+ * `ghost`: the brief with the answer being pointed at applied; its sentences the page does not have are drawn dashed, `aria-hidden`, where they would land,
+ * outside what Kiln.write edits, and are taken away with the preview.
  *
  * Kiln.write mutates the DOM it is mounted on, so React sets the document's HTML once per "build" (a keyed element) and never
  * reconciles inside it. A build is made when the Brief changed under the person; the person's own changes are already on the
@@ -102,6 +104,8 @@ export type BriefDocProps = {
   /** An app's Brief or a website's: the sentences, the sections and the patches are its own. */
   kind?: 'APP' | 'SITE';
   brief: { data: AnyBrief };
+  /** The brief as a previewed answer would leave it (see above): shown only as dashed sentences; null for none. */
+  ghost?: AnyBrief | null;
   /** A changed sentence was left and Studio has it. Its mentions (`refsIn`) are what it names. */
   onRead?: (piece: HTMLElement) => void;
   /** The interview's events for words sent to Studio: a question's reply streams into the thread; an edit's patches and `edit.done` end here. */
@@ -120,7 +124,7 @@ export type BriefDocProps = {
   readOnly?: boolean;
 };
 
-export function BriefDoc({ slug, kind = 'APP', brief, onRead, onEvents, ask: host, edit: hostEdit, asking = null, readOnly = false }: BriefDocProps) {
+export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEvents, ask: host, edit: hostEdit, asking = null, readOnly = false }: BriefDocProps) {
   const qc = useQueryClient();
   const m = docModel(kind);
   const patchBrief = usePatchBrief<AnyBrief>(slug);
@@ -158,6 +162,39 @@ export function BriefDoc({ slug, kind = 'APP', brief, onRead, onEvents, ask: hos
     requestAnimationFrame(() => requestAnimationFrame(() => els.forEach((el) => el.classList.remove('is-fresh'))));   // the tint fades over dur-highlight
     if (changed.length) setSaid(changed.map(([, s]) => s.plain).join(' '));
   }, [shown]);
+  useLayoutEffect(() => {   // a previewed answer's sentences, dashed, where they would land (interview-v2's `ghostLine`)
+    const root = ref.current;
+    if (!root || !ghost) return;
+    const have = new Map(m.sentences(shown.data, 'technical').map((x) => [x.id, plainOf(x.text)]));
+    const made: HTMLElement[] = [], groups = new Map<string, HTMLElement>();
+    const lineOf = (group: string, title: string) => {
+      const there = root.querySelector<HTMLElement>(`[data-group="${group}"] [data-brief-lines]`) ?? groups.get(group);
+      if (there) return there;
+      const section = document.createElement('section');   // a heading shows only with something under it: this group has nothing yet, so the preview brings it, before the next one there is
+      section.className = 's-brief-group s-brief-ghost';
+      section.setAttribute('aria-hidden', 'true');
+      section.innerHTML = `<h3 class="s-brief-h"><span>${esc(title)}</span></h3><div class="s-brief-lines"></div>`;
+      const after = m.groups.slice(m.groups.findIndex(([k]) => k === group) + 1).map(([k]) => root.querySelector(`[data-group="${k}"]`)).find(Boolean);
+      root.insertBefore(section, after ?? null);
+      made.push(section);
+      groups.set(group, section.lastElementChild as HTMLElement);
+      return section.lastElementChild as HTMLElement;
+    };
+    for (const x of m.sentences(ghost, 'technical')) {
+      const title = m.groups.find(([k]) => k === x.group)?.[1], words = plainOf(x.text);
+      if (!title || have.get(x.id) === words) continue;
+      const el = document.createElement('div');
+      el.className = 'k-briefpiece s-brief-ghost';
+      el.dataset.state = 'raw';
+      el.dataset.ask = 'now';
+      el.setAttribute('aria-hidden', 'true');
+      el.innerHTML = `<div class="k-briefpiece__raw"><span class="k-briefpiece__what">${esc(words)}</span></div>`;
+      const old = root.querySelector(`[data-line="${CSS.escape(x.id)}"]`);   // the same sentence in other words follows the one it would replace
+      if (old) old.after(el); else lineOf(x.group, title).append(el);
+      made.push(el);
+    }
+    return () => made.forEach((el) => el.remove());
+  }, [ghost, shown, m]);
   const things = useMemo(() => m.things(shown.data), [shown, m]);
   // one object per build: React 19 sets innerHTML again whenever this prop is a new object, even with the same string
   const inner = useMemo(() => ({ __html: shown.html }), [shown]);

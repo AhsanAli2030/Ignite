@@ -145,3 +145,52 @@ export function parseBriefPatches(raw: unknown): BriefPatch[] {
 }
 
 export const applyPatch = (brief: Brief, patch: BriefPatch): Brief => briefSchema.parse(walkPatch(brief, patch));
+
+/** What each suggestion would do to the brief, by suggestion index: its patches, or null when it has none to show (item 5). */
+export type AnswerEffects = (BriefPatch[] | null)[];
+
+/** One patch as the interviewer's tools write it: `value_json` is the new value as JSON text. */
+export type ToolPatch = { path: string; op?: 'set' | 'remove'; value_json?: string; match?: string };
+
+/**
+ * What the interviewer's `preview_answers` tool sends (`raw`: for suggestion `suggestion`, the patches it would make if the person sent it),
+ * checked against `brief` as it stands when the question is asked. A suggestion is previewed whole or not at all: its patches are read as
+ * `update_brief` reads them, passed through `guard` (the interviewer's own refusals: a depth the person chose, a website's uploads), and applied
+ * in order with `apply`; one that does not read, is refused or does not apply makes the suggestion null, as do no patches or an index that is
+ * not one of the `count` suggestions. The first set for an index wins. The result has `count` entries.
+ */
+export function previewEffects<B>(
+  brief: B, apply: (b: B, p: BriefPatch) => B, guard: (p: BriefPatch) => BriefPatch | string, count: number,
+  raw: { suggestion: number; patches: ToolPatch[] }[],
+): AnswerEffects {
+  const out: AnswerEffects = Array.from({ length: count }, () => null);
+  const seen = new Set<number>();
+  for (const { suggestion: i, patches } of raw) {
+    if (!Number.isInteger(i) || i < 0 || i >= count || seen.has(i)) continue;
+    seen.add(i);
+    try {
+      let at = brief;
+      const kept = patches.map((t): BriefPatch => {
+        const removing = t.op === 'remove';
+        if (!removing && t.value_json === undefined) throw new Error('a set needs value_json');
+        const asked: BriefPatch = removing ? { op: 'remove', path: t.path, ...(t.match === undefined ? {} : { match: t.match }) } : { path: t.path, value: JSON.parse(t.value_json!) };
+        const ok = guard(asked);
+        if (typeof ok === 'string') throw new Error(ok);
+        at = apply(at, ok);
+        return ok;
+      });
+      if (kept.length) out[i] = kept;
+    } catch { /* this suggestion is not previewed */ }
+  }
+  return out;
+}
+
+/** A stored or relayed `AnswerEffects`, checked: null unless `raw` is a list; each of the `count` entries is a non-empty list of patches that parse, else null. */
+export function readEffects(raw: unknown, count: number): AnswerEffects | null {
+  if (!Array.isArray(raw)) return null;
+  return Array.from({ length: count }, (_, i) => {
+    const set = raw[i];
+    if (!Array.isArray(set) || !set.length) return null;
+    try { return parseBriefPatches(set); } catch { return null; }
+  });
+}

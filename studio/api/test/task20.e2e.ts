@@ -151,3 +151,62 @@ describe('item 6: open questions are objects, and a question carries what the ma
     }
   });
 });
+
+describe('item 5: a question carries what each of its answers would do, and a pick applies it', () => {
+  type Effects = ({ path: string; value?: unknown; op?: string; match?: string }[] | null)[];
+  type Msg = { id: string; role: string; text: string; suggestions: string[]; effects: Effects | null };
+  const send = (body: unknown) => call(`/studio/projects/${slug}/messages`, { method: 'POST', json: body });
+  const messages = () => get<Msg[]>(`/studio/projects/${slug}/messages`);
+  const lastQuestion = async () => [...(await messages())].reverse().find((m) => m.role === 'STUDIO')!;
+
+  test('every message carries `effects`: null or a list with one entry (patches or null) per suggestion', async () => {
+    for (const m of await messages()) {
+      expect(m).toHaveProperty('effects');
+      if (m.effects !== null) {
+        expect(m.effects).toHaveLength(m.suggestions.length);
+        for (const set of m.effects) expect(set === null || (Array.isArray(set) && set.length > 0 && set.every((p) => typeof p.path === 'string'))).toBe(true);
+      }
+    }
+  });
+
+  test.skipIf(!withClaude)('an answer streams its question before the stream ends, then the previews, and a pick applies them', async () => {
+    const q = await lastQuestion();
+    const text = q.suggestions[0] ?? 'Decide for me';
+    const res = await send({ text });
+    expect(res.status).toBe(200);
+    const events = await frames(res);
+    const done = events.findIndex((e) => e.type === 'question.done'), fx = events.findIndex((e) => e.type === 'question.effects');
+    expect(done).toBeGreaterThan(-1);
+    const asked = await lastQuestion();
+    expect(asked.id).not.toBe(q.id);
+    if (fx > -1) {   // the model may skip them
+      expect(fx).toBeGreaterThan(done);   // the question first
+      expect(events[fx].id).toBe(asked.id);
+      expect(asked.effects).toEqual(events[fx].effects as Effects);   // stored as sent
+      const at = asked.effects!.findIndex(Boolean);
+      const brief = await get<Brief>(`/studio/projects/${slug}/brief`);
+      const pick = await frames(await send({ text: asked.suggestions[at], pick: { message: asked.id, option: at } }));
+      // the effects came first, one event per patch, before any question word
+      const patches = asked.effects![at]!;
+      expect(pick.slice(0, patches.length).every((e) => e.type === 'brief.patch')).toBe(true);
+      expect((await get<Brief>(`/studio/projects/${slug}/brief`)).version).toBeGreaterThanOrEqual(brief.version);
+      expect(pick.some((e) => e.type === 'question.done')).toBe(true);
+    }
+  });
+
+  test.skipIf(!withClaude)('a pick naming another message is a typed answer: it is read, and the question’s own effects are left as they were', async () => {
+    const q = await lastQuestion();
+    const res = await send({ text: q.suggestions[0] ?? 'Decide for me', pick: { message: 'not-a-message', option: 0 } });
+    expect(res.status).toBe(200);
+    await frames(res);
+    expect((await messages()).find((m) => m.id === q.id)!.effects).toEqual(q.effects);   // not applied, so not cleared
+  });
+
+  test('a malformed pick is ignored, not an error', async () => {
+    for (const pick of ['x', 3, { message: 4, option: 'a' }, { message: 'a', option: -1 }, { message: 'a', option: 1.5 }]) {
+      const res = await send({ text: '   ', pick });
+      expect(res.status).toBe(400);   // the words are checked first, and say so
+      expect(((await res.json()) as { message: string }).message).toBe('Write an answer first');
+    }
+  });
+});

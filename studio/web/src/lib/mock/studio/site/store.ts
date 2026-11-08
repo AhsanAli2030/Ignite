@@ -5,11 +5,11 @@
  */
 import {
   applySitePatch, emptySiteBrief, isBlocked, LOOK_REQUEST, siteBriefSchema, siteCoverage, readInterview, siteLint, siteQuestionsLeft, siteReady, SITE_APPROVE_AT, tileNeed, tilePicture,
-  type BriefPatch, type JobEvent, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type StoredJobEvent,
+  type AnswerEffects, type BriefPatch, type JobEvent, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type StoredJobEvent,
 } from 'studio-shared';
 import type { Container, Job, Message, Project, ProjectStatus } from '../schemas';
 import type { Scripted } from '../job-scripts';
-import { ASSET_STAND_INS, SITES, TEJO_OUTBOX } from './fixtures';
+import { ASSET_STAND_INS, SITES, TEJO_OUTBOX, type Line } from './fixtures';
 import type { OutboxMessage, SiteBriefVersion, SiteView } from './schemas';
 import { buildRun, changeRun, planRun, TEJO_FOOTER } from './scripts';
 
@@ -40,6 +40,11 @@ type State = {
 const H = 3600_000;
 const iso = (t: number) => new Date(t).toISOString();
 const end = (s: Scripted[]) => s.reduce((m, [o]) => Math.max(m, o), 0);
+/** A fixture transcript as the project's messages (`at` dates each one). */
+const messagesOf = (slug: string, lines: Line[], at: (i: number) => number): Message[] =>
+  lines.map(([role, text, dimension, suggestions, ask], i) => ({
+    id: `msg_${slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], label: ask?.label ?? null, about: ask?.about ?? null, effects: ask?.effects ?? null, createdAt: iso(at(i)),
+  }));
 
 function seed(): State {
   const now = Date.now();
@@ -47,9 +52,7 @@ function seed(): State {
   for (const f of SITES) {
     const created = now - f.ageH * H;
     s.rows.push({ id: `prj_${f.slug}`, slug: f.slug, name: f.name, oneLiner: f.brief.site.oneLiner, archived: false, createdAt: iso(created), updatedAt: iso(now - (f.stage === 'live' ? f.ageH : Math.min(f.ageH, 2) / 4) * H), awake: true, accent: f.accent, ...(f.slug === 'ateliertejo' ? { idle: true, upSince: now - (23 * H + 40 * 60_000) } : {}) });   // settings.html: Idle · 23h 40m
-    s.messages[f.slug] = f.transcript.map(([role, text, dimension, suggestions, ask], i) => ({
-      id: `msg_${f.slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], label: ask?.label ?? null, about: ask?.about ?? null, createdAt: iso(created + i * 90_000),
-    }));
+    s.messages[f.slug] = messagesOf(f.slug, f.transcript, (i) => created + i * 90_000);
     const approved = f.stage !== 'drafting';
     s.assets[f.slug] = f.brief.assets;
     s.briefs[f.slug] = [{ version: 1, data: f.brief, coverage: siteCoverage(f.brief).total, approvedAt: approved ? iso(created + 30 * 60_000) : null, createdAt: iso(created) }];
@@ -261,8 +264,8 @@ export function createSite(line: string, depth?: string): Project {
   s.briefs[slug] = [{ version: 1, data: brief, coverage: siteCoverage(brief).total, approvedAt: null, createdAt: iso(now) }];
   s.plans[slug] = null; s.looks[slug] = null;
   s.messages[slug] = [
-    { id: `msg_${slug}_0`, role: 'PERSON', text: line.trim(), dimension: null, suggestions: [], label: null, about: null, createdAt: iso(now) },
-    { id: `msg_${slug}_1`, role: 'STUDIO', text: 'Who is the site for first — the people you want to hear from — and what is the one thing they should do on it?', dimension: 'purpose', suggestions: ['Get in touch about a project', 'Book a visit', 'Buy something', 'Decide for me'], label: null, about: null, createdAt: iso(now + 800) },
+    { id: `msg_${slug}_0`, role: 'PERSON', text: line.trim(), dimension: null, suggestions: [], label: null, about: null, effects: null, createdAt: iso(now) },
+    { id: `msg_${slug}_1`, role: 'STUDIO', text: 'Who is the site for first — the people you want to hear from — and what is the one thing they should do on it?', dimension: 'purpose', suggestions: ['Get in touch about a project', 'Book a visit', 'Buy something', 'Decide for me'], label: null, about: null, effects: null, createdAt: iso(now + 800) },
   ];
   return siteProjectView(s.rows[s.rows.length - 1]);
 }
@@ -421,7 +424,7 @@ function draftLook(b: SiteBrief): SiteLook {
  * looked at, until it is stopped; `play`: it starts now and runs to the end, a build `from` that many seconds into its run; `at`: a
  * build held that many seconds into its run; `changes`: Atelier Tejo has had its change). Its brief stays approved unless DRAFTING.
  */
-export function setSiteScenario(slug: string, status: ProjectStatus, { play = false, from = 0, changes = false, at, noForms = false, rekey = false, longNames = false }: { play?: boolean; from?: number; changes?: boolean; at?: number; noForms?: boolean; rekey?: boolean; longNames?: boolean } = {}): Project | string {
+export function setSiteScenario(slug: string, status: ProjectStatus, { play = false, from = 0, changes = false, at, noForms = false, rekey = false, longNames = false, finished = false }: { play?: boolean; from?: number; changes?: boolean; at?: number; noForms?: boolean; rekey?: boolean; longNames?: boolean; finished?: boolean } = {}): Project | string {
   const s = sdb();
   const row = siteRow(slug), fixture = SITES.find((f) => f.slug === slug);
   const versions = s.briefs[slug];
@@ -429,10 +432,12 @@ export function setSiteScenario(slug: string, status: ProjectStatus, { play = fa
   // a fixture starts from its own brief, plan and look: what an earlier scenario changed on the way does not stay
   if (fixture) {
     const was = versions[versions.length - 1];
-    versions.splice(0, versions.length, { version: 1, data: structuredClone(fixture.brief), coverage: siteCoverage(fixture.brief).total, approvedAt: was.approvedAt, createdAt: was.createdAt });
-    s.assets[slug] = structuredClone(fixture.brief.assets);
+    // DRAFTING reads like the interview partway where the fixture has one; `finished` (and any other status) is the whole of it
+    const start = status === 'DRAFTING' && !finished && fixture.mid ? fixture.mid() : fixture;
+    versions.splice(0, versions.length, { version: 1, data: structuredClone(start.brief), coverage: siteCoverage(start.brief).total, approvedAt: was.approvedAt, createdAt: was.createdAt });
+    s.assets[slug] = structuredClone(start.brief.assets);
     const t = Date.now() - fixture.ageH * H;
-    s.messages[slug] = fixture.transcript.map(([role, text, dimension, suggestions, ask], i) => ({ id: `msg_${slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], label: ask?.label ?? null, about: ask?.about ?? null, createdAt: iso(t + i * 90_000) }));
+    s.messages[slug] = messagesOf(slug, start.transcript, (i) => t + i * 90_000);
     s.outbox[slug] = slug === 'ateliertejo' ? TEJO_OUTBOX.map((m, i) => outboxMessage(slug, m.form, m.fields, Date.now() - m.agoMin * 60_000, m.delivered, i)) : [];
   }
   const brief = versions[versions.length - 1];
@@ -515,11 +520,17 @@ export function undoSiteChange(slug: string, id: string): Job | string {
 
 export function siteMessages(slug: string) { return sdb().messages[slug] ?? null; }
 
-export function addSiteMessage(slug: string, m: Omit<Message, 'id' | 'createdAt'>): Message {
-  const msg: Message = { ...m, id: `msg_${slug}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, createdAt: iso(Date.now()) };
+export function addSiteMessage(slug: string, m: Omit<Message, 'id' | 'createdAt' | 'effects'> & { effects?: AnswerEffects | null }): Message {
+  const msg: Message = { effects: null, ...m, id: `msg_${slug}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, createdAt: iso(Date.now()) };
   (sdb().messages[slug] ??= []).push(msg);
   touch(slug);
   return msg;
+}
+
+/** What each suggestion of a website's question would do to its brief (see the app's `setEffects`). */
+export function setSiteEffects(slug: string, id: string, effects: AnswerEffects | null) {
+  const m = sdb().messages[slug]?.find((x) => x.id === id);
+  if (m) m.effects = effects;
 }
 
 /* ---------- uploads ---------- */

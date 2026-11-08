@@ -3,7 +3,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 
 /** The workspace frame (spec §11.2–11.4): one route per project, the Kiln top bar, Simple/Technical, panes, menus, ⌘K, phone tabs. */
 const MOCK = '/api/mock/studio';
-const scenario = async (request: APIRequestContext, status: string) => expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status } })).ok()).toBe(true);
+const scenario = async (request: APIRequestContext, status: string) => expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, finished: true } })).ok()).toBe(true);
 
 const views = (page: Page) => page.getByRole('group', { name: 'View' });
 const viewBtn = (page: Page, name: string) => views(page).getByRole('button', { name, exact: true });

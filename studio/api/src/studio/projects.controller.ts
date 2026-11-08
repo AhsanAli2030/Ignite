@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import { createReadStream, existsSync } from 'node:fs';
 import type { Project as ProjectRow } from '../prisma/client';
 import { CurrentUser, type AuthUser } from '../common/decorators/current-user.decorator';
+import { readPick } from './interview-ask';
 import { interviewErrorEvent } from './interview-error';
 import { InterviewService } from './interview.service';
 import { claudeProblem } from './paths';
@@ -94,7 +95,7 @@ export class ProjectsController {
     return this.projects.messages(user, slug);
   }
 
-  /** One interview turn, streamed as server-sent InterviewEvents. */
+  /** One interview turn, streamed as server-sent InterviewEvents. `pick`: the answer is a suggestion of the question it replies to (see `applyPick`). */
   @Post(':slug/messages')
   async answer(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>, @Req() req: Request, @Res() res: Response) {
     const p = await this.projects.find(user, slug);
@@ -106,7 +107,7 @@ export class ProjectsController {
     const ctrl = new AbortController();
     sse.onClose(() => ctrl.abort());
     try {
-      await (p.kind === 'SITE' ? this.siteInterview : this.interview).turn(p, (e) => sse.send(e), ctrl.signal);
+      await (p.kind === 'SITE' ? this.siteInterview : this.interview).turn(p, (e) => sse.send(e), ctrl.signal, readPick(body?.pick));
     } catch (e) {
       sse.send(interviewErrorEvent(e));
     } finally {

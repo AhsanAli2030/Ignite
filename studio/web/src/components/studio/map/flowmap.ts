@@ -15,7 +15,8 @@
 
    API (new FlowMapEngine(root, options); flow-map.tsx mounts it and exposes it as its ref)
      setStage(s)          re-render for a stage (the caller crossfades: fade(fn) is a 2px-blur crossfade around fn)
-     state(id, s)         a node ('today', 'signin') or record ('rec:patients'): raw | firing | planned | built | failed | stopped.
+     state(id, s)         a node ('today', 'signin') or record ('rec:patients'): raw | firing | planned | built | failed | stopped | ghost
+                          (ghost: the answer being pointed at, before it is picked; an edge the data marks `ghost` is drawn so too: dashed).
                           firing → anything else cools over dur-cool. Edges derive from their ends (hot while either end is
                           firing, solid once both are planned/built, dashed otherwise); verbs follow their edge. state(id) reads.
      fill(id, n)          show the first n sections of a node (or rows of a record); n omitted = all. The newest is hot until
@@ -271,7 +272,7 @@ export class FlowMapEngine {
     (D.edges || []).forEach((e) => {
       const g = $<SVGGElement>('[data-edge="' + e.id + '"]', board); if (!g) return;
       const ask = e.b.indexOf('note:') === 0 ? this.noteById[e.b.slice(5)] : undefined;   // the link to a question is dashed as interview-v2's q3c is: ask while it is the one being asked, raw while it is held
-      const a = this.stOf(e.a), b = this.stOf(e.b), s = ask?.kind === 'ask' ? (ask.asking ? 'ask' : 'raw') : M.stage === 'brief' ? 'solid' : (a === 'firing' || b === 'firing') ? 'hot' : done(a) && done(b) ? 'solid' : 'raw';
+      const a = this.stOf(e.a), b = this.stOf(e.b), s = ask?.kind === 'ask' ? (ask.asking ? 'ask' : 'raw') : e.ghost ? 'ghost' : M.stage === 'brief' ? 'solid' : (a === 'firing' || b === 'firing') ? 'hot' : done(a) && done(b) ? 'solid' : 'raw';
       if (g.dataset.state !== s) { if (g.dataset.state === 'hot') this.cool(g); g.dataset.state = s; }
     });
     (D.verbs || []).forEach((v) => { const x = $('[data-verb="' + v.id + '"]', board), g = $<SVGGElement>('[data-edge="' + v.edge + '"]', board); if (x && g) x.dataset.state = g.dataset.state; });

@@ -2,7 +2,7 @@
  * Realistic fixtures for the STUDIO prototype: six projects at every stage of the journey.
  * Tidemark is the real generated app in specs/tidemark (its spec is read from disk, its preview is :4700).
  */
-import { briefSchema, type Brief, type BriefField } from 'studio-shared';
+import { briefSchema, type AnswerEffects, type Brief, type BriefField } from 'studio-shared';
 
 type FieldInput = [key: string, label: string, type: BriefField['type'], required?: boolean, extra?: Partial<BriefField>];
 const fields = (...xs: FieldInput[]): BriefField[] =>
@@ -191,8 +191,8 @@ export const ACCENTS: Record<string, string> = {
   'brightside-tutors': '#6B655C',
 };
 
-/** `ask`: what the map says of the question (its label) and what it is about (a mention ref), as the interviewer's `ask` tool gives them. */
-type Line = [role: 'STUDIO' | 'PERSON', text: string, dimension?: string, suggestions?: string[], ask?: { label: string; about: string }];
+/** `ask`: what the map says of the question (its label) and what it is about (a mention ref), as the interviewer's `ask` tool gives them; `effects`: what each suggestion would do to the brief, as `preview_answers` gives them. */
+export type Line = [role: 'STUDIO' | 'PERSON', text: string, dimension?: string, suggestions?: string[], ask?: { label: string; about: string; effects?: AnswerEffects }];
 
 /** The interview so far, per project. The last STUDIO line is the open question. */
 export const TRANSCRIPTS: Record<string, Line[]> = {
@@ -247,3 +247,28 @@ export const TRANSCRIPTS: Record<string, Line[]> = {
     ['STUDIO', 'Who matches tutors to families today, and how do families find you?', 'roles', ['A coordinator, by referral', 'Families search online']],
   ],
 };
+
+/**
+ * Harbour Clinics as interview-v2 leaves it after its sixth answer: what the first six answers decided (the brief without what the last three add: the
+ * rebook rule, My day, the texts), two questions the brief holds open (dashed notes on the map), and the seventh question asked, "When a patient misses an
+ * appointment, what should happen?", with what each answer would do to the brief. The seed of a DRAFTING Harbour (`setScenario`); `finished` is the whole of
+ * it, the closing line and all.
+ */
+export function harbourMid(): { brief: Brief; transcript: Line[] } {
+  const brief = structuredClone(BRIEFS.harbour);
+  brief.rules = brief.rules.filter((r) => !/missed appointment|get a text/.test(r.text));
+  brief.notifications = [];
+  brief.screens = brief.screens.filter((x) => x.key !== 'myDay');
+  brief.openQuestions = [
+    { text: 'Do insurers pay the clinic directly, or the patient first?', label: 'Who do insurers pay?', about: 'page:invoices' },
+    { text: 'Can a clinic close for a day, and what happens to its bookings?', label: 'A clinic closed?', about: 'page:clinics' },
+  ];
+  const screen = (key: string) => brief.screens.findIndex((x) => x.key === key);
+  const rule = (text: string, kind: 'computation' | 'automation' | 'validation') => ({ path: 'rules.-', value: { text, kind } });
+  // each answer writes its rule and says on the screen it touches what it now shows: that screen is previewed on the map
+  const fee = [rule('A missed appointment adds £20 to the patient’s next invoice', 'computation'), { path: `screens.${screen('invoices')}.purpose`, value: 'What each visit cost, any missed-visit fee and how it was paid, open ones first' }];
+  const rebook = [rule('A missed appointment texts the patient open times that week', 'automation'), { path: `screens.${screen('today')}.purpose`, value: 'The day’s appointments, by clinic, and who missed one: who is next, who is waiting, who is still to pay' }];
+  const flag = [rule('Two missed appointments in a row flag the patient', 'validation'), { path: `screens.${screen('patients')}.purpose`, value: 'Find and add patients, flagged after two misses; one patient’s visits and invoices' }];
+  const transcript = TRANSCRIPTS.harbour.slice(0, 14).map((l, i): Line => (i === 13 ? [l[0], l[1], l[2], l[3], { ...l[4]!, effects: [fee, rebook, flag, rebook] }] : l));
+  return { brief, transcript };
+}

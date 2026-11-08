@@ -9,9 +9,10 @@ import { test, expect, shot, consoleErrors, drained, answered } from '../fixture
  * a status with `_scenario` first (`play`: a stage under way runs to its end instead of holding).
  */
 const MOCK = '/api/mock/studio';
-type Opts = { play?: boolean; from?: number; at?: number; changes?: boolean; noForms?: boolean; rekey?: boolean; longNames?: boolean };
+/** `finished` (the default here): the whole interview for a DRAFTING website; false: partway through it, two questions held open and the next asked with what each answer would do. */
+type Opts = { play?: boolean; from?: number; at?: number; changes?: boolean; noForms?: boolean; rekey?: boolean; longNames?: boolean; finished?: boolean };
 const scenario = async (request: APIRequestContext, slug: string, status: string, opts: Opts = {}) =>
-  expect((await request.post(`${MOCK}/_scenario`, { data: { slug, status, ...opts } })).ok()).toBe(true);
+  expect((await request.post(`${MOCK}/_scenario`, { data: { slug, status, finished: true, ...opts } })).ok()).toBe(true);
 
 const TEJO = 'ateliertejo', MARROW = 'marrowgrain', LUMEN = 'lumenweddings', NORTH = 'northfieldarchitecture';
 const thread = (page: Page) => page.locator('.s-thread');
@@ -1610,5 +1611,70 @@ test.describe('Technical', () => {
     await expect(page.locator('.k-checklist__item[data-state="waiting"]')).toHaveCount(4);   // it stopped before the checks
     await expect(page.locator('.k-log__line[data-level="error"]')).not.toHaveCount(0);
     await expect(page.locator('.k-err__raw')).toHaveAttribute('data-open', '');   // the details are open in Technical
+  });
+});
+
+test.describe('answer previews on a website', () => {
+  // the mock is one copy per server: leave Marrow & Grain as the other specs find it (the whole interview), not partway
+  test.afterAll(async ({ request }) => { await scenario(request, MARROW, 'DRAFTING'); });
+  const option = (page: Page, i: number) => page.locator('.s-thread .k-question .k-option').nth(i);
+  const ghosts = (page: Page) => page.locator('.s-fm [data-state="ghost"]');
+
+  test('DRAFTING reads like an interview partway; pointing at an answer previews the pages it adds as dashed nodes on the tree, leaving clears them, and picking makes them real', async ({ page, request }) => {
+    const errors = consoleErrors(page);
+    await scenario(request, MARROW, 'DRAFTING', { finished: false });
+    const seed = (await (await request.get(`${MOCK}/projects/${MARROW}/messages`)).json()) as { id: string; text: string; label: string | null; about: string | null; suggestions: string[]; effects: unknown[][] | null }[];
+    const last = seed.at(-1)!;
+    expect(last).toMatchObject({ label: 'Which other pages?', about: 'page:home', suggestions: ['Wholesale and Visit', 'Wholesale only', 'Decide for me'] });
+    expect(last.effects!.map((e) => e?.length)).toEqual([3, 2, 3]);
+    await open(page, MARROW, '', '.s-brief-doc');
+    await expect(page.locator('.s-panel .k-briefpanel__meta[aria-live="polite"]')).toHaveText('About 5 more questions');
+    await expect(page.locator('.s-fm [data-note]')).toHaveCount(3);   // the question being asked and the two the brief holds
+    await expect(node(page, 'wholesale')).toHaveCount(0);
+    await expect(node(page, 'visit')).toHaveCount(0);
+
+    await option(page, 0).hover();   // Wholesale and Visit
+    await expect(node(page, 'wholesale')).toHaveAttribute('data-state', 'ghost');
+    await expect(node(page, 'visit')).toHaveAttribute('data-state', 'ghost');
+    await expect(page.locator('.s-fm-edge[data-state="ghost"]')).toHaveCount(2);   // a line from Home to each
+    expect(await node(page, 'wholesale').evaluate((el) => getComputedStyle(el).borderStyle)).toBe('dashed');
+    await expect(node(page, 'home')).toHaveAttribute('data-state', 'planned');   // what is real stays real
+    await option(page, 1).hover();   // Wholesale only
+    await expect(node(page, 'wholesale')).toHaveAttribute('data-state', 'ghost');
+    await expect(node(page, 'visit')).toHaveCount(0);
+    await page.locator('.s-thread .k-question__title').hover();
+    await expect(ghosts(page)).toHaveCount(0);
+    await expect(node(page, 'wholesale')).toHaveCount(0);
+
+    await option(page, 1).hover();
+    const posted = page.waitForRequest((r) => r.method() === 'POST' && /\/messages$/.test(r.url()));
+    await option(page, 1).click();
+    expect((await posted).postDataJSON()).toEqual({ text: 'Wholesale only', pick: { message: last.id, option: 1 } });
+    await expect(page.locator('.s-brief-doc .k-briefpiece[data-line="page-wholesale"]')).toContainText('Wholesale', { timeout: 6000 });   // the pick's effects are in the brief
+    await expect(node(page, 'wholesale')).toHaveAttribute('data-state', 'planned', { timeout: 6000 });
+    await expect(node(page, 'visit')).toHaveCount(0);
+    await expect(ghosts(page)).toHaveCount(0);
+    // applied once, and its effects are used up
+    const brief = (await (await request.get(`${MOCK}/projects/${MARROW}/brief`)).json()) as { data: { pages: { key: string }[]; contact: { forms: unknown[] } } };
+    expect(brief.data.pages.map((p) => p.key)).toEqual(['home', 'coffees', 'wholesale']);
+    expect(brief.data.contact.forms).toHaveLength(1);
+    const after = (await (await request.get(`${MOCK}/projects/${MARROW}/messages`)).json()) as { id: string; effects: unknown }[];
+    expect(after.find((m) => m.id === last.id)!.effects).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  test('a website’s next question brings its previews after it: the stream says `question.effects`, and they are stored on the message', async ({ request }) => {
+    await scenario(request, MARROW, 'DRAFTING', { finished: false });
+    const seed = (await (await request.get(`${MOCK}/projects/${MARROW}/messages`)).json()) as { id: string }[];
+    // a typed answer to the pages question: the stream is patches, the next question, then its previews
+    const res = await request.post(`${MOCK}/projects/${MARROW}/messages`, { data: { text: 'Wholesale and a journal' } });
+    const events = [...(await res.text()).matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]) as { type: string; id?: string; effects?: unknown[] });
+    const done = events.findIndex((e) => e.type === 'question.done'), fx = events.findIndex((e) => e.type === 'question.effects');
+    expect(done).toBeGreaterThan(-1);
+    expect(fx).toBeGreaterThan(done);   // after the question, not before
+    expect(events[fx].id).toBe(events[done].id);
+    expect(events[fx].id).not.toBe(seed.at(-1)!.id);
+    const stored = (await (await request.get(`${MOCK}/projects/${MARROW}/messages`)).json()) as { id: string; effects: unknown }[];
+    expect(stored.find((m) => m.id === events[fx].id)!.effects).toEqual(events[fx].effects);
   });
 });

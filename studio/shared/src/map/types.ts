@@ -9,7 +9,7 @@ export type Pair = [simple: string, technical: string];
 export type MapStage = 'brief' | 'plan' | 'build';
 
 /** A node's or a record's state. Notes are always planned; edges derive theirs from their ends. */
-export type PieceState = 'raw' | 'firing' | 'planned' | 'built' | 'failed' | 'stopped';
+export type PieceState = 'raw' | 'firing' | 'planned' | 'built' | 'failed' | 'stopped' | 'ghost';
 
 /** Initial states: one for every piece, or some by id (`'today'`, `'rec:patients'`); the rest start raw. */
 export type StateInit = PieceState | Record<string, PieceState>;
@@ -94,6 +94,8 @@ export type MapEdge = {
   kind?: 'soft' | 'dot';
   /** Away from the middle of the node: -1 | 1. */
   off?: number;
+  /** A line the answer being pointed at would add (a preview): drawn dashed, in state `ghost`. */
+  ghost?: boolean;
 };
 
 /** A small verb riding segment `seg` of an edge. */

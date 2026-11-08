@@ -220,16 +220,17 @@ function QuestionSection() {
   const [asked, setAsked] = useState<number | null>(null);
   const [skipped, setSkipped] = useState(0);
   const [shows, setShows] = useState('none');
+  const [previewed, setPreviewed] = useState('none');
   return (
     <Section id="question" title="Question and answered">
       <Col>
         <Spec label="Asking">
           <Question
             title={ASK} options={OPTIONS} meta={{ part: 'Rules', of: '6 of about 10' }} picked={asked} locked={asked !== null}
-            onPick={setAsked} onSkip={() => setSkipped((n) => n + 1)}
+            onPick={setAsked} onSkip={() => setSkipped((n) => n + 1)} onPreview={(i) => setPreviewed(i === null ? 'none' : String(i + 1))}
           />
         </Spec>
-        <p className={prose}>Asked: <Log name="asked">{asked === null ? 'none' : asked + 1}</Log> · Skipped: <Log name="skipped">{skipped}</Log></p>
+        <p className={prose}>Asked: <Log name="asked">{asked === null ? 'none' : asked + 1}</Log> · Skipped: <Log name="skipped">{skipped}</Log> · Pointed at: <Log name="previewed">{previewed}</Log></p>
       </Col>
       <Col>
         <Spec label="Answered" data-specimen="answered">

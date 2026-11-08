@@ -1,0 +1,238 @@
+import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { briefSchema, emptyBrief, emptySiteBrief } from '../src/studio/shared';
+import { asked, events, install, msg, reset, rule, run, world } from './interview-harness';
+
+/**
+ * Answer previews (item 5), on plain inputs (see interview-harness.ts): the question is saved and sent the moment the interviewer asks it,
+ * while it is still writing what each suggestion would do; those effects are stored and sent when they come; a picked suggestion's effects
+ * are applied before the run, when they still apply, and an answer is read as typed in every other case.
+ */
+beforeAll(install);
+beforeEach(reset);
+
+const ask = { type: 'ask', question: 'What must never happen?', dimension: 'rules', suggestions: ['A double booking', 'A late fee'], label: 'What must never happen?', about: '' };
+const first = [{ path: 'rules.-', value: rule('No double bookings') }];
+const second = [{ path: 'rules.-', value: rule('A late fee is £20') }, { path: 'app.audience', value: 'Front desks' }];
+const effects = { type: 'effects', effects: [first, second] };
+const question = { ...msg('STUDIO', 'What must never happen?', 3), suggestions: ['A double booking', 'A late fee'], label: 'x', effects: [first, second] };
+const picked = (i: number, over: Partial<typeof question> = {}) => [msg('PERSON', 'Bookings', 0), msg('STUDIO', 'Who uses it?', 1), msg('PERSON', 'Front desk', 2), { ...question, ...over }, msg('PERSON', question.suggestions[i], 4)];
+const types = (got: { type: string }[]) => got.map((e) => e.type);
+const until = async (ok: () => boolean) => { for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 5)); };
+
+describe('the question comes first, its previews after', () => {
+  test('the question is saved and sent while the run is still going; the previews follow, stored and sent', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.hang = true;
+    run.lines = [{ type: 'brief.patch', path: 'app.name', value: 'Harbour' }, ask, effects];
+    const { got, emit } = events();
+    let over = false;
+    const turn = w.svc().turn(w.project, emit).then((m) => { over = true; return m; });
+    await until(() => got.some((e) => e.type === 'question.effects'));
+    expect(over).toBe(false);   // the process has not ended
+    expect(types(got).filter((t) => t !== 'question.delta')).toEqual(['brief.patch', 'question.done', 'question.effects']);
+    expect(got.indexOf(got.find((e) => e.type === 'question.done')!)).toBeLessThan(got.findIndex((e) => e.type === 'question.effects'));
+    expect(briefSchema.parse(w.brief.data).app.name).toBe('Harbour');   // the patches so far were saved before the question
+    expect(w.created).toHaveLength(1);
+    expect(got.at(-1)).toEqual({ type: 'question.effects', id: 'm99', effects: [first, second] });
+    expect(w.effects.m99).toEqual([first, second]);
+    run.release!();
+    expect((await turn).id).toBe('m99');
+  });
+
+  test('a set that does not read is null on its own; the others are kept', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [ask, { type: 'effects', effects: [[{ path: 3 }], second] }];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(w.effects.m99).toEqual([null, second]);
+    expect(got.at(-1)).toEqual({ type: 'question.effects', id: 'm99', effects: [null, second] });
+  });
+
+  test('no usable previews: nothing stored, nothing sent', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [ask, { type: 'effects', effects: 'nope' }];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(w.effects).toEqual({});
+    expect(types(got)).not.toContain('question.effects');
+  });
+
+  test('an effects line without a question before it is ignored', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [effects];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);   // the run ended without asking: Studio's own question
+    expect(types(got)).not.toContain('question.effects');
+    expect(w.effects).toEqual({});
+  });
+
+  test('the person leaves after the question: the turn stands, the run is not stopped, and the previews are still stored', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.hang = true;
+    run.lines = [ask];
+    const ctrl = new AbortController();
+    const { got, emit } = events();
+    const turn = w.svc().turn(w.project, emit, ctrl.signal);
+    await until(() => got.some((e) => e.type === 'question.done'));
+    ctrl.abort();
+    run.feeds[0](effects);
+    await until(() => 'm99' in w.effects);
+    expect(run.killed).toBe(0);
+    expect(w.effects.m99).toEqual([first, second]);
+    run.release!();
+    expect((await turn).id).toBe('m99');   // no "cancelled"
+  });
+
+  test('the person leaves before the question: nothing is saved, nothing asked, and the run is stopped', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.hang = true;
+    const ctrl = new AbortController();
+    const turn = w.svc().turn(w.project, events().emit, ctrl.signal).catch((e) => e);
+    await until(() => run.started.length > 0);
+    ctrl.abort();
+    expect((await turn).message).toBe('The answer was cancelled.');
+    expect(run.killed).toBeGreaterThan(0);
+    expect(w.created).toEqual([]);
+  });
+
+  test('a brief that will not take the patches stops the run and fails the turn: the question is not made', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.hang = true;
+    run.lines = [{ type: 'brief.patch', op: 'remove', path: 'rules.0', match: 'Words nobody wrote' }, ask];
+    const err = await w.svc().turn(w.project, events().emit).catch((e) => e);
+    expect(err.code).toBe('unsaved');
+    expect(run.killed).toBeGreaterThan(0);
+    expect(w.created).toEqual([]);
+  });
+
+  test('a run that takes too long after the question was saved is stopped, and the turn still stands', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.hang = true;
+    run.lines = [ask];
+    const m = await w.svc(40).turn(w.project, events().emit);
+    expect(m.id).toBe('m99');
+    expect(run.killed).toBeGreaterThan(0);
+  });
+
+  test('a website’s turn does the same: its question first, its previews stored and sent', async () => {
+    const siteRows = [msg('PERSON', 'A site for a bakery', 0), msg('STUDIO', 'Who is it for?', 1, 'audience'), msg('PERSON', 'People nearby', 2)];
+    const w = world('SITE', siteRows, emptySiteBrief());
+    const set = [{ path: 'site.audience', value: 'Locals' }];
+    run.hang = true;
+    run.lines = [{ type: 'ask', question: 'Which pages?', dimension: 'pages', suggestions: ['About', 'Contact'] }, { type: 'effects', effects: [set] }];
+    const { got, emit } = events();
+    const turn = w.svc().turn(w.project, emit);
+    await until(() => got.some((e) => e.type === 'question.effects'));
+    expect(got.at(-1)).toEqual({ type: 'question.effects', id: 'm99', effects: [set, null] });
+    expect(w.effects.m99).toEqual([set, null]);
+    run.release!();
+    await turn;
+  });
+});
+
+describe('a picked suggestion', () => {
+  test('its effects are applied before the run and sent at once; the interviewer is told, on the brief as it now is', async () => {
+    const w = world('APP', picked(1), emptyBrief());
+    run.lines = [ask];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit, undefined, { message: 'm3', option: 1 });
+    expect(types(got).slice(0, 2)).toEqual(['brief.patch', 'brief.patch']);
+    expect(got.slice(0, 2)).toEqual([{ type: 'brief.patch', ...second[0] }, { type: 'brief.patch', ...second[1] }]);
+    const b = briefSchema.parse(w.brief.data);
+    expect(b.rules.map((r) => r.text)).toEqual(['A late fee is £20']);
+    expect(b.app.audience).toBe('Front desks');
+    expect(w.brief.rev).toBe(1);   // one write for the pick
+    const input = run.started[0].input as { brief: { rules: unknown[] }; picked?: { option: number; applied: unknown[] }; answer: string };
+    expect(input.picked).toEqual({ option: 1, applied: second });
+    expect(input.brief.rules).toHaveLength(1);   // the model reads the brief with the effects in it
+    expect(input.answer).toBe('A late fee');
+    expect(w.effects.m3).toBeNull();   // cleared: a retry does not apply them twice
+  });
+
+  test('then the turn goes on: the interviewer’s own patches and its question are saved after them', async () => {
+    const w = world('APP', picked(0), emptyBrief());
+    run.lines = [{ type: 'brief.patch', path: 'app.name', value: 'Harbour' }, ask];
+    await w.svc().turn(w.project, events().emit, undefined, { message: 'm3', option: 0 });
+    const b = briefSchema.parse(w.brief.data);
+    expect(b.rules.map((r) => r.text)).toEqual(['No double bookings']);
+    expect(b.app.name).toBe('Harbour');
+    expect(w.brief.rev).toBe(2);
+    expect(w.created).toHaveLength(1);
+  });
+
+  test.each([
+    ['effects that were not written yet (the run was still going)', picked(0, { effects: null }), { message: 'm3', option: 0 }],
+    ['a set the suggestion has none of', picked(0, { effects: [null, second] }), { message: 'm3', option: 0 }],
+    ['a different message than the one answered', picked(0), { message: 'm1', option: 0 }],
+    ['an option the question does not have', picked(0), { message: 'm3', option: 7 }],
+    ['words that are not the suggestion as written', [...picked(0).slice(0, 4), msg('PERSON', 'Something else', 4)], { message: 'm3', option: 0 }],
+    ['no pick at all', picked(0), null],
+  ])('%s: the answer is read as typed, with no error and nothing applied', async (_, rows, pick) => {
+    const w = world('APP', rows, emptyBrief());
+    run.lines = [ask];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit, undefined, pick);
+    expect(types(got)).not.toContain('brief.patch');
+    expect(briefSchema.parse(w.brief.data).rules).toEqual([]);
+    expect(w.brief.rev).toBe(0);
+    expect((run.started[0].input as { picked?: unknown }).picked).toBeUndefined();
+    expect(got.at(-1)).toMatchObject({ type: 'question.done' });
+  });
+
+  test('effects that no longer apply (an edit landed since): typed, no error, nothing half applied', async () => {
+    const stale = [[{ op: 'remove', path: 'rules.0', match: 'A rule that is gone' }], first];
+    const w = world('APP', picked(0, { effects: stale }), emptyBrief());
+    run.lines = [ask];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit, undefined, { message: 'm3', option: 0 });
+    expect(types(got)).not.toContain('brief.patch');
+    expect(w.brief.rev).toBe(0);
+    expect((run.started[0].input as { picked?: unknown }).picked).toBeUndefined();
+    expect(w.effects.m3).toBeUndefined();   // not cleared: the message's effects are untouched
+  });
+
+  test('a pick applies only the latest STUDIO message’s effects: the old run’s effects land on its own, older message and are never applied', async () => {
+    // run 1 asks (m99) and is still writing its previews when the person picks: that pick finds no effects and is typed
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.hang = true;
+    run.lines = [ask];
+    const { got, emit } = events();
+    const turn1 = w.svc().turn(w.project, emit);
+    await until(() => got.some((e) => e.type === 'question.done'));
+    const release1 = run.release!;
+    run.hang = false;
+    run.lines = [];
+    const row = { ...msg('STUDIO', 'What must never happen?', 3), id: 'm99', suggestions: ['A double booking', 'A late fee'], effects: null as unknown };
+    w.rows.splice(0, w.rows.length, ...asked.slice(0, 3), row, msg('PERSON', 'A double booking', 4));
+    const pick = events();
+    await w.svc().turn(w.project, pick.emit, undefined, { message: 'm99', option: 0 });
+    expect(types(pick.got)).not.toContain('brief.patch');
+    expect((run.started[1].input as { picked?: unknown }).picked).toBeUndefined();   // typed
+    // the old run's previews arrive now: stored on m99, applied by nobody
+    run.feeds[0](effects);
+    await until(() => 'm99' in w.effects);
+    expect(w.effects.m99).toEqual([first, second]);
+    expect(briefSchema.parse(w.brief.data).rules).toEqual([]);
+    // a later pick of m99, once a newer STUDIO message exists, is typed as well
+    const newer = { ...msg('STUDIO', 'Next?', 5), suggestions: ['A double booking'], effects: null as unknown };
+    w.rows.splice(0, w.rows.length, ...asked.slice(0, 3), { ...row, effects: [first, second] }, msg('PERSON', 'A double booking', 4), newer, msg('PERSON', 'A double booking', 6));
+    const later = events();
+    await w.svc().turn(w.project, later.emit, undefined, { message: 'm99', option: 0 });
+    expect(types(later.got)).not.toContain('brief.patch');
+    expect(briefSchema.parse(w.brief.data).rules).toEqual([]);
+    release1();
+    await turn1;
+  });
+
+  test('a website picks the same way, over its own brief', async () => {
+    const set = [{ path: 'site.audience', value: 'Locals' }];
+    const q = { ...msg('STUDIO', 'Who is it for?', 1, 'audience'), suggestions: ['Locals', 'Tourists'], effects: [set, null] };
+    const w = world('SITE', [msg('PERSON', 'A site for a bakery', 0), q, msg('PERSON', 'Locals', 2)], emptySiteBrief());
+    run.lines = [{ type: 'ask', question: 'Which pages?', dimension: 'pages', suggestions: ['About'] }];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit, undefined, { message: 'm1', option: 0 });
+    expect(got[0]).toEqual({ type: 'brief.patch', ...set[0] });
+    expect((w.brief.data as { site: { audience: string } }).site.audience).toBe('Locals');
+    expect((run.started[0].input as { picked: unknown }).picked).toEqual({ option: 0, applied: set });
+  });
+});

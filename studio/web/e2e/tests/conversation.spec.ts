@@ -169,6 +169,43 @@ test.describe('Kiln conversation components', () => {
     await expect(locked.locator('.k-option__tick').first()).toBeVisible();
   });
 
+  test('pointing at or focusing an answer says which (onPreview): the pointer first, then focus; the gaps keep it, leaving the list and blurring clear it, a locked list says nothing', async ({ page }) => {
+    await open(page);
+    const live = sec(page, 'question').locator('.k-question').first();
+    const options = live.locator('.k-option');
+    const said = log(page, 'previewed');
+    await expect(said).toHaveText('none');
+
+    await options.nth(1).hover();
+    await expect(said).toHaveText('2');
+    const a = (await options.nth(1).boundingBox())!, b = (await options.nth(2).boundingBox())!;
+    await page.mouse.move(a.x + a.width / 2, (a.y + a.height + b.y) / 2);   // the gap between two answers keeps the last
+    await page.waitForTimeout(100);
+    await expect(said).toHaveText('2');
+    await options.nth(2).hover();
+    await expect(said).toHaveText('3');
+    await live.locator('h2.k-question__title').hover();   // off the list
+    await expect(said).toHaveText('none');
+
+    await options.nth(0).focus();   // focus previews too
+    await expect(said).toHaveText('1');
+    await page.keyboard.press('Tab');
+    await expect(said).toHaveText('2');
+    await options.nth(3).hover();   // the pointer wins over the focused one
+    await expect(said).toHaveText('4');
+    await live.locator('h2.k-question__title').hover();   // and the focused one is what is left when it goes
+    await expect(said).toHaveText('2');
+    await page.locator('h1').click();   // focus leaves the answers
+    await options.nth(1).blur();
+    await expect(said).toHaveText('none');
+
+    await options.nth(2).click();   // picked: the list is locked, and says nothing more
+    await expect(log(page, 'asked')).toHaveText('3');
+    await options.nth(0).hover();
+    await page.waitForTimeout(100);
+    await expect(said).not.toHaveText('1');
+  });
+
   test('answered questions fold into one line each, and the fold opens', async ({ page }) => {
     await open(page);
     const q = sec(page, 'question');

@@ -9,6 +9,9 @@
  * and relay:
  *   {type:'brief.patch', path, value | op:'remove', match?} · {type:'coverage', ...} · {type:'ask', question, dimension, suggestions, label, about}
  *   {type:'usage', turns, costUsd, spend} · {type:'error', message}
+ * After `ask` the model calls preview_answers once: for each suggestion, the patches it would make if the person sent that suggestion as written
+ * (checked here against the brief as it stands, so each is applied as written when the suggestion is picked): {type:'effects', effects: (BriefPatch[] | null)[]}.
+ * update_brief is closed once ask has been called.
  * Exit 0 when ask was called, 2 when the turn ended without a question, 1 on a crash or bad input.
  *
  * `--mode edit`: the person wrote something into the brief (a sentence of their own, "Take out: …"). The input is
@@ -21,7 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { DEPTH_QUESTIONS, DIMENSIONS, applyPatch, briefSchema, coverage, keepDepth, lint, questionsLeft, spendOf, stageOf, type Brief, type BriefPatch, type DimensionKey } from 'studio-shared';
+import { DEPTH_QUESTIONS, DIMENSIONS, applyPatch, briefSchema, coverage, keepDepth, lint, previewEffects, questionsLeft, spendOf, stageOf, type Brief, type BriefPatch, type DimensionKey } from 'studio-shared';
 import { authProblem, claudeEnv } from './auth.ts';
 import { supportedFonts } from './fonts.ts';
 
@@ -44,12 +47,13 @@ const baseInput = z.object({
   version: z.number(),
   transcript: z.array(z.object({ role: z.string(), text: z.string(), dimension: z.string().nullable().optional() })),
 });
-const inputSchema = baseInput.extend({ answer: z.string() });
+/** `picked`: the answer is a suggestion the person picked, and its effect (these patches) is already in `brief` (the API applied it before this run). */
+const inputSchema = baseInput.extend({ answer: z.string(), picked: z.object({ option: z.number(), applied: z.array(z.unknown()) }).optional() });
 const editInputSchema = baseInput.extend({ edit: z.string().min(1), open: z.string().nullable() });
 type Line = z.infer<typeof inputSchema>['transcript'][number];
 
 /** The system prompt's addendum for an edit (`--mode edit`): the words are the person's own change to the brief, not an answer. */
-const EDIT_ADDENDUM = '\n\n## This turn\nThis turn is an edit the person wrote into the brief. Record it. Don’t ask anything; the open question stays open. If the words leave something undecided, add it to openQuestions (label for the map, about what) instead of guessing.';
+const EDIT_ADDENDUM = '\n\n## This turn\nThis turn is an edit the person wrote into the brief. Record it. Don’t ask anything; the open question stays open. If the words leave something undecided, add it to openQuestions (label for the map, about what) instead of guessing. Use only update_brief: there is no ask and no preview_answers this turn.';
 
 const STOP = new Set('a an the and or but of to in on for with at by from is are be it this that you your do does should would can will what who how when which there their they them we our i me my any as if so not no yes'.split(' '));
 const words = (t: string) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)));
@@ -68,7 +72,7 @@ const REPEAT_AT = 0.6;
 /** Questions are shown large on the page: past this they read as a wall of text. */
 const MAX_WORDS = 60;
 
-function context(brief: Brief, version: number, transcript: Line[], answer: string) {
+function context(brief: Brief, version: number, transcript: Line[], answer: string, picked?: { option: number; applied: unknown[] }) {
   const cov = coverage(brief);
   const items = lint(brief);
   const stage = stageOf(brief, cov);
@@ -89,7 +93,8 @@ function context(brief: Brief, version: number, transcript: Line[], answer: stri
     `<lint>${items.length ? items.map((i) => `${i.level}: ${i.section} — ${i.message}`).join('\n') : 'none'}</lint>`,
     `<transcript>\n${transcript.map((m) => (m.role === 'STUDIO' ? `Studio [${m.dimension ?? '?'}]: ${m.text}` : `Person: ${m.text}`)).join('\n')}\n</transcript>`,
     `<latest_answer>\n${answer}\n</latest_answer>`,
-    'Record what the latest answer tells you with update_brief, then call ask with the next question.',
+    ...(picked ? [`<picked option="${picked.option + 1}">The person picked this suggestion; its effect is already in the brief (${JSON.stringify(picked.applied)}); record only what it implies beyond that.</picked>`] : []),
+    'Record what the latest answer tells you with update_brief, then call ask with the next question, then preview_answers.',
   ].join('\n\n');
 }
 
@@ -119,11 +124,12 @@ async function main() {
   if (problem) { out({ type: 'error', message: problem }); process.exit(1); }
 
   const raw = JSON.parse(readFileSync(process.argv[i + 1], 'utf8'));
-  const input = edit ? { ...editInputSchema.parse(raw), answer: '' } : { ...inputSchema.parse(raw), edit: '', open: null };
+  const input = edit ? { ...editInputSchema.parse(raw), answer: '', picked: undefined } : { ...inputSchema.parse(raw), edit: '', open: null };
   let brief = briefSchema.parse(input.brief);
   // A depth the person picked is theirs: patches may not change it.
   const lockedDepth = brief.context.depthLocked ? brief.context.depth : null;
   let asked = false;
+  let shown: string[] = [];   // the suggestions ask sent
   let recorded = 0;
 
   const updateBrief = tool(
@@ -131,6 +137,7 @@ async function main() {
     'Apply changes to the Brief. A patch sets the value at a dot path ("-" appends to an array; value_json is the new value as JSON text), or with op "remove" takes out the list item at the path whose words are `match` (a rule’s text, a notification’s trigger, a question), or an object key; with no match it takes out the item at that index. Returns the new coverage, the current interview stage and its focus, and any lint problems.',
     { patches: z.array(z.object({ path: z.string().min(1), op: z.enum(['set', 'remove']).optional(), value_json: z.string().optional(), match: z.string().optional() })) },
     async ({ patches }) => {
+      if (asked) return { content: [{ type: 'text', text: 'The question is asked, so the Brief is closed for this turn. Call preview_answers, or stop.' }], isError: true };
       const rejected: { path: string; reason: string }[] = [];
       let applied = 0;
       for (const p of patches) {
@@ -189,11 +196,29 @@ async function main() {
       }
       if (!asked && question.trim()) {
         asked = true;
-        out({ type: 'ask', question: question.trim(), dimension, suggestions: suggestions.map((s) => s.trim()).filter(Boolean).slice(0, 4), label: label ?? '', about: about ?? '' });
+        shown = suggestions.map((s) => s.trim()).filter(Boolean).slice(0, 4);
+        out({ type: 'ask', question: question.trim(), dimension, suggestions: shown, label: label ?? '', about: about ?? '' });
       }
       const lastTwo = earlier.slice(-2).map((m) => m.dimension);
       const note = lastTwo.length === 2 && lastTwo.every((d) => d === dimension) ? ' (Note: that is the third question in a row on this topic; move on next time.)' : '';
-      return { content: [{ type: 'text', text: `ok — the turn is over; stop here.${note}` }] };
+      return { content: [{ type: 'text', text: `ok — now call preview_answers, then stop.${note}` }] };
+    },
+  );
+
+  let previewed = false;
+  const toolPatch = z.object({ path: z.string().min(1), op: z.enum(['set', 'remove']).optional(), value_json: z.string().optional(), match: z.string().optional() });
+  const previewAnswers = tool(
+    'preview_answers',
+    'After ask: for each suggestion you can predict, exactly the update_brief patches you would make if the person sent that suggestion as written (`suggestion` is its index in the list you gave ask, from 0). The person sees each effect on the map when they point at that answer, and picking it applies those patches as written. Skip a suggestion you cannot predict. Call it once; the turn is over after it.',
+    { effects: z.array(z.object({ suggestion: z.number().int(), patches: z.array(toolPatch) })) },
+    async ({ effects }) => {
+      if (!asked) return { content: [{ type: 'text', text: 'Call ask first.' }], isError: true };
+      if (previewed) return { content: [{ type: 'text', text: 'The previews are already sent; stop here.' }], isError: true };
+      previewed = true;
+      // checked against the brief as it stands now, with the refusals update_brief has, so each set is applied as written when its suggestion is picked
+      const list = previewEffects(brief, applyPatch, (p) => keepDepth(p, lockedDepth), shown.length, effects);
+      out({ type: 'effects', effects: list });
+      return { content: [{ type: 'text', text: 'ok — the turn is over; stop here.' }] };
     },
   );
 
@@ -207,20 +232,20 @@ async function main() {
     systemPrompt: edit ? SYSTEM + EDIT_ADDENDUM : SYSTEM,
     tools: [], // no built-in tools at all — only the ones below
     // an edit gets update_brief only: with no ask to call, it cannot ask anything
-    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: edit ? [updateBrief] : [updateBrief, ask] }) },
-    allowedTools: edit ? ['mcp__studio__update_brief'] : ['mcp__studio__update_brief', 'mcp__studio__ask'],
+    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: edit ? [updateBrief] : [updateBrief, ask, previewAnswers] }) },
+    allowedTools: edit ? ['mcp__studio__update_brief'] : ['mcp__studio__update_brief', 'mcp__studio__ask', 'mcp__studio__preview_answers'],
     strictMcpConfig: true,
     permissionMode: 'default',
     thinking: { type: 'adaptive' },
     effort: 'medium', // sharper, industry-aware questions; a few seconds slower per turn
-    maxTurns: edit ? 4 : 8,
+    maxTurns: edit ? 4 : 10,
     abortController: abort,
     env: claudeEnv(),
   };
 
   let failed = false;
   try {
-    const prompt = edit ? editContext(brief, input.version, input.transcript, input.edit, input.open) : context(brief, input.version, input.transcript, input.answer);
+    const prompt = edit ? editContext(brief, input.version, input.transcript, input.edit, input.open) : context(brief, input.version, input.transcript, input.answer, input.picked);
     for await (const m of query({ prompt, options })) {
       if (m.type === 'result') {
         out({ type: 'usage', turns: m.num_turns, costUsd: m.total_cost_usd, spend: spendOf(m.modelUsage) });

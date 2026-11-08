@@ -4,10 +4,10 @@
  * Architecture (still in the interview). Every brief, plan and look is parsed with the real shared schemas, so
  * the fixtures can't drift from the contract.
  */
-import { siteBriefSchema, siteLookSchema, sitePlanSchema, type SiteBrief, type SiteLook, type SitePlan } from 'studio-shared';
+import { siteBriefSchema, siteLookSchema, sitePlanSchema, type AnswerEffects, type SiteBrief, type SiteLook, type SitePlan } from 'studio-shared';
 
-/** `ask`: what the map says of the question (its label) and what it is about (a mention ref), as the interviewer's `ask` tool gives them. */
-type Line = [role: 'STUDIO' | 'PERSON', text: string, dimension?: string, suggestions?: string[], ask?: { label: string; about: string }];
+/** `ask`: what the map says of the question (its label) and what it is about (a mention ref), as the interviewer's `ask` tool gives them; `effects`: what each suggestion would do to the brief, as `preview_answers` gives them. */
+export type Line = [role: 'STUDIO' | 'PERSON', text: string, dimension?: string, suggestions?: string[], ask?: { label: string; about: string; effects?: AnswerEffects }];
 
 /* ------------------------------------------------------------------ Atelier Tejo (LIVE) */
 
@@ -226,6 +226,38 @@ const marrowTranscript: Line[] = [
   ['STUDIO', 'Home, Coffees, Wholesale and Visit, a wholesale form and a newsletter — the brief is ready to review.', 'pages', ['Review the brief']],
 ];
 
+/**
+ * Marrow & Grain two answers in (what the first two questions of its transcript decided), as a DRAFTING website: two questions the brief holds open (dashed
+ * notes under their pages), and the pages question asked, with what each answer would add. Without the pages, forms and contact details that come next, nor
+ * the look, the motion and the voice, which it has yet to ask about.
+ */
+export function marrowMid(): { brief: SiteBrief; transcript: Line[] } {
+  const brief = siteBriefSchema.parse({
+    ...marrowBrief,
+    motion: undefined,   // not asked about yet: the schema's default
+    voice: undefined,
+    pages: marrowBrief.pages.slice(0, 2),
+    contact: { ...marrowBrief.contact, email: '', phone: '', forms: [] },
+    design: { direction: '', imagery: 'photography' },
+    openQuestions: [
+      { text: 'Do you ship outside the UK, and how long does it take?', label: 'Shipping abroad?', about: 'page:coffees' },
+      { text: 'What are the café’s opening hours over Christmas?', label: 'Christmas hours?', about: 'page:home' },
+    ],
+  });
+  const wholesale = marrowBrief.pages[2], visit = marrowBrief.pages[3], form = marrowBrief.contact.forms[0];
+  const add = (page: (typeof marrowBrief.pages)[number]) => ({ path: 'pages.-', value: page });
+  const effects: AnswerEffects = [
+    [add(wholesale), add(visit), { path: 'contact.forms.-', value: form }],
+    [add(wholesale), { path: 'contact.forms.-', value: form }],
+    [add(wholesale), add(visit), { path: 'contact.forms.-', value: form }],
+  ];
+  const transcript = [
+    ...marrowTranscript.slice(0, 5),
+    ['STUDIO', 'Besides Home and Coffees, which pages do people need: one for café accounts, one for visiting the café, or both?', 'pages', ['Wholesale and Visit', 'Wholesale only', 'Decide for me'], { label: 'Which other pages?', about: 'page:home', effects }] as Line,
+  ];
+  return { brief, transcript };
+}
+
 /* ------------------------------------------------------------------ Lumen Weddings (building) */
 
 const lumenBrief = siteBriefSchema.parse({
@@ -291,8 +323,16 @@ const northfieldTranscript: Line[] = [
   ['PERSON', 'Prospective students, especially for the MArch'],
   ['STUDIO', 'What should a student be able to do from the home page — book an open day, download the prospectus, or start an application on the university site?', 'audience', ['Book an open day', 'Download the prospectus', 'Apply']],
   ['PERSON', 'Book an open day'],
-  ['STUDIO', 'Besides Home and Courses, which pages matter: the degree show, research groups, staff, or student life in the city?', 'pages', ['Degree show and research', 'All of them', 'Decide for me'], { label: 'Which other pages?', about: 'page:home' }],
+  ['STUDIO', 'Besides Home and Courses, which pages matter: the degree show, research groups, staff, or student life in the city?', 'pages', ['Degree show and research', 'All of them', 'Decide for me'], { label: 'Which other pages?', about: 'page:home', effects: northfieldEffects() }],
 ];
+
+/** What each answer to Northfield's pages question adds: the pages it names, each with what it is for. */
+function northfieldEffects(): AnswerEffects {
+  const page = (key: string, title: string, purpose: string) => ({ path: 'pages.-', value: { key, title, path: `/${key}`, purpose, sections: [] as string[] } });
+  const show = page('degreeShow', 'Degree show', 'The end-of-year show, project by project'), research = page('research', 'Research', 'The groups and what they are working on');
+  const staff = page('staff', 'Staff', 'Who teaches, and how to reach them'), life = page('studentLife', 'Student life', 'Studio culture and the city around it');
+  return [[show, research], [show, research, staff, life], [show, research]];
+}
 
 /* ------------------------------------------------------------------ exports */
 
@@ -300,11 +340,13 @@ export type SiteFixture = {
   slug: string; name: string; ageH: number; accent: string;
   brief: SiteBrief; look: SiteLook | null; plan: SitePlan | null; transcript: Line[];
   stage: 'drafting' | 'plan-ready' | 'building' | 'live';
+  /** Where its interview stood partway, for a DRAFTING scenario (the fixture itself is the finished one). */
+  mid?: () => { brief: SiteBrief; transcript: Line[] };
 };
 
 export const SITES: SiteFixture[] = [
   { slug: 'ateliertejo', name: 'Atelier Tejo', ageH: 26, accent: '#A4462A', brief: tejoBrief, look: tejoLook, plan: tejoPlan, transcript: tejoTranscript, stage: 'live' },
-  { slug: 'marrowgrain', name: 'Marrow & Grain', ageH: 3, accent: '#2F5D46', brief: marrowBrief, look: marrowLook, plan: marrowPlan, transcript: marrowTranscript, stage: 'plan-ready' },
+  { slug: 'marrowgrain', name: 'Marrow & Grain', ageH: 3, accent: '#2F5D46', brief: marrowBrief, look: marrowLook, plan: marrowPlan, transcript: marrowTranscript, stage: 'plan-ready', mid: marrowMid },
   { slug: 'lumenweddings', name: 'Lumen Weddings', ageH: 1, accent: '#8A5A6B', brief: lumenBrief, look: lumenLook, plan: lumenPlan, transcript: [['PERSON', 'A portfolio site for my wedding photography']], stage: 'building' },
   { slug: 'northfieldarchitecture', name: 'Northfield School of Architecture', ageH: 0.4, accent: '#3B5B7A', brief: northfieldBrief, look: null, plan: null, transcript: northfieldTranscript, stage: 'drafting' },
 ];

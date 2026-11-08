@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { test, expect, shot, consoleErrors, drained } from '../fixtures';
+import { test, expect, shot, consoleErrors, drained, held } from '../fixtures';
 
 /**
  * The Brief view (src/components/studio/views/brief-view.tsx, thread/interview.tsx) on the workspace page, as interview-v2.html
@@ -22,9 +22,11 @@ const PROJECT = /\/api\/mock\/studio\/projects\/harbour$/;
 const BRIEF = /\/api\/mock\/studio\/projects\/harbour\/brief$/;
 const MESSAGES = /\/api\/mock\/studio\/projects\/harbour\/messages$/;
 const EDITS = /\/api\/mock\/studio\/projects\/harbour\/brief\/edits$/;
-const scenario = async (request: APIRequestContext, status: string) => expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status } })).ok()).toBe(true);
+/** `finished`: the whole interview (these tests cut Harbour's transcript themselves); false: DRAFTING partway, as interview-v2 draws it (see `describe('answer previews')`). */
+const scenario = async (request: APIRequestContext, status: string, finished = true) => expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, finished } })).ok()).toBe(true);
 
-type Msg = { id: string; role: 'STUDIO' | 'PERSON'; text: string; dimension: string | null; suggestions: string[]; label: string | null; about: string | null };
+type Effects = (Patch[] | null)[];
+type Msg = { id: string; role: 'STUDIO' | 'PERSON'; text: string; dimension: string | null; suggestions: string[]; label: string | null; about: string | null; effects?: unknown };
 type Screen = { key: string; title: string; roles: string[]; purpose: string; kind: string };
 type BriefData = { roles: { key: string; label: string; description: string; staff: boolean }[]; rules: { text: string }[]; screens: Screen[]; notifications: { when: string }[] };
 type Patch = { op?: 'remove'; path: string; value?: unknown; match?: string };
@@ -66,12 +68,19 @@ type Asking = {
    * An edit is no answer: the transcript, the open question and `left` do not move.
    */
   edit?: { patch?: Patch; error?: 'unsaved' | 'read' | 'status' | 'drop' | 'ends' | 'cut'; hold?: number; cut?: string };
+  /** What each answer of the question open at the start would do to the brief (stored on its message, as the server keeps them). */
+  effects?: unknown;
+  /** The same for the question an answer brings: the stream sends it after `question.done`, and the messages carry it from then on. */
+  then?: unknown;
+  /** The answer's stream is this server's (`held`): the stub only moves the transcript on, so the question the server sends is the one the page reads next. */
+  stream?: string;
 };
 
 /** Harbour cut after `answered` answers; each answer sent gets the transcript's next question back. Returns what was sent. */
 async function asking(page: Page, request: APIRequestContext, o: Asking) {
   const real = (await (await request.get(`${MOCK}/projects/harbour/messages`)).json()) as Msg[];
-  const calls = { messages: [] as string[], patch: [] as unknown[], edits: [] as string[] };
+  const kept: Record<number, unknown> = { [2 * o.answered + 1]: o.effects };   // the effects stored on the messages, by their place in the transcript
+  const calls = { messages: [] as string[], patch: [] as unknown[], edits: [] as string[], store: (at: number, fx: unknown) => { kept[at] = fx; } };   // `store`: the server has written those effects (the next read of the messages has them)
   const said: Record<number, string> = {};
   let n = o.answered, patched = false, refused = false, edited = false;
   await page.route(PROJECT, async (route) => {
@@ -111,7 +120,7 @@ async function asking(page: Page, request: APIRequestContext, o: Asking) {
   });
   await page.route(MESSAGES, async (route) => {
     if (route.request().method() !== 'POST') {
-      return route.fulfill({ json: real.slice(0, 2 * n + 2).map((m, i) => (said[i] ? { ...m, text: said[i] } : m)) });
+      return route.fulfill({ json: real.slice(0, 2 * n + 2).map((m, i) => ({ ...(said[i] ? { ...m, text: said[i] } : m), effects: kept[i] ?? null })) });
     }
     const text = route.request().postDataJSON().text as string;
     calls.messages.push(text);
@@ -126,10 +135,13 @@ async function asking(page: Page, request: APIRequestContext, o: Asking) {
     said[2 * n + 2] = text;
     n++;
     patched = patched || !!o.patch;
+    if (o.then) kept[2 * n + 1] = o.then;
+    if (o.stream) return route.continue({ url: o.stream });
     const frames = [
       ...(o.patch ? [{ type: 'brief.patch', ...o.patch }] : []),
       ...next.text.split(/(?<= )/).map((w) => ({ type: 'question.delta', text: w })),
       { type: 'question.done', id: next.id, dimension: next.dimension, suggestions: next.suggestions, label: next.label ?? '', about: next.about ?? '' },
+      ...(o.then ? [{ type: 'question.effects', id: next.id, effects: o.then }] : []),
     ];
     await route.fulfill({ status: 200, contentType: 'text/event-stream', body: frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join('') });
   });
@@ -1066,7 +1078,7 @@ test.describe('open questions on the map', () => {
       { text: 'Is there a prospectus to download?', label: 'A prospectus?', about: 'page:home' },
       { text: 'Who answers questions about the MArch?', label: 'Who answers?', about: 'page:courses' },
     ];
-    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: NORTH, status: 'DRAFTING' } })).ok()).toBe(true);
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: NORTH, status: 'DRAFTING', finished: true } })).ok()).toBe(true);
     for (const q of held) expect((await request.patch(url, { data: { patches: [{ path: 'openQuestions.-', value: q }] } })).ok()).toBe(true);
     try {
       await page.goto(`/p/${NORTH}`);
@@ -1181,7 +1193,7 @@ test.describe('screenshots', () => {
 
   for (const theme of ['dark', 'light'] as const) test(`brief-view-ask-site-${theme}`, async ({ page, request }) => {
     const NORTH = 'northfieldarchitecture', url = `${MOCK}/projects/${NORTH}/brief`;
-    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: NORTH, status: 'DRAFTING' } })).ok()).toBe(true);
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: NORTH, status: 'DRAFTING', finished: true } })).ok()).toBe(true);
     for (const q of [{ text: 'Is there a prospectus to download?', label: 'A prospectus?', about: 'page:home' }, { text: 'Who answers questions about the MArch?', label: 'Who answers?', about: 'page:courses' }]) await request.patch(url, { data: { patches: [{ path: 'openQuestions.-', value: q }] } });
     await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
     try {
@@ -1205,5 +1217,348 @@ test.describe('screenshots', () => {
     await settle(page);
     await shot(page, 'brief-view-technical');
     await artifact('interview-v2', { view: 'technical', as: 'brief-view-technical' });
+  });
+});
+
+/**
+ * Answer previews (item 5): pointing at an answer of the open question (or focusing it) previews what the interviewer wrote for it, as interview-v2 does:
+ * ghost (dashed) pieces on the map, a dashed ghost sentence when only the brief is in view. Heat, Cinder and motion read the real brief only. These tests
+ * give the transcript's open question the effects its stored message would have (`asking`'s `effects`, or the real DRAFTING seed's own).
+ */
+test.describe('answer previews', () => {
+  // the mock is one copy per server: leave Harbour as the other specs find it (the whole interview), not partway
+  test.afterAll(async ({ request }) => { await scenario(request, 'DRAFTING'); });
+  /** What each answer of the physio question would do (the seventh): the first screen she lands on. "Decide for me" has none written. */
+  const PHYSIO: Effects = [
+    [{ path: 'screens.-', value: MY_DAY }],
+    [{ path: 'screens.-', value: { ...MY_DAY, purpose: 'A calendar of their week', kind: 'calendar' } }],
+    [{ path: 'screens.-', value: { ...MY_DAY, purpose: 'The notes they still have to write', kind: 'list' } }],
+    null,
+  ];
+  const box = async (loc: Locator) => (await loc.boundingBox())!;
+  const option = (page: Page, i: number) => question(page).locator('.k-option').nth(i);
+  const ghosts = (page: Page) => page.locator('.s-fm [data-state="ghost"]');
+  const ghostDoc = (page: Page) => doc(page).locator('.s-brief-ghost');
+  /** What runs on the map right now: a preview never starts anything there. */
+  const running = (page: Page) => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && (a.effect as KeyframeEffect | null)?.target?.closest?.('.s-fm')).length);
+  const frames = (m: Msg) => [...m.text.split(/(?<= )/).map((w) => ({ type: 'question.delta', text: w })), { type: 'question.done', id: m.id, dimension: m.dimension, suggestions: m.suggestions, label: m.label ?? '', about: m.about ?? '' }];
+  const transcript = async (request: APIRequestContext) => (await (await request.get(`${MOCK}/projects/harbour/messages`)).json()) as Msg[];
+
+  test('pointing at an answer previews what it adds: a ghost screen with its lines; another answer swaps it, the gaps keep it, leaving clears it, and nothing real moves', async ({ page, request }) => {
+    const errors = consoleErrors(page);
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 7, effects: PHYSIO });
+    await open(page);
+    await expect(node(page, 'my-day')).toHaveCount(0);
+    const at = await perch(page);
+    expect(await running(page)).toBe(0);
+
+    await option(page, 0).hover();
+    const mine = node(page, 'my-day');
+    await expect(mine).toHaveAttribute('data-state', 'ghost');
+    await expect(mine.locator('.s-fm-node__sub')).toContainText('Today’s patients');
+    await expect(ghosts(page)).not.toHaveCount(0);
+    await expect(page.locator('.s-fm-edge[data-state="ghost"]')).not.toHaveCount(0);   // the lines it brings are dashed
+    expect(await mine.evaluate((el) => getComputedStyle(el).borderStyle)).toBe('dashed');
+    expect(await page.locator('.s-fm-edge[data-state="ghost"] .s-fm-line').first().evaluate((el) => getComputedStyle(el).strokeDasharray)).not.toBe('none');
+    await expect(ghostDoc(page)).toHaveCount(0);   // the map is in view: the brief shows no ghost sentence
+    await expect(doc(page).locator('[data-line="screen-my-day"]')).toHaveCount(0);   // and the brief is not changed
+    await expect(page.locator('.s-fm [data-state="firing"]')).toHaveCount(0);   // a hover never fires a screen
+    expect(await perch(page)).toBe(at);   // nor moves Cinder
+    expect(await running(page)).toBe(0);   // nor animates anything on the map
+
+    await option(page, 1).hover();   // straight to another answer: its preview, in place
+    await expect(mine.locator('.s-fm-node__sub')).toContainText('A calendar of their week');
+    await expect(mine).toHaveAttribute('data-state', 'ghost');
+    await option(page, 3).hover();   // "Decide for me": nothing is written for it, so nothing is shown
+    await expect(node(page, 'my-day')).toHaveCount(0);
+
+    await option(page, 0).hover();
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
+    const a = await box(option(page, 0)), b = await box(option(page, 1));
+    await page.mouse.move(a.x + a.width / 2, (a.y + a.height + b.y) / 2);   // the gap between two answers keeps the last preview
+    await page.waitForTimeout(150);
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
+
+    await page.locator('.k-question__title').hover();   // anywhere else clears it
+    await expect(node(page, 'my-day')).toHaveCount(0);
+    await expect(ghosts(page)).toHaveCount(0);
+    expect(await perch(page)).toBe(at);
+    expect(await running(page)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('an answer that settles an open question drops its note from the preview, and the note is back when the pointer leaves', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING', false);
+    await open(page);
+    await expect(note(page, 'q-0')).toBeVisible();
+    // the seed's "Ask them to rebook" adds a rule and re-words Today: it settles nothing; this one removes the held question about insurers
+    await page.route(MESSAGES, async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      const list = (await (await route.fetch()).json()) as Msg[];
+      list.at(-1)!.effects = [[{ op: 'remove', path: 'openQuestions.0', match: 'Do insurers pay the clinic directly, or the patient first?' }], null, null, null];
+      await route.fulfill({ json: list });
+    });
+    await page.reload();
+    await expect(note(page, 'q-0')).toBeVisible();
+    await option(page, 0).hover();
+    await expect(note(page, 'q-0')).toHaveCount(1);   // the other held question is now the first: the insurers' is gone
+    await expect(note(page, 'q-0')).toHaveAttribute('data-tip', 'Can a clinic close for a day, and what happens to its bookings?');
+    await expect(note(page, 'q-1')).toHaveCount(0);
+    await page.locator('.k-question__title').hover();
+    await expect(note(page, 'q-1')).toHaveCount(1);
+    await expect(note(page, 'q-0')).toHaveAttribute('data-tip', 'Do insurers pay the clinic directly, or the patient first?');
+  });
+
+  test('with the map folded the preview is the sentence, dashed, where it would land: after its group’s sentences, aria-hidden and not editable; a group the brief has not got is made, and both go with the preview', async ({ page, request }) => {
+    await page.setViewportSize({ width: 1100, height: 760 });   // a narrow panel opens with the map folded
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 7, effects: PHYSIO });
+    await open(page);
+    await expect(page.locator('.s-fm')).toBeHidden();
+    await option(page, 0).hover();
+    const line = doc(page).locator('[data-group="screens"] .s-brief-ghost');
+    await expect(line).toHaveCount(1);
+    await expect(line).toContainText('My day');
+    await expect(line).toHaveAttribute('aria-hidden', 'true');
+    await expect(line).toHaveAttribute('data-state', 'raw');
+    await expect(line.locator('[contenteditable]')).toHaveCount(0);
+    expect(await line.evaluate((el) => getComputedStyle(el.querySelector('.k-briefpiece__raw')!).borderStyle)).toBe('dashed');
+    expect(await line.evaluate((el) => !el.nextElementSibling)).toBe(true);   // the last of its group
+    await expect(doc(page).locator('.k-briefpiece__text .k-mention').first()).toBeVisible();   // the real sentences are untouched
+    await option(page, 3).hover();
+    await expect(ghostDoc(page)).toHaveCount(0);
+    await page.locator('.k-question__title').hover();
+    await expect(ghostDoc(page)).toHaveCount(0);
+
+    // a group the brief does not have yet: Messages (the brief of six answers has no notification), before the group that follows it
+    await page.goto('about:blank');
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await asking(page, request, { answered: 6, effects: [[{ path: 'notifications.-', value: { when: 'An appointment is missed', to: 'The patient, with open times that week' } }], null, null, null] });
+    await open(page);
+    await expect(doc(page).locator('[data-group="messages"]')).toHaveCount(0);
+    await option(page, 0).hover();
+    const group = doc(page).locator('section.s-brief-ghost');
+    await expect(group).toHaveCount(1);
+    await expect(group.locator('h3')).toHaveText('Messages');
+    await expect(group.locator('.s-brief-ghost')).toContainText('When an appointment is missed, tell the patient');
+    await expect(group).toHaveAttribute('aria-hidden', 'true');
+    expect(await group.evaluate((el) => (el.nextElementSibling as HTMLElement | null)?.dataset.group)).toBe('look');
+    await page.locator('.k-question__title').hover();
+    await expect(group).toHaveCount(0);
+  });
+
+  test('picking makes the ghost real: the same piece goes from ghost to firing to planned, and the server is told which answer', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const id = (await transcript(request))[15].id;
+    const calls = await asking(page, request, { answered: 7, effects: PHYSIO, patch: ANSWER_PHYSIO, hold: 900 });
+    await open(page);
+    await option(page, 0).hover();
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
+    await page.evaluate(() => {   // what the piece is, every time the map changes
+      const seen: string[] = [], w = window as unknown as { __seen: string[] };
+      w.__seen = seen;
+      new MutationObserver(() => {
+        const s = document.querySelector<HTMLElement>('.s-fm [data-node="my-day"]')?.dataset.state ?? 'absent';
+        if (seen.at(-1) !== s) seen.push(s);
+      }).observe(document.querySelector('.s-fm')!, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] });
+    });
+    const posted = page.waitForRequest((r) => r.method() === 'POST' && MESSAGES.test(r.url()));
+    await option(page, 0).click();
+    expect((await posted).postDataJSON()).toEqual({ text: 'Today’s patients, in order', pick: { message: id, option: 0 } });
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');   // the turn is under way (the stub holds it): the preview stays, the screen does not vanish
+    await expect(doc(page).locator('[data-line="screen-my-day"]')).toContainText('My day', { timeout: 5000 });
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'planned', { timeout: 6000 });
+    expect(await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen)).toEqual(['ghost', 'firing', 'planned']);
+    await expect(ghosts(page)).toHaveCount(0);
+    expect(calls.messages).toEqual(['Today’s patients, in order']);
+  });
+
+  test('a typed answer is never previewed and is sent without a pick', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const calls = await asking(page, request, { answered: 7, effects: PHYSIO });
+    await open(page);
+    await option(page, 0).hover();
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
+    const posted = page.waitForRequest((r) => r.method() === 'POST' && MESSAGES.test(r.url()));
+    await page.getByRole('textbox', { name: 'Message', exact: true }).fill('A map of the morning');
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');   // typing is not a preview: what was under the pointer stays until it moves
+    await page.getByRole('textbox', { name: 'Message', exact: true }).press('Enter');
+    expect((await posted).postDataJSON()).toEqual({ text: 'A map of the morning' });
+    await expect.poll(() => calls.messages).toEqual(['A map of the morning']);
+    await expect(ghosts(page)).toHaveCount(0);   // the turn under way has no preview
+  });
+
+  test('focus previews like the pointer; Tab moves it, leaving the answers clears it, and the number keys pick directly', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const calls = await asking(page, request, { answered: 7, effects: PHYSIO, hold: 300 });
+    await open(page);
+    await option(page, 1).focus();
+    await expect(node(page, 'my-day').locator('.s-fm-node__sub')).toContainText('A calendar of their week');
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
+    await page.keyboard.press('Tab');
+    await expect(node(page, 'my-day').locator('.s-fm-node__sub')).toContainText('The notes they still have to write');
+    await page.keyboard.press('Tab');   // "Decide for me"
+    await expect(node(page, 'my-day')).toHaveCount(0);
+    await page.keyboard.press('Shift+Tab');
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
+    await page.getByRole('textbox', { name: 'Message', exact: true }).focus();
+    await expect(ghosts(page)).toHaveCount(0);
+    await page.locator('.k-question__title').click();
+    await page.keyboard.press('2');
+    await expect.poll(() => calls.messages).toEqual(['Their week']);
+  });
+
+  test('effects that do not apply, that are written wrong, or that are not a list show nothing and break nothing', async ({ page, request }) => {
+    const errors = consoleErrors(page);
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 7, effects: [[{ op: 'remove', path: 'rules.9', match: 'A rule nobody wrote' }], [{ path: 3 }], [{ path: 'screens.-', value: { key: 'x' } }], 'nope'] });
+    await open(page);
+    for (let i = 0; i < 4; i++) {
+      await option(page, i).hover();
+      await page.waitForTimeout(150);
+      await expect(ghosts(page)).toHaveCount(0);
+      await expect(node(page, 'my-day')).toHaveCount(0);
+    }
+    await expect(question(page).locator('.k-option')).toHaveCount(4);   // the question and its answers are there as always
+    expect(errors).toEqual([]);
+  });
+
+  test('effects that are not a list at all are no preview either', async ({ page, request }) => {
+    const errors = consoleErrors(page);
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 7, effects: 'not a list' });
+    await open(page);
+    await option(page, 0).hover();
+    await page.waitForTimeout(150);
+    await expect(ghosts(page)).toHaveCount(0);
+    await expect(question(page).locator('.k-option')).toHaveCount(4);
+    expect(errors).toEqual([]);
+  });
+
+  test('the options unlock when the question is done, while Studio is still writing: the next pick does not wait for the previews, and is sent with its pick', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const all = await transcript(request), next = all[15];
+    const turn = await held(frames(next), [{ type: 'question.effects', id: next.id, effects: PHYSIO }]);
+    try {
+      await asking(page, request, { answered: 6, stream: turn.url });
+      await open(page);
+      await page.keyboard.press('1');   // the sixth question's first answer: its stream is the held one
+      await expect.poll(() => turn.bodies.length).toBe(1);
+      await expect(question(page).locator('.k-question__title')).toHaveText(next.text);
+      await expect(question(page).locator('.k-options')).not.toHaveAttribute('data-locked', '');   // the run is still open, and the options are live
+      await expect(question(page).locator('.k-option').first()).toBeEnabled();
+      await option(page, 1).click();   // picked before its previews exist: sent as a pick all the same, and the server reads it as typed
+      await expect.poll(() => turn.bodies.length).toBe(2);
+      expect(turn.bodies[1]).toEqual({ text: next.suggestions[1], pick: { message: next.id, option: 1 } });
+    } finally {
+      await turn.close();
+    }
+  });
+
+  test('effects that arrive after the question start the preview under a pointer that has not moved', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const next = (await transcript(request))[15];
+    const turn = await held(frames(next), [{ type: 'question.effects', id: next.id, effects: PHYSIO }]);
+    try {
+      const calls = await asking(page, request, { answered: 6, stream: turn.url });
+      await open(page);
+      await page.keyboard.press('1');
+      await expect(question(page).locator('.k-question__title')).toHaveText(next.text);
+      await option(page, 0).hover();
+      await page.waitForTimeout(250);
+      await expect(node(page, 'my-day')).toHaveCount(0);   // no previews yet: nothing is shown, and no spinner either
+      await expect(question(page).locator('.k-option').first().locator('.k-spinner, [aria-busy]')).toHaveCount(0);
+      calls.store(15, PHYSIO);   // the server has them
+      turn.release();            // and says so
+      await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');   // in place: the pointer did not move
+      await page.locator('.k-question__title').hover();
+      await expect(ghosts(page)).toHaveCount(0);
+    } finally {
+      await turn.close();
+    }
+  });
+
+  test('a stream that drops after the question is no failure: no sentence, the question stands and its answers can be picked', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const next = (await transcript(request))[15];
+    const turn = await held(frames(next), [], { drop: true });
+    try {
+      const calls = await asking(page, request, { answered: 6, stream: turn.url });
+      await open(page);
+      await page.keyboard.press('1');
+      await expect(question(page).locator('.k-question__title')).toHaveText(next.text);
+      turn.release();   // the connection goes: no effects, no end of stream
+      await page.waitForTimeout(600);
+      await expect(page.locator('.k-toast')).toHaveCount(0);
+      await expect(question(page).locator('.k-question__title')).toHaveText(next.text);
+      await expect(question(page).locator('.k-options')).not.toHaveAttribute('data-locked', '');
+      await option(page, 0).click();
+      await expect.poll(() => calls.messages).toHaveLength(2);
+    } finally {
+      await turn.close();
+    }
+  });
+
+  /** The viewports the layout is held at, and the one the map is folded at (its brief shows the ghost sentences). */
+  for (const [name, w, h, theme] of [['1440-dark', 1440, 900, 'dark'], ['1440-light', 1440, 900, 'light'], ['1280-dark', 1280, 800, 'dark'], ['1100-dark', 1100, 760, 'dark']] as const) {
+    test(`brief-view-ghost-${name}: an answer previewed, as interview-v2 draws it`, async ({ page, request, artifact }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
+      await scenario(request, 'DRAFTING', false);
+      await open(page);
+      await page.mouse.move(0, 0);
+      await page.waitForTimeout(1400);
+      await option(page, 1).hover();   // Ask them to rebook
+      // the map is in view from 1280: its screen is the preview; narrower, the map is folded and the brief shows the sentences instead
+      if (w >= 1280) await expect(node(page, 'today')).toHaveAttribute('data-state', 'ghost');
+      else await expect(ghostDoc(page).first()).toBeVisible();
+      await page.waitForTimeout(400);
+      await shot(page, `brief-view-ghost-${name}`);
+      if (name === '1440-dark') await artifact('interview-v2', { as: 'brief-view-ghost-1440-dark', act: async (screen) => { await screen.locator('.s-iv2-ask .k-option').nth(1).hover(); await screen.waitForTimeout(500); } });
+    });
+  }
+
+  test('on a phone the answers are on one tab and the brief on the other: a preview widens nothing and leaves nothing behind', async ({ page, request }) => {
+    const errors = consoleErrors(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await scenario(request, 'DRAFTING', false);
+    await page.goto('/p/harbour');
+    await expect(option(page, 0)).toBeVisible();
+    for (const i of [0, 1, 2, 3]) {
+      await option(page, i).hover();
+      await page.waitForTimeout(150);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    }
+    await page.locator('.k-question__title').hover();
+    await page.locator('.s-tabs').getByRole('button', { name: 'Brief' }).click();
+    await expect(doc(page).locator('[data-line="roles"]')).toBeVisible();
+    await expect(ghostDoc(page)).toHaveCount(0);   // no ghost sentence stays in the brief
+    await expect(ghosts(page)).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('DRAFTING reads like interview-v2 partway: the head counts the questions left, two held questions are dashed notes, and the seventh question has its answers’ effects', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING', false);
+    const seed = await transcript(request), last = seed.at(-1)!;
+    expect(seed).toHaveLength(14);
+    expect(last).toMatchObject({ text: 'When a patient misses an appointment, what should happen?', label: 'If they miss it?', about: 'page:today', suggestions: ['Charge a £20 fee', 'Ask them to rebook', 'Flag them after two', 'Decide for me'] });
+    expect((last.effects as Effects).map((e) => e?.length ?? 0)).toEqual([2, 2, 2, 2]);
+    await page.goto('/p/harbour');
+    await expect(question(page).locator('.k-question__title')).toHaveText(last.text);
+    await expect(page.locator('.k-briefpanel__meta[aria-live="polite"]')).toHaveText('About 5 more questions');
+    await expect(note(page, 'q-open')).toHaveText('If they miss it?');
+    await expect(note(page, 'q-0')).toHaveText('Who do insurers pay?');
+    await expect(note(page, 'q-1')).toHaveText('A clinic closed?');
+    await expect(page.locator('.s-brief-ready')).toHaveCount(0);   // not ready: no approval card either
+    await expect(page.getByRole('group', { name: 'The brief is ready to plan' })).toHaveCount(0);
+    // each answer is previewed on the screen it touches
+    for (const [i, id] of [[0, 'invoices'], [1, 'today'], [2, 'patients']] as const) {
+      await option(page, i).hover();
+      await expect(node(page, id)).toHaveAttribute('data-state', 'ghost');
+      await expect(ghosts(page)).toHaveCount(1);
+    }
+    await page.locator('.k-question__title').hover();
+    await expect(ghosts(page)).toHaveCount(0);
   });
 });

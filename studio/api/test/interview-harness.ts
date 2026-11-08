@@ -2,6 +2,7 @@ import { mock } from 'bun:test';
 import { Logger } from '@nestjs/common';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { Prisma } from '../src/prisma/client';
 import type { InterviewEvent } from '../src/studio/shared';
 
 /**
@@ -13,8 +14,8 @@ import type { InterviewEvent } from '../src/studio/shared';
 const src = (f: string) => path.resolve(import.meta.dir, '../src/studio', f);
 
 /** What the stubbed interviewer prints, and what it was started with. `hang`: it never ends until it is stopped (a run that takes too long). */
-export const run = { lines: [] as object[], started: [] as { args: string[]; input: Record<string, unknown> }[], problem: null as string | null, hang: false, release: undefined as (() => void) | undefined };
-export const reset = () => Object.assign(run, { lines: [], started: [], problem: null, hang: false, release: undefined });
+export const run = { lines: [] as object[], started: [] as { args: string[]; input: Record<string, unknown> }[], problem: null as string | null, hang: false, release: undefined as (() => void) | undefined, feeds: [] as ((l: object) => void)[], killed: 0 };
+export const reset = () => Object.assign(run, { lines: [], started: [], problem: null, hang: false, release: undefined, feeds: [], killed: 0 });
 
 let InterviewService: typeof import('../src/studio/interview.service').InterviewService;
 let SiteInterviewService: typeof import('../src/studio/site/site-interview.service').SiteInterviewService;
@@ -27,9 +28,10 @@ export async function install() {
   const paths = await import(src('paths'));
   mock.module(src('proc'), () => ({
     ...proc,
-    killGroup: async () => run.release?.(),
+    killGroup: async () => { run.killed++; run.release?.(); },
     spawnGroup: (_cmd: string, args: string[], opts: { onLine?: (l: string) => void }) => {
       run.started.push({ args, input: JSON.parse(readFileSync(args[args.indexOf('--input') + 1], 'utf8')) });   // the file is gone when the run ends
+      run.feeds.push((l) => opts.onLine?.(JSON.stringify(l)));   // a line the run prints later: run.feeds[n](line) for the nth run
       for (const l of run.lines) opts.onLine?.(JSON.stringify(l));
       return { child: { pid: 1 }, done: run.hang ? new Promise<number>((done) => { run.release = () => done(143); }) : Promise.resolve(0) };
     },
@@ -42,19 +44,22 @@ export async function install() {
 }
 
 const now = new Date('2026-11-07T10:00:00Z');
-export const msg = (role: 'STUDIO' | 'PERSON', text: string, i: number, dimension: string | null = role === 'STUDIO' ? 'rules' : null) => ({ id: `m${i}`, projectId: 'p1', role, text, dimension, suggestions: [] as string[], label: null as string | null, about: null as string | null, createdAt: new Date(now.getTime() + i) });
+export const msg = (role: 'STUDIO' | 'PERSON', text: string, i: number, dimension: string | null = role === 'STUDIO' ? 'rules' : null) => ({ id: `m${i}`, projectId: 'p1', role, text, dimension, suggestions: [] as string[], label: null as string | null, about: null as string | null, effects: null as unknown, createdAt: new Date(now.getTime() + i) });
 export const rule = (text: string) => ({ text, kind: 'validation' as const });
 
 /** A project's rows and its one brief row; `prisma` honours `rev` as the database does. `created`: every message written. */
 export function world(kind: 'APP' | 'SITE', rows: ReturnType<typeof msg>[], data: unknown) {
   const w = {
     rows, created: [] as { role: string; text: string; dimension?: string | null; suggestions?: string[]; label?: string | null; about?: string | null }[], usage: [] as { label: string }[], projectUpdates: [] as unknown[],
+    /** What was written to a message after it was made: its effects, by message id (null: cleared). */
+    effects: {} as Record<string, unknown>,
     brief: { id: 'b1', projectId: 'p1', version: 1, data, coverage: 0, rev: 0, approvedAt: null as Date | null, createdAt: now },
   };
   const prisma = {
     message: {
       findMany: async () => w.rows,
-      create: async ({ data: d }: { data: { role: 'STUDIO' | 'PERSON'; text: string; dimension?: string | null; suggestions?: string[]; label?: string | null; about?: string | null } }) => { w.created.push({ role: d.role, text: d.text, dimension: d.dimension, suggestions: d.suggestions, label: d.label, about: d.about }); return { ...msg(d.role, d.text, 99, d.dimension ?? null), suggestions: d.suggestions ?? [], label: d.label ?? null, about: d.about ?? null }; },
+      create: async ({ data: d }: { data: { role: 'STUDIO' | 'PERSON'; text: string; dimension?: string | null; suggestions?: string[]; label?: string | null; about?: string | null } }) => { w.created.push({ role: d.role, text: d.text, dimension: d.dimension, suggestions: d.suggestions, label: d.label, about: d.about }); return { ...msg(d.role, d.text, 98 + w.created.length, d.dimension ?? null), suggestions: d.suggestions ?? [], label: d.label ?? null, about: d.about ?? null }; },
+      update: async ({ where, data: d }: { where: { id: string }; data: { effects: unknown } }) => { w.effects[where.id] = d.effects === Prisma.DbNull ? null : d.effects; },
     },
     brief: {
       findFirst: async () => structuredClone(w.brief),

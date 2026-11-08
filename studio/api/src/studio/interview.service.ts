@@ -2,13 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Project as ProjectRow } from '../prisma/client';
+import type { Message as MessageRow, Project as ProjectRow } from '../prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { applyPick, streamQuestion, type AnswerPick } from './interview-ask';
 import { InterviewError, saveTurn } from './interview-error';
 import { INTERVIEWER_ENTRY, REPO, claudeChildEnv, claudeProblem } from './paths';
 import { killGroup, spawnGroup } from './proc';
 import { FIRST_QUESTION, ProjectsService } from './projects.service';
-import { DIMENSIONS, INTERVIEW_TURN_LIMIT_MS, cleanAsk, coverage, patchOfEvent, stageOf, type BriefPatch, type DimensionKey, type InterviewEvent, type ModelSpend } from './shared';
+import { DIMENSIONS, INTERVIEW_TURN_LIMIT_MS, cleanAsk, coverage, patchOfEvent, readEffects, stageOf, type BriefPatch, type DimensionKey, type InterviewEvent, type ModelSpend } from './shared';
 import { UsageService } from './usage.service';
 
 const DIMENSION_KEYS = new Set<string>(DIMENSIONS.map((d) => d.key));
@@ -28,6 +29,7 @@ const FALLBACK: Record<DimensionKey, string> = {
 };
 
 type Asked = { question: string; dimension: DimensionKey; suggestions: string[]; label: string; about: string };
+type Hooks = { ask?: (asked: Asked, patches: BriefPatch[]) => Promise<void>; effects?: (raw: unknown) => Promise<void> };
 
 /**
  * The Interviewer: one Agent SDK run per answer (studio/builder/src/interviewer.ts, spec §11). It
@@ -49,15 +51,22 @@ export class InterviewService {
 
   /**
    * One run of the interviewer on `input` (`args`: the mode it is started in): its patches and coverage go to `emit` as they come,
-   * its usage is recorded under `label`, and what it learned is returned. Nothing is saved here. `again`: what the person is told to do
-   * if the run takes too long (it is stopped after `limitMs`).
+   * its usage is recorded under `label`, and what it learned is returned. Nothing is saved here, except through `hooks`. `again`: what
+   * the person is told to do if the run takes too long (it is stopped after `limitMs`).
+   *
+   * `hooks` are what a turn does the moment the interviewer says it (item 5), one after another, so the question is saved before its
+   * previews: `ask` gets the question and the patches written so far, `effects` gets what each suggestion would do. Once `ask` has
+   * finished the turn stands: an abort after it no longer stops the run, which goes on writing the previews (its limit still applies).
+   * A hook that throws stops the run and is thrown from here.
    */
-  private async run(project: ProjectRow, input: object, args: string[], label: string, again: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal) {
+  private async run(project: ProjectRow, input: object, args: string[], label: string, again: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal, hooks: Hooks = {}) {
     const dir = mkdtempSync(path.join(tmpdir(), 'studio-turn-'));
     const file = path.join(dir, 'input.json');
     writeFileSync(file, JSON.stringify(input));
 
-    const got = { patches: [] as BriefPatch[], asked: null as Asked | null, failure: null as string | null, stderr: [] as string[], aborted: false };
+    const got = { patches: [] as BriefPatch[], asked: null as Asked | null, failure: null as string | null, stderr: [] as string[], aborted: false, kept: false, hookFailed: null as unknown };
+    let chain: Promise<void> = Promise.resolve();
+    const inOrder = (hook: () => Promise<void>) => { chain = chain.then(hook).catch((e) => { got.hookFailed ??= e; stop(); }); };
     const run = spawnGroup('bun', [INTERVIEWER_ENTRY, '--input', file, ...args], {
       cwd: REPO,
       env: claudeChildEnv(),
@@ -72,7 +81,13 @@ export class InterviewService {
           emit(e as InterviewEvent);
         } else if (e.type === 'ask' && typeof e.question === 'string' && !got.asked) {
           const dimension = DIMENSION_KEYS.has(String(e.dimension)) ? (e.dimension as DimensionKey) : 'purpose';
-          got.asked = { question: e.question, dimension, suggestions: Array.isArray(e.suggestions) ? (e.suggestions as string[]).slice(0, 4) : [], ...cleanAsk(e) };
+          const asked: Asked = { question: e.question, dimension, suggestions: Array.isArray(e.suggestions) ? (e.suggestions as string[]).slice(0, 4) : [], ...cleanAsk(e) };
+          got.asked = asked;
+          const written = [...got.patches];
+          if (hooks.ask && !signal?.aborted) inOrder(async () => { await hooks.ask!(asked, written); got.kept = true; });   // an answer cancelled before its question is asked asks nothing
+        } else if (e.type === 'effects' && hooks.effects) {
+          const raw = e.effects;
+          inOrder(() => hooks.effects!(raw));
         } else if (e.type === 'error' && typeof e.message === 'string') {
           got.failure = e.message;
         } else if (e.type === 'usage') {
@@ -88,26 +103,37 @@ export class InterviewService {
     });
 
     const stop = () => void killGroup(run.child.pid, 1000);
-    signal?.addEventListener('abort', stop, { once: true });
+    const onAbort = () => { if (!got.kept) stop(); };   // the question is saved: let the run finish writing its previews
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) onAbort();
     const timer = setTimeout(() => { got.failure ??= `The interviewer took too long. ${again}`; stop(); }, this.limitMs);
     try {
       await run.done;
+      await chain;
     } finally {
       clearTimeout(timer);
-      signal?.removeEventListener('abort', stop);
+      signal?.removeEventListener('abort', onAbort);
       rmSync(dir, { recursive: true, force: true });
     }
+    if (got.hookFailed) throw got.hookFailed;
     got.aborted = !!signal?.aborted;
     return got;
   }
 
-  /** Runs one turn for the project's latest PERSON message; `emit` receives the stream. */
-  async turn(project: ProjectRow, emit: (e: InterviewEvent) => void, signal?: AbortSignal) {
+  /**
+   * Runs one turn for the project's latest PERSON message; `emit` receives the stream. `pick`: the answer is a suggestion of the question
+   * it replies to; its stored effects are applied first when they still apply (see `applyPick`), and the interviewer is told.
+   *
+   * The question is saved and streamed the moment the interviewer asks it, while it is still writing the previews (item 5): the patches
+   * so far are saved first, then the message, then `question.done`; the previews are stored and sent when they come.
+   */
+  async turn(project: ProjectRow, emit: (e: InterviewEvent) => void, signal?: AbortSignal, pick?: AnswerPick | null) {
     const problem = claudeProblem();
     if (problem) throw new InterviewError(problem);
 
     const rows = await this.prisma.message.findMany({ where: { projectId: project.id }, orderBy: { createdAt: 'asc' } });
     const answer = [...rows].reverse().find((m) => m.role === 'PERSON')?.text ?? project.oneLiner ?? '';
+    const picked = await applyPick(this.prisma, rows, pick ?? null, (patches) => this.projects.writeBrief(project, { patches }), emit, (why) => this.log.warn(`a picked suggestion's effects did not apply for ${project.slug}: ${why}`));
     const cur = await this.projects.latestBrief(project.id);
     if (!cur) throw new InterviewError('This project has no brief');
     const brief = this.projects.briefData(cur);
@@ -116,28 +142,38 @@ export class InterviewService {
     const questions = rows.filter((m) => m.role === 'STUDIO').length;
     const label = questions ? `Interview · answer ${questions}` : 'Interview · opening question';
     const transcript = rows.slice(0, -1).map((m) => ({ role: m.role, text: m.text, dimension: m.dimension }));
-    const got = await this.run(project, { brief, version: cur.version, transcript, answer }, [], label, 'Send your answer again.', emit, signal);
+    let msg: MessageRow | null = null;
+    const got = await this.run(project, { brief, version: cur.version, transcript, answer, ...(picked ? { picked } : {}) }, [], label, 'Send your answer again.', emit, signal, {
+      ask: async (asked, patches) => {
+        // The patches were validated by the interviewer against the same schema; persist them in one go.
+        if (patches.length) await saveTurn(() => this.projects.writeBrief(project, { patches }), (why) => this.log.warn(`could not save the interview's patches for ${project.slug}: ${why}`));
+        msg = await this.say(project, asked.question, asked.dimension, asked.suggestions, { label: asked.label, about: asked.about }, emit);
+      },
+      effects: async (raw) => {
+        const effects = msg && readEffects(raw, (msg.suggestions as string[]).length);
+        if (!msg || !effects?.some(Boolean)) return;
+        await this.projects.setEffects(msg.id, effects);
+        emit({ type: 'question.effects', id: msg.id, effects });
+      },
+    });
+    if (msg) return msg;   // the turn stands from the question on: whatever happened after it (an abort, the run's end) is not its failure
     if (got.aborted) throw new InterviewError('The answer was cancelled.');
 
-    // The patches were validated by the interviewer against the same schema; persist them in one go.
+    // no question came (the run failed, or ended without one): the patches are saved, and the stage's own question is asked
     let latest = brief;
     if (got.patches.length) {
       const saved = await saveTurn(() => this.projects.writeBrief(project, { patches: got.patches }), (why) => this.log.warn(`could not save the interview's patches for ${project.slug}: ${why}`));
       latest = this.projects.briefData(saved);
     }
+    if (got.failure) throw new InterviewError(got.failure);
+    if (got.stderr.length) this.log.warn(`interviewer for ${project.slug} ended without a question: ${got.stderr.slice(-3).join(' | ')}`);
+    const dimension = stageOf(latest).focus ?? coverage(latest).weakest ?? 'purpose';
+    return this.say(project, FALLBACK[dimension], dimension, [], { label: '', about: '' }, emit);
+  }
 
-    const asked = got.asked;
-    if (!asked) {
-      if (got.failure) throw new InterviewError(got.failure);
-      if (got.stderr.length) this.log.warn(`interviewer for ${project.slug} ended without a question: ${got.stderr.slice(-3).join(' | ')}`);
-    }
-    const dimension = asked?.dimension ?? stageOf(latest).focus ?? coverage(latest).weakest ?? 'purpose';
-    const text = asked?.question ?? FALLBACK[dimension];
-    for (const chunk of text.match(/\S+\s*/g) ?? [text]) {
-      emit({ type: 'question.delta', text: chunk });
-      await new Promise((r) => setTimeout(r, 18));
-    }
-    const suggestions = asked?.suggestions ?? [], onMap = { label: asked?.label ?? '', about: asked?.about ?? '' };
+  /** Streams Studio's question, keeps it as a message and says it is done. */
+  private async say(project: ProjectRow, text: string, dimension: DimensionKey, suggestions: string[], onMap: { label: string; about: string }, emit: (e: InterviewEvent) => void) {
+    await streamQuestion(emit, text);
     const msg = await this.projects.addMessage(project.id, { role: 'STUDIO', text, dimension, suggestions, ...onMap });
     emit({ type: 'question.done', id: msg.id, dimension, suggestions, ...onMap });
     return msg;

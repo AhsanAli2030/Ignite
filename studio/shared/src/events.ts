@@ -4,7 +4,7 @@
  */
 import type { DimensionKey } from './coverage';
 import type { Sketch } from './page-sketch';
-import type { BriefPatch } from './patch';
+import type { AnswerEffects, BriefPatch } from './patch';
 import type { PageState, ScreensPlan } from './screens';
 import type { ErdDoc, RawEntity, RawRole, RawWorkflow } from './spec-graph';
 import type { SiteLook } from './site/look';
@@ -245,6 +245,8 @@ export type InterviewEvent =
   | { type: 'question.delta'; text: string }
   /** `label` and `about`: what the map says of the question and what it is about (a mention ref), '' for none (item 6). */
   | { type: 'question.done'; id: string; dimension: DimensionKey; suggestions: string[]; label?: string; about?: string }
+  /** What each suggestion of the question `id` would do to the brief (item 5): sent after `question.done`, once, while the interviewer is still writing, when it has any. */
+  | { type: 'question.effects'; id: string; effects: AnswerEffects }
   | ({ type: 'brief.patch' } & BriefPatch)   // a set, or a removal by its words (`patchOfEvent` reads it)
   | { type: 'coverage'; total: number; byDimension: Record<DimensionKey, number>; weakest: DimensionKey | null }
   /** An edit the person wrote into the brief was read and saved (`POST /brief/edits`): `applied` patches. It ends the stream, as `question.done` ends a turn's. */

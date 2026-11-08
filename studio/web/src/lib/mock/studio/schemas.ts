@@ -4,7 +4,7 @@
  * Nest endpoints must satisfy the same schemas (the UI Contract).
  */
 import { z } from 'zod';
-import { briefSchema, type TilePicture } from 'studio-shared';
+import { briefSchema, type AnswerEffects, type TilePicture } from 'studio-shared';
 
 /** LIVE: the last build passed and the app answers on its port; STOPPED: it passed but isn't running. */
 /** SPECCING: the Spec stage is writing the data model and workflows; SPEC_READY: they passed and await approval. */
@@ -59,6 +59,11 @@ export const messageSchema = z.object({
   /** What the map says of a question that is open, and what it is about (a mention ref); null for none. */
   label: z.string().nullable().default(null),
   about: z.string().nullable().default(null),
+  /**
+   * What each suggestion would do to the brief (item 5), by index: its patches, null where it has none. Not parsed here: the host reads it with
+   * `readEffects`, so a malformed one is no preview rather than a broken thread.
+   */
+  effects: z.custom<AnswerEffects>().nullable().default(null),
   createdAt: z.string(),
 });
 

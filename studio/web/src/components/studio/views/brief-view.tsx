@@ -7,6 +7,10 @@
  * waits by the screen the open question is about (or at home). The two are linked both ways (interview-v2-screen.js `light`,
  * `lightRef`, `hold`): a sentence or a mention lights what it names on the map, a screen lights the sentences that name it, and a
  * click on a screen opens its first sentence and keeps both lit until a click elsewhere or Esc.
+ *
+ * Pointing at an answer of the open question (or focusing it) previews it (interview-v2's `syncPreview`): the brief with the answer's stored patches applied
+ * (`iv.ghost`) is drawn as the map, what it adds or changes in the state `ghost` (dashed), and, when only the brief is in view, as dashed sentences in the
+ * document. Heat, Cinder and motion read the real brief only: a preview never fires a screen, never moves Cinder and never animates.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type AskedQuestion, type Brief, type MapData, mapFromBrief, mapFromSite, nodeOfRef, questionNotes, type SiteBrief } from 'studio-shared';
@@ -134,15 +138,32 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const splits = useSplits();
   const brief: AnyBrief | undefined = p ? iv.live ?? view?.data : undefined;   // until the project says which it is, there is no brief to draw
   const { text: qText, label: qLabel, about: qAbout } = iv.open ?? { text: '', label: '', about: '' };   // the question waiting for an answer: by its words, so a new Line of the same one redraws nothing
-  const data = useMemo(() => (brief ? briefMap(brief, site, qText ? { text: qText, label: qLabel, about: qAbout } : null) : null), [brief, site, qText, qLabel, qAbout]);
+  const asked = useMemo(() => (qText ? { text: qText, label: qLabel, about: qAbout } : null), [qText, qLabel, qAbout]);
+  const data = useMemo(() => (brief ? briefMap(brief, site, asked) : null), [brief, site, asked]);
+  // the answer being pointed at: the brief with its patches applied (none that apply, or none that change anything, is no preview)
+  const ghostBrief = useMemo(() => {
+    if (!brief || !iv.ghost) return null;
+    const apply = docModel(site ? 'SITE' : 'APP').apply;
+    try { return iv.ghost.reduce(apply, brief); } catch { return null; }
+  }, [brief, iv.ghost, site]);
+  const ghostMap = useMemo(() => (ghostBrief ? briefMap(ghostBrief, site, asked) : null), [ghostBrief, site, asked]);
+  /** The map as it is drawn: the preview's when it differs from the real one; and the screens it adds or changes. */
+  const [shownMap, ghostIds] = useMemo(() => {
+    if (!data || !ghostMap || JSON.stringify(ghostMap) === JSON.stringify(data)) return [data, null] as const;
+    const was = new Map(data.nodes.map((n) => [n.id, what(n)])), lines = new Set(data.edges.map((e) => e.id));
+    // what the answer adds is previewed: the screens it adds or changes, and the lines it adds
+    return [{ ...ghostMap, edges: ghostMap.edges.map((e) => (lines.has(e.id) ? e : { ...e, ghost: true })) }, new Set(ghostMap.nodes.filter((n) => was.get(n.id) !== what(n)).map((n) => n.id))] as const;
+  }, [data, ghostMap]);
+  const nodeStates = useMemo(() => (shownMap && ghostIds?.size ? Object.fromEntries(shownMap.nodes.map((n) => [n.id, ghostIds.has(n.id) ? 'ghost' as const : 'planned' as const])) : 'planned' as const), [shownMap, ghostIds]);
   const map = useRef<FlowMapEngine>(null);
   const [tab, setTab] = useState<'brief' | 'map'>('brief');
   const [hot, setHot] = useState(false);
   const heat = useRef(new Map<string, number>());   // a screen being made, and the round that fired it last
   const gen = useRef(0);       // a newer trip for Cinder makes the older one stop where it is
   const cycling = useRef(false);
-  const latest = useRef({ open: iv.open, brief, data, answering: iv.answering, site });
-  useEffect(() => { latest.current = { open: iv.open, brief, data, answering: iv.answering, site }; });
+  const previewing = shownMap !== data;   // the board is drawn for a preview: Cinder keeps to where it is
+  const latest = useRef({ open: iv.open, brief, data, answering: iv.answering, site, previewing });
+  useEffect(() => { latest.current = { open: iv.open, brief, data, answering: iv.answering, site, previewing }; });
 
   /**
    * Where Cinder waits (interview-v2's `waitBy`): the open question's note, else the screen the question is about, each only when Cinder can
@@ -299,6 +320,30 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- waitBy reads refs
   }, [cinder]);
 
+  // The engine draws the board again for a preview, and its pieces are new elements: Cinder is set on the new copy of the piece it sat on, where it is, with no hop
+  // (it never moves for a preview). The same when the preview ends.
+  const wasPreviewing = useRef(false);
+  useLayoutEffect(() => {
+    const was = wasPreviewing.current;
+    wasPreviewing.current = previewing;
+    const root = map.current?.root, perch = cinder?.state().perch as HTMLElement | null | undefined;
+    if (!(previewing || was) || !cinder || !root || !perch || perch.isConnected || !perch.dataset.key) return;
+    const copy = root.querySelector(`[data-key="${CSS.escape(perch.dataset.key)}"]`);
+    if (copy) cinder.sit(copy);
+  }, [shownMap, previewing, cinder]);
+
+  // With only the brief in view, a preview is its sentence, dashed, where it would land (interview-v2's `ghostLine`)
+  const [mapIn, setMapIn] = useState(true);
+  useLayoutEffect(() => {
+    if (!ghostBrief) return;
+    const update = () => setMapIn(shown(map.current?.root));
+    const later = () => requestAnimationFrame(update);
+    update();
+    document.addEventListener('studio:panes', later);
+    window.addEventListener('resize', later);
+    return () => { document.removeEventListener('studio:panes', later); window.removeEventListener('resize', later); };
+  }, [ghostBrief, tab]);
+
   // the check holds while the map is as it was. A fold or an open fires `studio:panes` (above); nothing fires for the map pane scrolling or being resized,
   // which can bring the note in or push it out, so these two are heard here, and Cinder is sent again only when `aim` has changed its mind
   const hasMap = !!data?.nodes.length;
@@ -308,7 +353,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     let frame = 0;
     const recheck = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => { if (sat.current !== undefined && !cycling.current && latest.current.answering && aim() !== sat.current) waitBy(); });
+      frame = requestAnimationFrame(() => { if (sat.current !== undefined && !cycling.current && !latest.current.previewing && latest.current.answering && aim() !== sat.current) waitBy(); });
     };
     const ro = new ResizeObserver(recheck);
     ro.observe(root);
@@ -354,11 +399,11 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
         }}
         a={{
           className: 'k-briefpanel__body s-brief-body', label: 'Brief', live: writing,
-          children: <BriefDoc key={slug} slug={slug} kind={site ? 'SITE' : 'APP'} brief={{ data: brief }} ask={iv.ask} edit={iv.edit} asking={iv.asking} readOnly={readOnly(p)} />,
+          children: <BriefDoc key={slug} slug={slug} kind={site ? 'SITE' : 'APP'} brief={{ data: brief }} ghost={mapIn ? null : ghostBrief} ask={iv.ask} edit={iv.edit} asking={iv.asking} readOnly={readOnly(p)} />,
         }}
         b={{
           className: 's-brief-map', label: site ? 'How the site is laid out' : 'How the app flows', live: hot,
-          children: data.nodes.length ? <FlowMap ref={map} data={data} stage="brief" state="planned" onLight={onMapLight} onPick={onMapPick} /> : <p className="s-brief-empty">{site ? 'The pages show here as you answer.' : 'The screens show here as you answer.'}</p>,
+          children: data.nodes.length ? <FlowMap ref={map} data={shownMap ?? data} stage="brief" state={nodeStates} onLight={onMapLight} onPick={onMapPick} /> : <p className="s-brief-empty">{site ? 'The pages show here as you answer.' : 'The screens show here as you answer.'}</p>,
         }}
       />
     </div>

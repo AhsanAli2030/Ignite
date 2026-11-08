@@ -2,8 +2,8 @@
  * In-memory state behind the mock routes (one copy per dev server, kept on globalThis so hot reload
  * doesn't reset it). Job progress is derived from the wall clock against a recorded script.
  */
-import { applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, tileNeed, tilePicture, type Brief, type BriefPatch, type JobEvent, type StoredJobEvent } from 'studio-shared';
-import { ACCENTS, BRIEFS, TRANSCRIPTS } from './fixtures';
+import { applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type StoredJobEvent } from 'studio-shared';
+import { ACCENTS, BRIEFS, TRANSCRIPTS, harbourMid, type Line } from './fixtures';
 import { DOCS, buildRun, changeRun, failingRun, harbourChanges, passingRun, scriptLength, specRun, type Scripted } from './job-scripts';
 import { planOf, type Plan } from './spec-model';
 import { previewOrigin, siteContainers } from './site/store';
@@ -36,6 +36,12 @@ type State = {
 const H = 3600_000;
 const iso = (t: number) => new Date(t).toISOString();
 
+/** A fixture transcript as the project's messages (`at` dates each one). */
+const messagesOf = (lines: Line[], at: (i: number, all: Line[]) => string, slug: string): Message[] =>
+  lines.map(([role, text, dimension, suggestions, ask], i, all) => ({
+    id: `msg_${slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], label: ask?.label ?? null, about: ask?.about ?? null, effects: ask?.effects ?? null, createdAt: at(i, all),
+  }));
+
 function seed(): State {
   const now = Date.now();
   const s: State = { projects: [], messages: {}, briefs: {}, plans: {}, jobs: [], seq: 1, settings: {
@@ -49,9 +55,7 @@ function seed(): State {
   const add = (slug: string, name: string, ageH: number, opts: { archived?: boolean; upSince?: number; changedAgoH?: number } = {}) => {
     const brief = BRIEFS[slug];
     s.projects.push({ id: `prj_${slug}`, slug, name, oneLiner: brief.app.oneLiner || null, archived: !!opts.archived, createdAt: iso(now - ageH * H), updatedAt: iso(now - (opts.changedAgoH ?? Math.min(ageH, 3) / 3) * H), previewAwake: true, upSince: opts.upSince });
-    s.messages[slug] = (TRANSCRIPTS[slug] ?? []).map(([role, text, dimension, suggestions, ask], i, all) => ({
-      id: `msg_${slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], label: ask?.label ?? null, about: ask?.about ?? null, createdAt: iso(now - ageH * H + (i - all.length) * 90_000 + ageH * H * 0.5),
-    }));
+    s.messages[slug] = messagesOf(TRANSCRIPTS[slug] ?? [], (i, all) => iso(now - ageH * H + (i - all.length) * 90_000 + ageH * H * 0.5), slug);
   };
   add('harbour', 'Harbour Clinics', 30);
   add('fieldnote', 'Fieldnote', 2);
@@ -272,6 +276,16 @@ export function undoChange(slug: string, id: string): Job | string {
 
 /* ---------- projects, briefs, messages ---------- */
 
+/** Harbour's brief and transcript as they start: `mid` the interview partway (`harbourMid`), else the whole of it. What a test or a visit changed on the way does not stay. */
+function resetHarbour(mid: boolean) {
+  const s = db(), versions = s.briefs.harbour, was = versions[versions.length - 1], from = mid ? harbourMid() : { brief: BRIEFS.harbour, transcript: TRANSCRIPTS.harbour };
+  versions.splice(0, versions.length, { version: 1, data: structuredClone(from.brief), coverage: coverage(from.brief).total, approvedAt: was.approvedAt, createdAt: was.createdAt });
+  const first = s.messages.harbour[0]?.createdAt ? Date.parse(s.messages.harbour[0].createdAt) : Date.now();
+  s.messages.harbour = messagesOf(from.transcript, (i) => iso(first + i * 90_000), 'harbour');
+  const row = projectRow('harbour');
+  if (row) { row.name = from.brief.app.name; row.oneLiner = from.brief.app.oneLiner || null; }
+}
+
 export const latestBrief = (slug: string) => db().briefs[slug]?.[db().briefs[slug].length - 1];
 /** The questions the person has answered: their messages less the first, the one-liner (as the API counts them). */
 export const answeredCount = (slug: string) => Math.max(0, (db().messages[slug] ?? []).filter((m) => m.role === 'PERSON').length - 1);
@@ -348,8 +362,8 @@ export function createProject(line: string): Project {
   s.projects.push({ id: `prj_${slug}`, slug, name, oneLiner: line.trim(), archived: false, createdAt: iso(now), updatedAt: iso(now), previewAwake: false });
   s.briefs[slug] = [{ version: 1, data: brief, coverage: coverage(brief).total, approvedAt: null, createdAt: iso(now) }];
   s.messages[slug] = [
-    { id: `msg_${slug}_0`, role: 'PERSON', text: line.trim(), dimension: null, suggestions: [], label: null, about: null, createdAt: iso(now) },
-    { id: `msg_${slug}_1`, role: 'STUDIO', text: 'Who will use it? Name each kind of person — staff and anyone outside the team.', dimension: 'roles', suggestions: ['Admins and members', 'Staff and customers', 'Decide for me'], label: null, about: null, createdAt: iso(now + 800) },
+    { id: `msg_${slug}_0`, role: 'PERSON', text: line.trim(), dimension: null, suggestions: [], label: null, about: null, effects: null, createdAt: iso(now) },
+    { id: `msg_${slug}_1`, role: 'STUDIO', text: 'Who will use it? Name each kind of person — staff and anyone outside the team.', dimension: 'roles', suggestions: ['Admins and members', 'Staff and customers', 'Decide for me'], label: null, about: null, effects: null, createdAt: iso(now + 800) },
   ];
   return projectView(s.projects[s.projects.length - 1]);
 }
@@ -379,11 +393,17 @@ export function approveBrief(slug: string) {
   return cur;
 }
 
-export function addMessage(slug: string, m: Omit<Message, 'id' | 'createdAt'>): Message {
-  const msg: Message = { ...m, id: `msg_${slug}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, createdAt: iso(Date.now()) };
+export function addMessage(slug: string, m: Omit<Message, 'id' | 'createdAt' | 'effects'> & { effects?: AnswerEffects | null }): Message {
+  const msg: Message = { effects: null, ...m, id: `msg_${slug}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, createdAt: iso(Date.now()) };
   (db().messages[slug] ??= []).push(msg);
   touch(slug);
   return msg;
+}
+
+/** What each suggestion of a question would do to the brief (the interviewer's `preview_answers`), once it has written it; null clears it: a pick applied it, so a retry would not apply it twice. */
+export function setEffects(slug: string, id: string, effects: AnswerEffects | null) {
+  const m = db().messages[slug]?.find((x) => x.id === id);
+  if (m) m.effects = effects;
 }
 
 /**
@@ -415,10 +435,15 @@ export function setPreviewIdle(slug: string, idle: boolean): Project | string {
  * a screen can be looked at, until it is stopped; `play`: it starts now and runs to the end, a build `from` that many seconds
  * into its run; `at`: a build held that many seconds into its run, a moment to look at; `changes`: a live Harbour has had
  * live.html's four changes, the third undone). The brief stays whatever it was, approved unless DRAFTING.
+ *
+ * Harbour always starts from its own brief and transcript, as a website's fixture does: DRAFTING reads like interview-v2 partway through (`harbourMid`: six
+ * answers in, two questions held open, the seventh asked with what each answer would do); `finished` (and any other status) is the whole interview, the closing
+ * line and the brief it ends with.
  */
-export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false, at?: number): Project | string {
+export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false, at?: number, finished = false): Project | string {
   const s = db();
   const row = projectRow(slug);
+  if (slug === 'harbour') resetHarbour(status === 'DRAFTING' && !finished);
   const brief = latestBrief(slug);
   if (!row || !brief) return 'No such app';
   const plan = (s.plans[slug] = planOf(slug, brief.data));
