@@ -1,0 +1,144 @@
+{
+  "v": 1,
+  "id": "ruled-drawing-sheet-a0da",
+  "status": "proven",
+  "origin": "b182b782c25c",
+  "createdAt": "2026-11-08",
+  "card": {
+    "summary": "A framed, ruled layout where each section is a numbered sheet divided into cells, with captioned photo plates, plain tables for lists and a form panel at the close.",
+    "suits": "Trades, studios and practices that quote for work and show finished projects, such as contractors, makers, architects and workshops.",
+    "avoid": "Playful, retail-heavy or entertainment brands, and sites with very little to show or no enquiry to make.",
+    "mood": "Orderly, exact, quiet and trustworthy",
+    "surface": "dark",
+    "density": "moderate",
+    "aliases": [
+      "contractors",
+      "tradespeople",
+      "studios",
+      "workshops",
+      "architects",
+      "makers",
+      "renovation firms",
+      "craft businesses",
+      "practices",
+      "service firms"
+    ]
+  },
+  "fingerprint": {
+    "align": "flush-left",
+    "build": "framed-page",
+    "lists": "tables",
+    "pictures": "framed-shapes",
+    "opening": "split",
+    "ending": "form-first",
+    "header": "utility-strip",
+    "footer": "one-line",
+    "labels": "uppercase-tracked"
+  },
+  "family": {
+    "name": "Ruled Drawing Sheet",
+    "idea": "Every page is a ruled sheet from a drawing set: one frame, one straight left edge, photographs pinned as numbered plates, repeated things written up as schedules, and a contrasting sheet to fill in at the end.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "The frame is the same in every section: `<Section pad=\"none\"><div className=\"px-2 md:px-5\"><div className=\"border-x border-b border-rule\">…</div></div></Section>`. The two side lines run unbroken from header to footer, close to the screen's edges, and each section closes with its `border-b`. Never use `Container` for the frame, and never let anything cross it.",
+      "One straight left edge: every heading, label, paragraph and table starts at `px-5 md:px-10` inside the frame and runs left-aligned. Only figures in a table's last column may be `text-right`.",
+      "Sections are divided into cells by rules, not spaced apart: `grid md:grid-cols-12` with cells `md:col-span-5 md:border-r border-rule` beside `md:col-span-7`, each cell `p-5 md:p-10`. Words always sit in the left cell and plates in the right. On a phone cells stack with `border-t border-rule` and the left edge stays.",
+      "Every section opens with a sheet line, a full-width row `flex justify-between gap-4 border-b border-rule px-5 py-3 md:px-10` holding the sheet's number and name on the left and the page name on the right. This is the only place small labels appear besides plate captions.",
+      "Sections stay on `tone=\"canvas\"`, so colour never leaks outside the frame. Other tones are painted on a cell inside it: `data-tone=\"surface\"` or `data-tone=\"ink\"` with `bg-canvas text-ink`.",
+      "Density is that of a working drawing: section cells use `p-5 md:p-10`, never `py-32`, and no empty bands appear. A section is two to four ruled cells.",
+      "Signature pieces: the idea, a thin drawn mark in SVG set at the sheet line in the opening cell, animated with `motion`; the numbered plate; the schedule table."
+    ],
+    "headings": "Section heading: `text-title font-heading` in `max-w-[20ch]`, sentence case, flush left. The `h1` is `text-display font-heading` in `max-w-[13ch]`. Small labels only on sheet lines and plate captions: `text-xs uppercase tracking-[0.18em] text-muted`, stating a sheet or plate number and a plain name such as `Sheet 02 — What we build`. Never a label directly above a heading.",
+    "lists": "Repeated things are real schedules: `<table className=\"w-full border-collapse text-left\">` with a `thead` in tracked uppercase, `tr` split by `border-t border-rule`, cells `py-4 pr-6 align-top`, columns of Item number, Work, and What it covers, in 3 columns at most. On a phone `thead` is `sr-only` and each `tr` is `grid grid-cols-[2.5rem_1fr]`, with the description on its own row at `col-start-2`. Project schedules add a first column holding a small plate `w-24 md:w-40`. Questions, steps, services and credentials all use schedules; a real sequence of work may use `StickySteps`. Figures appear only if the brief gives them.",
+    "pictures": "Every photograph is a pinned plate: `<figure className=\"relative border border-rule p-2 md:p-3\">` around `ImageReveal` or `Photo` at `aspect=\"4/3\"` or `4/5`, sharp-cornered, with four short corner register marks drawn as `absolute` 12 px lines in `bg-mark` and a `figcaption` row `mt-2 flex justify-between` reading `Plate 3` and the project's name in tracked uppercase. No measurements or scales are written on a plate. Plates sit two up at unequal widths (`md:col-span-7` and `md:col-span-5`), never edge to edge or behind words. Choose detail shots that keep stock believable.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink"
+    ],
+    "toneRule": "The sheet is deep `canvas` throughout and sections never change tone. One cell per section at most may be `surface`, and the only `ink` cell on a page, reading as a contrasting sheet on the board, is the quote form at the end.",
+    "scales": [
+      "editorial",
+      "calm"
+    ],
+    "radius": [
+      0,
+      0
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "One solid `accent` `LinkButton` per screen, always worded as the quote request, placed flush left with no arrow. Everything else is a text link with `underline underline-offset-4 hover:text-mark-text`; table rows that lead to a project have their title as that link.",
+    "moves": [
+      "split-text",
+      "image-reveal",
+      "stagger",
+      "reveal",
+      "sticky-steps",
+      "scroll-progress"
+    ],
+    "fonts": [
+      [
+        "young-serif",
+        "instrument-sans"
+      ],
+      [
+        "zilla-slab",
+        "work-sans"
+      ],
+      [
+        "libre-baskerville",
+        "karla"
+      ]
+    ],
+    "colours": [
+      "The canvas is the single deep field for every section, rules and marks draw the frame on it, one optional cell may use the surface tone, the only ink cell is the closing form, and the accent marks the one action."
+    ],
+    "heroes": [
+      "A sheet line, then `grid md:grid-cols-12`: left cell `md:col-span-6 md:border-r border-rule p-5 md:p-10 flex flex-col justify-end md:min-h-[60svh]` with the mark at the top, the `h1` by `SplitText`, one `text-lede` sentence and the quote button; right cell `md:col-span-6 p-3 md:p-5` holding Plate 1 by `ImageReveal`. At 390 px the words come first and the plate follows, at content height."
+    ],
+    "innerOpenings": [
+      "A sheet line, then one ruled row: `h1` at `text-display` flush left in a `md:col-span-8 md:border-r border-rule p-5 md:p-10` cell, with the page's opening sentence in a `md:col-span-4 p-5 md:p-10` cell at `text-lede`; no picture and no button."
+    ],
+    "closings": [
+      "Every page ends with the form itself: a sheet line, then `grid md:grid-cols-12` with a left cell `md:col-span-5 p-5 md:p-10` holding a `text-title` heading and the promise that the firm calls back within a day to arrange a site visit, and a right cell `md:col-span-7 p-5 md:p-10` with `data-tone=\"ink\" bg-canvas text-ink` holding `SiteForm` for the quote request. It stacks at 390 px with the left edge kept."
+    ],
+    "headers": [
+      "`ScrollHeader className=\"px-2 md:px-5\"` holding a `border border-rule bg-canvas` box: a utility strip `flex flex-wrap justify-between gap-x-6 gap-y-1 border-b border-rule px-5 py-2 md:px-10 text-sm` leads with `site.contact.phone` when present and `We call back within a day` beside the quote link; below it a row `flex items-baseline justify-between px-5 py-4 md:px-10` with `Logo` left, links in `hidden md:flex gap-8`, and `MobileMenu` on phones."
+    ],
+    "footers": [
+      "The sheet's last row, inside the frame with `border-x border-b border-rule`: one line `flex flex-wrap items-baseline gap-x-8 gap-y-1 px-5 py-4 md:px-10 text-sm text-muted` with the name, `site.footer.note`, phone and email, wrapping at 390 px and carrying no columns."
+    ],
+    "rhythms": [
+      "Words and plate, then a full-width schedule, then words and plate again with the plate widths changed, and the form last; ruled, close-set and steady all the way down."
+    ],
+    "pageShape": "Leads with the promise of a free written quote beside one finished piece of work. Home: split opening; a two-up sheet of project plates; a schedule of services; how a job runs from quote to handover as steps; a short statement beside a plate; the quote form. Projects is plates plus a project schedule. Headings under 8 words, table descriptions under 16 words. Every project needs a picture. Don't write an `eyebrow`; sheet lines are composed from the section's name.",
+    "example": "Inside the frame, a sheet line reads `Sheet 03 — What we build`, then a `md:col-span-4 md:border-r border-rule p-5 md:p-10` cell holds the `text-title` heading and one muted line. The `md:col-span-8 p-5 md:p-10` cell holds the services schedule, a real table of number, work and what it covers, its rows arriving by `Stagger`. At 390 px the header row becomes `sr-only` and each row is a two-column grid with the number in the first column."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. The sheet is the `canvas` on every section, with at most one cell per section painted `data-tone=\"surface\" bg-canvas text-ink` as a deeper panel, and the only `data-tone=\"ink\" bg-canvas text-ink` cell on a page is the quote form at the end, a contrasting board on the sheet. Section headings are `text-title font-heading font-normal max-w-[20ch]` in sentence case, flush left, and the `h1` is `text-display font-heading font-normal max-w-[13ch]`, by `SplitText` with `by=\"line\"`. Small text is `text-xs uppercase tracking-[0.18em] text-muted` and appears only in `SheetLine`, `PinnedPlate` captions and schedule heads, never directly above a heading. Anything repeated (services, steps, questions, projects) is a real `WorkSchedule` table whose rows arrive by stagger, every photograph is a `PinnedPlate` two up at unequal widths (`md:col-span-7` beside `md:col-span-5`, swapping side-weight from section to section but with words always left), and a true sequence of work may use `StickySteps`. There is one solid accent `LinkButton` per screen, flush left, no arrow, always worded as the quote request; every other link is `underline underline-offset-4 hover:text-mark-text`, and numerals are zero-padded item numbers in the body face with `tabular-nums text-muted`, with no figure the brief doesn't give. Sections are not spaced apart but divided into two to four ruled cells of `p-5 md:p-10` closing on the frame's `border-b`, moving words and plate, then a full-width schedule, then words and plate again, then the form. The site speaks quietly in a muted line under a heading or a plain schedule row, and at its strongest in one big `text-display` sentence or a single large plate filling its cell, and a page's one memorable moment may break any of these rules except the frame and the left edge."
+  },
+  "chrome": {
+    "header": "`ScrollHeader className=\"px-2 md:px-5\"` holds a `border border-rule bg-canvas` box that stays pinned on scroll, so the quote link is always in reach. Its top utility strip (`flex flex-wrap justify-between gap-x-6 gap-y-1 border-b border-rule px-5 py-2 md:px-10 text-sm`) leads with `site.contact.phone` only when present and `We call back within a day`, with `site.nav.cta` as an underlined text link at the other end. Below it, a row `flex items-baseline justify-between px-5 py-4 md:px-10` has `Logo` flush left on the left edge, `site.nav.links` by `ActiveLink` in `hidden md:flex gap-8` on the right, and on phones `MobileMenu` in their place, with the strip wrapping to two lines and the long wordmark allowed to shrink (`min-w-0`) rather than push the menu off the sheet.",
+    "footer": "The sheet's last row, inside the frame's side lines (`px-2 md:px-5` around `border-x border-b border-rule`), so the two rules run unbroken from header to footer. One line, `flex flex-wrap items-baseline gap-x-8 gap-y-1 px-5 py-4 md:px-10 text-sm text-muted`, holds `site.name`, `site.footer.note`, and phone and email when present, with email as an underlined link. It carries no columns and simply wraps flush left at 390 px."
+  },
+  "pieces": [
+    {
+      "file": "pinned-plate.tsx",
+      "role": "device"
+    },
+    {
+      "file": "sheet-line.tsx",
+      "role": "device"
+    },
+    {
+      "file": "work-schedule.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    }
+  ]
+}

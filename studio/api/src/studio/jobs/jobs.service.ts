@@ -34,6 +34,7 @@ export class JobsService {
   readonly bus = new EventEmitter();
   private seqs = new Map<string, number>();
   private chains = new Map<string, Promise<unknown>>();
+  private queueing: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService, private readonly sites: SiteService) {
     this.bus.setMaxListeners(200);
@@ -139,7 +140,9 @@ export class JobsService {
       // a port held since a Spec job reserved it, before anything of this project has ever run on it, is someone else's
       // (another Studio on this machine can't see this pool): take another rather than fail the build that needs it
       const built = await this.prisma.buildJob.count({ where: { projectId, kind: 'BUILD' } });
-      if (built || !(await listening(own.webPort))) return { webPort: own.webPort, apiPort: own.apiPort };
+      // a pair another project was also promised (reserved before the queue was one at a time) can't be relied on
+      const shared = await this.prisma.buildJob.count({ where: { webPort: own.webPort, projectId: { not: projectId } } });
+      if (!shared && (built || !(await listening(own.webPort)))) return { webPort: own.webPort, apiPort: own.apiPort };
     }
     const taken = new Set((await this.prisma.buildJob.findMany({ select: { webPort: true, apiPort: true } })).flatMap((j) => [j.webPort, j.apiPort]));
     const pool = previewPorts();
@@ -151,7 +154,14 @@ export class JobsService {
     throw new BadRequestException(`No free ports left for a preview (${pool.from}–${pool.to})`);
   }
 
-  private async queue(projectId: string, briefVersion: number, kind: JobKind = 'BUILD', prompt?: string | null, ref?: string | null, pagePath?: string | null) {
+  /** One at a time: two approvals at the same moment would otherwise read the same free ports and share them. */
+  private queue(...args: Parameters<JobsService['enqueue']>) {
+    const job = this.queueing.then(() => this.enqueue(...args));
+    this.queueing = job.catch(() => undefined);
+    return job;
+  }
+
+  private async enqueue(projectId: string, briefVersion: number, kind: JobKind = 'BUILD', prompt?: string | null, ref?: string | null, pagePath?: string | null) {
     // reading a site serves nothing: it takes no ports from the pool
     const ports = kind === 'EXPLORE' ? { webPort: 0, apiPort: 0 } : await this.ports(projectId);
     const last = await this.prisma.buildJob.findFirst({ where: { projectId }, orderBy: { number: 'desc' }, select: { number: true } });

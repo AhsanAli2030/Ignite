@@ -1,0 +1,140 @@
+{
+  "v": 1,
+  "id": "unequal-tile-wall-fe16",
+  "status": "proven",
+  "origin": "e4dad7ec79b5",
+  "createdAt": "2026-11-08",
+  "card": {
+    "summary": "A dense wall of solid tiles separated only by a thin gap, with a pinned strip header, headings as the first tile of each section, and key values shown large beside smaller explanatory tiles.",
+    "suits": "Organisations that lead with a few key figures or status information and explain them around it: information services, monitoring and public-interest bodies, research groups, utilities and agencies with data to publish.",
+    "avoid": "Organisations that sell on atmosphere, storytelling or spacious luxury; image-led portfolios; anything that needs generous whitespace, soft editorial pacing or a gentle, unhurried feel.",
+    "mood": "Dense, plain-spoken, practical and quietly confident",
+    "surface": "mixed",
+    "density": "dense",
+    "aliases": [
+      "information service",
+      "public service",
+      "agency",
+      "monitoring body",
+      "research group",
+      "data publisher",
+      "utility",
+      "institute",
+      "public body",
+      "reference site",
+      "status site",
+      "charity"
+    ]
+  },
+  "fingerprint": {
+    "align": "flush-left",
+    "build": "tiled-wall",
+    "lists": "tiles",
+    "pictures": "tiled",
+    "opening": "product-drawing",
+    "ending": "inset-panel",
+    "header": "utility-strip",
+    "footer": "columns",
+    "labels": "sentence-case"
+  },
+  "family": {
+    "name": "Unequal Tile Wall",
+    "idea": "The site is one tight, left-aligned wall of unequal tiles where the most urgent figure is the biggest tile and the explanations, lists and data are smaller tiles beside it.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "Every section is a piece of one wall: `<Section pad=\"none\" className=\"pt-1\">` around `<Container width=\"full\" className=\"px-1\">` holding `grid grid-cols-2 gap-1 md:grid-cols-12`. The 4px gap is the only separation; no section padding, no outer margins between sections and no full-width coloured bands.",
+      "Each tile is `<Section as=\"div\" tone=\"...\" pad=\"none\" className=\"col-span-2 min-w-0 rounded-site p-5 md:p-7\">`, or a `Photo fill` in a `relative` tile with `min-h-64`. Small tiles may be `col-span-1` on a phone. Tiles in a row are always unequal: `md:col-span-7` + `md:col-span-5`, `md:col-span-3` + `md:col-span-4` + `md:col-span-5`, `md:col-span-8` + `md:col-span-4`; never two rows with the same split in succession.",
+      "Everything inside a tile sits at its left edge and top, with a label at the top and any value or link pinned down with `flex h-full flex-col justify-between gap-8`. Tile text stays within `max-w-prose`.",
+      "A section's heading is a tile in the wall, not a line above it: the first tile of each section holds the `h2` and at most one sentence, usually on `surface` at `md:col-span-4` or `md:col-span-5`, with the content tiles filling the rest of that grid.",
+      "Size follows urgency: the key value tiles are the largest on any page that has them, explanations are smaller, and tiles are only as tall as their content or `md:min-h-56`. No tile holds more than one idea.",
+      "Long reading, such as methods or data terms, goes in a single `md:col-span-8` tile with `max-w-prose leading-relaxed`, beside a `md:col-span-4` tile with `md:sticky md:top-24 md:self-start` for page links. Never use a tile narrower than `md:col-span-3`."
+    ],
+    "headings": "`h1` `text-display font-semibold` and `h2` `text-title font-semibold`, left-aligned in plain sentence case, naming the thing the tile holds, such as 'Key figures'. Tile label: `text-sm text-muted` in sentence case at the top of the tile, the name of the quantity and its unit. Tile value: `font-heading text-title tabular-nums`. No capitals styling, tracking, pills or numbering.",
+    "lists": "Every repeated thing is a solid tile in the wall: items, categories, datasets, records, FAQ topics. Each has a `text-sm text-muted` label, a `font-heading text-xl font-semibold` name and one plain sentence, with the whole tile as the link and `hover:bg-accent hover:text-accent-ink transition-colors` where it goes somewhere. Vary spans within a list so that the first or most used item is widest. No floating cards, shadows or divided rows. FAQs use kit `Accordion` inside one `md:col-span-8` tile.",
+    "pictures": "Photographs are tiles: `Photo fill` edge to edge in a `relative overflow-hidden rounded-site min-h-64` tile, no frame, no words over them, no caption inside. Plain, literal subjects only. Roughly one photo tile in every four, never the first tile on a page and never two adjacent. Readings and the idea mark are drawn in inline SVG using `stroke-current` and `text-mark`.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Canvas shows only as the grout between tiles and behind the idea mark. Most tiles are `surface`, with the main reading tile `ink`. At most one `accent` tile on a screen, reserved for the one main action or a current notices link, and no two tiles of the same dark tone side by side.",
+    "scales": [
+      "calm",
+      "editorial"
+    ],
+    "radius": [
+      0,
+      6
+    ],
+    "buttons": [
+      "square",
+      "rounded"
+    ],
+    "buttonRule": "Tiles are the main links, so buttons are rare: one solid `LinkButton` for 'Main action' in the opening and closing, and a small one in the strip. Inside text, links are `underline underline-offset-4`. No ghost pairs and no pointer glyphs on buttons.",
+    "moves": [
+      "reveal",
+      "stagger",
+      "image-reveal"
+    ],
+    "fonts": [
+      [
+        "barlow-condensed",
+        "public-sans"
+      ],
+      [
+        "schibsted-grotesk",
+        "ibm-plex-sans"
+      ]
+    ],
+    "colours": [
+      "The canvas is only the thin grout between tiles, most tiles sit on the surface tone, the single most important value takes the ink tone, and the accent marks the one main action or current notices link on a screen."
+    ],
+    "heroes": [
+      "The first wall has an `ink` mark tile at `md:col-span-8 min-h-[22rem]`, its inline SVG drawing in `w-full h-auto` marked only with short labels, with `text-sm text-muted` words saying it is an illustration. Beside it a `md:col-span-4` tile holds the `h1`, one sentence and the button, and below sit unequal tiles for three key values that show '—' until live data is connected, never an invented figure; on a phone the `h1` tile comes first using `order-first md:order-none`."
+    ],
+    "innerOpenings": [
+      "A two-tile row: a `surface` `md:col-span-7` tile with the `h1` at `text-title` or `text-display` and one `text-lede` sentence, and beside it a `md:col-span-5` tile showing that page's key drawn value or a `Photo fill` tile, so that the wall starts at once."
+    ],
+    "closings": [
+      "One panel in the wall: `<Section as=\"div\" tone=\"ink\" pad=\"none\" className=\"rounded-site p-6 md:p-12\">` inside the usual `px-1 pt-1` Container, at the left edge, with a `text-title` line about the main action and one solid `LinkButton`, followed by the footer."
+    ],
+    "headers": [
+      "A `ScrollHeader` strip on `bg-ink text-canvas` with `flex flex-wrap justify-between gap-4 px-3 py-2 md:px-5`: a small `LinkButton` 'Main action' first at the left, then `Logo`, with the `text-sm` page links at the right from `md` and `MobileMenu` below it."
+    ],
+    "footers": [
+      "`surface` tiles continue the wall: `grid grid-cols-2 gap-1 md:grid-cols-12 px-1 py-1`, with the logo and note in `col-span-2 md:col-span-4`, and each of `site.footer.columns` as a `md:col-span-2` or wider tile of `text-sm` links under a `text-sm text-muted` title."
+    ],
+    "rhythms": [
+      "Dense and unbroken: each wall of two or three rows follows the last with only the 4px gap. Change the split and the tone mix each time, and let one wide photo tile or long explanation tile give the eye a rest."
+    ],
+    "pageShape": "Home leads with the key information: hero with the drawn idea mark and value tiles; a run of upcoming items as tiles; notices explained with a link to their page; features as what each kind of visitor can find, with a data tile; about in one tile beside a photo; cta to the main action. No `eyebrow` above headings: each item needs a short `label`. Give the hero `items` for three key values, with no figures in the plan unless the brief supplies them. Two to four plain photographs in `media`.",
+    "example": "Grid `grid grid-cols-2 gap-1 md:grid-cols-12` in the wall container. A `surface` `md:col-span-4` tile holds the `h2` 'Coming up' and one sentence; beside it a wide `ink` `md:col-span-5` tile for the next period and a `Photo fill` tile at `md:col-span-3 min-h-64`, then a second row at `md:col-span-3`, `md:col-span-4` and `md:col-span-5`. Each item tile has a `text-sm text-muted` label on top and its name at the foot with `flex h-full flex-col justify-between`, and they arrive with `Stagger`."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every section is tiles in one wall with only the 4px canvas grout between them (gap-1, pt-1, px-1), no section padding or full-width bands, and never the same unequal split twice running. A section's heading is its own first tile, flush left: h2 text-title font-semibold in plain sentence case naming what the wall holds, with at most one sentence beneath. Small text is a text-sm text-muted sentence-case label at the top of a tile, the quantity then its unit, such as 'Quantity, unit'. Repeated things are ListTile with the first or most used widest, the whole tile the link turning hover:bg-accent hover:text-accent-ink transition-colors, while links in text are underline underline-offset-4 and buttons stay rare. Numerals are font-heading font-medium tabular-nums through ValueTile and TableTile, showing '—' until live data is connected, never an invented figure. Most tiles are surface, the main reading is ink, canvas is grout and the ground behind the mark, at most one accent tile on a screen points to the main action or current notices, and sections sit only 4px apart. The site speaks quietly in a surface tile of body text within max-w-prose, speaks at its strongest in an ink ValueTile at size large with a text-display figure, and a page's one memorable moment may break a split or a size rule, such as IdeaMark running all 12 columns."
+  },
+  "chrome": {
+    "header": "A thin ScrollHeader strip on bg-ink text-canvas, flex flex-wrap items-center justify-between gap-4 px-3 py-2 md:px-5, that stays pinned and does not change or hide on scroll, like the top rail of the board. At the left a small solid LinkButton from site.nav.cta ('Main action') comes first, then the wordmark Logo; the text-sm page links sit at the right from md, with ActiveLink marking the open page by underline underline-offset-4. On a phone the button and Logo keep the first line and MobileMenu takes the right edge.",
+    "footer": "The footer is more wall, on the same 4px grout: grid grid-cols-2 gap-1 md:grid-cols-12 px-1 py-1 of surface tiles directly after the closing ink panel. The Logo and site.footer.note take col-span-2 md:col-span-4, each of site.footer.columns takes a md:col-span-2 or wider tile of text-sm links under a text-sm text-muted title, and any remaining span goes to the widest column so the row stays unequal and full. On a phone the logo tile runs full width and the column tiles pair up two across, with the contact email, when set, as an underlined link in the logo tile."
+  },
+  "pieces": [
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "value-tile.tsx",
+      "role": "device"
+    },
+    {
+      "file": "list-tile.tsx",
+      "role": "device"
+    },
+    {
+      "file": "table-tile.tsx",
+      "role": "device"
+    }
+  ]
+}

@@ -88,6 +88,7 @@ async function rate(list: Candidate[], brief: SiteBrief, assets: SiteAsset[]): P
   const who = {
     name: site.name, what: site.oneLiner, type: site.type, industry: brief.context.industry, audience: site.audience, mainAction: site.primaryAction, voice,
     ...(design.fromPerson ? { lookInThePersonsWords: design.direction } : {}),
+    ...(design.avoid ? { looksToAvoid: design.avoid } : {}),
     imagery: design.imagery, motion: motion.level, pages: brief.pages.map((p) => p.title),
     uploads: { logo: assets.some((a) => a.kind === 'logo'), photos: assets.filter((a) => a.kind === 'photo').length },
   };

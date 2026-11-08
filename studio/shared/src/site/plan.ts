@@ -17,6 +17,8 @@ export const MOTION_EFFECTS = [
   'reveal', 'stagger', 'split-text', 'image-reveal', 'parallax', 'sticky-steps', 'marquee', 'count-up', 'tilt', 'magnetic', 'scroll-progress',
   // effects: never on unless a design family lists them, because most would read as a template on most sites
   'highlight', 'word-rotate', 'stack-cards', 'text-path', 'pattern', 'globe', 'rolling-number',
+  // a field drawn in code behind a section: only for a technical subject (isTechnical in the builder), and once on a page
+  'shader',
 ] as const;
 
 /** The background a section sits on: the kit's Section tones. */

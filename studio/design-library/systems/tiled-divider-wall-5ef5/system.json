@@ -1,0 +1,147 @@
+{
+  "v": 1,
+  "id": "tiled-divider-wall-5ef5",
+  "status": "proven",
+  "origin": "c1fc3f1aecb9",
+  "createdAt": "2026-11-08",
+  "card": {
+    "summary": "A dense, canvas-gapped grid of unequal solid tiles, each section opened by a tabbed divider tile, with drawn marks instead of photographs.",
+    "suits": "Membership networks, programmes and services that want to show plain terms, steps and a short application, and organisations with a lot of small things to lay out side by side.",
+    "avoid": "Quiet, formal or reading-heavy organisations, and any that need large photography or calm, spacious pages.",
+    "mood": "Dense, playful, bold and direct",
+    "surface": "mixed",
+    "density": "dense",
+    "aliases": [
+      "membership network",
+      "programme",
+      "collective",
+      "studio",
+      "agency",
+      "platform",
+      "community",
+      "start-up",
+      "label",
+      "guild",
+      "service",
+      "association"
+    ]
+  },
+  "fingerprint": {
+    "align": "asymmetric",
+    "build": "tiled-wall",
+    "lists": "tiles",
+    "pictures": "drawn-only",
+    "opening": "collage",
+    "ending": "form-first",
+    "header": "menu-only",
+    "footer": "panels",
+    "labels": "uppercase-tracked"
+  },
+  "family": {
+    "name": "Tiled Divider Wall",
+    "idea": "Every page is a tight wall of unequal tiles and divider cards, packed with six-pixel gaps, where the visitor picks one tile and the terms are printed plainly on it.",
+    "photos": "none",
+    "paper": false,
+    "structure": [
+      "Every page-level Section is `tone=\"canvas\" pad=\"none\" className=\"mb-1.5\"` holding `<Container width=\"full\">` and one wall: `grid grid-cols-2 gap-1.5 md:grid-cols-6 md:auto-rows-[minmax(11rem,auto)]`. The 6px gaps are the only thing between tiles and sections, so the page reads as one wall; no `py-*` between sections and no band of colour runs across the screen.",
+      "A tile is `<Section as=\"div\" tone=\"surface|ink|accent\" pad=\"none\" className=\"relative rounded-site p-5 md:p-8\">`. Words always sit top-left or bottom-left inside it, using `flex flex-col justify-between`. No centred text anywhere.",
+      "Widths in a row are always unequal and add up to 6: `md:col-span-4` + `md:col-span-2`, or `md:col-span-3` + `md:col-span-1` + `md:col-span-2`. Two equal tiles side by side are not allowed, and neighbouring rows must put the wide tile on opposite sides. Use `md:row-span-2` on at least one tile per section.",
+      "Every section begins with a divider tile: it holds the section heading and has a tab sticking up from its top edge, `absolute bottom-full left-6 h-5 rounded-t-site bg-inherit px-3 text-xs uppercase tracking-[0.2em]`, so the row above needs `mt-5` on phones and desktop. The tab holds the section's one or two word filing name.",
+      "Tiles holding sentences are `col-span-2` at phone width; only small marks and single figures may be one column wide at 390 px. Text inside a tile is never wider than `max-w-[38ch]`.",
+      "Tiles are packed: no empty tile, and no tile with more than one heading and one short paragraph. Longer reading goes in a `md:col-span-4 md:row-span-2` surface tile beside a narrow column of small tiles."
+    ],
+    "headings": "Divider-tile headings: `text-title font-bold leading-none tracking-tight text-left`, at most eight words. Titles on tiles: `font-heading text-xl font-bold md:text-2xl`. Small labels and tabs: `text-xs font-medium uppercase tracking-[0.2em]`, one per tile at most. Body is `text-base` in `text-muted` on surface tiles and plain on ink or accent tiles.",
+    "lists": "Everything repeated is solid tiles in the wall at unequal spans, with a drawn mark in the larger ones. Plans: one `md:col-span-3 md:row-span-2` tile for the main plan and two smaller stacked tiles, the price in `font-heading text-display font-bold tabular-nums`, what the member keeps stated in the first line. Steps to join: tiles numbered like index labels, `A1`, `A2`, `A3`, at widening spans. Questions: an `Accordion` inside one `md:col-span-4` surface tile with a divider tile beside it. Comparison of who keeps what: a figure tile, never a table.",
+    "pictures": "No photographs. The imagery is marks drawn in inline SVG with `viewBox=\"0 0 200 200\"` and `currentColor` or `fill-accent`: concentric circles, half-shapes sliding out of a square, bars with fixed heights, stacked stripes, a scatter of dots. Each mark carries only the site's own words, never invented names; on the hover the shape slides out with `transition-transform group-hover:translate-x-1/4` inside `overflow-hidden`.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Section backgrounds are always `canvas`, showing only in the gaps. Tiles are mostly `surface`, with one `ink` and one `accent` tile in each section, never touching each other along an edge.",
+    "scales": [
+      "display",
+      "editorial"
+    ],
+    "radius": [
+      0,
+      6
+    ],
+    "buttons": [
+      "square",
+      "rounded"
+    ],
+    "buttonRule": "At most one `LinkButton` per section, with a verb and a noun, no arrow, placed at the bottom-left of its tile. A tile that goes somewhere is a whole-surface `next/link` with `group transition-transform hover:-translate-y-1.5 hover:-rotate-1`, as if lifted from a stack. Text links are `underline decoration-2 underline-offset-4`.",
+    "moves": [
+      "stagger",
+      "split-text",
+      "tilt",
+      "marquee",
+      "reveal",
+      "rolling-number"
+    ],
+    "fonts": [
+      [
+        "bricolage",
+        "figtree"
+      ],
+      [
+        "unbounded",
+        "onest"
+      ],
+      [
+        "syne",
+        "instrument-sans"
+      ]
+    ],
+    "colours": [
+      "The canvas is the quiet field that shows only in the gaps, surface tiles carry most content, and one ink tile and one accent tile per section mark the strongest moments without touching each other."
+    ],
+    "heroes": [
+      "A wall in `grid grid-cols-2 gap-1.5 md:grid-cols-6`: a `col-span-2 md:col-span-4 md:row-span-2` surface tile with the h1 in `text-display font-bold` by `SplitText` and the action button at bottom-left, beside a `col-span-2 md:row-span-2 relative aspect-square overflow-hidden` collage of three SVG marks and a round mark overlapping at `-rotate-6`, `rotate-3` and `-mt-16`, in `TiltCard`. Beneath it, a `md:col-span-1` accent figure tile and a `md:col-span-5` ink tile running a `Marquee` of the site's words, with the collage held inside its own box at 390 px."
+    ],
+    "innerOpenings": [
+      "One row: a `col-span-2 md:col-span-5` divider tile with its tab, the page title in `text-display font-bold` and one line, beside a `col-span-2 md:col-span-1` accent tile holding a single drawn mark."
+    ],
+    "closings": [
+      "The application form is the last row of every page: a `col-span-2 md:col-span-2` accent divider tile with its tab and a heading plain about what happens next, beside a `col-span-2 md:col-span-4` surface tile holding the site's application `SiteForm` ready to fill in, with no intermediate button."
+    ],
+    "headers": [
+      "Only the mark and a menu: `ScrollHeader className=\"bg-canvas\"` with `Container width=\"full\" className=\"flex h-16 items-center justify-between\"`, the `Logo` left, `MobileMenu` below `md`, and from `md` a `hidden md:block relative` `<details>` whose `<summary>` reads Menu in `text-xs uppercase tracking-[0.2em]` and opens an `absolute right-0 z-50 w-64 rounded-site bg-surface p-5` list of `site.nav.links` and the cta. No links on the bar itself."
+    ],
+    "footers": [
+      "The wall's last row, in `grid grid-cols-2 gap-1.5 md:grid-cols-6`: a `col-span-2 md:col-span-3` surface panel with the logo and `site.footer.note`, then one `md:col-span-2` panel and one `md:col-span-1` panel for `site.footer.columns` and contact details. `col-span-2` for all at 390 px where a column has long links."
+    ],
+    "rhythms": [
+      "Dense and flipping: a divider, then a packed row or two of tiles, then the next divider six pixels later, with the wide tile swapping sides each time and one marquee strip tile per page."
+    ],
+    "pageShape": "Home speaks to its main audience first and leads with the offer and the application. hero: a short promise, one line on who keeps what if the brief gives it, the main action, and `items` of words for the marquee. Then features (what the organisation does for a member, short items for tiles), pricing or money in plain figures only from the brief, a 3 or 4 step timeline of joining, one section of tiles for the main categories leading to their pages, a short faq, and the application form as cta. Each section needs a one or two word filing name for its tab. Plan no photographs and no named people or works unless the brief supplies them.",
+    "example": "Money section: `grid grid-cols-2 gap-1.5 md:grid-cols-6` opens with a `col-span-2 md:col-span-2 md:row-span-2` surface divider tile, tab reading \"Money\", heading in `text-title font-bold`. Beside it a `col-span-2 md:col-span-3 md:row-span-2` `tone=\"ink\"` tile has the main plan's price from the brief in `font-heading text-display font-bold` with `RollingNumber`, and a `col-span-2 md:col-span-1` accent tile plus a surface tile below it stack the short terms. `Stagger` brings the tiles in; at 390 px every tile is `col-span-2`."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every section is a wall of `grid grid-cols-2 gap-1.5 md:grid-cols-6` with unequal spans that add up to 6, and it opens with a `SectionDivider` holding the filing tab and the heading in `text-title font-bold leading-none tracking-tight`; any wall carrying a divider has `mt-5` so its tab has room, and the page title uses `size=\"display\"`. Small text is `text-xs font-medium uppercase tracking-[0.2em]`, one per tile, tile titles are `font-heading text-xl font-bold md:text-2xl`, and body is `text-base` in `text-muted` on surface tiles and plain on ink or accent, never wider than `max-w-[38ch]` and always top-left or bottom-left. Repeated things are solid tiles at unequal spans with a `MarkTile` in the larger ones: marks bounce in on their own, categories are marks, steps are labels numbered `A1`, `A2`, `A3` at widening spans, who-keeps-what is a figure tile and never a table. Numerals are `font-heading font-bold tabular-nums` and the money figures are set in `text-display` with `RollingNumber`. A tile that goes somewhere is a whole-surface `next/link` with `group transition-transform hover:-translate-y-1.5 hover:-rotate-1`, so its mark slides out as it is lifted; the one action per section is `ActionPulse` at the bottom-left of its tile, and text links are `underline decoration-2 underline-offset-4`. There is no space between sections but the 6px gap: canvas shows only in the gaps, tiles are mostly `surface`, with one `tone=\"ink\"` and one `tone=\"accent\"` tile per section that never share an edge. The site speaks quietly in a surface tile with a small label and one short paragraph, and at its strongest in an ink or accent tile filled by a single figure or an `IdeaMark` running off its edge; each page may break one of these rules for its memorable moment, such as one mark overlapping its neighbouring tile at `-rotate-6`, and carries one `Marquee` strip tile of the site's own words."
+  },
+  "chrome": {
+    "header": "Only the mark and a menu on a solid bar: `ScrollHeader className=\"bg-canvas\"` stays put on scroll, with `Container width=\"full\" className=\"flex h-16 items-center justify-between\"` and the wordmark `Logo` at left. From `md`, a `hidden md:block relative` `<details>` at right has a `<summary>` reading Menu in `text-xs font-medium uppercase tracking-[0.2em]`, opening an `absolute right-0 z-50 w-64 rounded-site bg-surface p-5` list of `site.nav.links` with the cta last. Below `md`, `MobileMenu` takes its place; no links ever sit on the bar itself.",
+    "footer": "The wall's last row, six pixels under the page's form, in `grid grid-cols-2 gap-1.5 md:grid-cols-6` inside `Container width=\"full\"`: a `col-span-2 md:col-span-3` surface panel with the `Logo`, `site.footer.note` at bottom-left and a small `IdeaMark` in `text-mark`, then a `col-span-2 md:col-span-2` surface panel for `site.footer.columns`, and a `col-span-2 md:col-span-1` surface panel for the contact email and socials. All three are `col-span-2` at 390 px, and the footer holds only what the site's settings hold."
+  },
+  "pieces": [
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "action-pulse.tsx",
+      "role": "device"
+    },
+    {
+      "file": "mark-tile.tsx",
+      "role": "device"
+    },
+    {
+      "file": "section-divider.tsx",
+      "role": "device"
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+{
+  "v": 1,
+  "id": "dashed-thread-columns-fff1",
+  "status": "proven",
+  "origin": "4567b02a8da3",
+  "createdAt": "2026-11-08",
+  "card": {
+    "summary": "A dark, two-column page where a single dashed line runs from header to footer, items hang from it one by one, and tilted drawn sheets overlap it.",
+    "suits": "Small hospitality, events and food businesses, studios and independent makers who offer a few occasions or sessions and want a quiet, warm, request-led site.",
+    "avoid": "Large catalogues, data-heavy dashboards, corporate or financial services, and anything needing grids of items, photographs or loud statistics.",
+    "mood": "quiet, warm, hand-made, intimate",
+    "surface": "dark",
+    "density": "sparse",
+    "aliases": [
+      "restaurants",
+      "pop-ups",
+      "caterers",
+      "event hosts",
+      "studios",
+      "workshops",
+      "makers",
+      "cafes",
+      "bars",
+      "small venues",
+      "galleries",
+      "bakeries"
+    ]
+  },
+  "fingerprint": {
+    "align": "asymmetric",
+    "build": "continuous",
+    "lists": "timeline",
+    "pictures": "drawn-only",
+    "opening": "product-drawing",
+    "ending": "form-first",
+    "header": "utility-strip",
+    "footer": "one-line",
+    "labels": "none"
+  },
+  "family": {
+    "name": "Dashed Thread Columns",
+    "idea": "The whole site hangs from one dashed thread running down the page off-centre, with a narrow sticky heading column beside it and loose hand-drawn sheets lying askew across the line.",
+    "photos": "none",
+    "paper": false,
+    "structure": [
+      "Every section uses the same skeleton so the page never breaks: `Section tone=\"canvas\" pad=\"none\"`, `Container width=\"wide\"`, then `grid md:grid-cols-[4fr_8fr]` with no gap. Sections have no vertical padding of their own, so the thread joins from one to the next.",
+      "The thread is the left border of the right-hand column: `relative border-l-2 border-dashed border-mark pl-8 py-14 md:pl-14 md:py-24`. On a phone the left column carries it too, `border-l-2 border-dashed border-mark pl-8 pt-14 md:border-l-0 md:pl-0 md:pr-12 md:py-24`, so one unbroken line runs from header to footer at every width.",
+      "The narrow left column holds only the section heading and at most one short sentence, `md:sticky md:top-24 md:self-start`. Everything being shown goes on the right. Never centre a block and never mirror the columns.",
+      "Inside the right column, widths are unequal on purpose: running text `max-w-xl`, drawn sheets `max-w-md` pushed out with `md:ml-24`, and items may differ in indent, `md:ml-0`, `md:ml-16`.",
+      "A drawn sheet is the one object allowed to sit on the page: `relative max-w-md bg-surface p-8 rounded-site shadow-2xl -rotate-2 md:-ml-24`, overlapping the thread and tilted differently each time (`-rotate-2`, `rotate-1`, `rotate-3`). There are no other cards, panels or colour bands.",
+      "The mark appears as a drawn row of small marks, `grid grid-cols-12 gap-2 md:grid-cols-24`, at least once on Home and on one inner page; it is only a device and never claims a count."
+    ],
+    "headings": "`h2` is `text-title font-normal max-w-[12ch]`, in the left column, with a single word allowed in italics. `h1` is `text-display font-normal`. Small text is plain sentence-case body at `text-base text-muted`: no eyebrows, labels, numbers-in-corners, pills or tracked capitals anywhere.",
+    "lists": "Everything repeated hangs from the thread as a point on a line: `relative` items in `space-y-14`, each with a small SVG knot at `absolute -left-[calc(2rem+7px)] top-1 size-3.5 fill-accent md:-left-[calc(3.5rem+7px)]`, then the title in `font-heading text-2xl` and a `max-w-lg text-muted` sentence. Steps, entries, past items and FAQs all use it; FAQs are `details` elements with the question as the hanging title. No grids of items.",
+    "pictures": "No photographs. Illustrated sheets are drawn in SVG and type in a reusable `src/components/drawn-sheet.tsx`: wobbly hand-drawn borders, sprigs and small objects in `stroke-ink` and `fill-accent` on `bg-surface`, with item names taken only from the site's own words and any sample clearly illustrative. One sheet leads each page; small loose doodles may sit in the left column under a heading, `hidden md:block`.",
+    "tones": [
+      "canvas"
+    ],
+    "toneRule": "Every section is `canvas`, because the page never changes; `bg-surface` appears only as the paper of a drawn sheet, and accent only as marks, thread knots and the button.",
+    "scales": [
+      "editorial",
+      "display"
+    ],
+    "radius": [
+      0,
+      4
+    ],
+    "buttons": [
+      "rounded",
+      "square"
+    ],
+    "buttonRule": "One solid button, always asking for the one action: `LinkButton size=\"lg\" className=\"-rotate-1 transition-transform hover:rotate-0\"`, with the words of an invitation and no arrow. Text links are `italic underline decoration-dashed underline-offset-4`, echoing the thread.",
+    "moves": [
+      "split-text",
+      "reveal",
+      "stagger",
+      "tilt",
+      "parallax"
+    ],
+    "fonts": [
+      [
+        "fraunces",
+        "karla"
+      ],
+      [
+        "young-serif",
+        "nunito"
+      ],
+      [
+        "gloock",
+        "figtree"
+      ]
+    ],
+    "colours": [
+      "The canvas is the unchanging field the whole site sits on, the surface appears only as the paper of a drawn sheet, the ink draws lines and text, and the accent marks the thread's knots, the recurring mark and the one action."
+    ],
+    "heroes": [
+      "The left column holds `h1` in `SplitText by=\"line\"` at `text-display font-normal`, one line about the offer and the action button; the right column, on the thread, is a large drawn sheet in `TiltCard`, `max-w-md -rotate-2 md:-ml-16`, with `Parallax speed={0.1}`. At 390 px the words come first and the sheet follows at full column width, tilted only `-rotate-1`."
+    ],
+    "innerOpenings": [
+      "The same two columns at `md:py-20`: `h1` in `text-title font-normal` on the left with one warm sentence, and on the right a smaller drawn sheet for that page, `max-w-sm rotate-2`, lying across the thread."
+    ],
+    "closings": [
+      "Every page ends with the form itself, ready to fill in: the left column says inviting words in `text-title font-normal`, and the right column, where the thread ends in a large drawn SVG mark, holds `SiteForm` for the request in `max-w-lg`. There is no panel around it and no band behind it."
+    ],
+    "headers": [
+      "A short utility strip led by the task: `ScrollHeader hideOnScroll` holding `Container width=\"wide\" className=\"flex h-12 items-center justify-between gap-4 text-sm\"`, with a `text-mark-text` link for the request first, then `Logo` and `hidden md:flex` page links. At 390 px it shows the request link, logo and `MobileMenu` only."
+    ],
+    "footers": [
+      "One line where the thread stops: `Container width=\"wide\" className=\"flex flex-wrap items-baseline gap-x-6 gap-y-1 py-6 text-sm text-muted\"`, carrying the name, the contact email, a social link from `site.contact.socials` and the note, and wrapping on a phone."
+    ],
+    "rhythms": [
+      "One long walk down the thread at `md:py-24` per section: a sheet lying across it, then hanging items, then a loose doodle or the row of marks, with no section looking like its neighbour on the right-hand side."
+    ],
+    "pageShape": "Home leads with an illustrated sheet and the invitation to act, in the same screen. Then: how it goes (timeline of 4 or 5 items), the row of marks and how it works (short steps), a second sheet with a line about past examples, a short faq of visitors' worries, then the request form as the ending. Short warm sentences, no `eyebrow`, no `media`. Items and dates not in the brief go in `samples` and read as illustrative.",
+    "example": "The timeline: the two-column skeleton in `Section tone=\"canvas\" pad=\"none\"`, with `h2` `text-title font-normal max-w-[12ch]` sticky in the left column. On the thread at right, `Stagger as=\"ul\" className=\"space-y-14\"` hangs five items, each `StaggerItem as=\"li\" className=\"relative\"` with an SVG knot at the thread and a `font-heading text-2xl` title over a `max-w-lg text-muted` sentence, alternately indented `md:ml-16`. A small drawn sheet, `max-w-xs rotate-3 md:-ml-20`, lies across the line after the third item."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every section is `Section tone=\"canvas\" pad=\"none\"` with `Container width=\"wide\"` and `grid md:grid-cols-[4fr_8fr]`, and sections have no spacing of their own beyond the columns' `py-14 md:py-24`, so the dashed `border-mark` thread runs unbroken from header to footer. Section headings are `h2` in `text-title font-normal max-w-[12ch]`, sticky in the left column, with one word allowed in `italic`, and Fraunces' real italic is the site's only flourish. Small text is plain sentence-case `text-base text-muted`, with no eyebrows, tracked capitals, pills or numbered corners. Repeated things are always `ThreadMoment` inside `Stagger as=\"ul\" className=\"space-y-14\"`, wrapped in `StaggerItem as=\"li\"`, alternating `indent`, and FAQs are `ThreadMoment fold`; there are no grids of items and no cards, because the only object on the page is `DrawnSheet`, tilted differently each time (`-rotate-2`, `rotate-1`, `rotate-3`), lying across the thread with `md:-ml-24`, drifting in with `Reveal` or `Parallax speed={0.1}`. The one action is `InviteButton`, whose button straightens from `-rotate-1` on hover over a slow pulse of light, and text links are `italic underline decoration-dashed underline-offset-4` and lose the underline on hover. Numerals are Fraunces at `font-normal`, in running text or `font-heading text-2xl`, never a big statistic. The site speaks quietly in one `max-w-xl text-muted` sentence hanging off the thread, and at its strongest when a large `TiltCard` sheet overlaps the thread beside a `text-display font-normal` line; each page may break one rule for its memorable moment, such as a sheet pushed further across the left column or the mark row run larger, and every page ends with `SiteForm` in `max-w-lg` beside the thread, where `LastMark` stands."
+  },
+  "chrome": {
+    "header": "A short utility strip on the dark canvas: `ScrollHeader hideOnScroll` with a transparent start and `bg-canvas/90 backdrop-blur-md` once scrolled, holding `Container width=\"wide\" className=\"flex h-12 items-center justify-between gap-4 text-sm\"`. The request comes first as a `text-mark-text` link in `italic underline decoration-dashed underline-offset-4`, using `site.nav.cta`, then `Logo` at `height={20}` in a `min-w-0 truncate` link so the long name can never push the strip wider, then `hidden md:flex` page links through `ActiveLink` in `text-muted hover:text-ink`, active `text-ink`. At 390 px it shows only the request link, the logo and `MobileMenu`; the strip has no border, so the thread seems to drop straight out of it.",
+    "footer": "One line where the thread stops, directly under the closing form and the `LastMark`, with no rule or band above it: `Container width=\"wide\" className=\"flex flex-wrap items-baseline gap-x-6 gap-y-1 py-6 text-sm text-muted\"`. It carries `site.name`, the contact email as a dashed-underline italic link, a social link from `site.contact.socials` only if present, and `site.footer.note`, in that order. On a phone the same items simply wrap on to further lines, left-aligned."
+  },
+  "pieces": [
+    {
+      "file": "invite-button.tsx",
+      "role": "device"
+    },
+    {
+      "file": "drawn-sheet.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "thread-moment.tsx",
+      "role": "device"
+    }
+  ]
+}

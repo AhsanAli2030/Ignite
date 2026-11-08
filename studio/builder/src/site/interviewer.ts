@@ -20,6 +20,7 @@ import { z } from 'zod';
 import { SITE_DIMENSIONS, SITE_REVIEW_AT, applySitePatch, siteBriefSchema, siteCoverage, siteLint, siteStageOf, spendOf, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { authProblem, claudeEnv } from '../auth.ts';
 import { supportedFonts } from '../fonts.ts';
+import { industryNotes } from './industry.ts';
 
 const MODEL = 'claude-sonnet-5-5'; // fast chat turns: the user chose Sonnet 5.5 for speed
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -97,6 +98,7 @@ function context(brief: SiteBrief, version: number, transcript: Line[], answer: 
   return [
     `<brief version="${version}">\n${JSON.stringify(brief)}\n</brief>`,
     `<profile persona="${c.persona}" depth="${c.depth}" depthChosenByPerson="${c.depthLocked}">industry: ${c.industry || '?'} · today: ${c.today || '?'} · goals: ${c.goals || '?'}</profile>`,
+    industryNotes(brief),
     `<stage number="${stage.number}" of="${stage.of}">${stage.label}${stage.focus ? ` — focus: ${stage.focus}` : ''}</stage>`,
     `<progress>${asked.length} question${asked.length === 1 ? '' : 's'} asked so far; target for ${c.depth} depth${c.depthLocked ? ' (chosen by the person — keep it)' : ''} is ${DEPTH_TARGET[c.depth]}. Last asked about: ${recent}.</progress>`,
     `<coverage total="${cov.total}%">${dims}.</coverage>`,

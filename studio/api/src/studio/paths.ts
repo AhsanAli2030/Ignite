@@ -102,7 +102,7 @@ export function claudeProblem(): string | null {
 }
 
 /** The design library's and the kit blocks' settings, read from studio/api/.env: runners only inherit the shell basics, so they are passed on. */
-const DESIGN_LIBRARY_SETTINGS = ['STUDIO_DESIGN_LIBRARY', 'STUDIO_DESIGN_MATCH_AT', 'STUDIO_DESIGN_REUSE_CAP', 'STUDIO_DESIGN_BUILTINS', 'STUDIO_KIT_BLOCKS'] as const;
+const DESIGN_LIBRARY_SETTINGS = ['STUDIO_DESIGN_LIBRARY', 'STUDIO_DESIGN_MATCH_AT', 'STUDIO_DESIGN_REUSE_CAP', 'STUDIO_DESIGN_BUILTINS', 'STUDIO_KIT_BLOCKS', 'STUDIO_QUALITY'] as const;
 export function designLibraryEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const k of DESIGN_LIBRARY_SETTINGS) if (process.env[k]) env[k] = process.env[k];

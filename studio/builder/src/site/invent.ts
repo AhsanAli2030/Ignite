@@ -16,6 +16,7 @@ import { AXES, MIN_DIFFERENT, axesText, closest, fingerprintText, isFingerprint,
 import { FAMILIES, type Family } from './families.ts';
 import type { Direction } from './seed.ts';
 import { fingerprintOf, history, recentLooks } from './seed.ts';
+import { NOT_TECHNICAL, isTechnical } from './industry.ts';
 
 const MODEL = 'claude-opus-5-5';
 /** Refused for being too close this many times, the furthest attempt stands: a site always gets made. */
@@ -80,7 +81,7 @@ export async function inventFamily(slug: string, brief: SiteBrief, assets: SiteA
     const f = raw.fingerprint;
     if (!isFingerprint(f)) return reply(`The fingerprint needs one exact value on every axis: ${Object.keys(AXES).join(', ')}.`, true);
     if (hasOwnPhotos && (f.pictures === 'drawn-only' || f.pictures === 'type-only')) return reply(`This organisation has ${photos} real photographs from its own site, and they stay: pictures can't be ${f.pictures}.`, true);
-    const words = wordProblems(raw as Raw, f);
+    const words = [...wordProblems(raw as Raw, f), ...(raw.moves.includes('shader') && !isTechnical(brief) ? [NOT_TECHNICAL] : [])];
     if (words.length) return reply(`Not saved. ${words.slice(0, 6).join('; ')}`, true);
     tries++;
     const near = tooClose(f, prints, person);
@@ -94,14 +95,15 @@ export async function inventFamily(slug: string, brief: SiteBrief, assets: SiteA
     return reply(`Too close to what this studio has already made: ${near.join('; ')}. Change the fingerprint, and rewrite whatever depends on it.`, true);
   }));
 
-  const effects = process.env.STUDIO_KIT_BLOCKS === 'on' ? '\n\nA few more moves exist, for a family whose idea truly calls for one, never as decoration: highlight (words marked with a highlighter), word-rotate (one word in a sentence that changes), stack-cards (cards pinning over each other on scrolling), text-path (a phrase running along a curve), pattern (a quiet field of dots, a grid or lines), globe (a turning globe, for an organisation really working across places), rolling-number (digits rolling into place). At most two of them.' : '';
+  const technical = isTechnical(brief);
+  const effects = process.env.STUDIO_KIT_BLOCKS === 'on' ? `\n\nA few more moves exist, for a family whose idea truly calls for one, never as decoration: highlight (words marked with a highlighter), word-rotate (one word in a sentence that changes), stack-cards (cards pinning over each other on scrolling), text-path (a phrase running along a curve), pattern (a quiet field of dots, a grid or lines), globe (a turning globe, for an organisation really working across places), rolling-number (digits rolling into place)${technical ? ', shader (a field drawn in code behind one section: dots, contour lines, ridgelines, a halftone print or soft grain; this organisation has a technical subject, so it can, and once on a page at most)' : ''}. At most two of them.` : '';
   const system = `${prompt('plan-family-invent.md').replace('{{AXES}}', axesText())}${effects}\n\n## Fonts\n${fontLine}\n\n# Two families as examples of the standard expected. Don't copy them\n${examples(past.length)}\n\n# The kit\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`;
   const agent: Agent = { name: 'family inventor', model: MODEL, effort: 'low', maxTurns: TRIES + 4, system, tools: [set] };
   const unique = [...new Map(prints.map((p) => [fingerprintText(p), p])).keys()];
   const used = [...new Set(past.slice(0, 8).flatMap((d) => (d.ids?.font ? [d.ids.font] : [])))];
   const accents = recentLooks(slug).slice(0, 4).map((r) => r.look.palette.light.accent);
   const { site, voice, design, motion, pages } = brief;
-  const who = { name: site.name, what: site.oneLiner, type: site.type, audience: site.audience, mainAction: site.primaryAction, voice, ...(person ? { lookInThePersonsWords: design.direction } : {}), ...(brief.source?.changes.length ? { whatThePersonAsked: brief.source.changes } : {}), imagery: design.imagery, motion: motion.level, pages: pages.map((p) => p.title), uploads: assets.map((a) => a.kind) };
+  const who = { name: site.name, what: site.oneLiner, type: site.type, audience: site.audience, mainAction: site.primaryAction, voice, ...(person ? { lookInThePersonsWords: design.direction } : {}), ...(design.avoid ? { looksToAvoid: design.avoid } : {}), ...(brief.source?.changes.length ? { whatThePersonAsked: brief.source.changes } : {}), imagery: design.imagery, motion: motion.level, pages: pages.map((p) => p.title), uploads: assets.map((a) => a.kind) };
   const text = [
     `<organisation>\n${JSON.stringify(who)}\n</organisation>`,
     `<already_made newest="first">\nDiffer from every one of these on at least ${MIN_DIFFERENT} axes.${person ? '' : ' Your alignment, pictures and opening also have to differ from the first two.'}\n${unique.slice(0, 40).map((l) => `- ${l}`).join('\n')}\n</already_made>`,

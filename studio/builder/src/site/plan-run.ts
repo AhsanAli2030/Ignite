@@ -34,6 +34,7 @@ import { partialJson } from '../partial-json.ts';
 import { KIT_DIR, ROOT, arg, briefText, dataBlock, need, prompt, readAssets, readBrief, readIngested, readLook, readPlan, readReference, recipients, specDir, writeAtomic, writeLook, writePlan } from './common.ts';
 import { blockAsComposition, blockSectionSource, chartFactProblems } from './block-source.ts';
 import { checkFile, loadCheckContext, type CheckCtx } from './checker.ts';
+import { NOT_TECHNICAL, industryNotes, isTechnical, shaderProblems } from './industry.ts';
 import { LiveTypes } from './live-types.ts';
 import { FAMILIES, type Family } from './families.ts';
 import { inventFamily } from './invent.ts';
@@ -145,6 +146,7 @@ function lookProblems(look: SiteLook, slug: string, brief: SiteBrief, assets: Si
   if (look.type.heading === look.type.body && !(brief.source?.exploredAt && brief.source.design !== 'new')) out.push('one typeface for headings and text: give the site two voices');
   const bad = look.motion.signature.filter((m) => !(MOTION_EFFECTS as readonly string[]).includes(m));
   if (bad.length) out.push(`motion.signature: no such moves: ${bad.join(', ')}`);
+  if (look.motion.signature.includes('shader') && !isTechnical(brief)) out.push(`motion.signature: ${NOT_TECHNICAL}`);
   if (look.logo.mode === 'image' && !assets.some((a) => a.key === look.logo.asset)) out.push(`logo.asset "${look.logo.asset}" isn't an upload`);
   for (const [part, classes] of Object.entries(look.voice ?? {})) {
     if (/#|\btext-(?!mark\b|xs\b|sm\b)[a-z]+-\d|\b(?:bg|border)-/.test(classes)) out.push(`voice.${part} "${classes}": weights, case, tracking and italics only, and text-mark`);
@@ -267,7 +269,7 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): An
     def(tool('put_page', 'Adds a page, or replaces the page with the same key: all its sections and words.', { page: OBJECT }, async ({ page }) => {
       const parsed = planPageSchema.safeParse(page);
       if (!parsed.success) return reply(zodWhy(parsed.error), true);
-      const problems = [...await pageProblems(parsed.data, ctx.plan, ctx.assets, ctx.family, ctx.viewed, !!ctx.reference, ctx.reference ? allowedLinks(ctx) : undefined), ...parsed.data.sections.flatMap((s) => chartFactProblems(s, JSON.stringify(ctx.brief)))];
+      const problems = [...await pageProblems(parsed.data, ctx.plan, ctx.assets, ctx.family, ctx.viewed, !!ctx.reference, ctx.reference ? allowedLinks(ctx) : undefined), ...parsed.data.sections.flatMap((s) => chartFactProblems(s, JSON.stringify(ctx.brief))), ...shaderProblems(parsed.data.sections, ctx.brief)];
       if (problems.length) return reply(`Not saved. ${problems.slice(0, 8).join('; ')}`, true);
       const at = ctx.plan.pages.findIndex((x) => x.key === parsed.data.key);
       const pages = [...ctx.plan.pages];
@@ -433,6 +435,10 @@ function blocksPrompt(ctx: Ctx): string {
   return `${prompt('plan-compose-blocks.md')}${blockCatalogText(lists)}\n\n### What each chart's copy.data holds\n${charts}\nA sankey is never on the accent tone.\n`;
 }
 
+/** A design language whose device is carried through every section (a line, snapped tabs, a frame): a plain block reads as foreign there. */
+export const deviceLed = (language: string): boolean =>
+  /\b(?:runs?|running|threads?|carried|carries|repeats?)\s+(?:down|through|along|across)\b|\bsnap(?:s|ped)?\b|\bnotch(?:es|ed)?\b|\b(?:every|each)\s+section\b[^.]{0,80}\b(?:carries|has|wears|opens with|holds|shares)\b/i.test(language);
+
 /** Can this section be this block on this site? Its words, the family's list style, the family's rules on what it would draw. */
 async function blockChoiceProblems(ctx: Ctx, page: PlanPage, s: PlanSection, raw: unknown): Promise<{ block: PlanBlock | null; problems: string[] }> {
   const parsed = planBlockSchema.safeParse(raw);
@@ -449,6 +455,9 @@ async function blockChoiceProblems(ctx: Ctx, page: PlanPage, s: PlanSection, raw
     else if (!new RegExp(`export\\s+(?:function|const)\\s+${piece.name}\\b`).test(code)) problems.push(`${piece.file} doesn't export ${piece.name}`);
     else if (!new RegExp(`\\b${piece.text}\\b`).test(code)) problems.push(`${piece.name} has no prop "${piece.text}"`);
     if (slot === 'heading' && first) problems.push('the first section of a page holds its h1: use the plain heading there, or write it');
+  }
+  if (ctx.look && deviceLed(ctx.look.language) && ctx.pieces.size && !block.pieces?.heading && !block.classes?.inner && !block.classes?.outer) {
+    problems.push('this design language carries a device through its sections: the block must carry it too (`pieces.heading` with a signature piece, or `classes.inner`/`classes.outer`), or be written');
   }
   if (block.el === 'ChartBlock') {
     if (!block.chart) problems.push(`a ChartBlock needs \`chart\` (${Object.keys(CHART_ADAPTERS).join(', ')})`);
@@ -500,6 +509,7 @@ async function composer(ctx: Ctx, key: string) {
       // long enough for anything worth saying: a refusal costs a whole page's compositions written out again
       if (composition.length > 1400) problems.push(`"${x.id}": ${composition.length} characters: keep it to three sentences`);
     }
+    if (ctx.look && deviceLed(ctx.look.language) && page.sections.length >= 4 && chosen.size > Math.floor(page.sections.length / 3)) problems.push(`this design language carries a device through its sections: at most ${Math.floor(page.sections.length / 3)} of this page's ${page.sections.length} sections can be ready-made; write the rest`);
     if (page.sections.length >= 3 && page.sections.every((s) => chosen.has(s.id))) problems.push('every section on this page is ready-made: its strongest moment needs a composition');
     if (problems.length) return reply(`Not saved. ${problems.slice(0, 8).join('; ')}`, true);
     const pages = ctx.plan.pages.map((p) => (p.key !== key ? p : { ...p, sections: p.sections.map((s) => {
@@ -613,7 +623,7 @@ async function rateFamilies(ctx: Ctx): Promise<Record<string, number>> {
   }));
   const agent: Agent = { name: 'family judge', model: JUDGE_MODEL, effort: 'low', maxTurns: 3, system: prompt('plan-family.md'), tools: [rate] };
   const { site, voice, design, motion } = ctx.brief;
-  const who = { name: site.name, what: site.oneLiner, type: site.type, audience: site.audience, mainAction: site.primaryAction, voice, ...(design.fromPerson ? { lookInThePersonsWords: design.direction } : {}), imagery: design.imagery, motion: motion.level, pages: ctx.brief.pages.map((p) => p.title) };
+  const who = { name: site.name, what: site.oneLiner, type: site.type, audience: site.audience, mainAction: site.primaryAction, voice, ...(design.avoid ? { looksToAvoid: design.avoid } : {}), ...(design.fromPerson ? { lookInThePersonsWords: design.direction } : {}), imagery: design.imagery, motion: motion.level, pages: ctx.brief.pages.map((p) => p.title) };
   const text = `<organisation>\n${JSON.stringify(who)}\n</organisation>\n\n<families>\n${FAMILIES.map((f) => `- ${f.id}: ${f.name}. ${f.idea} Suits: ${f.suits}`).join('\n')}\n</families>\n\nRate every family.`;
   try {
     await run(agent, text, 'family');
@@ -704,7 +714,7 @@ async function contentAgent(ctx: Ctx) {
   ].filter(Boolean).join('\n\n') : '';
   // a site rebuilt as it is has no family to name the moves
   const moves = ctx.follow ? `The motion moves there are: ${MOTION_EFFECTS.join(', ')}.` : '';
-  const text = [dataBlock('brief', briefText(ctx.brief)), `<uploads>\n${assetList(own)}\n</uploads>`, fromSite, ctx.family ? familyForContent(ctx.family) : '', moves, ctx.follow ? 'Plan this website: set_shell, then put_page for every page, home first, then done.' : 'Plan this website: look at the photographs you might use, then set_shell, then put_page for every page, home first, then done.'].filter(Boolean).join('\n\n');
+  const text = [dataBlock('brief', briefText(ctx.brief)), industryNotes(ctx.brief), `<uploads>\n${assetList(own)}\n</uploads>`, fromSite, ctx.family ? familyForContent(ctx.family) : '', moves, ctx.follow ? 'Plan this website: set_shell, then put_page for every page, home first, then done.' : 'Plan this website: look at the photographs you might use, then set_shell, then put_page for every page, home first, then done.'].filter(Boolean).join('\n\n');
   if (ctx.follow) ctx.picturesToldOnce = true;
   await run(agent, text, 'content');
   for (let round = 1; !ctx.contentDone && round <= FIX_ROUNDS && !costStopped(); round++) {

@@ -58,6 +58,8 @@ Every animation honours reduced motion and shows its content with no JavaScript.
 - `Accordion({ items: { title: string, content: ReactNode }[], single?, defaultOpen? })`: questions and answers. `content` may be JSX.
 - `Tabs({ items: { label: string, content: ReactNode }[], label? })`: one panel at a time. Up to five short labels.
 - `Lightbox({ photos: { src, alt }[], columns?, aspect? })`: grid of pictures that open full screen.
+- `ImageCompare({ before: { src, alt }, after: { src, alt }, beforeLabel?, afterLabel?, aspect?, start?, sizes? })`: two pictures of the same thing with a divide to drag between them. For a real before and after, with both pictures in the section's `media`.
+- `Countdown({ to, ended?, labels? })`: days, hours, minutes and seconds to `to` (ISO 8601). Only for a date the brief gives, never an invented one. `ended` is what it says afterwards.
 
 **Pictures and brand**
 - `Photo({ src, alt?, aspect?, fill?, width?, height?, sizes?, priority?, position?, imgClassName? })`: see Pictures below.
@@ -81,6 +83,7 @@ Every animation honours reduced motion and shows its content with no JavaScript.
 - `Pattern({ kind?: 'dots'|'grid'|'lines', gap?, fade?: 'none'|'edges'|'bottom' })`: a quiet field behind a section, in the line colour. First inside a `Section`.
 - `Globe({ markers?: { location: [lat, lng], size? }[], className? })`: a slowly turning globe in the site's colours, for an organisation that really works across places. Give its box a size.
 - `RollingNumber({ value })`: a figure whose digits roll into place on scrolling to it: `"2,400"`, `"£13.50"`.
+- `ShaderField({ kind: 'dot-terrain'|'contour-lines'|'ridgeline'|'halftone-screen'|'grain-gradient', textAt?: 'left'|'right'|'center'|'none', seed?, className? })`: a field drawn in code behind a section, in the site's colours, kept quiet where `textAt` says the words are. First inside a `Section`. Only when the section's `motion` names `shader`, and once on a page. `dot-terrain` is a laser scan of rolling land, `contour-lines` a topographic map, `ridgeline` stacked lines rising into peaks, `halftone-screen` a magazine print, `grain-gradient` soft colour under film grain.
 
 **Pictures of a product**: `DeviceFrame({ kind?: 'browser'|'phone', address?, children })`: a screen in a browser window or phone, in the site's colours. Put a `Photo` or something drawn inside.
 

@@ -126,7 +126,9 @@ export const siteBriefSchema = z.object({
     imagery: z.enum(IMAGERY).default('photography'),
     /** The person described the look themselves (it wins over Studio's own direction). */
     fromPerson: z.boolean().default(false),
-  }).default({ direction: '', palette: { canvas: '', ink: '', accent: '' }, typeface: { heading: '', body: '' }, corners: 'rounded', darkMode: false, imagery: 'photography', fromPerson: false }),
+    /** What it must not look like, in the person's words: a competitor, a style they are tired of. */
+    avoid: z.string().default(''),
+  }).default({ direction: '', palette: { canvas: '', ink: '', accent: '' }, typeface: { heading: '', body: '' }, corners: 'rounded', darkMode: false, imagery: 'photography', fromPerson: false, avoid: '' }),
   motion: z.object({ level: z.enum(MOTION_LEVELS).default('lively'), ideas: z.array(z.string()).default([]) }).default({ level: 'lively', ideas: [] }),
   seo: z.object({ title: z.string().default(''), description: z.string().default('') }).default({ title: '', description: '' }),
   openQuestions: z.array(z.string()).default([]),

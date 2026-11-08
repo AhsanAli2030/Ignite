@@ -1,0 +1,136 @@
+{
+  "v": 1,
+  "id": "ruled-seam-ledger-16dc",
+  "status": "proven",
+  "origin": "9a12f7d374d4",
+  "createdAt": "2026-11-08",
+  "card": {
+    "summary": "A single-tone, text-only site where every section is a two-column spread split by one unbroken vertical rule, and every list is a two-column before-and-after table.",
+    "suits": "Advisory and service organisations whose visitors arrive with a problem and need a plain answer, such as practices, consultancies, clinics, agencies and professional firms.",
+    "avoid": "Image-led or product-heavy businesses, playful or highly visual brands, and organisations that need galleries, catalogues, cards or rich media.",
+    "mood": "Calm, plain-spoken, typographic and reassuring",
+    "surface": "light",
+    "density": "sparse",
+    "aliases": [
+      "practices",
+      "consultancies",
+      "professional services",
+      "advisers",
+      "firms",
+      "clinics",
+      "agencies",
+      "studios",
+      "support services",
+      "specialists",
+      "helplines",
+      "trusts"
+    ]
+  },
+  "fingerprint": {
+    "align": "split-screen",
+    "build": "continuous",
+    "lists": "tables",
+    "pictures": "type-only",
+    "opening": "task-panels",
+    "ending": "form-first",
+    "header": "centred-mark",
+    "footer": "colophon",
+    "labels": "sentence-case"
+  },
+  "family": {
+    "name": "Ruled Seam Ledger",
+    "idea": "Every page is one sheet ruled down the middle, with the situation on the left and the response on the right, so a reader always crosses the seam from problem to resolution.",
+    "photos": "none",
+    "paper": false,
+    "structure": [
+      "Every section is `<Section pad=\"none\">` on `canvas` with `grid md:grid-cols-2` straight inside it and no `Container`, and no vertical margin between sections, so one `border-rule` seam runs unbroken from header to colophon. The left child carries `md:border-r`; at 390 px the halves stack and the seam becomes `border-b md:border-b-0`.",
+      "The left half always holds the before: the situation, the question, the worry. The right half always holds the after: the answer, the outcome, the next step. The two never swap sides and no block ever spans the seam except a table, whose column boundary sits exactly on it.",
+      "Each half is padded `px-[var(--gutter)] py-20 md:py-32`, and text inside is held to `max-w-[34ch]` for headings and `max-w-[46ch]` for reading. Left-half content is `md:pr-16`, right-half content `md:pl-16`, so words keep clear of the seam and both halves start flush at their own left edge. No `text-center` except the header mark and colophon.",
+      "No cards, panels, tinted bands, icons or images of any kind. Separation comes only from the seam, `border-t` table rows and white space. Every Section stays on `canvas`.",
+      "Tables run full page width with no `Container`: `<table className=\"w-full table-fixed\">`, with cells `md:w-1/2`, so the column line lands on the seam. At 390 px rows and cells become `block md:table-row` and `block md:table-cell`, nothing scrolls sideways, and each cell shows its column name in a `md:hidden` label.",
+      "Signature piece: the before-and-after row itself, on every page and for every kind of content, including lists of people."
+    ],
+    "headings": "`h1` at `text-display`, `h2` at `text-title`, `font-heading font-normal`, sentence case, `max-w-[18ch]`, always in the left half and phrased as the visitor's own situation; the right half answers at `text-lede`. Nothing sits above a heading. Small text is `text-sm text-muted` in sentence case, used only for table column names and dates; never uppercase, never tracked.",
+    "lists": "Every repeated thing is a real `table` of two columns with a `thead` in `text-sm text-muted font-normal`, named for its content ('Where it started' / 'Where it ended', 'The situation' / 'The response', 'Who' / 'How they work with you'). Each `tr` has `border-t`; cells are `px-[var(--gutter)] py-8 md:py-12 align-top`, first cell `md:border-r text-lede text-muted`, second cell `text-lede text-ink`. Whole rows that lead elsewhere link from the left cell's words, underlined on hover.",
+    "pictures": "No images, drawings, icons or portraits at all. Type and the ruled seam do the work; team members are names in a table row, and outcomes are sentences set large.",
+    "tones": [
+      "canvas"
+    ],
+    "toneRule": "One tone throughout: the whole site stays on `canvas` as a single sheet, and only the accent on words and buttons changes the temperature.",
+    "scales": [
+      "editorial",
+      "calm"
+    ],
+    "radius": [
+      0,
+      2
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "At most one solid `LinkButton` per section, always in the right half, for the main action; everything else is an `underline underline-offset-4` text link in `text-mark-text`. No arrows.",
+    "moves": [
+      "reveal",
+      "stagger",
+      "scroll-progress"
+    ],
+    "fonts": [
+      [
+        "newsreader",
+        "public-sans"
+      ],
+      [
+        "source-serif",
+        "hanken-grotesk"
+      ],
+      [
+        "crimson-pro",
+        "karla"
+      ]
+    ],
+    "colours": [
+      "The canvas is the single quiet sheet for the whole site, muted ink carries the before, full ink carries the after, and the accent marks links and the one solid action."
+    ],
+    "heroes": [
+      "Two task panels facing across the seam at `md:min-h-[calc(100svh-var(--header-height,0px))]`, each `flex flex-col justify-end px-[var(--gutter)] py-16`: left, for the first kind of visitor, the `h1` at `text-display`, one `text-lede` line and the solid button; right, for the second kind of visitor, an `h2` at `text-title`, one line and a text link to the next step. At 390 px the left panel comes first with `border-b`."
+    ],
+    "innerOpenings": [
+      "The `h1` at `text-display` at the foot of the left half names the visitor's situation, and the right half gives the plain answer at `text-lede`, both `py-20 md:py-32`, with the seam already running and the page's first table directly below."
+    ],
+    "closings": [
+      "The form itself across the seam: left half a heading at `text-title` such as what happens after you write, with one reassuring line; right half `SiteForm` in `max-w-lg`, `px-[var(--gutter)] py-20 md:py-32`, ready to fill in."
+    ],
+    "headers": [
+      "`ScrollHeader className=\"bg-canvas border-b\"` with `grid h-16 grid-cols-[1fr_auto_1fr] items-center px-[var(--gutter)]`: `Logo` wordmark in the centre sitting exactly on the seam, half the links `justify-end` to its left and the rest with the action text link to its right. At 390 px the left cell is empty, `Logo` is centred and `MobileMenu` sits in the right cell with `justify-self-end`."
+    ],
+    "footers": [
+      "The seam ends at a small colophon: `border-t py-16 text-center text-sm text-muted`, `Logo` wordmark, the contact email and phone on one wrapping line, the page links with `flex flex-wrap justify-center gap-x-6 gap-y-2`, and the note beneath it, all in `mx-auto max-w-md px-[var(--gutter)]`."
+    ],
+    "rhythms": [
+      "A long table, then a short exchange of one sentence left and one answer right, then a table again; the seam never breaks and the left side is never the one that resolves."
+    ],
+    "pageShape": "Leads with two doors side by side. Home: opening panels; a table of situations and responses; a short exchange on what happens first; a table of past outcomes, before and after, using only outcomes supplied and clearly marked as illustrative otherwise; the two people in charge as a two-row table; the form. Every section needs a left-hand situation and a right-hand response, in plain words and with no jargon. Don't write an `eyebrow`.",
+    "example": "`<Section pad=\"none\">` holds `grid md:grid-cols-2` with the left half `md:border-r px-[var(--gutter)] py-20 md:py-32` carrying the heading 'Your situation, in your own words' at `text-title`, and the right half answering at `text-lede` in `max-w-[46ch]`. Directly below, a full-width `table-fixed` with 'Where it started' and 'Where it ended' as column names, each row `border-t` arriving by `Stagger`, left cell `text-muted md:border-r`, right cell `text-ink`, its boundary on the seam. At 390 px each row stacks into two labelled blocks."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Section headings are `h1` at `text-display` or `h2` at `text-title`, `font-heading font-normal`, sentence case, `max-w-[18ch]`, always in the left half through `their-situation` and worded as the visitor's own situation; the right half answers through `plain-answer` at `text-lede`, and nothing sits above a heading. Small text is `text-sm text-muted` in sentence case, for table column names and dates only, never uppercase or tracked. Every repeated thing, including people, guides and steps, is the `before-and-after-ledger` table with its own two column names, arriving row by row with `Stagger`; each section is otherwise `<Section pad=\"none\">` holding `grid md:grid-cols-2` directly, left half `md:border-r border-b md:border-b-0 px-[var(--gutter)] py-20 md:py-32`, right half `px-[var(--gutter)] py-20 md:py-32`, inner content `md:pr-16` on the left and `md:pl-16` on the right, with no vertical margin between sections so the seam never breaks. Links are `underline underline-offset-4 text-mark-text` thickening to `hover:decoration-2`, the words of a leading row underline on hover, a section has at most one solid `LinkButton`, in the right half (the first home panel is the one exception the family draws), it only deepens on hover, and nothing has an arrow. Numerals stay inside sentences at the size around them with no `CountUp`; a sum that is the outcome itself may stand at `font-heading text-title font-normal` in the right half. The whole site stays on one `canvas` tone, and a quiet moment is one muted sentence left against one ink sentence right with long white space around them. At its strongest the site gives one page's single after-sentence `font-heading text-title font-normal` beside its muted before, with the solid button directly beneath, and a composer may break a rule of size or spacing for that one memorable moment, so long as the seam runs on unbroken and the left side never resolves."
+  },
+  "chrome": {
+    "header": "A `ScrollHeader className=\"bg-canvas border-b\"` that stays put and doesn't change on scroll, holding `grid h-16 grid-cols-[1fr_auto_1fr] items-center gap-6 px-[var(--gutter)]`. The `Logo` wordmark sits in the centre cell, exactly on the seam, with the first half of `site.nav.links` `justify-end` to its left and the rest, followed by `site.nav.cta` as an `underline underline-offset-4 text-mark-text` text link, to its right; the links are `ActiveLink`s in `text-muted hover:text-ink`, active `text-ink`, at `text-sm lg:text-base` with `gap-x-5 lg:gap-x-8` so both sides fit at tablet width, and there is no solid button. At 390 px the left cell is empty, `Logo` is centred, and `MobileMenu` with `site.nav.links` and `site.nav.cta` sits in the right cell with `justify-self-end`.",
+    "footer": "The seam ends at a small centred colophon: `border-t py-16 text-center text-sm text-muted` around `mx-auto max-w-md px-[var(--gutter)]`, with the `Logo` wordmark first. Beneath it the contact email and phone sit on one wrapping line, each shown only if `site.contact` holds it, then the page links in `flex flex-wrap justify-center gap-x-6 gap-y-2`, then `site.footer.note`. It looks the same on a phone, and holds nothing the site's settings don't."
+  },
+  "pieces": [
+    {
+      "file": "plain-answer.tsx",
+      "role": "device"
+    },
+    {
+      "file": "their-situation.tsx",
+      "role": "device"
+    },
+    {
+      "file": "before-and-after-ledger.tsx",
+      "role": "device"
+    }
+  ]
+}

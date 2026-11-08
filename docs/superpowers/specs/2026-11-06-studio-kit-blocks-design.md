@@ -69,6 +69,7 @@ UI approved: 2026-11-05 (with the plan; the kit gallery is its prototype). One l
 | Screen | Route | Key components | Hook | Schema | Endpoint |
 |---|---|---|---|---|---|
 | Plan | `/p/[slug]/spec` | Section row in `plan.tsx` | `useSite` | `planSectionSchema.block` | `GET /projects/:slug/site` |
+| Brief (added 2026-11-09) | `/p/[slug]/brief` | `LookView`, `LookEdit` in `site/brief.tsx` | `useSite` | `siteBriefSchema.design.avoid` | `PATCH` of the Brief, as for every other field |
 
 ```
 | Kit block: Compare table, on canvas. Drawn from these words, in this site's design, with no writer.
@@ -83,3 +84,15 @@ UI approved: 2026-11-05 (with the plan; the kit gallery is its prototype). One l
 - **Cost:** Build alone, original against blocks: $0.78 / $1.07 / $0.97 / $1.40 / $1.36 against $0.48 / $1.00 / $0.87 / $0.88 / $1.16, about 18% less. Composers cost about the same. The recompose runs reuse the words and the look, so they can't be put beside a whole original site's ledger. Build time was not shorter in these runs (three to five builds shared one machine): not proven either way.
 - **Share of sections that became blocks, after the gates:** 8 of 14, 2 of 14, 3 of 16, 6 of 18, 3 of 21; 5 to 57%, and a site whose idea is carried by every section keeps few. Sites whose design is a device carried through every section (a line, snapped tabs) lose blocks to the judge, which is working as intended.
 - **A site with real numbers:** a co-operative with twelve months of figures produced three charts (generation by month, membership, a year-by-year line), each from the brief's own figures, and the fact check refuses a chart whose figures aren't there.
+
+## 12. Added 2026-11-09: rendered quality, planning knowledge, three kit pieces
+Nothing here is committed. Measured on this machine, one run each.
+
+- **Rendered quality checks** (`builder/src/site/quality.ts`, `Inspector.legibility`): eleven measurements on the rendered page, plus kit-fit's contrast, overlap and clipping on written sections. One polish round, undone if it breaks anything, never a failed build or a gap. `result.json` records `quality`. Roughly 35 to 40 findings across 11 finished sites, most of them tap targets under 24 px. False readings found and removed while calibrating: Next's dev-tools badge, and decoration pinned to the screen landing across text in a full-length picture.
+- **Real Builds on copies of three finished sites:** found 1, 9 and 1, fixed 0, 9 and 1, for $0.05, $0.18 (with one ordinary fix round for a form that failed once) and $0.02. All exited 0 with no gaps. The miss is a hero whose layout is broken at a deeper level than one class. The undo path has not been exercised: no polish broke anything.
+- **Planning knowledge:** `design.avoid` in the Brief (the real interviewer recorded it in the person's words; the Brief page shows, edits and saves it), industry notes (`builder/src/site/industry.ts`, 41 kinds distilled from UI UX Pro Max, MIT), and the default looks generated sites drift into, in `plan-family-invent.md` and `plan-look.md`.
+- **Kit pieces:** `ShaderField` (five WebGL effects ported from Taste Skill, MIT, 11 to 13 KB gzipped each, loaded near the screen), `ImageCompare`, `Countdown`. `kit:fit` on `/kit/effects`, the new pieces only: 25 looks, 150 visits, everything fits, and it caught all 13 planted misfits. Verifying found and fixed two real faults: an opaque canvas drawn once under reduced motion could repaint as a black band, and a drag on the before/after slider stopped after one step because of the browser's native image drag.
+- **`shader` is only for a technical subject** (`isTechnical`), refused in the family, the look, the page and the written code, and used once on a page at most.
+- **Still open:** no Plan has chosen `shader` yet, so `ShaderField` hasn't been on a generated site; WebGL was tested on software rendering only; gate 4 has not been re-run; the token saving has not been measured. Outside the new pieces, the same `kit:fit` run reported the look `old24`'s muted text on surface at 3.86:1 (StatsBand, DeviceFrame) and one `WordRotate` flake in the motion pass.
+- **Vendoring rule, applied:** Casberry (no licence), Origin Kit (bans starter kits), getLayers (no redistribution) and the 21st.dev marketplace (bans redistribution and scraping) can't go in the kit.
+

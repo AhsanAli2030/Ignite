@@ -12,7 +12,7 @@
  * Exit 0: written, compiled, built, visited. 2: still failing, or a cost limit.
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
@@ -27,6 +27,7 @@ import { loadCheckContext } from './checker.ts';
 import { designRules, familyOf, fingerprintOf, readFullDirection } from './seed.ts';
 import { SiteFiles } from './files.ts';
 import { STUB_MARK, componentName, footerStubSource, headerStubSource, sectionFile, sectionStubSource } from './generate.ts';
+import { shaderRules } from './industry.ts';
 import { Inspector, sendForm, type Issue, type Mode } from './inspector.ts';
 import { LiveTypes } from './live-types.ts';
 import { commit, prepare, promote, WAIT_MS, type Prepared } from './library-save.ts';
@@ -283,13 +284,15 @@ const relOf = (dir: string, file: string) => (path.isAbsolute(file) ? path.relat
 /* ---------- the final pass: everything at once, then only what failed ---------- */
 
 /** The compiler's word on the site's own code. Next writes its route types as it builds, so its folder doesn't count. */
-async function typesOnce(ctx: Ctx): Promise<{ ok: boolean; errors: TscError[]; raw: string }> {
+async function typesOnce(ctx: Ctx): Promise<{ ok: boolean; errors: TscError[]; raw: string; timedOut: boolean }> {
   const r = await tsc(ctx.files.dir);
+  // no verdict yet: finalPass reports the gate once it has the production build's answer
+  if (r.timedOut) return { ok: false, errors: [], raw: r.raw, timedOut: true };
   const errors = r.errors.filter((e) => !relOf(ctx.files.dir, e.file).startsWith('.next'));
   const ok = r.ok || (r.errors.length > 0 && !errors.length);
   const byFile = new Set(errors.map((e) => relOf(ctx.files.dir, e.file)));
   emit({ type: 'site.gate', gate: 'types', ok, errors: ok ? 0 : errors.length || 1, ...(ok ? {} : { detail: [...byFile].slice(0, 3).map((f) => `${f.replace(/^src\//, '')}: ${errors.find((e) => relOf(ctx.files.dir, e.file) === f)!.message.slice(0, 120)}`).join('; ') || buildTail(r.raw, 4) }) });
-  return { ok, errors, raw: r.raw };
+  return { ok, errors, raw: r.raw, timedOut: false };
 }
 
 async function bundleOnce(ctx: Ctx): Promise<{ ok: boolean; tail: string }> {
@@ -312,10 +315,21 @@ async function visitPages(ctx: Ctx, pages: PlanPage[]): Promise<Issue[]> {
     emit({ type: 'site.page', path: p.path, title: p.title, state: wrong ? 'failed' : 'visited', ...(wrong ? { error: wrong.what.slice(0, 140) } : {}), shot: `/studio/jobs/${job}/shots/page-${p.key}-desktop.png`, mobileShot: `/studio/jobs/${job}/shots/page-${p.key}-mobile.png` });
     return found;
   }));
-  return all.flat();
+  // words against the pixels behind them: photographs of each section, so two pages at a time
+  const queue = [...pages];
+  const legible = await Promise.all(Array.from({ length: 2 }, async () => {
+    const found: Issue[] = [];
+    for (let p = queue.shift(); p; p = queue.shift()) found.push(...await ctx.inspector.legibility(p).catch((e: Error) => { log(`legibility ${p!.path}: ${e.message.split('\n')[0]}`); return []; }));
+    return found;
+  }));
+  return [...all.flat(), ...legible.flat()];
 }
 
-async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fixRounds: number }> {
+type Quality = { found: number; left: number; byRule: Record<string, number>; polished: boolean; undone: boolean };
+
+const byRule = (issues: Issue[]) => { const out: Record<string, number> = {}; for (const i of issues) out[i.rule ?? '?'] = (out[i.rule ?? '?'] ?? 0) + 1; return out; };
+
+async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fixRounds: number; quality: Quality }> {
   emit({ type: 'phase', phase: 'check', label: 'Final checks' });
   const { plan, files, inspector } = ctx;
   if (!(await inspector.siteUp(90_000))) throw new Stop('The site didn’t start.');
@@ -326,20 +340,38 @@ async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fix
   let left: Issue[] = [];
   let warnings = new Map<string, Issue>();
   let fixRounds = 0;
+  // what a reader would notice: one polish round once everything else passes, undone if it breaks anything
+  let polish = new Map<string, Issue>();
+  let polished = false;
+  let undone = false;
+  let foundFirst: Issue[] | null = null;
+  let beforePolish: Map<string, string> | null = null;
+  // set by an undo: the files are back to the ones that just passed the compiler
+  let typesKnownGood = false;
   const pageOfForm = (key: string) => plan.pages.find((p) => p.sections.some((s) => s.copy.form === key))?.path ?? '/';
 
   for (let round = 0; ; round++) {
     const stubs = parts.filter((t) => isStub(files, t));
-    const [types, bundle, visits, sent] = await Promise.all([
-      codeChanged ? typesOnce(ctx) : Promise.resolve({ ok: true, errors: [] as TscError[], raw: '' }),
+    const [compiled, bundle, visits, sent] = await Promise.all([
+      codeChanged && !typesKnownGood ? typesOnce(ctx) : Promise.resolve({ ok: true, errors: [] as TscError[], raw: '', timedOut: false }),
       codeChanged ? bundleOnce(ctx) : Promise.resolve({ ok: true, tail: '' }),
       visitPages(ctx, visitPending),
       Promise.all(formsPending.map((f) => sendForm(inspector.base, files.dir, f, pageOfForm(f.key)))),
     ]);
+    typesKnownGood = false;
+    // the compiler never finished, which says nothing about the code; the production build compiles the same types
+    const types = compiled.timedOut && bundle.ok ? { ...compiled, ok: true } : compiled;
+    if (compiled.timedOut) {
+      log(`types timed out twice; ${bundle.ok ? 'the production build passed, so they stand' : 'the production build failed too'}`);
+      emit({ type: 'site.gate', gate: 'types', ok: bundle.ok, errors: bundle.ok ? 0 : 1, detail: bundle.ok ? 'The separate check ran out of time; the production build compiled the types' : 'The separate check ran out of time' });
+    }
     // a fresh visit replaces what that page said last time
     const visited = new Set(visitPending.map((p) => p.path));
     warnings = new Map([...warnings].filter(([, i]) => !visited.has(i.page)));
     for (const i of visits) if (i.level === 'warn') warnings.set(`${i.page}:${i.what}`, i);
+    polish = new Map([...polish].filter(([, i]) => !visited.has(i.page)));
+    for (const i of visits) if (i.level === 'quality') polish.set(`${i.page}:${i.what}`, i);
+    foundFirst ??= [...polish.values()];
     const pageErrors = visits.filter((i) => i.level === 'error');
     emit({ type: 'site.gate', gate: 'pages', ok: !pageErrors.length, errors: pageErrors.length, detail: pageErrors.length ? pageErrors.slice(0, 2).map((i) => `${i.page}: ${i.what}`).join('; ').slice(0, 300) : `${totalVisits} visits on ${ctx.look.palette.dark ? 'desktop, phone and dark' : 'desktop and phone'}: no errors, nothing wider than the screen` });
     const formErrors = sent.flat();
@@ -347,10 +379,43 @@ async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fix
     left = [...pageErrors, ...formErrors];
 
     const clean = types.ok && bundle.ok && !left.length && !stubs.length;
-    if (clean) break;
+    // polish may never cost a site that passed: if it broke anything, the files go back to how they were
+    if (beforePolish && !clean) {
+      for (const [rel, text] of beforePolish) if (files.read(rel) !== text) writeFileSync(path.join(files.dir, rel), text);
+      for (const rel of files.list()) if (!beforePolish.has(rel)) rmSync(path.join(files.dir, rel), { force: true });
+      log(`polish undone: ${[...(types.ok ? [] : ['types']), ...(bundle.ok ? [] : ['the production build']), ...left.slice(0, 2).map((i) => i.what)].join('; ').slice(0, 300)}`);
+      emit({ type: 'note', text: 'The polish broke something, so it was undone' });
+      beforePolish = null;
+      undone = true;
+      codeChanged = true;
+      typesKnownGood = true;
+      visitPending = plan.pages;
+      continue;
+    }
+    beforePolish = null;
+    if (clean && (polished || !polish.size || costStopped())) break;
+    if (clean) {
+      polished = true;
+      const own = [...polish.values()];
+      beforePolish = new Map(files.list().flatMap((rel) => { const text = files.read(rel); return text === null ? [] : [[rel, text] as [string, string]]; }));
+      emit({ type: 'note', text: `Polishing what a reader would notice: ${own.length} thing${own.length === 1 ? '' : 's'}` });
+      const pages = plan.pages.filter((p) => own.some((i) => i.page === p.path));
+      const settled = await Promise.allSettled(pages.map((p) => {
+        const mine = own.filter((i) => i.page === p.path);
+        const focus = [pageFile(p.path), ...files.list().filter((f) => f.startsWith(`src/sections/${p.key}/`))];
+        return fix(ctx, `polish-${p.key}`, mine.map((i) => `${i.page}: ${i.what}`).join('\n'), focus.slice(0, 14));
+      }));
+      const crash = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+      if (crash && abort.signal.aborted) throw crash.reason;
+      if (crash) log(`a polisher stopped: ${(crash.reason as Error).message}`);
+      codeChanged = true;
+      visitPending = pages;
+      formsPending = [];
+      continue;
+    }
     if (round >= ctx.rounds || costStopped()) {
       if (stubs.length) throw new Stop(`${stubs.map((t) => `${t.page === 'chrome' ? '' : `${t.page} → `}${t.id}`).join(', ')} still ${stubs.length === 1 ? 'shows a skeleton' : 'show skeletons'}: ${stubs.length === 1 ? 'its writer' : 'their writers'} didn’t finish.`);
-      if (!types.ok) throw new Stop(`The code still has ${types.errors.length || 1} type error${types.errors.length === 1 ? '' : 's'}: ${types.errors.slice(0, 2).map((e) => `${e.file}: ${e.message}`).join('; ').slice(0, 400)}`);
+      if (!types.ok && !types.timedOut) throw new Stop(`The code still has ${types.errors.length || 1} type error${types.errors.length === 1 ? '' : 's'}: ${types.errors.slice(0, 2).map((e) => `${e.file}: ${e.message}`).join('; ').slice(0, 400)}`);
       if (!bundle.ok) throw new Stop(`The production build fails: ${bundle.tail.slice(0, 500)}`);
       break; // it runs: worth seeing, with what is left to look at listed
     }
@@ -365,7 +430,7 @@ async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fix
       if (p) pageEvent(p, 'fixing', { by: 'Fixer', error: `${t.id} isn't written yet` });
       jobs.push(fix(ctx, `stub-${t.id}-${round}`, `${t.file} is still a skeleton: its writer didn't finish. Write it with put_file, exporting \`${t.component}\`, following this exactly, on this design:\n\n${t.ask}\n\n<design>\n${JSON.stringify(ctx.look)}\n</design>`, [t.file]));
     }
-    if (!types.ok) {
+    if (!types.ok && !types.timedOut) {
       const byFile = new Map<string, TscError[]>();
       for (const e of types.errors) { const f = relOf(files.dir, e.file); byFile.set(f, [...(byFile.get(f) ?? []), e]); }
       const groups = [...byFile.entries()];
@@ -401,7 +466,8 @@ async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fix
   }
   // whatever the fixers touched reads as finished now
   for (const t of parts) if (!isStub(files, t)) partEvent(t, 'ready');
-  return { gaps: [...left, ...warnings.values()].map((i) => `${i.page}: ${i.what}`.slice(0, 160)).slice(0, 8), fixRounds };
+  const first = foundFirst ?? [];
+  return { gaps: [...left, ...warnings.values()].map((i) => `${i.page}: ${i.what}`.slice(0, 160)).slice(0, 8), fixRounds, quality: { found: first.length, left: polish.size, byRule: byRule(first), polished, undone } };
 }
 
 /* ---------- main ---------- */
@@ -426,7 +492,7 @@ async function main() {
   writeAtomic(path.join(specDir(slug), 'brief.json'), JSON.stringify(brief, null, 2));
 
   // what the site's design family refuses is refused here too: writers and fixers alike are told what to do instead
-  const check = { ...(await loadCheckContext(assets.map((a) => a.key))), design: designRules(familyOf(readFullDirection(slug))) };
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key))), design: [...designRules(familyOf(readFullDirection(slug))), ...shaderRules(brief)] };
   const siteRoot = siteDir(slug);
   const types = new LiveTypes(siteRoot);
   const inspector = new Inspector(`http://localhost:${webPort}`);

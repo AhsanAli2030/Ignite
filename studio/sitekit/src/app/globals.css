@@ -252,6 +252,21 @@
     contain: inline-size;
   }
 
+  /* ShaderField: quiet behind the words, however the field is drawn. On a phone the words take the full width. */
+  .kit-shader-scrim {
+    --scrim: color-mix(in oklab, var(--canvas) 86%, transparent);
+    position: absolute;
+    inset: 0;
+  }
+  /* Words on the accent only just reach 4.5:1 on some palettes, so nothing may tint what is behind them there. */
+  [data-tone='accent'] .kit-shader-scrim { --scrim: var(--canvas); }
+  .kit-shader-scrim[data-at='left'] { background: radial-gradient(75% 95% at 25% 55%, var(--scrim) 30%, transparent 78%); }
+  .kit-shader-scrim[data-at='right'] { background: radial-gradient(75% 95% at 75% 55%, var(--scrim) 30%, transparent 78%); }
+  .kit-shader-scrim[data-at='center'] { background: radial-gradient(75% 95% at 50% 50%, var(--scrim) 30%, transparent 78%); }
+  @media (max-width: 47.99rem) {
+    .kit-shader-scrim[data-at] { background: linear-gradient(to bottom, transparent 4%, var(--scrim) 26% 80%, transparent 98%); }
+  }
+
   /* SplitText */
   .kit-split-mask {
     display: inline-block;

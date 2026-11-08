@@ -1,0 +1,139 @@
+{
+  "v": 1,
+  "id": "centred-stage-boards-15b7",
+  "status": "proven",
+  "origin": "439a795f00c6",
+  "createdAt": "2026-11-08",
+  "card": {
+    "summary": "A framed, fully centred site of drawn pixel screens and ruled tables, with numbered section labels, chunky keys and a form closing every page.",
+    "suits": "Independent shops, cafes, studios, venues and community organisations with a playful character and many small things to list.",
+    "avoid": "Formal, clinical or corporate organisations, and anything that depends on photography, long reading or left-aligned editorial layouts.",
+    "mood": "Playful, retro, bright-on-dark, confident",
+    "surface": "dark",
+    "density": "moderate",
+    "aliases": [
+      "cafe",
+      "shop",
+      "studio",
+      "venue",
+      "bar",
+      "club",
+      "community group",
+      "small business",
+      "hospitality",
+      "leisure",
+      "entertainment",
+      "charity"
+    ]
+  },
+  "fingerprint": {
+    "align": "centred",
+    "build": "framed-page",
+    "lists": "tables",
+    "pictures": "drawn-only",
+    "opening": "product-drawing",
+    "ending": "form-first",
+    "header": "centred-mark",
+    "footer": "one-line",
+    "labels": "uppercase-tracked"
+  },
+  "family": {
+    "name": "Centred Stage Boards",
+    "idea": "The whole site hangs on one centre line inside a bright frame, alternating a drawn screen, a ruled table board and one strip, each section labelled as a numbered stage.",
+    "photos": "none",
+    "paper": false,
+    "structure": [
+      "The frame is the screen's edge, and it is always visible: in `Header`, as a sibling before `ScrollHeader`, render `<div aria-hidden className=\"pointer-events-none fixed inset-1.5 z-40 rounded-site border-2 border-accent md:inset-3 md:border-4\" />`. Nothing else draws an outer border, and all content stays inside it because every `Container` keeps the gutter.",
+      "Everything hangs on one centre line: each section is `<Container width=\"default\" className=\"text-center\">`, with headings and paragraphs `mx-auto`. No two-column text layouts, no off-centre blocks, no text-left outside form fields.",
+      "Every section is a numbered stage of the game: a label `Stage 1`, `Stage 2` and so on, counted per page, sits above the section heading. The number shows order only and is never a claim.",
+      "Sections are `pad=\"md\"` by default, `pad=\"lg\"` only for the opening and for a board that needs air. Paragraphs are at most `max-w-[52ch]` and two sentences long; anything longer becomes a board.",
+      "The page has only three kinds of section: a screen (a drawing with a heading), a board (heading above a table), and the `Marquee` strip between them. No cards, no tiles, no inset panels, no photographs anywhere.",
+      "Signature pieces: `src/components/idea-mark.tsx`, one SVG figure drawn from `<rect>`s on a 12×12 grid with `shape-rendering=\"crispEdges\"`, taking `coat` and `markings` props and a `helmet` option, in `currentColor` and `text-mark` only; and the labelled board."
+    ],
+    "headings": "Section heading: `text-title font-heading text-center mx-auto max-w-[20ch]`, short and playful, sentence case. Directly above it the stage label: `text-xs uppercase tracking-[0.25em] text-mark-text`. Table headers and small captions use the same uppercase tracked setting; running text never does.",
+    "lists": "Every repeated thing is a real `<table className=\"mx-auto w-full max-w-4xl table-fixed text-center\">`: items, prices, hours, steps, milestones. `th` carries the label style with `border-b-2 border-accent pb-3`; each `tr` has `border-b border-dashed border-rule`, cells `py-4 px-1 break-words`. The first cell holds a two-digit row number in `text-mark-text` or a `IdeaMark` at `h-10 w-10 mx-auto`, and the name is `font-heading text-lede`. At most 3 columns show at 390 px, the rest `hidden md:table-cell`. Rows arrive with `Stagger as=\"tbody\"` and `StaggerItem as=\"tr\"`. No scores or rankings are invented: columns come only from the plan's facts. Questions may use `Accordion` in `max-w-3xl mx-auto`.",
+    "pictures": "No photographs. Every picture is inline SVG drawn with square `<rect>` pixels and flat shapes in `currentColor`, `text-mark` and `text-muted`: pixel figures, ringed planets, rockets, small objects, star fields. Each has `viewBox`, `className=\"mx-auto h-auto w-full\"` under a `max-w-*`, and `shape-rendering=\"crispEdges\"`. Words inside a drawing come from the site's own copy, and the drawings are plainly illustrations, never records of real subjects.",
+    "tones": [
+      "canvas",
+      "surface",
+      "accent"
+    ],
+    "toneRule": "Screens and boards stay on `canvas`, so the frame reads as one screen. One `Marquee` strip per page may be `accent`, and the form section at the end of each page is `surface`; never two `surface` sections on a page.",
+    "scales": [
+      "display"
+    ],
+    "radius": [
+      0,
+      6
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "Buttons are chunky arcade keys: `LinkButton size=\"lg\"` with `shadow-[0_5px_0_0_currentColor] transition-transform hover:-translate-y-0.5 active:translate-y-1 active:shadow-none`, with no arrow. Solid `accent` for the main action, `outline` for the secondary action, always side by side and centred in `flex flex-wrap justify-center gap-4`. Text links are `underline underline-offset-4`.",
+    "moves": [
+      "split-text",
+      "stagger",
+      "reveal",
+      "marquee",
+      "pattern"
+    ],
+    "fonts": [
+      [
+        "righteous",
+        "space-mono"
+      ],
+      [
+        "shrikhand",
+        "dm-mono"
+      ]
+    ],
+    "colours": [
+      "The canvas is the quiet field that screens and boards sit on, the accent draws the frame, table rules and the one strip, the surface tone holds only the closing form, and ink and the mark tone carry the drawings and row numbers."
+    ],
+    "heroes": [
+      "The opening screen, `pad=\"lg\"` with `Pattern kind=\"dots\" fade=\"edges\"` as stars: a large drawn game scene in a client section (`mx-auto w-full max-w-3xl h-auto` SVG of a helmeted `IdeaMark` drifting past a ringed planet, its stars twinkling and figure bobbing by `motion` transform and opacity) is the main event, with the `h1` below it at `text-display text-center max-w-[14ch] mx-auto` by `SplitText by=\"char\"`, one `text-lede` line and the two keys. At 390 px the drawing simply scales down inside the gutter."
+    ],
+    "innerOpenings": [
+      "A short level-select screen, `pad=\"md\"` with `Pattern kind=\"dots\" fade=\"edges\"`: one small drawn object at `max-w-[8rem] mx-auto` (a different pixel figure or planet per page), then the `h1` at `text-display text-center max-w-[16ch] mx-auto` and one `text-lede` line, with no button."
+    ],
+    "closings": [
+      "Every page ends on the form itself: a `surface` section, `Container width=\"narrow\" className=\"text-center\"`, stage label, heading at `text-title`, then `SiteForm` immediately, with no panel around it. One page uses the secondary form, all others the primary form, with one underlined text link to the other beneath it."
+    ],
+    "headers": [
+      "The framed header: `ScrollHeader className=\"pt-3 md:pt-5\" scrolledClassName=\"bg-canvas/90 backdrop-blur-md\"` holding `grid h-16 grid-cols-[1fr_auto_1fr] items-center` with half the links right-aligned at left, `Logo` in the middle, and the other links with the CTA at right. On a phone the left cell is empty, `Logo` centred and `MobileMenu` in the right cell with `justify-self-end`."
+    ],
+    "footers": [
+      "One line at the bottom of the screen, on `canvas`: `flex flex-wrap justify-center gap-x-5 gap-y-1 pb-8 pt-6 text-center text-xs uppercase tracking-[0.2em] text-muted` with the name, address, email and the note, separated by small `✦` marks; it may wrap at 390 px and has no columns."
+    ],
+    "rhythms": [
+      "Screen, strip, board, screen, board, form: a drawing with few words, then a dense table, always passing down the same centre line. The strip appears at most once a page."
+    ],
+    "pageShape": "Leads with the game itself and the two actions. Home: opening screen; accent marquee strip of short phrases; board of main items; screen with a drawing and two sentences on how it works; board of hours and prices; form. A listing page is almost all one long board. Headings under 8 words, table cells under 12 words, and every section may carry an `eyebrow` that is only `Stage N`. Names, figures and prices come only from the brief; where there are none, boards list kinds of thing offered, not invented entries.",
+    "example": "A board on `canvas`, `pad=\"md\"`, in a centred `Container`: the label `Stage 2` and a `text-title` heading above a `table-fixed` table of three columns, a `IdeaMark` with a different coat per row, the name in `font-heading text-lede`, and a short descriptive line, with accent `th` rules and dashed row lines. Rows arrive by `Stagger`, and a single underlined link sits centred below. At 390 px the columns stay inside the frame because the third is `hidden md:table-cell` and cells `break-words`."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Everything hangs on one centre line inside the accent frame, in three kinds of section only: a screen (a drawing, often with a drifting `PixelPlanet`, and a heading), a board (`LabelledBoard`) and at most one `Marquee` strip per page, passing screen, strip, board, screen, board, form. Section headings are `text-title font-heading font-normal text-center mx-auto max-w-[20ch]` in sentence case, directly under a label `Stage n`, counted per page, set `text-xs uppercase tracking-[0.25em] text-mark-text`; table headers and captions share that setting and running text never does. Every repeated thing is a `LabelledBoard` row with a `IdeaMark` or two-digit number first and the name in `font-heading text-lede`; numerals stay in DM Mono at `font-normal`, in `text-mark-text`, and are never invented scores or rankings. Actions are `ActionKey` arcade keys, solid for the main action and outline for the secondary action, side by side in `flex flex-wrap justify-center gap-4`: on hover the key lifts and a pixel mark pops over it, on press it sinks; text links are `underline underline-offset-4 hover:text-mark-text`. Sections are `pad=\"md\"`, `pad=\"lg\"` only for the opening or a board that needs air; screens and boards stay on `canvas`, one `Marquee` strip may be `accent`, and the closing form section is the page's only `surface`. The site speaks quietly in one `text-muted` line of at most `max-w-[52ch]` and two sentences beneath a small drawing, and at its strongest in `text-display` by `SplitText by=\"char\"` under a large drawn game scene over `Pattern kind=\"dots\" fade=\"edges\"` stars. One memorable moment per page may break any of these rules, so long as it stays inside the frame and on the centre line."
+  },
+  "chrome": {
+    "header": "The framed header: before `ScrollHeader`, a fixed `aria-hidden` accent frame (`pointer-events-none fixed inset-1.5 z-40 rounded-site border-2 border-accent md:inset-3 md:border-4`) stays on screen at all times. `ScrollHeader className=\"pt-3 md:pt-5\" scrolledClassName=\"bg-canvas/90 backdrop-blur-md\"` holds a `grid h-16 grid-cols-[1fr_auto_1fr] items-center`: on desktop the first half of the links sit right-aligned in the left cell, the `Logo` wordmark in the centre, and the remaining links with the CTA in the right cell; it stays pinned and gains its canvas backing on scroll. On a phone the left cell is empty, the `Logo` is centred and `MobileMenu` sits in the right cell with `justify-self-end`.",
+    "footer": "One centred line at the bottom of the screen on `canvas`, with no columns: `flex flex-wrap justify-center gap-x-5 gap-y-1 pb-8 pt-6 text-center text-xs uppercase tracking-[0.2em] text-muted`. It holds the site name, then the address and email when the settings have them, then the footer note, separated by small `✦` marks in `text-mark` and skipping any empty value. At 390 px it simply wraps, still centred and inside the frame."
+  },
+  "pieces": [
+    {
+      "file": "labelled-board.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "pixel-planet.tsx",
+      "role": "device"
+    },
+    {
+      "file": "action-key.tsx",
+      "role": "device"
+    }
+  ]
+}

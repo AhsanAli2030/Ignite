@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
-import { Container, DeviceFrame, Globe, Highlight, Pattern, Photo, RollingNumber, Section, StackCards, StatsBand, TextPath, WordRotate } from '@/kit';
+import { Container, Countdown, DeviceFrame, Globe, Highlight, ImageCompare, Pattern, Photo, RollingNumber, Section, ShaderField, StackCards, StatsBand, TextPath, WordRotate } from '@/kit';
 
 export const metadata: Metadata = { title: 'Kit effects', robots: { index: false } };
 
 const TONES = ['canvas', 'surface', 'ink', 'accent'] as const;
+const SHADERS = ['dot-terrain', 'contour-lines', 'ridgeline', 'halftone-screen', 'grain-gradient'] as const;
 
 /** Every effect on every tone: what kit-fit measures. */
 export default function KitEffects() {
@@ -39,6 +40,30 @@ export default function KitEffects() {
         <Container className="grid items-center gap-8 md:grid-cols-2">
           <h2 className="font-heading text-title">Growers in four countries</h2>
           <Globe markers={[{ location: [52.37, 4.9] }, { location: [-1.29, 36.82] }, { location: [4.71, -74.07] }]} />
+        </Container>
+      </Section>
+      {SHADERS.map((kind) => (
+        <Section key={kind} tone={tone} pad="lg" data-gallery-piece={`ShaderField.${kind}`}>
+          <ShaderField kind={kind} />
+          <Container>
+            <h2 className="max-w-xl font-heading text-title">Four thousand sensors, read every hour</h2>
+            <p className="mt-4 max-w-xl text-lede">What the network saw last night, and what it expects tomorrow.</p>
+          </Container>
+        </Section>
+      ))}
+      <Section tone={tone} pad="sm" data-gallery-piece="ImageCompare">
+        <Container width="narrow">
+          <ImageCompare before={{ src: 'unsplash:1495474472287-4d71bcdd2085', alt: 'Two lattes before the pour' }} after={{ src: 'unsplash:1509042239860-f550ce710b93', alt: 'Three flat whites after it' }} />
+        </Container>
+      </Section>
+      <Section tone={tone} pad="sm" data-gallery-piece="Countdown">
+        <Container>
+          <Countdown to="2031-06-12T18:00:00+01:00" />
+        </Container>
+      </Section>
+      <Section tone={tone} pad="sm" data-gallery-piece="Countdown.ended">
+        <Container>
+          <Countdown to="2020-06-12T18:00:00+01:00" ended="The doors have closed for this year" />
         </Container>
       </Section>
       <Section tone={tone} pad="sm" data-gallery-piece="RollingNumber">

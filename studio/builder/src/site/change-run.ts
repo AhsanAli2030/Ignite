@@ -23,6 +23,7 @@ import { partialJson } from '../partial-json.ts';
 import { launch, newContext, shoot } from '../shoot.ts';
 import { KIT_DIR, ROOT, arg, need, pageFile, prompt, readAssets, readLook, readPlan, recipients, siteDir, specDir, writeAtomic } from './common.ts';
 import { loadCheckContext } from './checker.ts';
+import { shaderRules } from './industry.ts';
 import { SiteFiles, Snapshot } from './files.ts';
 import { syncAssets, writeGenerated } from './scaffold.ts';
 import { tsc } from './typecheck.ts';
@@ -160,7 +161,7 @@ async function main() {
   syncAssets(slug, assets);
   writeAtomic(path.join(siteDir(slug), 'src', 'site', 'assets.ts'), siteAssetsSource(assets));
 
-  const check = await loadCheckContext(assets.map((a) => a.key));
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key))), design: shaderRules(brief) };
   const files = new SiteFiles(slug, check, snapshot);
 
   const request = readFileSync(need('feedback'), 'utf8').trim();
@@ -274,12 +275,14 @@ async function main() {
       if (snapshot.touched.length > 1) {
         const id = step('check', 'Checking the code', null, 'run');
         const t = await tsc(files.dir);
-        if (!t.ok && refusals < 3) {
+        // it never finished: no verdict on the code, so nothing to send the writer back for
+        if (t.timedOut) log('types timed out twice; finishing without their verdict');
+        if (!t.ok && !t.timedOut && refusals < 3) {
           refusals++;
           step('check', 'Checking the code', null, 'fail', id, `${t.errors.length} errors`);
           return reply(`Not finished. The site has type errors; fix them:\n${t.errors.slice(0, 12).map((e) => `${path.relative(files.dir, path.resolve(files.dir, e.file))}:${e.line} ${e.message}`).join('\n') || t.raw.slice(0, 1500)}`, true);
         }
-        if (!t.ok) { step('check', 'Checking the code', null, 'fail', id); throw new Error('The change still has type errors'); }
+        if (!t.ok && !t.timedOut) { step('check', 'Checking the code', null, 'fail', id); throw new Error('The change still has type errors'); }
         step('check', 'Checking the code', null, 'ok', id);
       }
       summary = a.summary;

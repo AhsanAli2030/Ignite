@@ -361,7 +361,7 @@ export function judgeOpposites(a: RawPiece[], b: RawPiece[]): Misfit[] {
 export type FitLook = { name: string; look: SiteLook; css: string; faces: [string, string]; fonts: string };
 
 /** A sticky header would lie across every picture of what is under it. */
-export const NO_CHROME = 'body header { position: static !important; visibility: hidden !important; }';
+export const NO_CHROME = 'body header { position: static !important; visibility: hidden !important; } nextjs-portal { display: none !important; }';
 
 export function fitLook(name: string, look: SiteLook): FitLook {
   const def = (k: string): FontDef => (FONTS as Record<string, FontDef>)[k] ?? (FONTS as Record<string, FontDef>).inter;

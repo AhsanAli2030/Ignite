@@ -227,6 +227,7 @@ function LookView({ b, assets }: { b: SiteBrief; assets: SiteView['assets'] }) {
       <dl className="border-y border-border">
         {logo && <Def term="Logo"><span className="inline-block h-12 max-w-56 overflow-hidden rounded border border-border bg-card-raised px-2 py-1"><AssetImage a={logo} className="h-full w-full !p-0" /></span></Def>}
         <Def term="Whose words">{fromUrl ? 'From the site, with your changes. It wins over Studio’s own ideas' : b.design.fromPerson ? 'Yours — it wins over Studio’s own ideas' : 'Studio’s'}</Def>
+        {b.design.avoid && <Def term="Not like">{b.design.avoid}</Def>}
         <Def term="Imagery"><span className="capitalize">{b.design.imagery}</span></Def>
         <Def term="Corners"><span className="capitalize">{b.design.corners}</span></Def>
         <Def term="Dark mode">{b.design.darkMode ? 'Yes, follows the visitor’s setting' : 'No'}</Def>
@@ -370,6 +371,7 @@ function LookEdit({ d, set }: P) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label="The look, in your words" className="sm:col-span-2" hint="A mood, a site you admire, brand colours. Leave “Studio designs an original look” to let Studio decide."><Textarea rows={2} className="bg-card" value={d.design.direction} onChange={(e) => set((x) => { x.design.direction = e.target.value; x.design.fromPerson = !!e.target.value && !/^studio designs/i.test(e.target.value); })} /></Field>
+      <Field label="What it must not look like (optional)" className="sm:col-span-2" hint="A competitor, or a style you are tired of. Studio keeps clear of it."><Textarea rows={2} className="bg-card" value={d.design.avoid} onChange={(e) => set((x) => { x.design.avoid = e.target.value; })} /></Field>
       <Field label="Imagery"><Sel label="Imagery" value={d.design.imagery} options={IMAGERY} onChange={(v) => set((x) => { x.design.imagery = v as SiteBrief['design']['imagery']; })} /></Field>
       <Field label="Corners"><Sel label="Corners" value={d.design.corners} options={['sharp', 'rounded', 'pill']} onChange={(v) => set((x) => { x.design.corners = v as SiteBrief['design']['corners']; })} /></Field>
       <Field label="Accent colour (optional)"><Input className={`${inp} studio-num`} placeholder="#A4462A" value={d.design.palette.accent} onChange={(e) => set((x) => { x.design.palette.accent = e.target.value; })} /></Field>

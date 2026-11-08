@@ -27,7 +27,7 @@ Use the plan's words exactly: headings, body, items, buttons. Don't add facts, n
 - `asset:` and `unsplash:` ids exactly as the plan gives them. Never `<img>`, `<iframe>`, `dangerouslySetInnerHTML`, `process.env` or `fetch`.
 - Token utilities only for colour; stock Tailwind colours and hex classes are refused. Over a photograph use `text-white` with a scrim of `bg-black/40`.
 - Server components by default. A file that uses hooks, handlers or `motion` itself starts with `'use client'`. Props from a server component to a client one must be serialisable (no functions).
-- Mobile-first. Nothing may scroll sideways at 390 px: giant type needs `break-words` or a size that fits, marquees sit in clipped containers. Everything readable and tappable on a phone.
+- Mobile-first. Nothing may scroll sideways at 390 px: giant type needs `break-words` or a size that fits, marquees sit in clipped containers. Everything readable and tappable on a phone: a link on a line of its own needs at least 24 px of height (`py-1` or more).
 
 ## The header and the footer
 If your part is one of these, its composition is the plan's direction for it, and the design family's line for it applies. Use `site` from `@/site/config`, never hard-coded links or names.

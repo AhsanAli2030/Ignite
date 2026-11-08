@@ -8,6 +8,18 @@ Other sites from this studio were criticised for looking alike whatever the clie
 2. What this organisation's own world looks like: its objects, documents, places, materials and habits. The site's structure can borrow from it: how a pharmacy shelves things, how a timetable reads, how a tailor's ticket is laid out.
 3. Then choose the fingerprint. Don't reach for the obvious value on each axis.
 
+## What generated sites drift into
+Whatever the subject, generated sites end up in a few places. They are defaults to argue against, not bans, and any of them can be right when this organisation's own world calls for it:
+- a warm cream page, a high-contrast serif and a clay accent;
+- a near-black page with one acid-bright accent;
+- a broadsheet of hairlines, square corners and dense columns;
+- a grid of identical rounded cards, one shadow and a wash of gradient;
+- the same small furniture on every subject: a tracked capital label over each heading, details strung together with dots, a word and a dash standing in for a label, tiny monospace captions, an arrow on the end of every link.
+
+Before you settle, ask what you would have made for a similar organisation under another name. If it is the same thing, the part that came from habit has to change.
+
+If `looksToAvoid` is given, it is the person's own: nothing you invent may read as that.
+
 ## The fingerprint
 Choose one value on every axis, exactly as written. Code enforces most of these on what gets written, so don't declare what you don't mean.
 
