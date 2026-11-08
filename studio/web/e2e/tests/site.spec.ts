@@ -1656,9 +1656,43 @@ test.describe('answer previews on a website', () => {
       const b = (await line.boundingBox())!;
       expect(b.x >= pane.x - 1 && b.x + b.width <= pane.x + pane.width + 1, 'a ghost line stays in the map').toBe(true);
     }
+    // they sit on the grid the real pages do: one row centred under Home when it fits, else one to a row on the column of Coffees (its left edge)
+    type R = { x: number; y: number; width: number; height: number };
+    const [coffees, home, wholesale, visit] = await Promise.all(['coffees', 'home', 'wholesale', 'visit'].map(async (id) => (await node(page, id).boundingBox())! as R));
+    const ghostsList = [wholesale, visit];
+    const row = ghostsList.every((g) => g.y === ghostsList[0].y);
+    if (row) expect(Math.abs((wholesale.x + visit.x + visit.width) / 2 - (home.x + home.width / 2)), 'the row is centred under Home').toBeLessThan(1);
+    else for (const g of ghostsList) expect(g.x, 'a stacked page is on the column of Coffees').toBe(coffees.x);
+    expect(row === (w >= 1440), 'one row where two pages fit side by side in the pane').toBe(true);
+    for (const g of ghostsList) expect(g.width, 'the width of a real page').toBe(coffees.width);
+    if (row) expect(visit.x - (wholesale.x + wholesale.width), 'the gap between real siblings in a row is kept').toBeGreaterThanOrEqual(16);
+    // the air round them is no less than a real page keeps: the gap from Home to the first note hanging under it, read from the real map
+    const at = (k: string) => { const r = before[k] as number[]; return { x: r[0], y: r[1], width: r[2], height: r[3] }; };
+    const homeBox = at('node:home');
+    const underHome = Object.keys(before).filter((k) => k.startsWith('note:')).map(at).filter((n) => n.y >= homeBox.y + homeBox.height && n.x < homeBox.x + homeBox.width && homeBox.x < n.x + n.width);
+    const kept = Math.min(...underHome.map((n) => n.y - (homeBox.y + homeBox.height)));
+    expect(kept, 'Home has notes under it').toBeGreaterThan(0);
+    const others = [...pieces, ...ghostsList.map((g, i) => ({ key: `ghost ${i}`, ...g }))];
+    for (const [i, g] of ghostsList.entries()) for (const p of others.filter((q) => q.key !== `ghost ${i}`)) {
+      if (!(g.x < p.x + p.width && p.x < g.x + g.width)) continue;   // not above or below it
+      const gap = g.y >= p.y + p.height ? g.y - (p.y + p.height) : p.y >= g.y + g.height ? p.y - (g.y + g.height) : -1;
+      expect(gap, `ghost ${i} against ${p.key}`).toBeGreaterThanOrEqual(kept - 0.5);
+    }
+    // one dashed trunk from Home down the gutter beside Coffees, branching to each: nothing runs down beside Coffees on its other side, or through it
+    const walked = await page.evaluate(() => [...document.querySelectorAll<SVGPathElement>('.s-fm-edge[data-state="ghost"] .s-fm-line')].map((p) => {
+      const m = p.getScreenCTM()!, len = p.getTotalLength();
+      return Array.from({ length: Math.ceil(len / 4) + 1 }, (_, k) => { const q = p.getPointAtLength(Math.min(len, k * 4)); return [q.x * m.a + q.y * m.c + m.e, q.x * m.b + q.y * m.d + m.f]; });
+    }));
+    expect(walked).toHaveLength(2);
+    const beside = (q: number[], side: 'left' | 'right') => q[1] >= coffees.y && q[1] <= coffees.y + coffees.height && (side === 'left' ? q[0] < coffees.x : q[0] > coffees.x + coffees.width);
+    for (const path of walked) {
+      expect(path.some((q) => q[0] > coffees.x && q[0] < coffees.x + coffees.width && q[1] > coffees.y && q[1] < coffees.y + coffees.height), 'a line through Coffees').toBe(false);
+      expect(path.some((q) => beside(q, 'right')), 'a line down the far side of Coffees').toBe(false);
+      expect(path.some((q) => beside(q, 'left')), 'each line comes down the gutter beside Coffees').toBe(true);
+    }
     await expect(page.locator('.s-brief-doc .s-brief-ghost')).toHaveCount(3);   // and the brief says what they write: the two pages and the form
     await expect(page.locator('.s-brief-doc .s-brief-ghost').first()).toHaveAttribute('aria-hidden', 'true');
-    if (w === 1440) await shot(page, 'brief-view-ghost-site-1440-dark');
+    await shot(page, `brief-view-ghost-site-${w}-dark`);
     await expect(node(page, 'visit')).toHaveAttribute('data-state', 'ghost');
     await expect(page.locator('.s-fm-edge[data-state="ghost"]')).toHaveCount(2);   // a line from Home to each
     expect(await node(page, 'wholesale').evaluate((el) => getComputedStyle(el).borderStyle)).toBe('dashed');

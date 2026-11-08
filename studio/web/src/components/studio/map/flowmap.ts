@@ -78,6 +78,8 @@ const tech = () => document.documentElement.dataset.view === 'technical';
 const pick = (pair: Pair | string) => (Array.isArray(pair) ? pair[tech() ? 1 : 0] : pair);
 
 /* ---------------- geometry (board pixels at scale 1) ---------------- */
+/** The air a question being asked keeps above it (for Cinder), and so the least a page a preview adds keeps from every screen and note. */
+const ASK_LEAD = 44;
 const K = { pad: 12, G: 40, Gmax: 64, inset: 8, GH: 48, GW: 72, NWmin: 104, NWmax: 232, NHmin: 88, NHmax: 168, NWfull: 150, NHfull: 108, BH: 44, L: 104 };
 const R8 = 8;
 
@@ -397,7 +399,7 @@ export class FlowMapEngine {
        the pages (so none sits on it) and may reach the row of pages, which then moves down to make room */
     const asks = (D.notes || []).filter((x) => x.kind === 'ask'), home = D.nodes.find((n) => n.depth === 0), above = new Map<string, Box>();
     asks.forEach((x) => { const e = this.el('note:' + x.id); if (e) e.style.maxWidth = Math.round(x.anchor === home?.id ? NW - 16 : NW) + 'px'; });
-    const lead = (x: MapNote) => (x.asking ? 44 : 8);   // the question being asked keeps 44px of air above it for Cinder, as a screen's top does
+    const lead = (x: MapNote) => (x.asking ? ASK_LEAD : 8);   // the question being asked keeps 44px of air above it for Cinder, as a screen's top does
     const homeAsks = asks.filter((x) => x.anchor === home?.id).reduce((h, x, i) => { const e = this.el('note:' + x.id); return e ? h + (i ? 4 : lead(x)) + this.size(e).u : h; }, 0);
     const drop = homeAsks ? Math.max(0, (brief ? K.BH : NH) + homeAsks + 8 - (NH + G)) : 0;
     const lw = Math.max(aw, 2 * P + 16 + nk * NW + (nk - 1) * GS), lh = Math.max(ah, 2 * P + 2 * NH + 2 * G + drop + (RH ? HH + RH + G : 0));
@@ -419,45 +421,34 @@ export class FlowMapEngine {
       const v0 = x.anchor === home?.id ? c - 8 - s.v : c - s.v / 2, B: Box = { u0: u, u1: u + s.u, v0, v1: v0 + s.v, uc: u + s.u / 2, vc: x.anchor === home?.id ? v0 + s.v - 10 : c };   // vc: where the quiet line meets it
       this.moveTo(e, u, v0); R['note:' + x.id] = B; hangs.set(x.anchor, B); above.set('note:' + x.id, A);
     });
-    /* the pages a preview adds (`free`): each takes the nearest free place wholly in view: beside the row first (the right of it, then the left, then further
-       out), then rows below it, nearest to the home page's line first. It must clear every piece and note, and so must the line from the bus down to it, which
-       enters its top where that is clear (the middle if it can, else nearer a side); when no place does, it follows the row past the visible map. */
+    /* the pages a preview adds (`free`) sit on the grid the real pages are laid out on: the same width and gap, and never nearer a screen or a note than a
+       question asked keeps (`ASK_LEAD`). Below the lowest piece, side by side in one row centred under the home page when the row fits wholly in view; else one
+       to a row, every left edge on the column of the first real page. Only when even that does not fit in view do they run on below it and the board grows.
+       One dashed trunk leaves the home page, runs down the gutter beside the first real page, and branches to each: along a bus into each one's top for a
+       row, into each one's left side for a stack. */
     const bus = (y0 + (brief ? K.BH : NH) + y0 + NH + G + drop) / 2, rc = (b: Box): Rect => ({ x: b.v0, y: b.u0, w: b.v1 - b.v0, h: b.u1 - b.u0 });
-    const enters = new Map<string, number>();   // where the line to a page that was placed enters its top
+    const trunks = new Map<string, Pt[]>();   // the route of the line to each page that was placed, from the home page down
+    let reachDown = 0;
     const lands = D.nodes.filter((n) => n.free && n.depth === 1);
-    if (lands.length) {
-      const pitch = NW + GS, hcx = lw / 2, hh = brief ? K.BH : NH, rowY = y0 + NH + G + drop, below = brief ? K.BH + 48 : NH + G, gap = 8;
+    if (lands.length && home && R[home.id]) {
+      const pitch = NW + GS, hh = brief ? K.BH : NH, hcx = lw / 2, colX = nk ? x0 : hcx - NW / 2, m = lands.length, rowW = m * NW + (m - 1) * GS;
       const view = { x0: root.scrollLeft + P, x1: root.scrollLeft + aw - P, y0: root.scrollTop + P, y1: root.scrollTop + ah - P };
-      const used: Rect[] = [...D.nodes.filter((n) => !n.free && R[n.id]).map((n) => rc(R[n.id]!)), ...[...hangs.values()].map(rc)];
-      const clear = (r: Rect) => !used.some((u) => r.x < u.x + u.w + gap && u.x < r.x + r.w + gap && r.y < u.y + u.h + gap && u.y < r.y + r.h + gap);
-      const columns = Array.from({ length: Math.max(0, Math.floor((view.x1 - view.x0 - NW) / 20) + 1) }, (_, k) => view.x0 + k * 20);   // every place along a row below
-      const places = function* () {
-        for (let i = 0; i < 12; i++) yield { x: x0 + (i % 2 ? -(i + 1) / 2 : nk + (i >> 1)) * pitch, y: rowY };   // beside the row: its right, its left, further out
-        for (let r = 1; r < 8; r++) for (const x of [...columns].sort((a, b) => Math.abs(a + NW / 2 - hcx) - Math.abs(b + NW / 2 - hcx))) yield { x, y: rowY + r * below };
-      };
-      /** Where the line enters the page's top: the middle if the line down is clear, else the nearest point of its top that is. */
-      const entry = (t: Rect) => {
-        const xs = Array.from({ length: Math.floor((NW - 28) / 8) + 1 }, (_, k) => t.x + 14 + k * 8).sort((a, b) => Math.abs(a - (t.x + NW / 2)) - Math.abs(b - (t.x + NW / 2)));
-        return xs.find((x) => clear({ x: x - 2, y: bus, w: 4, h: t.y - bus }));
-      };
-      for (const n of lands) {
-        let c: Rect | undefined, at: number | undefined;
-        for (const p of places()) {
-          const t = { x: p.x, y: p.y, w: NW, h: hh };
-          if (t.x < view.x0 || t.x + t.w > view.x1 || t.y < view.y0 || t.y + t.h > view.y1 || !clear(t)) continue;   // not wholly in view, or on a piece
-          at = entry(t);
-          if (at !== undefined) { c = t; break; }
-        }
-        c ??= { x: x0 + (n.idx ?? 0) * pitch, y: rowY, w: NW, h: hh };   // none in view: past the row, where the data put it
-        const e = this.el(n.id);
+      const lowest = Math.max(...[...D.nodes.filter((n) => !n.free && R[n.id]).map((n) => rc(R[n.id]!)), ...[...hangs.values()].map(rc)].map((u) => u.y + u.h));
+      const top = lowest + ASK_LEAD, whole = (r: Rect) => r.x >= view.x0 && r.x + r.w <= view.x1 && r.y >= view.y0 && r.y + r.h <= view.y1;
+      const row = lands.map((_, i): Rect => ({ x: hcx - rowW / 2 + i * pitch, y: top, w: NW, h: hh }));
+      const stack = lands.map((_, i): Rect => ({ x: colX, y: top + i * (hh + ASK_LEAD), w: NW, h: hh }));
+      const side = row.every(whole), spots = side ? row : stack;
+      const gutter = colX - GS / 2, ghostBus = top - ASK_LEAD / 2, homeU = R[home.id]!.u1;   // the gutter beside the first real page, and the bus over the row
+      lands.forEach((n, i) => {
+        const c = spots[i], e = this.el(n.id);
         if (e) { box4(e, c.x, c.y, c.w, c.h); R[n.id] = this.ab(c); }
-        enters.set(n.id, at ?? c.x + NW / 2);
-        used.push(c);
+        const into: Pt[] = side ? [[ghostBus, gutter], [ghostBus, c.x + NW / 2], [c.y - 3, c.x + NW / 2]] : [[c.y + hh / 2, gutter], [c.y + hh / 2, c.x - 3]];
+        trunks.set(n.id, [[homeU, hcx], [bus, hcx], [bus, gutter], ...into]);
         reach = Math.max(reach, c.x + c.w + P);
-      }
-      if (reach > lw) { board.style.width = reach + 'px'; root.toggleAttribute('data-pan', true); }
+        reachDown = Math.max(reachDown, c.y + c.h + P);
+      });
     }
-    const deep = Math.max(lh, ...[...hangs.values()].map((b) => b.u1 + P));   // a page with many questions reaches past the board: it grows to hold them
+    const deep = Math.max(lh, reachDown, ...[...hangs.values()].map((b) => b.u1 + P));   // a page with many questions (or a stack that does not fit in view) reaches past the board: it grows to hold them
     if (deep > lh) { board.style.height = deep + 'px'; root.toggleAttribute('data-pan', true); }
     const ry = y0 + 2 * NH + G + drop + G, rw = Math.min(Math.max(NW, 140), 232), rx = (lw - (recs.length * rw + (recs.length - 1) * GS)) / 2;
     $$('.s-fm-lane--keeps', board).forEach((e) => { box4(e, P, ry, lw - 2 * P, RH + HH); const nm = e.firstChild as HTMLElement; nm.style.left = (rx - P) + 'px'; nm.style.top = '6px'; });
@@ -465,8 +456,8 @@ export class FlowMapEngine {
     this.fitRows();
     (D.edges || []).forEach((e) => {   // home to each page: down, along a bus, down into its top; a question hangs from its page (or the question above it) by a quiet line
       const B = R[e.b], A = above.get(e.b) ?? R[e.a], gEl = $<SVGGElement>('[data-edge="' + e.id + '"]', board); if (!A || !B || !gEl) return;
-      const into = enters.get(e.b) ?? B.vc, mid = enters.has(e.b) ? bus : (A.u1 + B.u0) / 2;   // a page a preview placed is entered where the line down to it is clear
-      const pts: Pt[] = e.kind === 'soft' ? [[A.u1, B.vc], [B.u0 - 3, B.vc]] : Math.abs(A.vc - into) < 1 ? [[A.u1, A.vc], [B.u0 - 3, into]] : [[A.u1, A.vc], [mid, A.vc], [mid, into], [B.u0 - 3, into]];
+      const own = trunks.get(e.b), mid = (A.u1 + B.u0) / 2;   // a page a preview placed has its own route, down the gutter
+      const pts: Pt[] = own ?? (e.kind === 'soft' ? [[A.u1, B.vc], [B.u0 - 3, B.vc]] : Math.abs(A.vc - B.vc) < 1 ? [[A.u1, A.vc], [B.u0 - 3, B.vc]] : [[A.u1, A.vc], [mid, A.vc], [mid, B.vc], [B.u0 - 3, B.vc]]);
       const r = route(pts.map((p) => this.xy(p)), e.kind !== 'soft'); gEl.children[0].setAttribute('d', r[0]); gEl.children[1].setAttribute('d', r[1]);
     });
     const svg = $<SVGSVGElement>('.s-fm-edges', board)!; svg.setAttribute('width', String(reach)); svg.setAttribute('height', String(deep));
