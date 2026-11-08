@@ -7,7 +7,7 @@ import { Composer } from '@/components/kiln/composer';
 import { YouMsg } from '@/components/kiln/msg';
 import { Notice } from '@/components/kiln/notice';
 import { Split } from '@/components/kiln/split';
-import { Gone, StateButton, Waiting } from '@/components/studio/states/states';
+import { Gone, StateButton } from '@/components/studio/states/states';
 import { IMAGE_TYPES, useAttachments, type Taken } from '@/components/studio/thread/attachments';
 import { BuildContext, BuildThread, useBuildHost } from '@/components/studio/thread/build';
 import { ChangeContext, ChangeThread, useChangeHost } from '@/components/studio/thread/change';
@@ -221,10 +221,11 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   // plans or builds, and not on the Plan's changes
   const offersImages = site ? asking || mode === 'answer' : asking && view === 'app';
   const shownTab: Tab = tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel');
-  // no project to work on: it is still loading, or it could not be read, or it is not there (deleted while it was open too). The top bar stays, so the person can go elsewhere
-  const blocked = !p || gone;
+  // no project to work on: it could not be read, or it is not there (deleted while it was open too). The top bar stays, so the person can go elsewhere. While it loads the frame
+  // is drawn as it will be (the composer and the panes in their places, each pane waiting in its own words), so nothing moves when the project arrives
+  const blocked = (!p && !!error) || gone;
   const why = error ? whyFailed(error) : null;
-  const projectState = !blocked ? null : !error ? <Waiting label="Loading the project" /> : (
+  const projectState = !blocked ? null : (
     <Gone
       sentence={why === 'gone' ? 'This project isn’t here.' : why === 'forbidden' ? 'You don’t have access to this project.' : loadFailed(error, 'This project')}
       tech={error instanceof Error ? error.message : undefined}

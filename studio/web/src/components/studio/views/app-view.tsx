@@ -16,6 +16,7 @@ import { Seg, SegItem } from '@/components/kiln/seg';
 import { toast } from '@/components/kiln/toast';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
+import { Waiting } from '@/components/studio/states/states';
 import { pageAt, type Shot } from '@/components/studio/preview/change-state';
 import { useChange, type AppPage } from '@/components/studio/thread/change';
 import { useTicks } from '@/components/studio/thread/runs';
@@ -221,6 +222,7 @@ export default function AppView() {
     return out;
   }, []);
 
+  if (!p) return <Waiting label="Loading the app" />;   // no project yet: nothing to call asleep
   return (
     <div className="k-deviceframe s-live-frame" data-state={state} data-device={device}>
       <div className="k-deviceframe__bar">
