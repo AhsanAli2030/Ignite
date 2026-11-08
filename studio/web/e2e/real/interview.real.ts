@@ -6,7 +6,8 @@ import { REAL_API } from './playwright.config';
  * Task 16R: the interview's streams against the real interviewer (a Claude run each: a little money). The project is
  * `STUDIO_REAL_DRAFT` (an app with an open question). Checks the shapes the web and the mock rely on: `question.done` carries the id
  * of the stored message, `coverage` and `brief.patch` come before the question, `question.effects` comes after it, an edit is not an
- * answer (no message), and a failed turn ends in an `error` frame in a sentence.
+ * answer (no message). (The `error` frame is not provoked here: it needs a project with no brief, made through the database; its shape,
+ * `{"type":"error","message":"This project has no brief"}`, was read once by hand.)
  */
 const SLUG = draftSlug();
 const base = `${REAL_API}/apis/v1/studio/projects/${SLUG}`;

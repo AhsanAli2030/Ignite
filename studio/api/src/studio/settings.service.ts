@@ -17,7 +17,8 @@ export class SettingsService {
 
   async limits(): Promise<Limits & { concurrency: number }> {
     const r = await this.row();
-    return { turns: r.turns, costUsd: Number(r.costUsd), minutes: r.minutes, gateRounds: r.gateRounds, review: r.review, concurrency: r.concurrency };
+    // a 0 saved before the least was 1 is read as the least: the screen and the worker then agree with what the server keeps now
+    return { turns: r.turns, costUsd: Number(r.costUsd), minutes: r.minutes, gateRounds: clampLimit(r.gateRounds, LIMIT_RANGES.gateRounds) ?? 3, review: r.review, concurrency: r.concurrency };
   }
 
   apiKeyPresent() {

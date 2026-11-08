@@ -24,7 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { DEPTH_QUESTIONS, DIMENSIONS, applyPatch, briefSchema, coverage, keepDepth, lint, previewEffects, questionsLeft, spendOf, stageOf, type Brief, type BriefPatch, type DimensionKey } from 'studio-shared';
+import { DEPTH_QUESTIONS, DIMENSIONS, applyPatch, heldTwins, briefSchema, coverage, keepDepth, lint, previewEffects, questionsLeft, spendOf, stageOf, type Brief, type BriefPatch, type DimensionKey } from 'studio-shared';
 import { authProblem, claudeEnv } from './auth.ts';
 import { supportedFonts } from './fonts.ts';
 
@@ -191,13 +191,13 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
         tooLongRejected = true;
         return { content: [{ type: 'text', text: `That question is ${length} words; keep it under ${MAX_WORDS} (at most three sentences). Drop the details the person doesn't need to decide — the brief already records them — and call ask again.` }], isError: true };
       }
+      const took: string[] = [];
       if (!asked && question.trim()) {
         // The question asked now is the map's open note. The model records what it will ask before it asks (the Brief closes after), so it may
-        // hold this one too, in other words: it would be drawn twice and counted twice. What is held under the same label and subject goes.
-        const same = (t: string | undefined) => (t ?? '').trim().toLowerCase();
-        for (const held of brief.openQuestions.filter((q) => same(q.label) !== '' && same(q.label) === same(label) && same(q.about) === same(about))) {
+        // hold this one too, in other words: it would be drawn twice and counted twice. What is held under the same label and subject goes, and the model is told.
+        for (const held of heldTwins(brief.openQuestions, { label, about })) {
           const patch: BriefPatch = { op: 'remove', path: 'openQuestions', match: held.text };
-          try { brief = applyPatch(brief, patch); recorded++; out({ type: 'brief.patch', ...patch }); } catch { /* it is gone already */ }
+          try { brief = applyPatch(brief, patch); recorded++; took.push(held.text); out({ type: 'brief.patch', ...patch }); } catch { /* it is gone already */ }
         }
         asked = true;
         shown = suggestions.map((s) => s.trim()).filter(Boolean).slice(0, 4);
@@ -205,7 +205,8 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
       }
       const lastTwo = earlier.slice(-2).map((m) => m.dimension);
       const note = lastTwo.length === 2 && lastTwo.every((d) => d === dimension) ? ' (Note: that is the third question in a row on this topic; move on next time.)' : '';
-      return { content: [{ type: 'text', text: `ok — now call preview_answers, then stop.${note}` }] };
+      const gone = took.length ? ` Took ${took.map((t) => `“${t}”`).join(' and ')} out of openQuestions: you are asking it now.` : '';
+      return { content: [{ type: 'text', text: `ok — now call preview_answers, then stop.${gone}${note}` }] };
     },
   );
 

@@ -190,7 +190,6 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
       const err: string[] = [];
       const run = spawnGroup('bun', [SNAP_ENTRY, '--url', `http://localhost:${webPort}/`, '--out', this.snapFile(slug)], {
         cwd: REPO,
-        env: process.env.STUDIO_CHROME ? { STUDIO_CHROME: process.env.STUDIO_CHROME } : {},
         onErrLine: (l) => { err.push(l); if (err.length > 5) err.shift(); },
       });
       const timer = setTimeout(() => void killGroup(run.child.pid, 1000), 90_000);

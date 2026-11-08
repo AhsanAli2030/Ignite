@@ -214,39 +214,46 @@ describe('a picked suggestion', () => {
 });
 
 /**
- * The app interviewer holds what it will ask, and sometimes the very question it then asks (the real run did, in other words): the map draws the
- * asked question itself, so the held twin (same label, same subject) is taken out when it is asked, and the answer's effects need not remove it.
+ * An interviewer holds what it will ask, and sometimes the very question it then asks (the real run did, in other words): the map draws the
+ * asked question itself, so the held twin (same label, same subject) is taken out when it is asked, and the model is told so it can hold another.
  */
-describe('the app interviewer’s ask and the questions it holds', () => {
+describe.each([
+  ['the app interviewer', 'records', (held: unknown[]) => ({ ...emptyBrief(), openQuestions: held }), (o: ToolsIn) => appTools(o) as unknown as Tools],
+  ['the website interviewer', 'pages', (held: unknown[]) => ({ ...emptySiteBrief(), openQuestions: held }), (o: ToolsIn) => siteTools(o) as unknown as Tools],
+] as const)('%s’s ask and the questions it holds', (_, dimension, withHeld, make) => {
   const held = [
     { text: 'Should bakers be assigned specific jobs, or pick up any job?', label: 'Assigned or first come?', about: 'page:todaysChecklist' },
     { text: 'Who hears about late jobs?', label: 'Who hears?', about: 'role:owner' },
   ];
   const setup = () => {
     const events: Record<string, unknown>[] = [];
-    const tools = appTools({ brief: { ...emptyBrief(), openQuestions: held } as never, transcript: [], out: (e) => { events.push(e); }, log: () => {} }) as unknown as Tools;
-    return { tools, events };
+    const tools = make({ brief: withHeld(held) as never, transcript: [], out: (e) => { events.push(e); }, log: () => {} });
+    const left = () => (tools as unknown as { brief: { openQuestions: unknown[] } }).brief.openQuestions;
+    return { tools, events, left };
   };
 
-  test('the prompt says the question asked now is not held', () => {
-    expect(builder('prompt/interviewer.md')).toContain(ASKED_NOW);
-  });
-
-  test('a held question with the asked one’s label and subject is removed by its words before the question is sent; another stays', async () => {
-    const { tools, events } = setup();
-    await call(tools.ask, { question: 'Do bakers each get their own named jobs, or does any baker pick up the next one?', dimension: 'records', suggestions: ['A', 'B'], label: 'Assigned or first come?', about: 'page:todaysChecklist' });
+  test('a held question with the asked one’s label and subject is removed by its words before the question is sent, and the model is told; another stays', async () => {
+    const { tools, events, left } = setup();
+    const r = await call(tools.ask, { question: 'Do bakers each get their own named jobs, or does any baker pick up the next one?', dimension, suggestions: ['A', 'B'], label: 'Assigned or first come?', about: 'page:todaysChecklist' });
     expect(events.map((e) => e.type)).toEqual(['brief.patch', 'ask']);
     expect(events[0]).toEqual({ type: 'brief.patch', op: 'remove', path: 'openQuestions', match: held[0].text });
-    expect((tools as unknown as { brief: { openQuestions: unknown[] } }).brief.openQuestions).toEqual([held[1]]);
+    expect(left()).toEqual([held[1]]);
     expect(tools.recorded).toBe(1);
+    expect(say(r)).toContain(`Took “${held[0].text}” out of openQuestions: you are asking it now.`);
+    expect(say(r)).toContain('call preview_answers');
   });
 
-  test('the same label about something else, or another label about the same thing, is a different question and stays', async () => {
+  test('the same label about something else, or another label about the same thing, is a different question and stays, and the model is told nothing', async () => {
     for (const asked of [{ label: 'Assigned or first come?', about: 'page:ownerDashboard' }, { label: 'Who gets which job?', about: 'page:todaysChecklist' }, {}]) {
-      const { tools, events } = setup();
-      await call(tools.ask, { question: 'Which?', dimension: 'records', suggestions: ['A'], ...asked });
+      const { tools, events, left } = setup();
+      const r = await call(tools.ask, { question: 'Which?', dimension, suggestions: ['A'], ...asked });
       expect(events.map((e) => e.type)).toEqual(['ask']);
-      expect((tools as unknown as { brief: { openQuestions: unknown[] } }).brief.openQuestions).toEqual(held);
+      expect(left()).toEqual(held);
+      expect(say(r)).not.toContain('Took');
     }
   });
+});
+
+test('the app prompt says the question asked now is not held', () => {
+  expect(builder('prompt/interviewer.md')).toContain(ASKED_NOW);
 });

@@ -21,6 +21,8 @@ export class PatchConflict extends Error {}
 /* The sentences a refused brief write is told in: the API's answer, the mock's, and the toast say them alike. */
 /** A removal found nothing to remove (409). */
 export const REMOVE_CONFLICT = 'That sentence changed, so it wasn’t removed.';
+/** A removal named its item by words and gave none (400): an empty match would find the first item with no words of its own, never the one meant. */
+const NO_WORDS = 'A removal’s match is the words of what it removes, and has some';
 /** The brief changed between the check and the approval (409): approving it as it was read would approve what was never checked. */
 export const BRIEF_MOVED = 'The brief changed while you were approving it. Have a look, then approve again.';
 /** An interview turn's patches could not be saved (the turn's `error` event, code `unsaved`). */
@@ -88,12 +90,14 @@ export function walkPatch<T extends object>(root: T, patch: BriefPatch): T {
     else node[at] = patch.value;
   } else if (Array.isArray(node)) {
     const { match } = patch;
+    if (match !== undefined && !match.trim()) throw new PatchInvalid(NO_WORDS);
     const i = match === undefined
       ? (typeof at === 'number' && at < node.length ? at : -1)
       : typeof at === 'number' && at < node.length && itemText(node[at]) === match ? at : node.findIndex((x) => itemText(x) === match);
     if (i < 0) throw new PatchConflict(`Nothing at "${patch.path}"${match === undefined ? '' : ` says “${match}”`}`);
     node.splice(i, 1);
   } else if (patch.match !== undefined && node !== null && typeof node === 'object' && Array.isArray(node[at])) {
+    if (!patch.match.trim()) throw new PatchInvalid(NO_WORDS);
     // The path names the list itself ("openQuestions") and `match` the item in it, as the interviewer writes it: that item goes, not the whole list.
     const list = node[at] as unknown[];
     const i = list.findIndex((x) => itemText(x) === patch.match);
@@ -128,6 +132,15 @@ export function cleanAsk(e: { label?: unknown; about?: unknown }): { label: stri
   return { label, about };
 }
 
+/**
+ * The open questions a brief holds that are the question being asked: the same label (ignoring case) about the same thing. The map draws the question being
+ * asked itself, so one held under the same label and subject would be drawn twice and counted twice. A question with no label is never a twin.
+ */
+export function heldTwins<Q extends { label: string; about: string }>(held: readonly Q[], asked: { label?: string; about?: string }): Q[] {
+  const same = (t: string | undefined) => (t ?? '').trim().toLowerCase();
+  return held.filter((q) => same(q.label) !== '' && same(q.label) === same(asked.label) && same(q.about) === same(asked.about));
+}
+
 /** A patch from outside (the body of a PATCH /brief) that is not one: the words are for the person who sent it. */
 export class PatchInvalid extends Error {}
 
@@ -143,6 +156,7 @@ export function parseBriefPatches(raw: unknown): BriefPatch[] {
     if (p.op === 'remove') {
       if (p.match === undefined) return { op: 'remove', path: p.path };
       if (typeof p.match !== 'string') throw new PatchInvalid('A removal’s match is the words of what it removes');
+      if (!p.match.trim()) throw new PatchInvalid(NO_WORDS);
       return { op: 'remove', path: p.path, match: p.match };
     }
     if (p.op !== undefined && p.op !== 'set') throw new PatchInvalid('A patch is a set or a remove');

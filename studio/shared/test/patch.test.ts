@@ -68,6 +68,18 @@ describe('remove', () => {
   test('a path that names the list with no words still takes the list out (a key)', () => {
     expect(texts(applyPatch(withRules('A', 'B'), remove('rules')))).toEqual([]);
   });
+  test('empty words are refused (PatchInvalid), by the list path and by the index: they would find the first item with no words of its own', () => {
+    const roles = { ...emptyBrief(), roles: [{ key: 'owner', label: 'Owner', description: '', staff: true }] } as Brief;
+    for (const match of ['', '   ']) {
+      expect(() => applyPatch(roles, remove('roles', match))).toThrow(PatchInvalid);
+      expect(() => applyPatch(roles, remove('roles.0', match))).toThrow(PatchInvalid);
+      expect(() => applyPatch(withRules('A'), remove('rules', match))).toThrow(PatchInvalid);
+    }
+    expect(roles.roles).toHaveLength(1);
+    expect(() => parseBriefPatches([{ op: 'remove', path: 'rules', match: '' }])).toThrow(PatchInvalid);
+    expect(() => parseBriefPatches([{ op: 'remove', path: 'rules', match: '  ' }])).toThrow(PatchInvalid);
+    expect(parseBriefPatches([{ op: 'remove', path: 'rules.1' }])).toEqual([{ op: 'remove', path: 'rules.1' }]);   // no match at all is the index, as before
+  });
   test('without the words, an index with nothing at it is a PatchConflict', () => {
     expect(() => applyPatch(withRules('A'), remove('rules.4'))).toThrow(PatchConflict);
     expect(() => applyPatch(withRules('A'), remove('rules.-'))).toThrow(PatchConflict);

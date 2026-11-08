@@ -11,7 +11,7 @@ function service() {
       update: async ({ data }: { data: Record<string, unknown> }) => { saved.push(data); Object.assign(row, data); return row; },
     },
   };
-  return { svc: new SettingsService(prisma as never), saved };
+  return { svc: new SettingsService(prisma as never), saved, row };
 }
 
 test('gate rounds never save as 0: the screen asks for at least 1, so the server keeps at least 1', async () => {
@@ -26,4 +26,13 @@ test('every limit is cut to its range, and one that is not a number is left as i
   expect(saved.at(-1)).toEqual({ turns: 10, minutes: 600, gateRounds: 10, concurrency: 1, costUsd: 500 });
   await svc.update({ limits: { turns: 'lots' as never, costUsd: -3 } });
   expect(saved.at(-1)).toEqual({});
+});
+
+test('a gate-rounds 0 stored before the least was 1 is read as 1, by the screen and by the worker', async () => {
+  const { svc, row } = service();
+  Object.assign(row, { gateRounds: 0 });
+  expect((await svc.limits()).gateRounds).toBe(1);
+  expect((await svc.view()).limits.gateRounds).toBe(1);
+  Object.assign(row, { gateRounds: 4 });
+  expect((await svc.limits()).gateRounds).toBe(4);
 });

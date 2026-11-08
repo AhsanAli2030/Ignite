@@ -5,8 +5,8 @@ import { REAL_API } from './playwright.config';
 /**
  * Task 16R: the two-writer `Brief.rev` race against MySQL. Several writers PATCH the same unapproved brief at once: each either lands (200)
  * or is refused cleanly (503 in a sentence, never a 500), and every landed sentence is in the brief afterwards: no lost words.
- * Then a write racing the approval: the approval is refused (409 in a sentence) or the write is the one that waits; nothing is half done.
- * The project is `STUDIO_REAL_DRAFT` (an app with an unapproved brief).
+ * (The approval's own refusal, a 409 when a write landed in between, is not raced here: an approval that wins queues a Plan, which costs money;
+ * it is covered by the unit tests of `approveBrief`.) The project is `STUDIO_REAL_DRAFT` (an app with an unapproved brief).
  */
 const SLUG = draftSlug();
 const base = `${REAL_API}/apis/v1/studio/projects/${SLUG}`;

@@ -23,7 +23,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, applySitePatch, keepDepth, previewEffects, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, spendOf, type BriefPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, applySitePatch, heldTwins, keepDepth, previewEffects, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, spendOf, type BriefPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { authProblem, claudeEnv } from '../auth.ts';
 import { supportedFonts } from '../fonts.ts';
 
@@ -249,14 +249,21 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
         tooLongRejected = true;
         return { content: [{ type: 'text', text: `That question is ${length} words; keep it under ${MAX_WORDS} (at most three sentences). Drop the details the person doesn't need to decide — the brief already records them — and call ask again.` }], isError: true };
       }
+      const took: string[] = [];
       if (!asked && question.trim()) {
+        // The question asked now is the map's open note: one held under the same label and subject would be drawn twice (see ../interviewer.ts), so it goes, and the model is told.
+        for (const held of heldTwins(brief.openQuestions, { label, about })) {
+          const patch: BriefPatch = { op: 'remove', path: 'openQuestions', match: held.text };
+          try { brief = applySitePatch(brief, patch); recorded++; took.push(held.text); out({ type: 'brief.patch', ...patch }); } catch { /* it is gone already */ }
+        }
         asked = true;
         shown = cleanSuggestions(suggestions, brief);
         out({ type: 'ask', question: question.trim(), dimension, suggestions: shown, label: label ?? '', about: about ?? '' });
       }
       const lastTwo = earlier.slice(-2).map((m) => m.dimension);
       const note = lastTwo.length === 2 && lastTwo.every((d) => d === dimension) ? ' (Note: that is the third question in a row on this topic; move on next time.)' : '';
-      return { content: [{ type: 'text', text: `ok — now call preview_answers, then stop.${note}` }] };
+      const gone = took.length ? ` Took ${took.map((t) => `“${t}”`).join(' and ')} out of openQuestions: you are asking it now.` : '';
+      return { content: [{ type: 'text', text: `ok — now call preview_answers, then stop.${gone}${note}` }] };
     },
   );
 
