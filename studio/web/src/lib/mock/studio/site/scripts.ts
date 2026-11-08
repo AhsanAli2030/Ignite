@@ -23,8 +23,8 @@ const shot = (slug: string, path: string, mode: 'desktop' | 'mobile') => `/api/m
 export function planRun(plan: SitePlan, look: SiteLook, opts: { lookOnly?: boolean; edit?: string; before?: { plan: SitePlan; look: SiteLook }; fail?: boolean; say?: string } = {}): Scripted[] {
   const agent = (id: string, label: string, model: string, state: 'working' | 'done' | 'failed', text: string): JobEvent => ({ type: 'build.agent', id, label, model, state, text });
   const content = (state: 'working' | 'done', text: string) => agent('content', 'Pages and words', 'claude-sonnet-5-5', state, text);
-  const art = (state: 'working' | 'done', text: string) => agent('look', 'Look', 'claude-opus-5-5', state, text);
-  const lay = (key: string, title: string, state: 'working' | 'done', n = 0) => agent(`compose-${key}`, `Layout: ${title}`, 'claude-sonnet-5-5', state, state === 'working' ? 'Composing its sections' : `${n} section${n === 1 ? '' : 's'} composed`);
+  const art = (state: 'working' | 'done', text: string) => agent('look', 'Art director', 'claude-opus-5-5', state, text);
+  const lay = (key: string, title: string, state: 'working' | 'done', n = 0) => agent(`compose-${key}`, `Layout: ${title}`, 'claude-opus-5-5', state, state === 'working' ? 'Composing its sections' : `${n} section${n === 1 ? '' : 's'} composed`);
   const out: Scripted[] = [[0, { type: 'phase', phase: 'plan', label: 'Reading the brief' }]];
   const first = !opts.before;
   if (opts.before) out.push([0.2, { type: 'site.plan', plan: opts.before.plan }], [0.4, { type: 'site.look', look: opts.before.look }]);
@@ -101,10 +101,8 @@ export function buildRun(slug: string, plan: SitePlan, port: number, opts: { fai
   if (opts.kept) out.push([0.3, section('chrome', 'header', 'Header', 'ready')], [0.3, section('chrome', 'footer', 'Footer', 'ready')]);
   else {
     out.push(
-      [3, { type: 'build.agent', id: 'chrome', label: 'Header and footer', model: 'claude-opus-5-5', state: 'working', text: 'Writing the header' }],
       [3, section('chrome', 'header', 'Header', 'writing')], [5, section('chrome', 'header', 'Header', 'checking')], [6, section('chrome', 'header', 'Header', 'ready')],
       [6, section('chrome', 'footer', 'Footer', 'writing')], [7, section('chrome', 'footer', 'Footer', 'checking')], [8, section('chrome', 'footer', 'Footer', 'ready')],
-      [8, { type: 'build.agent', id: 'chrome', label: 'Header and footer', model: 'claude-opus-5-5', state: 'done', text: 'Header with a menu for phones; footer with three columns' }],
       [8, { type: 'usage', turns: 6, costUsd: 0.42 }],
     );
   }
@@ -115,7 +113,6 @@ export function buildRun(slug: string, plan: SitePlan, port: number, opts: { fai
     const start = (opts.kept ? 3 : 8) + Math.floor(i / writers) * 9 + (i % writers);
     const by = `Writer ${w}`, n = Math.max(1, p.sections.length), step = 5 / n;
     const failing = opts.fail === i;
-    out.push([start, { type: 'build.agent', id: `writer${w}`, label: by, model: 'claude-opus-5-5', state: 'working', text: `Writing ${p.title}` }]);
     out.push([start, { type: 'site.page', path: p.path, title: p.title, state: 'writing', by }]);
     p.sections.forEach((s, j) => {
       const at = start + j * step, title = s.heading.slice(0, 70) || s.kind;
@@ -142,7 +139,6 @@ export function buildRun(slug: string, plan: SitePlan, port: number, opts: { fai
     } else {
       out.push([start + 6, { type: 'site.page', path: p.path, title: p.title, state: 'checked', by }]);
     }
-    out.push([start + 7, { type: 'build.agent', id: `writer${w}`, label: by, model: 'claude-opus-5-5', state: i + writers >= pages.length ? 'done' : 'working', text: i + writers >= pages.length ? 'Finished' : `Next: ${pages[i + writers]?.title}` }]);
     last = Math.max(last, start + 8);
   });
   if (opts.fail !== undefined) {
@@ -159,8 +155,6 @@ export function buildRun(slug: string, plan: SitePlan, port: number, opts: { fai
     [t, { type: 'usage', turns: 31, costUsd: 2.14 }],
     [t + 1, { type: 'phase', phase: 'check', label: 'Final checks' }],
     [t + 3, { type: 'site.gate', gate: 'types', ok: false, errors: 2, detail: 'sections/work/index.tsx: Property "year" does not exist; sections/home/process.tsx: missing key in list' }],
-    [t + 3, { type: 'build.agent', id: 'fixer', label: 'Fixer', model: 'claude-sonnet-5-5', state: 'working', text: 'Fixing 2 type errors' }],
-    [t + 7, { type: 'build.agent', id: 'fixer', label: 'Fixer', model: 'claude-sonnet-5-5', state: 'done', text: 'Fixed 2 type errors' }],
     [t + 8, { type: 'site.gate', gate: 'types', ok: true, errors: 0 }],
     [t + 9, { type: 'note', text: 'Building for production' }],
     [t + 15, { type: 'site.gate', gate: 'bundle', ok: true, errors: 0, detail: `${all.length} pages prerendered · 148 kB first load` }],
