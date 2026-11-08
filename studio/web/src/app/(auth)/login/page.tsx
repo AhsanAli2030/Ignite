@@ -157,7 +157,8 @@ export default function LoginPage() {
         {passwordError && <FieldError id="s-signin-password-e">{passwordError}</FieldError>}
       </div>
       {problem && !problem.field && <FieldError>{problem.text}</FieldError>}
-      <button className="k-btn k-btn--primary k-btn--lg s-signin-submit" type="submit" aria-busy={busy === 'form' ? true : undefined} aria-disabled={busy && busy !== 'form' ? true : undefined}>
+      {/* until the page is alive the button submits nothing: a form sent by the browser itself, before there is a handler, would send the password in the address */}
+      <button className="k-btn k-btn--primary k-btn--lg s-signin-submit" type={mounted ? 'submit' : 'button'} aria-busy={busy === 'form' ? true : undefined} aria-disabled={busy && busy !== 'form' ? true : undefined}>
         <span className="k-btn__label">Sign in</span><span className="k-spinner" />
       </button>
       <div className="s-signin-demo">
