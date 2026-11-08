@@ -40,7 +40,7 @@ export class SiteBuildRun extends BuildRun {
   protected derive() {
     const f = foldSiteBuild(this.events), nodes = this.pagesOnMap();
     this.error = f.error;
-    this.outcome = f.done ? { ok: f.done.ok, summary: f.done.summary } : null;
+    this.outcome = f.done ? { ok: f.done.ok, summary: f.done.summary, stop: f.done.stop } : null;
 
     // a page is told by its path in the events and by its key on the map; the plan names its keys itself (and may change them), so the
     // map is asked every time this is read, and again whenever it changes (`reread`, `attach`)
@@ -52,7 +52,7 @@ export class SiteBuildRun extends BuildRun {
       // the sections its writers have reached; the ones after them are still the plan
       const k = p.sections.reduce((m, s, i) => (s.state === 'queued' ? m : i + 1), 0);
       const t = times[p.path] ?? {};
-      return { id: keyOf(p.path), title: p.title, path: p.path, state: READY[p.state], show: 'raw', k, checked: t.checked ?? false, errors: p.state === 'failed' || p.state === 'fixing' ? 1 : undefined, t0: t.t0, t1: t.t1 };
+      return { id: keyOf(p.path), title: p.title, path: p.path, state: READY[p.state], show: 'raw', k, checked: t.checked ?? false, errors: p.state === 'failed' || p.state === 'fixing' ? 1 : undefined, reason: p.reason, t0: t.t0, t1: t.t1 };
     });
     this.settle(list, (p) => times[p.path!] ?? {});
     const over = !!this.outcome || this.halted;

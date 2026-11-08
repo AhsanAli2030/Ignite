@@ -78,6 +78,12 @@ export class Runs<R> {
   close() { for (const x of this.all.values()) x.off(); this.all.clear(); }
 }
 
+/** A line of Studio's: written in word by word when it arrives while you watch, as it is when it was already there. */
+export function Line({ text, stream }: { text: string; stream: boolean }) {
+  const [streams] = useState(stream);   // what a line was when it came is what it stays: it never starts again
+  return streams ? <Streamed text={text} /> : <StudioLine text={text} />;
+}
+
 /**
  * A line of Studio's, written in word by word the first time it is said. `whole`: the words there when it mounts show as they
  * are, and only words added later are written in (a turn whose sentence arrives while you watch). `think`: its "Thought for".

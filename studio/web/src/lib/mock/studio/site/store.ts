@@ -40,6 +40,8 @@ type State = {
 
 const H = 3600_000;
 const iso = (t: number) => new Date(t).toISOString();
+/** What a site's first plan carries beyond its pages and look: the line its content agent said (Marrow & Grain's). */
+const firstPlan = (slug: string) => ({ say: SITES.find((f) => f.slug === slug)?.say });
 const end = (s: Scripted[]) => s.reduce((m, [o]) => Math.max(m, o), 0);
 function seed(): State {
   const now = Date.now();
@@ -55,7 +57,7 @@ function seed(): State {
     s.looks[f.slug] = f.stage === 'drafting' ? null : f.look;
     const port = 5200 + s.rows.length * 2;
     if (f.plan && f.look && f.stage !== 'drafting') {
-      s.jobs.push({ id: `job_${f.slug}_1`, number: 1, slug: f.slug, kind: 'SPEC', briefVersion: 1, script: planRun(f.plan, f.look), startedAt: created + 31 * 60_000, port, approvedAt: f.stage === 'plan-ready' ? null : iso(created + 50 * 60_000) });
+      s.jobs.push({ id: `job_${f.slug}_1`, number: 1, slug: f.slug, kind: 'SPEC', briefVersion: 1, script: planRun(f.plan, f.look, { say: f.say }), startedAt: created + 31 * 60_000, port, approvedAt: f.stage === 'plan-ready' ? null : iso(created + 50 * 60_000) });
     }
     if (f.plan && f.stage === 'live') s.jobs.push({ id: `job_${f.slug}_2`, number: 2, slug: f.slug, kind: 'BUILD', briefVersion: 1, script: buildRun(f.slug, f.plan, port), startedAt: created + 52 * 60_000, port });
     // a build that is under way when the prototype opens (it restarts when it has been over for a while)
@@ -176,7 +178,7 @@ export function retrySiteJob(id: string): Job | string {
   if (busy(j.slug)) return 'Something is already running for this site';
   const plan = sdb().plans[j.slug], look = sdb().looks[j.slug];
   const script = j.kind === 'BUILD' && plan ? buildRun(j.slug, plan, j.port)
-    : j.kind === 'SPEC' && plan && look ? planRun(plan, look, j.prompt === LOOK_REQUEST ? { lookOnly: true, before: { plan, look } } : j.prompt ? { edit: j.prompt, before: { plan, look } } : {})
+    : j.kind === 'SPEC' && plan && look ? planRun(plan, look, j.prompt === LOOK_REQUEST ? { lookOnly: true, before: { plan, look } } : j.prompt ? { edit: j.prompt, before: { plan, look } } : firstPlan(j.slug))
     : j.script;
   return queue(j.slug, j.kind, script, { prompt: j.prompt, ref: j.ref, pagePath: j.pagePath });
 }
@@ -305,7 +307,7 @@ export function approveSiteBrief(slug: string): { brief: SiteBriefVersion; job: 
   stored.approvedAt = cur.approvedAt = iso(Date.now());
   const plan = sdb().plans[slug] ?? draftPlan(cur.data);
   const look = sdb().looks[slug] ?? draftLook(cur.data);
-  const job = queue(slug, 'SPEC', planRun(plan, look));
+  const job = queue(slug, 'SPEC', planRun(plan, look, firstPlan(slug)));
   sdb().plans[slug] = plan; sdb().looks[slug] = look;
   return { brief: cur, job };
 }
@@ -471,12 +473,12 @@ export function setSiteScenario(slug: string, status: ProjectStatus, { play = fa
     s.jobs.push({ id: `job_${slug}_${number}`, number, slug, kind, briefVersion: brief.version, script, startedAt: now - agoH * H, port, ...extra });
   };
   const held = (script: Scripted[], k: number): Partial<JobRow> => ({ hold: end(script) * k, startedAt: now - end(script) * k * 1000 });
-  const planned = () => add('SPEC', planRun(plan, look), 26, { approvedAt: iso(now - 25 * H) });
+  const planned = () => add('SPEC', planRun(plan, look, firstPlan(slug)), 26, { approvedAt: iso(now - 25 * H) });
   const failAt = Math.min(1, plan.pages.length - 1);
   switch (status) {
-    case 'SPECCING': { const r = planRun(plan, look); add('SPEC', r, 0, play ? {} : held(r, 0.6)); break; }
-    case 'SPEC_READY': add('SPEC', planRun(plan, look), 1); break;
-    case 'SPEC_FAILED': add('SPEC', planRun(plan, look, { fail: true }), 1); break;
+    case 'SPECCING': { const r = planRun(plan, look, firstPlan(slug)); add('SPEC', r, 0, play ? {} : held(r, 0.6)); break; }
+    case 'SPEC_READY': add('SPEC', planRun(plan, look, firstPlan(slug)), 1); break;
+    case 'SPEC_FAILED': add('SPEC', planRun(plan, look, { ...firstPlan(slug), fail: true }), 1); break;
     case 'BUILDING': { planned(); const b = buildRun(slug, plan, port); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4)); break; }
     case 'FAILED': {   // `play`: the build is still going and fails a few seconds from now, while you watch
       planned();

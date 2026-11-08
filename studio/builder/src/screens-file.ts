@@ -6,7 +6,7 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { PAGE_KINDS, type RawEntity, type ScreenPage, type ScreensPlan } from 'studio-shared';
+import { PAGE_KINDS, readLead, type RawEntity, type ScreenPage, type ScreensPlan } from 'studio-shared';
 import { EntitySchema, FrontendSchema, PageSchema } from '../../../tools/modctl/src/app/schema.ts';
 import { readJson } from './context.ts';
 
@@ -36,6 +36,11 @@ export const ScreensSchema = z.strictObject({
   labels: F.labels,
   auth: F.auth,
   entities: z.record(z.string(), EntityKeys).optional(),
+  // the page the build writes first and why: read below, and dropped (the plan still passes) when it doesn't hold
+  lead: z.unknown().optional(),
+}).transform(({ lead, ...plan }) => {
+  const kept = readLead(plan, lead);
+  return kept ? { ...plan, lead: kept } : plan;
 });
 /** The keys of a record the plan owns: who may do what, and what is listed, searched, shown publicly. */
 export const PLAN_ENTITY_KEYS = ['api', 'ui', 'publicWhere', 'detail'];
@@ -85,6 +90,7 @@ export function screensFromManifest(m: Manifest, prev: ScreensPlan | null): Scre
     };
   });
   const { demoAccounts: _drop, ...auth } = fe.auth as Record<string, unknown>;
+  const lead = readLead({ pages }, prev?.lead);   // the plan follows the app, and so does what it said to write first, while that page is there
   const entities = Object.fromEntries(
     ((m.backend?.entities ?? []) as RawEntity[])
       .map((e) => [e.model, Object.fromEntries(PLAN_ENTITY_KEYS.filter((k) => e[k] !== undefined).map((k) => [k, e[k]]))] as const)
@@ -99,5 +105,6 @@ export function screensFromManifest(m: Manifest, prev: ScreensPlan | null): Scre
     ...(fe.labels ? { labels: fe.labels } : {}),
     auth: auth as ScreensPlan['auth'],
     ...(Object.keys(entities).length ? { entities } : {}),
+    ...(lead ? { lead } : {}),
   };
 }

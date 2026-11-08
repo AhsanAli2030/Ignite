@@ -25,7 +25,7 @@ import { foldSpec, type SpecState } from '@/lib/studio/spec-state';
 import { useDetail } from '@/lib/studio/detail';
 import type { View } from '@/lib/studio/views';
 import { PlanRun, type RunStep } from './plan-run';
-import { fresh, followJob, Runs, Streamed, useQueuedWords } from './runs';
+import { fresh, followJob, Line, Runs, Streamed, useQueuedWords } from './runs';
 import { SitePlanRun } from './site-plan-run';
 
 const INTRO = 'I’m planning each page where it sits on your map, starting with what the app keeps.';
@@ -219,6 +219,7 @@ function Turn({ job, run, version, next, newest, folded, project: p, setView }: 
   const cost = plan.runs.slice(0, version).reduce((c, x) => c + x.job.costUsd, 0);
   const ok = run.outcome?.ok;
   const stopped = !ok && (run.halted || run.cancelled);
+  const say = run instanceof SitePlanRun ? run.say : null;   // what the plan says of its own choices: after Studio's intro, before the steps (site-plan.html)
 
   const card = (() => {
     if (!ok) return null;
@@ -248,6 +249,7 @@ function Turn({ job, run, version, next, newest, folded, project: p, setView }: 
     <>
       {run.kind === 'edit' && job.prompt && <YouMsg text={job.prompt} />}
       {run.kind === 'first' && run.watched && <Streamed text={site ? SITE_INTRO : INTRO} />}
+      {say && <Line text={say} stream={run.watched} />}
       <Steps steps={stepItems(run.steps)} enter={run.watched} />
       {stopped && !next && (
         <div className="s-plan-notice">

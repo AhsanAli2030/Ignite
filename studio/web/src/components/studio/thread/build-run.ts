@@ -13,7 +13,7 @@
  * continues another (`base`: that build's run) starts from that run's pages as they stand, and follows them while they replay.
  * No React here: the host (build.tsx) re-renders on `subscribe`.
  */
-import type { DesignTokens, MapData, MapNode, PageState, PieceState, Sketch, StopInfo, StoredJobEvent } from 'studio-shared';
+import { cleanReason, type DesignTokens, type MapData, type MapNode, type PageState, type PieceState, type Sketch, type StopInfo, type StoredJobEvent } from 'studio-shared';
 import { foldBuild } from '@/components/studio/build/build-state';
 import { describe } from '@/components/studio/build/describe';
 import type { MiniPart } from '@/components/studio/build/page-sketch';
@@ -38,6 +38,8 @@ export type BuildPage = {
   /** It was all written (it reached its checks) before it failed: what failed is its last part. */
   checked: boolean;
   errors?: number;
+  /** While it is failed: why its fixer could not finish it, for the owner, when it said. */
+  reason?: string;
   /** When it started being written and when it was ready (ms). */
   t0?: number;
   t1?: number;
@@ -135,6 +137,19 @@ export function journey(d: MapData): string[] {
   return [...order, ...byRow.map((n) => n.id).filter((id) => !order.includes(id))];
 }
 
+/**
+ * The ErrorCard's sentence (needs-help.html): the page that failed and why its fixer said; else the page alone; where no page
+ * failed (a limit or a restart stopped the build), why it stopped; else only that it did. Each reason is the clause the
+ * builder or the API wrote, so a build that gave none reads as it did before.
+ */
+export function errorSentence(run: BuildRun | undefined, page: BuildPage | undefined): string {
+  const failed = page?.show === 'failed' ? page : undefined;
+  if (failed) return `I couldn’t finish the ${failed.title} page${cleanReason(failed.reason) ? `: ${cleanReason(failed.reason)}` : ''}.`;
+  const why = cleanReason(run?.outcome?.stop?.reason);
+  if (why) return `The build stopped: ${why}.`;
+  return page ? `I couldn’t finish the ${page.title} page.` : 'The build stopped before it finished.';
+}
+
 export class BuildRun {
   readonly id: string;
   /** The events seen, by seq: a replay after a reconnect is dropped here. */
@@ -149,6 +164,8 @@ export class BuildRun {
   /** The person stopped it: what is made is kept. */
   halted = false;
   outcome: { ok: boolean; summary: string; stop?: StopInfo } | null = null;
+  /** The page the build said it began with, and why in the screens agent's words: told once, by the first `build.lead`. */
+  lead: { page: string; because?: string } | null = null;
   error: string | null = null;
   /** The build's phase now (the last phase event's key): manifest (the pages), check, seed, start. */
   phase = '';
@@ -193,6 +210,18 @@ export class BuildRun {
   private emit() { this.version++; this.subs.forEach((f) => f()); }
 
   get live() { return !this.outcome && !this.halted; }
+
+  /**
+   * The line the turn opens with: the page the build began with and, when the plan said why, its reason. The page of the lead
+   * (an app names it by its id, a website by its path); for a build from before the lead was told, its first page. Null until
+   * one of those is true: a build under way that has not said it yet never names one page and then another.
+   */
+  get opening(): { title: string; because?: string } | null {
+    const lead = this.lead, at = lead && this.pages.find((p) => p.id === lead.page || p.path === lead.page);
+    if (lead && at) return { title: at.title, ...(lead.because ? { because: lead.because } : {}) };
+    const first = this.pages[0];
+    return first && (this.outcome || this.halted || this.pages.some((p) => p.state !== 'planned')) ? { title: first.title } : null;
+  }
   /** It stopped because the person stopped it. */
   get cancelled() { return this.halted || this.outcome?.stop?.kind === 'user' || this.error === 'Cancelled by you'; }
 
@@ -201,6 +230,8 @@ export class BuildRun {
     if (this.seen.has(e.seq)) return;
     this.seen.add(e.seq);
     this.events.push(e);
+    // said once: a replay after a reconnect brings the same event again, and a second one never makes a second line
+    if (e.type === 'build.lead' && !this.lead && typeof e.page === 'string' && e.page) this.lead = { page: e.page, ...(cleanReason(e.because) ? { because: cleanReason(e.because) } : {}) };
     if (!instant) this.watched = true;
     this.safely(() => this.update(!instant));
   }
@@ -285,7 +316,7 @@ export class BuildRun {
       // a page written again starts from nothing; any other keeps what the build it continues had written
       const k = p.sketch.length || (state === 'writing' ? 0 : old?.k ?? 0);
       pages.set(p.id, { id: p.id, title: p.title, path: p.path, state, show: 'raw', k, last: p.sketch[p.sketch.length - 1]?.k ?? old?.last,
-        checked: t.checked ?? old?.checked ?? false, errors: p.errors, t0: t.t0 ?? old?.t0, t1: t.t1 ?? old?.t1 });
+        checked: t.checked ?? old?.checked ?? false, errors: p.errors, reason: p.reason, t0: t.t0 ?? old?.t0, t1: t.t1 ?? old?.t1 });
     }
     this.settle([...pages.values()], (p) => times[p.id] ?? {}, base);
     const list = this.pages, over = !!this.outcome || this.halted;

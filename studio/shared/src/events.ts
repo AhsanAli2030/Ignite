@@ -38,7 +38,42 @@ export const SPEC_PHASES = [
  * isn't set up; `spec`: the spec lacks what a build needs. Studio resolves everything else as it goes.
  */
 export type StopKind = 'user' | 'time' | 'cost' | 'stall' | 'restart' | 'unresolved' | 'generator' | 'crash' | 'setup' | 'spec';
-export type StopInfo = { kind: StopKind; resumable: boolean; ready?: number; total?: number; detail?: string };
+/**
+ * `reason`: why, in a clause that finishes "The build stopped: …" ("it reached its $12 limit"); `page`: the page it was stuck on
+ * (an app's page id, a website's path), when it was one page.
+ */
+export type StopInfo = { kind: StopKind; resumable: boolean; ready?: number; total?: number; detail?: string; reason?: string; page?: string };
+
+/** The longest a reason runs (a fixer's words are asked to stay far under it); a longer one is cut at a word. */
+export const REASON_MAX = 140;
+/** A website's plan line (`plan.say`) is cut here. */
+export const SAY_MAX = 280;
+
+/** Cuts `text` to at most `max` characters, at a word when it can. */
+function clip(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max), at = cut.lastIndexOf(' ');
+  return (at > max / 2 ? cut.slice(0, at) : cut).trimEnd();
+}
+
+/**
+ * A reason as the sentences carry it ("appointments don’t keep a room yet"): whitespace folded, no closing `.!…:;,` (the
+ * sentence adds its own), at most REASON_MAX characters. `undefined` when it is not a string or says nothing.
+ */
+export function cleanReason(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const folded = raw.replace(/\s+/g, ' ').trim();
+  const out = clip(folded, REASON_MAX).replace(/[\s.!…:;,]+$/, '');
+  return out || undefined;
+}
+
+/** A website's plan line: whitespace folded, at most SAY_MAX characters (a cut one ends “…”). `undefined` when empty or not a string. */
+export function cleanSay(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const folded = raw.replace(/\s+/g, ' ').trim();
+  if (!folded) return undefined;
+  return folded.length <= SAY_MAX ? folded : `${clip(folded, SAY_MAX - 1).replace(/[\s,;:]+$/, '')}…`;
+}
 
 /** A website's Plan job: the pages, their words and the look, written in parallel, then checked. */
 export const SITE_PLAN_PHASES = [
@@ -121,12 +156,19 @@ export type JobEvent =
   /* ---- Builds: the look and the pages as they are made, then the real app ---- */
   /** What a build starts from, in its first second: the approved data model's size and the brief's screens. */
   | { type: 'build.plan'; tables: number; workflows: number; people: number; screens: { title: string; roles?: string }[] }
+  /**
+   * The page the build writes first, and why in the screens agent's words ("because the front desk opens it all day"); sent
+   * once, before any writer starts. `page`: an app's page id, a website's path. A build that continues one whose lead is
+   * already written sends none.
+   */
+  | { type: 'build.lead'; page: string; because?: string }
   | { type: 'build.design'; design: DesignTokens }
   /**
    * A page as it is made. `state`: planned (a ghost), checking (written, the generator is looking), fixing (a
-   * fixer is on it; `errors` says how many problems), ready; `by`: the agent that wrote it or is fixing it.
+   * fixer is on it; `errors` says how many problems), ready; `by`: the agent that wrote it or is fixing it; `reason`: while
+   * it is failed, why the fixer could not finish it, for the app's owner ("appointments don’t keep a room yet"), when it said.
    */
-  | { type: 'build.page'; op: 'put' | 'remove'; id: string; title?: string; path?: string; surface?: string; roles?: string; kind?: 'view' | 'blocks'; sketch?: Sketch[]; state?: PageState; by?: string; errors?: number }
+  | { type: 'build.page'; op: 'put' | 'remove'; id: string; title?: string; path?: string; surface?: string; roles?: string; kind?: 'view' | 'blocks'; sketch?: Sketch[]; state?: PageState; by?: string; errors?: number; reason?: string }
   /** One of the agents building the app (a page writer, the checker, the fixers), as a lane on the Build page. */
   | { type: 'build.agent'; id: string; label: string; model: string; state: LaneState; text?: string }
   /** A real screenshot of a page of the running app (`url`: the API path that serves it). */
@@ -162,7 +204,9 @@ export type JobEvent =
   | { type: 'site.plan'; plan: SitePlan }
   | { type: 'site.look'; look: SiteLook }
   /** A page of the site as it is built (`shot`/`mobileShot`: API paths of its pictures once visited). */
-  | { type: 'site.page'; path: string; title?: string; state: SitePageState; by?: string; error?: string; shot?: string; mobileShot?: string }
+  | { type: 'site.page'; path: string; title?: string; state: SitePageState; by?: string; error?: string; reason?: string; shot?: string; mobileShot?: string }
+  /** What a website's plan says about its own choices, for the site's owner (the content agent's `say`): its most notable one, and anything invented that they must replace. */
+  | { type: 'plan.say'; text: string }
   | { type: 'site.gate'; gate: SiteGateKey; ok: boolean; errors: number; detail?: string }
   /** `page`: the page's path, or 'chrome' for the header and footer. */
   | { type: 'site.section'; page: string; id: string; title?: string; state: SiteSectionState; error?: string }

@@ -25,9 +25,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { briefSchema, PAGE_KINDS, sketchOf, type Brief, type LaneState, type PageState, type RawEntity, type RawRole, type ScreenPage, type ScreensPlan, type StepPage, type StepVerb } from 'studio-shared';
+import { briefSchema, buildLead, cleanReason, PAGE_KINDS, sketchOf, type Brief, type LaneState, type PageState, type RawEntity, type RawRole, type ScreenPage, type ScreensPlan, type StepPage, type StepVerb } from 'studio-shared';
 import { DesignSchema, EntitySchema, FrontendSchema, PageSchema } from '../../../tools/modctl/src/app/schema.ts';
-import { abort, costStopped, def, doneTool, parseJson, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
+import { abort, costStopped, def, fixDoneTool, parseJson, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
 import { DesignNotes, recordStructure, type LookFile } from './design-notes.ts';
 import { stopIn, writeStop } from './stop.ts';
 import { basisOnDisk, loadProgress, saveProgress, type SavedPiece } from './progress.ts';
@@ -73,10 +73,11 @@ type Args = {
   page?: string; history?: string;
 };
 
-function fail(message: string, code = 1, kind?: StopKind): never {
+/** `at`: the page it is stuck on and why its fixer said, when it is one page (stop.json: the Build page's ErrorCard). */
+function fail(message: string, code = 1, kind?: StopKind, at: { page?: string; reason?: string } = {}): never {
   log(`✗ ${message}`);
   // why, for the Build page (the worker reads stop.json before it guesses from the exit code)
-  writeStop({ kind: kind ?? (code === 2 ? 'unresolved' : 'crash'), message });
+  writeStop({ kind: kind ?? (code === 2 ? 'unresolved' : 'crash'), message, ...at });
   emit({ type: 'error', message, phase: 'manifest' });
   process.exit(code);
 }
@@ -116,6 +117,8 @@ type Piece = {
   fixing: boolean;
   /** Rounds of repairs made in code on this version of the piece (autofix.ts), so they can't go round forever. */
   repaired?: number;
+  /** Why its last fixer could not finish it, for the app's owner, when it said (the fixer's `stuck`). */
+  reason?: string;
 };
 
 let plan: ScreensPlan;
@@ -283,6 +286,7 @@ function announce(p: Piece) {
     type: 'build.page', op: 'put', id: p.name, title: pageTitle(page.title ?? planned?.title, p.name), path: planned?.path, surface: planned?.surface,
     ...(planned?.roles ? { roles: planned.roles } : {}), kind: Array.isArray(page.view) ? 'view' : 'blocks',
     sketch: sketchOf(page, ctx()), state: p.state, by: p.by, ...(p.errors.length ? { errors: p.errors.length } : {}),
+    ...(p.state === 'failed' && p.reason ? { reason: p.reason } : {}),
   });
 }
 
@@ -781,10 +785,11 @@ async function fixPiece(p: Piece) {
       ? reply(`Not yet — the checker still finds:\n${now.errors.slice(0, 8).map((x) => `- ${x}`).join('\n')}\nFix them and put it again.`, true)
       : reply('ok — the checker accepts it. Call done.');
   }));
+  let why: string | undefined;   // the fixer's `stuck`: the cause outside the piece, in the app owner's words
   const agent: Agent = {
     name: 'fixer', model, effort: 'medium', maxTurns: 8,
     system: model === FIXER ? fixSystem.sonnet : fixSystem.opus,
-    tools: [put, doneTool(() => {})],
+    tools: [put, fixDoneTool((_, said) => { why = cleanReason(said); })],
     ...(fixWarmed ? {} : { onStart: fixWarm }),
   };
   const what = p.kind === 'page' ? `the page "${p.name}"` : p.kind === 'view' ? `the view fragment "${p.name}"` : p.kind === 'chrome' ? `the header and footer of the "${p.name}" area` : 'the 404 page (a list of view nodes)';
@@ -795,6 +800,9 @@ async function fixPiece(p: Piece) {
     `\`\`\`json\n${JSON.stringify(p.json)}\n\`\`\``,
     'Put it back fixed with put_fixed, then call done.',
   ].join('\n\n'), `fix-${p.key}-${p.attempts}`);
+  // the piece as it stands (a put_fixed made a new one): its last fixer's word on why it is still refused
+  const cur = pieces.get(p.key);
+  if (cur) cur.reason = cur.errors.length ? why : undefined;
 }
 
 /* ---------- the app while it is built: each ready page photographed as it really is ---------- */
@@ -949,6 +957,14 @@ async function appLiveFinish(m: Manifest) {
 
 /** A piece that still fails (and no fixer is on): out of fixes, or with errors after its last one. */
 const stuck = () => [...pieces.values()].filter((p) => !p.fixing && (p.state === 'failed' || p.errors.length > 0 || p.zod.length > 0));
+
+/** Where a run that gives up is stuck, for stop.json: the first page of the plan still failing, and why its fixer said (when it did). */
+function stuckAt(): { page?: string; reason?: string } {
+  const stuckPages = new Map(stuck().filter((x) => x.kind === 'page').map((x) => [x.name, x]));
+  const pg = plan.pages.find((x) => stuckPages.has(x.id));
+  const reason = pg && stuckPages.get(pg.id)!.reason;
+  return pg ? { page: pg.id, ...(reason ? { reason } : {}) } : {};
+}
 
 /** A simpler working version of a page (fallback.ts), the first that passes the check; false when none does. */
 function putFallbackPage(pg: ScreenPage): boolean {
@@ -1161,15 +1177,17 @@ function restoreProgress(a: Args): number {
  * The plan's pages in groups that all start at once — at most WRITERS of them, about three pages each, shared out
  * to the areas by their number of pages — so the slowest writer is short. In each area the pages people judge an
  * app by (CAREFUL) come first, so a group is mostly careful (medium effort) or routine (low effort); the first group
- * of an area also writes its header and footer, at medium.
+ * of an area also writes its header and footer, at medium. `lead`: the page the Build page says it starts with: its area
+ * comes first and the page first in it, so the first writer in the queue (slot 0, which starts first) begins with it.
  */
-function groupsOf(pl: ScreensPlan): Writer[] {
+function groupsOf(pl: ScreensPlan, lead?: string): Writer[] {
   const out: Writer[] = [];
-  const surfaces = [...new Set(pl.pages.map((p) => p.surface))];
+  const first = pl.pages.find((p) => p.id === lead);
+  const surfaces = [...new Set(pl.pages.map((p) => p.surface))].sort((a, b) => Number(b === first?.surface) - Number(a === first?.surface));
   const target = Math.min(WRITERS, Math.max(1, Math.ceil(pl.pages.length / 3)));
   for (const s of surfaces) {
     const pages = pl.pages.filter((p) => p.surface === s);
-    const sorted = [...pages.filter((p) => CAREFUL.has(p.kind)), ...pages.filter((p) => !CAREFUL.has(p.kind))];
+    const sorted = [...pages.filter((p) => CAREFUL.has(p.kind)), ...pages.filter((p) => !CAREFUL.has(p.kind))].sort((a, b) => Number(b === first) - Number(a === first));
     const n = Math.min(pages.length, Math.max(1, Math.round((target * pages.length) / pl.pages.length)));
     const size = Math.ceil(pages.length / n);
     for (let i = 0; i * size < sorted.length; i++) {
@@ -1994,7 +2012,7 @@ async function change(a: Args) {
   }
   checkAll();
   const failed = [...pieces.values()].filter((p) => p.state === 'failed' || p.errors.length);
-  if (failed.length || !last.ran) fail(`The checker still finds ${failed.length || 1} problem${failed.length === 1 ? '' : 's'}: ${failed.slice(0, 2).map((p) => `${p.key}: ${p.errors[0] ?? 'failed'}`).join(' · ').slice(0, 400) || 'the generator could not read the app'}`, 2);
+  if (failed.length || !last.ran) fail(`The checker still finds ${failed.length || 1} problem${failed.length === 1 ? '' : 's'}: ${failed.slice(0, 2).map((p) => `${p.key}: ${p.errors[0] ?? 'failed'}`).join(' · ').slice(0, 400) || 'the generator could not read the app'}`, 2, undefined, stuckAt());
   await stopLive();
 
   const m = assemble();
@@ -2120,7 +2138,12 @@ async function main() {
     emit({ type: 'note', text: restored ? `Continuing — ${restored} of ${plan.pages.length} pages already written and checked` : 'Nothing could be kept from the stopped build: writing every page' });
   }
   const todo: ScreensPlan = { ...plan, pages: plan.pages.filter((p) => !pieces.has(pieceKey('page', p.id))) };
-  const writers = groupsOf(todo);
+  // the page this build starts with, and why in the screens agent's words: written first (its writer is first in the queue), and
+  // said before any writer starts. A build that continues one whose lead is already written has none to say.
+  const lead = buildLead(brief, plan);
+  const leadPage = lead && todo.pages.some((p) => p.id === lead.page) ? lead : null;
+  if (leadPage) emit({ type: 'build.lead', page: leadPage.page, ...(leadPage.because ? { because: leadPage.because } : {}) });
+  const writers = groupsOf(todo, leadPage?.page);
   // an area whose header and footer came back keeps them; one whose pages all came back but not its chrome gets a
   // writer for just that
   for (const w of writers) if (w.chrome && pieces.has(pieceKey('chrome', w.surface))) w.chrome = false;
@@ -2155,7 +2178,7 @@ async function main() {
   // check refuses backed out, a piece out of fixes rewritten fresh and then simplified
   const left = await resolveAll(a);
   if (abort.signal.aborted) throw new Error(costStopped() ? `Stopped at the $${a.maxCost} cost limit` : 'Stopped');
-  if (left.length) fail(`The build can't resolve ${left.length} problem${left.length === 1 ? '' : 's'} by itself: ${left.slice(0, 3).join(' · ').slice(0, 500)}`, 2, 'unresolved');
+  if (left.length) fail(`The build can't resolve ${left.length} problem${left.length === 1 ? '' : 's'} by itself: ${left.slice(0, 3).join(' · ').slice(0, 500)}`, 2, 'unresolved', stuckAt());
   if (simplified.size) emit({ type: 'note', text: `Simplified ${simplified.size} piece${simplified.size === 1 ? '' : 's'} to keep the build going: ${[...simplified.values()].map((x) => x.title).join(', ')} — each can be redesigned from the Build page` });
   await appLiveHalt();
   await assembleAndGenerate(a);

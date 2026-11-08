@@ -3,7 +3,7 @@ import { type JobEvent, mapFromSite, type MapNode, type StoredJobEvent } from 's
 import { SITES } from '@/lib/mock/studio/site/fixtures';
 import { buildRun } from '@/lib/mock/studio/site/scripts';
 import { foldSiteBuild } from '../build/site-build-state';
-import { partsOf } from './build-run';
+import { errorSentence, partsOf } from './build-run';
 import { SiteBuildRun } from './site-build-run';
 
 const lumen = SITES.find((s) => s.slug === 'lumenweddings')!;
@@ -161,4 +161,39 @@ test('a page that failed after it was checked keeps its last part as the failed 
   expect([home.checked, work.checked]).toEqual([true, false]);
   expect(partsOf(home, 3)).toEqual(['in', 'in', 'failed']);   // written whole, checked, then failed: the last part
   expect(partsOf(work, 3)).toEqual(['failed', 'raw', 'raw']);  // failed where it was writing
+});
+
+test('a build says where it begins: the first page with something to write, found by its path', () => {
+  const r = run();
+  all.forEach((e) => r.push(e, true));
+  expect(r.lead).toEqual({ page: plan.pages[0].path });
+  expect(r.opening).toEqual({ title: plan.pages[0].title });   // no reason: the plan is not the screens agent's
+  // a rebuild that keeps the first page: the one it begins with is the first it writes, not the first of the plan
+  const kept = stored(buildRun('lumenweddings', plan, 5202, { kept: [plan.pages[0].key] }));
+  const again = run();
+  kept.forEach((e) => again.push(e, true));
+  expect(again.lead).toEqual({ page: plan.pages[1].path });
+  expect(again.opening).toEqual({ title: plan.pages[1].title });
+});
+
+test('a build from before the event names its first page once it is under way', () => {
+  const r = run();
+  upTo(all, 12.2).filter((e) => e.type !== 'build.lead').forEach((e) => r.push(e, true));
+  expect(r.lead).toBeNull();
+  expect(r.opening).toEqual({ title: plan.pages[0].title });
+});
+
+test('a page the fixer could not finish carries its reason and the stop carries where it was stuck', () => {
+  const failing = stored(buildRun('lumenweddings', plan, 5202, { fail: 1 }));
+  const r = run();
+  failing.forEach((e) => r.push(e, true));
+  const stuck = r.pages.find((p) => p.show === 'failed')!;
+  expect(stuck.reason).toBe('it needs pictures that aren’t in your uploads yet');
+  expect(r.outcome?.stop).toMatchObject({ kind: 'unresolved', page: stuck.path, reason: 'it needs pictures that aren’t in your uploads yet' });
+  expect(errorSentence(r, stuck)).toBe(`I couldn’t finish the ${stuck.title} page: it needs pictures that aren’t in your uploads yet.`);
+  expect(r.cancelled).toBe(false);
+  // the fixer said nothing: the page alone
+  const quiet = run();
+  failing.map((e) => (e.type === 'site.page' && e.reason ? { ...e, reason: undefined } : e)).forEach((e) => quiet.push(e, true));
+  expect(errorSentence(quiet, quiet.pages.find((p) => p.show === 'failed'))).toBe(`I couldn’t finish the ${stuck.title} page.`);
 });

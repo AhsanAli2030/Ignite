@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { JobEvent, MapData, StoredJobEvent } from 'studio-shared';
-import { BuildRun, journey, partsOf } from './build-run';
+import { BuildRun, errorSentence, journey, partsOf } from './build-run';
 
 let seq = 0;
 const ev = (e: JobEvent, at = seq): StoredJobEvent => ({ ...e, seq: ++seq, at: new Date(Date.UTC(2026, 10, 6, 10, 0, at)).toISOString() } as StoredJobEvent);
@@ -85,4 +85,82 @@ test('an app page’s seconds run from its first writing to its last ready', () 
   expect(r.steps[0].secs).toBe(7);
   play(r, [ev({ type: 'build.page', op: 'put', id: 'today', state: 'fixing' } as JobEvent, 8), ev({ type: 'build.page', op: 'put', id: 'today', state: 'ready' } as JobEvent, 12)]);
   expect(r.steps[0].secs).toBe(12);   // a fix that ends in ready ends the page's time again
+});
+
+const lead = (e: object) => ev({ type: 'build.lead', ...e } as JobEvent);
+const opening = (r: BuildRun) => r.opening;
+
+test('the lead: the page the build began with and why, told once; a replay, or a second event, never makes another', () => {
+  const r = new BuildRun('l1', 'Harbour Clinics');
+  play(r, [page('today', 'planned', { title: 'Today' }), page('patients', 'planned', { title: 'Patients' })]);
+  expect(opening(r)).toBeNull();   // the build is under way and has not said where it begins: no line yet, never one page and then another
+  const told = lead({ page: 'patients', because: 'because the front desk opens it all day.' });
+  play(r, [told]);
+  expect(opening(r)).toEqual({ title: 'Patients', because: 'because the front desk opens it all day' });   // the clause is cleaned: no closing full stop
+  play(r, [told, lead({ page: 'today' })]);   // the reconnect replays the same seq; a later lead is not the first
+  expect(r.events.filter((e) => e.type === 'build.lead')).toHaveLength(2);
+  expect(opening(r)).toEqual({ title: 'Patients', because: 'because the front desk opens it all day' });
+});
+
+test('a lead with no reason names the page alone; a malformed lead is ignored', () => {
+  const r = new BuildRun('l2', 'App');
+  play(r, [page('a', 'planned', { title: 'Alpha' }), lead({ page: 7 }), lead({ page: '' })]);
+  expect(r.lead).toBeNull();
+  play(r, [lead({ page: 'a', because: '  ' })]);
+  expect(opening(r)).toEqual({ title: 'Alpha' });
+});
+
+test('a build from before the lead existed names its first page, once it is under way or over', () => {
+  const r = new BuildRun('l3', 'App');
+  play(r, [page('a', 'planned', { title: 'Alpha' }), page('b', 'planned', { title: 'Beta' })]);
+  expect(opening(r)).toBeNull();
+  play(r, [page('a', 'writing')]);
+  expect(opening(r)).toEqual({ title: 'Alpha' });
+  const done = new BuildRun('l4', 'App');
+  play(done, [page('a', 'planned', { title: 'Alpha' }), ev({ type: 'done', ok: true, summary: 'ok', gaps: [] })]);
+  expect(opening(done)).toEqual({ title: 'Alpha' });
+  const stopped = new BuildRun('l5', 'App');
+  play(stopped, [page('a', 'planned', { title: 'Alpha' })]);
+  stopped.halt();
+  expect(opening(stopped)).toEqual({ title: 'Alpha' });
+});
+
+test('a lead that names no page of the build falls back to the first page', () => {
+  const r = new BuildRun('l6', 'App');
+  play(r, [page('a', 'planned', { title: 'Alpha' }), page('a', 'writing'), lead({ page: 'gone', because: 'because it is first' })]);
+  expect(opening(r)).toEqual({ title: 'Alpha' });
+});
+
+test('the ErrorCard says why: the page and its reason, the stop’s reason where no page failed, else what it can', () => {
+  const stop = (reason?: string) => ev({ type: 'done', ok: false, summary: 's', gaps: [], stop: { kind: 'unresolved', resumable: true, ...(reason ? { reason } : {}) } });
+  const failed = new BuildRun('e1', 'App');
+  play(failed, [page('patients', 'planned', { title: 'Patients' }), page('patients', 'failed', { errors: 1, reason: 'appointments don’t keep a room yet' }), stop('a check still fails on it')]);
+  expect(failed.pages[0].reason).toBe('appointments don’t keep a room yet');
+  expect(errorSentence(failed, failed.pages.find((p) => p.show === 'failed'))).toBe('I couldn’t finish the Patients page: appointments don’t keep a room yet.');
+
+  const noReason = new BuildRun('e2', 'App');
+  play(noReason, [page('patients', 'planned', { title: 'Patients' }), page('patients', 'failed', { errors: 1 }), stop('a check still fails on it')]);
+  expect(errorSentence(noReason, noReason.pages[0])).toBe('I couldn’t finish the Patients page.');   // the fixer said nothing: no clause
+
+  // a limit stopped it while a page was being written: nothing failed, so the stop says why
+  const limit = new BuildRun('e3', 'App');
+  play(limit, [page('patients', 'planned', { title: 'Patients' }), page('patients', 'writing'), stop('it reached its $12 limit')]);
+  expect(limit.pages[0].show).toBe('stopped');
+  expect(errorSentence(limit, limit.pages[0])).toBe('The build stopped: it reached its $12 limit.');
+
+  // old jobs, and a stop with no cause to give
+  const old = new BuildRun('e4', 'App');
+  play(old, [page('patients', 'planned', { title: 'Patients' }), page('patients', 'writing'), stop()]);
+  expect(errorSentence(old, old.pages[0])).toBe('I couldn’t finish the Patients page.');
+  expect(errorSentence(old, undefined)).toBe('The build stopped before it finished.');
+});
+
+test('a reason only counts while the page is failed, and is read as every reason is', () => {
+  const r = new BuildRun('e5', 'App');
+  play(r, [page('a', 'planned', { title: 'Alpha' }), page('a', 'failed', { reason: '  no room yet. ' })]);
+  expect(r.pages[0].reason).toBe('no room yet');
+  play(r, [page('a', 'writing', { reason: 'stale' })]);   // written again: the last reason is gone
+  expect(r.pages[0].reason).toBeUndefined();
+  play(r, [page('a', 'failed', { reason: 42 })]);
+  expect(r.pages[0].reason).toBeUndefined();   // not words: none
 });

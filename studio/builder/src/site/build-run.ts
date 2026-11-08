@@ -16,10 +16,11 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { siteBriefSchema, type PlanPage, type PlanSection, type SiteLook, type SitePageState, type SitePlan, type SiteSectionState } from 'studio-shared';
-import { abort, costStopped, def, reply, run, setMaxCost, type Agent, type AnyTool } from '../agent.ts';
+import { cleanReason, siteBriefSchema, type PlanPage, type PlanSection, type SiteLook, type SitePageState, type SitePlan, type SiteSectionState } from 'studio-shared';
+import { STUCK, abort, costStopped, def, reply, run, setMaxCost, type Agent, type AnyTool } from '../agent.ts';
 import { authProblem } from '../auth.ts';
 import { emit, log } from '../events.ts';
+import { stopIn, writeStop } from '../stop.ts';
 import { KIT_DIR, arg, need, pageFile, prompt, readAssets, readDirection, readLook, readPlan, siteDir, specDir, writeAtomic } from './common.ts';
 import { loadCheckContext } from './checker.ts';
 import { designRules, familyOf, readFullDirection } from './seed.ts';
@@ -41,7 +42,7 @@ const EFFORT = { implement: 'low', decide: 'medium' } as const;
 const kitDoc = () => readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8');
 const hash = (v: unknown) => createHash('sha1').update(JSON.stringify(v)).digest('hex').slice(0, 16);
 
-const pageEvent = (p: { path: string; title: string }, state: SitePageState, extra: { by?: string; error?: string } = {}) => emit({ type: 'site.page', path: p.path, title: p.title, state, ...extra });
+const pageEvent = (p: { path: string; title: string }, state: SitePageState, extra: { by?: string; error?: string; reason?: string } = {}) => emit({ type: 'site.page', path: p.path, title: p.title, state, ...extra });
 
 /** One thing a writer writes: a section of a page, or the header or footer. */
 type Part = {
@@ -184,7 +185,7 @@ async function writeAll(ctx: Ctx, todo: Part[], system: string, saved: (t: Part)
 
 /* ---------- fixers ---------- */
 
-function fixerTools(ctx: Ctx, onDone: () => void): AnyTool[] {
+function fixerTools(ctx: Ctx, onDone: (stuck?: string) => void): AnyTool[] {
   return [
     def(tool('read_file', 'Reads a file under src/.', { path: z.string() }, async ({ path: rel }) => {
       const text = ctx.files.read(rel);
@@ -198,24 +199,34 @@ function fixerTools(ctx: Ctx, onDone: () => void): AnyTool[] {
       const r = ctx.files.put(rel, code);
       return r.ok ? reply(r.fixed.length ? { ok: true, repaired: r.fixed } : { ok: true }) : reply(`Not written. ${r.reasons.slice(0, 6).join(' ')}`, true);
     })),
-    def(tool('done', 'Finish: a line on what you fixed.', { summary: z.string() }, async () => { onDone(); return reply('ok — finished; stop here.'); })),
+    def(tool('done', 'Finish: a line on what you fixed.', { summary: z.string(), stuck: STUCK }, async ({ stuck }) => { onDone(stuck); return reply('ok — finished; stop here.'); })),
   ];
 }
 
-/** One fixer session on a set of problems: a file's compiler errors, what a visit found, or a part with no writer left. */
-async function fix(ctx: Ctx, id: string, problems: string, focus: string[]) {
+/**
+ * One fixer session on a set of problems: a file's compiler errors, what a visit found, or a part with no writer left. Returns
+ * why it could not finish, for the site's owner, when it said (its `stuck`).
+ */
+async function fix(ctx: Ctx, id: string, problems: string, focus: string[]): Promise<string | undefined> {
   let finished = false;
+  let why: string | undefined;
   const agent: Agent = {
     name: `fixer ${id}`, model: FIXER_MODEL, effort: 'medium', maxTurns: 24,
     system: `${prompt('build-fix.md')}\n\n# The kit\n${kitDoc()}`,
-    tools: fixerTools(ctx, () => { finished = true; }),
+    tools: fixerTools(ctx, (stuck) => { finished = true; why = cleanReason(stuck); }),
   };
   const sources = focus.map((rel) => { const t = ctx.files.read(rel); return t === null ? '' : `--- ${rel}\n${t}`; }).filter(Boolean).join('\n\n');
   await run(agent, `<problems>\n${problems}\n</problems>\n\n<files>\n${sources}\n</files>\n\nAll the files you can write: ${ctx.files.list().join(', ')}\n\nFix these, then call done.`, id);
   if (!finished && !costStopped()) await run(agent, 'You stopped before done. Fix what remains and call done.', `${id}-2`);
+  return why;
 }
 
-class Stop extends Error {}
+/** `at`: the page it is stuck on (its path) and why its fixer said, for stop.json and the Build page's ErrorCard. */
+class Stop extends Error {
+  constructor(message: string, readonly at: { page?: string; reason?: string } = {}) {
+    super(message);
+  }
+}
 
 const relOf = (dir: string, file: string) => (path.isAbsolute(file) ? path.relative(dir, file) : file);
 
@@ -265,6 +276,9 @@ async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fix
   let left: Issue[] = [];
   let warnings = new Map<string, Issue>();
   let fixRounds = 0;
+  // why a page's fixer said it could not finish it, by the page's path (the last fixer's word stands)
+  const reasons = new Map<string, string>();
+  const about = (path_: string | undefined) => (why?: string) => { if (path_) { if (why) reasons.set(path_, why); else reasons.delete(path_); } };
   const pageOfForm = (key: string) => plan.pages.find((p) => p.sections.some((s) => s.copy.form === key))?.path ?? '/';
 
   for (let round = 0; ; round++) {
@@ -288,7 +302,14 @@ async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fix
     const clean = types.ok && bundle.ok && !left.length && !stubs.length;
     if (clean) break;
     if (round >= ctx.rounds || costStopped()) {
-      if (stubs.length) throw new Stop(`${stubs.map((t) => `${t.page === 'chrome' ? '' : `${t.page} → `}${t.id}`).join(', ')} still ${stubs.length === 1 ? 'shows a skeleton' : 'show skeletons'}: ${stubs.length === 1 ? 'its writer' : 'their writers'} didn’t finish.`);
+      if (stubs.length) {
+        const message = `${stubs.map((t) => `${t.page === 'chrome' ? '' : `${t.page} → `}${t.id}`).join(', ')} still ${stubs.length === 1 ? 'shows a skeleton' : 'show skeletons'}: ${stubs.length === 1 ? 'its writer' : 'their writers'} didn’t finish.`;
+        // the first page that has a part left unwritten is the one it couldn't finish (the header and footer belong to no page)
+        const p = plan.pages.find((x) => stubs.some((t) => t.page === x.path));
+        const reason = p && reasons.get(p.path);
+        if (p) pageEvent(p, 'failed', { error: message.slice(0, 140), ...(reason ? { reason } : {}) });
+        throw new Stop(message, p ? { page: p.path, ...(reason ? { reason } : {}) } : {});
+      }
       if (!types.ok) throw new Stop(`The code still has ${types.errors.length || 1} type error${types.errors.length === 1 ? '' : 's'}: ${types.errors.slice(0, 2).map((e) => `${e.file}: ${e.message}`).join('; ').slice(0, 400)}`);
       if (!bundle.ok) throw new Stop(`The production build fails: ${bundle.tail.slice(0, 500)}`);
       break; // it runs: worth seeing, with what is left to look at listed
@@ -302,7 +323,7 @@ async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fix
       const p = plan.pages.find((x) => x.path === t.page);
       partEvent(t, 'fixing', 'Still a skeleton');
       if (p) pageEvent(p, 'fixing', { by: 'Fixer', error: `${t.id} isn't written yet` });
-      jobs.push(fix(ctx, `stub-${t.id}-${round}`, `${t.file} is still a skeleton: its writer didn't finish. Write it with put_file, exporting \`${t.component}\`, following this exactly, on this design:\n\n${t.ask}\n\n<design>\n${JSON.stringify(ctx.look)}\n</design>`, [t.file]));
+      jobs.push(fix(ctx, `stub-${t.id}-${round}`, `${t.file} is still a skeleton: its writer didn't finish. Write it with put_file, exporting \`${t.component}\`, following this exactly, on this design:\n\n${t.ask}\n\n<design>\n${JSON.stringify(ctx.look)}\n</design>`, [t.file]).then(about(p?.path)));
     }
     if (!types.ok) {
       const byFile = new Map<string, TscError[]>();
@@ -311,9 +332,9 @@ async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fix
       const batches: [string, TscError[]][][] = [];
       for (let i = 0; i < groups.length; i += 3) batches.push(groups.slice(i, i + 3));
       if (!batches.length) batches.push([]);
-      batches.slice(0, 4).forEach((b, i) => jobs.push(fix(ctx, `types-${round}-${i}`, b.flatMap(([f, es]) => es.map((e) => `${f}:${e.line} ${e.message}`)).join('\n') || types.raw.slice(0, 3000), b.map(([f]) => f))));
+      batches.slice(0, 4).forEach((b, i) => jobs.push(fix(ctx, `types-${round}-${i}`, b.flatMap(([f, es]) => es.map((e) => `${f}:${e.line} ${e.message}`)).join('\n') || types.raw.slice(0, 3000), b.map(([f]) => f)).then(() => undefined)));
     }
-    if (!bundle.ok) jobs.push(fix(ctx, `bundle-${round}`, `The production build (next build) failed. Its output:\n${bundle.tail}`, files.list().filter((f) => bundle.tail.includes(f.replace(/^src\//, ''))).slice(0, 6)));
+    if (!bundle.ok) jobs.push(fix(ctx, `bundle-${round}`, `The production build (next build) failed. Its output:\n${bundle.tail}`, files.list().filter((f) => bundle.tail.includes(f.replace(/^src\//, ''))).slice(0, 6)).then(() => undefined));
     // one fixer a page; the same problem on several pages (the header, say) goes to one of them
     const assigned = new Set<string>();
     for (const p of plan.pages) {
@@ -325,7 +346,7 @@ async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fix
       for (const [i, s] of p.sections.entries()) if (own.some((x) => x.what.includes(`in section ${s.id}`))) partEvent(sectionPart(p, s, i), 'fixing');
       if (!mine.length) continue;
       const focus = [pageFile(p.path), ...files.list().filter((f) => f.startsWith(`src/sections/${p.key}/`))];
-      jobs.push(fix(ctx, `visit-${p.key}-${round}`, mine.map((i) => `${i.page}: ${i.what}`).join('\n'), focus.slice(0, 14)));
+      jobs.push(fix(ctx, `visit-${p.key}-${round}`, mine.map((i) => `${i.page}: ${i.what}`).join('\n'), focus.slice(0, 14)).then(about(p.path)));
     }
     const settled = await Promise.allSettled(jobs);
     const crash = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
@@ -349,6 +370,7 @@ async function main() {
   const slug = need('slug');
   need('job');
   const dir = need('dir');
+  stopIn(dir);   // why it stops (stop.json), for the worker
   const webPort = Number(need('web-port'));
   setMaxCost(Number(arg('max-cost') ?? 8));
   const problem = authProblem();
@@ -390,6 +412,10 @@ async function main() {
   emit({ type: 'note', text: 'Set up the kit, the colours, fonts, forms, navigation and every page, with a skeleton for each section' });
   emit({ type: 'site.scaffolded' });
 
+  // the page this build begins with: the first one with a section still to write (a rebuild keeps the parts written for the same
+  // plan, so it is not always the plan's first); said before any writer starts
+  const begins = todo.find((t) => t.page !== 'chrome');
+  if (begins) emit({ type: 'build.lead', page: begins.page });
   emit({ type: 'phase', phase: 'pages', label: 'Writing the site' });
   inspector.warm();
   types.warm();
@@ -408,6 +434,7 @@ async function main() {
 main().catch((e) => {
   const message = (e as Error).message ?? String(e);
   log(message);
+  writeStop({ kind: costStopped() ? 'cost' : e instanceof Stop ? 'unresolved' : 'crash', message: message.slice(0, 500), ...(e instanceof Stop ? e.at : {}) });
   emit({ type: 'error', message: message.slice(0, 500), phase: 'check' });
   process.exit(e instanceof Stop || costStopped() ? 2 : 1);
 });

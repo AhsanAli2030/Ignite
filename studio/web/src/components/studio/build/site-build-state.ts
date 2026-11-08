@@ -3,7 +3,7 @@
  * and where it is (planned, being written, checked, being fixed, failed, visited), each page's sections as their writers land
  * them, the header and footer, the four final checks, the outcome and the error. Pure, for the run, the log and `bun test`.
  */
-import type { SiteGateKey, SitePageState, SiteSectionState, StoredJobEvent } from 'studio-shared';
+import { cleanReason, type SiteGateKey, type SitePageState, type SiteSectionState, type StoredJobEvent } from 'studio-shared';
 import type { Of } from './describe';
 
 export type SiteSection = { id: string; title: string; state: SiteSectionState; error?: string };
@@ -13,6 +13,8 @@ export type SitePageBuild = {
   state: SitePageState;
   by?: string;
   error?: string;
+  /** While it is failed: why its fixer could not finish it, for the site's owner, when it said. */
+  reason?: string;
   shot?: string;
   mobileShot?: string;
   /** The sections its writers have reported, in the order they were first reported. */
@@ -45,7 +47,7 @@ export function foldSiteBuild(events: readonly StoredJobEvent[]): SiteBuildState
       const prev = pages.get(e.path);
       pages.set(e.path, {
         path: e.path, title: e.title ?? prev?.title ?? e.path, state: e.state, by: e.by ?? prev?.by,
-        error: e.state === 'fixing' || e.state === 'failed' ? e.error : undefined, shot: e.shot ?? prev?.shot, mobileShot: e.mobileShot ?? prev?.mobileShot,
+        error: e.state === 'fixing' || e.state === 'failed' ? e.error : undefined, reason: e.state === 'failed' ? cleanReason(e.reason) : undefined, shot: e.shot ?? prev?.shot, mobileShot: e.mobileShot ?? prev?.mobileShot,
         sections: [], at: prev?.at ?? (Date.parse(e.at) || 0),
       });
     } else if (e.type === 'site.section') {

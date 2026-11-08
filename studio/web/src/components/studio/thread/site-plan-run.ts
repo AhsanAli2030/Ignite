@@ -10,7 +10,7 @@
  * differs is which event fires which piece. Events that were already there when the stream opened are applied at once, with
  * no motion; the rest play. No React here: the host (plan.tsx) re-renders on `subscribe`.
  */
-import { lookFromSite, type MapData, type MapLook, type PieceState, type SitePlan, type StoredJobEvent } from 'studio-shared';
+import { cleanSay, lookFromSite, type MapData, type MapLook, type PieceState, type SitePlan, type StoredJobEvent } from 'studio-shared';
 import { siteEdit, type SiteEdit } from '@/lib/studio/site-plan';
 import { PlanRun, ROWS, SECTIONS, type Board, type RunStep } from './plan-run';
 
@@ -48,6 +48,15 @@ export class SitePlanRun extends PlanRun {
 
   /** Pages have arrived (an event that brought some). */
   get hasPages() { return this.events.some((e) => e.type === 'site.plan' && e.plan.pages.length > 0); }
+
+  /**
+   * What the plan says about its own choices, for the site's owner (the content agent's `say`), once it has said it: the line the
+   * thread draws before the steps. Null when the plan had nothing to say (another look, a change), so nothing is drawn.
+   */
+  get say(): string | null {
+    for (const e of this.events) if (e.type === 'plan.say') return cleanSay(e.text) ?? null;
+    return null;
+  }
 
   /** The pages, in the map's order, with any the plan has that the map does not know yet. */
   pageIds(): string[] {

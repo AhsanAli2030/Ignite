@@ -3,6 +3,8 @@
  * screens agent and approved with the spec (specs/<slug>/screens.json), so a build only writes the pages.
  * Its shell is in the manifest's own shape (FORMAT.md §4.1–4.6): the build copies it as it is.
  */
+import type { Brief } from './brief';
+import { roleName } from './contract';
 
 /** What a page is for: the screens agent's word for it, and what the quality bar counts. */
 export const PAGE_KINDS = ['home', 'list', 'record', 'dashboard', 'form', 'auth', 'content', 'inbox', 'settings'] as const;
@@ -34,7 +36,40 @@ export type ScreensPlan = {
   auth: { signInPage: string; registerPage?: string; landing: Record<string, string> };
   /** The entities' presentation and access keys (`ui`, `api`, `publicWhere`, `detail`), by model. */
   entities?: Record<string, Record<string, unknown>>;
+  /** The page the build writes first, and why, in the screens agent's words for the app's owner ("because the front desk opens it all day"). */
+  lead?: { page: string; because: string };
 };
+
+/** The longest a lead's `because` runs. */
+export const LEAD_BECAUSE_MAX = 140;
+
+/**
+ * A plan's `lead` as it can be used: its page is one of the plan's pages and its `because` starts with "because " and is at
+ * most LEAD_BECAUSE_MAX characters. Anything else is `undefined`: the lead is dropped and the plan still stands.
+ */
+export function readLead(plan: { pages: { id: string }[] }, raw: unknown): { page: string; because: string } | undefined {
+  const v = raw as { page?: unknown; because?: unknown } | null | undefined;
+  if (!v || typeof v.page !== 'string' || typeof v.because !== 'string') return undefined;
+  const because = v.because.replace(/\s+/g, ' ').trim();
+  if (!plan.pages.some((p) => p.id === v.page) || !/^because\s/i.test(because) || because.length > LEAD_BECAUSE_MAX) return undefined;
+  return { page: v.page, because };
+}
+
+/**
+ * The page a build writes first and, when the screens agent said why, its reason. The agent's lead when the plan has a valid
+ * one; else the page the first staff role lands on (else the first role that lands anywhere, else the plan's first page), with no
+ * reason: Studio does not make one up. `null`: a plan with no pages.
+ */
+export function buildLead(b: Pick<Brief, 'roles'>, plan: Pick<ScreensPlan, 'pages' | 'auth' | 'lead'>): { page: string; because: string | null } | null {
+  const lead = readLead(plan, plan.lead);
+  if (lead) return lead;
+  const landing = (key: string) => {
+    const page = plan.auth?.landing?.[roleName(key)];
+    return page && plan.pages.some((p) => p.id === page) ? page : undefined;
+  };
+  const page = b.roles.filter((r) => r.staff).map((r) => landing(r.key)).find(Boolean) ?? b.roles.map((r) => landing(r.key)).find(Boolean) ?? plan.pages[0]?.id;
+  return page ? { page, because: null } : null;
+}
 
 /** A build page's progress, as its card on the Build page shows it. */
 export type PageState = 'planned' | 'writing' | 'checking' | 'fixing' | 'ready' | 'failed';

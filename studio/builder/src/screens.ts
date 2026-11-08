@@ -241,13 +241,19 @@ export function screensAgent(root: string, ctx: ScreensCtx, on: { onPlan: (plan:
       return reply(`Rejected: ${zodWhy(r.error)}. Fix exactly that with patch_screens (only what changes).`, true);
     }
     const plan = adminAccess(r.data as unknown as ScreensPlan, (ctx.base()?.backend?.roles ?? []) as RawRole[]);
+    // a lead that doesn't hold is dropped, not refused: the plan passes, and the agent is told so it can patch it
+    const leadDropped = value.lead != null && !plan.lead;
     const { problems, elsewhere } = checkScreens(plan, ctx);
     if (problems.length) {
       log(`screens: ${problems.length} problem(s) — ${problems.slice(0, 4).join(' · ')}`);
       return reply(`Not yet:\n${problems.slice(0, 25).map((x) => `- ${x}`).join('\n')}\nFix exactly these with patch_screens (only what changes).`, true);
     }
     onPlan(plan);
-    return reply({ ok: true, pages: plan.pages.length, ...(elsewhere.length ? { note: 'the data model still has problems of its own; the plan is checked again once they are fixed' } : {}) });
+    return reply({
+      ok: true, pages: plan.pages.length,
+      ...(elsewhere.length ? { note: 'the data model still has problems of its own; the plan is checked again once they are fixed' } : {}),
+      ...(leadDropped ? { lead: 'dropped: "page" must be the id of one of the pages and "because" must start with "because " and run at most 140 characters; set it again with patch_screens' } : {}),
+    });
   };
   const agent: Agent = {
     name: 'screens agent',
@@ -258,7 +264,7 @@ export function screensAgent(root: string, ctx: ScreensCtx, on: { onPlan: (plan:
     tools: [
       def(tool(
         'set_screens',
-        'Set the whole screens plan: the object { pages, surfaces, navbar, footer, menus, labels, auth, entities } itself. Returns what to fix, or ok.',
+        'Set the whole screens plan: the object { pages, surfaces, navbar, footer, menus, labels, auth, entities, lead } itself. Returns what to fix, or ok.',
         { plan: OBJECT },
         async ({ plan }) => {
           last = structuredClone(plan);
@@ -267,8 +273,8 @@ export function screensAgent(root: string, ctx: ScreensCtx, on: { onPlan: (plan:
       )),
       def(tool(
         'patch_screens',
-        'Change part of the plan as it was last set, sending only the keys that change — they are merged in at every depth: "pages" by id ({ "<id>": { "roles": "…" } } changes that key of that page, a new id adds a page, { "<id>": null } removes one); surfaces, navbar, footer, menus, labels, auth and entities the same way ({ "entities": { "Order": { "ui": { "form": […] } } } } changes Order\'s form and nothing else). null removes a key. Returns what to fix, or ok.',
-        { pages: z.record(z.string(), OBJECT.nullable()).optional(), surfaces: OBJECT.optional(), navbar: OBJECT.optional(), footer: OBJECT.optional(), menus: OBJECT.optional(), labels: OBJECT.optional(), auth: OBJECT.optional(), entities: OBJECT.optional() },
+        'Change part of the plan as it was last set, sending only the keys that change — they are merged in at every depth: "pages" by id ({ "<id>": { "roles": "…" } } changes that key of that page, a new id adds a page, { "<id>": null } removes one); surfaces, navbar, footer, menus, labels, auth, entities and lead the same way ({ "entities": { "Order": { "ui": { "form": […] } } } } changes Order\'s form and nothing else). null removes a key. Returns what to fix, or ok.',
+        { pages: z.record(z.string(), OBJECT.nullable()).optional(), surfaces: OBJECT.optional(), navbar: OBJECT.optional(), footer: OBJECT.optional(), menus: OBJECT.optional(), labels: OBJECT.optional(), auth: OBJECT.optional(), entities: OBJECT.optional(), lead: OBJECT.nullable().optional() },
         async (patch) => {
           if (!last) return reply('There is no plan yet: set the whole plan with set_screens first.', true);
           last = patchPlan(last, patch as Record<string, unknown>);

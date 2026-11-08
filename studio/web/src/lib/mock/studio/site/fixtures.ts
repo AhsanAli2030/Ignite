@@ -342,11 +342,16 @@ export type SiteFixture = {
   stage: 'drafting' | 'plan-ready' | 'building' | 'live';
   /** Where its interview stood partway, for a DRAFTING scenario (the fixture itself is the finished one). */
   mid?: () => { brief: SiteBrief; transcript: Line[] };
+  /** What its first plan says about its own choices (`plan.say`, site-plan.html), when the content agent had something to tell. */
+  say?: string;
 };
+
+/** Marrow & Grain's plan line (plan-site.js): its most notable choice, and what Studio invented. */
+const MARROW_SAY = 'Wholesale gets its own page, with a form that goes to the trade inbox. I wrote its three reasons myself, so swap in your own before the site goes public.';
 
 export const SITES: SiteFixture[] = [
   { slug: 'ateliertejo', name: 'Atelier Tejo', ageH: 26, accent: '#A4462A', brief: tejoBrief, look: tejoLook, plan: tejoPlan, transcript: tejoTranscript, stage: 'live' },
-  { slug: 'marrowgrain', name: 'Marrow & Grain', ageH: 3, accent: '#2F5D46', brief: marrowBrief, look: marrowLook, plan: marrowPlan, transcript: marrowTranscript, stage: 'plan-ready', mid: marrowMid },
+  { slug: 'marrowgrain', name: 'Marrow & Grain', ageH: 3, accent: '#2F5D46', brief: marrowBrief, look: marrowLook, plan: marrowPlan, transcript: marrowTranscript, stage: 'plan-ready', mid: marrowMid, say: MARROW_SAY },
   { slug: 'lumenweddings', name: 'Lumen Weddings', ageH: 1, accent: '#8A5A6B', brief: lumenBrief, look: lumenLook, plan: lumenPlan, transcript: [['PERSON', 'A portfolio site for my wedding photography']], stage: 'building' },
   { slug: 'northfieldarchitecture', name: 'Northfield School of Architecture', ageH: 0.4, accent: '#3B5B7A', brief: northfieldBrief, look: null, plan: null, transcript: northfieldTranscript, stage: 'drafting' },
 ];

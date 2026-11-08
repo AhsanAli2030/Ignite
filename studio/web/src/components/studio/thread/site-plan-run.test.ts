@@ -95,3 +95,26 @@ test('a stop keeps what is made', async () => {
   expect(r.steps.some((s) => s.state === 'stopped')).toBe(true);
   expect(Object.values(r.pieces)).not.toContain('firing');
 });
+
+test('what the plan says of its own choices: a first plan has it, a change or another look has none', async () => {
+  const r = make();
+  expect(r.say).toBeNull();   // until it is said
+  await replay(r, stored(planRun(plan, look, { say: marrow.say })));
+  expect(r.say).toBe('Wholesale gets its own page, with a form that goes to the trade inbox. I wrote its three reasons myself, so swap in your own before the site goes public.');
+  const plain = make();
+  await replay(plain, stored(planRun(plan, look)));
+  expect(plain.say).toBeNull();   // nothing was said: nothing is drawn, and no line is made up
+  const edit = make('Change the wholesale page');
+  await replay(edit, stored(planRun(plan, look, { edit: 'Change the wholesale page', before: { plan, look }, say: marrow.say })));
+  expect(edit.say).toBeNull();    // a change has its own line in the thread
+});
+
+test('a line that says nothing, or is not words, draws nothing; a long one is cut', async () => {
+  const blank = make();
+  await replay(blank, [{ type: 'plan.say', text: '   ', seq: 1, at: new Date().toISOString() } as StoredJobEvent]);
+  expect(blank.say).toBeNull();
+  const long = make();
+  await replay(long, [{ type: 'plan.say', text: 'Wholesale gets its own page. '.repeat(30), seq: 1, at: new Date().toISOString() } as StoredJobEvent]);
+  expect(long.say!.length).toBeLessThanOrEqual(280);
+  expect(long.say!.endsWith('…')).toBe(true);
+});

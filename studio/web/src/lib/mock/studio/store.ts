@@ -80,7 +80,7 @@ function seed(): State {
   // Harbour: its plan passed and was approved half an hour ago; its build started a moment before the prototype opened
   s.plans.harbour = planOf('harbour', BRIEFS.harbour);
   job('harbour', 1, 1, specRun(s.plans.harbour), 30 * 60, 4120, { kind: 'SPEC', approvedAt: iso(now - 25 * 60_000) });
-  job('harbour', 2, 1, buildRun(s.plans.harbour, 4120), 12, 4120);
+  job('harbour', 2, 1, buildRun(s.plans.harbour, BRIEFS.harbour, 4120), 12, 4120);
   return s;
 }
 
@@ -216,7 +216,7 @@ export function startBuild(slug: string, opts: { ready?: string[]; ref?: string 
   const row = projectRow(slug);
   if (row) row.previewAwake = true;
   const port = portOf(slug);
-  return jobView(queue(slug, 'BUILD', buildRun(planFor(slug)!, port, { ready: opts.ready }), { port, ref: opts.ref ?? null }));
+  return jobView(queue(slug, 'BUILD', buildRun(planFor(slug)!, latestBrief(slug)!.data, port, { ready: opts.ready }), { port, ref: opts.ref ?? null }));
 }
 
 /** Another build from the same project's latest plan; a SPEC job is made again. */
@@ -423,13 +423,13 @@ export function setPreviewIdle(slug: string, idle: boolean): Project | string {
  * Puts an app in a status, with the jobs that status implies (for tests; a stage that is under way holds half way, so
  * a screen can be looked at, until it is stopped; `play`: it starts now and runs to the end, a build `from` that many seconds
  * into its run; `at`: a build held that many seconds into its run, a moment to look at; `changes`: a live Harbour has had
- * live.html's four changes, the third undone). The brief stays whatever it was, approved unless DRAFTING.
+ * live.html's four changes, the third undone; `limit`: a FAILED build was stopped by that limit, with nothing failed). The brief stays whatever it was, approved unless DRAFTING.
  *
  * Harbour always starts from its own brief and transcript, as a website's fixture does: DRAFTING reads like interview-v2 partway through (`harbourMid`: six
  * answers in, two questions held open, the seventh asked with what each answer would do); `finished` (and any other status) is the whole interview, the closing
  * line and the brief it ends with.
  */
-export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false, at?: number, finished = false): Project | string {
+export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false, at?: number, finished = false, limit?: 'cost' | 'time'): Project | string {
   const s = db();
   const row = projectRow(slug);
   if (slug === 'harbour') resetHarbour(status === 'DRAFTING' && !finished);
@@ -454,14 +454,15 @@ export function setScenario(slug: string, status: ProjectStatus, play = false, f
     case 'SPECCING': add('SPEC', spec, 0, play ? {} : held(spec, 0.6)); break;
     case 'SPEC_READY': add('SPEC', spec, 1); break;
     case 'SPEC_FAILED': add('SPEC', specRun(plan, { fail: true }), 1); break;
-    case 'BUILDING': { planned(); const b = buildRun(plan, port); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4)); break; }
+    case 'BUILDING': { planned(); const b = buildRun(plan, brief.data, port); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4)); break; }
     case 'FAILED': {   // `play`: the build is still going and fails a few seconds from now, while you watch
       planned();
-      const b = buildRun(plan, port, { fail: plan.screens.pages[Math.min(3, plan.screens.pages.length - 1)].id });
+      const stuck = plan.screens.pages[Math.min(3, plan.screens.pages.length - 1)].id;
+      const b = buildRun(plan, brief.data, port, limit ? { limit: { page: stuck, kind: limit } } : { fail: stuck });
       add('BUILD', b, play ? 0 : 24, play ? { startedAt: now - Math.max(0, scriptLength(b) - 6) * 1000 } : {});
       break;
     }
-    case 'LIVE': case 'STOPPED': case 'ARCHIVED': planned(); add('BUILD', buildRun(plan, port), 24); break;
+    case 'LIVE': case 'STOPPED': case 'ARCHIVED': planned(); add('BUILD', buildRun(plan, brief.data, port), 24); break;
   }
   if (changes && slug === 'harbour' && (status === 'LIVE' || status === 'STOPPED')) {
     for (const c of harbourChanges(plan.screens.pages, SHOTS.harbour, now)) {

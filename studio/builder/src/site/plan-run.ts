@@ -21,7 +21,7 @@ import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  MEDIA_REF, MOTION_EFFECTS, SECTION_TONES, SITE_PATH, contrastIssues, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
+  MEDIA_REF, MOTION_EFFECTS, SECTION_TONES, SITE_PATH, cleanSay, contrastIssues, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
   type PlanPage, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan,
 } from 'studio-shared';
 import { abort, costStopped, def, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from '../agent.ts';
@@ -198,7 +198,11 @@ async function viewPhotos(ctx: Ctx, ids: string[]) {
   return { content: shown.flat(), isError: false };
 }
 
-function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): AnyTool[] {
+/** The content agent's word to the site's owner, in a first plan: its most notable choice, and what it invented that they must replace. */
+const SAY = z.string().optional().describe('One or two sentences, at most 40 words, for the site’s owner: the plan’s most notable choice, and anything you invented that they must replace before the site goes public. Plain words, no page paths.');
+
+/** `onSay`: a first plan's `done` takes `say` too (a change to the plan already has its own line in the thread). */
+function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void; onSay?: (say: string | undefined) => void }): AnyTool[] {
   return [
     def(tool('view_photos', `Shows you Unsplash photographs by id, up to ${PHOTOS_AT_ONCE} at once, so you can see what they really show. A picture you haven't seen can't go in a page.`, { ids: z.array(z.string()) }, async ({ ids }) => viewPhotos(ctx, ids))),
     def(tool('set_shell', 'The navigation, footer and forms. Call it before the pages.', { shell: OBJECT }, async ({ shell }) => {
@@ -235,7 +239,7 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): An
       savePlan(ctx);
       return reply({ ok: true, pages: pages.map((x) => x.key) });
     })),
-    def(tool('done', 'Finish: a one-line summary. Refused while the plan has unresolved problems.', { summary: z.string() }, async ({ summary }) => {
+    def(tool('done', 'Finish: a one-line summary. Refused while the plan has unresolved problems.', (opts.onSay ? { summary: z.string(), say: SAY } : { summary: z.string() }) as { summary: z.ZodString; say: typeof SAY }, async ({ summary, say }) => {
       const problems = planProblems(ctx.plan, ctx.assets.map((a) => a.key));
       // a page of the brief left out is told once: the agent may have folded it into another on purpose
       const missing = ctx.editing || ctx.missingToldOnce ? [] : ctx.brief.pages.filter((p) => !ctx.plan.pages.some((x) => x.key === p.key || x.path === p.path)).map((p) => p.title);
@@ -250,6 +254,7 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): An
       if (all.length) return reply(`Not finished: ${all.slice(0, 8).join('; ')}`, true);
       ctx.contentDone = true;
       opts.onDone(summary);
+      opts.onSay?.(say);
       return reply('ok — finished; stop here.');
     })),
   ];
@@ -478,9 +483,14 @@ async function setDirection(ctx: Ctx, old?: Direction | null) {
 
 async function contentAgent(ctx: Ctx) {
   let summary = '';
+  let said = false;
   const agent: Agent = {
     name: 'content agent', model: CONTENT_MODEL, effort: 'medium', maxTurns: 40, system: prompt('plan-content.md'),
-    tools: contentTools(ctx, { onDone: (s) => { summary = s; } }),
+    tools: contentTools(ctx, {
+      onDone: (s) => { summary = s; },
+      // what the plan says about its own choices: told once, as it is finished; no line at all when the agent said nothing
+      onSay: (say) => { const text = cleanSay(say); if (text && !said) { said = true; emit({ type: 'plan.say', text }); } },
+    }),
     onDraft: draftLane,
     summarize: true,
     onThinking: thinking('content'),

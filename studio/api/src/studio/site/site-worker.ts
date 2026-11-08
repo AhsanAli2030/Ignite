@@ -5,11 +5,12 @@ import path from 'node:path';
 import type { BuildJob, Project as ProjectRow } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { JobsService } from '../jobs/jobs.service';
+import { readStop, stopReason, type Stop } from '../jobs/stop-reason';
 import { REPO, SITE_BUILD_ENTRY, SITE_CHANGE_ENTRY, SITE_PLAN_ENTRY, claudeChildEnv, claudeProblem, jobDir } from '../paths';
 import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, type Running } from '../proc';
 import type { Limits } from '../settings.service';
-import { LOOK_REQUEST, emptySiteBrief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type SiteBrief, type StopKind, type TokenTotals } from '../shared';
+import { LOOK_REQUEST, cleanReason, cleanSay, emptySiteBrief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type SiteBrief, type StopKind, type TokenTotals } from '../shared';
 import { UsageService } from '../usage.service';
 import { SiteService } from './site.service';
 import { restoreSnapshot } from './snapshot';
@@ -39,7 +40,8 @@ export class SiteRun {
 }
 
 class SiteStop extends Error {
-  constructor(message: string, readonly summary?: string) {
+  /** `kind`: how it ended; `said`: the page it was stuck on (its path) and why its fixer said, from the runner's stop.json. */
+  constructor(message: string, readonly summary?: string, readonly kind: StopKind = 'unresolved', readonly said: Pick<Stop, 'page' | 'reason'> = {}) {
     super(message);
   }
 }
@@ -48,7 +50,7 @@ type Done = { summary: string; webPort?: number; gaps?: string[] };
 
 const ANSI = /\u001b\[[0-9;]*m/g;
 /** The site runners' events, stored and relayed as they are (`usage`, `done` are handled apart). */
-const FORWARD = new Set(['phase', 'note', 'error', 'activity', 'build.agent', 'reply', 'spec.check', 'site.plan', 'site.look', 'site.page', 'site.gate', 'site.section', 'step', 'say', 'live', 'change.shot']);
+const FORWARD = new Set(['phase', 'note', 'error', 'activity', 'build.agent', 'build.lead', 'reply', 'spec.check', 'plan.say', 'site.plan', 'site.look', 'site.page', 'site.gate', 'site.section', 'step', 'say', 'live', 'change.shot']);
 const LIVE = new Set(['change.thinking', 'site.thinking', 'site.draft']);
 /** A runner that prints nothing (not even its streaming heartbeat) for this long has stalled. */
 const STALL_MS = 12 * 60_000;
@@ -87,10 +89,11 @@ export class SiteWorker {
     return this.guarded(run, () => this.build(run), () => this.preview.stop(run.slug));
   }
 
-  private stop(run: SiteRun, reason: string) {
+  private stop(run: SiteRun, reason: string, kind: StopKind = 'unresolved') {
     if (run.cancelled) return;
     run.cancelled = true;
     run.reason = reason;
+    run.stopKind = kind;
     void killGroup(run.current?.child.pid);
   }
 
@@ -105,12 +108,12 @@ export class SiteWorker {
 
   /** A job from start to finish: its time limit, its result, and the same ending whatever stopped it. */
   private async guarded(run: SiteRun, body: () => Promise<Done>, onFail?: () => unknown) {
-    const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`), run.limits.minutes * 60_000);
+    const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`, 'time'), run.limits.minutes * 60_000);
     try {
       // an undo puts files back without the model; every other job (a build that continues another too) needs it
       if (!(run.kind === 'CHANGE' && run.ref)) {
         const problem = claudeProblem();
-        if (problem) throw new SiteStop(problem, 'Not started: Claude access isn’t set up.');
+        if (problem) throw new SiteStop(problem, 'Not started: Claude access isn’t set up.', 'setup');
       }
       const r = await body();
       await this.emit(run, { type: 'done', ok: true, summary: r.summary, ...(r.webPort ? { webPort: r.webPort } : {}), gaps: r.gaps ?? [] });
@@ -121,7 +124,11 @@ export class SiteWorker {
       if (!(e instanceof SiteStop) && !run.cancelled) this.log.error((e as Error).stack ?? String(e));
       await Promise.resolve(onFail?.()).catch((err) => this.log.warn(`${run.slug}: ${(err as Error).message}`));
       await this.emit(run, { type: 'error', message, phase: run.phase });
-      await this.emit(run, { type: 'done', ok: false, summary: e instanceof SiteStop && e.summary ? e.summary : cancelled ? 'Cancelled before it finished.' : `Stopped during “${run.phase}”.`, gaps: [] });
+      // a build says why it stopped (and where it was stuck), as an app's does; a plan or a change is told by its error
+      const kind: StopKind = run.cancelled ? run.stopKind : e instanceof SiteStop ? e.kind : 'crash';
+      const why = stopReason(kind, run.limits, e instanceof SiteStop ? e.said.reason : undefined);
+      const stop = run.kind === 'BUILD' ? { stop: { kind, resumable: kind !== 'setup', detail: message.slice(0, 600), ...(why ? { reason: why } : {}), ...(e instanceof SiteStop && e.said.page ? { page: e.said.page } : {}) } } : {};
+      await this.emit(run, { type: 'done', ok: false, summary: e instanceof SiteStop && e.summary ? e.summary : cancelled ? 'Cancelled before it finished.' : `Stopped during “${run.phase}”.`, gaps: [], ...stop });
       await this.jobs.finish(run.id, cancelled ? 'CANCELLED' : 'FAILED', message);
     } finally {
       clearTimeout(deadline);
@@ -144,7 +151,7 @@ export class SiteWorker {
     });
     await this.prisma.buildJob.update({ where: { id: run.id }, data: { pid: run.current.child.pid ?? null } });
     const watchdog = setInterval(() => {
-      if (Date.now() - last > STALL_MS) this.stop(run, `Claude stopped answering for ${STALL_MS / 60_000} minutes — your Claude plan’s usage limit has probably been reached. Try again once it resets.`);
+      if (Date.now() - last > STALL_MS) this.stop(run, `Claude stopped answering for ${STALL_MS / 60_000} minutes — your Claude plan’s usage limit has probably been reached. Try again once it resets.`, 'stall');
     }, 30_000);
     const code = await this.exited(run, run.current);
     clearInterval(watchdog);
@@ -156,8 +163,11 @@ export class SiteWorker {
     if (run.cancelled) throw new SiteStop(run.reason);
     if (code === 0) return;
     const tail = run.stderr.map((l) => l.replace(ANSI, '')).filter(Boolean).slice(-3).join(' · ');
-    if (code === 2) throw new SiteStop(`${gaveUp}${tail ? `: ${tail}` : '.'}`.slice(0, 900), gaveUp);
-    throw new SiteStop(`The run stopped unexpectedly (exit ${code})${tail ? `: ${tail}` : '.'}`.slice(0, 900));
+    // what the runner said about its own stop (stop.json: its kind, and the page it was stuck on and why) before what its exit code suggests
+    const said = readStop(jobDir(run.id));
+    const where = { page: said?.page, reason: said?.reason };
+    if (code === 2) throw new SiteStop(`${gaveUp}${tail ? `: ${tail}` : '.'}`.slice(0, 900), gaveUp, said?.kind ?? 'unresolved', where);
+    throw new SiteStop(`The run stopped unexpectedly (exit ${code})${tail ? `: ${tail}` : '.'}`.slice(0, 900), undefined, said?.kind ?? 'crash', where);
   }
 
   /**
@@ -200,11 +210,19 @@ export class SiteWorker {
       run.cost = run.costDone + Number(e.costUsd ?? 0);
       run.tokens = addTokens(run.tokensDone, u.tokens);
       await this.emit(run, { type: 'usage', turns: run.turns, costUsd: Math.round(run.cost * 100) / 100, pending: Math.round(Number(u.pending ?? 0) * 100) / 100, tokens: run.tokens });
-      if (run.cost > run.limits.costUsd) this.stop(run, `Stopped at the $${run.limits.costUsd} cost limit`);
+      if (run.cost > run.limits.costUsd) this.stop(run, `Stopped at the $${run.limits.costUsd} cost limit`, 'cost');
       return;
     }
     if (LIVE.has(e.type)) return this.jobs.broadcast(run.id, e as LiveJobEvent);
-    if (FORWARD.has(e.type)) await this.emit(run, e as JobEvent);
+    if (!FORWARD.has(e.type)) return;
+    // the words a person reads on the Build and Plan pages are cut here, whatever the runner sent
+    if (e.type === 'plan.say') {
+      const text = cleanSay((e as { text?: unknown }).text);
+      if (text) await this.emit(run, { type: 'plan.say', text });
+      return;
+    }
+    if (e.type === 'site.page' && 'reason' in e) e = { ...e, reason: cleanReason(e.reason) };
+    await this.emit(run, e as JobEvent);
   }
 
   private remaining(run: SiteRun) {

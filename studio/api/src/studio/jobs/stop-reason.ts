@@ -7,9 +7,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { SPECS, jobDir } from '../paths';
-import { fingerprint, specBasis, UNWRITTEN_PAGE, type StopKind } from '../shared';
+import { cleanReason, fingerprint, specBasis, UNWRITTEN_PAGE, type StopInfo, type StopKind } from '../shared';
 
-export type Stop = { kind: StopKind; message: string; detail?: string };
+/** `page`: the page it was stuck on (an app's page id, a website's path); `reason`: why, for the owner, when a fixer said. */
+export type Stop = { kind: StopKind; message: string; detail?: string; page?: string; reason?: string };
 
 const read = (file: string): unknown => {
   try {
@@ -19,10 +20,13 @@ const read = (file: string): unknown => {
   }
 };
 
-/** What the run wrote about its stop, if it did. */
+/** What the run wrote about its stop, if it did: its `reason` read as every reason is (plain, cut), its `page` a plain id or path. */
 export function readStop(dir: string): Stop | null {
   const s = read(path.join(dir, 'stop.json')) as Stop | null;
-  return s && typeof s.kind === 'string' && typeof s.message === 'string' ? s : null;
+  if (!s || typeof s.kind !== 'string' || typeof s.message !== 'string') return null;
+  const { page, reason, ...rest } = s;
+  const why = cleanReason(reason);
+  return { ...rest, ...(typeof page === 'string' && page.trim() ? { page: page.trim().slice(0, 200) } : {}), ...(why ? { reason: why } : {}) };
 }
 
 /** The exit code alone, for runs that wrote nothing (the single-session Builder, a crash). */
@@ -97,6 +101,41 @@ export function stopSummary(kind: StopKind, r: Resume, limits: { costUsd: number
     default:
       return `Studio hit an unexpected error${kept}.`;
   }
+}
+
+/**
+ * Why a build stopped, as a clause that finishes "The build stopped: …" (the Build page's ErrorCard, when no one page is to
+ * blame). `said`: what the run's own stop.json gave, for a stop it knew the cause of. None for the person's Stop, missing
+ * setup, an unready spec and a kind it does not know: the page then says only that it stopped.
+ */
+export function stopReason(kind: StopKind, limits: { costUsd: number; minutes: number }, said?: unknown): string | undefined {
+  switch (kind) {
+    case 'time':
+      return `it reached its ${limits.minutes}-minute limit`;
+    case 'cost':
+      return `it reached its $${limits.costUsd} limit`;
+    case 'stall':
+      return 'Claude stopped answering; your plan’s limit was probably reached';
+    case 'restart':
+      return 'Studio restarted while it ran';
+    case 'generator':
+      return 'the generator couldn’t turn the pages into an app';
+    case 'crash':
+      return 'Studio hit a problem of its own';
+    case 'unresolved':
+      return cleanReason(said) ?? 'a check still fails on it';
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The `stop` of a build's `done` event: how it ended, whether it can continue, and why (the clause for "The build stopped: …",
+ * and the page it was stuck on when its run said). `said`: what the run's own stop.json gave.
+ */
+export function stopInfo(kind: StopKind, r: Resume, limits: { costUsd: number; minutes: number }, message: string, said: Pick<Stop, 'page' | 'reason'> = {}): StopInfo {
+  const reason = stopReason(kind, limits, said.reason);
+  return { kind, resumable: r.ok, ready: r.ready, total: r.total, detail: message.slice(0, 600), ...(reason ? { reason } : {}), ...(said.page ? { page: said.page } : {}) };
 }
 
 export type Simplified = { id: string; title: string; path?: string; kind: 'page' | 'chrome' };

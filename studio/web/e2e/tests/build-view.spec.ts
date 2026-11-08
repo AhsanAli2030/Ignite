@@ -9,12 +9,14 @@ import { test, expect, shot, consoleErrors, answered } from '../fixtures';
  * and runs to its end instead of holding at 40%).
  */
 const MOCK = '/api/mock/studio';
-const scenario = async (request: APIRequestContext, status: string, opts: { play?: boolean; from?: number } = {}) =>
+const scenario = async (request: APIRequestContext, status: string, opts: { play?: boolean; from?: number; stop?: 'cost' | 'time' } = {}) =>
   expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, ...opts } })).ok()).toBe(true);
 
 const PAGES = ['today', 'my-day', 'appointments', 'patients', 'clinics', 'invoices', 'book', 'sign-in'];
 const HARBOUR_CANVAS = 'rgb(246, 248, 247)';   // #F6F8F7: the plan's look, the app's own ground
 const LATER = 'I’ll make that change once the build is done.';
+/** The line a build opens with: the page it begins with, and why in the screens agent's words (building.html). */
+const LEAD = 'I’m starting with Today, because the front desk opens it all day.';
 const thread = (page: Page) => page.locator('.s-thread');
 const node = (page: Page, id: string) => page.locator(`.s-fm [data-node="${id}"]`);
 const lists = (page: Page) => thread(page).locator('ol[aria-label="Build steps"]');
@@ -81,7 +83,7 @@ test.describe('the Build view', () => {
     await expect(state(page)).toHaveAttribute('data-state', 'running');
     await expect(page.locator('.s-build-counts')).toContainText('of 8 pages');
     await expect(steps(page)).toHaveCount(10);
-    await expect(thread(page)).toContainText('I’m starting with Today.');
+    await expect(thread(page)).toContainText(LEAD);
     for (const id of PAGES.slice(1)) await expect(node(page, id)).toHaveAttribute('data-state', 'raw');
     // Today is written part by part: its slot holds the page, the part being written has the ember edge
     await expect(node(page, 'today')).toHaveAttribute('data-state', 'firing', { timeout: 10_000 });
@@ -154,7 +156,8 @@ test.describe('the Build view', () => {
     await expect(failed.locator('.s-build-raw__x')).toBeVisible();
     await expect(node(page, 'patients').locator('.s-build-part[data-b="in"]')).toHaveCount(2);
     const err = thread(page).locator('.k-err');
-    await expect(err.locator('.k-err__what')).toHaveText('I couldn’t finish the Patients page.');   // the API's own words stay behind Show technical details
+    await expect(err.locator('.k-err__what')).toHaveText('I couldn’t finish the Patients page: appointments don’t keep a room yet.');   // the fixer's reason; the API's own words stay behind Show technical details
+    await expect(thread(page).getByText(LEAD)).toHaveCount(1);
     await expect(err.locator('.k-err__safe')).toHaveAttribute('data-tip', 'Every page made so far is kept');
     await expect(err.getByRole('button', { name: 'Try again' })).toHaveAttribute('data-tip', '2 tries left');
     await expect(thread(page).locator('.k-step[data-s="failed"]')).toContainText('Make the Patients page');
@@ -223,6 +226,57 @@ test.describe('the Build view', () => {
     await expect(lists(page)).toHaveCount(2, { timeout: 10_000 });
     await expect(state(page)).toHaveAttribute('data-state', 'running', { timeout: 10_000 });
     await expect(thread(page).locator('.k-err')).toHaveCount(0);
+  });
+
+  test('the lead is what the screens agent said, and it is written first: Today leads, and nothing before it fires', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    const seen = await watchNodes(page, true);
+    await scenario(request, 'BUILDING', { play: true });
+    await open(page);
+    await expect(thread(page).getByText(LEAD)).toHaveCount(1, { timeout: 15_000 });
+    await expect(node(page, 'today')).toHaveAttribute('data-state', 'firing', { timeout: 15_000 });
+    expect((await seen()).order[0]).toBe('today');
+  });
+
+  test('a build that continues another does not open again: the turn keeps the line the first build said', async ({ page, request }) => {
+    await scenario(request, 'FAILED');
+    await open(page);
+    await expect(thread(page).getByText(LEAD)).toHaveCount(1);
+    await thread(page).locator('.k-err').getByRole('button', { name: 'Fix it for me' }).click();
+    await expect(node(page, 'patients')).toHaveAttribute('data-state', 'firing', { timeout: 15_000 });
+    await expect(lists(page)).toHaveCount(1);
+    await expect(thread(page).getByText('I’m starting with')).toHaveCount(1);   // one turn, one opening line
+    await expect(thread(page).getByText(LEAD)).toHaveCount(1);
+  });
+
+  for (const [kind, why] of [['cost', 'it reached its $12 limit'], ['time', 'it reached its 45-minute limit']] as const) {
+    test(`a build a limit stopped says why, and does not blame a page: "The build stopped: ${why}."`, async ({ page, request }) => {
+      const errors = consoleErrors(page);
+      await scenario(request, 'FAILED', { stop: kind });
+      await open(page);
+      await expect(state(page)).toHaveAttribute('data-state', 'failed');
+      const err = thread(page).locator('.k-err');
+      await expect(err.locator('.k-err__what')).toHaveText(`The build stopped: ${why}.`);
+      await expect(node(page, 'patients')).not.toHaveAttribute('data-state', 'failed');   // it was being written, not failed
+      await expect(err.getByRole('button', { name: 'Fix it for me' })).toBeVisible();
+      await expect(err.locator('.k-err__work')).toHaveText('Writing the Patients page again');   // Continue cannot change the data model: that is all it does
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('a long reason wraps in the card and runs out of nothing', async ({ page, request }) => {
+    await scenario(request, 'FAILED');
+    const why = 'appointments don’t keep a room yet, nor which physio has it, nor when the room is free, nor who cleans it between visits';
+    await page.route(/\/jobs\/[^/]+\/events/, async (route) => {
+      const res = await route.fetch();
+      const body = (await res.text()).replace('appointments don’t keep a room yet', why);
+      await route.fulfill({ response: res, body });
+    });
+    await open(page);
+    const what = thread(page).locator('.k-err__what');
+    await expect(what).toHaveText(`I couldn’t finish the Patients page: ${why}.`);
+    expect(await what.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);   // it wraps: the paragraph is the card's width
+    expect(await what.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(40);
   });
 
   test('(Review Focus 3) a build that continues another, reloaded mid-way: the pages it kept stay made though it doesn’t send them again', async ({ page, request }) => {
@@ -328,6 +382,8 @@ test.describe('the Build view', () => {
     await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'built', { timeout: 20_000 });
     await expect(lists(page)).toHaveCount(1);
     await expect(steps(page)).toHaveCount(10);
+    await expect(thread(page).getByText('I’m starting with')).toHaveCount(1);   // the replay brought the lead again: it is the one line
+    await expect(thread(page).getByText(LEAD)).toHaveCount(1);
     const { back, most } = await seen();
     expect(back).toEqual([]);
     expect(most).toBeLessThanOrEqual(1);
@@ -403,9 +459,23 @@ test.describe('screenshots', () => {
     expect(await fits(page)).toBe(true);
   });
 
+  test('build-lead', async ({ page, request, artifact }) => {
+    test.setTimeout(60_000);
+    await scenario(request, 'BUILDING', { play: true, from: 50 });   // as the artifact's ?at=70: the line the build opens with, and the steps under it
+    await open(page);
+    await expect(thread(page).getByText(LEAD)).toHaveCount(1);
+    await expect(node(page, 'clinics')).toHaveAttribute('data-state', 'firing', { timeout: 20_000 });
+    await perched(page, 'clinics');
+    await settled(page);
+    await shot(page, 'build-lead-1440-dark');
+    await artifact('building', { query: 'at=70', as: 'build-lead-1440-dark' });
+  });
+
   test('needs-help', async ({ page, request, artifact }) => {
     await scenario(request, 'FAILED');
     await open(page);
+    await expect(state(page)).toHaveAttribute('data-state', 'failed');   // the stream has been read: the card says why
+    await expect(thread(page).locator('.k-err__what')).toContainText('appointments don’t keep a room yet');
     await settled(page);
     await shot(page, 'needs-help');
     await artifact('needs-help');

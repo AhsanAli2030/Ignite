@@ -3,7 +3,7 @@
  * has an offset in seconds from the job's start; the mock replays them against the wall clock, so
  * a reload picks the stream up where it was. The pacing is a compressed version of a real run.
  */
-import { baseTables, type Brief, type JobEvent, type RawWorkflow } from 'studio-shared';
+import { baseTables, buildLead, type Brief, type JobEvent, type RawWorkflow } from 'studio-shared';
 import type { Plan } from './spec-model';
 
 export type Scripted = [offset: number, event: JobEvent];
@@ -147,13 +147,23 @@ export function specRun(plan: Plan, opts: { prev?: Plan; edit?: string; lookOnly
   return byTime(out);
 }
 
+/** What a fixer says about a page it cannot mend (needs-help.html), for the app's owner. */
+const WHY: Record<string, string> = { patients: 'appointments don’t keep a room yet' };
+/** What the worker says about a build a limit stopped (its `stopReason`: the limits are the settings' defaults). */
+const LIMIT = {
+  cost: { detail: 'Stopped at the $12 cost limit', reason: 'it reached its $12 limit' },
+  time: { detail: 'Stopped at the 45-minute limit', reason: 'it reached its 45-minute limit' },
+} as const;
+
 /**
  * The Build job of an app (building.html, needs-help.html): every planned page appears raw, then each in turn is written part
- * by part, checked and (if a fixer is needed) mended before the next one starts, then the gates and the start. `ready`: the
+ * by part, checked and (if a fixer is needed) mended before the next one starts, then the gates and the start. The page it
+ * begins with is told first (`build.lead`: the plan's, from `buildLead`), unless that page is already made. `ready`: the
  * pages a stopped build had already made (by id), kept as they are. `fail`: the id of a page the fixer cannot mend; the other
- * pages are still written, then the build stops before the checks, resumable.
+ * pages are still written, then the build stops before the checks, resumable. `limit`: the same, but a limit stops the build
+ * on that page (nothing failed: it was being written).
  */
-export function buildRun(plan: Plan, port: number, opts: { ready?: string[]; fail?: string; fix?: string } = {}): Scripted[] {
+export function buildRun(plan: Plan, brief: Brief, port: number, opts: { ready?: string[]; fail?: string; fix?: string; limit?: { page: string; kind: 'cost' | 'time' } } = {}): Scripted[] {
   const pages = plan.screens.pages;
   const kept = new Set(opts.ready ?? []);
   const out: Scripted[] = [];
@@ -168,16 +178,19 @@ export function buildRun(plan: Plan, port: number, opts: { ready?: string[]; fai
   at(0.3, { type: 'build.design', design: plan.look });
   at(0.4, { type: 'build.agent', id: 'writers', label: 'Page writers', model: 'claude-sonnet-5-5', state: 'working', text: 'Writing the pages' });
   for (const p of pages) at(0.5, { type: 'build.page', op: 'put', ...meta(p), state: 'planned' });
+  const lead = buildLead(brief, plan.screens);
+  if (lead && !kept.has(lead.page)) at(0.55, { type: 'build.lead', page: lead.page, ...(lead.because ? { because: lead.because } : {}) });
   let t = 2;
   for (const p of pages) {
     const sk = sketchOf(p.id);
     if (kept.has(p.id)) { at(0.6, { type: 'build.page', op: 'put', ...meta(p), sketch: sk, state: 'ready' }); continue; }
     const len = 3 + 1.5 * sk.length;
     at(t, { type: 'build.page', op: 'put', id: p.id, state: 'writing', by: 'writers' });
-    if (p.id === opts.fail) {   // needs-help.html: its first parts are written, the next one can't be
+    if (p.id === opts.fail || p.id === opts.limit?.page) {   // needs-help.html: its first parts are written, the next one can't be
       const k = Math.max(1, sk.length - 1);
       for (let i = 0; i < k; i++) at(t + ((i + 1) / (sk.length + 1)) * len, { type: 'build.page', op: 'put', id: p.id, sketch: sk.slice(0, i + 1), state: 'writing', by: 'writers' });
-      at(t + len, { type: 'build.page', op: 'put', id: p.id, state: 'failed', errors: 1 });
+      // a page that fails says why when its fixer knew; a limit stops it where it was
+      if (p.id === opts.fail) at(t + len, { type: 'build.page', op: 'put', id: p.id, state: 'failed', errors: 1, ...(WHY[p.id] ? { reason: WHY[p.id] } : {}) });
       t += len + 0.5;
       continue;
     }
@@ -197,7 +210,14 @@ export function buildRun(plan: Plan, port: number, opts: { ready?: string[]; fai
     const p = pages.find((x) => x.id === opts.fail)!;
     at(t, { type: 'error', message: `The ${p.title} page still has 1 type error after 3 fix rounds`, phase: 'check' });
     writers('failed', `Stopped on ${p.title}`);
-    at(t + 0.5, { type: 'done', ok: false, summary: `Stopped: the ${p.title} page didn’t pass its checks.`, gaps: [], stop: { kind: 'unresolved', resumable: true, ready: pages.length - 1, total: pages.length, detail: `${p.title}: 1 type error` } });
+    at(t + 0.5, { type: 'done', ok: false, summary: `Stopped: the ${p.title} page didn’t pass its checks.`, gaps: [], stop: { kind: 'unresolved', resumable: true, ready: pages.length - 1, total: pages.length, detail: `${p.title}: 1 type error`, page: p.id, ...(WHY[p.id] ? { reason: WHY[p.id] } : {}) } });
+    return byTime(out);
+  }
+  if (opts.limit) {
+    const p = pages.find((x) => x.id === opts.limit!.page)!, why = LIMIT[opts.limit.kind];
+    at(t, { type: 'error', message: why.detail, phase: 'manifest' });
+    writers('failed', `Stopped on ${p.title}`);
+    at(t + 0.5, { type: 'done', ok: false, summary: `The build reached its ${opts.limit.kind === 'cost' ? '$12 cost' : '45-minute'} limit — ${pages.length - 1} of ${pages.length} pages are written and kept.`, gaps: [], stop: { kind: opts.limit.kind, resumable: true, ready: pages.length - 1, total: pages.length, detail: why.detail, reason: why.reason } });
     return byTime(out);
   }
   const end = t + 1.5;

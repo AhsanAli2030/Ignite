@@ -15,6 +15,10 @@ const scenario = async (request: APIRequestContext, slug: string, status: string
   expect((await request.post(`${MOCK}/_scenario`, { data: { slug, status, finished: true, ...opts } })).ok()).toBe(true);
 
 const TEJO = 'ateliertejo', MARROW = 'marrowgrain', LUMEN = 'lumenweddings', NORTH = 'northfieldarchitecture';
+/** What Marrow & Grain's first plan says of its own choices (plan-site.js): Studio's line between "Brief approved" and the steps. */
+const MARROW_SAY = 'Wholesale gets its own page, with a form that goes to the trade inbox. I wrote its three reasons myself, so swap in your own before the site goes public.';
+/** Why the mock's website build could not finish a page. */
+const STUCK = 'it needs pictures that aren’t in your uploads yet';
 const thread = (page: Page) => page.locator('.s-thread');
 const node = (page: Page, id: string) => page.locator(`.s-fm [data-node="${id}"]`);
 const rec = (page: Page, id: string) => page.locator(`.s-fm [data-rec="${id}"]`);
@@ -490,6 +494,45 @@ test.describe('the Plan view of a website', () => {
     expect(errors).toEqual([]);
   });
 
+  test('the plan says its own choice: Studio’s line sits after "Brief approved" and before the steps, once; a plan with none draws no line', async ({ page, request }) => {
+    const errors = consoleErrors(page);
+    await scenario(request, MARROW, 'SPEC_READY');
+    await open(page, MARROW);
+    const line = thread(page).getByText(MARROW_SAY, { exact: true });
+    await expect(line).toHaveCount(1);
+    await expect(line).toBeVisible();
+    const [approved, said, first] = await Promise.all([
+      page.getByRole('group', { name: 'Brief' }).boundingBox(), line.boundingBox(), steps(page).first().boundingBox(),
+    ]);
+    expect(approved!.y + approved!.height).toBeLessThanOrEqual(said!.y);   // after the brief's approval
+    expect(said!.y + said!.height).toBeLessThanOrEqual(first!.y);           // before the plan's steps
+    // Lumen Weddings' plan said nothing of its choices: nothing is drawn there, and nothing is made up
+    await scenario(request, LUMEN, 'SPEC_READY');
+    await open(page, LUMEN);
+    await expect(thread(page).getByText(MARROW_SAY)).toHaveCount(0);
+    expect(await thread(page).locator('.k-steps').last().evaluate((el) => el.previousElementSibling?.classList.contains('k-msg') ?? false)).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test('the line arrives while the plan is made: it is written in once, above the steps, and is there when the plan is ready', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    await scenario(request, MARROW, 'SPECCING', { play: true });
+    await open(page, MARROW);
+    await expect(thread(page).getByText(MARROW_SAY, { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole('group', { name: 'The plan is ready' })).toBeVisible({ timeout: 60_000 });
+    await expect(thread(page).getByText(MARROW_SAY, { exact: true })).toHaveCount(1);
+    await expect(thread(page).locator('.k-steps')).toHaveCount(1);
+  });
+
+  test('another look says no line of its own choices: the first plan’s line is still the one', async ({ page, request }) => {
+    await scenario(request, MARROW, 'SPEC_READY');
+    await open(page, MARROW);
+    await page.getByRole('group', { name: 'The plan is ready' }).getByRole('button', { name: 'Try another look' }).click();
+    await expect(page.getByRole('group', { name: 'The plan is ready' }).last()).toBeVisible({ timeout: 60_000 });
+    await expect(thread(page).getByText(MARROW_SAY, { exact: true })).toHaveCount(1);   // the first plan's line, still the one: the new run has none
+    await expect(thread(page).locator('.k-steps')).toHaveCount(2);
+  });
+
   test('the conversation: the steps, then "Approve the plan and build" with the plan’s size', async ({ page, request }) => {
     await scenario(request, MARROW, 'SPEC_READY');
     await open(page, MARROW);
@@ -754,7 +797,7 @@ test.describe('the Build view of a website', () => {
     await expect(node(page, 'stories')).toHaveAttribute('data-state', 'failed');
     await expect(node(page, 'home')).toHaveAttribute('data-state', 'built');
     const card = page.getByRole('group', { name: 'The build didn’t finish' });
-    await expect(card).toContainText('I couldn’t finish the Stories page.');
+    await expect(card).toContainText(`I couldn’t finish the Stories page: ${STUCK}.`);   // the fixer's reason, in the site's words
     await expect(card.getByRole('button', { name: 'Fix it for me' })).toBeVisible();
     await expect(card.getByRole('button', { name: 'Try again' })).toBeVisible();   // three tries, as an app's build
     await expect(input(page)).toHaveAttribute('placeholder', 'Tell me what to change');
@@ -790,7 +833,7 @@ test.describe('the Build view of a website', () => {
         for (const id of ['home', 'pressKit', 'about', 'enquire']) await expect(node(page, id)).toHaveAttribute('data-state', 'built');
         await expect(page.locator('.s-build-counts')).toContainText('4 pages');
       } else {
-        await expect(page.getByRole('group', { name: 'The build didn’t finish' })).toContainText('I couldn’t finish the Press kit page.');
+        await expect(page.getByRole('group', { name: 'The build didn’t finish' })).toContainText(`I couldn’t finish the Press kit page: ${STUCK}.`);
         await expect(node(page, 'about')).toHaveAttribute('data-state', 'raw');   // not begun
       }
       expect(errors).toEqual([]);
@@ -1492,6 +1535,14 @@ test.describe('screenshots', () => {
     await plan(page, request);
     await shot(page, 'site-plan');
     await artifact('site-plan');
+    expect(await fits(page)).toBe(true);
+  });
+
+  test('plan, with its line', async ({ page, request, artifact }) => {
+    await plan(page, request);
+    await expect(thread(page).getByText(MARROW_SAY, { exact: true })).toBeVisible();
+    await shot(page, 'site-plan-say-1440-dark');
+    await artifact('site-plan', { as: 'site-plan-say-1440-dark' });
     expect(await fits(page)).toBe(true);
   });
 

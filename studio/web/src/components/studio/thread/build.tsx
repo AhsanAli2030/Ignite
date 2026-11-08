@@ -21,8 +21,8 @@ import { toast } from '@/components/kiln/toast';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { keys, useJobAction, useJobs, useRequestChange } from '@/lib/studio/api';
 import type { View } from '@/lib/studio/views';
-import { BuildRun, type BuildStep, type StepSub } from './build-run';
-import { fresh, followJob, Runs, Streamed, useQueuedWords } from './runs';
+import { BuildRun, errorSentence, type BuildStep, type StepSub } from './build-run';
+import { fresh, followJob, Line, Runs, useQueuedWords } from './runs';
 import { SiteBuildRun } from './site-build-run';
 
 const RUNNING = 'It’s running. Try it, then tell me what to change.';
@@ -160,12 +160,6 @@ export function BuildThread({ project: p, setView }: { project: Project | undefi
   );
 }
 
-/** A line of Studio's: written in word by word when it arrives while you watch, as it is when it was already there. */
-function Line({ text, stream }: { text: string; stream: boolean }) {
-  const [streams] = useState(stream);
-  return streams ? <Streamed text={text} /> : <StudioLine text={text} />;
-}
-
 function BuildTurn(props: { turn: Turn; newest: boolean; project: Project; setView: (v: View) => void }) {
   const { run } = props.turn.runs[props.turn.runs.length - 1];
   useSyncExternalStore(run.subscribe, run.snapshot, run.snapshot);   // its steps tick here, not in the frame
@@ -182,18 +176,19 @@ function TurnBody({ turn, newest, project: p, setView }: { turn: Turn; newest: b
     label: s.words[s.state === 'doing' ? 1 : s.state === 'done' ? 2 : 0], state: s.state, sub: subOf(s.sub), tech: techOf(s),
     ...(s.page && s.state === 'done' ? { href: `#${s.page}`, onOpen: () => show(s.page!) } : {}),
   }));
-  const lead = run.pages[0]?.title;
+  const lead = first.opening;   // the turn opens with where the first build began, whichever run of the turn is showing
 
   // the run that needed help (the newest that failed in this turn), and how its card stands now
   const helped = [...turn.runs].reverse().find((x) => x.run.outcome && !x.run.outcome.ok && !x.run.cancelled);
   const failedPage = helped?.run.pages.find((x) => x.show === 'failed') ?? helped?.run.pages.find((x) => x.show === 'stopped');
+  const sentence = errorSentence(helped?.run, failedPage);
   const fixing = newest && build.acting === 'continue';
   const card = !helped ? null : run.outcome?.ok ? 'fixed' : run.live || fixing || (newest && build.acting === 'retry') ? 'fixing' : run === helped.run ? 'error' : null;
   const stopped = run.cancelled && !run.outcome?.ok;
 
   return (
     <>
-      {lead && <Line text={`I’m starting with ${lead}.`} stream={watched} />}
+      {lead && <Line text={`I’m starting with ${lead.title}${lead.because ? `, ${lead.because}` : ''}.`} stream={watched} />}
       <Steps steps={steps} enter={watched} label="Build steps" />
       {stopped && newest && !fixing && (
         <div className="s-build-notice">
@@ -203,7 +198,7 @@ function TurnBody({ turn, newest, project: p, setView }: { turn: Turn; newest: b
       {helped && card && (newest || card === 'fixed') && (
         <ErrorCard
           title="The build didn’t finish" enter={helped.run.watched}
-          sentence={failedPage ? `I couldn’t finish the ${failedPage.title} page.` : 'The build stopped before it finished.'}
+          sentence={sentence}
           details={[helped.run.error, helped.run.outcome?.stop?.detail, helped.run.outcome?.summary].filter(Boolean).join('\n')}
           context={`build ${helped.job.number}${failedPage?.path ? ` · page ${failedPage.path}` : ''} · attempt ${ATTEMPTS - build.tries} of ${ATTEMPTS}`}
           state={card} verb={build.acting === 'retry' ? 'Trying again' : 'Fixing it'}

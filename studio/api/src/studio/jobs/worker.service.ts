@@ -6,11 +6,11 @@ import { BUILDER_ENTRY, CRAWL, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, claudeChild
 import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, waitHttp, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
-import { LOOK_REQUEST, briefSchema, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type StopKind, type TokenTotals } from '../shared';
+import { LOOK_REQUEST, briefSchema, cleanReason, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type StopKind, type TokenTotals } from '../shared';
 import { SiteRun, SiteWorker } from '../site/site-worker';
 import { UsageService } from '../usage.service';
 import { JobsService } from './jobs.service';
-import { fromExit, readStop, resumeInfo, stopSummary } from './stop-reason';
+import { fromExit, readStop, resumeInfo, stopInfo, stopReason, stopSummary, type Stop } from './stop-reason';
 
 /** One build in flight. */
 class Run {
@@ -52,7 +52,8 @@ const addTokens = (a: TokenTotals, b: Partial<TokenTotals> | undefined): TokenTo
 });
 
 class BuildStop extends Error {
-  constructor(message: string, readonly summary?: string, readonly kind: StopKind = 'unresolved') {
+  /** `said`: what the run's stop.json gave besides its kind: the page it was stuck on and why its fixer said. */
+  constructor(message: string, readonly summary?: string, readonly kind: StopKind = 'unresolved', readonly said: Pick<Stop, 'page' | 'reason'> = {}) {
     super(message);
   }
 }
@@ -60,7 +61,7 @@ class BuildStop extends Error {
 const ANSI = /\u001b\[[0-9;]*m/g;
 /** Builder and spec-runner events stored and relayed as they are (`usage`, `session`, `done` are handled apart). */
 const FORWARD = new Set([
-  'phase', 'note', 'file', 'gate', 'screenshot', 'error', 'activity', 'lane', 'build.plan', 'build.design', 'build.page', 'build.shot', 'build.agent', 'reply',
+  'phase', 'note', 'file', 'gate', 'screenshot', 'error', 'activity', 'lane', 'build.plan', 'build.lead', 'build.design', 'build.page', 'build.shot', 'build.agent', 'reply',
   'spec.base', 'spec.plan', 'spec.snapshot', 'spec.roles', 'spec.entity', 'spec.workflow', 'spec.seed', 'spec.issue', 'spec.check', 'spec.look',
   'spec.screens', 'spec.direction',
   // a change from the Preview: the agent's steps and words, the app catching up, the pictures before and after
@@ -107,7 +108,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       await this.jobs.emit(j.id, {
         type: 'done', ok: false, gaps: [],
         summary: r ? stopSummary('restart', r, { costUsd: 0, minutes: 0 }) : 'Stopped: the Studio API restarted while this build ran. Build again to retry.',
-        ...(r ? { stop: { kind: 'restart' as const, resumable: r.ok, ready: r.ready, total: r.total } } : {}),
+        ...(r ? { stop: { kind: 'restart' as const, resumable: r.ok, ready: r.ready, total: r.total, reason: stopReason('restart', { costUsd: 0, minutes: 0 }) } } : {}),
       });
       await this.jobs.finish(j.id, 'FAILED', 'The API restarted during this build');
     }
@@ -219,7 +220,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       await this.emit(run, {
         type: 'done', ok: false, gaps: [],
         summary: kind === 'setup' && e instanceof BuildStop && e.summary ? e.summary : stopSummary(kind, r, run.limits),
-        stop: { kind, resumable: r.ok, ready: r.ready, total: r.total, detail: message.slice(0, 600) },
+        // its reason comes from the kind and the limits, or from what the run itself said it was stuck on
+        stop: stopInfo(kind, r, run.limits, message, e instanceof BuildStop ? e.said : {}),
       });
       await this.jobs.finish(run.id, cancelled ? 'CANCELLED' : 'FAILED', message);
       await this.preview.stop(run.slug);
@@ -534,7 +536,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     const tail = run.stderr.map((l) => l.replace(ANSI, '')).filter(Boolean).slice(-4).join(' · ');
     // what the run said about its stop (stop.json) before what its exit code suggests
     const said = readStop(dir) ?? fromExit(code, tail);
-    throw new BuildStop(said.detail ? `${said.message} — ${said.detail}` : said.message, undefined, said.kind);
+    throw new BuildStop(said.detail ? `${said.message} — ${said.detail}` : said.message, undefined, said.kind, { page: said.page, reason: said.reason });
   }
 
   private async builderLine(run: Run, line: string) {
@@ -575,7 +577,10 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       return;
     }
     if (LIVE.has(e.type)) return this.jobs.broadcast(run.id, e as LiveJobEvent);
-    if (FORWARD.has(e.type)) await this.emit(run, e as JobEvent);
+    if (!FORWARD.has(e.type)) return;
+    // the words a person reads on the Build page are cut here, whatever the builder sent: a fixer's reason for a failed page
+    if (e.type === 'build.page' && 'reason' in e) e = { ...e, reason: cleanReason(e.reason) };
+    await this.emit(run, e as JobEvent);
   }
 
   /* ---------- start the app, with fix rounds ---------- */

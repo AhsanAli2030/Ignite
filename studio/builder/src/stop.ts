@@ -8,7 +8,8 @@ import { renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { StopKind } from 'studio-shared';
 
-export type Stop = { kind: StopKind; message: string; detail?: string; at: string };
+/** `page`: the page it is stuck on (an app's page id, a website's path); `reason`: why, for the owner, when a fixer said. */
+export type Stop = { kind: StopKind; message: string; detail?: string; page?: string; reason?: string; at: string };
 
 let dir: string | null = null;
 

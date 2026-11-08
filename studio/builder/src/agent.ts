@@ -33,6 +33,19 @@ export const doneTool = (onDone: (summary: string) => void): AnyTool =>
     return reply('ok — finished; stop here.');
   }));
 
+/**
+ * A fixer's optional word on why it could not finish its piece: what the person who owns the app reads on the Build page
+ * ("appointments don’t keep a room yet"). Never asked for when the fix works.
+ */
+export const STUCK = z.string().optional().describe('If the checker still refuses it and the cause is outside this piece (something the data model lacks, a role that can’t see it), say why for the app’s owner in at most 12 plain words: no code, no field names.');
+
+/** The fixers' `done`: a summary, and `stuck` when the cause is outside the piece. */
+export const fixDoneTool = (onDone: (summary: string, stuck?: string) => void): AnyTool =>
+  def(tool('done', 'Finish: a one-line summary of what you did.', { summary: z.string(), stuck: STUCK }, async ({ summary, stuck }) => {
+    onDone(summary, stuck);
+    return reply('ok — finished; stop here.');
+  }));
+
 /* ---------- usage: every query of this process ---------- */
 
 export const abort = new AbortController();

@@ -75,6 +75,8 @@ export const HARBOUR_SCREENS: ScreensPlan = {
   },
   menus: {},
   auth: { signInPage: 'sign-in', landing: { FRONT_DESK: 'today', PHYSIO: 'my-day', MANAGER: 'clinics' } },
+  // what the build starts with, and why, in the screens agent's words (building.html)
+  lead: { page: 'today', because: 'because the front desk opens it all day' },
 };
 
 /** Clinical but warm (flowmap.js HARBOUR.look, live-app.css): the app's own palette, not Kiln's. */

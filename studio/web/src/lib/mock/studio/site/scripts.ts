@@ -6,6 +6,9 @@
 import type { JobEvent, PlanPage, SiteLook, SitePlan, SiteSectionState } from 'studio-shared';
 import type { Scripted } from '../job-scripts';
 
+/** What a website's fixer says about a page it cannot finish (its `stuck`), for the site's owner. */
+const WHY = 'it needs pictures that aren’t in your uploads yet';
+
 /** In time order, so a replayed event's number never changes as later ones become due (stable for equal times). */
 const byTime = (xs: Scripted[]) => xs.sort((a, b) => a[0] - b[0]);
 
@@ -14,9 +17,10 @@ const shot = (slug: string, path: string, mode: 'desktop' | 'mobile') => `/api/m
 /**
  * The Plan job: the content agent's plan grows page by page while the look agent settles the look, then a composer lays out each
  * page. A change (`edit`) or another look (`lookOnly`) starts from the plan as it was (`before`), told before the design phase as
- * the real worker does. `fail`: the checker finds the plan can't be built.
+ * the real worker does. `fail`: the checker finds the plan can't be built. `say`: a first plan's line about its own choices, sent when the
+ * content agent finishes (a change or another look has none).
  */
-export function planRun(plan: SitePlan, look: SiteLook, opts: { lookOnly?: boolean; edit?: string; before?: { plan: SitePlan; look: SiteLook }; fail?: boolean } = {}): Scripted[] {
+export function planRun(plan: SitePlan, look: SiteLook, opts: { lookOnly?: boolean; edit?: string; before?: { plan: SitePlan; look: SiteLook }; fail?: boolean; say?: string } = {}): Scripted[] {
   const agent = (id: string, label: string, model: string, state: 'working' | 'done' | 'failed', text: string): JobEvent => ({ type: 'build.agent', id, label, model, state, text });
   const content = (state: 'working' | 'done', text: string) => agent('content', 'Pages and words', 'claude-sonnet-5-5', state, text);
   const art = (state: 'working' | 'done', text: string) => agent('look', 'Look', 'claude-opus-5-5', state, text);
@@ -49,6 +53,7 @@ export function planRun(plan: SitePlan, look: SiteLook, opts: { lookOnly?: boole
       end = Math.max(end, from + 3);
     });
     out.push([t + 1, content('done', `${plan.pages.length} pages, ${plan.pages.reduce((n, p) => n + p.sections.length, 0)} sections`)], [t + 1, { type: 'usage', turns: 14, costUsd: first ? 0.94 : 0.31 }]);
+    if (opts.say && first) out.push([t + 1, { type: 'plan.say', text: opts.say }]);
     end = Math.max(end, t + 1);
   }
   const c = end + 1;
@@ -85,6 +90,7 @@ export function buildRun(slug: string, plan: SitePlan, port: number, opts: { fai
     ...pages.flatMap((p) => p.sections.map((s): Scripted => [0.1, section(p.path, s.id, s.heading.slice(0, 70) || s.kind, 'queued')])),
     [0.1, section('chrome', 'header', 'Header', 'queued')], [0.1, section('chrome', 'footer', 'Footer', 'queued')],
     [2, { type: 'note', text: 'Copied the kit, linked its packages, wrote the colours, fonts, forms and navigation' }],
+    ...(pages[0] ? [[3, { type: 'build.lead', page: pages[0].path }] as Scripted] : []),   // the first page with something left to write
     [3, { type: 'phase', phase: 'pages', label: 'Writing the site' }],
   ];
   // what an earlier build kept is whole at once; the header and footer too, once there is an earlier build
@@ -126,7 +132,7 @@ export function buildRun(slug: string, plan: SitePlan, port: number, opts: { fai
     });
     if (failing) {
       const at = start + Math.min(1, n - 1) * step + 3;
-      out.push([at, { type: 'site.page', path: p.path, title: p.title, state: 'failed', by, error: `The ${p.title} page couldn’t be finished` }]);
+      out.push([at, { type: 'site.page', path: p.path, title: p.title, state: 'failed', by, error: `The ${p.title} page couldn’t be finished`, reason: WHY }]);
       last = Math.max(last, at);
       return;
     }
@@ -144,7 +150,7 @@ export function buildRun(slug: string, plan: SitePlan, port: number, opts: { fai
     out.push(
       [last + 1, { type: 'usage', turns: 19, costUsd: 1.37 }],
       [last + 1, { type: 'error', message: `${p.title}: a section imports a component that doesn’t exist, and three tries did not fix it`, phase: 'pages' }],
-      [last + 2, { type: 'done', ok: false, summary: `Stopped on the ${p.title} page: ${stop} of ${pages.length} pages are made.`, gaps: [] }],
+      [last + 2, { type: 'done', ok: false, summary: `Stopped on the ${p.title} page: ${stop} of ${pages.length} pages are made.`, gaps: [], stop: { kind: 'unresolved', resumable: true, detail: `${p.title}: a section imports a component that doesn’t exist`, page: p.path, reason: WHY } }],
     );
     return byTime(out);
   }
