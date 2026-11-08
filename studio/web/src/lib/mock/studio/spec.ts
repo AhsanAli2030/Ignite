@@ -9,22 +9,24 @@ import { fieldInfo, type Brief, type RawEntity } from 'studio-shared';
 import type { SpecNode } from './schemas';
 import type { Plan } from './spec-model';
 
+// Tidemark's spec is read from the repo on disk, at run time, and only in mock mode: `turbopackIgnore` keeps the build's file trace
+// from taking these paths (the walk up to `specs/`) for the whole project.
 const REAL: Record<string, string> = { tidemark: 'specs/tidemark' };
 
 function repoRoot(): string {
-  let dir = process.cwd();
-  while (!existsSync(path.join(dir, 'specs')) && path.dirname(dir) !== dir) dir = path.dirname(dir);
+  let dir = /*turbopackIgnore: true*/ process.cwd();
+  while (!existsSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ dir, 'specs')) && path.dirname(dir) !== dir) dir = path.dirname(dir);
   return dir;
 }
 
 function walk(abs: string, rel = ''): SpecNode[] {
-  return readdirSync(abs)
+  return readdirSync(/*turbopackIgnore: true*/ abs)
     .filter((n) => !n.startsWith('.'))
     .sort((a, b) => order(a) - order(b) || a.localeCompare(b))
     .flatMap((n): SpecNode[] => {
-      const full = path.join(abs, n);
+      const full = path.join(/*turbopackIgnore: true*/ abs, n);
       const p = rel ? `${rel}/${n}` : n;
-      if (statSync(full).isDirectory()) return [{ name: n, path: p, kind: 'dir', children: walk(full, p) }];
+      if (statSync(/*turbopackIgnore: true*/ full).isDirectory()) return [{ name: n, path: p, kind: 'dir', children: walk(full, p) }];
       if (n.endsWith('.md')) return [{ name: n, path: p, kind: 'md' }];
       if (n.endsWith('.json')) return [{ name: n, path: p, kind: 'json' }];
       return [];
@@ -229,8 +231,8 @@ function treeOf(files: Record<string, string>): SpecNode[] {
  */
 export function specFolder(slug: string, brief: Brief, plan: Plan): { files: Record<string, string> | null; tree: SpecNode[] } {
   if (REAL[slug]) {
-    const abs = path.join(repoRoot(), REAL[slug]);
-    if (existsSync(abs)) return { files: null, tree: walk(abs) };
+    const abs = path.join(/*turbopackIgnore: true*/ repoRoot(), REAL[slug]);
+    if (existsSync(/*turbopackIgnore: true*/ abs)) return { files: null, tree: walk(abs) };
   }
   const files = synth(brief, plan);
   return { files, tree: treeOf(files) };
@@ -240,6 +242,6 @@ export function specFolder(slug: string, brief: Brief, plan: Plan): { files: Rec
 export function specFile(slug: string, files: Record<string, string> | null, rel: string): string | null {
   if (rel.includes('..')) return null;
   if (files) return files[rel] ?? null;
-  const abs = path.join(repoRoot(), REAL[slug], rel);
-  return existsSync(abs) ? readFileSync(abs, 'utf8') : null;
+  const abs = path.join(/*turbopackIgnore: true*/ repoRoot(), REAL[slug], rel);
+  return existsSync(/*turbopackIgnore: true*/ abs) ? readFileSync(/*turbopackIgnore: true*/ abs, 'utf8') : null;
 }

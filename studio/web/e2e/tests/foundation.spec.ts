@@ -1,4 +1,4 @@
-import { test, expect, consoleErrors } from '../fixtures';
+import { test, expect, consoleErrors, answered } from '../fixtures';
 
 test.describe('foundation', () => {
   test('signed in: the persisted user gets past AuthGuard', async ({ page }) => {
@@ -55,6 +55,17 @@ test.describe('foundation', () => {
     expect(style.color).not.toBe(style.bg);
     expect([style.mt, style.mr]).toEqual(['12px', '8px']);
     expect([style.weight, style.size]).toEqual(['500', '14px']);
+  });
+
+  test('answered: an act that throws ends the wait with it, and leaves nothing listening', async ({ page }) => {
+    await page.goto('/');
+    const listeners = () => (page as unknown as { listenerCount(event: string): number }).listenerCount('response');
+    const before = listeners();
+    await expect(answered(page, /never-sent/, async () => { throw new Error('the click failed'); })).rejects.toThrow('the click failed');
+    expect(listeners()).toBe(before);
+    // and a POST the route matches is still waited for
+    await answered(page, /\/api\/mock\/studio\/_scenario$/, () => page.evaluate(() => fetch('/api/mock/studio/_scenario', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: 'tidemark', idle: false }) })));
+    expect(listeners()).toBe(before);
   });
 
   test('a page that is not there says so, and Go home goes to Home', async ({ page }) => {

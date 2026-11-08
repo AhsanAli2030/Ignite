@@ -1,0 +1,5 @@
+/* The wait between Sign in and everything (AuthGuard): Kiln's spinner in the text colour, centred. It comes in after a beat, so a
+   session that answers at once never flashes it; reduced motion keeps the fade (globals.css makes it instant). */
+.s-auth-wait { min-height: 100dvh; display: grid; place-items: center; color: var(--text-muted); }
+.s-auth-wait__in { display: flex; opacity: 0; animation: s-auth-wait-in var(--dur-enter) var(--ease-out) 400ms forwards; }
+@keyframes s-auth-wait-in { to { opacity: 1; } }

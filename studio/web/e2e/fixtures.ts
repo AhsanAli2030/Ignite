@@ -1,4 +1,4 @@
-import { test as base, expect, type Page, type Request } from '@playwright/test';
+import { test as base, expect, type Page, type Request, type Response } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -52,8 +52,23 @@ export async function drained(page: Page, timeout = 15_000) {
  * nothing of the change until the route has answered: a test that only waits for the request to be sent fails when it runs alone.
  */
 export async function answered(page: Page, route: RegExp, act: () => Promise<unknown>) {
-  const reply = page.waitForResponse((r) => r.request().method() === 'POST' && route.test(new URL(r.url()).pathname), { timeout: 60_000 });
-  await act();
+  let cancel!: (why: Error) => void;
+  const reply = new Promise<Response>((resolve, reject) => {
+    const hear = (r: Response) => {
+      if (r.request().method() === 'POST' && route.test(new URL(r.url()).pathname)) { stop(); resolve(r); }
+    };
+    const timer = setTimeout(() => cancel(new Error(`${route} was not answered in 60 s`)), 60_000);
+    const stop = () => { clearTimeout(timer); page.off('response', hear); };
+    cancel = (why) => { stop(); reject(why); };
+    page.on('response', hear);
+  });
+  try {
+    await act();
+  } catch (e) {
+    cancel(e as Error);   // an `act` that fails ends the wait with it: no listener and no 60 s timer outlive the test, and the failure is the test's alone
+    await reply.catch(() => {});
+    throw e;
+  }
   expect((await reply).ok(), `${route} answered`).toBe(true);
 }
 

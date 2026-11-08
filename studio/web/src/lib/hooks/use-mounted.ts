@@ -1,14 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
+
+const never = () => () => {};
 
 /**
- * True only after the first client render. Use to gate values that come from
- * client-only sources (localStorage-persisted stores) so server and first
- * client render match and hydration stays clean.
+ * True only after hydration: the server and the hydrating render see false, every later render sees true. Use to gate values that
+ * come from client-only sources (localStorage-persisted stores) so hydration stays clean.
  */
 export function useMounted(): boolean {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  return mounted;
+  return useSyncExternalStore(never, () => true, () => false);
 }

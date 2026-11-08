@@ -1300,6 +1300,48 @@ test.describe('Sign in with a session', () => {
     await expect(page).toHaveURL('/login');
   });
 
+  // the wait between Sign in and everything: /auth/me is held, so the guard has nothing to show but the wait
+  async function holdMe(page: Page) {
+    let release!: () => void;
+    const held = new Promise<void>((done) => { release = done; });
+    await authApi(page, async (path) => {
+      if (path !== '/auth/me') return undefined;
+      await held;
+      return { status: 200, json: { user: USER } };
+    });
+    return release;
+  }
+
+  test('the wait for the session is Kiln’s spinner on the canvas, in dark and in light', async ({ page }) => {
+    const release = await holdMe(page);
+    await page.goto('/settings');
+    const wait = page.getByRole('status', { name: 'Loading' });
+    await expect(wait.locator('.k-spinner')).toBeVisible();
+    await expect(wait.locator('.s-auth-wait__in')).toHaveCSS('opacity', '1');   // it comes in after a beat, so a quick answer never flashes it
+    expect((await wait.boundingBox())!.height).toBe(900);
+    await shot(page, 'auth-loading-1440-dark');
+    const dark = await wait.evaluate((el) => getComputedStyle(el).color);
+    await page.evaluate(() => localStorage.setItem('theme', 'light'));
+    await page.reload();
+    await expect(wait.locator('.s-auth-wait__in')).toHaveCSS('opacity', '1');
+    expect(await wait.evaluate((el) => getComputedStyle(el).color)).not.toBe(dark);
+    await shot(page, 'auth-loading-1440-light');
+    release();
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await expect(wait).toHaveCount(0);
+  });
+
+  test('the wait stops spinning when motion is reduced', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const release = await holdMe(page);
+    await page.goto('/settings');
+    const spin = page.getByRole('status', { name: 'Loading' }).locator('.k-spinner');
+    await expect(page.locator('.s-auth-wait__in')).toHaveCSS('opacity', '1');
+    expect(await spin.evaluate((el) => getComputedStyle(el).animationIterationCount)).toBe('1');
+    release();
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  });
+
   test('already signed in: Sign in goes to Home, or to the page it was asked to return to', async ({ page }) => {
     await page.goto('/login');
     await expect(page).toHaveURL('/');

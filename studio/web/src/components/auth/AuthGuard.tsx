@@ -10,6 +10,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { signInHref } from '@/lib/services/session';
 import { useAuthStore } from '@/lib/stores';
+import './auth-wait.css';
 
 interface AuthGuardProps {
     children: React.ReactNode;
@@ -34,10 +35,8 @@ export function AuthGuard({ children, requiredRoles }: AuthGuardProps) {
 
     if (!ready) {
         return (
-            <div className="flex h-dvh items-center justify-center bg-background">
-                <span className="studio-display text-[1.375rem] text-muted-foreground motion-safe:animate-pulse">
-                    Studio<span className="text-primary">.</span>
-                </span>
+            <div className="s-auth-wait" role="status" aria-label="Loading">
+                <span className="s-auth-wait__in"><span className="k-spinner" aria-hidden="true" /></span>
             </div>
         );
     }

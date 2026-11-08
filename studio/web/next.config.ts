@@ -18,13 +18,19 @@ function findWorkspaceRoot(from: string): string {
   }
 }
 
+const MOCK = process.env.NEXT_PUBLIC_STUDIO_MOCK === '1';
+
 const workspaceRoot = findWorkspaceRoot(path.dirname(fileURLToPath(import.meta.url)));
 
 const nextConfig: NextConfig = {
   // The Brief schema, coverage, lint and event types are shared TypeScript source (studio/shared).
   transpilePackages: ['studio-shared'],
-  // The dev badge sits on the workspace composer (bottom left), where every screen is compared with the approved artifact.
-  devIndicators: false,
+  // The dev badge sits on the workspace composer (bottom left), where every screen is compared with the approved artifact: off in mock
+  // mode (the e2e shots and the demo), on in real dev.
+  devIndicators: MOCK ? false : undefined,
+  // Dev forwards what the browser logs to the terminal. In mock mode (e2e and the demo) the tests make Studio's own pages fail on
+  // purpose (a malformed picture, a plan that does not read), and each one printed a stack here. The server's own errors still print.
+  logging: MOCK ? { browserToTerminal: false } : undefined,
   turbopack: {
     root: workspaceRoot,
   },
