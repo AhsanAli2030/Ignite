@@ -102,7 +102,7 @@ describe('item 9: an edit is its own request and is not an answer', () => {
     expect(after).toEqual(before);   // no row, so the open question is the same one
     expect([...after].reverse().find((m) => m.role === 'STUDIO')?.id).toBe(open?.id);
     if (events.length > 1) expect((await get<Brief>(`/studio/projects/${slug}/brief`)).data.rules.length).toBeGreaterThan(0);
-  });
+  }, 180_000);
 
   test.skipIf(!withClaude)('"Take out: …" removes the sentence by its words', async () => {
     const put = await call(`/studio/projects/${slug}/brief`, { method: 'PATCH', json: { patches: [{ path: 'rules.-', value: { text: 'Members never see each other’s bookings', kind: 'permission' } }] } });
@@ -111,7 +111,7 @@ describe('item 9: an edit is its own request and is not an answer', () => {
     const events = await frames(await call(`/studio/projects/${slug}/brief/edits`, { method: 'POST', json: { text: 'Take out: Members never see each other’s bookings' } }));
     expect(events.at(-1)?.type).toBe('edit.done');
     expect((await get<Brief>(`/studio/projects/${slug}/brief`)).data.rules.length).toBeLessThan(had);
-  });
+  }, 180_000);
 });
 
 describe('item 6: open questions are objects, and a question carries what the map says of it', () => {
@@ -192,7 +192,7 @@ describe('item 5: a question carries what each of its answers would do, and a pi
       expect((await get<Brief>(`/studio/projects/${slug}/brief`)).version).toBeGreaterThanOrEqual(brief.version);
       expect(pick.some((e) => e.type === 'question.done')).toBe(true);
     }
-  });
+  }, 300_000);
 
   test.skipIf(!withClaude)('a pick naming another message is a typed answer: it is read, and the question’s own effects are left as they were', async () => {
     const q = await lastQuestion();
@@ -200,7 +200,7 @@ describe('item 5: a question carries what each of its answers would do, and a pi
     expect(res.status).toBe(200);
     await frames(res);
     expect((await messages()).find((m) => m.id === q.id)!.effects).toEqual(q.effects);   // not applied, so not cleared
-  });
+  }, 180_000);
 
   test('a malformed pick is ignored, not an error', async () => {
     for (const pick of ['x', 3, { message: 4, option: 'a' }, { message: 'a', option: -1 }, { message: 'a', option: 1.5 }]) {

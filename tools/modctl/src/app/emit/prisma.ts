@@ -31,9 +31,12 @@ function scalarType(f: FieldModel): string {
   }
 }
 
-function defaultAttr(f: FieldModel): string {
+export function defaultAttr(f: FieldModel): string {
   if (f.default === undefined) return '';
-  if (f.default === 'now' && (f.type === 'date' || f.type === 'datetime')) return ' @default(now())';
+  // MySQL refuses a plain CURRENT_TIMESTAMP default on a DATE column (what `@default(now()) @db.Date` makes), and the schema push fails with
+  // "Invalid default value": a date is today by an expression default, which MySQL 8 takes
+  if (f.default === 'now' && f.type === 'date') return ' @default(dbgenerated("(CURDATE())"))';
+  if (f.default === 'now' && f.type === 'datetime') return ' @default(now())';
   if (f.type === 'enum') return ` @default(${f.default})`;
   if (f.type === 'string' || f.type === 'text') return ` @default(${JSON.stringify(f.default)})`;
   return ` @default(${f.default})`;
