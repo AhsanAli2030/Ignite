@@ -29,6 +29,18 @@ export function readStop(dir: string): Stop | null {
   return { ...rest, ...(typeof page === 'string' && page.trim() ? { page: page.trim().slice(0, 200) } : {}), ...(why ? { reason: why } : {}) };
 }
 
+/**
+ * What a runner that gave up (exit 2) gave up on, as the words the job carries (its error, its details, its summary). "Still has problems
+ * after its fix rounds" (`gaveUp`) is true only of a check that stayed failed (`unresolved`, or a stop that says nothing); any other stop
+ * (the site didn't start, a limit) is told by what the runner wrote about it itself, so the details agree with the sentence the screen shows.
+ */
+export function gaveUpWords(said: Stop | null, gaveUp: string, tail: string): { message: string; summary: string; kind: StopKind } {
+  const kind = said?.kind ?? 'unresolved';
+  const own = said && kind !== 'unresolved' ? said.message.trim() : '';
+  if (own) return { message: own.slice(0, 900), summary: own.slice(0, 300), kind };
+  return { message: `${gaveUp}${tail ? `: ${tail}` : '.'}`.slice(0, 900), summary: gaveUp, kind };
+}
+
 /** The exit code alone, for runs that wrote nothing (the single-session Builder, a crash). */
 export function fromExit(code: number, tail: string): Stop {
   return code === 2

@@ -5,7 +5,7 @@ import path from 'node:path';
 import type { BuildJob, Project as ProjectRow } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { JobsService } from '../jobs/jobs.service';
-import { readStop, stopInfo, type Stop } from '../jobs/stop-reason';
+import { gaveUpWords, readStop, stopInfo, type Stop } from '../jobs/stop-reason';
 import { REPO, SITE_BUILD_ENTRY, SITE_CHANGE_ENTRY, SITE_PLAN_ENTRY, claudeChildEnv, claudeProblem, jobDir } from '../paths';
 import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, type Running } from '../proc';
@@ -166,7 +166,7 @@ export class SiteWorker {
     // what the runner said about its own stop (stop.json: its kind, and the page it was stuck on and why) before what its exit code suggests
     const said = readStop(jobDir(run.id));
     const where = { page: said?.page, reason: said?.reason };
-    if (code === 2) throw new SiteStop(`${gaveUp}${tail ? `: ${tail}` : '.'}`.slice(0, 900), gaveUp, said?.kind ?? 'unresolved', where);
+    if (code === 2) { const g = gaveUpWords(said, gaveUp, tail); throw new SiteStop(g.message, g.summary, g.kind, where); }
     throw new SiteStop(`The run stopped unexpectedly (exit ${code})${tail ? `: ${tail}` : '.'}`.slice(0, 900), undefined, said?.kind ?? 'crash', where);
   }
 

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { stopIn, writeStop } from '../../builder/src/stop';
-import { readStop, stopInfo, stopReason } from '../src/studio/jobs/stop-reason';
+import { gaveUpWords, readStop, stopInfo, stopReason } from '../src/studio/jobs/stop-reason';
 import type { StopKind } from '../src/studio/shared';
 
 /**
@@ -118,5 +118,22 @@ describe('a website’s stop', () => {
     const said = readStop(dir)!;
     expect(said.kind).toBe('start');
     expect(stopInfo(said.kind, undefined, limits, said.message, said).reason).toBe('the site didn’t start');
+  });
+});
+
+describe('gaveUpWords', () => {
+  const gaveUp = 'The site still has problems after its fix rounds';
+  test('a check that stayed failed is told as it always was', () => {
+    expect(gaveUpWords(null, gaveUp, 'a · b')).toEqual({ message: `${gaveUp}: a · b`, summary: gaveUp, kind: 'unresolved' });
+    expect(gaveUpWords({ kind: 'unresolved', message: 'x' }, gaveUp, '')).toEqual({ message: `${gaveUp}.`, summary: gaveUp, kind: 'unresolved' });
+  });
+  test('a site that did not start is not said to have problems after its fix rounds: the details agree with the sentence', () => {
+    const g = gaveUpWords({ kind: 'start', message: 'The site didn’t start. port 5999 is taken' }, gaveUp, 'tail');
+    expect(g.kind).toBe('start');
+    expect(g.message).toBe('The site didn’t start. port 5999 is taken');
+    expect(g.summary + g.message).not.toContain('fix rounds');
+  });
+  test('a stop that wrote no words of its own falls back to the plain ones', () => {
+    expect(gaveUpWords({ kind: 'cost', message: '  ' }, gaveUp, '')).toEqual({ message: `${gaveUp}.`, summary: gaveUp, kind: 'cost' });   // the kind is the runner’s whatever it wrote
   });
 });
