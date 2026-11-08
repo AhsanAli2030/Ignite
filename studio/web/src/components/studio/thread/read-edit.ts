@@ -4,8 +4,8 @@ import { toast } from '@/components/kiln/toast';
 import { StudioError, editBrief, keys } from '@/lib/studio/api';
 
 /**
- * Sends words the person wrote into the brief, passes the stream's events to `onEvent`, and says in one toast how it ended. Resolves true
- * when Studio recorded something. The brief and the project are read again when it ends (not the messages: an edit is not part of the
+ * Sends words the person wrote into the brief, passes the stream's events to `onEvent`, and says in one toast how it ended. Resolves how it
+ * ended (`recorded`: Studio recorded something; `failed` and `unsaved`: the words are not in the brief, so whoever sent them gives them back). The brief and the project are read again when it ends (not the messages: an edit is not part of the
  * conversation).
  *
  *  - `edit.done` with patches: nothing is said. With none: EDIT_NOTHING.
@@ -14,8 +14,9 @@ import { StudioError, editBrief, keys } from '@/lib/studio/api';
  *    not a failure: the server keeps reading it and may still save it, so the page says to check the brief (EDIT_DROPPED) rather than
  *    that it failed, reads the brief at once, and again when the server's run would have timed out and saved (the limit and its grace).
  */
-export async function readEdit(qc: QueryClient, slug: string, text: string, onEvent: (e: InterviewEvent) => void): Promise<boolean> {
-  let outcome: 'recorded' | 'nothing' | 'unsaved' | 'failed' | 'dropped' = 'dropped', final = false;
+export type EditOutcome = 'recorded' | 'nothing' | 'unsaved' | 'failed' | 'dropped';
+export async function readEdit(qc: QueryClient, slug: string, text: string, onEvent: (e: InterviewEvent) => void): Promise<EditOutcome> {
+  let outcome: EditOutcome = 'dropped', final = false;
   try {
     for await (const e of editBrief(slug, text)) {
       onEvent(e);
@@ -30,5 +31,5 @@ export async function readEdit(qc: QueryClient, slug: string, text: string, onEv
   const again = () => Promise.all([keys.brief(slug), keys.project(slug)].map((k) => qc.invalidateQueries({ queryKey: k })));
   if (outcome === 'dropped') window.setTimeout(() => void again(), INTERVIEW_TURN_LIMIT_MS + INTERVIEW_RUN_GRACE_MS);
   await again();
-  return outcome === 'recorded';
+  return outcome;
 }

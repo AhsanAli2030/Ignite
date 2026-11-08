@@ -99,8 +99,8 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const { text: draft, set: setDraft } = words;
   const flip = useRef<[Element, DOMRect][] | null>(null);
   const cinder = useCinder(CINDER_HOME);
-  const interview = useInterviewHost(slug, p);
   const giveBack = useCallback((text: string) => setDraft((d) => (d.trim() ? `${d}\n${text}` : text)), [setDraft]);   // words handed back never replace new ones
+  const interview = useInterviewHost(slug, p, giveBack);
   const replace = useCallback((set: Record<string, string | null>) => {
     const q = new URLSearchParams(search.toString());
     for (const [k, v] of Object.entries(set)) { if (v === null) q.delete(k); else q.set(k, v); }

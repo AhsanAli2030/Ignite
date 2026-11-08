@@ -61,7 +61,8 @@ function applied(brief: Brief | SiteBrief, e: Parameters<typeof patchOfEvent>[0]
 }
 
 
-export function useInterviewHost(slug: string, p: Project | undefined) {
+/** `giveBack`: words the page could not keep (a sentence that did not save) go back to the composer. */
+export function useInterviewHost(slug: string, p: Project | undefined, giveBack: (text: string) => void) {
   const qc = useQueryClient();
   const messagesRead = useMessages(slug);
   const { data: messages } = messagesRead;
@@ -144,11 +145,12 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
   const runEdit = async (text: string) => {
     const site = latest.current.kind === 'SITE';
     let brief: Brief | SiteBrief | null = qc.getQueryData<{ data: Brief | SiteBrief }>(keys.brief(slug))?.data ?? null;
-    const recorded = await readEdit(qc, slug, text, (e) => {
+    const outcome = await readEdit(qc, slug, text, (e) => {
       if (e.type === 'brief.patch' && brief) { const next = applied(brief, e, site); if (next !== brief) setLive((brief = next)); }
     });
     setLive(null);
-    return recorded;
+    if ((outcome === 'failed' || outcome === 'unsaved') && !text.startsWith('Take out: ')) giveBack(text);   // the person's sentence is in no brief: it is in the composer
+    return outcome === 'recorded';
   };
 
   /** One job at a time, in the order they were asked; a job that broke on the way says so once and clears, so the next still goes. */
@@ -182,6 +184,8 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
     ask: (text: string, picked?: number) => queue(() => run(text, picked)),
     /** Words the person wrote into the brief, after any turn under way: not an answer, so the open question stays open. Resolves true when Studio recorded something. */
     edit: (text: string) => queue(() => runEdit(text)),
+    /** Words that did not save go back to the composer. */
+    keep: giveBack,
     /** The conversation while it is not there (loading, or why not); null once it has been read. */
     read: messages ? null : readOf(messagesRead),
   };

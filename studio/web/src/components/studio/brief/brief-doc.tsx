@@ -119,13 +119,15 @@ export type BriefDocProps = {
    * it does not keep a sentence the brief does not have. Without a host, BriefDoc sends them.
    */
   edit?: (text: string) => Promise<boolean>;
+  /** A sentence that did not save is given here (the host's composer), so the words the person wrote are not lost with the page that goes back to the server's. */
+  keep?: (text: string) => void;
   /** The open question's id: "Ask me about it" waits until it is answered. */
   asking?: string | null;
   /** The brief can't be changed now: shown, not written in. */
   readOnly?: boolean;
 };
 
-export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEvents, ask: host, edit: hostEdit, asking = null, readOnly = false }: BriefDocProps) {
+export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEvents, ask: host, edit: hostEdit, keep, asking = null, readOnly = false }: BriefDocProps) {
   const qc = useQueryClient();
   const m = docModel(kind);
   const patchBrief = usePatchBrief<AnyBrief>(slug);
@@ -231,7 +233,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
    * sentence they wrote is not in the brief, and the page does not keep showing it as if it were.
    */
   const edit = (text: string) => queue(async () => {
-    const kept = hostEdit ? await hostEdit(text) : await readEdit(qc, slug, text, (e) => onEvents?.(e));
+    const kept = hostEdit ? await hostEdit(text) : (await readEdit(qc, slug, text, (e) => onEvents?.(e))) === 'recorded';
     if (kept) return;
     const server = qc.getQueryData<{ data: AnyBrief }>(keys.brief(slug))?.data;
     if (server) latest.current = server;
@@ -247,6 +249,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
     } catch (e) {
       if (list && e instanceof StudioError && e.status === 409) return conflicted(list);
       toast.error(SAVE_FAILED);
+      for (const p of patches) if ('value' in p && typeof p.value === 'string' && p.value.trim()) keep?.(p.value);   // the sentence as the person left it: the page goes back to the server's, so their words go to the composer
       later(rebuild);
     }
   });

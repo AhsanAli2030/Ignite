@@ -1,8 +1,8 @@
 /* The states a screen is in when it has nothing to show yet or cannot show it (states.tsx). Layout only; the words, the spinner, the buttons and the notice are Kiln's. */
 
-/* Loading: the spinner in the room the content will fill. It comes in after a beat, so an answer that is quick never flashes it (auth-wait.css's rule); reduced motion keeps the fade. */
+/* Loading: the spinner in the room the content will fill. It comes in after a quarter of a second, so an answer that is quick never flashes it (auth-wait.css's rule); reduced motion keeps the fade. */
 .s-wait { flex: 1; min-height: 0; display: grid; place-items: center; padding: 48px 16px; color: var(--text-muted); }
-.s-wait__in { display: flex; opacity: 0; animation: s-wait-in var(--dur-enter) var(--ease-out) 400ms forwards; }
+.s-wait__in { display: flex; opacity: 0; animation: s-wait-in var(--dur-enter) var(--ease-out) 250ms forwards; }
 @keyframes s-wait-in { to { opacity: 1; } }
 .s-wait--page { min-height: calc(100dvh - var(--topbar-height, 48px)); }
 

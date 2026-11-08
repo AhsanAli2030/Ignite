@@ -32,7 +32,10 @@ export function SiteInbox({ slug }: { slug: string }) {
   const fresh = list.filter((m) => m.at > seen).length;
   const label = `Inbox${fresh ? `, ${fresh} new` : ''}`;
 
-  /** However it closes (the icon, Esc, a click outside, tabbing out), what was on screen is read: the marks stay while it is open. */
+  /**
+   * However it closes (the icon, Esc, a click outside, tabbing out), what was on screen is read: the marks stay while it is open. Closed before the list has
+   * loaded, nothing was on screen: nothing is read, and the messages that come in after stay new until the Inbox is opened with them there.
+   */
   const read = () => {
     const newest = list[0]?.at;
     if (!newest || newest <= seen) return;
