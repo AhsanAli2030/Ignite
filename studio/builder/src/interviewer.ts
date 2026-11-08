@@ -192,6 +192,13 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
         return { content: [{ type: 'text', text: `That question is ${length} words; keep it under ${MAX_WORDS} (at most three sentences). Drop the details the person doesn't need to decide — the brief already records them — and call ask again.` }], isError: true };
       }
       if (!asked && question.trim()) {
+        // The question asked now is the map's open note. The model records what it will ask before it asks (the Brief closes after), so it may
+        // hold this one too, in other words: it would be drawn twice and counted twice. What is held under the same label and subject goes.
+        const same = (t: string | undefined) => (t ?? '').trim().toLowerCase();
+        for (const held of brief.openQuestions.filter((q) => same(q.label) !== '' && same(q.label) === same(label) && same(q.about) === same(about))) {
+          const patch: BriefPatch = { op: 'remove', path: 'openQuestions', match: held.text };
+          try { brief = applyPatch(brief, patch); recorded++; out({ type: 'brief.patch', ...patch }); } catch { /* it is gone already */ }
+        }
         asked = true;
         shown = suggestions.map((s) => s.trim()).filter(Boolean).slice(0, 4);
         out({ type: 'ask', question: question.trim(), dimension, suggestions: shown, label: label ?? '', about: about ?? '' });

@@ -15,6 +15,7 @@ type ToolsIn = Parameters<typeof appTools>[0];
  */
 const builder = (...p: string[]) => readFileSync(path.resolve(import.meta.dir, '../../builder', ...p), 'utf8');
 const INSTRUCTION = 'When something stays undecided that you’ll ask later, add it to openQuestions (label for the map, about what) and remove it once settled; ask them before wrapping up.';
+const ASKED_NOW = 'The question you ask this turn is already on the map: hold in openQuestions only what you will ask on a later turn.';
 /** A website's open questions are facts and undecided points the person settles on the Brief page: the interview never asks a fact twice, so it is told to record, not to ask. */
 const SITE_INSTRUCTION = 'When a fact is missing or something stays undecided, add it to openQuestions (label for the map, about the page) and remove it once settled; the person settles it on the Brief page.';
 const EDIT = 'If the words leave something undecided, add it to openQuestions (label for the map, about what) instead of guessing.';
@@ -209,5 +210,43 @@ describe('a picked suggestion', () => {
     ['the website interviewer', () => siteContext(emptySiteBrief(), 1, [], 'Locals')],
   ])('%s is told nothing of a pick when there was none', (_, text) => {
     expect(text()).not.toContain('<picked');
+  });
+});
+
+/**
+ * The app interviewer holds what it will ask, and sometimes the very question it then asks (the real run did, in other words): the map draws the
+ * asked question itself, so the held twin (same label, same subject) is taken out when it is asked, and the answer's effects need not remove it.
+ */
+describe('the app interviewer’s ask and the questions it holds', () => {
+  const held = [
+    { text: 'Should bakers be assigned specific jobs, or pick up any job?', label: 'Assigned or first come?', about: 'page:todaysChecklist' },
+    { text: 'Who hears about late jobs?', label: 'Who hears?', about: 'role:owner' },
+  ];
+  const setup = () => {
+    const events: Record<string, unknown>[] = [];
+    const tools = appTools({ brief: { ...emptyBrief(), openQuestions: held } as never, transcript: [], out: (e) => { events.push(e); }, log: () => {} }) as unknown as Tools;
+    return { tools, events };
+  };
+
+  test('the prompt says the question asked now is not held', () => {
+    expect(builder('prompt/interviewer.md')).toContain(ASKED_NOW);
+  });
+
+  test('a held question with the asked one’s label and subject is removed by its words before the question is sent; another stays', async () => {
+    const { tools, events } = setup();
+    await call(tools.ask, { question: 'Do bakers each get their own named jobs, or does any baker pick up the next one?', dimension: 'records', suggestions: ['A', 'B'], label: 'Assigned or first come?', about: 'page:todaysChecklist' });
+    expect(events.map((e) => e.type)).toEqual(['brief.patch', 'ask']);
+    expect(events[0]).toEqual({ type: 'brief.patch', op: 'remove', path: 'openQuestions', match: held[0].text });
+    expect((tools as unknown as { brief: { openQuestions: unknown[] } }).brief.openQuestions).toEqual([held[1]]);
+    expect(tools.recorded).toBe(1);
+  });
+
+  test('the same label about something else, or another label about the same thing, is a different question and stays', async () => {
+    for (const asked of [{ label: 'Assigned or first come?', about: 'page:ownerDashboard' }, { label: 'Who gets which job?', about: 'page:todaysChecklist' }, {}]) {
+      const { tools, events } = setup();
+      await call(tools.ask, { question: 'Which?', dimension: 'records', suggestions: ['A'], ...asked });
+      expect(events.map((e) => e.type)).toEqual(['ask']);
+      expect((tools as unknown as { brief: { openQuestions: unknown[] } }).brief.openQuestions).toEqual(held);
+    }
   });
 });
