@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { ADMIN, OUT, api, cookies, shot, signIn, traffic } from './common';
+import { ADMIN, cookies, shot, signIn, traffic } from './common';
 import { REAL_API } from './playwright.config';
 
 /** Task 16R, Auth: the sign-in failure shapes, the sign-in redirect with real cookies, and a session that ends in the middle of an action. */
@@ -22,11 +22,38 @@ test('login: the API refuses a wrong password with a 401 body the screen turns i
   await shot(page, 'login-401');
 });
 
-test('login: eleven wrong passwords in a row never produce a 429 (the API has no throttle)', async ({ request }) => {
+test('login: after ten wrong passwords in a minute the API answers 429 in the words the screen reads, for one email only', async ({ request }) => {
+  const login = (email: string, password: string) => request.post(`${REAL_API}/apis/v1/auth/login`, { data: { email, password } });
+  const who = `guesser-${Date.now()}@studio.dev`;   // an email of its own: the Admin the other tests sign in as must not be the one counted
   const statuses: number[] = [];
-  for (let i = 0; i < 11; i++) statuses.push((await request.post(`${REAL_API}/apis/v1/auth/login`, { data: { email: ADMIN.email, password: `no-${i}` } })).status());
-  console.log('statuses', statuses.join(' '));
+  for (let i = 0; i < 10; i++) statuses.push((await login(who, `no-${i}`)).status());
   expect(statuses.every((s) => s === 401)).toBe(true);
+  const limited = await login(who, 'no-more');
+  expect(limited.status()).toBe(429);
+  expect(await limited.json()).toEqual({ statusCode: 429, message: 'Too many tries', error: 'Too Many Requests' });
+  const wait = Number(limited.headers()['retry-after']);
+  expect(wait).toBeGreaterThan(0);
+  expect(wait).toBeLessThanOrEqual(60);
+  expect((await login(who, 'a right one would not get in either')).status()).toBe(429);
+  expect((await login(ADMIN.email, ADMIN.password)).status()).toBe(201);   // another email from the same address is not limited
+});
+
+test('the sign-in screen says "Too many tries" on the eleventh wrong password, and keeps what was typed', async ({ page }) => {
+  test.setTimeout(120_000);
+  const who = `typist-${Date.now()}@studio.dev`;
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(who);
+  for (let i = 0; i < 10; i++) {
+    await page.getByLabel('Password', { exact: true }).fill(`wrong-${i}`);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.locator('.k-field__error')).toHaveText('That email and password don’t match an account');
+  }
+  await page.getByLabel('Password', { exact: true }).fill('wrong-again');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.locator('.k-field__error')).toHaveText('Too many tries, so try again in a minute');
+  await expect(page.getByLabel('Email')).toHaveValue(who);
+  await expect(page.getByLabel('Password', { exact: true })).toHaveValue('wrong-again');   // it was not the password that was wrong, so it stays
+  await shot(page, 'login-429');
 });
 
 test('signed out on a deep link (Settings): the sign-in page keeps the way back, and signing in lands there', async ({ page }) => {
@@ -71,5 +98,4 @@ test('both cookies end while a page is open: the next call sends the person to s
   await shot(page, 'session-ended');
   await page.getByRole('button', { name: 'Sign in as Admin' }).click();
   await page.waitForURL(/\/settings/);
-  void OUT; void api;
 });

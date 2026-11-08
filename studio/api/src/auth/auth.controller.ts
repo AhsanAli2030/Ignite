@@ -5,7 +5,7 @@ import type { Request, Response } from 'express';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { clearAuthCookies, REFRESH_COOKIE, setAuthCookies } from './auth.cookies';
-import { AuthService } from './auth.service';
+import { AuthService, TooManySignIns } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 
 @ApiTags('auth')
@@ -20,8 +20,14 @@ export class AuthController {
 
   @Public()
   @Post('login')
-  async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
-    const s = await this.auth.login(dto.email, dto.password);
+  async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    let s;
+    try {
+      s = await this.auth.login(dto.email, dto.password, req.ip ?? '');
+    } catch (e) {
+      if (e instanceof TooManySignIns) res.setHeader('Retry-After', String(e.retryAfterSeconds));
+      throw e;
+    }
     setAuthCookies(res, { ...s, secure: this.secure() });
     return { user: s.user, expiresAt: s.accessExpiresAt };
   }

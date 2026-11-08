@@ -51,7 +51,7 @@ const errorOf = (page: Page, key: 'turns' | 'cost' | 'time' | 'gates') => page.l
 const CORS = { 'access-control-allow-origin': `http://localhost:${process.env.E2E_PORT ?? '3220'}`, 'access-control-allow-credentials': 'true', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
 const USER = { id: 'u1', email: 'admin@studio.dev', firstName: 'Iris', lastName: 'Vance', fullName: 'Iris Vance', roles: ['ADMIN'] };
 const SIGNED_IN = { status: 200, json: { user: USER, expiresAt: Date.now() + 900_000 } };
-type Reply = { status: number; json?: unknown } | 'refuse' | undefined;
+type Reply = { status: number; json?: unknown; headers?: Record<string, string> } | 'refuse' | undefined;
 /** `answer(path, body)` is the API's reply to each request (undefined: nothing is listening, as the harness has it). */
 async function authApi(page: Page, answer: (path: string, body: { email?: string; password?: string } | undefined) => Reply | Promise<Reply>) {
   await page.route(`${API}/**`, async (route) => {
@@ -59,10 +59,12 @@ async function authApi(page: Page, answer: (path: string, body: { email?: string
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
     const reply = await answer(new URL(req.url()).pathname.replace('/apis/v1', ''), req.method() === 'POST' ? (req.postDataJSON() ?? undefined) : undefined);
     if (!reply || reply === 'refuse') return route.abort('failed');
-    return route.fulfill({ status: reply.status, headers: CORS, json: reply.json });
+    return route.fulfill({ status: reply.status, headers: { ...CORS, ...reply.headers }, json: reply.json });
   });
 }
-const noMatch = { status: 401, json: { message: 'Invalid credentials', error: 'Unauthorized', statusCode: 401 } };
+/** What studio/api answers a wrong password (`AuthService.login`) and, after ten of them in a minute, the next attempt (`TooManySignIns`, `Retry-After` in seconds). */
+const noMatch = { status: 401, json: { message: 'Invalid email or password', error: 'Unauthorized', statusCode: 401 } };
+const tooMany = { status: 429, headers: { 'retry-after': '60' }, json: { statusCode: 429, message: 'Too many tries', error: 'Too Many Requests' } };
 
 /** Tidemark alone, as the mock lists it today (Harbour joins once its build has passed: the list changes with the clock). */
 const justTidemark = (page: Page) => page.route(`**${MOCK}/admin/containers`, (r) => (r.request().method() === 'GET' ? r.fulfill({ json: [previews()[0]] }) : r.fallback()));
@@ -1048,7 +1050,7 @@ test.describe('Sign in', () => {
     await expect(password(page)).toHaveAttribute('aria-invalid', 'true');
     await expect(password(page)).toHaveAttribute('aria-describedby', 's-signin-password-e');
     await expect(email(page)).toHaveValue('iris@studio.dev');
-    await expect(page.getByText('Invalid credentials')).toHaveCount(0);
+    await expect(page.getByText('Invalid email or password')).toHaveCount(0);
     expect(sent).toEqual([{ email: 'iris@studio.dev', password: 'not-it' }]);
     await expect(submit(page)).not.toHaveAttribute('aria-busy', 'true');
     await password(page).fill('again');   // typing clears the sentence
@@ -1058,7 +1060,7 @@ test.describe('Sign in', () => {
   });
 
   for (const [name, reply, words] of [
-    ['too many tries', { status: 429, json: { message: 'ThrottlerException: Too Many Requests' } }, 'Too many tries, so try again in a minute'],
+    ['too many tries', tooMany, 'Too many tries, so try again in a minute'],
     ['a server error', { status: 500, json: { message: 'Prisma P1001 cannot reach database' } }, 'Something went wrong on Studio’s side, so try again in a moment'],
     ['a bad gateway with no body', { status: 502 }, 'Something went wrong on Studio’s side, so try again in a moment'],
     ['a reply it cannot use', { status: 200, json: { ok: true } }, 'Sign in didn’t work, so try again in a moment'],
@@ -1073,7 +1075,7 @@ test.describe('Sign in', () => {
       await fill(page);
       await submit(page).click();
       await expect(alert(page)).toHaveText(words);
-      await expect(page.getByText(/Throttler|Prisma|P1001|must be an email/)).toHaveCount(0);
+      await expect(page.getByText(/Throttler|Prisma|P1001|must be an email|Too Many Requests/)).toHaveCount(0);
       await expect(email(page)).toHaveValue('iris@studio.dev');
       await expect(password(page)).toHaveValue('a password');   // it was not wrong, so it is not cleared
       await expect(email(page)).not.toHaveAttribute('aria-invalid', 'true');
@@ -1171,7 +1173,7 @@ test.describe('Sign in', () => {
     await expect(password(page)).toBeFocused();
     await expect(demo(page, 'Admin')).not.toHaveAttribute('aria-busy', 'true');
     await expect(demo(page, 'Maker')).not.toHaveAttribute('aria-disabled', 'true');
-    await expect(page.getByText('Invalid credentials')).toHaveCount(0);
+    await expect(page.getByText('Invalid email or password')).toHaveCount(0);
   });
 
   test('autofill: values the browser puts in without a keystroke are sent', async ({ page }) => {

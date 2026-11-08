@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { User } from '../prisma/client';
@@ -12,6 +12,17 @@ const UNIT_MS: Record<string, number> = { s: 1000, m: 60_000, h: 3_600_000, d: 8
 export function durationMs(value: string): number {
   const m = /^(\d+)([smhd])$/.exec(value.trim());
   return m ? Number(m[1]) * UNIT_MS[m[2]] : 15 * UNIT_MS.m;
+}
+
+/** Wrong passwords one address may send for one email before sign-in stops answering, and how long the count (and then the wait) lasts. */
+export const LOGIN_MAX_FAILS = 10;
+export const LOGIN_WINDOW_MS = 60_000;
+
+/** 429, in the words Studio's sign-in screen has a sentence for ("Too many tries, so try again in a minute"); `Retry-After` is set by the controller. */
+export class TooManySignIns extends HttpException {
+  constructor(readonly retryAfterSeconds: number) {
+    super({ statusCode: 429, message: 'Too many tries', error: 'Too Many Requests' }, HttpStatus.TOO_MANY_REQUESTS);
+  }
 }
 
 export interface SessionUser {
@@ -37,7 +48,23 @@ const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 
 @Injectable()
 export class AuthService {
+  /** Wrong passwords in the current window, by `address|email`. ponytail: in memory, so one API process and an empty start after a restart; keep it in the database (or Redis) if the API ever runs as several processes. */
+  private attempts = new Map<string, { fails: number; until: number }>();
+
   constructor(private prisma: PrismaService, private jwt: JwtService, private config: ConfigService) {}
+
+  /** Seconds left of the wait when `key` has used its attempts, else 0. Windows that have ended are dropped here, so the map never holds more than a minute of attempts. */
+  private wait(key: string, now: number): number {
+    for (const [k, a] of this.attempts) if (a.until <= now) this.attempts.delete(k);
+    const a = this.attempts.get(key);
+    return a && a.fails >= LOGIN_MAX_FAILS ? Math.ceil((a.until - now) / 1000) : 0;
+  }
+
+  private failed(key: string, now: number) {
+    const a = this.attempts.get(key);
+    if (a && a.until > now) a.fails++;
+    else this.attempts.set(key, { fails: 1, until: now + LOGIN_WINDOW_MS });
+  }
 
   private accessSecret() {
     return this.config.get<string>('JWT_ACCESS_SECRET')!;
@@ -89,11 +116,21 @@ export class AuthService {
     });
   }
 
-  async login(email: string, password: string): Promise<IssuedSession> {
+  /**
+   * Signs in. After LOGIN_MAX_FAILS wrong passwords inside LOGIN_WINDOW_MS from one address for one email it answers 429 until the window ends, whatever
+   * password comes (so a guess cannot tell it was right); a success clears the count. The password is checked without blocking the loop that serves builds.
+   */
+  async login(email: string, password: string, from = ''): Promise<IssuedSession> {
+    const key = `${from}|${email.trim().toLowerCase()}`;
+    const now = Date.now();
+    const wait = this.wait(key, now);
+    if (wait) throw new TooManySignIns(wait);
     const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user || !user.isActive || !bcrypt.compareSync(password, user.passwordHash)) {
+    if (!user || !user.isActive || !(await bcrypt.compare(password, user.passwordHash))) {
+      this.failed(key, now);
       throw new UnauthorizedException('Invalid email or password');
     }
+    this.attempts.delete(key);
     return this.issueSession(user);
   }
 
