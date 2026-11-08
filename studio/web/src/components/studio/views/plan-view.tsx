@@ -14,6 +14,7 @@ import { Split } from '@/components/kiln/split';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
+import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { usePlan } from '@/components/studio/thread/plan';
 import type { PlanRun } from '@/components/studio/thread/plan-run';
 import { useTicks } from '@/components/studio/thread/runs';
@@ -101,7 +102,7 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
   }, [run, map, data, cinder, detail]);
 
   if (!p || !data) {
-    return <div className="k-briefpanel s-plan-panel"><header className="k-briefpanel__head s-plan-head"><h2 className="k-sr">Plan</h2></header></div>;
+    return <div className="k-briefpanel s-plan-panel"><header className="k-briefpanel__head s-plan-head"><h2 className="k-sr">Plan</h2></header><PanelState thing="The plan" read={plan.read} /></div>;
   }
 
   const onPick = (key: string) => { if (detail === 'technical' && spec.current?.pick(key)) splits.find((s) => s.key === 'tplan')?.open('b'); };
@@ -110,6 +111,7 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
 
   return (
     <div className="k-briefpanel s-plan-panel">
+      <StaleNotice thing="The plan" read={plan.read} />
       <Head run={run} data={data} detail={detail} startedAt={newest?.job.startedAt} site={site} />
       {detail === 'technical' && !site ? (
         <Split

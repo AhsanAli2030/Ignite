@@ -1,0 +1,25 @@
+/* The states a screen is in when it has nothing to show yet or cannot show it (states.tsx). Layout only; the words, the spinner, the buttons and the notice are Kiln's. */
+
+/* Loading: the spinner in the room the content will fill. It comes in after a beat, so an answer that is quick never flashes it (auth-wait.css's rule); reduced motion keeps the fade. */
+.s-wait { flex: 1; min-height: 0; display: grid; place-items: center; padding: 48px 16px; color: var(--text-muted); }
+.s-wait__in { display: flex; opacity: 0; animation: s-wait-in var(--dur-enter) var(--ease-out) 400ms forwards; }
+@keyframes s-wait-in { to { opacity: 1; } }
+.s-wait--page { min-height: calc(100dvh - var(--topbar-height, 48px)); }
+
+/* A screen that cannot go on: one sentence and what to do about it, centred in the room it has */
+.s-gone { display: grid; place-content: center; justify-items: center; gap: 16px; flex: 1; min-height: 0; padding: 48px 16px; color: var(--text-secondary); text-align: center; }
+.s-gone--page { min-height: 100dvh; }
+.s-gone__text { max-width: 44ch; margin: 0; font: 400 16px/24px var(--font-sans); color: var(--text); text-wrap: balance; }
+.s-gone__acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.s-gone .k-notice__tech { max-width: 60ch; overflow-wrap: anywhere; }
+
+/* A notice that sits over the top of a screen's content (stale data, offline): over it, so what is read does not move */
+.s-over { position: absolute; z-index: var(--layer-sticky); top: calc(var(--topbar-height, 48px) + 8px); left: 12px; right: 12px; pointer-events: none; }
+.s-over .k-notice { pointer-events: auto; }
+
+/* The offline sentence: over the top of the window, under the bar, wherever the person is */
+.s-offline { position: fixed; z-index: var(--layer-toast, 60); top: calc(var(--topbar-height, 48px) + 4px); left: 50%; width: min(520px, calc(100vw - 24px)); transform: translateX(-50%); pointer-events: none; }
+.s-offline .k-notice { pointer-events: auto; }
+
+/* the panels a stale notice lies over */
+.s-brief-panel, .s-plan-panel, .s-build-panel, .s-statepanel { position: relative; }

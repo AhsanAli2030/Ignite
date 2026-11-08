@@ -3,26 +3,40 @@
 /**
  * Home (home.html, home-first.html; spec §11.5): the page head, then the composer that starts something new above the
  * projects (ProjectList). With no projects at all it is the first visit: Studio's first question and three ideas. The list
- * polls, so a project whose status changes moves to its group while the page is open.
+ * polls, so a project whose status changes moves to its group while the page is open. While the list is first read the page waits
+ * (the composer is not drawn in a place it would then leave for the first-visit layout); if it cannot be read, the composer is
+ * there and one sentence takes the list's place; if a read fails after it was read, the list stays, with a sentence over it.
  */
+import { Notice } from '@/components/kiln/notice';
 import { PageHead } from '@/components/studio/frame/page-head';
 import { HomeStart } from '@/components/studio/home/home-start';
 import { ProjectList } from '@/components/studio/home/project-list';
+import { Waiting } from '@/components/studio/states/states';
 import { useProjects } from '@/lib/studio/api';
+import { loadFailed, staleFailed } from '@/lib/studio/failure';
 import '@/components/studio/home/home.css';
 
 export default function Home() {
-  const { data, error } = useProjects();
+  const read = useProjects();
+  const { data, error } = read;
+  const again = { label: 'Try again', onClick: () => void read.refetch(), busy: read.isFetching };
   return (
     <>
       <PageHead />
       {data && !data.length ? (
         <div className="s-home-first"><HomeStart first /></div>
-      ) : (data || error) && (
+      ) : !data && !error ? (
+        <Waiting label="Loading your projects" className="s-wait--page" />
+      ) : (
         <div className="s-home">
           <h1 className="k-sr">Home</h1>
           <div className="s-home-new"><HomeStart /></div>
-          {data ? <ProjectList projects={data} /> : <p className="k-plist__empty">Your projects couldn’t be loaded; Studio will keep trying.</p>}
+          {data ? (
+            <>
+              {error && <Notice kind="warning" action={again}>{staleFailed(error, 'Your projects')}</Notice>}
+              <ProjectList projects={data} />
+            </>
+          ) : <Notice kind="danger" action={again}>{loadFailed(error, 'Your projects')}</Notice>}
         </div>
       )}
     </>

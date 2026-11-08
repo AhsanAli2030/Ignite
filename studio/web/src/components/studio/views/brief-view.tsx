@@ -25,9 +25,11 @@ import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useInterview, type Line } from '@/components/studio/thread/interview';
 import type { CinderApi } from '@/hooks/use-cinder';
 import { useSplits } from '@/hooks/use-split';
+import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { useBrief, useSiteBrief } from '@/lib/studio/api';
 import { docModel, type AnyBrief } from '@/lib/studio/brief/doc-model';
 import { linker, refsOf } from '@/lib/studio/brief/sentences';
+import { readOf } from '@/lib/studio/reads';
 import { readOnly, type View } from '@/lib/studio/views';
 import './brief-view.css';
 
@@ -152,7 +154,8 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const site = p?.kind === 'SITE';   // a website's brief is written the same way, over its own sentences and its pages
   const iv = useInterview();
   const appView = useBrief(slug, undefined, p?.kind === 'APP'), siteView = useSiteBrief(slug, undefined, site);   // one endpoint: the server answers with the brief the project has
-  const { data: view, error } = site ? siteView : appView;
+  const { data: view } = site ? siteView : appView;
+  const read = readOf(site ? siteView : appView);
   const splits = useSplits();
   const brief: AnyBrief | undefined = p ? iv.live ?? view?.data : undefined;   // until the project says which it is, there is no brief to draw
   const { text: qText, label: qLabel, about: qAbout } = iv.open ?? { text: '', label: '', about: '' };   // the question waiting for an answer: by its words, so a new Line of the same one redraws nothing
@@ -372,9 +375,9 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
 
   if (!p || !brief || !data) {
     return (
-      <div className="k-briefpanel">
+      <div className="k-briefpanel s-statepanel">
         <header className="k-briefpanel__head"><h2 className="k-sr">Brief</h2></header>
-        {error && !view && <div className="k-briefpanel__body"><p className="k-briefpanel__meta">The brief didn’t load.</p></div>}
+        <PanelState thing="The brief" read={read} />
       </div>
     );
   }
@@ -387,6 +390,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
 
   return (
     <div className="k-briefpanel s-brief-panel" data-tab={tab}>
+      <StaleNotice thing="The brief" read={read} />
       <header className="k-briefpanel__head">
         <h2 className="k-sr">Brief</h2>
         <Seg label="Show" size="sm" className="s-brief-seg">

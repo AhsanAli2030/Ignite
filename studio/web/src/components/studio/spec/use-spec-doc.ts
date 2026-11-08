@@ -33,7 +33,7 @@ const NONE: SpecVersion[] = [];
  * file the version lacks, or one that did not load, is one sentence.
  */
 export function useSpecDoc(slug: string) {
-  const list = useSpecList(slug);
+  const [list] = useSpecList(slug);
   const versions = list.data?.versions ?? NONE;
   const current = list.data?.current ?? null;
   const latest = versions.at(-1)?.version;

@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { LIMIT_RANGES } from 'studio-shared';
 import type { Settings } from '@/lib/mock/studio/schemas';
+import { whyFailed } from './failure';
 
 export type LimitKey = keyof Settings['limits'];
 export type Draft = Partial<Record<LimitKey, string>>;
@@ -43,16 +44,6 @@ export const sameAs = (text: string, saved: number) => text.trim() !== '' && Num
 
 /* ---------- what can go wrong ---------- */
 
-export type Why = 'forbidden' | 'offline' | 'unreadable' | 'other';
-/** Told by what the failure says: a 403, a payload that did not parse, no answer (`status: 0` from the API seams, a wait that ran out); anything else is just "failed". */
-export function whyFailed(e: unknown): Why {
-  const { status, name } = (e ?? {}) as { status?: unknown; name?: unknown };
-  if (status === 403) return 'forbidden';
-  if (e instanceof z.ZodError) return 'unreadable';
-  if (status === 0 || name === 'TimeoutError' || name === 'AbortError') return 'offline';
-  return 'other';
-}
-
 /**
  * One sentence for a change that did not happen. `what`: the thing ("The look check"); `still`: how it stands ("it’s still off");
  * `verb`: what was being done to it.
@@ -61,21 +52,6 @@ export function saveFailed(e: unknown, what: string, still: string, verb = 'save
   const why = whyFailed(e);
   if (why === 'forbidden') return 'Only admins can do that.';
   return why === 'offline' ? `Studio couldn’t be reached, so ${still}.` : `${what} couldn’t be ${verb}, so ${still}.`;
-}
-
-/** One sentence for a page or list that did not load; `thing` starts it ("Settings", "Running previews"). */
-export function loadFailed(e: unknown, thing: string): string {
-  const why = whyFailed(e);
-  if (why === 'unreadable') return `${thing} came back in a form Studio can’t read.`;
-  return why === 'offline' ? `${thing} couldn’t be loaded because Studio isn’t answering.` : `${thing} couldn’t be loaded.`;
-}
-
-/** One sentence for what stays on screen after a refresh failed: it is still shown, and may be out of date. `thing` starts the plain case ("Settings"). */
-export function staleFailed(e: unknown, thing: string): string {
-  const why = whyFailed(e);
-  if (why === 'offline') return 'Studio isn’t answering, so what’s shown may be out of date.';
-  if (why === 'unreadable') return `${thing} came back in a form Studio can’t read, so what’s shown may be out of date.`;
-  return `${thing} couldn’t be refreshed, so what’s shown may be out of date.`;
 }
 
 /* ---------- time words ---------- */

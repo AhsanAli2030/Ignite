@@ -6,12 +6,14 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
+import { z } from 'zod';
 import type { AssetView, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, StoredJobEvent } from 'studio-shared';
 import { containerSchema, settingsSchema } from '@/lib/mock/studio/schemas';
 import type { BriefVersion, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
 import { outboxMessageSchema, siteBriefVersionSchema, siteViewSchema, type SiteBriefVersion, type SiteView } from '@/lib/mock/studio/site/schemas';
 import { renewSession, signInHref } from '@/lib/services/session';
+import { NO_WORDS } from './failure';
 
 export const MOCK = process.env.NEXT_PUBLIC_STUDIO_MOCK === '1';
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3201';
@@ -22,19 +24,35 @@ export const apiUrl = (p: string) => `${API}/apis/v1${p}`;
 /** An image the API names: an API path, or a full URL / a mock route as it is (the prototype serves its own). */
 export const srcUrl = (p: string) => (/^https?:\/\//.test(p) || p.startsWith('/api/mock/') ? p : apiUrl(p));
 
-/** A failed call: the API's words and its status (0: the server never answered), for the screens that branch on it. */
+/**
+ * A failed call: the API's words and its status (0: the server never answered), for the screens that branch on it. `unreadable`: the
+ * server answered (`status`) with something that is not a message Studio can use (not JSON, not the shape the screen needs).
+ */
 export class StudioError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly unreadable = false) {
     super(message);
   }
 }
+
+const OFFLINE = 'Studio’s server isn’t answering';
+const RUN_GONE = 'The files that run left are gone';
+const UNREADABLE = 'Studio’s answer couldn’t be read';
 
 /**
  * fetch with the session cookie. On a 401 the session is renewed (once, shared — see session.ts) and the
  * request sent again; only when the server says there is no session does the person go to sign in.
  */
 async function authed(url: string, init: RequestInit = {}): Promise<Response> {
-  const go = () => fetch(url, { ...init, credentials: 'include', cache: 'no-store' });
+  const go = async () => {
+    try {
+      return await fetch(url, { ...init, credentials: 'include', cache: 'no-store' });
+    } catch (e) {
+      // fetch rejects with a TypeError when nothing answered (offline, refused, reset): that, and only that, is "not answering".
+      // ponytail: a bad URL or header is also a TypeError from fetch; the browsers word it differently, so it can't be told apart here
+      if (e instanceof TypeError) throw new StudioError(OFFLINE, 0);
+      throw e;   // an abort or a timeout is the caller's own; anything else is a bug and surfaces as one
+    }
+  };
   const sentAt = Date.now();
   const res = await go();
   if (res.status !== 401) return res;
@@ -46,19 +64,61 @@ async function authed(url: string, init: RequestInit = {}): Promise<Response> {
   return res;
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  let res: Response;
+/** What the API said, as text: a body that breaks off on the way is the server not answering. */
+async function bodyOf(res: Response): Promise<string> {
   try {
-    res = await authed(`${BASE}${path}`, { ...init, headers: { 'content-type': 'application/json', ...init?.headers } });
+    return await res.text();
   } catch (e) {
-    // fetch rejects with a TypeError when nothing answers: the screens branch on status 0, not on what kind of error it was
-    if (e instanceof TypeError) throw new StudioError('Studio’s server isn’t answering', 0);
+    if (e instanceof TypeError) throw new StudioError(OFFLINE, 0);
     throw e;
   }
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new StudioError((body as { message?: string }).message ?? `Request failed (${res.status})`, res.status);
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await authed(`${BASE}${path}`, { ...init, headers: { 'content-type': 'application/json', ...init?.headers } });
+  const text = await bodyOf(res);
+  let body: unknown = {};   // an empty body is an answer too (a spec that is not made yet is `null`, sent as nothing)
+  if (text) {
+    try { body = JSON.parse(text); } catch { if (res.ok) throw new StudioError(UNREADABLE, res.status, true); }   // an error page from a proxy is a failure by its status, whatever it says
+  }
+  if (!res.ok) throw new StudioError((typeof (body as { message?: unknown } | null)?.message === 'string' ? (body as { message: string }).message : null) ?? `${NO_WORDS} (${res.status})`, res.status);
   return body as T;
 }
+
+/**
+ * One request at a time for what is being done: asked again while it is on its way (a double click, a key held, a second tab's echo in this one), it is the
+ * same request and its one answer, never a second POST. The screens also show a busy state, but a click can land before the screen has re-drawn.
+ */
+const inFlight = new Map<string, Promise<unknown>>();
+function once<T>(what: string, run: () => Promise<T>): Promise<T> {
+  const have = inFlight.get(what) as Promise<T> | undefined;
+  if (have) return have;
+  const sent = run().finally(() => inFlight.delete(what));
+  inFlight.set(what, sent);
+  return sent;
+}
+
+/** A list the screens map over: anything else (an object, null, text) is an answer Studio can't use. */
+async function callList<T>(path: string): Promise<T[]> {
+  const body = await call<unknown>(path);
+  if (!Array.isArray(body)) throw new StudioError(UNREADABLE, 200, true);
+  return body as T[];
+}
+
+/** An object with the parts the screen reads (`need`): an answer without them is one Studio can't use, however well it parses. */
+async function callObject<T>(path: string, need: string[], init?: RequestInit): Promise<T> {
+  const body = await call<unknown>(path, init);
+  if (!body || typeof body !== 'object' || Array.isArray(body) || need.some((k) => !(k in body))) throw new StudioError(UNREADABLE, 200, true);
+  return body as T;
+}
+
+/** What every screen reads of a project, as far as it must be there for the screen to stand. */
+const projectShape = z.looseObject({ id: z.string(), slug: z.string(), name: z.string(), status: z.string() });
+/** Checked on the way in: a project that does not read is an error the screen says in one sentence, never a render that breaks. */
+const projectChecked = <P extends { slug: string }>(raw: P): P => {
+  if (!projectShape.safeParse(raw).success) throw new StudioError(UNREADABLE, 200, true);
+  return raw;
+};
 
 /** `signal` that also ends after `ms`: Settings answers fast, so silence this long is "not answering" (and a write that hangs would hold every later one). */
 const within = (ms: number, signal?: AbortSignal) => (signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms));
@@ -123,20 +183,20 @@ export const useJobQa = (id: string, enabled: boolean, endedAt: string | null) =
     },
   });
 
-export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: () => call<Project[]>('/projects'), refetchInterval: 5000 });
+export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: async () => (await callList<Project>('/projects')).map(projectChecked), refetchInterval: 5000 });
 /** A project with a job running: its spend moves every few seconds (the header's Usage figure follows it). */
 export const isWorking = (p?: Project) => !!p && (p.status === 'SPECCING' || p.status === 'BUILDING' || !!p.changing);
 export const useProject = (slug: string) =>
   useQuery({
     queryKey: keys.project(slug),
-    queryFn: () => call<Project>(`/projects/${slug}`),
+    queryFn: async () => projectChecked(await call<Project>(`/projects/${slug}`)),
     refetchInterval: (q) => (q.state.data?.thinking ? 1500 : isWorking(q.state.data) ? 2000 : 4000),
   });
-export const useMessages = (slug: string) => useQuery({ queryKey: keys.messages(slug), queryFn: () => call<Message[]>(`/projects/${slug}/messages`) });
+export const useMessages = (slug: string) => useQuery({ queryKey: keys.messages(slug), queryFn: () => callList<Message>(`/projects/${slug}/messages`) });
 export const useBrief = (slug: string, version?: number, enabled = true) =>
-  useQuery({ queryKey: keys.brief(slug, version), queryFn: () => call<BriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`), enabled });
-export const useJobs = (slug: string, enabled = true) => useQuery({ queryKey: keys.jobs(slug), queryFn: () => call<Job[]>(`/projects/${slug}/jobs`), refetchInterval: 3000, enabled });
-export const useJob = (id: string) => useQuery({ queryKey: keys.job(id), queryFn: () => call<Job>(`/jobs/${id}`), refetchInterval: (q) => (q.state.data?.status === 'RUNNING' || q.state.data?.status === 'QUEUED' ? 2000 : false) });
+  useQuery({ queryKey: keys.brief(slug, version), queryFn: () => callObject<BriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`, ['data', 'version']), enabled });
+export const useJobs = (slug: string, enabled = true) => useQuery({ queryKey: keys.jobs(slug), queryFn: () => callList<Job>(`/projects/${slug}/jobs`), refetchInterval: 3000, enabled });
+export const useJob = (id: string) => useQuery({ queryKey: keys.job(id), queryFn: () => callObject<Job>(`/jobs/${id}`, ['id', 'status']), refetchInterval: (q) => (q.state.data?.status === 'RUNNING' || q.state.data?.status === 'QUEUED' ? 2000 : false) });
 /** A refusal (404: no such file, not kept) is the answer, and asking again will not change it; a failure of the network or the server is tried twice more. */
 const retryUnlessRefused = (tries: number, e: Error) => tries < 2 && !(e instanceof StudioError && e.status >= 400 && e.status < 500);
 const versionQuery = (version?: number) => (version === undefined ? '' : `version=${version}`);
@@ -144,7 +204,7 @@ const versionQuery = (version?: number) => (version === undefined ? '' : `versio
 export const useSpec = (slug: string, version?: number, enabled = true) =>
   useQuery({
     queryKey: keys.spec(slug, version),
-    queryFn: () => call<SpecView>(`/projects/${slug}/spec${version === undefined ? '' : `?${versionQuery(version)}`}`),
+    queryFn: () => callObject<SpecView>(`/projects/${slug}/spec${version === undefined ? '' : `?${versionQuery(version)}`}`, ['versions']),
     retry: retryUnlessRefused,
     enabled,
     // another version loading keeps the one on screen, so nothing jumps (never another project's)
@@ -153,20 +213,25 @@ export const useSpec = (slug: string, version?: number, enabled = true) =>
 /**
  * The spec's list of versions (and the tree it reads with no version): read again whenever a job of the project starts, passes or stops, because
  * that is what makes a version, a run that stopped, or neither once another is running. The page that says a version's number (the thread) and
- * the one that lists them (the panel) use the same query, so they cannot disagree.
+ * the one that lists them (the panel) use the same query, so they cannot disagree. The read is asked for again as soon as the jobs change, even
+ * when one is on its way (it began before the change and may not have it: the older read is given up), and also before the first has come.
+ * `behind`: the jobs have changed and that read has not begun yet; what the list says is of the jobs as they were.
  */
 export function useSpecList(slug: string, enabled = true) {
   const list = useSpec(slug, undefined, enabled);
   const { data: jobs } = useJobs(slug, enabled);
   const now = jobs?.map((j) => `${j.id}:${j.status}`).join(',');
-  const then = useRef<string | undefined>(undefined);
+  const [seen, setSeen] = useState<string | undefined>();   // the jobs the list was last read for
+  if (enabled && now !== undefined && seen === undefined) setSeen(now);
+  const behind = enabled && seen !== undefined && seen !== now;
   const { refetch } = list;
+  const qc = useQueryClient();
   useEffect(() => {
-    if (now === undefined) return;
-    if (then.current !== undefined && then.current !== now && list.data) void refetch({ cancelRefetch: false });
-    then.current = now;
-  }, [now, list.data, refetch]);
-  return list;
+    if (!enabled || now === undefined || seen === undefined || seen === now) return;
+    // a read already on its way began before this change and may lack it: it is given up (a refetch alone would join it while the list has no data yet)
+    void qc.cancelQueries({ queryKey: keys.spec(slug), exact: true }).then(() => refetch()).finally(() => setSeen(now));
+  }, [enabled, now, seen, refetch, qc, slug]);
+  return [list, behind] as const;
 }
 /**
  * One file of a version (the spec as it stands without one: what a stopped run left, else the latest version). A version's file never changes, so another version of the same file keeps the
@@ -176,7 +241,12 @@ export const useSpecFile = (slug: string, path: string | null, at?: SpecAt, enab
   useQuery({
     queryKey: keys.specFile(slug, path ?? '', at),
     // no version asks for the spec as it stands: the run that stopped left it, or the latest version
-    queryFn: () => call<{ path: string; version: number | null; content: string }>(`/projects/${slug}/spec/file?path=${encodeURIComponent(path!)}${typeof at === 'number' ? `&${versionQuery(at)}` : ''}`),
+    queryFn: async () => {
+      const file = await callObject<{ path: string; version: number | null; content: string }>(`/projects/${slug}/spec/file?path=${encodeURIComponent(path!)}${typeof at === 'number' ? `&${versionQuery(at)}` : ''}`, ['content']);
+      // the stopped run's files are the disk as it stands; when a job has started since, the API answers with the latest version's text instead (it carries that version): that is not this key's, and is not kept under it
+      if (typeof at === 'object' && file.version !== null) throw new StudioError(RUN_GONE, 409);
+      return file;
+    },
     enabled: !!path && enabled,
     staleTime: 60_000,
     retry: retryUnlessRefused,
@@ -218,7 +288,7 @@ export type UsageView = {
   }[];
 };
 export const useUsage = (slug: string) =>
-  useQuery({ queryKey: keys.usage(slug), queryFn: () => call<UsageView>(`/projects/${slug}/usage`), refetchInterval: (q) => (q.state.data?.live ? 3000 : 10_000) });
+  useQuery({ queryKey: keys.usage(slug), queryFn: () => callObject<UsageView>(`/projects/${slug}/usage`, ['total', 'entries']), refetchInterval: (q) => (q.state.data?.live ? 3000 : 10_000) });
 
 export const useSpecModel = (slug: string, enabled = true) =>
   useQuery({
@@ -265,7 +335,7 @@ export function useCreateProject() {
 export function useArchiveProject(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (archived: boolean) => call<Project>(`/projects/${slug}`, { method: 'PATCH', body: JSON.stringify({ archived }) }),
+    mutationFn: (archived: boolean) => once(`archive:${slug}:${archived}`, () => call<Project>(`/projects/${slug}`, { method: 'PATCH', body: JSON.stringify({ archived }) })),
     onSuccess: () => { qc.invalidateQueries({ queryKey: keys.projects }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
   });
 }
@@ -285,7 +355,7 @@ export function usePatchBrief<B extends Brief | SiteBrief = Brief>(slug: string)
 export function useApproveBrief(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => call<{ brief: BriefVersion; job: Job }>(`/projects/${slug}/brief/approve`, { method: 'POST' }),
+    mutationFn: () => once(`approve-brief:${slug}`, () => call<{ brief: BriefVersion; job: Job }>(`/projects/${slug}/brief/approve`, { method: 'POST' })),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['studio'] }); },
     // 409: the brief changed under the approval. Read it again, so the person sees what changed before approving again
     onError: (e) => { if (e instanceof StudioError && e.status === 409) qc.invalidateQueries({ queryKey: ['studio'] }); },
@@ -329,7 +399,7 @@ export function useUndoChange(slug: string) {
 export function useApproveSpec(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => call<{ spec: Job; job: Job }>(`/projects/${slug}/spec/approve`, { method: 'POST' }),
+    mutationFn: () => once(`approve-spec:${slug}`, () => call<{ spec: Job; job: Job }>(`/projects/${slug}/spec/approve`, { method: 'POST' })),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['studio'] }); },
   });
 }
@@ -338,7 +408,7 @@ export function useApproveSpec(slug: string) {
 export function useTryLook(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => call<Job>(`/projects/${slug}/spec/look`, { method: 'POST' }),
+    mutationFn: () => once(`look:${slug}`, () => call<Job>(`/projects/${slug}/spec/look`, { method: 'POST' })),
     onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
   });
 }
@@ -346,7 +416,7 @@ export function useTryLook(slug: string) {
 export function useJobAction(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, action }: { id: string; action: 'cancel' | 'retry' | 'continue' }) => call<Job>(`/jobs/${id}/${action}`, { method: 'POST' }),
+    mutationFn: ({ id, action }: { id: string; action: 'cancel' | 'retry' | 'continue' }) => once(`job:${id}:${action}`, () => call<Job>(`/jobs/${id}/${action}`, { method: 'POST' })),
     onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
   });
 }
@@ -416,7 +486,7 @@ const siteBriefChecked = (raw: SiteBriefView) => { siteBriefVersionSchema.parse(
 export const useSiteBrief = (slug: string, version?: number, enabled = true) =>
   useQuery({
     queryKey: keys.brief(slug, version),
-    queryFn: () => call<SiteBriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`),
+    queryFn: () => callObject<SiteBriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`, ['data', 'version']),
     select: siteBriefChecked,
     enabled,
   });
@@ -443,7 +513,7 @@ export const useSiteOutbox = (slug: string, enabled = true) =>
 
 /** A project's images, an app's and a website's alike (`url`: the API path of each one's bytes, for `srcUrl`). */
 export const useAssets = (slug: string, enabled = true) =>
-  useQuery({ queryKey: keys.assets(slug), queryFn: () => call<AssetView[]>(`/projects/${slug}/assets`), enabled });
+  useQuery({ queryKey: keys.assets(slug), queryFn: () => callList<AssetView>(`/projects/${slug}/assets`), enabled });
 
 /** An upload that hasn't been answered in this long is given up on: a 8 MB image over a slow line still gets a minute. */
 const UPLOAD_WAIT = 60_000;
@@ -545,30 +615,35 @@ export const editBrief = (slug: string, text: string, signal?: AbortSignal) => s
 
 /**
  * Subscribes to a job's events. EventSource reconnects with Last-Event-ID by itself after a drop; a stream that closes
- * for good before the job's `done` (the server ended it, an error status) is opened again a second later from the
- * last event seen (`?after=`). Callers still drop an event whose `seq` they have had: a first connection replays from
+ * for good before the job's `done` (the server ended it, an error status, a restart) is opened again from the last event
+ * seen (`?after=`), a little later each time (1 s, 2 s, 4 s … 15 s) for as long as the page wants it, and at once when the
+ * browser says it is online again. Callers still drop an event whose `seq` they have had: a first connection replays from
  * the start. Once `done` arrives the stream is closed so it doesn't reconnect forever.
  * `onLive`: what an agent is writing right now (no `seq`: relayed, never stored, never replayed).
  */
 export function subscribeJob(id: string, onEvent: (e: StoredJobEvent) => void, onLive?: (e: LiveEvent) => void): () => void {
-  let es: EventSource;
+  let es: EventSource | undefined;
   let last = 0, over = false, timer = 0, tries = 0;
   const open = () => {
-    es = new EventSource(`${BASE}/jobs/${id}/events${last ? `?after=${last}` : ''}`, { withCredentials: !MOCK });
-    es.onmessage = (m) => {
+    clearTimeout(timer);
+    es?.close();
+    const stream = es = new EventSource(`${BASE}/jobs/${id}/events${last ? `?after=${last}` : ''}`, { withCredentials: !MOCK });
+    stream.onmessage = (m) => {
       tries = 0;
-      const e = JSON.parse(m.data) as StoredJobEvent | LiveEvent;
+      let e: StoredJobEvent | LiveEvent;
+      try { e = JSON.parse(m.data) as StoredJobEvent | LiveEvent; } catch { return; }   // a frame that is not an event is not one: the stream goes on
       if (!('seq' in e) || typeof e.seq !== 'number') {
         onLive?.(e as LiveEvent);
         return;
       }
       last = Math.max(last, e.seq);
       onEvent(e);
-      if (e.type === 'done') { over = true; es.close(); }
+      if (e.type === 'done') { over = true; stream.close(); }
     };
-    // ponytail: five tries a second apart, then it stays closed until the page loads again
-    es.onerror = () => { if (es.readyState === EventSource.CLOSED && !over && tries++ < 5) timer = window.setTimeout(open, 1000); };
+    stream.onerror = () => { if (stream.readyState === EventSource.CLOSED && !over) timer = window.setTimeout(open, Math.min(15_000, 1000 * 2 ** tries++)); };
   };
+  const online = () => { if (!over && es?.readyState === EventSource.CLOSED) { tries = 0; open(); } };
+  window.addEventListener('online', online);
   open();
-  return () => { over = true; clearTimeout(timer); es.close(); };
+  return () => { over = true; clearTimeout(timer); window.removeEventListener('online', online); es?.close(); };
 }

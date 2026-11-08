@@ -17,13 +17,17 @@ import { Icon } from '@/components/kiln/icon';
 import type { Think } from '@/components/kiln/msg';
 import { YouMsg } from '@/components/kiln/msg';
 import { Steps, type StepItem } from '@/components/kiln/steps';
+import { Notice } from '@/components/kiln/notice';
 import { toast } from '@/components/kiln/toast';
-import { ASSET_GONE, TOO_MANY_ASSETS, type ChangeAsset } from 'studio-shared';
+import { Waiting } from '@/components/studio/states/states';
+import { ASSET_GONE, type ChangeAsset } from 'studio-shared';
 import { pageAt } from '@/components/studio/preview/change-state';
 import type { CinderApi } from '@/hooks/use-cinder';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { StudioError, keys, siteKeys, srcUrl, useJobAction, useJobs, useRequestChange, useSite, useSpecModel, useUndoChange, useWakePreview } from '@/lib/studio/api';
 import { agoOf, changesOf, titleOf, tookOf, usd } from '@/lib/studio/changes';
+import { actionFailed, loadFailed } from '@/lib/studio/failure';
+import { readOf } from '@/lib/studio/reads';
 import type { View } from '@/lib/studio/views';
 import { ChangeRun } from './change-run';
 import { fresh, followJob, Runs, Streamed, useTicks } from './runs';
@@ -50,7 +54,8 @@ const openable = (path?: string | null): path is string => !!path && !path.inclu
 export function useChangeHost(slug: string, p: Project | undefined, giveBack: (text: string) => void, giveBackImages: (images: ChangeAsset[], gone: boolean) => void, setView: (v: View) => void, cinder: CinderApi | null) {
   const qc = useQueryClient();
   const site = p?.kind === 'SITE', built = !!p?.preview;
-  const { data: jobs } = useJobs(slug, built);
+  const jobsRead = useJobs(slug, built);
+  const { data: jobs } = jobsRead;
   const { data: model } = useSpecModel(slug, built && !site);
   const { data: siteView } = useSite(slug, false, built && site);
   // an app's pages are its spec's; a website's are its plan's (none needs a record, none has a surface)
@@ -104,8 +109,11 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
 
   // one wake at a time: Wake it and every message sent while the preview wakes wait for the same one
   const wakeRef = useRef<Promise<unknown> | null>(null);
-  const wakeOnce = useCallback(() => (wakeRef.current ??= wakeUp().finally(() => { wakeRef.current = null; })), [wakeUp]);
+  const [woke, setWoke] = useState(0);   // how many times a wake has ended: the App view asks again whether the preview answers
+  const wakeOnce = useCallback(() => (wakeRef.current ??= wakeUp().finally(() => { wakeRef.current = null; setWoke((n) => n + 1); })), [wakeUp]);
   const seq = useRef(0);
+  const stopping = useRef(false), undoing = useRef(new Set<string>());   // a second press while the first is on its way asks nothing
+  const sends = useRef<Promise<void>>(Promise.resolve());   // the requests asked so far, each until the server has taken or refused it
   // `assets`: the images that go with the words (an app's); they go with the request, after the wake when it is asleep
   const request = useCallback((text: string, assets: ChangeAsset[] = []): Promise<Requested> => {
     const { here: pg, chip: on, asleep: sleeping, giveBack: back } = latest.current;
@@ -118,14 +126,21 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
           fail(ASSET_GONE);   // an image it names was removed (another tab): the words come back, the chips of the gone images go
           return 'gone';
         }
-        // more images than one change takes (the composer stops the seventh; an old tab or a race can still get here): the API's own sentence
-        return fail(e instanceof StudioError && e.status === 400 && e.message === TOO_MANY_ASSETS ? TOO_MANY_ASSETS : 'Studio couldn’t start that change.');
+        // the API's own sentence when it refused with a reason (a change already under way, more images than one change takes), else ours
+        return fail(actionFailed(e, 'Studio couldn’t start that change.'));
       },
     );
     setPending((xs) => [...xs, { key, text, page, images: assets }]);
     setComparing(null);
-    // sending while asleep wakes it first
-    return sleeping || wakeRef.current ? wakeOnce().then(send, () => fail('Studio couldn’t wake the preview.')) : send();
+    const before = sends.current;
+    const sent = (async (): Promise<Requested> => {
+      // sending while asleep wakes it first
+      if (sleeping || wakeRef.current) { try { await wakeOnce(); } catch (e) { return fail(actionFailed(e, 'Studio couldn’t wake the preview.')); } }
+      await before;   // a request asked before this one is taken or refused first, so which of two is refused never depends on which arrived first
+      return send();
+    })();
+    sends.current = sent.then(() => {}, () => {});
+    return sent;
   }, [requestChange, wakeOnce]);
 
   // Try again on a change that failed: the same words and the images of it that are still there; if it can't be started they all come back to the composer
@@ -148,14 +163,17 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
     cinder,
     request,
     retry,
+    /** The changes while they are not there (loading, or why not); null once read. A project with nothing built has none to read. */
+    read: !built || jobs ? null : readOf(jobsRead),
     /** Stop the change being made: the app stays as it was. */
-    stop: () => { if (running) act({ id: running.id, action: 'cancel' }).catch(() => toast.error('Studio couldn’t stop.')); },
-    undo: (id: string) => { undoChange(id).catch(() => toast.error('Studio couldn’t undo that.')); },
+    stop: () => { if (running && !stopping.current) { stopping.current = true; act({ id: running.id, action: 'cancel' }).catch((e) => toast.error(actionFailed(e, 'Studio couldn’t stop.'))).finally(() => { stopping.current = false; }); } },
+    undo: (id: string) => { if (!undoing.current.has(id)) { undoing.current.add(id); undoChange(id).catch((e) => toast.error(actionFailed(e, 'Studio couldn’t undo that.'))).finally(() => undoing.current.delete(id)); } },
     restoring,
     askRestore: setRestoring,
     closeRestore: () => setRestoring(null),
-    wake: () => { wakeOnce().catch(() => toast.error('Studio couldn’t wake the preview.')); },
+    wake: () => { wakeOnce().catch((e) => toast.error(actionFailed(e, 'Studio couldn’t wake the preview.'))); },
     waking,
+    woke,
     here, setHere, chip, setChip, follow, setFollow, following, setFollowing,
     /** A page to open in the preview (a chip, a step, a card): the App view goes there. */
     go,
@@ -165,7 +183,7 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
     /** Needs new data: the Plan, with the ask in the composer. */
     toPlan: (ask: string) => { setView('plan'); latest.current.giveBack(ask); },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` says a run was added
-  }), [slug, site, pages, changes, version, store, running, shown, cinder, request, retry, act, undoChange, restoring, wakeOnce, waking, here, setHere, chip, follow, setFollow, following, go, setView, comparing]);
+  }), [slug, site, pages, changes, version, store, running, shown, built, jobs, jobsRead, cinder, request, retry, act, undoChange, restoring, wakeOnce, waking, woke, here, setHere, chip, follow, setFollow, following, go, setView, comparing]);
 }
 
 export type ChangeHost = ReturnType<typeof useChangeHost>;
@@ -220,6 +238,9 @@ export function ChangeThread({ project: p }: { project: Project | undefined }) {
   const at = foldAt ?? 0;
   return (
     <>
+      {ch.read && (ch.read.error
+        ? <Notice kind="danger" action={{ label: 'Try again', onClick: ch.read.retry, busy: ch.read.fetching }}>{loadFailed(ch.read.error, 'The changes')}</Notice>
+        : <Waiting label="Loading the changes" />)}
       {at > 0 && <Fold n={at}>{asks.slice(0, at).map((j) => <ChangeTurn key={j.id} job={j} />)}</Fold>}
       {asks.slice(at).map((j) => <ChangeTurn key={j.id} job={j} />)}
       {ch.pending.map((w) => {

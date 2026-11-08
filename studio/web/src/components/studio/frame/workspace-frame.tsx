@@ -5,7 +5,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Composer } from '@/components/kiln/composer';
 import { YouMsg } from '@/components/kiln/msg';
+import { Notice } from '@/components/kiln/notice';
 import { Split } from '@/components/kiln/split';
+import { Gone, StateButton, Waiting } from '@/components/studio/states/states';
 import { IMAGE_TYPES, useAttachments, type Taken } from '@/components/studio/thread/attachments';
 import { BuildContext, BuildThread, useBuildHost } from '@/components/studio/thread/build';
 import { ChangeContext, ChangeThread, useChangeHost } from '@/components/studio/thread/change';
@@ -13,10 +15,12 @@ import { Interview, InterviewContext, useInterviewHost } from '@/components/stud
 import { PlanContext, PlanThread, usePlanHost } from '@/components/studio/thread/plan';
 import { Thread } from '@/components/studio/thread/thread';
 import { useCinder, type CinderApi } from '@/hooks/use-cinder';
+import { useKeptWords } from '@/lib/use-kept-words';
 import { minInside } from '@/hooks/use-split';
 import type { Project, ProjectStatus } from '@/lib/mock/studio/schemas';
 import { isWorking, useProject } from '@/lib/studio/api';
 import { useDetail, useDetailShortcut, type Detail } from '@/lib/studio/detail';
+import { loadFailed, staleFailed, whyFailed } from '@/lib/studio/failure';
 import { composerMode, defaultView, viewLabel, viewLocks, VIEWS, type ComposerMode, type View } from '@/lib/studio/views';
 import { CommandMenu } from './command-menu';
 import { PhoneTabs, type Tab } from './phone-tabs';
@@ -82,18 +86,21 @@ const moodOf = (p: Project) =>
  * default, so with no view chosen it follows the status as it changes (the status-change rule); a chosen view stays.
  */
 export function WorkspaceFrame({ slug }: { slug: string }) {
-  const { data: p, error } = useProject(slug);
+  const projectRead = useProject(slug);
+  const { data: p, error } = projectRead;
+  const gone = !!error && whyFailed(error) === 'gone';   // no such project: it was never here, or it was deleted while it was open
   const search = useSearchParams();
   const router = useRouter();
   const [detail, setDetail] = useDetail();
   const [swapped, setSwapped] = useState(() => { try { return localStorage.getItem(SWAP_KEY) === '1'; } catch { return false; } });
   const [cmdk, setCmdk] = useState(false);
   const [tab, setTab] = useState<Tab | null>(null);
-  const [draft, setDraft] = useState(() => search.get('ask') ?? '');   // the composer's text: `?ask=` brings a sentence to send
+  const words = useKeptWords(`studio.words.${slug}`, search.get('ask') ?? undefined);   // the composer's text, kept as it is typed: `?ask=` brings a sentence to send
+  const { text: draft, set: setDraft } = words;
   const flip = useRef<[Element, DOMRect][] | null>(null);
   const cinder = useCinder(CINDER_HOME);
   const interview = useInterviewHost(slug, p);
-  const giveBack = useCallback((text: string) => setDraft((d) => (d.trim() ? `${d}\n${text}` : text)), []);   // words handed back never replace new ones
+  const giveBack = useCallback((text: string) => setDraft((d) => (d.trim() ? `${d}\n${text}` : text)), [setDraft]);   // words handed back never replace new ones
   const replace = useCallback((set: Record<string, string | null>) => {
     const q = new URLSearchParams(search.toString());
     for (const [k, v] of Object.entries(set)) { if (v === null) q.delete(k); else q.set(k, v); }
@@ -126,7 +133,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const mode: ComposerMode = !p ? 'none' : view === 'plan' && composerMode(p) === 'change' ? 'edit-plan' : composerMode(p);
   // the images attached go with a message sent in these modes (a website's with any message; an app's only with a change), wherever it is sent from
   const asking = mode === 'change' || mode === 'wake';
-  const takes = site || asking;
+  const takes = asking || (site && mode === 'answer');   // chips are taken only where a message can carry them: they are not drained by words that are queued or sent to the plan
   const label = viewLabel(p ?? { kind: 'APP' }, view);
   const mood = p ? moodOf(p) : null;
 
@@ -171,31 +178,22 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const buildThread = useMemo(() => <BuildThread project={p} setView={setView} />, [p, setView]);
   const changeThread = useMemo(() => <ChangeThread project={p} />, [p]);
 
-  if (error && !p) {
-    return (
-      <main className="s-gone">
-        <p>This project isn’t here.</p>
-        <button type="button" className="k-btn k-btn--secondary" onClick={() => router.push('/')}><span className="k-btn__label">All projects</span></button>
-      </main>
-    );
-  }
-
   // drafting, words go to the interview; with a plan, they change it (while Studio plans, once it is done); while it builds,
   // they wait to change the running app (a build that needs help is fixed first); a live app is changed (a sleeping one wakes
   // first); while a change is made, they stay in the composer for the next one. They come back if Studio couldn't take them
   const planning = p?.status === 'SPECCING' || p?.status === 'READY';
   const building = p?.status === 'BUILDING';
   const dispatch = (text: string, taken: Taken | null) => {
-    const back = (ok: boolean) => { if (!ok) setDraft((d) => d || text); };
-    if (mode === 'answer') { setDraft(''); void interview.ask(text.trim()).then(back); }
-    else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { setDraft(''); void plan.edit(text.trim()).then(back); }
-    else if (mode === 'fix' && p?.status === 'FAILED') { setDraft(''); build.queue(text.trim()); build.fix(); }   // the change waits for the app; the fix goes now
-    else if (mode === 'stop' && planning) { setDraft(''); plan.queue(text.trim()); }
-    else if (mode === 'stop' && building) { setDraft(''); build.queue(text.trim()); }
+    const back = (ok: boolean) => { if (ok) words.finish(); else setDraft((d) => d || text); };   // the words stay kept until it is known they went
+    if (mode === 'answer') { words.begin(); void interview.ask(text.trim()).then(back); }
+    else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { words.begin(); void plan.edit(text.trim()).then(back); }
+    else if (mode === 'fix' && p?.status === 'FAILED') { words.begin(); words.finish(); build.queue(text.trim()); build.fix(); }   // the change waits for the app; the fix goes now
+    else if (mode === 'stop' && planning) { words.begin(); words.finish(); plan.queue(text.trim()); }
+    else if (mode === 'stop' && building) { words.begin(); words.finish(); build.queue(text.trim()); }
     else if (mode === 'change' || mode === 'wake') {
-      setDraft('');
+      words.begin();
       // an app's change names the images that go with it; a website's reads them all. A change that could not be started gives its chips back
-      void change.request(text.trim(), site ? [] : taken?.images ?? []).then((out) => { if (taken && out !== 'sent') void attach.restore(taken, out === 'gone'); });
+      void change.request(text.trim(), site ? [] : taken?.images ?? []).then((out) => { back(out === 'sent'); if (taken && out !== 'sent') void attach.restore(taken, out === 'gone'); });
     }
   };
   // words that refer to an image go after it has been added (its chip says so); until then they show in the thread, and if the image
@@ -205,7 +203,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     const go = () => dispatch(text, takes ? attach.take() : null);
     if (!(takes && attach.busy)) { go(); return; }
     const key = ++heldKey.current;
-    setDraft('');
+    words.begin();
     setHeld((h) => [...h, { key, text }]);
     void attach.settled().then((ok) => {
       setHeld((h) => h.filter((x) => x.key !== key));
@@ -223,10 +221,23 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   // plans or builds, and not on the Plan's changes
   const offersImages = site ? asking || mode === 'answer' : asking && view === 'app';
   const shownTab: Tab = tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel');
+  // no project to work on: it is still loading, or it could not be read, or it is not there (deleted while it was open too). The top bar stays, so the person can go elsewhere
+  const blocked = !p || gone;
+  const why = error ? whyFailed(error) : null;
+  const projectState = !blocked ? null : !error ? <Waiting label="Loading the project" /> : (
+    <Gone
+      sentence={why === 'gone' ? 'This project isn’t here.' : why === 'forbidden' ? 'You don’t have access to this project.' : loadFailed(error, 'This project')}
+      tech={error instanceof Error ? error.message : undefined}
+    >
+      {why !== 'gone' && why !== 'forbidden' && <StateButton primary busy={projectRead.isFetching} onClick={() => void projectRead.refetch()}>Try again</StateButton>}
+      <StateButton primary={why === 'gone' || why === 'forbidden'} onClick={() => router.push('/')}>All projects</StateButton>
+    </Gone>
+  );
   return (
     <Ctx.Provider value={ws}><InterviewContext.Provider value={interview}><PlanContext.Provider value={plan}><BuildContext.Provider value={build}><ChangeContext.Provider value={change}>
       <div className="s-app">
         <TopBar onSearch={() => setCmdk(true)} />
+        {projectState ?? <>
         <Split
           className="s-body"
           data-tab={shownTab}
@@ -247,6 +258,12 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
           b={{ className: 's-panel', label, children: panel }}
         />
         <PhoneTabs tab={shownTab} onTab={setTab} panel={label} />
+        {error && p && !gone && (
+          <div className="s-over">
+            <Notice kind="warning" action={{ label: 'Try again', onClick: () => void projectRead.refetch(), busy: projectRead.isFetching }}>{staleFailed(error, 'This project')}</Notice>
+          </div>
+        )}
+        </>}
       </div>
       <CommandMenu open={cmdk} onClose={() => setCmdk(false)} />
       {sheet === 'usage' && <UsageSheet onClose={() => setSheet(null)} />}

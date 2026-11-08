@@ -20,6 +20,7 @@ import { Steps, type StepItem } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { keys, useJobAction, useJobs, useRequestChange } from '@/lib/studio/api';
+import { actionFailed } from '@/lib/studio/failure';
 import type { View } from '@/lib/studio/views';
 import { BuildRun, errorSentence, type BuildStep, type StepSub } from './build-run';
 import { fresh, followJob, Line, Runs, useQueuedWords } from './runs';
@@ -94,7 +95,7 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
     const text = pending.texts.join('\n');
     requestChange(text, {
       onSuccess: () => setPending({ texts: pending.texts, sent: true }),
-      onError: () => { toast.error('Studio couldn’t start that change.'); setPending(null); latest.current.giveBack(text); },
+      onError: (e) => { toast.error(actionFailed(e, 'Studio couldn’t start that change.')); setPending(null); latest.current.giveBack(text); },
       onSettled: () => { sending.current = false; },
     });
   }, [pending, p?.status, requestChange, setPending, latest]);
@@ -119,12 +120,12 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
     /** Stop the build: what is made is kept; words waiting for it go back to the composer. */
     stop: () => {
       const n = newest;
-      if (!n?.run.live) return;
-      act({ id: n.job.id, action: 'cancel' }, { onSuccess: () => { n.run.halt(); returnQueued(); }, onError: () => toast.error('Studio couldn’t stop.') });
+      if (!n?.run.live || acting) return;
+      act({ id: n.job.id, action: 'cancel' }, { onSuccess: () => { n.run.halt(); returnQueued(); }, onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t stop.')) });
     },
     /** Fix it for me, Carry on: it goes on from the pages it had. */
-    fix: () => { if (newest) act({ id: newest.job.id, action: 'continue' }, { onError: () => toast.error('Studio couldn’t carry on.') }); },
-    retry: () => { if (newest) act({ id: newest.job.id, action: 'retry' }, { onError: () => toast.error('Studio couldn’t try again.') }); },
+    fix: () => { if (newest && !acting) act({ id: newest.job.id, action: 'continue' }, { onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t carry on.')) }); },
+    retry: () => { if (newest && !acting) act({ id: newest.job.id, action: 'retry' }, { onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t try again.')) }); },
     /** A page named in a step: light its node on the map a moment. */
     show: (id: string) => list.find((x) => x.run.attached)?.run.light(id),
     /** Words sent while Studio builds (or while it needs help): shown now, made as a change when the app runs (several go as one). */

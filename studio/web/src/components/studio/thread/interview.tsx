@@ -25,6 +25,10 @@ import { Question, useAnswerKeys } from '@/components/kiln/question';
 import { toast } from '@/components/kiln/toast';
 import type { Message, Project } from '@/lib/mock/studio/schemas';
 import { StudioError, keys, sendAnswer, useApproveBrief, useMessages } from '@/lib/studio/api';
+import { Notice } from '@/components/kiln/notice';
+import { Waiting } from '@/components/studio/states/states';
+import { actionFailed, loadFailed } from '@/lib/studio/failure';
+import { readOf } from '@/lib/studio/reads';
 import { composerMode, type View } from '@/lib/studio/views';
 import { lineOf, readThread, samePatch, type Line } from './line';
 import { readEdit } from './read-edit';
@@ -59,7 +63,8 @@ function applied(brief: Brief | SiteBrief, e: Parameters<typeof patchOfEvent>[0]
 
 export function useInterviewHost(slug: string, p: Project | undefined) {
   const qc = useQueryClient();
-  const { data: messages } = useMessages(slug);
+  const messagesRead = useMessages(slug);
+  const { data: messages } = messagesRead;
   const [turn, setTurn] = useState<Turn | null>(null);
   const [live, setLive] = useState<Brief | SiteBrief | null>(null);
   /** The answer being pointed at (or picked): the question's id and the option's place in its list. */
@@ -101,7 +106,7 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
     const fold = window.setTimeout(() => setTurn((t) => t && { ...t, folded: true }), 160);   // the pick shows, then steps back
     const site = latest.current.kind === 'SITE';
     let brief: Brief | SiteBrief | null = qc.getQueryData<{ data: Brief | SiteBrief }>(keys.brief(slug))?.data ?? null;
-    let ok = true, unsaved = false, seen = 0;
+    let ok = true, unsaved = false, seen = 0, why: unknown;
     try {
       const stream = sendAnswer(slug, text, at >= 0 && from ? { pick: { message: from.id, option: at } } : {});
       for (let r = await stream.next(); !r.done; r = await stream.next()) {
@@ -118,11 +123,12 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
           break;
         } else if (e.type === 'error') { ok = false; unsaved = e.code === 'unsaved'; }
       }
-    } catch {
+    } catch (e) {
       ok = false;
+      why = e;
     }
     clearTimeout(fold);
-    if (!ok) toast.error(unsaved ? BRIEF_UNSAVED : INTERVIEW_READ_FAILED);   // unsaved: what was shown live is taken back when the brief is read again below
+    if (!ok) toast.error(unsaved ? BRIEF_UNSAVED : actionFailed(why, INTERVIEW_READ_FAILED));   // unsaved: what was shown live is taken back when the brief is read again below
     await Promise.all([keys.messages(slug), keys.brief(slug), keys.project(slug)].map((k) => qc.invalidateQueries({ queryKey: k })));
     setTurn(null);
     setLive(null);
@@ -176,6 +182,8 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
     ask: (text: string, picked?: number) => queue(() => run(text, picked)),
     /** Words the person wrote into the brief, after any turn under way: not an answer, so the open question stays open. Resolves true when Studio recorded something. */
     edit: (text: string) => queue(() => runEdit(text)),
+    /** The conversation while it is not there (loading, or why not); null once it has been read. */
+    read: messages ? null : readOf(messagesRead),
   };
 }
 
@@ -189,7 +197,7 @@ export function useInterview(): InterviewHost {
 
 /** The interview's part of the thread. */
 export function Interview({ project: p, setView }: { project: Project | undefined; setView: (v: View) => void }) {
-  const { slug, thread, turn: t, open, answering, ask, setPreview } = useInterview();
+  const { slug, thread, turn: t, open, answering, ask, setPreview, read } = useInterview();
   const approve = useApproveBrief(slug);
   const [readyAtFirst, setReadyAtFirst] = useState<boolean | null>(null);   // the card rises in only when it arrives while you are here
   if (p && readyAtFirst === null) setReadyAtFirst(p.briefReady);
@@ -200,6 +208,11 @@ export function Interview({ project: p, setView }: { project: Project | undefine
   const line = t ? (t.folded ? t.asked : t.from) : thread.last;
   const streaming = !!t?.folded && !t.asked;
 
+  if (read) {   // the conversation is not there yet, or could not be read: the thread says so (the person's own words are in the composer, untouched)
+    return read.error
+      ? <Notice kind="danger" action={{ label: 'Try again', onClick: read.retry, busy: read.fetching }}>{loadFailed(read.error, 'The conversation')}</Notice>
+      : <Waiting label="Loading the conversation" />;
+  }
   return (
     <>
       {answered.length > 0
@@ -218,7 +231,7 @@ export function Interview({ project: p, setView }: { project: Project | undefine
           kind="brief" state={approve.isPending || approve.isSuccess ? 'busy' : 'open'} enter={readyAtFirst === false}
           title="The brief is ready to plan"
           facts={<><span className="k-num">{p.coverage}%</span> covered · nothing blocking · version <span className="k-num">{p.briefVersion}</span></>}
-          onApprove={() => approve.mutate(undefined, { onSuccess: () => setView('plan'), onError: (e) => toast.error(e instanceof StudioError && e.status === 409 ? BRIEF_MOVED : 'The brief wasn’t approved.') })}
+          onApprove={() => approve.mutate(undefined, { onSuccess: () => setView('plan'), onError: (e) => toast.error(e instanceof StudioError && e.status === 409 ? BRIEF_MOVED : actionFailed(e, 'The brief wasn’t approved.')) })}
           onSecondary={() => document.querySelector<HTMLTextAreaElement>('.k-composer__input')?.focus()}
         />
       )}

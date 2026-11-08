@@ -23,6 +23,7 @@ import { BRIEF_UNSAVED, INTERVIEW_READ_FAILED, REMOVE_CONFLICT, itemText, type B
 import { toast } from '@/components/kiln/toast';
 import { useKilnWrite } from '@/hooks/use-kiln-write';
 import { StudioError, keys, sendAnswer, usePatchBrief } from '@/lib/studio/api';
+import { actionFailed } from '@/lib/studio/failure';
 import { readEdit } from '@/components/studio/thread/read-edit';
 import { docModel, type AnyBrief, type DocModel } from '@/lib/studio/brief/doc-model';
 import { plainOf, type DocSentence } from '@/lib/studio/brief/sentences';
@@ -219,8 +220,8 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
         if (e.type === 'error') toast.error(e.code === 'unsaved' ? BRIEF_UNSAVED : INTERVIEW_READ_FAILED);
         onEvents?.(e);
       }
-    } catch {
-      toast.error(INTERVIEW_READ_FAILED);
+    } catch (e) {
+      toast.error(actionFailed(e, INTERVIEW_READ_FAILED));
     }
     for (const k of [keys.brief(slug), keys.messages(slug), keys.project(slug)]) qc.invalidateQueries({ queryKey: k });
   });

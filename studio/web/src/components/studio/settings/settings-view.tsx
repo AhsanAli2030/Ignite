@@ -19,7 +19,8 @@ import { useSwap } from '@/components/kiln/use-swap';
 import type { Container, Settings } from '@/lib/mock/studio/schemas';
 import { keys, useContainers, useSettings, useStopPreview, useUpdateSettings } from '@/lib/studio/api';
 import { useDetail } from '@/lib/studio/detail';
-import { LIMITS, builtAgo, limitError, loadFailed, readDraft, sameAs, saveFailed, staleFailed, uptime, whyFailed, writeDraft, type Draft, type Limit, type LimitKey } from '@/lib/studio/settings';
+import { whyFailed, loadFailed, staleFailed } from '@/lib/studio/failure';
+import { LIMITS, builtAgo, limitError, readDraft, sameAs, saveFailed, uptime, writeDraft, type Draft, type Limit, type LimitKey } from '@/lib/studio/settings';
 import { useAuthStore } from '@/lib/stores';
 import { useDebounced } from '@/lib/use-debounced';
 import { useAtOnce } from './use-at-once';
@@ -318,13 +319,13 @@ function PreviewsGroup({ enabled }: { enabled: boolean }) {
         {!rows.length && !list.data && list.error && (
           <div className="k-srow">
             <div className="k-srow__text"><span className="k-srow__label" role="status">{loadFailed(list.error, 'Running previews')}</span></div>
-            <div className="k-srow__control"><button type="button" className="k-btn k-btn--secondary k-btn--sm" onClick={() => void list.refetch()}><span className="k-btn__label">Try again</span></button></div>
+            <div className="k-srow__control"><button type="button" className="k-btn k-btn--secondary k-btn--sm" aria-busy={list.isFetching || undefined} onClick={() => void list.refetch()}><span className="k-btn__label">Try again</span><span className="k-spinner" /></button></div>
           </div>
         )}
         {!rows.length && list.data && <div className="s-settings-empty" role="status"><span className="k-cinder" data-cinder="portrait" data-scale="2" data-mood="asleep" ref={mountCinder} />No previews running</div>}
       </div>
       {list.error && list.data && (
-        <Notice kind="warning" action={list.isFetching ? undefined : { label: 'Try again', onClick: () => void list.refetch() }}>{staleFailed(list.error, 'Running previews')}</Notice>
+        <Notice kind="warning" action={{ label: 'Try again', onClick: () => void list.refetch(), busy: list.isFetching }}>{staleFailed(list.error, 'Running previews')}</Notice>
       )}
     </Group>
   );
@@ -369,7 +370,7 @@ export function SettingsView() {
   const q = useSettings(admin);
   const s = q.data;
   const forbidden = !admin || whyFailed(q.error) === 'forbidden';
-  const failed = !!q.error && !s && !q.isFetching;
+  const failed = !!q.error && !s;   // it stays while Try again asks again (busy), so the sentence and its button never come and go
   const stale = !!q.error && !!s && !forbidden;   // a refresh failed: what is shown stays, and says it may be old
   return (
     <div className="s-settings">
@@ -378,12 +379,12 @@ export function SettingsView() {
         {forbidden ? (
           <div className="s-settings-state"><div className="s-settings-empty" role="status"><span className="k-cinder" data-cinder="portrait" data-scale="2" data-mood="asleep" ref={mountCinder} />Settings are for admins.</div></div>
         ) : failed ? (
-          <div className="s-settings-state"><Notice kind="danger" action={{ label: 'Try again', onClick: () => void q.refetch() }}>{loadFailed(q.error, 'Settings')}</Notice></div>
+          <div className="s-settings-state"><Notice kind="danger" action={{ label: 'Try again', onClick: () => void q.refetch(), busy: q.isFetching }}>{loadFailed(q.error, 'Settings')}</Notice></div>
         ) : (
           <>
             {stale && (
               <div className="s-settings-state">
-                <Notice kind="warning" action={q.isFetching ? undefined : { label: 'Try again', onClick: () => void q.refetch() }}>{staleFailed(q.error, 'Settings')}</Notice>
+                <Notice kind="warning" action={{ label: 'Try again', onClick: () => void q.refetch(), busy: q.isFetching }}>{staleFailed(q.error, 'Settings')}</Notice>
               </div>
             )}
             <SectionNav />

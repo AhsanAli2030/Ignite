@@ -3,9 +3,11 @@
 import { useId, useState, type ReactNode } from 'react';
 import { useLiveCinderShown } from '@/hooks/use-cinder';
 import { useDetail } from '@/lib/studio/detail';
+import { COPY_DENIED } from '@/lib/studio/failure';
 import { cn } from '@/lib/utils';
 import { Icon } from './icon';
 import { tip } from './tooltip-attrs';
+import { toast } from './toast';
 import { useSwap } from './use-swap';
 
 const mountCinder = (el: HTMLElement | null) => { if (el) window.Kiln?.cinder.mount(el); };
@@ -53,9 +55,11 @@ export function ErrorCard({ title, sentence, details, state = 'error', verb = 'F
 
   const copy = () => {
     if (copied) return;
-    void navigator.clipboard?.writeText(context ? `${context}\n${details}` : details).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    // "Copied" only when it was: a clipboard that refuses (no permission, a page that is not secure) is said once, in a toast
+    (navigator.clipboard?.writeText(context ? `${context}\n${details}` : details) ?? Promise.reject(new Error('no clipboard'))).then(
+      () => { setCopied(true); setTimeout(() => setCopied(false), 1800); },
+      () => toast.error(COPY_DENIED),
+    );
   };
   const busy = state !== 'error';
 

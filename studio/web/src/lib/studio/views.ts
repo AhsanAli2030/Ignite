@@ -19,7 +19,7 @@ const DEFAULT: Record<Exclude<ProjectStatus, 'ARCHIVED'>, View> = {
 
 /** The view a project opens on. An archived project opens on the furthest view it reached. */
 export function defaultView(p: Project): View {
-  if (p.status !== 'ARCHIVED') return DEFAULT[p.status];
+  if (p.status !== 'ARCHIVED') return DEFAULT[p.status] ?? 'brief';   // a status this Studio doesn't know (the API is newer): the brief, where nothing can go wrong
   return p.preview ? 'app' : p.lastBuild ? 'build' : p.briefApproved ? 'plan' : 'brief';
 }
 
@@ -52,6 +52,7 @@ export function composerMode(p: Project): ComposerMode {
     case 'LIVE': return 'change';
     case 'STOPPED': return 'wake';
     case 'ARCHIVED': return 'none';
+    default: return 'none';   // a status this Studio doesn't know: nothing is sent until it does
   }
 }
 
@@ -83,7 +84,10 @@ export function statusWordsOf(status: string, detail: 'simple' | 'technical' = '
 }
 
 /** Websites and apps share the words: their Plan is the same stage. */
-export const statusWords = (p: Project, detail: 'simple' | 'technical'): StatusWords => statusWordsOf(p.status, detail)!;
+export const statusWords = (p: Project, detail: 'simple' | 'technical'): StatusWords => statusWordsOf(p.status, detail) ?? UNKNOWN;
+
+/** A status this Studio doesn't know (the API is newer): said plainly, never a crash. */
+const UNKNOWN: StatusWords = { label: 'Status unknown', icon: 'question', tone: 'muted' };
 
 /** A link to a view of a project: `job` opens Build on that job, `ask` opens Plan with the sentence in the composer. */
 export function viewHref(slug: string, v: View, extra: { job?: string; ask?: string } = {}): string {

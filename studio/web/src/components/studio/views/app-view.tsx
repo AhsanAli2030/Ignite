@@ -21,6 +21,7 @@ import { useChange, type AppPage } from '@/components/studio/thread/change';
 import { useTicks } from '@/components/studio/thread/runs';
 import { useBridge } from '@/components/studio/workspace/bridge';
 import { srcUrl } from '@/lib/studio/api';
+import { COPY_DENIED } from '@/lib/studio/failure';
 import { titleOf } from '@/lib/studio/changes';
 import { SiteInbox } from './site-inbox';
 import './app-view.css';
@@ -64,7 +65,7 @@ export default function AppView() {
   const [device, setDevice] = useState<Device>('desktop');
   const [src, setSrc] = useState<string | null>(() => ch.go?.path ?? null);   // a page asked for before the view opened
   const [reloadKey, setReloadKey] = useState(0);
-  const up = useAnswering(base, String(awake));
+  const up = useAnswering(base, `${awake}|${ch.woke}|${reloadKey}`);   // asked again when it wakes, and when the person reloads
   const at = bridge.path ?? src ?? '/';   // the app opens where it lands (a real app sends each role to its own first page)
   const here = pageAt(ch.pages, at);
 
@@ -73,6 +74,7 @@ export default function AppView() {
   useTicks(run);
   const target = run?.state.focus?.page ?? null;
   const asleep = p?.status === 'STOPPED' || !awake || up === false;
+  const down = asleep && awake && p?.status !== 'STOPPED';   // it is meant to be running and does not answer: not asleep, so it is not called that
   const state = asleep ? 'asleep'
     : ch.changes.undoing ? 'updating'
     : ch.running && ch.follow && target && (target.path ? same(target.path, at) : target.id === here?.id) ? 'following'
@@ -209,7 +211,7 @@ export default function AppView() {
   const copyLogin = (l: { label: string; email: string; password: string }) => {
     (navigator.clipboard?.writeText(`${l.email} ${l.password}`) ?? Promise.reject()).then(   // no clipboard off https: say so
       () => toast.success(`Copied the ${l.label.toLowerCase()} sign-in.`),
-      () => toast.error('Copying isn’t allowed here.'),
+      () => toast.error(COPY_DENIED),
     );
   };
 
@@ -271,8 +273,8 @@ export default function AppView() {
           <div className="k-deviceframe__notice" role="status"><span className="k-spinner k-spinner--heat" /><span>Updating {name}</span></div>
           <div className="k-deviceframe__sleep" role="status">
             <div className="s-live-sleep" data-cinder-perch="center" ref={nest}>
-              <h4 className="k-deviceframe__sleep-title">The preview is asleep</h4>
-              <p className="s-live-sleep-why">It sleeps after 30 minutes unused</p>
+              <h4 className="k-deviceframe__sleep-title">{down ? 'The preview isn’t answering' : 'The preview is asleep'}</h4>
+              <p className="s-live-sleep-why">{down ? 'Waking it starts it again' : 'It sleeps after 30 minutes unused'}</p>
             </div>
             <button type="button" className="k-btn k-btn--secondary k-btn--sm" aria-busy={ch.waking || undefined} onClick={wake}>
               <span className="k-btn__label"><Icon name="power" size="sm" />Wake it</span><span className="k-spinner" />

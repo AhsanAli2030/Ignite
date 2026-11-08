@@ -4,10 +4,11 @@ import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { Command, useCommandState } from 'cmdk';
-import { toast } from 'sonner';
+import { toast } from '@/components/kiln/toast';
 import { Icon } from '@/components/kiln/icon';
 import { Kbds } from '@/components/kiln/kbd';
 import { useApproveBrief, useApproveSpec, useJobAction, useJobs, useProjects } from '@/lib/studio/api';
+import { actionFailed } from '@/lib/studio/failure';
 import { useDetail } from '@/lib/studio/detail';
 import { homeHref, statusWords, viewLocks, VIEWS, type View } from '@/lib/studio/views';
 import { useWorkspace } from './workspace-frame';
@@ -59,15 +60,15 @@ function Menu({ onClose }: { onClose: () => void }) {
   const run = (f: () => void) => () => { close(); f(); };
   const locks = p ? viewLocks(p) : {};
   const running = jobs?.find((j) => j.status === 'RUNNING' || j.status === 'QUEUED');
-  const fail = (e: Error) => toast.error(e.message);
+  const fail = (what: string) => (e: Error) => toast.error(actionFailed(e, what));
   const actions = [
     p?.status === 'DRAFTING' && p.briefReady && (
-      <Row key="ab" icon="check-circle" label="Approve the brief" end={<Kbds keys={['⌘', '↵']} />} onSelect={run(() => approveBrief.mutate(undefined, { onSuccess: () => setView('plan'), onError: fail }))} />
+      <Row key="ab" icon="check-circle" label="Approve the brief" end={<Kbds keys={['⌘', '↵']} />} onSelect={run(() => approveBrief.mutate(undefined, { onSuccess: () => setView('plan'), onError: fail('The brief wasn’t approved.') }))} />
     ),
     p?.status === 'SPEC_READY' && (
-      <Row key="ap" icon="check-circle" label="Approve the plan and build" end={<Kbds keys={['⌘', '↵']} />} onSelect={run(() => approveSpec.mutate(undefined, { onSuccess: () => setView('build'), onError: fail }))} />
+      <Row key="ap" icon="check-circle" label="Approve the plan and build" end={<Kbds keys={['⌘', '↵']} />} onSelect={run(() => approveSpec.mutate(undefined, { onSuccess: () => setView('build'), onError: fail('The plan wasn’t approved.') }))} />
     ),
-    running && <Row key="stop" icon="stop" label="Stop" end={<Kbds keys={['Esc']} />} onSelect={run(() => jobAction.mutate({ id: running.id, action: 'cancel' }, { onError: fail }))} />,
+    running && <Row key="stop" icon="stop" label="Stop" end={<Kbds keys={['Esc']} />} onSelect={run(() => jobAction.mutate({ id: running.id, action: 'cancel' }, { onError: fail('Studio couldn’t stop.') }))} />,
     p?.preview && <Row key="tab" icon="arrow-square-out" label="Open in a new tab" onSelect={run(() => window.open(p.preview!.webUrl, '_blank', 'noopener'))} />,
     <Row key="detail" icon="eye" label={detail === 'technical' ? 'Switch to Simple' : 'Switch to Technical'} end={<Kbds keys={['⇧', '⌘', 'T']} />} onSelect={run(() => setDetail(detail === 'technical' ? 'simple' : 'technical'))} />,
     <Row key="theme" icon={resolvedTheme === 'light' ? 'moon' : 'sun'} label={resolvedTheme === 'light' ? 'Use the dark theme' : 'Use the light theme'} onSelect={run(() => setTheme(resolvedTheme === 'light' ? 'dark' : 'light'))} />,

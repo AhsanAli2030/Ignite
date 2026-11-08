@@ -114,3 +114,15 @@ describe('links', () => {
     expect(homeHref(project('LIVE', { preview: live }))).toBe('/p/harbour?view=app');
   });
 });
+
+describe('a status this Studio has never heard of (the API is newer)', () => {
+  const unknown = project('PAUSED' as ProjectStatus, { briefApproved: true, specApproved: true, preview: live });
+  test('it opens on the brief, sends nothing, is read-only, and is said plainly', () => {
+    expect(defaultView(unknown)).toBe('brief');
+    expect(composerMode(unknown)).toBe('none');
+    expect(readOnly(unknown)).toBe(true);
+    expect(liveView(unknown)).toBeNull();
+    expect(statusWords(unknown, 'simple')).toEqual({ label: 'Status unknown', icon: 'question', tone: 'muted' });
+    expect(homeHref(unknown)).toBe('/p/harbour?view=brief');
+  });
+});

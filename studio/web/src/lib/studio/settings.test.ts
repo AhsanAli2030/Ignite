@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
-import { LIMITS, builtAgo, limitError, loadFailed, sameAs, saveFailed, staleFailed, uptime } from './settings';
+import { loadFailed, staleFailed } from './failure';
+import { LIMITS, builtAgo, limitError, sameAs, saveFailed, uptime } from './settings';
 
 const L = Object.fromEntries(LIMITS.map((l) => [l.key, l]));
 

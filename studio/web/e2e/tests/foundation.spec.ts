@@ -36,25 +36,27 @@ test.describe('foundation', () => {
     await expect(page.locator('html')).not.toHaveClass(/(^|\s)dark(\s|$)/);
   });
 
-  // Kiln's reset (`button { font: inherit; color: inherit; margin: 0 }`) must not beat Tailwind utilities on the shadcn kit.
-  // The classes are shadcn's default Button plus two margins; Tailwind only emits classes some source file uses (mt-3 and mr-2 are: the dev gallery uses mt-3, the not-found page and the route ErrorBoundary use mr-2).
-  test('tailwind utilities beat kiln resets on a shadcn button', async ({ page }) => {
+  // Kiln's reset (`button { font: inherit; color: inherit; margin: 0; padding: 0 }`) must not beat Tailwind utilities. Tailwind builds only the utilities some source file
+  // uses, so the classes below are ones that are live in src: mt-3 (the Kiln gallery), px-3 py-2 and bg-danger (the voice bar), text-sm font-semibold and text-[var(--ink)] (the gallery's headings).
+  test('tailwind utilities beat kiln resets on a button', async ({ page }) => {
     await page.goto('/');
     const style = await page.evaluate(() => {
       const b = document.createElement('button');
-      b.className = 'inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground mt-3 mr-2';   // Tailwind builds only the utilities the source uses: these are all in src
+      b.className = 'mt-3 px-3 py-2 text-sm font-semibold bg-danger text-[var(--ink)]';
       b.textContent = 'Button';
       document.body.append(b);
       const probe = document.createElement('i');
       const resolve = (token: string) => { probe.style.color = `var(${token})`; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; };
       const cs = getComputedStyle(b);
-      return { color: cs.color, onPrimary: resolve('--on-primary'), bg: cs.backgroundColor, primary: resolve('--primary'), mt: cs.marginTop, mr: cs.marginRight, weight: cs.fontWeight, size: cs.fontSize };
+      return { color: cs.color, ink: resolve('--ink'), text: resolve('--text'), bg: cs.backgroundColor, danger: resolve('--danger'), mt: cs.marginTop, pad: [cs.paddingLeft, cs.paddingTop], weight: cs.fontWeight, size: cs.fontSize };
     });
-    expect(style.color).toBe(style.onPrimary);
-    expect(style.bg).toBe(style.primary);
+    expect(style.color).toBe(style.ink);
+    expect(style.color).not.toBe(style.text);   // the reset would have made it the page's own colour
+    expect(style.bg).toBe(style.danger);
     expect(style.color).not.toBe(style.bg);
-    expect([style.mt, style.mr]).toEqual(['12px', '8px']);
-    expect([style.weight, style.size]).toEqual(['500', '14px']);
+    expect(style.mt).toBe('12px');
+    expect(style.pad).toEqual(['12px', '8px']);
+    expect([style.weight, style.size]).toEqual(['600', '14px']);
   });
 
   test('answered: an act that throws ends the wait with it, and leaves nothing listening', async ({ page }) => {
@@ -71,10 +73,11 @@ test.describe('foundation', () => {
     expect(listeners()).toBe(before);
   });
 
-  test('a page that is not there says so, and Go home goes to Home', async ({ page }) => {
+  test('a page that is not there says so in Kiln’s own state, and Go home goes to Home', async ({ page }) => {
     const res = await page.goto('/nowhere-at-all');
     expect(res?.status()).toBe(404);
-    await expect(page.getByRole('heading', { level: 1, name: 'Page Not Found' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'This page isn’t here.' })).toBeVisible();
+    await expect(page.locator('main .k-btn')).toHaveCount(2);   // Go home, Go back: Kiln buttons, no shadcn ones
     await page.getByRole('link', { name: 'Go home' }).click();
     await expect(page).toHaveURL('/');
     await expect(page.locator('main')).toBeVisible();

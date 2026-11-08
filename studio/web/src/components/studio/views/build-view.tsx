@@ -20,6 +20,7 @@ import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useBuild, type Turn } from '@/components/studio/thread/build';
 import type { BuildRun } from '@/components/studio/thread/build-run';
+import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { usePlan } from '@/components/studio/thread/plan';
 import { useTicks } from '@/components/studio/thread/runs';
 import type { Job } from '@/lib/mock/studio/schemas';
@@ -112,11 +113,12 @@ export default function BuildView() {
   }, [map, site]);
 
   const head = <Head run={run} job={entry?.job ?? null} turn={turn} data={data} detail={detail} site={site} onOpen={() => setView('app')} />;
-  if (!data) return <div className="k-briefpanel s-build-panel">{head}</div>;
+  if (!data) return <div className="k-briefpanel s-build-panel">{head}<PanelState thing="The build" read={plan.read} /></div>;
 
   const flow = <FlowMap ref={setMap} data={data} stage="build" state="raw" look={data.look ?? null} content={(n) => run?.content(n.id) ?? null} />;
   return (
     <div className="k-briefpanel s-build-panel">
+      <StaleNotice thing="The build" read={plan.read} />
       {head}
       {detail === 'technical' ? (
         <Split

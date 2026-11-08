@@ -20,6 +20,8 @@ import { Steps, type StepItem } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { keys, useApproveSpec, useBrief, useEditSpec, useJobAction, useJobs, useSiteBrief, useSpecList, useSpecModel, useTryLook } from '@/lib/studio/api';
+import { actionFailed } from '@/lib/studio/failure';
+import { readOf } from '@/lib/studio/reads';
 import { foldSitePlan, siteSize } from '@/lib/studio/site-plan';
 import { foldSpec, type SpecState } from '@/lib/studio/spec-state';
 import { useDetail } from '@/lib/studio/detail';
@@ -48,16 +50,15 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
   const qc = useQueryClient();
   const site = p?.kind === 'SITE';
   const planned = !!p && p.briefApproved;   // an app's and a website's plan are the same stage
-  const { data: jobs } = useJobs(slug, planned);
+  const jobsRead = useJobs(slug, planned);
+  const { data: jobs } = jobsRead;
   const app = p?.kind === 'APP';
-  const { data: appBrief } = useBrief(slug, undefined, app);   // one endpoint: the server answers with the brief the project has
-  const { data: siteBrief } = useSiteBrief(slug, undefined, site);
+  const appBriefRead = useBrief(slug, undefined, app);   // one endpoint: the server answers with the brief the project has
+  const siteBriefRead = useSiteBrief(slug, undefined, site);
+  const { data: appBrief } = appBriefRead, { data: siteBrief } = siteBriefRead;
+  const read = readOf(site ? siteBriefRead : appBriefRead, jobsRead);   // what the plan and the build draw from; the views say when it is not there
   const running = p?.status === 'SPECCING' || p?.status === 'READY';
   const { data: model } = useSpecModel(slug, app && planned && !running);
-  // an app's spec versions are what the picker lists: each is a passed Plan, Build or Change job, and every number the thread says is its rank there
-  const versionList = useSpecList(slug, app && planned);
-  const versions = versionList.data?.versions;
-  const reading = versionList.isFetching;
   const { mutate: act, isPending: retrying } = useJobAction(slug);
   const { mutate: editSpec, mutateAsync: editSpecAsync } = useEditSpec(slug);
   const { mutate: approveSpec, isPending: approvePending, isSuccess: approved } = useApproveSpec(slug);
@@ -71,6 +72,12 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` says the runs changed
   const list = useMemo(() => specs.flatMap((j) => { const r = store.get(j.id); return r ? [{ job: j, run: r }] : []; }), [specs, store, version]);
   const newest = list[list.length - 1] ?? null;
+  // an app's spec versions are what the picker lists: each is a passed Plan, Build or Change job, and every number the thread says is its rank there. A plan's own `done`
+  // says its number; the list is read only for one that doesn't (an older run), not on every view
+  const unnumbered = list.some((x) => x.run.outcome?.ok && x.run.outcome.version === undefined);
+  const [versionList, behind] = useSpecList(slug, app && planned && unnumbered);
+  const versions = versionList.data?.versions;
+  const reading = versionList.isFetching;
 
   /*
    * The plan's map: the newest run that has pages (a run that starts again from nothing keeps the last plan until it has its
@@ -130,7 +137,7 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     const text = pending.texts.join('\n');
     editSpec(text, {
       onSuccess: () => setPending({ texts: [text], sent: true }),
-      onError: () => { toast.error('Studio couldn’t start that change.'); setPending(null); words.latest.current.giveBack(text); },
+      onError: (e) => { toast.error(actionFailed(e, 'Studio couldn’t start that change.')); setPending(null); words.latest.current.giveBack(text); },
       onSettled: () => { sending.current = false; },
     });
   }, [pending, p?.status, editSpec, setPending, words.latest]);
@@ -148,10 +155,12 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
      */
     lookup: (jobId: string): 'loading' | 'ready' | 'failed' => (!app || !planned ? 'ready'
       : !versions ? (versionList.error ? 'failed' : 'loading')
-      : !versions.some((v) => v.jobId === jobId) && reading ? 'loading' : 'ready'),
+      : !versions.some((v) => v.jobId === jobId) && (reading || behind || jobs?.find((j) => j.id === jobId)?.status !== 'PASSED') ? 'loading' : 'ready'),
     /** Words waiting for the plan, each as it was sent. */
     pending: waiting,
     map,
+    /** The brief and the jobs this is made from: loading, or why not. */
+    read,
     /** A website's plan did not read (an event that doesn't fit it): the map is the brief's pages. */
     unreadable,
     /** A website's look, as the plan has it so far (its typefaces are loaded for the map). */
@@ -159,19 +168,19 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     /** Stop the run: what is made is kept; words waiting for it go back to the composer. */
     stop: () => {
       const n = newest;
-      if (!n?.run.live) return;
-      act({ id: n.job.id, action: 'cancel' }, { onSuccess: () => { n.run.halt(); returnQueued(); }, onError: () => toast.error('Studio couldn’t stop.') });
+      if (!n?.run.live || retrying) return;
+      act({ id: n.job.id, action: 'cancel' }, { onSuccess: () => { n.run.halt(); returnQueued(); }, onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t stop.')) });
     },
-    carryOn: () => { if (newest) act({ id: newest.job.id, action: 'retry' }, { onError: () => toast.error('Studio couldn’t carry on.') }); },
+    carryOn: () => { if (newest && !retrying) act({ id: newest.job.id, action: 'retry' }, { onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t carry on.')) }); },
     retrying,
     /** A change in words: re-plans what it touches. Resolves false when it couldn't start. */
-    edit: (text: string) => editSpecAsync(text).then(() => true, () => { toast.error('Studio couldn’t start that change.'); return false; }),
+    edit: (text: string) => editSpecAsync(text).then(() => true, (e) => { toast.error(actionFailed(e, 'Studio couldn’t start that change.')); return false; }),
     /** Words sent while Studio plans: shown now, sent when the plan is ready (several go as one change). */
     queue: words.queue,
-    approve: (onDone: () => void) => approveSpec(undefined, { onSuccess: onDone, onError: () => toast.error('The plan wasn’t approved.') }),
+    approve: (onDone: () => void) => approveSpec(undefined, { onSuccess: onDone, onError: (e) => toast.error(actionFailed(e, 'The plan wasn’t approved.')) }),
     approving: approvePending || approved,
-    anotherLook: () => tryLook(undefined, { onError: () => toast.error('Another look couldn’t start.') }),
-  }), [slug, list, newest, versions, reading, app, planned, versionList.error, waiting, map, unreadable, siteFold, act, retrying, editSpecAsync, approveSpec, approvePending, approved, tryLook, returnQueued, words.queue]);
+    anotherLook: () => tryLook(undefined, { onError: (e) => toast.error(actionFailed(e, 'Another look couldn’t start.')) }),
+  }), [slug, list, newest, versions, reading, behind, jobs, app, planned, versionList.error, waiting, map, read, unreadable, siteFold, act, retrying, editSpecAsync, approveSpec, approvePending, approved, tryLook, returnQueued, words.queue]);
 }
 
 export type PlanHost = ReturnType<typeof usePlanHost>;

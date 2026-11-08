@@ -56,7 +56,7 @@ export function SiteInbox({ slug }: { slug: string }) {
           <p className="s-inbox__state" role="status">Loading messages</p>
         ) : (
           <>
-            {error && <div className="s-inbox__stale"><Notice kind="warning" action={{ label: 'Try again', onClick: () => void refetch() }}>The list may be out of date.</Notice></div>}
+            {error && <div className="s-inbox__stale"><Notice kind="warning" action={{ label: 'Try again', onClick: () => void refetch(), busy: isFetching }}>The list may be out of date.</Notice></div>}
             {list.length === 0 ? <p className="s-inbox__state">No messages yet</p> : (
               <ul className="k-versions__list s-inbox__list">
                 {list.map((m) => {

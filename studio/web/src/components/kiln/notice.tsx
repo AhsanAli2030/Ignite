@@ -8,15 +8,16 @@ const WORD: Record<NoticeKind, string> = { info: 'Note: ', success: 'Done: ', wa
 
 /**
  * Kiln Notice: one sentence about the state of the work, and where useful an action that ends it ("See why"). A hidden status
- * word leads the sentence for screen readers; `tech` is Technical's mono line under it.
+ * word leads the sentence for screen readers; `tech` is Technical's mono line under it. `action.busy`: the action is under way (a read
+ * that is being tried again): the button stays where it is, says so to assistive technology, and a second press does nothing.
  */
-export function Notice({ kind, children, action, tech }: { kind: NoticeKind; children: ReactNode; action?: { label: string; onClick: () => void }; tech?: string }) {
+export function Notice({ kind, children, action, tech }: { kind: NoticeKind; children: ReactNode; action?: { label: string; onClick: () => void; busy?: boolean }; tech?: string }) {
   return (
     <div className={`k-notice k-notice--${kind}`} role={kind === 'danger' ? 'alert' : 'status'}>
       <Icon name={GLYPH[kind]} className="k-notice__glyph" />
       <p className="k-notice__text">
         <span className="k-sr">{WORD[kind]}</span>{children}
-        {action && <> <button type="button" className="k-notice__action" onClick={action.onClick}>{action.label}<Icon name="caret-right" size="sm" /></button></>}
+        {action && <> <button type="button" className="k-notice__action" aria-busy={action.busy || undefined} onClick={action.busy ? undefined : action.onClick}>{action.label}<Icon name="caret-right" size="sm" /></button></>}
         {tech && <span className="k-notice__tech">{tech}</span>}
       </p>
     </div>

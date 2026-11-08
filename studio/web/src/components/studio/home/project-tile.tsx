@@ -35,7 +35,7 @@ const STATE: Record<ProjectStatus, TileState> = {
   DRAFTING: 'drafting', READY: 'drafting', SPECCING: 'building', SPEC_READY: 'planned', SPEC_FAILED: 'failed',
   BUILDING: 'building', LIVE: 'live', STOPPED: 'live', FAILED: 'failed', ARCHIVED: 'archived',
 };
-export const tileState = (p: Project) => STATE[p.status];
+export const tileState = (p: Project): TileState => STATE[p.status] ?? 'drafting';   // a status this Studio doesn't know sits with the drafts
 
 /** The one thing to do next (a verb and an object); building has none, it says how far it is. */
 const NEXT: Partial<Record<ProjectStatus, string>> = { DRAFTING: 'Continue', READY: 'Continue', SPEC_READY: 'Review the plan', SPEC_FAILED: 'Fix it', FAILED: 'Fix it' };

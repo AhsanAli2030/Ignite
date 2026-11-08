@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
 import { Icon } from '@/components/kiln/icon';
+import { toast } from '@/components/kiln/toast';
 import { useArchiveProject, useProjects } from '@/lib/studio/api';
+import { actionFailed } from '@/lib/studio/failure';
 import { useDetail } from '@/lib/studio/detail';
 import { homeHref, statusWords } from '@/lib/studio/views';
 import { cn } from '@/lib/utils';
@@ -37,7 +38,7 @@ export function ProjectSwitcher({ slug }: { slug: string }) {
     { icon: 'chart-bar', label: 'Usage', run: () => setSheet('usage') },
     {
       icon: 'archive', label: archived ? 'Unarchive' : 'Archive',
-      run: () => archive.mutate(!archived, { onSuccess: () => toast(archived ? 'Unarchived' : 'Archived'), onError: (e) => toast.error(e.message) }),
+      run: () => archive.mutate(!archived, { onSuccess: () => toast({ text: archived ? 'Unarchived' : 'Archived' }), onError: (e) => toast.error(actionFailed(e, archived ? 'Studio couldn’t unarchive this project.' : 'Studio couldn’t archive this project.')) }),
     },
     { icon: 'plus', label: 'New project', run: () => router.push('/?new=1') },
   ];
@@ -86,7 +87,7 @@ export function ProjectSwitcher({ slug }: { slug: string }) {
 
   return (
     <div className="k-switcher-anchor" ref={anchor}>
-      <button ref={trig} type="button" className="k-topbar__crumb" aria-haspopup="dialog" aria-expanded={open} onClick={(e) => (open ? close(e.detail === 0) : show(e.detail === 0))}>
+      <button ref={trig} type="button" className="k-topbar__crumb" aria-haspopup="dialog" aria-expanded={open} aria-label={project?.name ? undefined : 'Switch project'} onClick={(e) => (open ? close(e.detail === 0) : show(e.detail === 0))}>
         <span className="k-topbar__name" data-trunc>{project?.name ?? ''}</span>
         <Icon name="caret-down" size="sm" />
       </button>

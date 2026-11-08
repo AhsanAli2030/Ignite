@@ -1,19 +1,19 @@
 /**
  * Error Boundary Component
- * Global error handling with fallback UI
+ * Catches a render that broke and shows one sentence in Kiln's own state, with a way on, instead of an empty window.
  */
 
 'use client';
 
 import { Component, ReactNode } from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Gone, StateButton } from '@/components/studio/states/states';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
   fallback?: ReactNode;
   onReset?: () => void;
+  /** The room the fallback fills: the window (the whole app), else the room around it. */
+  page?: boolean;
 }
 
 interface ErrorBoundaryState {
@@ -47,29 +47,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       }
 
       return (
-        <div className="flex min-h-[400px] items-center justify-center p-6">
-          <Card className="w-full max-w-md">
-            <CardHeader className="text-center">
-              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
-                <AlertTriangle className="h-6 w-6 text-destructive" />
-              </div>
-              <CardTitle>Something went wrong</CardTitle>
-              <CardDescription>An unexpected error occurred while rendering this page.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="rounded-md bg-muted p-3">
-                <code className="text-sm text-muted-foreground">{this.state.error?.message}</code>
-              </div>
-            </CardContent>
-            <CardFooter className="flex justify-center gap-2">
-              <Button variant="outline" onClick={() => window.location.reload()}>
-                <RefreshCw className="mr-2 h-4 w-4" />
-                Reload Page
-              </Button>
-              <Button onClick={this.handleReset}>Try Again</Button>
-            </CardFooter>
-          </Card>
-        </div>
+        <Gone page={this.props.page} sentence="This part of Studio stopped working. What you wrote is kept." tech={this.state.error?.message}>
+          <StateButton primary onClick={this.handleReset}>Try again</StateButton>
+          <StateButton onClick={() => window.location.reload()}>Reload the page</StateButton>
+        </Gone>
       );
     }
 

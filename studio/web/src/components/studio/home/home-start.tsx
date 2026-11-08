@@ -16,8 +16,10 @@ import { Seg, SegItem } from '@/components/kiln/seg';
 import { toast } from '@/components/kiln/toast';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { useCinder } from '@/hooks/use-cinder';
+import { useKeptWords } from '@/lib/use-kept-words';
 import { useCreateProject } from '@/lib/studio/api';
 import { useDetail } from '@/lib/studio/detail';
+import { actionFailed } from '@/lib/studio/failure';
 import { fitKilnPage, useResize } from './measure';
 
 type Kind = 'APP' | 'SITE';
@@ -85,7 +87,7 @@ export function HomeStart({ first }: { first?: boolean }) {
   const router = useRouter();
   const { mutate: create } = useCreateProject();
   const [detail] = useDetail();
-  const [text, setText] = useState('');
+  const { text, set: setText, finish: forget } = useKeptWords('studio.words.new');   // kept as it is typed: a session that ends while it is sent brings it back after signing in
   const [kind, setKind] = useState<Kind>('APP');
   const [depth, setDepth] = useState<Depth>('standard');
   const [starting, setStarting] = useState(false);
@@ -100,11 +102,11 @@ export function HomeStart({ first }: { first?: boolean }) {
     setStarting(true);
     cinder?.mood('working');
     create({ line, kind, depth: detail === 'technical' ? depth : 'standard' }, {
-      onSuccess: (p) => router.push(`/p/${p.slug}`),
-      onError: () => {
+      onSuccess: (p) => { forget(); router.push(`/p/${p.slug}`); },
+      onError: (e) => {
         setStarting(false);
         cinder?.mood('idle');
-        toast({ text: 'Studio couldn’t start the project.', kind: 'error' });
+        toast({ text: actionFailed(e, 'Studio couldn’t start the project.'), kind: 'error' });
       },
     });
   };
