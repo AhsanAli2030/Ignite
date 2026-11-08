@@ -3,22 +3,23 @@
  * small time words the screen uses. Pure, so bun tests it.
  */
 import { z } from 'zod';
+import { LIMIT_RANGES } from 'studio-shared';
 import type { Settings } from '@/lib/mock/studio/schemas';
 
 export type LimitKey = keyof Settings['limits'];
 export type Draft = Partial<Record<LimitKey, string>>;
 
 /**
- * `min`/`max`: what the API keeps (studio/api settings.service `update` clamps to these, so a number outside them would save as
- * another number; the screen asks for one inside). A limit is always above zero. `places`: decimals the column keeps (cost is
+ * `min`/`max`: what the API keeps (studio-shared `LIMIT_RANGES`, which `SettingsService.update` clamps to, so a number outside them
+ * would save as another number; the screen asks for one inside). A limit is always above zero. `places`: decimals the column keeps (cost is
  * Decimal(10,2) in studio.prisma). `min`/`step` are also the input's own, so its arrow keys move by what makes sense.
  */
 export type Limit = { key: LimitKey; id: string; label: string; unit: string; hint?: string; step: number; min: number; max: number; whole: boolean; places?: number };
 export const LIMITS: Limit[] = [
-  { key: 'turns', id: 'lim-turns', label: 'Turns', unit: '', step: 10, min: 10, max: 1000, whole: true },
-  { key: 'costUsd', id: 'lim-cost', label: 'Cost', unit: 'USD', step: 1, min: 0, max: 500, whole: false, places: 2 },
-  { key: 'minutes', id: 'lim-time', label: 'Time', unit: 'minutes', step: 5, min: 5, max: 600, whole: true },
-  { key: 'gateRounds', id: 'lim-gates', label: 'Gate rounds', unit: '', hint: 'Fix-and-check rounds per gate', step: 1, min: 1, max: 10, whole: true },
+  { key: 'turns', id: 'lim-turns', label: 'Turns', unit: '', step: 10, ...LIMIT_RANGES.turns, whole: true },
+  { key: 'costUsd', id: 'lim-cost', label: 'Cost', unit: 'USD', step: 1, min: 0, max: LIMIT_RANGES.costUsd.max, whole: false, places: 2 },
+  { key: 'minutes', id: 'lim-time', label: 'Time', unit: 'minutes', step: 5, ...LIMIT_RANGES.minutes, whole: true },
+  { key: 'gateRounds', id: 'lim-gates', label: 'Gate rounds', unit: '', hint: 'Fix-and-check rounds per gate', step: 1, ...LIMIT_RANGES.gateRounds, whole: true },
 ];
 
 const ZERO = 'Enter a number above zero.';

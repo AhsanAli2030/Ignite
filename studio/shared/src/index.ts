@@ -14,3 +14,4 @@ export * from './spec-versions';
 export * from './map';
 export * from './assets';
 export * from './image-info';
+export * from './settings';

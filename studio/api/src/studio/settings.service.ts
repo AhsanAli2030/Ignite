@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { statSync } from 'node:fs';
 import { PrismaService } from '../prisma/prisma.service';
 import { BUILDER_ENTRY, anthropicKey, claudeAuth } from './paths';
+import { LIMIT_RANGES, clampLimit } from './shared';
 
 export type Limits = { turns: number; costUsd: number; minutes: number; gateRounds: number; review: boolean };
 
@@ -41,16 +42,15 @@ export class SettingsService {
   async update(body: { limits?: Partial<Limits>; concurrency?: number; review?: boolean }) {
     const data: Record<string, number | boolean> = {};
     const l = body.limits ?? {};
-    const int = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : undefined);
-    const turns = int(l.turns, 10, 1000);
-    const minutes = int(l.minutes, 5, 600);
-    const gateRounds = int(l.gateRounds, 0, 10);
-    const concurrency = int(body.concurrency, 1, 4);
+    const turns = clampLimit(l.turns, LIMIT_RANGES.turns);
+    const minutes = clampLimit(l.minutes, LIMIT_RANGES.minutes);
+    const gateRounds = clampLimit(l.gateRounds, LIMIT_RANGES.gateRounds);
+    const concurrency = clampLimit(body.concurrency, LIMIT_RANGES.concurrency);
     if (turns !== undefined) data.turns = turns;
     if (minutes !== undefined) data.minutes = minutes;
     if (gateRounds !== undefined) data.gateRounds = gateRounds;
     if (concurrency !== undefined) data.concurrency = concurrency;
-    if (typeof l.costUsd === 'number' && l.costUsd > 0) data.costUsd = Math.min(500, l.costUsd);
+    if (typeof l.costUsd === 'number' && l.costUsd > 0) data.costUsd = Math.min(LIMIT_RANGES.costUsd.max, l.costUsd);
     if (typeof body.review === 'boolean') data.review = body.review;
     await this.row();
     await this.prisma.studioSetting.update({ where: { id: 1 }, data });

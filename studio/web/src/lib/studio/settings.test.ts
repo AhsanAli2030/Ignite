@@ -13,6 +13,7 @@ test('a limit is a number above zero and inside what the API keeps', () => {
   expect(limitError(L.costUsd, '501')).toBe('Enter a number up to 500.');
   for (const ok of ['0.01', '0.07', '1.15', '12.5', '12.34', '499.99', '500']) expect(limitError(L.costUsd, ok)).toBeNull();   // cents, as the column keeps them
   for (const bad of ['12.345', '0.001', '1.005']) expect(limitError(L.costUsd, bad)).toBe('Enter a number with at most two decimals.');
+  expect(limitError(L.gateRounds, '0')).toBe('Enter a number above zero.');   // the API keeps at least 1, as the artifact asks
   expect(limitError(L.gateRounds, '11')).toBe('Enter a whole number up to 10.');
   expect(limitError(L.minutes, '4')).toBe('Enter a whole number from 5 to 600.');
 });
