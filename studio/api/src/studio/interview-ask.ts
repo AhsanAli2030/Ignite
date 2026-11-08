@@ -1,7 +1,8 @@
 import type { Message as MessageRow } from '../prisma/client';
 import { Prisma } from '../prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
-import { readEffects, type BriefPatch, type InterviewEvent } from './shared';
+import { saveTurn } from './interview-error';
+import { readEffects, type AnswerEffects, type BriefPatch, type InterviewEvent } from './shared';
 
 /** Streams a question word by word, as the interview page shows Studio writing it. */
 export async function streamQuestion(emit: (e: InterviewEvent) => void, text: string) {
@@ -45,4 +46,75 @@ export async function applyPick(
   for (const p of applied) emit({ type: 'brief.patch', ...p });
   await db.message.update({ where: { id: question.id }, data: { effects: Prisma.DbNull } });
   return { option: pick.option, applied };
+}
+
+/** What a turn does the moment the interviewer says it: `ask` gets the question and the patches written so far, `effects` what each suggestion would do. */
+export type Hooks<A> = { ask?: (asked: A, patches: BriefPatch[]) => Promise<void>; effects?: (raw: unknown) => Promise<void> };
+
+/**
+ * The hooks of a turn (an app's and a website's alike): the question comes first (`ask`: the patches so far are saved, the question is streamed and kept as
+ * a message), the previews after it (`effects`: stored on the message, then sent). `message` is the question once it is kept.
+ *
+ * A previews' storage that fails once the question is saved is no failed turn: it is logged, with the message's id, and nothing is sent (the page has the
+ * question, and reads the previews when it next reads the messages).
+ */
+export function questionHooks<A, M extends { id: string; suggestions: unknown }>(o: {
+  /** Saves the patches written before the question; throws what `saveTurn` says when the brief will not take them. */
+  write: (patches: BriefPatch[]) => Promise<unknown>;
+  say: (asked: A) => Promise<M>;
+  setEffects: (id: string, effects: AnswerEffects) => Promise<void>;
+  emit: (e: InterviewEvent) => void;
+  log: (message: string) => void;
+}) {
+  let message: M | null = null;
+  const hooks: Hooks<A> = {
+    ask: async (asked, patches) => {
+      // The patches were validated by the interviewer against the same schema; persist them in one go.
+      if (patches.length) await saveTurn(() => o.write(patches), (why) => o.log(`could not save the interview's patches: ${why}`));
+      message = await o.say(asked);
+    },
+    effects: async (raw) => {
+      const kept = message;
+      const effects = kept && readEffects(raw, (kept.suggestions as string[]).length);
+      if (!kept || !effects?.some(Boolean)) return;
+      try {
+        await o.setEffects(kept.id, effects);
+      } catch (e) {
+        o.log(`the previews of message ${kept.id} were not stored: ${(e as Error).message}`);
+        return;
+      }
+      o.emit({ type: 'question.effects', id: kept.id, effects });
+    },
+  };
+  return { hooks, get message() { return message; } };
+}
+
+/**
+ * The hooks of one run, in order and watched: `ask` and `effects` queue the hooks (the question is always kept before its previews; an `ask` after the
+ * answer was cancelled queues nothing), `onAbort` stops the run unless the question is kept (then it goes on writing the previews), `settle` waits for the
+ * queue. A hook that throws before the question is kept stops the run and is thrown from `settle`; after it, the turn stands and `settle` only logs it.
+ * `stop` is read when it is needed, so it may be defined after the run starts.
+ */
+export function hookChain<A>(hooks: Hooks<A>, stop: () => void, signal: AbortSignal | undefined, log: (message: string) => void) {
+  let chain: Promise<void> = Promise.resolve(), kept = false, failed: unknown = null;
+  const inOrder = (hook: () => Promise<void>) => {
+    chain = chain.then(hook).catch((e) => { failed ??= e; if (!kept) stop(); });
+  };
+  return {
+    ask(asked: A, written: BriefPatch[]) {
+      if (hooks.ask && !signal?.aborted) inOrder(async () => { await hooks.ask!(asked, written); kept = true; });
+    },
+    effects(raw: unknown) {
+      if (hooks.effects) inOrder(() => hooks.effects!(raw));
+    },
+    onAbort() {
+      if (!kept) stop();
+    },
+    async settle() {
+      await chain;
+      if (!failed) return;
+      if (!kept) throw failed;
+      log(`after the question was kept: ${(failed as Error).message ?? failed}`);
+    },
+  };
 }

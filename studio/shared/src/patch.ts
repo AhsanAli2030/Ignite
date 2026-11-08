@@ -152,37 +152,47 @@ export type AnswerEffects = (BriefPatch[] | null)[];
 /** One patch as the interviewer's tools write it: `value_json` is the new value as JSON text. */
 export type ToolPatch = { path: string; op?: 'set' | 'remove'; value_json?: string; match?: string };
 
+/** Why a suggestion has no preview: its index, and the reason in a sentence. */
+export type DroppedEffect = { suggestion: number; reason: string };
+
 /**
  * What the interviewer's `preview_answers` tool sends (`raw`: for suggestion `suggestion`, the patches it would make if the person sent it),
  * checked against `brief` as it stands when the question is asked. A suggestion is previewed whole or not at all: its patches are read as
  * `update_brief` reads them, passed through `guard` (the interviewer's own refusals: a depth the person chose, a website's uploads), and applied
  * in order with `apply`; one that does not read, is refused or does not apply makes the suggestion null, as do no patches or an index that is
- * not one of the `count` suggestions. The first set for an index wins. The result has `count` entries.
+ * not one of the `count` suggestions. The first set for an index wins. `effects` has `count` entries; `dropped` says why each set that was sent
+ * and is not in it was left out (a suggestion not sent at all is not dropped, it just has none).
  */
 export function previewEffects<B>(
   brief: B, apply: (b: B, p: BriefPatch) => B, guard: (p: BriefPatch) => BriefPatch | string, count: number,
   raw: { suggestion: number; patches: ToolPatch[] }[],
-): AnswerEffects {
-  const out: AnswerEffects = Array.from({ length: count }, () => null);
-  const seen = new Set<number>();
+): { effects: AnswerEffects; dropped: DroppedEffect[] } {
+  const effects: AnswerEffects = Array.from({ length: count }, () => null);
+  const dropped: DroppedEffect[] = [], seen = new Set<number>();
   for (const { suggestion: i, patches } of raw) {
-    if (!Number.isInteger(i) || i < 0 || i >= count || seen.has(i)) continue;
+    if (!Number.isInteger(i) || i < 0 || i >= count) { dropped.push({ suggestion: i, reason: `not one of the ${count} suggestions (0 to ${count - 1})` }); continue; }
+    if (seen.has(i)) { dropped.push({ suggestion: i, reason: 'already given: the first set for a suggestion stands' }); continue; }
     seen.add(i);
     try {
       let at = brief;
       const kept = patches.map((t): BriefPatch => {
         const removing = t.op === 'remove';
-        if (!removing && t.value_json === undefined) throw new Error('a set needs value_json');
-        const asked: BriefPatch = removing ? { op: 'remove', path: t.path, ...(t.match === undefined ? {} : { match: t.match }) } : { path: t.path, value: JSON.parse(t.value_json!) };
+        if (!removing && t.value_json === undefined) throw new Error(`"${t.path}": a set needs value_json`);
+        let value: unknown;
+        if (!removing) { try { value = JSON.parse(t.value_json!); } catch { throw new Error(`"${t.path}": value_json is not valid JSON`); } }
+        const asked: BriefPatch = removing ? { op: 'remove', path: t.path, ...(t.match === undefined ? {} : { match: t.match }) } : { path: t.path, value };
         const ok = guard(asked);
-        if (typeof ok === 'string') throw new Error(ok);
+        if (typeof ok === 'string') throw new Error(`"${t.path}": ${ok}`);
         at = apply(at, ok);
         return ok;
       });
-      if (kept.length) out[i] = kept;
-    } catch { /* this suggestion is not previewed */ }
+      if (!kept.length) throw new Error('no patches');
+      effects[i] = kept;
+    } catch (e) {
+      dropped.push({ suggestion: i, reason: (e instanceof ZodError ? e.issues.slice(0, 3).map((x) => `${x.path.join('.') || 'brief'}: ${x.message}`).join('; ') : (e as Error).message).slice(0, 300) });
+    }
   }
-  return out;
+  return { effects, dropped };
 }
 
 /** A stored or relayed `AnswerEffects`, checked: null unless `raw` is a list; each of the `count` entries is a non-empty list of patches that parse, else null. */

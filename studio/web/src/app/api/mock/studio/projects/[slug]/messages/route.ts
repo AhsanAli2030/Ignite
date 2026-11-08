@@ -1,8 +1,9 @@
 import { applyPatch, applySitePatch, coverage, readEffects, siteCoverage, type AnswerEffects, type Brief, type BriefPatch, type DimensionKey, type SetPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { bad, notFound, ok, sleep, sse } from '../../../_lib';
-import { addMessage, db, latestBrief, patchBrief, setEffects } from '@/lib/mock/studio/store';
+import { addMessage, db, latestBrief, patchBrief } from '@/lib/mock/studio/store';
+import { keepEffects } from '@/lib/mock/studio/previews';
 import { REVIEW, effectsFor, interviewTurn } from '@/lib/mock/studio/interviewer';
-import { addSiteMessage, isSite, latest as latestSite, patchSiteBrief, setSiteEffects, siteMessages } from '@/lib/mock/studio/site/store';
+import { addSiteMessage, isSite, latest as latestSite, patchSiteBrief, siteMessages } from '@/lib/mock/studio/site/store';
 import { siteEffectsFor, siteInterviewTurn } from '@/lib/mock/studio/site/interviewer';
 import type { Message } from '@/lib/mock/studio/schemas';
 
@@ -37,7 +38,7 @@ const app = (slug: string): Kind<Brief> => ({
   brief: () => latestBrief(slug)!.data,
   save: (patches) => void patchBrief(slug, patches),
   add: (m) => addMessage(slug, m),
-  keep: (id, fx) => setEffects(slug, id, fx),
+  keep: (id, fx) => keepEffects(db().messages[slug], id, fx),
   apply: applyPatch,
   coverage,
   closing: (asked) => asked?.suggestions.length === 1 && asked.suggestions[0] === REVIEW,
@@ -50,7 +51,7 @@ const site = (slug: string): Kind<SiteBrief> => ({
   brief: () => latestSite(slug)!.data,
   save: (patches) => void patchSiteBrief(slug, patches),
   add: (m) => addSiteMessage(slug, m),
-  keep: (id, fx) => setSiteEffects(slug, id, fx),
+  keep: (id, fx) => keepEffects(siteMessages(slug) ?? undefined, id, fx),
   apply: applySitePatch,
   coverage: siteCoverage,
   closing: () => false,

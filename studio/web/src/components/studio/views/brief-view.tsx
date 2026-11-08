@@ -9,11 +9,12 @@
  * click on a screen opens its first sentence and keeps both lit until a click elsewhere or Esc.
  *
  * Pointing at an answer of the open question (or focusing it) previews it (interview-v2's `syncPreview`): the brief with the answer's stored patches applied
- * (`iv.ghost`) is drawn as the map, what it adds or changes in the state `ghost` (dashed), and, when only the brief is in view, as dashed sentences in the
- * document. Heat, Cinder and motion read the real brief only: a preview never fires a screen, never moves Cinder and never animates.
+ * (`iv.ghost`) is drawn as the map, what it adds, changes or takes out in the state `ghost` (dashed), and as dashed sentences in the document whenever the
+ * document is in view: the map can only show what it draws (screens and the journey), the sentences say the rest. What is real keeps its place (`holdPlaces`).
+ * Heat, Cinder and motion read the real brief only: a preview never fires a screen, never moves Cinder and never animates.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { type AskedQuestion, type Brief, type MapData, mapFromBrief, mapFromSite, nodeOfRef, questionNotes, type SiteBrief } from 'studio-shared';
+import { type AskedQuestion, type Brief, type MapData, holdPlaces, mapFromBrief, mapFromSite, nodeOfRef, questionNotes, type SiteBrief } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Split } from '@/components/kiln/split';
@@ -86,10 +87,27 @@ function Left({ n }: { n: number | null }) {
  * records, so no lane or row is kept free for them here: the screens get the room (the Plan view draws its own map, with them).
  */
 function briefMap(b: AnyBrief, site: boolean, open: AskedQuestion | null): MapData {
-  const whole = site ? mapFromSite(b as SiteBrief) : mapFromBrief(b as Brief);
-  const d = { ...whole, records: [], cols: Math.max(1, ...whole.nodes.map((n) => (n.col ?? 0) + 1)) };
+  const d = briefBase(b, site);
   const q = questionNotes(b, d, open, askMatch(b, site, d));
   return { ...d, notes: q.notes, edges: [...d.edges, ...q.edges], cols: q.cols };
+}
+
+/** The screens and the journey of a brief, with no notes yet. */
+function briefBase(b: AnyBrief, site: boolean): MapData {
+  const whole = site ? mapFromSite(b as SiteBrief) : mapFromBrief(b as Brief);
+  return { ...whole, records: [], cols: Math.max(1, ...whole.nodes.map((n) => (n.col ?? 0) + 1)) };
+}
+
+/**
+ * The map of the brief with a previewed answer applied (`b`), in which what is real does not move (`holdPlaces`): the screens it adds take free cells, the notes
+ * keep theirs. `removed`: the screens the answer takes out, which stay where they are.
+ */
+function previewMap(real: MapData, b: AnyBrief, site: boolean, open: AskedQuestion | null): { map: MapData; removed: string[] } {
+  const { map, removed } = holdPlaces(real, briefBase(b, site));
+  const q = questionNotes(b, map, open, askMatch(b, site, map), new Map((real.notes ?? []).map((n) => [n.id, { lane: n.lane, col: n.col }])));
+  // the question being asked is the one being answered: a screen the answer adds does not give it a note it did not have
+  const asking = (id: string) => id !== 'q-open' || !!real.notes?.some((n) => n.id === 'q-open');
+  return { map: { ...map, notes: q.notes.filter((n) => asking(n.id)), edges: [...map.edges, ...q.edges.filter((e) => asking(e.b.slice(5)))], cols: q.cols }, removed };
 }
 
 /** What mentions name, as the map's keys: a page's screen, a record (the screens that show it), a person's screens. */
@@ -146,19 +164,21 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     const apply = docModel(site ? 'SITE' : 'APP').apply;
     try { return iv.ghost.reduce(apply, brief); } catch { return null; }
   }, [brief, iv.ghost, site]);
-  const ghostMap = useMemo(() => (ghostBrief ? briefMap(ghostBrief, site, asked) : null), [ghostBrief, site, asked]);
-  /** The map as it is drawn: the preview's when it differs from the real one; and the screens it adds or changes. */
+  const [hotIds, setHotIds] = useState<ReadonlySet<string>>(new Set());   // the screens being made or cooling (what `heat` holds, for a render to read)
+  const hot = hotIds.size > 0;
+  const ghost = useMemo(() => (ghostBrief && data ? previewMap(data, ghostBrief, site, asked) : null), [ghostBrief, data, site, asked]);
+  const heat = useRef(new Map<string, number>());   // a screen being made, and the round that fired it last
+  /** The map as it is drawn: the preview's when it differs from the real one; and the screens it adds, changes or takes out, and the lines it adds. */
   const [shownMap, ghostIds] = useMemo(() => {
-    if (!data || !ghostMap || JSON.stringify(ghostMap) === JSON.stringify(data)) return [data, null] as const;
+    if (!data || !ghost || JSON.stringify({ ...ghost.map, held: undefined }) === JSON.stringify(data)) return [data, null] as const;
     const was = new Map(data.nodes.map((n) => [n.id, what(n)])), lines = new Set(data.edges.map((e) => e.id));
-    // what the answer adds is previewed: the screens it adds or changes, and the lines it adds
-    return [{ ...ghostMap, edges: ghostMap.edges.map((e) => (lines.has(e.id) ? e : { ...e, ghost: true })) }, new Set(ghostMap.nodes.filter((n) => was.get(n.id) !== what(n)).map((n) => n.id))] as const;
-  }, [data, ghostMap]);
+    // a screen that is still firing keeps its heat: a preview never overrides it
+    const marked = ghost.map.nodes.filter((n) => (was.get(n.id) !== what(n) || ghost.removed.includes(n.id)) && !hotIds.has(n.id)).map((n) => n.id);
+    return [{ ...ghost.map, edges: ghost.map.edges.map((e) => (lines.has(e.id) ? e : { ...e, ghost: true })) }, new Set(marked)] as const;
+  }, [data, ghost, hotIds]);   // a screen that has cooled can be previewed again
   const nodeStates = useMemo(() => (shownMap && ghostIds?.size ? Object.fromEntries(shownMap.nodes.map((n) => [n.id, ghostIds.has(n.id) ? 'ghost' as const : 'planned' as const])) : 'planned' as const), [shownMap, ghostIds]);
   const map = useRef<FlowMapEngine>(null);
   const [tab, setTab] = useState<'brief' | 'map'>('brief');
-  const [hot, setHot] = useState(false);
-  const heat = useRef(new Map<string, number>());   // a screen being made, and the round that fired it last
   const gen = useRef(0);       // a newer trip for Cinder makes the older one stop where it is
   const cycling = useRef(false);
   const previewing = shownMap !== data;   // the board is drawn for a preview: Cinder keeps to where it is
@@ -195,13 +215,13 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     if (!m) return;
     const g = ++gen.current, el = m.node(ids[0]), lead = !!cinder && latest.current.answering;
     ids.forEach((id) => { m.state(id, 'firing'); heat.current.set(id, g); });
-    setHot(true);
+    setHotIds(new Set(heat.current.keys()));
     cycling.current = lead;
     if (lead) cinder!.mood('working');
     const landed = lead && shown(el) ? await cinder!.work(el) : false;
     await sleep(landed ? 700 : 1100);
     for (const [id, k] of heat.current) if (k === g) { map.current?.state(id, 'planned'); heat.current.delete(id); }   // a screen fired again since stays hot
-    if (!heat.current.size) setHot(false);
+    setHotIds(new Set(heat.current.keys()));
     if (!lead || g !== gen.current) return;   // Cinder has gone somewhere newer
     cinder!.mood(latest.current.open ? 'listening' : 'idle');
     await cinder!.react('nod');
@@ -332,18 +352,6 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     if (copy) cinder.sit(copy);
   }, [shownMap, previewing, cinder]);
 
-  // With only the brief in view, a preview is its sentence, dashed, where it would land (interview-v2's `ghostLine`)
-  const [mapIn, setMapIn] = useState(true);
-  useLayoutEffect(() => {
-    if (!ghostBrief) return;
-    const update = () => setMapIn(shown(map.current?.root));
-    const later = () => requestAnimationFrame(update);
-    update();
-    document.addEventListener('studio:panes', later);
-    window.addEventListener('resize', later);
-    return () => { document.removeEventListener('studio:panes', later); window.removeEventListener('resize', later); };
-  }, [ghostBrief, tab]);
-
   // the check holds while the map is as it was. A fold or an open fires `studio:panes` (above); nothing fires for the map pane scrolling or being resized,
   // which can bring the note in or push it out, so these two are heard here, and Cinder is sent again only when `aim` has changed its mind
   const hasMap = !!data?.nodes.length;
@@ -399,7 +407,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
         }}
         a={{
           className: 'k-briefpanel__body s-brief-body', label: 'Brief', live: writing,
-          children: <BriefDoc key={slug} slug={slug} kind={site ? 'SITE' : 'APP'} brief={{ data: brief }} ghost={mapIn ? null : ghostBrief} ask={iv.ask} edit={iv.edit} asking={iv.asking} readOnly={readOnly(p)} />,
+          children: <BriefDoc key={slug} slug={slug} kind={site ? 'SITE' : 'APP'} brief={{ data: brief }} ghost={ghostBrief} ask={iv.ask} edit={iv.edit} asking={iv.asking} readOnly={readOnly(p)} />,
         }}
         b={{
           className: 's-brief-map', label: site ? 'How the site is laid out' : 'How the app flows', live: hot,

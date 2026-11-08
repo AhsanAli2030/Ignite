@@ -7,6 +7,7 @@ import { applySitePatch, siteCoverage, siteStageOf, type AnswerEffects, type Bri
 import { siteThings } from '@/lib/studio/brief/site-sentences';
 import { linker } from '@/lib/studio/brief/sentences';
 import { asksQuestion, openQuestionPatch, removalOf, takeOut } from '../interviewer';
+import { effectsOf } from '../previews';
 
 /** `label` and `about`: what the map says of the question and what it is about (a mention ref), as the interviewer's `ask` tool gives them. */
 type Turn = { patches: SetPatch[]; question: string; dimension: SiteDimensionKey; suggestions: string[]; label: string; about: string };
@@ -77,19 +78,8 @@ export function siteEditPatches(b: SiteBrief, text: string): BriefPatch[] {
   return [asksQuestion(words) ? openQuestionPatch(linker(siteThings(b)), words) : { path: 'motion.ideas.-', value: words }];
 }
 
-/** What each suggestion of the question about `dim` would do to the brief (the interviewer's `preview_answers`): the patches its answer makes, null where it makes none or they would not apply. */
-export function siteEffectsFor(b: SiteBrief, dim: SiteDimensionKey, suggestions: string[]): AnswerEffects {
-  return suggestions.map((s) => {
-    if (s === 'Review the brief') return null;
-    try {
-      const patches = patchesFor(b, dim, s);
-      patches.reduce(applySitePatch, b);
-      return patches.length ? patches : null;
-    } catch {
-      return null;
-    }
-  });
-}
+/** What each suggestion of the question about `dim` would do to the brief (the interviewer's `preview_answers`). */
+export const siteEffectsFor = (b: SiteBrief, dim: SiteDimensionKey, suggestions: string[]): AnswerEffects => effectsOf(b, suggestions, (s) => patchesFor(b, dim, s), applySitePatch);
 
 /** `forced`: the patches are these and not what the answer makes (a picked suggestion's effects are already in `b`, so `[]`). */
 export function siteInterviewTurn(b: SiteBrief, asked: SiteDimensionKey | null, answer: string, apply: (b: SiteBrief, p: SetPatch) => SiteBrief, forced?: SetPatch[]): Turn {

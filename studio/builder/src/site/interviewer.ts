@@ -100,7 +100,7 @@ const MAX_WORDS = 60;
 
 const WRAP = '<interview_finished>Studio has what it needs: do not ask anything new. Record the latest answer, then call ask with two plain sentences and no question mark: what you just recorded or what the site will be, and that it is ready to review, naming any facts still to add there.</interview_finished>';
 
-function context(brief: SiteBrief, version: number, transcript: Line[], answer: string, picked?: { option: number; applied: unknown[] }) {
+export function context(brief: SiteBrief, version: number, transcript: Line[], answer: string, picked?: { option: number; applied: unknown[] }) {
   const cov = siteCoverage(brief);
   const items = siteLint(brief);
   const asked = transcript.filter((m) => m.role === 'STUDIO');
@@ -147,16 +147,16 @@ function editContext(brief: SiteBrief, version: number, transcript: Line[], chan
   ].join('\n\n');
 }
 
-async function main() {
-  const i = process.argv.indexOf('--input');
-  if (i === -1 || !process.argv[i + 1]) { log('usage: site/interviewer.ts --input <file.json>'); process.exit(1); }
-  if (modeAt !== -1 && !edit) { log('usage: site/interviewer.ts --input <file.json> [--mode edit]'); process.exit(1); }
-  const problem = authProblem();
-  if (problem) { out({ type: 'error', message: problem }); process.exit(1); }
+/** What the model is told when it patches an upload: they are the person's. */
+const UPLOADS = 'uploads are the person\'s: read them, never change them';
 
-  const raw = JSON.parse(readFileSync(process.argv[i + 1], 'utf8'));
-  const input = edit ? { ...editInputSchema.parse(raw), answer: '', picked: undefined } : { ...inputSchema.parse(raw), edit: '', open: null };
-  let brief = siteBriefSchema.parse(input.brief);
+/**
+ * The three tools of a website interview turn over `o.brief`, with the state they share (see `../interviewer.ts`). Exported so a test can call the
+ * handlers; `main` hands them to the model. `out` prints an event, `log` a line on stderr.
+ */
+export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (e: Record<string, unknown>) => void; log: (m: string) => void }) {
+  const { out, log } = o;
+  let brief = o.brief;
   // A depth the person picked is theirs: patches may not change it.
   const lockedDepth = brief.context.depthLocked ? brief.context.depth : null;
   let asked = false;
@@ -178,7 +178,7 @@ async function main() {
           if (p.value_json === undefined) { rejected.push({ path: p.path, reason: 'value_json is needed to set a value' }); continue; }
           try { value = JSON.parse(p.value_json); } catch { rejected.push({ path: p.path, reason: 'value_json is not valid JSON' }); continue; }
         }
-        if (p.path.split('.')[0] === 'assets') { rejected.push({ path: p.path, reason: 'uploads are the person\'s: read them, never change them' }); continue; }
+        if (p.path.split('.')[0] === 'assets') { rejected.push({ path: p.path, reason: UPLOADS }); continue; }
         const kept = keepDepth(removing ? { op: 'remove', path: p.path, ...(p.match === undefined ? {} : { match: p.match }) } : { path: p.path, value }, lockedDepth);
         if (typeof kept === 'string') { rejected.push({ path: p.path, reason: kept }); continue; }
         const patch: BriefPatch = kept;
@@ -195,7 +195,7 @@ async function main() {
       const cov = siteCoverage(brief);
       out({ type: 'coverage', ...cov });
       const items = siteLint(brief);
-      const soFar = input.transcript.filter((m) => m.role === 'STUDIO');
+      const soFar = o.transcript.filter((m) => m.role === 'STUDIO');
       const stage = siteStageOf(brief, cov, dimsOf(soFar));
       const report = {
         ...(finished(brief, soFar) ? { interview: `finished. ${WRAP}` } : {}),
@@ -208,7 +208,7 @@ async function main() {
     },
   );
 
-  const earlier = input.transcript.filter((m) => m.role === 'STUDIO');
+  const earlier = o.transcript.filter((m) => m.role === 'STUDIO');
   let repeatsRejected = 0;
   let tooLongRejected = false;
   let wrapRejected = false;
@@ -270,11 +270,28 @@ async function main() {
       if (previewed) return { content: [{ type: 'text', text: 'The previews are already sent; stop here.' }], isError: true };
       previewed = true;
       // checked against the brief as it stands now, with the refusals update_brief has (the person's depth, their uploads), so each set is applied as written when its suggestion is picked
-      const guard = (p: BriefPatch) => (p.path.split('.')[0] === 'assets' ? 'uploads are the person\'s: read them, never change them' : keepDepth(p, lockedDepth));
-      out({ type: 'effects', effects: previewEffects(brief, applySitePatch, guard, shown.length, effects) });
+      const guard = (p: BriefPatch) => (p.path.split('.')[0] === 'assets' ? UPLOADS : keepDepth(p, lockedDepth));
+      const { effects: list, dropped } = previewEffects(brief, applySitePatch, guard, shown.length, effects);
+      for (const d of dropped) log(`preview: suggestion ${d.suggestion} dropped: ${d.reason}`);
+      out({ type: 'effects', effects: list });
       return { content: [{ type: 'text', text: 'ok — the turn is over; stop here.' }] };
     },
   );
+
+  return { updateBrief, ask, previewAnswers, get asked() { return asked; }, get recorded() { return recorded; }, get previewed() { return previewed; }, get brief() { return brief; } };
+}
+
+async function main() {
+  const i = process.argv.indexOf('--input');
+  if (i === -1 || !process.argv[i + 1]) { log('usage: site/interviewer.ts --input <file.json>'); process.exit(1); }
+  if (modeAt !== -1 && !edit) { log('usage: site/interviewer.ts --input <file.json> [--mode edit]'); process.exit(1); }
+  const problem = authProblem();
+  if (problem) { out({ type: 'error', message: problem }); process.exit(1); }
+
+  const raw = JSON.parse(readFileSync(process.argv[i + 1], 'utf8'));
+  const input = edit ? { ...editInputSchema.parse(raw), answer: '', picked: undefined } : { ...inputSchema.parse(raw), edit: '', open: null };
+  const initial = siteBriefSchema.parse(input.brief);
+  const tools = interviewTools({ brief: initial, transcript: input.transcript, out, log });
 
   const abort = new AbortController();
   for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => abort.abort());
@@ -286,7 +303,7 @@ async function main() {
     systemPrompt: edit ? SYSTEM + EDIT_ADDENDUM : SYSTEM,
     tools: [], // no built-in tools at all — only the ones below
     // an edit gets update_brief only: with no ask to call, it cannot ask anything
-    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: edit ? [updateBrief] : [updateBrief, ask, previewAnswers] }) },
+    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: edit ? [tools.updateBrief] : [tools.updateBrief, tools.ask, tools.previewAnswers] }) },
     allowedTools: edit ? ['mcp__studio__update_brief'] : ['mcp__studio__update_brief', 'mcp__studio__ask', 'mcp__studio__preview_answers'],
     strictMcpConfig: true,
     permissionMode: 'default',
@@ -299,11 +316,11 @@ async function main() {
 
   let failed = false;
   try {
-    const prompt = edit ? editContext(brief, input.version, input.transcript, input.edit, input.open) : context(brief, input.version, input.transcript, input.answer, input.picked);
+    const prompt = edit ? editContext(initial, input.version, input.transcript, input.edit, input.open) : context(initial, input.version, input.transcript, input.answer, input.picked);
     for await (const m of query({ prompt, options })) {
       if (m.type === 'result') {
         out({ type: 'usage', turns: m.num_turns, costUsd: m.total_cost_usd, spend: spendOf(m.modelUsage) });
-        if (m.subtype !== 'success' && (edit ? !recorded : !asked)) {
+        if (m.subtype !== 'success' && (edit ? !tools.recorded : !tools.asked)) {
           failed = true;
           out({ type: 'error', message: `The interviewer stopped before ${edit ? 'it read the change' : 'asking the next question'}. ${AGAIN}` });
         }
@@ -318,7 +335,7 @@ async function main() {
       : `The interview stopped unexpectedly. ${AGAIN}` });
     process.exit(1);
   }
-  process.exit(edit ? (failed ? 2 : 0) : asked ? 0 : 2);
+  process.exit(edit ? (failed ? 2 : 0) : tools.asked ? 0 : 2);
 }
 
-main().catch((e) => { log((e as Error).stack ?? String(e)); out({ type: 'error', message: `The interview stopped unexpectedly. ${AGAIN}` }); process.exit(1); });
+if (import.meta.main) main().catch((e) => { log((e as Error).stack ?? String(e)); out({ type: 'error', message: `The interview stopped unexpectedly. ${AGAIN}` }); process.exit(1); });

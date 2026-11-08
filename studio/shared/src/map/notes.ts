@@ -39,7 +39,7 @@ export function nodeOfRef(d: MapData, ref: string | null | undefined): string | 
 }
 
 /** The cells (`lane:col`) a note would sit on a line in: the journey's runs and the lanes' quiet links, as the engine draws them. */
-function crossed(d: MapData): Set<string> {
+export function journeyCells(d: MapData): Set<string> {
   const node = new Map(d.nodes.filter((n) => !n.gate).map((n) => [n.id, n]));
   const out = new Set<string>();
   const between = (a: number, b: number, f: (i: number) => void) => { for (let i = Math.min(a, b) + 1; i < Math.max(a, b); i++) f(i); };
@@ -71,17 +71,20 @@ function crossed(d: MapData): Set<string> {
  * note, no line of the journey or of a lane, no link) and so is every cell the link to it crosses: the cells of the note's row between
  * the screen's lane and its own (the engine draws the link out of the screen's side, along the gutter beside its lane when the note is in
  * another row, and across the lanes in the note's row). With no place on the board, a new column is made, the nearest to the board first.
+ * `keep`: the cells some notes already have (by id; a map drawn for a preview keeps the real map's): such a note takes its cell first, when it is
+ * still a place, so what is real does not move.
  */
 export function questionNotes(
   b: { openQuestions: OpenQuestion[] }, d: MapData, open?: AskedQuestion | null, match?: (text: string) => string | null,
+  keep?: ReadonlyMap<string, { lane?: number; col?: number }>,
 ): { notes: MapNote[]; edges: MapEdge[]; cols: number } {
   const tree = d.layout === 'tree', node = new Map(d.nodes.map((n) => [n.id, n])), nl = d.lanes.length;
-  const taken = new Set([...d.nodes.flatMap((n) => (n.gate || n.lane == null ? [] : [`${n.lane}:${n.col ?? 0}`])), ...(tree ? [] : crossed(d))]);
+  const taken = new Set([...d.nodes.flatMap((n) => (n.gate || n.lane == null ? [] : [`${n.lane}:${n.col ?? 0}`])), ...(tree ? [] : journeyCells(d))]);
   const openText = open?.text.trim();
   const sources = [
     ...(open ? [{ id: 'q-open', q: open, asking: true }] : []),
     ...b.openQuestions.flatMap((q, i) => (q.text.trim() === openText ? [] : [{ id: `q-${i}`, q, asking: false }])),
-  ];
+  ].sort((x, y) => Number(!keep?.has(x.id)) - Number(!keep?.has(y.id)));   // the notes that have their cell first (a stable sort)
   /** The lanes to try for a screen in `lane`, nearest first, the one below first of two. */
   const lanesFrom = (lane: number) => (nl < 2 ? [lane] : Array.from({ length: nl - 1 }, (_, i) => i + 1).flatMap((far) => [lane + far, lane - far]).filter((l) => l >= 0 && l < nl));
   /** The cells of the note's row that the link crosses: the lanes strictly between the screen's and the note's. */
@@ -89,8 +92,9 @@ export function questionNotes(
   const notes: MapNote[] = [], edges: MapEdge[] = [];
   let cols = d.cols;
   /** The cell for a note about a screen at (`lane`, `col`): see above. */
-  const place = (lane: number, col: number): { lane: number; col: number } => {
+  const place = (lane: number, col: number, own?: { lane?: number; col?: number }): { lane: number; col: number } => {
     const fits = (l: number, c: number) => ![`${l}:${c}`, ...crossing(lane, l, c)].some((k) => taken.has(k));
+    if (own?.lane !== undefined && own.col !== undefined && fits(own.lane, own.col)) return { lane: own.lane, col: own.col };
     const at = (c: number) => { const l = lanesFrom(lane).find((x) => fits(x, c)); return l === undefined ? undefined : { lane: l, col: c }; };
     for (let i = 0; i < cols; i++) for (const c of i ? [col + i, col - i] : [col]) { const hit = c >= 0 && c < cols ? at(c) : undefined; if (hit) return hit; }
     for (let c = cols; ; c++) { const hit = at(c); if (hit) return hit; }   // a new column has room (each note takes a column's neighbours of one lane at most), so this ends
@@ -101,7 +105,7 @@ export function questionNotes(
     if (!anchor && match) anchor = nodeOfRef(d, (ref = match(text)));
     const from = anchor ? node.get(anchor) : undefined;
     if (!text || !anchor || !from) continue;
-    const cell = tree ? undefined : place(from.lane ?? 0, from.col ?? 0);
+    const cell = tree ? undefined : place(from.lane ?? 0, from.col ?? 0, keep?.get(id));
     if (cell) {
       [`${cell.lane}:${cell.col}`, ...crossing(from.lane ?? 0, cell.lane, cell.col)].forEach((k) => taken.add(k));
       cols = Math.max(cols, cell.col + 1);

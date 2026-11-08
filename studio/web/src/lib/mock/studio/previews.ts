@@ -1,0 +1,44 @@
+/**
+ * What the app and the website mocks share about a question's previews (item 5): a fixture transcript as messages, the effects of a question's
+ * suggestions, and keeping them on a message.
+ */
+import type { AnswerEffects, BriefPatch } from 'studio-shared';
+import type { Message } from './schemas';
+
+/**
+ * A fixture's line: who said it, the words, and for a question its dimension and suggestions; `ask`: what the map says of the question (its label) and what it
+ * is about (a mention ref), as the interviewer's `ask` tool gives them, and `effects`: what each suggestion would do to the brief, as `preview_answers` gives them.
+ */
+export type Line = [role: 'STUDIO' | 'PERSON', text: string, dimension?: string, suggestions?: string[], ask?: { label: string; about: string; effects?: AnswerEffects }];
+
+/** A fixture transcript as a project's messages; `at` is when each was said (ms). */
+export const messagesOf = (slug: string, lines: Line[], at: (i: number, all: Line[]) => number): Message[] =>
+  lines.map(([role, text, dimension, suggestions, ask], i, all) => ({
+    id: `msg_${slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], label: ask?.label ?? null, about: ask?.about ?? null, effects: ask?.effects ?? null, createdAt: new Date(at(i, all)).toISOString(),
+  }));
+
+/** What the closing line offers instead of answers: the brief is ready and the page opens it. */
+export const REVIEW = 'Review the brief';
+
+/**
+ * What each of a question's suggestions would do to `brief` (the interviewer's `preview_answers`): the patches its answer makes (`patchesFor`), null where it makes
+ * none or they would not apply. The closing line's "Review the brief" is no answer, so it has none.
+ */
+export function effectsOf<B>(brief: B, suggestions: string[], patchesFor: (answer: string) => BriefPatch[], apply: (b: B, p: BriefPatch) => B): AnswerEffects {
+  return suggestions.map((s) => {
+    if (s === REVIEW) return null;
+    try {
+      const patches = patchesFor(s);
+      patches.reduce(apply, brief);
+      return patches.length ? patches : null;
+    } catch {
+      return null;
+    }
+  });
+}
+
+/** What each suggestion of a question would do, once the interviewer has written it; null clears it (a pick applied it, so a retry would not apply it twice). */
+export function keepEffects(messages: Message[] | undefined, id: string, effects: AnswerEffects | null) {
+  const m = messages?.find((x) => x.id === id);
+  if (m) m.effects = effects;
+}

@@ -186,11 +186,11 @@ test.describe('answer previews', () => {
   test('DRAFTING is the interview partway, and `finished` the whole of it', async ({ request }) => {
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } })).ok()).toBe(true);
     const mid = await said(request), brief = (await (await request.get(`${MOCK}/projects/harbour/brief`)).json()) as { left: number; data: { openQuestions: { label: string; about: string }[]; screens: unknown[] } };
-    expect(mid).toHaveLength(14);
+    expect(mid).toHaveLength(15);   // with interview-v2's recap line before the seventh question
     expect(mid.at(-1)!.effects).toHaveLength(4);
     expect(mid.slice(0, -1).every((m) => m.effects === null)).toBe(true);
     expect(brief.left).toBe(5);   // questionsLeft, not a stub
-    expect(brief.data.openQuestions.map((q) => [q.label, q.about])).toEqual([['Who do insurers pay?', 'page:invoices'], ['A clinic closed?', 'page:clinics']]);
+    expect(brief.data.openQuestions.map((q) => [q.label, q.about])).toEqual([['Who hears about changes?', 'page:appointments'], ['Their first screen?', 'page:appointments']]);
     expect(((await project(request)) as { briefReady: boolean }).briefReady).toBe(false);
 
     await scenario(request, 'DRAFTING');   // this file's helper asks for the finished one

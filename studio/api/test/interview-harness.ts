@@ -53,13 +53,15 @@ export function world(kind: 'APP' | 'SITE', rows: ReturnType<typeof msg>[], data
     rows, created: [] as { role: string; text: string; dimension?: string | null; suggestions?: string[]; label?: string | null; about?: string | null }[], usage: [] as { label: string }[], projectUpdates: [] as unknown[],
     /** What was written to a message after it was made: its effects, by message id (null: cleared). */
     effects: {} as Record<string, unknown>,
+    /** The database refuses to store a question's effects (clearing them still works). */
+    failStoring: false,
     brief: { id: 'b1', projectId: 'p1', version: 1, data, coverage: 0, rev: 0, approvedAt: null as Date | null, createdAt: now },
   };
   const prisma = {
     message: {
       findMany: async () => w.rows,
       create: async ({ data: d }: { data: { role: 'STUDIO' | 'PERSON'; text: string; dimension?: string | null; suggestions?: string[]; label?: string | null; about?: string | null } }) => { w.created.push({ role: d.role, text: d.text, dimension: d.dimension, suggestions: d.suggestions, label: d.label, about: d.about }); return { ...msg(d.role, d.text, 98 + w.created.length, d.dimension ?? null), suggestions: d.suggestions ?? [], label: d.label ?? null, about: d.about ?? null }; },
-      update: async ({ where, data: d }: { where: { id: string }; data: { effects: unknown } }) => { w.effects[where.id] = d.effects === Prisma.DbNull ? null : d.effects; },
+      update: async ({ where, data: d }: { where: { id: string }; data: { effects: unknown } }) => { if (w.failStoring && d.effects !== Prisma.DbNull) throw new Error('the database is not there'); w.effects[where.id] = d.effects === Prisma.DbNull ? null : d.effects; },
     },
     brief: {
       findFirst: async () => structuredClone(w.brief),

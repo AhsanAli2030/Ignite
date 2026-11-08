@@ -4,6 +4,9 @@
  * asked, then asks about the new weakest dimension, so the prototype behaves like the real loop.
  */
 import { applyPatch, askLabel, coverage, itemText, type AnswerEffects, type Brief, type BriefPatch, type SetPatch, type DimensionKey } from 'studio-shared';
+import { REVIEW, effectsOf } from './previews';
+
+export { REVIEW };
 import { briefThings, linker, refsOf } from '@/lib/studio/brief/sentences';
 
 const camel = (s: string) =>
@@ -78,25 +81,8 @@ function patchesFor(b: Brief, dim: DimensionKey, answer: string): SetPatch[] {
   }
 }
 
-/** What the closing line offers instead of answers: the brief is ready and the page opens it. */
-export const REVIEW = 'Review the brief';
-
-/**
- * What each suggestion of the question about `dim` would do to `b` (the interviewer's `preview_answers`): the patches its answer makes, null where it makes
- * none or they would not apply. The closing line's "Review the brief" is no answer, so it has none.
- */
-export function effectsFor(b: Brief, dim: DimensionKey, suggestions: string[]): AnswerEffects {
-  return suggestions.map((s) => {
-    if (s === REVIEW) return null;
-    try {
-      const patches = patchesFor(b, dim, s);
-      patches.reduce(applyPatch, b);
-      return patches.length ? patches : null;
-    } catch {
-      return null;
-    }
-  });
-}
+/** What each suggestion of the question about `dim` would do to `b` (the interviewer's `preview_answers`). */
+export const effectsFor = (b: Brief, dim: DimensionKey, suggestions: string[]): AnswerEffects => effectsOf(b, suggestions, (s) => patchesFor(b, dim, s), applyPatch);
 
 /** The removal of the list item (of the brief, or one object down: a website's `motion.ideas`) whose words are `words`; null when nothing says them. */
 export function removalOf(b: object, words: string): BriefPatch | null {

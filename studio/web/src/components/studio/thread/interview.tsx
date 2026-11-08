@@ -16,7 +16,7 @@
  * at an answer. A stream that drops after the question is no failure: the question is saved, and the previews come with the next read.
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, Fragment, useContext, useEffect, useRef, useState } from 'react';
 import { BRIEF_MOVED, BRIEF_UNSAVED, INTERVIEW_READ_FAILED, applyPatch, applySitePatch, patchOfEvent, type Brief, type BriefPatch, type InterviewEvent, type SiteBrief } from 'studio-shared';
 import { AnsweredFold } from '@/components/kiln/answered';
 import { ApprovalCard } from '@/components/kiln/approval';
@@ -26,7 +26,7 @@ import { toast } from '@/components/kiln/toast';
 import type { Message, Project } from '@/lib/mock/studio/schemas';
 import { StudioError, keys, sendAnswer, useApproveBrief, useMessages } from '@/lib/studio/api';
 import { composerMode, type View } from '@/lib/studio/views';
-import { lineOf, readThread, type Line } from './line';
+import { lineOf, readThread, samePatch, type Line } from './line';
 import { readEdit } from './read-edit';
 
 export type { Line };
@@ -39,6 +39,8 @@ type Turn = {
   folded: boolean;
   /** The patches of this turn so far (a pick's own effects come first): what a previewed pick has yet to land. */
   patches: number;
+  /** A patch came that is not the next of the picked answer's effects (the server read the pick as typed): what was previewed is not happening. */
+  off: boolean;
   /** Studio's line so far. */
   said: string;
   /** What Studio said once the line is complete. */
@@ -94,18 +96,20 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
     const from = latest.current.last;
     // a picked option is named to the server by its place among the suggestions; only when it is the answer it says it is
     const at = picked !== undefined && from && from.options[picked] === text ? from.at[picked] : -1;
-    setTurn({ you: text, picked, folded: false, patches: 0, said: '', asked: null, from });
+    setTurn({ you: text, picked, folded: false, patches: 0, off: false, said: '', asked: null, from });
     setPreview(at >= 0 && from ? { id: from.id, i: picked! } : null);   // a pick keeps its preview until its patches land; typed words never have one
     const fold = window.setTimeout(() => setTurn((t) => t && { ...t, folded: true }), 160);   // the pick shows, then steps back
     const site = latest.current.kind === 'SITE';
     let brief: Brief | SiteBrief | null = qc.getQueryData<{ data: Brief | SiteBrief }>(keys.brief(slug))?.data ?? null;
-    let ok = true, unsaved = false;
+    let ok = true, unsaved = false, seen = 0;
     try {
       const stream = sendAnswer(slug, text, at >= 0 && from ? { pick: { message: from.id, option: at } } : {});
       for (let r = await stream.next(); !r.done; r = await stream.next()) {
         const e = r.value;
         if (e.type === 'brief.patch') {
-          setTurn((t) => t && { ...t, patches: t.patches + 1 });
+          const want = at >= 0 ? from?.effects[picked!]?.[seen++] : undefined, patch = patchOfEvent(e);
+          const off = !want || !patch || !samePatch(patch, want);   // the previewed answer's patches come first, as written
+          setTurn((t) => t && { ...t, patches: t.patches + 1, off: t.off || off });
           if (brief) { const next = applied(brief, e, site); if (next !== brief) setLive((brief = next)); }
         } else if (e.type === 'question.delta') setTurn((t) => t && { ...t, folded: true, said: t.said + e.text });
         else if (e.type === 'question.done') {
@@ -151,7 +155,7 @@ export function useInterviewHost(slug: string, p: Project | undefined) {
 
   const waiting = turn ? (turn.asked ?? turn.from) : open;
   // what the answer being pointed at would do: its patches, less the ones a pick's turn has already brought (they are in `live`); none once another question is waiting
-  const ghost: BriefPatch[] | null = preview && waiting?.id === preview.id ? (waiting.effects[preview.i]?.slice(turn?.patches ?? 0) ?? null) : null;
+  const ghost: BriefPatch[] | null = preview && waiting?.id === preview.id && !turn?.off ? (waiting.effects[preview.i]?.slice(turn?.patches ?? 0) ?? null) : null;
   return {
     slug,
     thread,
@@ -205,7 +209,7 @@ export function Interview({ project: p, setView }: { project: Project | undefine
       {streaming || (p?.thinking && !t)
         ? <StudioLine text={t?.said ?? ''} streaming />
         : line && !p?.briefApproved && (answering && line.options.length
-          ? <Question key={line.id} className="s-ask" title={line.text} options={line.options.map((o) => ({ t: o }))} onPick={(i) => void ask(line.options[i], i)} onPreview={(i) => setPreview(i === null ? null : { id: line.id, i })} locked={!!t && !t.asked} picked={t && !t.asked ? (t.picked ?? null) : null} enter={line === t?.asked} />
+          ? <Fragment key={line.id}>{line.preface && <StudioLine text={line.preface} />}<Question className="s-ask" title={line.text} options={line.options.map((o) => ({ t: o }))} onPick={(i) => void ask(line.options[i], i)} onPreview={(i) => setPreview(i === null ? null : { id: line.id, i })} locked={!!t && !t.asked} picked={t && !t.asked ? (t.picked ?? null) : null} enter={line === t?.asked} /></Fragment>
           : <StudioLine key={line.id} text={line.text} />)}
       {p?.briefApproved ? (
         <ApprovalCard kind="brief" state="done" title="The brief is ready to plan" facts={null} done={{ rest: <>version <span className="k-num">{p.briefVersion}</span></> }} onApprove={() => {}} onOpen={() => setView('brief')} />

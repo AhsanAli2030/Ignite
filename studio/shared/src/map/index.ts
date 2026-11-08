@@ -8,4 +8,5 @@ export * from './from-plan';
 export * from './from-site';
 export * from './icons';
 export * from './notes';
+export * from './ghost';
 export * from './tile';

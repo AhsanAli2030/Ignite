@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { context as appContext, interviewTools as appTools } from '../../builder/src/interviewer';
+import { context as siteContext, interviewTools as siteTools } from '../../builder/src/site/interviewer';
+import { SITES } from '../../web/src/lib/mock/studio/site/fixtures';
+import { emptyBrief, emptySiteBrief } from '../src/studio/shared';
+
+type ToolsIn = Parameters<typeof appTools>[0];
 
 /**
  * What the two interviewers are told about open questions (item 6): the Claude run itself cannot be run here, so these read what it is
@@ -51,7 +57,8 @@ test('the website prompt shows an open question as the object it is, in its one 
 
 /**
  * Answer previews (item 5): the interviewer writes each suggestion's effect right after its question, in one `preview_answers` call, and the
- * Brief is closed once `ask` has been called. The app's and the website's say it the same way; an edit has neither tool.
+ * Brief is closed once `ask` has been called. The app's and the website's say it the same way; an edit has neither tool. The prompts are read as
+ * text; the tools' handlers are called.
  */
 describe.each([
   ['the app interviewer', 'src/interviewer.ts', 'prompt/interviewer.md'],
@@ -66,34 +73,141 @@ describe.each([
     expect(text).not.toContain('Nothing after a successful ask.');
   });
 
-  test('ask answers "now call preview_answers, then stop", and preview_answers ends the turn', () => {
+  test('a turn’s model gets preview_answers beside the other two, and an edit’s gets update_brief alone', () => {
     const text = builder(source);
-    expect(text).toContain('ok — now call preview_answers, then stop.');
-    expect(text).toContain("'preview_answers'");
-    expect(text).toContain("out({ type: 'effects', effects:");
-    expect(text).toContain('previewEffects(brief,');
-  });
-
-  test('update_brief is refused after ask, and the tools of a turn include preview_answers while an edit’s are update_brief alone', () => {
-    const text = builder(source);
-    expect(text).toContain('The question is asked, so the Brief is closed for this turn. Call preview_answers, or stop.');
-    expect(text).toContain('tools: edit ? [updateBrief] : [updateBrief, ask, previewAnswers]');
+    expect(text).toContain('tools: edit ? [tools.updateBrief] : [tools.updateBrief, tools.ask, tools.previewAnswers]');
     expect(text).toContain("allowedTools: edit ? ['mcp__studio__update_brief'] : ['mcp__studio__update_brief', 'mcp__studio__ask', 'mcp__studio__preview_answers']");
-  });
-
-  test('a picked suggestion’s effect is already in the brief: the model is told so, and to record only what more it implies', () => {
-    const text = builder(source);
-    expect(text).toContain('The person picked this suggestion; its effect is already in the brief');
-    expect(text).toContain('record only what it implies beyond that.');
-    expect(text).toContain('picked: z.object({ option: z.number(), applied: z.array(z.unknown()) }).optional()');
-  });
-
-  test('an edit is told to use update_brief only', () => {
-    expect(builder(source)).toContain('Use only update_brief: there is no ask and no preview_answers this turn.');
+    expect(text).toContain('Use only update_brief: there is no ask and no preview_answers this turn.');
   });
 });
 
-test('the website’s closing line, which only offers "Review the brief", needs no preview', () => {
-  const text = builder('src/site/interviewer.ts');
-  expect(text).toMatch(/shown = \[REVIEW_CHIP\];\s+previewed = true;/);
+/** The handlers, called as the model would: the same checks for both interviewers. */
+type Tools = { updateBrief: { handler: (a: never, x: unknown) => Promise<Reply> }; ask: { handler: (a: never, x: unknown) => Promise<Reply> }; previewAnswers: { handler: (a: never, x: unknown) => Promise<Reply> }; asked: boolean; recorded: number };
+type Reply = { content: { text: string }[]; isError?: boolean };
+const say = (r: Reply) => r.content[0].text;
+const call = <A,>(t: { handler: (a: never, x: unknown) => Promise<Reply> }, args: A) => t.handler(args as never, {});
+
+describe.each([
+  ['the app interviewer', 'rules', () => emptyBrief(), (o: ToolsIn) => appTools(o) as unknown as Tools, { path: 'rules.-', value_json: JSON.stringify({ text: 'No double bookings', kind: 'validation' }) }],
+  ['the website interviewer', 'pages', () => emptySiteBrief(), (o: ToolsIn) => siteTools(o) as unknown as Tools, { path: 'site.audience', value_json: '"Locals"' }],
+] as const)('the tools of %s', (_, dimension, brief, make, patch) => {
+  const setup = (transcript: ToolsIn['transcript'] = []) => {
+    const events: Record<string, unknown>[] = [], logs: string[] = [];
+    const tools = make({ brief: brief() as never, transcript, out: (e) => { events.push(e); }, log: (m) => { logs.push(m); } });
+    return { tools, events, logs, ask: () => call(tools.ask, { question: 'Which one?', dimension, suggestions: ['A', 'B', 'C'] }) };
+  };
+  const effect = (suggestion: number, p = patch) => ({ suggestion, patches: [p] });
+
+  test('preview_answers before ask is refused, and prints nothing', async () => {
+    const { tools, events } = setup();
+    const r = await call(tools.previewAnswers, { effects: [effect(0)] });
+    expect(r.isError).toBe(true);
+    expect(say(r)).toBe('Call ask first.');
+    expect(events).toEqual([]);
+  });
+
+  test('ask says to call preview_answers; preview_answers prints one effects event, with a set per suggestion, and ends the turn', async () => {
+    const { tools, events, ask } = setup();
+    expect(say(await ask())).toContain('ok — now call preview_answers, then stop.');
+    const r = await call(tools.previewAnswers, { effects: [effect(1)] });
+    expect(r.isError).toBeUndefined();
+    expect(say(r)).toBe('ok — the turn is over; stop here.');
+    const sent = events.filter((e) => e.type === 'effects');
+    expect(sent).toHaveLength(1);
+    expect((sent[0].effects as unknown[]).length).toBe(3);   // one entry per suggestion ask sent
+    expect((sent[0].effects as unknown[])[0]).toBeNull();
+    expect((sent[0].effects as unknown[][])[1]).toHaveLength(1);
+    expect(tools.asked).toBe(true);
+  });
+
+  test('a second preview_answers is refused as already sent, and prints nothing more', async () => {
+    const { tools, events, ask } = setup();
+    await ask();
+    await call(tools.previewAnswers, { effects: [effect(0)] });
+    const again = await call(tools.previewAnswers, { effects: [effect(1)] });
+    expect(again.isError).toBe(true);
+    expect(say(again)).toBe('The previews are already sent; stop here.');
+    expect(events.filter((e) => e.type === 'effects')).toHaveLength(1);
+  });
+
+  test('update_brief works before ask and is refused after it: the brief is closed, and nothing is recorded or printed', async () => {
+    const { tools, events, ask } = setup();
+    const before = await call(tools.updateBrief, { patches: [patch] });
+    expect(before.isError).toBe(false);
+    expect(events.filter((e) => e.type === 'brief.patch')).toHaveLength(1);
+    await ask();
+    const printed = events.length;
+    const after = await call(tools.updateBrief, { patches: [patch] });
+    expect(after.isError).toBe(true);
+    expect(say(after)).toBe('The question is asked, so the Brief is closed for this turn. Call preview_answers, or stop.');
+    expect(events).toHaveLength(printed);
+    expect(tools.recorded).toBe(1);
+  });
+
+  test('a suggestion that cannot be previewed says why on stderr, one line each, and the others still go', async () => {
+    const { tools, events, logs, ask } = setup();
+    await ask();
+    await call(tools.previewAnswers, { effects: [effect(0), { suggestion: 1, patches: [{ path: 'rules.-', op: 'remove', match: 'Nothing like this' }] }, { suggestion: 9, patches: [patch] }] });
+    const sent = events.find((e) => e.type === 'effects')!.effects as (unknown[] | null)[];
+    expect(sent.map((e) => e !== null)).toEqual([true, false, false]);
+    expect(logs).toHaveLength(2);
+    expect(logs[0]).toMatch(/^preview: suggestion 1 dropped: .+/);
+    expect(logs[1]).toBe('preview: suggestion 9 dropped: not one of the 3 suggestions (0 to 2)');
+  });
+
+  test('a depth the person chose cannot be changed by a preview: the suggestion is dropped, with that reason', async () => {
+    const locked = brief() as { context: { depth: string; depthLocked: boolean } };
+    locked.context.depth = 'quick';
+    locked.context.depthLocked = true;
+    const events: Record<string, unknown>[] = [], logs: string[] = [];
+    const tools = make({ brief: locked as never, transcript: [], out: (e) => { events.push(e); }, log: (m) => { logs.push(m); } });
+    await call(tools.ask, { question: 'Which one?', dimension, suggestions: ['A'] });
+    await call(tools.previewAnswers, { effects: [{ suggestion: 0, patches: [{ path: 'context.depth', value_json: '"thorough"' }] }] });
+    expect((events.find((e) => e.type === 'effects')!.effects as unknown[])).toEqual([null]);
+    expect(logs).toEqual(['preview: suggestion 0 dropped: "context.depth": the person chose this depth; keep it']);
+  });
+});
+
+describe('the website interviewer’s closing line', () => {
+  const ready = () => structuredClone(SITES.find((f) => f.slug === 'marrowgrain')!.brief);
+  const earlier = [1, 2, 3].map((i) => ({ role: 'STUDIO', text: `Question ${i}`, dimension: ['purpose', 'audience', 'content'][i - 1] }));
+  const setup = () => {
+    const events: Record<string, unknown>[] = [];
+    return { events, tools: siteTools({ brief: ready(), transcript: earlier, out: (e) => { events.push(e); }, log: () => undefined }) };
+  };
+  const wrap = { question: 'Home, Coffees, Wholesale and Visit are planned. The brief is ready to review.', dimension: 'pages', suggestions: ['Anything'] };
+
+  test('a finished interview asks nothing: a question is sent back once, then the closing line offers only "Review the brief", and there is nothing to preview', async () => {
+    const { tools, events } = setup();
+    const sentBack = await call(tools.ask, { ...wrap, question: 'Anything else?' });
+    expect(sentBack.isError).toBe(true);
+    expect(say(sentBack)).toContain('The interview is finished, so don\'t ask anything.');
+    expect(events).toEqual([]);
+    const closing = await call(tools.ask, wrap);
+    expect(say(closing)).toBe('ok — the turn is over; stop here.');   // not "call preview_answers"
+    expect(events).toEqual([{ type: 'ask', question: wrap.question, dimension: 'pages', suggestions: ['Review the brief'] }]);
+    expect(tools.previewed).toBe(true);
+    const preview = await call(tools.previewAnswers, { effects: [{ suggestion: 0, patches: [{ path: 'site.audience', value_json: '"x"' }] }] });
+    expect(preview.isError).toBe(true);
+    expect(events).toHaveLength(1);   // no effects event
+  });
+});
+
+describe('a picked suggestion', () => {
+  const picked = { option: 1, applied: [{ path: 'rules.-', value: { text: 'A', kind: 'validation' } }] };
+  test.each([
+    ['the app interviewer', () => appContext(emptyBrief(), 1, [], 'A late fee', picked)],
+    ['the website interviewer', () => siteContext(emptySiteBrief(), 1, [], 'Locals', picked)],
+  ])('%s is told its effect is in the brief already, and to record only what more it implies', (_, text) => {
+    const said = text();
+    expect(said).toContain('<picked option="2">The person picked this suggestion; its effect is already in the brief (');
+    expect(said).toContain('record only what it implies beyond that.</picked>');
+    expect(said).toContain('then call ask with the next question, then preview_answers.');
+  });
+  test.each([
+    ['the app interviewer', () => appContext(emptyBrief(), 1, [], 'A late fee')],
+    ['the website interviewer', () => siteContext(emptySiteBrief(), 1, [], 'Locals')],
+  ])('%s is told nothing of a pick when there was none', (_, text) => {
+    expect(text()).not.toContain('<picked');
+  });
 });

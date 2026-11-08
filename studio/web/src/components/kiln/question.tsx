@@ -73,6 +73,11 @@ export function Question({ title, options, onPick, onPreview, locked, picked, me
     const next = over.current ?? (focused >= 0 ? focused : null);
     if (next !== shown.current) onPreview((shown.current = next));
   };
+  // the list locks when an answer is picked and opens again if the turn fails: what the host was told is out of date either way, so on opening the answer under
+  // the pointer (or focused) is previewed at once, not only once the pointer moves
+  const again = useRef(preview);
+  useEffect(() => { again.current = preview; });
+  useEffect(() => { shown.current = null; if (!locked) again.current(); }, [locked]);
 
   return (
     <div className={cn('k-question', className)} ref={root}>

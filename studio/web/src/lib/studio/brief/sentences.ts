@@ -37,7 +37,8 @@ export type BriefSentence = {
 
 /* ---------------- words ---------------- */
 const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const lc = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);   // "Today's" → "today's", "SMS" stays
+/** A sentence's first word in the middle of another: "Today's" → "today's", "A visit" → "a visit"; "SMS" and "I" stay. */
+export const lc = (s: string) => (/^(?:[A-Z][a-z]|A\s)/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const bare = (s: string) => s.trim().replace(/[\s.!?]+$/, '');
 const list = (xs: string[], and = 'and') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}`);

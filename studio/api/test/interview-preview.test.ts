@@ -14,6 +14,7 @@ const ask = { type: 'ask', question: 'What must never happen?', dimension: 'rule
 const first = [{ path: 'rules.-', value: rule('No double bookings') }];
 const second = [{ path: 'rules.-', value: rule('A late fee is £20') }, { path: 'app.audience', value: 'Front desks' }];
 const effects = { type: 'effects', effects: [first, second] };
+const usage = { type: 'usage', turns: 3, costUsd: 0.01, spend: [{ model: 'm', inputTokens: 1, outputTokens: 1 }] };
 const question = { ...msg('STUDIO', 'What must never happen?', 3), suggestions: ['A double booking', 'A late fee'], label: 'x', effects: [first, second] };
 const picked = (i: number, over: Partial<typeof question> = {}) => [msg('PERSON', 'Bookings', 0), msg('STUDIO', 'Who uses it?', 1), msg('PERSON', 'Front desk', 2), { ...question, ...over }, msg('PERSON', question.suggestions[i], 4)];
 const types = (got: { type: string }[]) => got.map((e) => e.type);
@@ -112,6 +113,30 @@ describe('the question comes first, its previews after', () => {
     const m = await w.svc(40).turn(w.project, events().emit);
     expect(m.id).toBe('m99');
     expect(run.killed).toBeGreaterThan(0);
+  });
+
+  test.each([['an app', 'APP'], ['a website', 'SITE']] as const)('the previews cannot be stored once the question is kept (%s): the turn stands, no error is sent, the cause is logged with the message’s id, and nothing about the previews is sent', async (_, kind) => {
+    const rows = kind === 'APP' ? asked.slice(0, 3) : [msg('PERSON', 'A site for a bakery', 0), msg('STUDIO', 'Who is it for?', 1, 'audience'), msg('PERSON', 'People nearby', 2)];
+    const w = world(kind, rows, kind === 'APP' ? emptyBrief() : emptySiteBrief());
+    w.failStoring = true;
+    run.hang = true;
+    run.lines = [kind === 'APP' ? ask : { type: 'ask', question: 'Which pages?', dimension: 'pages', suggestions: ['About'] }, { type: 'effects', effects: [kind === 'APP' ? first : [{ path: 'site.audience', value: 'Locals' }]] }, usage];
+    const warns: string[] = [];
+    const svc = w.svc();
+    (svc as unknown as { log: { warn: (m: string) => void } }).log.warn = (m) => { warns.push(m); };
+    const { got, emit } = events();
+    const turn = svc.turn(w.project, emit);
+    await until(() => warns.length > 0);
+    expect(run.killed).toBe(0);   // the run is not stopped for it: it still reports its usage
+    run.release!();
+    expect((await turn).id).toBe('m99');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(w.usage).toHaveLength(1);   // and it reported its usage
+    expect(types(got)).toContain('question.done');
+    expect(types(got)).not.toContain('question.effects');
+    expect(types(got)).not.toContain('error');
+    expect(w.effects).toEqual({});
+    expect(warns).toEqual([expect.stringContaining('the previews of message m99 were not stored: the database is not there')]);
   });
 
   test('a website’s turn does the same: its question first, its previews stored and sent', async () => {

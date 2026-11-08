@@ -7,7 +7,7 @@
  * composed from several fields and have no `bind`: an edit goes to Studio in the person's words.
  */
 import { pageIcon, type SiteBrief } from 'studio-shared';
-import { linker, mark, type DocSentence } from './sentences';
+import { lc, linker, mark, type DocSentence } from './sentences';
 
 export type SiteGroup = 'visitors' | 'pages' | 'says' | 'contact' | 'look' | 'open';
 /** Section headings, in the order the document has them; a heading shows only when something is under it. */
@@ -15,7 +15,6 @@ export const SITE_GROUPS: readonly (readonly [SiteGroup, string])[] = [
   ['visitors', 'Visitors and voice'], ['pages', 'Pages'], ['says', 'What it says'], ['contact', 'Getting in touch'], ['look', 'Look and motion'], ['open', 'Still open'],
 ];
 
-const lc = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 const bare = (s: string) => s.trim().replace(/[\s.!?]+$/, '');
 const list = (xs: string[], and = 'and') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}`);
 const spaced = (k: string) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();

@@ -159,4 +159,9 @@ export type MapData = {
   layout?: 'lanes' | 'tree';
   /** A website's header, as its plan has it: the words of its links and its call to action (a tile draws them in its nav). */
   nav?: { links: string[]; cta?: string };
+  /**
+   * The grid the layout is sized for, when it is not the data's own: a map drawn for a preview (`holdPlaces`) keeps the real map's cells, so what the real
+   * map has does not move. Its lanes, its rows (`cols`) and its row of pages (a tree's `kids`); pieces past them are laid on the same cells and the board grows.
+   */
+  held?: { lanes: number; cols: number; kids: number };
 };

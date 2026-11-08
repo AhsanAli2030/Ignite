@@ -6,7 +6,8 @@ import { applySitePatch } from '../src/site/patch';
 
 const rule = (text: string) => JSON.stringify({ text, kind: 'validation' });
 const same = (p: BriefPatch) => p;
-const preview = (b: Brief, count: number, raw: Parameters<typeof previewEffects<Brief>>[4], guard = same) => previewEffects(b, applyPatch, guard, count, raw);
+const preview = (b: Brief, count: number, raw: Parameters<typeof previewEffects<Brief>>[4], guard = same) => previewEffects(b, applyPatch, guard, count, raw).effects;
+const why = (b: Brief, count: number, raw: Parameters<typeof previewEffects<Brief>>[4], guard = same) => previewEffects(b, applyPatch, guard, count, raw).dropped;
 
 describe('previewEffects', () => {
   test('a suggestion’s patches come back as patches, by its index; one with no patches or none sent is null', () => {
@@ -61,8 +62,44 @@ describe('previewEffects', () => {
   });
 
   test('a website’s patches are applied with its own apply', () => {
-    const out = previewEffects(emptySiteBrief(), applySitePatch, same, 1, [{ suggestion: 0, patches: [{ path: 'site.audience', value_json: '"Locals"' }] }]);
+    const out = previewEffects(emptySiteBrief(), applySitePatch, same, 1, [{ suggestion: 0, patches: [{ path: 'site.audience', value_json: '"Locals"' }] }]).effects;
     expect(out).toEqual([[{ path: 'site.audience', value: 'Locals' }]]);
+  });
+});
+
+describe('previewEffects says why a suggestion was dropped', () => {
+  test('each reason is a sentence naming the patch: a set without a value, unreadable JSON, a refusal, a patch that does not apply, a value the brief refuses, no patches', () => {
+    const locked = { ...emptyBrief(), context: { ...emptyBrief().context, depth: 'quick' as const, depthLocked: true } };
+    const guard = (p: BriefPatch) => keepDepth(p, 'quick');
+    const dropped = why(locked, 6, [
+      { suggestion: 0, patches: [{ path: 'rules.-' }] },
+      { suggestion: 1, patches: [{ path: 'rules.-', value_json: '{not json' }] },
+      { suggestion: 2, patches: [{ path: 'context.depth', value_json: '"thorough"' }] },
+      { suggestion: 3, patches: [{ op: 'remove', path: 'rules.5' }] },
+      { suggestion: 4, patches: [{ path: 'rules.-', value_json: JSON.stringify({ text: '' }) }] },
+      { suggestion: 5, patches: [] },
+    ], guard);
+    expect(dropped.map((d) => d.suggestion)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(dropped[0].reason).toBe('"rules.-": a set needs value_json');
+    expect(dropped[1].reason).toBe('"rules.-": value_json is not valid JSON');
+    expect(dropped[2].reason).toBe('"context.depth": the person chose this depth; keep it');
+    expect(dropped[3].reason).toContain('Nothing at');
+    expect(dropped[4].reason).toContain('rules.0.text');
+    expect(dropped[5].reason).toBe('no patches');
+  });
+  test('an index that is not a suggestion, and a second set for one, are said too; a suggestion never sent is not', () => {
+    const dropped = why(emptyBrief(), 2, [
+      { suggestion: 5, patches: [{ path: 'rules.-', value_json: rule('A') }] },
+      { suggestion: 0, patches: [{ path: 'rules.-', value_json: rule('A') }] },
+      { suggestion: 0, patches: [{ path: 'rules.-', value_json: rule('B') }] },
+    ]);
+    expect(dropped).toEqual([
+      { suggestion: 5, reason: 'not one of the 2 suggestions (0 to 1)' },
+      { suggestion: 0, reason: 'already given: the first set for a suggestion stands' },
+    ]);
+  });
+  test('nothing dropped when every set applies', () => {
+    expect(why(emptyBrief(), 1, [{ suggestion: 0, patches: [{ path: 'rules.-', value_json: rule('A') }] }])).toEqual([]);
   });
 });
 

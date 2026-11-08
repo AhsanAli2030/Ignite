@@ -9,7 +9,8 @@ import {
 } from 'studio-shared';
 import type { Container, Job, Message, Project, ProjectStatus } from '../schemas';
 import type { Scripted } from '../job-scripts';
-import { ASSET_STAND_INS, SITES, TEJO_OUTBOX, type Line } from './fixtures';
+import { ASSET_STAND_INS, SITES, TEJO_OUTBOX } from './fixtures';
+import { messagesOf } from '../previews';
 import type { OutboxMessage, SiteBriefVersion, SiteView } from './schemas';
 import { buildRun, changeRun, planRun, TEJO_FOOTER } from './scripts';
 
@@ -40,12 +41,6 @@ type State = {
 const H = 3600_000;
 const iso = (t: number) => new Date(t).toISOString();
 const end = (s: Scripted[]) => s.reduce((m, [o]) => Math.max(m, o), 0);
-/** A fixture transcript as the project's messages (`at` dates each one). */
-const messagesOf = (slug: string, lines: Line[], at: (i: number) => number): Message[] =>
-  lines.map(([role, text, dimension, suggestions, ask], i) => ({
-    id: `msg_${slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], label: ask?.label ?? null, about: ask?.about ?? null, effects: ask?.effects ?? null, createdAt: iso(at(i)),
-  }));
-
 function seed(): State {
   const now = Date.now();
   const s: State = { rows: [], messages: {}, briefs: {}, plans: {}, looks: {}, jobs: [], outbox: {}, uploads: {}, seq: 1, assets: {} };
@@ -525,12 +520,6 @@ export function addSiteMessage(slug: string, m: Omit<Message, 'id' | 'createdAt'
   (sdb().messages[slug] ??= []).push(msg);
   touch(slug);
   return msg;
-}
-
-/** What each suggestion of a website's question would do to its brief (see the app's `setEffects`). */
-export function setSiteEffects(slug: string, id: string, effects: AnswerEffects | null) {
-  const m = sdb().messages[slug]?.find((x) => x.id === id);
-  if (m) m.effects = effects;
 }
 
 /* ---------- uploads ---------- */

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { lineOf, readThread } from './line';
+import { lineOf, readThread, samePatch } from './line';
 
 const set = [{ path: 'rules.-', value: { text: 'A', kind: 'validation' } }];
 const msg = (suggestions: string[], effects?: unknown) => ({ id: 'm1', text: 'What next?', suggestions, label: 'Next?', about: 'page:today', effects });
@@ -49,5 +49,34 @@ describe('readThread', () => {
   });
   test('nothing waits when the last word is the person’s', () => {
     expect(readThread([row('PERSON', 'An app'), row('STUDIO', 'Who?'), row('PERSON', 'Me')]).last).toBeNull();
+  });
+});
+
+describe('readThread: a line of Studio’s that leads into the question', () => {
+  const row = (role: 'STUDIO' | 'PERSON', text: string, suggestions: string[] = []) => ({ id: `${role}${text}`, role, text, dimension: null, suggestions, label: null, about: null, effects: null, createdAt: '' });
+  test('a line with no answers before a question that has some is its preface, and the question keeps its own words', () => {
+    const t = readThread([row('PERSON', 'An app'), row('STUDIO', 'Who?', ['Me']), row('PERSON', 'Me'), row('STUDIO', 'I set the look to clinical but warm.'), row('STUDIO', 'What next?', ['A'])]);
+    expect(t.last).toMatchObject({ text: 'What next?', preface: 'I set the look to clinical but warm.' });
+    expect(t.answered).toEqual([{ q: 'Who?', a: 'Me' }]);
+  });
+  test('the preface goes with the answer: the next question has none unless it is given one', () => {
+    const t = readThread([row('PERSON', 'An app'), row('STUDIO', 'I set it.'), row('STUDIO', 'Q1?', ['A']), row('PERSON', 'A'), row('STUDIO', 'Q2?', ['B'])]);
+    expect(t.answered).toEqual([{ q: 'Q1?', a: 'A' }]);
+    expect(t.last).toMatchObject({ text: 'Q2?', preface: '' });
+  });
+  test('Studio’s closing line (nothing to pick, nothing after it) is the last line, not a preface', () => {
+    expect(readThread([row('PERSON', 'An app'), row('STUDIO', 'That covers it.')]).last).toMatchObject({ text: 'That covers it.', preface: '' });
+  });
+});
+
+describe('samePatch', () => {
+  test('the same change is the same whatever order a store gave its keys', () => {
+    expect(samePatch({ path: 'rules.-', value: { text: 'A', kind: 'validation' } }, { path: 'rules.-', value: { kind: 'validation', text: 'A' } })).toBe(true);
+    expect(samePatch({ op: 'remove', path: 'rules.0', match: 'A' }, { op: 'remove', path: 'rules.0', match: 'A' })).toBe(true);
+  });
+  test('another path, value or kind of change is not', () => {
+    expect(samePatch({ path: 'a', value: 1 }, { path: 'b', value: 1 })).toBe(false);
+    expect(samePatch({ path: 'a', value: { x: [1, 2] } }, { path: 'a', value: { x: [2, 1] } })).toBe(false);
+    expect(samePatch({ op: 'remove', path: 'rules.0' }, { path: 'rules.0', value: 1 })).toBe(false);
   });
 });

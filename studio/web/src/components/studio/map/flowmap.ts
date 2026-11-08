@@ -387,7 +387,7 @@ export class FlowMapEngine {
   private layoutTree(aw: number, ah: number) {
     const D = this.data, R = this.R, root = this.root, board = this.board;
     this.dir = 'v'; board.dataset.orient = 'v';
-    const P = K.pad, kids = D.nodes.filter((n) => n.depth === 1), nk = kids.length, recs = D.records || [], RH = recs.length ? 112 : 0;
+    const P = K.pad, kids = D.nodes.filter((n) => n.depth === 1), nk = D.held?.kids ?? kids.length, recs = D.records || [], RH = recs.length ? 112 : 0;   // `held`: the row is sized for the pages the real map has
     const NW = Math.max(K.NWmin, Math.min(260, (aw - 2 * P - 16 - (nk - 1) * K.G) / nk));
     const GS = Math.max(16, Math.min(K.G, (aw - 2 * P - 16 - nk * NW) / Math.max(1, nk - 1)));   // siblings close up before the map pans
     const HH = 24, avail = ah - 2 * P - (RH ? HH + RH + K.G : 0) - 2 * K.G;
@@ -406,6 +406,8 @@ export class FlowMapEngine {
     board.dataset.density = NW >= K.NWfull && NH >= K.NHfull ? 'full' : 'lite';
     if (NW < 132) board.dataset.narrow = '2'; else if (NW < 160) board.dataset.narrow = '1'; else board.removeAttribute('data-narrow');
     const used = 2 * NH + 2 * G + drop + (RH ? HH + RH + G : 0), y0 = P + G + Math.max(0, (lh - 2 * P - used) / 2), rowW = nk * NW + (nk - 1) * GS, x0 = (lw - rowW) / 2;
+    const reach = D.held ? Math.max(lw, ...kids.map((n) => x0 + (n.idx ?? 0) * (NW + GS) + NW + P)) : lw;   // a page the preview adds lies past the row: the board grows, the row stays
+    if (reach > lw) { board.style.width = reach + 'px'; root.toggleAttribute('data-pan', true); }
     D.nodes.forEach((n) => {
       const e = this.el(n.id), full = n.depth === 0 ? { x: (lw - NW) / 2, y: y0, w: NW, h: NH } : { x: x0 + (n.idx ?? 0) * (NW + GS), y: y0 + NH + G + drop, w: NW, h: NH };
       const c = brief ? { ...full, h: K.BH } : full;
@@ -429,7 +431,7 @@ export class FlowMapEngine {
       const mid = (A.u1 + B.u0) / 2, pts: Pt[] = e.kind === 'soft' ? [[A.u1, B.vc], [B.u0 - 3, B.vc]] : Math.abs(A.vc - B.vc) < 1 ? [[A.u1, A.vc], [B.u0 - 3, B.vc]] : [[A.u1, A.vc], [mid, A.vc], [mid, B.vc], [B.u0 - 3, B.vc]];
       const r = route(pts.map((p) => this.xy(p)), e.kind !== 'soft'); gEl.children[0].setAttribute('d', r[0]); gEl.children[1].setAttribute('d', r[1]);
     });
-    const svg = $<SVGSVGElement>('.s-fm-edges', board)!; svg.setAttribute('width', String(lw)); svg.setAttribute('height', String(deep));
+    const svg = $<SVGSVGElement>('.s-fm-edges', board)!; svg.setAttribute('width', String(reach)); svg.setAttribute('height', String(deep));
   }
   layout() {
     if (this.dead) return;
@@ -437,7 +439,7 @@ export class FlowMapEngine {
     const aw = root.clientWidth, ah = root.clientHeight;
     if (!aw || !ah || !board.firstChild) return;
     if (D.layout === 'tree') return this.layoutTree(aw, ah);
-    const nl = D.lanes.length + (D.records && D.records.length ? 1 : 0), nc = D.cols, gate = !!D.gate;   // the plan's grid, in every stage
+    const keeps = D.records && D.records.length ? 1 : 0, nl = (D.held?.lanes ?? D.lanes.length) + keeps, nc = D.held?.cols ?? D.cols, gate = !!D.gate;   // the plan's grid, in every stage (`held`: the real map's, under a preview)
     const gv = this.fit(aw, ah, nl, nc, gate, true), gh = this.fit(aw, ah, nl, nc, gate, false);
     const g = gh.score > gv.score * 1.15 ? gh : gv;   // upright unless lanes fit clearly better
     this.dir = g.vert ? 'v' : 'h'; if (g.vert) this.names(g.CW - 2 * K.inset); else this.names(K.L - 16);
@@ -449,7 +451,7 @@ export class FlowMapEngine {
     const P = K.pad, brief = this.M.stage === 'brief', cell: Record<string, Rect> = {}, laneBox: number[] = [];   // a lane's start: x upright, y in lanes
     /* lanes and their names (the records lane is kept free in the brief stage, so nothing moves when it arrives) */
     const lanePos = (l: number) => P + l * (g.vert ? g.CW : g.LB);   // a lane's start, which is also where the gutter between it and the one before runs
-    for (let li = 0; li < nl; li++) laneBox[li] = lanePos(li);
+    for (let li = 0; li < Math.max(nl, D.lanes.length + keeps); li++) laneBox[li] = lanePos(li);   // a lane the preview adds follows the real ones, past the grid
     $$('.s-fm-lane', board).forEach((e, i) => {
       const nm = e.firstChild as HTMLElement, lb = laneBox[i];
       if (g.vert) { box4(e, lb, P, g.CW, g.lh - 2 * P); nm.style.left = ((g.CW - g.NW) / 2) + 'px'; nm.style.top = '0px'; }
@@ -467,8 +469,11 @@ export class FlowMapEngine {
       } else cell[n.id] = at(n.lane ?? 0, n.col ?? 0);
     });
     (D.records || []).forEach((r) => { cell['rec:' + r.id] = at(D.lanes.length, r.col); });
+    let lw = g.lw, lh = g.lh;   // under a preview, what falls outside the real map's grid grows the board
+    const reach = (c: Rect) => { if (D.held) { lw = Math.max(lw, c.x + c.w + P); lh = Math.max(lh, c.y + c.h + P); } };
     Object.keys(cell).forEach((id) => {
       const e = this.el(id); let c = cell[id]; if (!e) { R[id] = null; return; }
+      reach(c);
       if (brief && !/^rec:/.test(id)) c = { x: c.x, y: c.y, w: c.w, h: K.BH };
       box4(e, c.x, c.y, c.w, c.h); R[id] = this.ab(c);
     });
@@ -480,7 +485,7 @@ export class FlowMapEngine {
       if (g.vert) ne.style.maxWidth = Math.round(g.CW - 2 * K.inset) + 'px'; else ne.style.maxWidth = Math.round(g.NW) + 'px';
       const s = this.size(ne);
       if (x.kind === 'ask') {   // an open question hangs in its cell, level with the screens' strips and centred on the lane (the artifact's q3c)
-        const c = at(x.lane ?? 0, x.col ?? 0), cb = this.ab(brief ? { ...c, h: K.BH } : c);
+        const c = at(x.lane ?? 0, x.col ?? 0), cb = this.ab(brief ? { ...c, h: K.BH } : c); reach(c);
         this.moveTo(ne, cb.u0, cb.vc - s.v / 2); R['note:' + x.id] = { u0: cb.u0, u1: cb.u0 + s.u, v0: cb.vc - s.v / 2, v1: cb.vc + s.v / 2, uc: cb.u0 + s.u / 2, vc: cb.vc };
       } else if (x.kind === 'rule') {
         const on = this.edgeOf(x.on), src = on && R[on.a]; if (!src) return;
@@ -528,7 +533,8 @@ export class FlowMapEngine {
       }
       this.moveTo(ve, mid[0] - s.u / 2, mid[1] - s.v / 2);
     });
-    const svg = $<SVGSVGElement>('.s-fm-edges', board)!; svg.setAttribute('width', String(g.lw)); svg.setAttribute('height', String(g.lh));
+    if (lw > g.lw || lh > g.lh) { board.style.width = lw + 'px'; board.style.height = lh + 'px'; root.toggleAttribute('data-pan', true); }
+    const svg = $<SVGSVGElement>('.s-fm-edges', board)!; svg.setAttribute('width', String(lw)); svg.setAttribute('height', String(lh));
     this.grid = g;
   }
   private edgeOf(id: string | undefined) { return (this.data.edges || []).find((e) => e.id === id); }

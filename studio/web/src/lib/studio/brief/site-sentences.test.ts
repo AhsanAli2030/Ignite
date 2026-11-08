@@ -7,6 +7,10 @@ import { siteSentences, siteThings, SITE_GROUPS } from './site-sentences';
 const marrow = SITES.find((s) => s.slug === 'marrowgrain')!.brief;
 const by = (id: string) => siteSentences(marrow).find((s) => s.id === id)!;
 
+test('the main action reads as one sentence: its goal’s "A" is a lower-case article after the colon', () => {
+  expect(plainOf(by('action').text)).toBe('The main action is “Shop the coffee”: a visit to the coffee list, then a wholesale enquiry for trade.');
+});
+
 describe('siteSentences: Marrow & Grain', () => {
   const all = siteSentences(marrow);
   test('every sentence is in a section the document has, in its order', () => {

@@ -1633,8 +1633,19 @@ test.describe('answer previews on a website', () => {
     await expect(node(page, 'wholesale')).toHaveCount(0);
     await expect(node(page, 'visit')).toHaveCount(0);
 
+    // what is real does not move: every screen and note keeps its box while the pages are previewed (the row is not centred again)
+    const placed = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('.s-fm [data-key]')].filter((e) => e.dataset.state !== 'ghost').map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.key!, [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 2) / 2)]; })));
+    await page.waitForTimeout(1500);
+    const before = await placed();
+    expect(Object.keys(before)).toEqual(expect.arrayContaining(['node:home', 'node:coffees', 'note:q-open']));
     await option(page, 0).hover();   // Wholesale and Visit
     await expect(node(page, 'wholesale')).toHaveAttribute('data-state', 'ghost');
+    await page.waitForTimeout(200);
+    expect(await placed()).toEqual(before);
+    const kept = await node(page, 'coffees').boundingBox(), added = await node(page, 'wholesale').boundingBox();
+    expect(added!.x).toBeGreaterThan(kept!.x + kept!.width);   // the new pages follow the real one in its row
+    await expect(page.locator('.s-brief-doc .s-brief-ghost')).toHaveCount(3);   // and the brief says what they write: the two pages and the form
+    await expect(page.locator('.s-brief-doc .s-brief-ghost').first()).toHaveAttribute('aria-hidden', 'true');
     await expect(node(page, 'visit')).toHaveAttribute('data-state', 'ghost');
     await expect(page.locator('.s-fm-edge[data-state="ghost"]')).toHaveCount(2);   // a line from Home to each
     expect(await node(page, 'wholesale').evaluate((el) => getComputedStyle(el).borderStyle)).toBe('dashed');
@@ -1642,9 +1653,14 @@ test.describe('answer previews on a website', () => {
     await option(page, 1).hover();   // Wholesale only
     await expect(node(page, 'wholesale')).toHaveAttribute('data-state', 'ghost');
     await expect(node(page, 'visit')).toHaveCount(0);
+    await page.waitForTimeout(200);
+    expect(await placed()).toEqual(before);
     await page.locator('.s-thread .k-question__title').hover();
     await expect(ghosts(page)).toHaveCount(0);
     await expect(node(page, 'wholesale')).toHaveCount(0);
+    await expect(page.locator('.s-brief-doc .s-brief-ghost')).toHaveCount(0);
+    await page.waitForTimeout(200);
+    expect(await placed()).toEqual(before);
 
     await option(page, 1).hover();
     const posted = page.waitForRequest((r) => r.method() === 'POST' && /\/messages$/.test(r.url()));

@@ -3,7 +3,8 @@
  * doesn't reset it). Job progress is derived from the wall clock against a recorded script.
  */
 import { applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type StoredJobEvent } from 'studio-shared';
-import { ACCENTS, BRIEFS, TRANSCRIPTS, harbourMid, type Line } from './fixtures';
+import { ACCENTS, BRIEFS, TRANSCRIPTS, harbourMid } from './fixtures';
+import { messagesOf } from './previews';
 import { DOCS, buildRun, changeRun, failingRun, harbourChanges, passingRun, scriptLength, specRun, type Scripted } from './job-scripts';
 import { planOf, type Plan } from './spec-model';
 import { previewOrigin, siteContainers } from './site/store';
@@ -36,12 +37,6 @@ type State = {
 const H = 3600_000;
 const iso = (t: number) => new Date(t).toISOString();
 
-/** A fixture transcript as the project's messages (`at` dates each one). */
-const messagesOf = (lines: Line[], at: (i: number, all: Line[]) => string, slug: string): Message[] =>
-  lines.map(([role, text, dimension, suggestions, ask], i, all) => ({
-    id: `msg_${slug}_${i}`, role, text, dimension: dimension ?? null, suggestions: suggestions ?? [], label: ask?.label ?? null, about: ask?.about ?? null, effects: ask?.effects ?? null, createdAt: at(i, all),
-  }));
-
 function seed(): State {
   const now = Date.now();
   const s: State = { projects: [], messages: {}, briefs: {}, plans: {}, jobs: [], seq: 1, settings: {
@@ -55,7 +50,7 @@ function seed(): State {
   const add = (slug: string, name: string, ageH: number, opts: { archived?: boolean; upSince?: number; changedAgoH?: number } = {}) => {
     const brief = BRIEFS[slug];
     s.projects.push({ id: `prj_${slug}`, slug, name, oneLiner: brief.app.oneLiner || null, archived: !!opts.archived, createdAt: iso(now - ageH * H), updatedAt: iso(now - (opts.changedAgoH ?? Math.min(ageH, 3) / 3) * H), previewAwake: true, upSince: opts.upSince });
-    s.messages[slug] = messagesOf(TRANSCRIPTS[slug] ?? [], (i, all) => iso(now - ageH * H + (i - all.length) * 90_000 + ageH * H * 0.5), slug);
+    s.messages[slug] = messagesOf(slug, TRANSCRIPTS[slug] ?? [], (i, all) => now - ageH * H + (i - all.length) * 90_000 + ageH * H * 0.5);
   };
   add('harbour', 'Harbour Clinics', 30);
   add('fieldnote', 'Fieldnote', 2);
@@ -281,7 +276,7 @@ function resetHarbour(mid: boolean) {
   const s = db(), versions = s.briefs.harbour, was = versions[versions.length - 1], from = mid ? harbourMid() : { brief: BRIEFS.harbour, transcript: TRANSCRIPTS.harbour };
   versions.splice(0, versions.length, { version: 1, data: structuredClone(from.brief), coverage: coverage(from.brief).total, approvedAt: was.approvedAt, createdAt: was.createdAt });
   const first = s.messages.harbour[0]?.createdAt ? Date.parse(s.messages.harbour[0].createdAt) : Date.now();
-  s.messages.harbour = messagesOf(from.transcript, (i) => iso(first + i * 90_000), 'harbour');
+  s.messages.harbour = messagesOf('harbour', from.transcript, (i) => first + i * 90_000);
   const row = projectRow('harbour');
   if (row) { row.name = from.brief.app.name; row.oneLiner = from.brief.app.oneLiner || null; }
 }
@@ -398,12 +393,6 @@ export function addMessage(slug: string, m: Omit<Message, 'id' | 'createdAt' | '
   (db().messages[slug] ??= []).push(msg);
   touch(slug);
   return msg;
-}
-
-/** What each suggestion of a question would do to the brief (the interviewer's `preview_answers`), once it has written it; null clears it: a pick applied it, so a retry would not apply it twice. */
-export function setEffects(slug: string, id: string, effects: AnswerEffects | null) {
-  const m = db().messages[slug]?.find((x) => x.id === id);
-  if (m) m.effects = effects;
 }
 
 /**

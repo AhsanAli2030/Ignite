@@ -1261,7 +1261,8 @@ test.describe('answer previews', () => {
     await expect(page.locator('.s-fm-edge[data-state="ghost"]')).not.toHaveCount(0);   // the lines it brings are dashed
     expect(await mine.evaluate((el) => getComputedStyle(el).borderStyle)).toBe('dashed');
     expect(await page.locator('.s-fm-edge[data-state="ghost"] .s-fm-line').first().evaluate((el) => getComputedStyle(el).strokeDasharray)).not.toBe('none');
-    await expect(ghostDoc(page)).toHaveCount(0);   // the map is in view: the brief shows no ghost sentence
+    await expect(ghostDoc(page)).toHaveCount(1);   // the brief says what the answer writes, beside the map
+    await expect(ghostDoc(page)).toContainText('My day');
     await expect(doc(page).locator('[data-line="screen-my-day"]')).toHaveCount(0);   // and the brief is not changed
     await expect(page.locator('.s-fm [data-state="firing"]')).toHaveCount(0);   // a hover never fires a screen
     expect(await perch(page)).toBe(at);   // nor moves Cinder
@@ -1283,6 +1284,7 @@ test.describe('answer previews', () => {
     await page.locator('.k-question__title').hover();   // anywhere else clears it
     await expect(node(page, 'my-day')).toHaveCount(0);
     await expect(ghosts(page)).toHaveCount(0);
+    await expect(ghostDoc(page)).toHaveCount(0);
     expect(await perch(page)).toBe(at);
     expect(await running(page)).toBe(0);
     expect(errors).toEqual([]);
@@ -1296,18 +1298,18 @@ test.describe('answer previews', () => {
     await page.route(MESSAGES, async (route) => {
       if (route.request().method() !== 'GET') return route.fallback();
       const list = (await (await route.fetch()).json()) as Msg[];
-      list.at(-1)!.effects = [[{ op: 'remove', path: 'openQuestions.0', match: 'Do insurers pay the clinic directly, or the patient first?' }], null, null, null];
+      list.at(-1)!.effects = [[{ op: 'remove', path: 'openQuestions.0', match: 'Who should hear when an appointment is moved or cancelled, and how?' }], null, null, null];
       await route.fulfill({ json: list });
     });
     await page.reload();
     await expect(note(page, 'q-0')).toBeVisible();
     await option(page, 0).hover();
-    await expect(note(page, 'q-0')).toHaveCount(1);   // the other held question is now the first: the insurers' is gone
-    await expect(note(page, 'q-0')).toHaveAttribute('data-tip', 'Can a clinic close for a day, and what happens to its bookings?');
+    await expect(note(page, 'q-0')).toHaveCount(1);   // the other held question is now the first: the one about who hears is gone
+    await expect(note(page, 'q-0')).toHaveAttribute('data-tip', 'What should a physio see first each morning?');
     await expect(note(page, 'q-1')).toHaveCount(0);
     await page.locator('.k-question__title').hover();
     await expect(note(page, 'q-1')).toHaveCount(1);
-    await expect(note(page, 'q-0')).toHaveAttribute('data-tip', 'Do insurers pay the clinic directly, or the patient first?');
+    await expect(note(page, 'q-0')).toHaveAttribute('data-tip', 'Who should hear when an appointment is moved or cancelled, and how?');
   });
 
   test('with the map folded the preview is the sentence, dashed, where it would land: after its group’s sentences, aria-hidden and not editable; a group the brief has not got is made, and both go with the preview', async ({ page, request }) => {
@@ -1407,6 +1409,82 @@ test.describe('answer previews', () => {
     await page.locator('.k-question__title').click();
     await page.keyboard.press('2');
     await expect.poll(() => calls.messages).toEqual(['Their week']);
+  });
+
+  /** Where every piece of the real map is (screens, notes and Cinder's perch aside): its box, by key. */
+  const placed = (page: Page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('.s-fm [data-key]')].filter((e) => e.dataset.state !== 'ghost' && !e.closest('[data-state="ghost"]')).map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.key!, [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 2) / 2)]; })));
+
+  test('what is real does not move while a preview shows: every screen and note keeps its box, the new screen takes a cell of its own, and the map is as it was when the pointer leaves', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 7, effects: PHYSIO });
+    await open(page);
+    await page.waitForTimeout(1500);
+    const before = await placed(page);
+    expect(Object.keys(before).length).toBeGreaterThanOrEqual(6);
+    for (const i of [0, 1, 2]) {
+      await option(page, i).hover();
+      await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
+      await page.waitForTimeout(200);
+      expect(await placed(page)).toEqual(before);
+      // the new screen is a cell of its own: it covers no screen and no note
+      const mine = await box(node(page, 'my-day'));
+      for (const key of Object.keys(before)) {
+        const r = before[key] as number[];
+        expect(mine.x < r[0] + r[2] && r[0] < mine.x + mine.width && mine.y < r[1] + r[3] && r[1] < mine.y + mine.height, `my-day over ${key}`).toBe(false);
+      }
+    }
+    await page.locator('.k-question__title').hover();
+    await expect(ghosts(page)).toHaveCount(0);
+    await page.waitForTimeout(200);
+    expect(await placed(page)).toEqual(before);
+  });
+
+  test('a screen that is still firing keeps its heat: pointing at an answer that re-words it does not turn it into a ghost', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 7, patch: ANSWER_PHYSIO, then: [[{ path: 'screens.7.purpose', value: 'Their week and the notes still to write' }], null, null, null] });
+    await open(page);
+    await page.keyboard.press('1');
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'firing');
+    await expect(question(page).locator('.k-question__title')).toHaveText('Who should hear when an appointment changes?');
+    await option(page, 0).hover();
+    await page.waitForTimeout(150);
+    if ((await node(page, 'my-day').getAttribute('data-state')) === 'firing') {   // still hot: the preview leaves it alone
+      await expect(node(page, 'my-day')).not.toHaveAttribute('data-state', 'ghost');
+      await expect(page.locator('.s-fm-glow').first()).toBeAttached();
+    }
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', /^(planned|ghost)$/, { timeout: 6000 });   // it cools as it would; after that it can be previewed
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost', { timeout: 3000 });
+  });
+
+  test('the answer the server read as typed leaves no stale preview: the first patch that is not the answer’s own ends it', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const next = (await transcript(request))[15];
+    const turn = await held([{ type: 'brief.patch', path: 'rules.-', value: { text: 'Studio’s own rule', kind: 'validation' } }], frames(next));
+    try {
+      await asking(page, request, { answered: 7, effects: PHYSIO, stream: turn.url });
+      await open(page);
+      await option(page, 0).hover();
+      await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
+      await option(page, 0).click();
+      await expect.poll(() => turn.bodies.length).toBe(1);
+      await expect(doc(page).locator('[data-group="how"]')).toContainText('Studio’s own rule');   // the patch that came is not the answer's
+      await expect(node(page, 'my-day')).toHaveCount(0);   // so the answer's screen is not shown as if it were coming, while the turn is still open
+      await expect(ghostDoc(page)).toHaveCount(0);
+    } finally {
+      await turn.close();
+    }
+  });
+
+  test('after a turn that failed, the list opens again with the pointer still on an answer, and that answer is previewed at once', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 7, effects: PHYSIO, fail: 1 });
+    await open(page);
+    await option(page, 0).hover();
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
+    await option(page, 0).click();
+    await expect(page.locator('.k-toast')).toBeVisible();   // the answer never reached Studio
+    await expect(question(page).locator('.k-options')).not.toHaveAttribute('data-locked', '');
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');   // the pointer has not moved: the preview is back
   });
 
   test('effects that do not apply, that are written wrong, or that are not a list show nothing and break nothing', async ({ page, request }) => {
@@ -1541,24 +1619,30 @@ test.describe('answer previews', () => {
   test('DRAFTING reads like interview-v2 partway: the head counts the questions left, two held questions are dashed notes, and the seventh question has its answers’ effects', async ({ page, request }) => {
     await scenario(request, 'DRAFTING', false);
     const seed = await transcript(request), last = seed.at(-1)!;
-    expect(seed).toHaveLength(14);
+    expect(seed).toHaveLength(15);   // the six answered questions and their answers, interview-v2's recap line, and the seventh question
     expect(last).toMatchObject({ text: 'When a patient misses an appointment, what should happen?', label: 'If they miss it?', about: 'page:today', suggestions: ['Charge a £20 fee', 'Ask them to rebook', 'Flag them after two', 'Decide for me'] });
     expect((last.effects as Effects).map((e) => e?.length ?? 0)).toEqual([2, 2, 2, 2]);
     await page.goto('/p/harbour');
     await expect(question(page).locator('.k-question__title')).toHaveText(last.text);
     await expect(page.locator('.k-briefpanel__meta[aria-live="polite"]')).toHaveText('About 5 more questions');
     await expect(note(page, 'q-open')).toHaveText('If they miss it?');
-    await expect(note(page, 'q-0')).toHaveText('Who do insurers pay?');
-    await expect(note(page, 'q-1')).toHaveText('A clinic closed?');
+    await expect(note(page, 'q-0')).toHaveText('Who hears about changes?');   // the artifact's own pending pieces
+    await expect(note(page, 'q-1')).toHaveText('Their first screen?');
+    await expect(thread(page).locator('.k-msg').last()).toHaveText('I set the look to clinical but warm.');   // Studio's recap, then the question
+    await expect(question(page).locator('.k-question__title')).toHaveText(last.text);
     await expect(page.locator('.s-brief-ready')).toHaveCount(0);   // not ready: no approval card either
     await expect(page.getByRole('group', { name: 'The brief is ready to plan' })).toHaveCount(0);
-    // each answer is previewed on the screen it touches
-    for (const [i, id] of [[0, 'invoices'], [1, 'today'], [2, 'patients']] as const) {
+    // each answer is previewed on the screen it touches, and in the brief beside the map: the rule it writes and the screen's new words
+    for (const [i, id, rule] of [[0, 'invoices', 'A missed appointment adds £20 to the patient’s next invoice'], [1, 'today', 'A missed appointment texts the patient open times that week'], [2, 'patients', 'Two missed appointments in a row flag the patient']] as const) {
       await option(page, i).hover();
       await expect(node(page, id)).toHaveAttribute('data-state', 'ghost');
       await expect(ghosts(page)).toHaveCount(1);
+      await expect(ghostDoc(page).filter({ hasText: rule })).toHaveCount(1);
+      await expect(ghostDoc(page)).toHaveCount(2);   // the rule, and the screen's sentence in its new words
+      expect(await ghostDoc(page).filter({ hasText: rule }).evaluate((el) => getComputedStyle(el.querySelector('.k-briefpiece__raw')!).borderStyle)).toBe('dashed');
     }
     await page.locator('.k-question__title').hover();
     await expect(ghosts(page)).toHaveCount(0);
+    await expect(ghostDoc(page)).toHaveCount(0);
   });
 });

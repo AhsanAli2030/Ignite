@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Message as MessageRow, Project as ProjectRow } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { applyPick, streamQuestion, type AnswerPick } from '../interview-ask';
+import { applyPick, hookChain, questionHooks, streamQuestion, type AnswerPick, type Hooks } from '../interview-ask';
 import { InterviewError, saveTurn } from '../interview-error';
 import { REPO, SITE_INTERVIEWER_ENTRY, claudeChildEnv, claudeProblem } from '../paths';
 import { killGroup, spawnGroup } from '../proc';
 import { ProjectsService } from '../projects.service';
-import { INTERVIEW_TURN_LIMIT_MS, SITE_DIMENSIONS, cleanAsk, patchOfEvent, readEffects, siteCoverage, siteStageOf, type BriefPatch, type InterviewEvent, type ModelSpend, type SiteDimensionKey } from '../shared';
+import { INTERVIEW_TURN_LIMIT_MS, SITE_DIMENSIONS, cleanAsk, patchOfEvent, siteCoverage, siteStageOf, type BriefPatch, type InterviewEvent, type ModelSpend, type SiteDimensionKey } from '../shared';
 import { UsageService } from '../usage.service';
 import { SiteService } from './site.service';
 
@@ -35,7 +35,6 @@ const FALLBACK: Record<SiteDimensionKey, string> = {
 };
 
 type Asked = { question: string; dimension: SiteDimensionKey; suggestions: string[]; label: string; about: string };
-type Hooks = { ask?: (asked: Asked, patches: BriefPatch[]) => Promise<void>; effects?: (raw: unknown) => Promise<void> };
 
 /** One turn of a website's interview: the same stream as an app's, run by the site interviewer over the site Brief. */
 @Injectable()
@@ -57,14 +56,13 @@ export class SiteInterviewService {
    * returned. Nothing is saved here, except through `hooks`. `again`: what the person is told to do if the run takes too long (it is
    * stopped after `limitMs`).
    */
-  private async run(project: ProjectRow, input: object, args: string[], label: string, again: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal, hooks: Hooks = {}) {
+  private async run(project: ProjectRow, input: object, args: string[], label: string, again: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal, hooks: Hooks<Asked> = {}) {
     const dir = mkdtempSync(path.join(tmpdir(), 'studio-site-turn-'));
     const file = path.join(dir, 'input.json');
     writeFileSync(file, JSON.stringify(input));
 
-    const got = { patches: [] as BriefPatch[], asked: null as Asked | null, failure: null as string | null, stderr: [] as string[], aborted: false, kept: false, hookFailed: null as unknown };
-    let chain: Promise<void> = Promise.resolve();
-    const inOrder = (hook: () => Promise<void>) => { chain = chain.then(hook).catch((e) => { got.hookFailed ??= e; stop(); }); };
+    const got = { patches: [] as BriefPatch[], asked: null as Asked | null, failure: null as string | null, stderr: [] as string[], aborted: false };
+    const queued = hookChain(hooks, () => stop(), signal, (why) => this.log.warn(`interview for ${project.slug}: ${why}`));
     const run = spawnGroup('bun', [SITE_INTERVIEWER_ENTRY, '--input', file, ...args], {
       cwd: REPO,
       env: claudeChildEnv(),
@@ -81,11 +79,9 @@ export class SiteInterviewService {
           const dimension = DIMENSION_KEYS.has(String(e.dimension)) ? (e.dimension as SiteDimensionKey) : 'purpose';
           const asked: Asked = { question: e.question, dimension, suggestions: Array.isArray(e.suggestions) ? (e.suggestions as string[]).slice(0, 4) : [], ...cleanAsk(e) };
           got.asked = asked;
-          const written = [...got.patches];
-          if (hooks.ask && !signal?.aborted) inOrder(async () => { await hooks.ask!(asked, written); got.kept = true; });   // an answer cancelled before its question is asked asks nothing
-        } else if (e.type === 'effects' && hooks.effects) {
-          const raw = e.effects;
-          inOrder(() => hooks.effects!(raw));
+          queued.ask(asked, [...got.patches]);
+        } else if (e.type === 'effects') {
+          queued.effects(e.effects);
         } else if (e.type === 'error' && typeof e.message === 'string') {
           got.failure = e.message;
         } else if (e.type === 'usage') {
@@ -100,19 +96,17 @@ export class SiteInterviewService {
     });
 
     const stop = () => void killGroup(run.child.pid, 1000);
-    const onAbort = () => { if (!got.kept) stop(); };   // the question is saved: let the run finish writing its previews
-    signal?.addEventListener('abort', onAbort, { once: true });
-    if (signal?.aborted) onAbort();
+    signal?.addEventListener('abort', queued.onAbort, { once: true });
+    if (signal?.aborted) queued.onAbort();
     const timer = setTimeout(() => { got.failure ??= `The interviewer took too long. ${again}`; stop(); }, this.limitMs);
     try {
       await run.done;
-      await chain;
+      await queued.settle();
     } finally {
       clearTimeout(timer);
-      signal?.removeEventListener('abort', onAbort);
+      signal?.removeEventListener('abort', queued.onAbort);
       rmSync(dir, { recursive: true, force: true });
     }
-    if (got.hookFailed) throw got.hookFailed;
     got.aborted = !!signal?.aborted;
     return got;
   }
@@ -132,19 +126,15 @@ export class SiteInterviewService {
     const questions = rows.filter((m) => m.role === 'STUDIO').length;
     const label = questions ? `Interview · answer ${questions}` : 'Interview · opening question';
     const transcript = rows.slice(0, -1).map((m) => ({ role: m.role, text: m.text, dimension: m.dimension }));
-    let msg: MessageRow | null = null;
-    const got = await this.run(project, { brief, version: cur.version, transcript, answer, ...(picked ? { picked } : {}) }, [], label, 'Send your answer again.', emit, signal, {
-      ask: async (asked, patches) => {
-        if (patches.length) await saveTurn(() => this.sites.writeBrief(project, { patches }), (why) => this.log.warn(`could not save the interview's patches for ${project.slug}: ${why}`));
-        msg = await this.say(project, asked.question, asked.dimension, asked.suggestions, { label: asked.label, about: asked.about }, emit);
-      },
-      effects: async (raw) => {
-        const effects = msg && readEffects(raw, (msg.suggestions as string[]).length);
-        if (!msg || !effects?.some(Boolean)) return;
-        await this.projects.setEffects(msg.id, effects);
-        emit({ type: 'question.effects', id: msg.id, effects });
-      },
+    const asking = questionHooks<Asked, MessageRow>({
+      write: (patches) => this.sites.writeBrief(project, { patches }),
+      say: (asked) => this.say(project, asked.question, asked.dimension, asked.suggestions, { label: asked.label, about: asked.about }, emit),
+      setEffects: (id, effects) => this.projects.setEffects(id, effects),
+      emit,
+      log: (why) => this.log.warn(`${why} (${project.slug})`),
     });
+    const got = await this.run(project, { brief, version: cur.version, transcript, answer, ...(picked ? { picked } : {}) }, [], label, 'Send your answer again.', emit, signal, asking.hooks);
+    const msg = asking.message;
     if (msg) return msg;   // the turn stands from the question on
     if (got.aborted) throw new InterviewError('The answer was cancelled.');
 

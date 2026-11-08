@@ -6,8 +6,8 @@
  */
 import { siteBriefSchema, siteLookSchema, sitePlanSchema, type AnswerEffects, type SiteBrief, type SiteLook, type SitePlan } from 'studio-shared';
 
-/** `ask`: what the map says of the question (its label) and what it is about (a mention ref), as the interviewer's `ask` tool gives them; `effects`: what each suggestion would do to the brief, as `preview_answers` gives them. */
-export type Line = [role: 'STUDIO' | 'PERSON', text: string, dimension?: string, suggestions?: string[], ask?: { label: string; about: string; effects?: AnswerEffects }];
+import type { Line } from '../previews';
+export type { Line };
 
 /* ------------------------------------------------------------------ Atelier Tejo (LIVE) */
 

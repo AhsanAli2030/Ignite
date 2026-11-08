@@ -4,7 +4,7 @@ import { BRIEFS } from '@/lib/mock/studio/fixtures';
 import { editPatches, interviewTurn } from '@/lib/mock/studio/interviewer';
 import { siteEditPatches } from '@/lib/mock/studio/site/interviewer';
 import { applyPatch, emptySiteBrief } from 'studio-shared';
-import { briefSentences, briefThings, linker, plainOf, type BriefSentence } from './sentences';
+import { briefSentences, briefThings, lc, linker, plainOf, type BriefSentence } from './sentences';
 
 const harbour = BRIEFS.harbour;
 const by = (s: BriefSentence[], id: string) => s.find((x) => x.id === id)!;
@@ -190,5 +190,20 @@ describe('the mock interviewer reads words written into a brief (an edit, not an
     expect(closing.patches.map((p) => p.path)).toEqual(['rules.-']);
     const asked = interviewTurn(harbour, 'purpose', 'Physios never see two patients at once', applyPatch);
     expect(asked.patches.map((p) => p.path)).toEqual(['app.oneLiner']);   // the answer to a question about the purpose: no longer special-cased
+  });
+});
+
+describe('lc: a sentence’s first word in the middle of another', () => {
+  test('a capitalised word is lower-cased, and so is a leading one-letter "A"', () => {
+    expect(lc('Today’s patients')).toBe('today’s patients');
+    expect(lc('A visit to the coffee list')).toBe('a visit to the coffee list');
+    expect(lc('A')).toBe('A');   // the bare letter is not an article
+  });
+  test('"I", acronyms and words that are already lower case stay', () => {
+    expect(lc('I will pay')).toBe('I will pay');
+    expect(lc('SMS reminders')).toBe('SMS reminders');
+    expect(lc('API keys')).toBe('API keys');
+    expect(lc('already lower')).toBe('already lower');
+    expect(lc('')).toBe('');
   });
 });
