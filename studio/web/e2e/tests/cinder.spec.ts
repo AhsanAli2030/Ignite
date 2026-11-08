@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect, consoleErrors, shot } from '../fixtures';
 import {
-  air, arena, between, drawn, finger, glide, grab, hand, handSpeed, hitBox, logPointer, quadraticFit, quiet, record, recordFromLoad, risesAfterFalling, sleep, spikes, state, steps, still, stopRecording, strip, trail,
+  air, arena, between, drawn, finger, glide, grab, hand, handSpeed, hitBox, jerks, logPointer, perFrame, quadraticFit, quiet, record, recordFromLoad, risesAfterFalling, sleep, spikes, state, steps, still, stopRecording, strip, trail,
   type Frame, type Perch,
 } from '../cinder-kit';
 
@@ -526,7 +526,7 @@ test.describe('Cinder: the tab goes hidden, then visible', () => {
     await still(page);
     const { frames: fs } = await stopRecording(page);
     expect(mid.mode).toBe('air');
-    const frozen = fs.filter((f) => f.t > away + 50 && f.t < back);
+    const frozen = fs.filter((f) => f.t > away + 50 && f.t < back && f.o > 0.05);   // what can be seen while the tab is away (the frame that opens the way back is drawn at the end, unseen, a frame before the clock read after the event)
     expect(new Set(frozen.map((f) => `${f.x},${f.y}`)).size, 'paused in the air').toBe(1);
     const shown = fs.filter((f) => f.t >= back && f.o > 0.05);
     for (const f of shown) { expect(f.x).toBe(560); expect(f.y).toBe(540); }
@@ -1098,6 +1098,7 @@ test.describe('Cinder: it keeps its velocity through every interruption', () => 
     expect(await perchOf(page)).toBe('F');
     expect(risesAfterFalling(fs), 'frames where it rose after it had begun to fall').toEqual([]);
     expect(spikes(fs)).toEqual([]);
+    expect(jerks(fs), 'no kink, brake or lunge').toEqual([]);
     expect(fs.find((f, i) => f.mode === 'rest' && fs[i - 1]?.mode === 'air')!.pose).toBe('squash');
     await trail(page, 'cinder-retarget-down-path', fs);
   });
@@ -1119,6 +1120,7 @@ test.describe('Cinder: it keeps its velocity through every interruption', () => 
     const land = fs.find((f, i) => f.mode === 'rest' && fs[i - 1]?.mode === 'air')!;
     expect([land.x > 180 && land.x < 420, land.y, land.pose]).toEqual([true, 410, 'squash']);
     expect(spikes(fs.slice(fs.findIndex((f) => f.mode === 'air')))).toEqual([]);
+    expect(jerks(fs), 'no kink, brake or lunge').toEqual([]);
     await trail(page, 'cinder-fling-up-path', fs);
   });
 
@@ -1138,6 +1140,7 @@ test.describe('Cinder: it keeps its velocity through every interruption', () => 
     expect(fy.resid).toBeLessThan(3);
     expect(flight[flight.length - 1].t - flight[0].t, 'a toss that long is not cut short').toBeGreaterThan(900);
     expect(fs.find((f, i) => f.mode === 'rest' && fs[i - 1]?.mode === 'air')!.pose).toBe('squash');
+    expect(jerks(fs), 'no kink, brake or lunge').toEqual([]);
     await trail(page, 'cinder-toss-path', fs);
   });
 
@@ -1156,6 +1159,7 @@ test.describe('Cinder: it keeps its velocity through every interruption', () => 
     const flight = fs.filter(air);
     for (let i = 1; i < flight.length; i++) expect([flight[i].x, flight[i].y], `air frame ${i} stood still`).not.toEqual([flight[i - 1].x, flight[i - 1].y]);
     expect(spikes(fs)).toEqual([]);
+    expect(jerks(fs), 'no kink, brake or lunge').toEqual([]);
     await trail(page, 'cinder-gone-path', fs);
   });
 
@@ -1278,6 +1282,165 @@ test.describe('Cinder: it keeps its velocity through every interruption', () => 
     }
     expect(fs[fs.length - 1].o).toBe(1);
   });
+});
+
+/** ───────────── fix round 2: a re-target eases, it does not lunge ───────────── */
+
+test.describe('Cinder: a re-target eases instead of lunging', () => {
+  /** Cinder falls from C toward F; as it passes `trig` the new target is asked for. Returns the page's clock at the re-target and the state there. */
+  const retarget = (page: Page, trig: number, to: string) => page.evaluate(([trig, to]) => new Promise<{ t: number; x: number; y: number }>((resolve) => {
+    const c = window.Kiln.cinder.live();
+    void c.work(document.getElementById('F')!, { mood: 'listening' });
+    const poll = () => {
+      const s = c.state();
+      if (s.mode === 'air' && s.y >= (trig as number)) { const at = { t: performance.now(), x: s.x, y: s.y }; void c.work(document.getElementById(to as string)!, { mood: 'listening' }); resolve(at); } else requestAnimationFrame(poll);
+    };
+    requestAnimationFrame(poll);
+  }), [trig, to] as const);
+  const per = perFrame;   // steps are read as px per 1/60 s here too: a frame the page dropped under load doubles a step with no change of speed
+  const stepsPer = (fl: Frame[], key: 'x' | 'y') => steps(fl.map((f) => f[key])).map((d, i) => d * per(fl[i], fl[i + 1]));
+  const speedBefore = (fs: Frame[], t: number) => { const k = fs.findIndex((f) => f.t >= t - 5); return Math.hypot(fs[k].x - fs[k - 1].x, fs[k].y - fs[k - 1].y) * per(fs[k - 1], fs[k]); };
+
+  // A perch whose edge falling can reach on its way down (its middle 120 px across, 320 wide: the edge is under it already): the fall is gravity to the end.
+  for (const c of [{ side: -1, top: 500, label: 'left, about 50 px below' }, { side: 1, top: 500, label: 'right, about 50 px below' }, { side: -1, top: 540, label: 'left, about 90 px below' }, { side: 1, top: 540, label: 'right, about 90 px below' }]) {
+    test(`re-targeted mid-fall toward a perch across, ${c.label}: it keeps falling like gravity, no lunge, and lands on it`, async ({ page }) => {
+      const centre = 736 + c.side * 120;
+      await room(page, 'C', [...ROOM.filter((p) => p.id !== 'B'), { id: 'F', left: 600, top: 720, width: 200 }, { id: 'P', left: centre - 160, top: c.top, width: 320 }]);
+      await record(page);
+      const at = await retarget(page, 430, 'P');
+      await sleep(900);
+      await still(page, 12_000);
+      await sleep(500);
+      const { frames: fs } = await stopRecording(page);
+      expect(await perchOf(page)).toBe('P');
+      const k = fs.findIndex((f) => f.t >= at.t - 5), pre = speedBefore(fs, at.t);
+      const flight = fs.slice(k).filter(air), land = fs.findIndex((f, i) => i > k && f.mode === 'rest' && fs[i - 1].mode === 'air');
+      expect(fs[land].pose).toBe('squash');
+      for (let i = 1; i < flight.length; i++) expect(Math.hypot(flight[i].x - flight[i - 1].x, flight[i].y - flight[i - 1].y) * per(flight[i - 1], flight[i]), `step ${i} against its speed before the re-target (${pre.toFixed(1)})`).toBeLessThanOrEqual(1.5 * pre + 8);
+      const dys = stepsPer(flight, 'y').slice(1);
+      for (let i = 1; i < dys.length; i++) expect(dys[i], `the fall keeps growing (${dys.join(' ')})`).toBeGreaterThanOrEqual(dys[i - 1] - 1.5);
+      expect(risesAfterFalling(fs)).toEqual([]);
+      expect(spikes(fs)).toEqual([]);
+      expect(jerks(fs), 'no kink, brake or lunge').toEqual([]);
+      if (c.side === 1 && c.top === 500) await trail(page, 'cinder-retarget-across-path', fs);
+    });
+  }
+
+  // A perch falling cannot reach in the time (220 px across, 200 wide, 50 to 90 px below): the fall is braked at once, to the speed that gets it there without going below the edge, and
+  // eases from there; the sideways speed climbs at a bounded rate. Never a lunge, never up, never a flat run at the speed it had.
+  for (const c of [{ side: -1, top: 500 }, { side: 1, top: 500 }, { side: -1, top: 540 }, { side: 1, top: 540 }]) {
+    test(`re-targeted mid-fall toward a perch falling cannot reach, ${c.side < 0 ? 'left' : 'right'}, about ${c.top === 500 ? 50 : 90} px below: the fall eases, no lunge, never up, lands on it`, async ({ page }) => {
+      const centre = 736 + c.side * 250;
+      await room(page, 'C', [...ROOM.filter((p) => p.id !== 'B'), { id: 'F', left: 600, top: 720, width: 200 }, { id: 'P', left: centre - 100, top: c.top, width: 200 }]);
+      await record(page);
+      const at = await retarget(page, 430, 'P');
+      await sleep(1200);
+      await still(page, 12_000);
+      await sleep(500);
+      const { frames: fs } = await stopRecording(page);
+      expect(await perchOf(page)).toBe('P');
+      const k = fs.findIndex((f) => f.t >= at.t - 5), pre = speedBefore(fs, at.t), flight = fs.slice(k).filter(air);
+      for (let i = 1; i < flight.length; i++) expect(Math.abs(flight[i].x - flight[i - 1].x) * per(flight[i - 1], flight[i]), `sideways step ${i} against its speed before (${pre.toFixed(1)})`).toBeLessThanOrEqual(1.5 * pre + 8);
+      const dxs = stepsPer(flight, 'x').slice(1);
+      for (let i = 1; i < dxs.length; i++) expect(Math.abs(dxs[i] - dxs[i - 1]), `sideways speed changes by a bounded amount (${dxs.join(' ')})`).toBeLessThanOrEqual(4.5);
+      const dys = stepsPer(flight, 'y').slice(1);
+      for (let i = 1; i < dys.length - 1; i++) expect(dys[i], `the fall only eases (${dys.join(' ')})`).toBeLessThanOrEqual(dys[i - 1] + 1.5);
+      for (let i = 2; i < dys.length; i++) expect(dys[i] >= 12 && dys[i - 1] >= 12 && dys[i - 2] >= 12 && Math.abs(dys[i] - dys[i - 2]) <= 1, `no flat run at the speed it had (${dys.join(' ')})`).toBe(false);
+      expect(risesAfterFalling(fs)).toEqual([]);
+      expect(spikes(fs)).toEqual([]);
+      expect(fs.find((f, i) => i > k && f.mode === 'rest' && fs[i - 1].mode === 'air')!.pose).toBe('squash');
+    });
+  }
+
+  test('re-targeted mid-fall toward a perch 8 to 25 px below it, under it: it lands on the edge, never below it, never rises', async ({ page }) => {
+    for (const [top, label] of [[470, '24 px'], [458, '12 px']] as const) {
+      await room(page, 'C', [...ROOM.filter((p) => p.id !== 'B'), { id: 'F', left: 600, top: 720, width: 200 }, { id: 'Q', left: 650, top, width: 160 }]);
+      await record(page);
+      await retarget(page, top - 16, 'Q');
+      await sleep(700);
+      await still(page, 12_000);
+      await sleep(400);
+      const { frames: fs } = await stopRecording(page);
+      expect(await perchOf(page), label).toBe('Q');
+      for (const f of fs) if (f.mode === 'air' && f.x > 666 && f.x < 794 && f.t > fs[0].t + 200) expect(f.y, `${label} below: never below the edge while over it (${f.y})`).toBeLessThanOrEqual(top + 1);
+      expect(risesAfterFalling(fs), label).toEqual([]);
+      const land = fs.find((f, i) => f.mode === 'rest' && fs[i - 1]?.mode === 'air')!;
+      expect([land.y, land.pose], label).toEqual([top, 'squash']);
+    }
+  });
+
+  test('its destination removed after 100 ms of air with home behind: the sideways speed turns at a bounded rate, it never drops in one frame', async ({ page }) => {
+    await room(page, 'A');
+    await record(page);
+    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.getElementById('B')!, { mood: 'listening' }); });
+    await expect.poll(() => state(page).then((s) => s.mode)).toBe('air');
+    await sleep(100);
+    await page.evaluate(() => { document.getElementById('B')!.remove(); });
+    await sleep(500);
+    await still(page, 12_000);
+    await sleep(300);
+    const { frames: fs } = await stopRecording(page);
+    expect(await perchOf(page)).toBe('A');
+    const air_ = fs.filter(air), dx = steps(air_.map((f) => f.x));
+    for (let i = 1; i < dx.length; i++) expect(Math.abs(dx[i] - dx[i - 1]), `sideways speed at frame ${i}: ${dx.join(' ')}`).toBeLessThanOrEqual(4.5);
+    expect(jerks(fs)).toEqual([]);
+    expect(spikes(fs)).toEqual([]);
+  });
+
+  test('its destination removed with no home in sight, only the seat it left: no two identical air frames', async ({ page }) => {
+    await room(page, 'A');
+    await page.evaluate(() => { window.Kiln.cinder.live().homeSelector = '#nowhere'; });
+    await record(page);
+    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.getElementById('B')!, { mood: 'listening' }); });
+    await expect.poll(() => state(page).then((s) => s.mode)).toBe('air');
+    await sleep(150);
+    await page.evaluate(() => { document.getElementById('B')!.remove(); });
+    await sleep(500);
+    await still(page, 12_000);
+    await sleep(300);
+    const { frames: fs } = await stopRecording(page);
+    expect(await perchOf(page)).toBe('A');
+    const flight = fs.filter(air);
+    for (let i = 1; i < flight.length; i++) expect([flight[i].x, flight[i].y], `air frame ${i} stood still`).not.toEqual([flight[i - 1].x, flight[i - 1].y]);
+    expect(spikes(fs)).toEqual([]);
+  });
+
+  test('a reaction asked for while a hand is on it runs after the click that lets go: held, not dropped', async ({ page }) => {
+    await room(page, 'B');
+    await record(page);
+    await grab(page);
+    const asked = page.evaluate(() => window.Kiln.cinder.live().react('delight'));
+    await sleep(350);
+    await page.mouse.up();                                   // no move: a click, which nods
+    expect(await asked, 'the reaction resolved true').toBe(true);
+    await still(page, 12_000);
+    const { frames: fs } = await stopRecording(page);
+    expect(540 - Math.min(...fs.map((f) => f.y)), 'the delight hop (26 px) ran, not only the nod (8 px)').toBeGreaterThanOrEqual(22);
+  });
+
+  for (const [mood, label] of [['asleep', 'asleep (the wisp)'], ['done', 'done (the burst)'], ['hop', 'a hop in place']] as const) {
+    test(`the layer is clipped to the scroller its perch is in: ${label} draws nothing above the scroller's top`, async ({ page }) => {
+      await room(page, 'B');
+      await page.evaluate(() => {
+        const stage = document.getElementById('arena')!, sc = document.createElement('div');
+        sc.id = 'S'; sc.style.cssText = 'position:absolute;left:880px;top:140px;width:380px;height:300px;overflow:auto;background:#1f1f24;border-radius:6px';
+        sc.innerHTML = '<div style="height:44px"></div><div id="SP" data-cinder-perch="center" style="height:40px;margin:0 60px;background:#34343b;border-radius:6px"></div><div style="height:900px"></div>';
+        stage.appendChild(sc);
+        window.Kiln.cinder.live().sit(document.getElementById('SP')!);
+      });
+      await sleep(900);
+      await still(page);
+      await record(page);
+      await page.evaluate((m) => { const c = window.Kiln.cinder.live(); if (m === 'hop') void c.react('delight'); else if (m === 'done') void c.react('done'); else c.mood('asleep'); }, mood);
+      await sleep(2600);
+      const { frames: fs } = await stopRecording(page);
+      const top = (await page.locator('#S').boundingBox())!.y;
+      expect(fs.filter((f) => f.ink != null && f.o > 0.5).length).toBeGreaterThan(30);
+      expect(fs.some((f) => f.clipTop != null), 'the layer is clipped to the scroller while its perch rests in it').toBe(true);
+      for (const f of fs) if (f.ink != null && f.o > 0.01) expect(Math.max(f.ink, f.clipTop ?? -1e9), `ink at ${Math.round(f.t - fs[0].t)} ms in ${mood}`).toBeGreaterThanOrEqual(top - 0.5);
+      if (mood === 'asleep' || mood === 'done') expect(Math.min(...fs.filter((f) => f.ink != null).map((f) => f.ink!)), 'the effect really does reach above the scroller unclipped').toBeLessThan(top);
+    });
+  }
 });
 
 /** ───────────── a phone: 390 × 844, a finger ───────────── */

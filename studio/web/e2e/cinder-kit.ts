@@ -191,6 +191,8 @@ export function quadraticFit(ms: number[], vs: number[]) {
   return { a: 2 * c2, resid: Math.max(...ts.map((t, i) => Math.abs(vs[i] - (c0 + c1 * t + c2 * t * t)))) };
 }
 
+/** The factor that turns the step between two frames into px per 1/60 s: 1 for a normal frame, 1/2 for one the page dropped. */
+export const perFrame = (a: Frame, b: Frame) => 16.7 / Math.max(16.7, b.t - a.t);
 /**
  * The frame-by-frame bar: every step of the drawn body against its neighbours. A step may be no more than `ratio` times the larger of the steps either side of it
  * (and never less than `floor` px of room): a catch-up jump after a stall, a reversal, a pop. Pairs of frames where it cannot be seen (opacity under .05) are skipped.
@@ -198,12 +200,29 @@ export function quadraticFit(ms: number[], vs: number[]) {
  */
 export function spikes(fs: Frame[], opts: { ratio?: number; floor?: number } = {}) {
   const ratio = opts.ratio ?? 1.5, floor = opts.floor ?? 4, bad: string[] = [];
-  const step = (i: number) => (i >= 1 && i < fs.length && fs[i].o >= 0.05 && fs[i - 1].o >= 0.05 ? Math.hypot(fs[i].x - fs[i - 1].x, fs[i].y - fs[i - 1].y) : null);
+  // a step is read per 1/60 s: a frame the page dropped under load (a gap of 33 ms) doubles it with no change of speed; a stall then a jump still shows (the jump has no gap)
+  const step = (i: number) => (i >= 1 && i < fs.length && fs[i].o >= 0.05 && fs[i - 1].o >= 0.05 ? Math.hypot(fs[i].x - fs[i - 1].x, fs[i].y - fs[i - 1].y) * perFrame(fs[i - 1], fs[i]) : null);
   for (let i = 1; i < fs.length; i++) {
     const s = step(i);
     const near = [step(i - 1), step(i + 1)].filter((v): v is number => v != null);
     if (s == null || !near.length) continue;
     if (s > Math.max(ratio * Math.max(...near), floor)) bad.push(`step ${i} (${Math.round(fs[i].t - fs[0].t)} ms): ${s.toFixed(1)} px against ${near.map((v) => v.toFixed(1)).join(' and ')}`);
+  }
+  return bad;
+}
+/**
+ * The change of the (dx, dy) step from one air frame to the next, as a vector: a lunge, a brake, a kink and a one-frame stop show here, though every step
+ * is within 1.5x of its neighbour (and `spikes` passes). Bounded by `floor` px a frame, or `ratio` of the faster of the two steps. Only runs of three air frames count
+ * (a landing, a pick-up and a push-off from rest are meant to stop or start a step).
+ */
+export function jerks(fs: Frame[], opts: { floor?: number; ratio?: number } = {}) {
+  const floor = opts.floor ?? 8, ratio = opts.ratio ?? 0.5, bad: string[] = [];
+  for (let i = 2; i < fs.length; i++) {
+    if (fs[i].mode !== 'air' || fs[i - 1].mode !== 'air' || fs[i - 2].mode !== 'air' || fs[i].o < 0.05) continue;
+    const ka = perFrame(fs[i - 2], fs[i - 1]), kb = perFrame(fs[i - 1], fs[i]);
+    const a = [(fs[i - 1].x - fs[i - 2].x) * ka, (fs[i - 1].y - fs[i - 2].y) * ka], b = [(fs[i].x - fs[i - 1].x) * kb, (fs[i].y - fs[i - 1].y) * kb];
+    const j = Math.hypot(b[0] - a[0], b[1] - a[1]), sp = Math.max(Math.hypot(a[0], a[1]), Math.hypot(b[0], b[1]));
+    if (j > Math.max(floor, ratio * sp)) bad.push(`frame ${i} (${Math.round(fs[i].t - fs[0].t)} ms): the step went (${a}) to (${b}), a change of ${j.toFixed(1)} px`);
   }
   return bad;
 }

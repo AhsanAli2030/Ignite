@@ -51,7 +51,7 @@ var cinder = Kiln.cinder.live({ home: '.k-composer', scale: 2, dozeAfter: 25000 
 | `cinder.homeSelector` | Where home is. A later page's `Kiln.cinder.live({ home })` replaces it, so a route that changes the composer keeps the one Cinder |
 | `cinder.state()` | `{ x, y (where it is drawn), mode, mood, pose, look, perch, work, shown, busy, hover }`, for tests |
 
-A newer trip replaces an older one, which resolves `false`; reactions never pile up. A newer trip in mid-hop re-targets it in the air: it goes on from where it is on screen, at the speed it has, and never lands on the old target. Cinder never speaks.
+A newer trip replaces an older one, which resolves `false`; reactions never pile up. A newer trip in mid-hop re-targets it in the air: it goes on from where it is on screen, at the speed it has, and never lands on the old target. It does not lunge: sideways it turns at a bounded rate and lands on the nearest part of the new perch's edge it can reach, then walks to the place it was sent to; if the fall is too short for that, the fall eases (never below the edge, never up again); only a perch above it that falling cannot reach is a push-off. Cinder never speaks.
 
 ### How it lives
 - **It sits on things.** Its bottom row rests on the perch's top edge. It rides the perch through scroll, resize and layout changes. When the edge scrolls out of sight it hides, and when the edge comes back so does it.
@@ -72,7 +72,7 @@ A newer trip replaces an older one, which resolves `false`; reactions never pile
 - **Dozing:** after 25 seconds with no input and nothing asked of it, it dozes: eyes shut, a wisp of smoke, and a slow breath. Moving the pointer wakes it with a little shake.
 - **Direct interaction:**
   - **Hover:** it lifts a pixel and opens its eyes wide.
-  - **Press:** it braces at once (the crouch frame, eyes wide), before the hand has moved, and nothing it was doing goes on while the hand is on it (a trip it is asked for waits). Pressed while it is in the air, it is caught there.
+  - **Press:** it braces at once (the crouch frame, eyes wide), before the hand has moved, and nothing it was doing goes on while the hand is on it (a trip it is asked for waits, and so does a reaction: it runs after the click that lets go). Pressed while it is in the air, it is caught there.
   - **Click:** it hops in place with happy eyes and a few sparks, at most once a second. Rapid clicks make it roll its eyes and shake it off quietly.
   - **Drag:** press and move 4px to pick it up. Touch works the same way.
     - It follows the pointer 1:1 and keeps the grab: wherever on its body it was taken stays under the hand. It hangs two sprite pixels lower, settling there on a spring.
@@ -107,7 +107,7 @@ A newer trip replaces an older one, which resolves `false`; reactions never pile
   - Positioning is `translate3d` in whole pixels; only transform and opacity are ever animated (its shadow is scaled, never resized).
   - Nothing runs in a hidden tab. A tab that goes hidden stops it; back, if its place moved meanwhile, it is simply there, faded in.
   - A perch that moves is followed: 1:1 while it is scrolled, dragged, animated, resized or moved by script frame after frame (a style or class change at or above the perch is noticed at once), and a perch that jumps (a relayout) is eased along on a spring, never a snap. A perch that is drawn again in the same place changes nothing (the work goes with it); one that is gone sends it home in the same frame.
-  - Its body, not only its edge, has to be inside the scroller it sits in. As the perch leaves, it fades clipped to the scroller, so nothing of it is drawn over what lies above.
+  - Its body, not only its edge, has to be inside the scroller it sits in, and while it rests in a scroller the whole layer is clipped to the scroller's box (the wisp, the burst and a hop in place included), so nothing of it is drawn over what lies above, and it fades out clipped as the perch leaves.
 
 ## Rules (drawings)
 - **Where it appears:** Home's empty state, Home beside the composer while drafting, the stage footer while Studio works, the first finished build, a sleeping or failed preview, and empty states in the Technical views.
