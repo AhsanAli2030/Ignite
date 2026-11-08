@@ -2,6 +2,7 @@ import fs from 'node:fs';
 const icons = JSON.parse(fs.readFileSync('shot/ph-light.json', 'utf8'));
 const cinder = fs.readFileSync('shot/cinder-runtime.js', 'utf8');
 const write = fs.readFileSync('shot/write-runtime.js', 'utf8');
+const motion = fs.readFileSync('shot/motion-runtime.js', 'utf8');
 const js = `/* Kiln v3 runtime: the Phosphor Light icon sprite, tooltips, Cinder and the specimen helper. No React, no network. */
 (function () {
   var ICONS = ${JSON.stringify(icons)};
@@ -110,6 +111,7 @@ const js = `/* Kiln v3 runtime: the Phosphor Light icon sprite, tooltips, Cinder
     setTimeout(function () { label.innerHTML = html; requestAnimationFrame(function () { btn.removeAttribute('data-swapping'); }); }, 200);
   }
 
+${motion}
 ${cinder}
 ${write}
   /* Segmented: Tab reaches the group, arrow keys (and Home, End) move between its items. A group that switches a value
@@ -127,7 +129,7 @@ ${write}
   }
   function boot() { sprite(); bindTips(); bindSeg(); cinderAll(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-  window.Kiln = { version: 3, icons: Object.keys(ICONS), icon: icon, sprite: sprite, spec: spec, swap: swap, tooltips: bindTips, cinder: { mount: cMount, all: cinderAll, settle: cSettle, live: cLive }, write: kWrite };
+  window.Kiln = { version: 3, icons: Object.keys(ICONS), icon: icon, sprite: sprite, spec: spec, swap: swap, tooltips: bindTips, motion: Motion, cinder: { mount: cMount, all: cinderAll, settle: cSettle, live: cLive }, write: kWrite };
 })();
 `;
 if (/<\/script|<!--/i.test(js)) throw new Error('forbidden sequence in bundle.js');

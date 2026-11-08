@@ -19,6 +19,64 @@ interface KilnCinderLive {
   state(): { x: number; y: number; mode: string; mood: CinderMood; pose: string; perch: Element | null; work: Element | null; shown: boolean; busy: boolean; hover: boolean };
 }
 
+/** A spring on one axis. Units: px, seconds, px/s. */
+interface KilnSpring {
+  value: number;
+  velocity: number;
+  target: number;
+  /** A fraction of critical: 1 never overshoots (the default); about 0.8 after a flick or a throw. */
+  damping: number;
+  /** Seconds to cover most of the way: 0.3 to 0.4. */
+  response: number;
+  /** Re-target from where it is: the live value and velocity carry through. `p` may change damping and response. */
+  to(target: number, p?: { damping?: number; response?: number }): KilnSpring;
+  /** Jump to `value`, stopped (the thumb grabbed it). */
+  set(value: number): KilnSpring;
+  /** Add velocity (px/s). */
+  push(v: number): KilnSpring;
+  /** Advance `dt` seconds (exact: any frame rate gives the same path). True while still moving. */
+  step(dt: number): boolean;
+  /** Within `eps` (0.05) px of the target and slower than `eps` px/s. */
+  settled(eps?: number): boolean;
+}
+
+interface KilnSpringInit {
+  value?: number;
+  target?: number;
+  velocity?: number;
+  damping?: number;
+  response?: number;
+}
+
+/** A spring for each axis: x and y are springs of their own, so they can differ. */
+interface KilnPoint {
+  x: KilnSpring;
+  y: KilnSpring;
+  to(x: number, y: number, p?: { damping?: number; response?: number }): KilnPoint;
+  set(x: number, y: number): KilnPoint;
+  step(dt: number): boolean;
+  settled(eps?: number): boolean;
+  velocity(): [number, number];
+}
+
+/** `window.Kiln.motion`: the one spring and projection helper that Cinder and every moving element share (design/kiln/tools/motion-runtime.js). */
+interface KilnMotion {
+  spring(init?: KilnSpringInit): KilnSpring;
+  point(init?: { x?: number; y?: number; tx?: number; ty?: number; vx?: number; vy?: number; damping?: number; response?: number }): KilnPoint;
+  /** Where a thing moving at `v` px/s ends if it slides to a stop: (v / 1000) · d / (1 − d), in px. `d` defaults to 0.998. */
+  project(v: number, d?: number): number;
+  /** The target nearest the projected endpoint of `value` moving at `v` px/s. */
+  snap(value: number, v: number, targets: number[], d?: number): number;
+  /** How far past an edge a thing drawn out by `over` px shows: 0 at the edge, never more than `dimension`, with the pull's sign. `c` defaults to 0.55. */
+  rubberband(over: number, dimension: number, c?: number): number;
+  /** `value` held between `lo` and `hi`, rubber-banding past them. */
+  band(value: number, lo: number, hi: number, dimension: number, c?: number): number;
+  /** Release velocity: push (t ms, x, y) on every pointer move, then velocity(now ms) in px/s (zero when it has been still for 60 ms). */
+  tracker(windowMs?: number): { push(t: number, x: number, y: number): void; velocity(now: number): [number, number]; reset(): void };
+  /** Calls fn(dt seconds, at most 0.05) each frame until it returns false. Returns cancel. */
+  run(fn: (dt: number) => boolean | void): () => void;
+}
+
 interface KilnThing {
   ref: string;
   name: string;
@@ -60,6 +118,7 @@ interface KilnRuntime {
   /** Binds the [data-tip] tooltips; the runtime already did at boot. */
   tooltips(): void;
   write: KilnWrite;
+  motion: KilnMotion;
   cinder: {
     mount(el: Element): unknown;
     all(root?: Element): void;
