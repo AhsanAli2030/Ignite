@@ -35,8 +35,9 @@ export function AuthGuard({ children, requiredRoles }: AuthGuardProps) {
 
     if (!ready) {
         return (
-            <div className="s-auth-wait" role="status" aria-label="Loading">
+            <div className="s-auth-wait" role="status">
                 <span className="s-auth-wait__in"><span className="k-spinner" aria-hidden="true" /></span>
+                <span className="k-sr">Loading</span>
             </div>
         );
     }

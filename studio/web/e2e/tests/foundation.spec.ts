@@ -37,7 +37,7 @@ test.describe('foundation', () => {
   });
 
   // Kiln's reset (`button { font: inherit; color: inherit; margin: 0 }`) must not beat Tailwind utilities on the shadcn kit.
-  // The classes are shadcn's default Button plus two margins; Tailwind only emits classes some source file uses (mt-3, ml-2 are; the old Home's mt-6 went with it).
+  // The classes are shadcn's default Button plus two margins; Tailwind only emits classes some source file uses (mt-3 and mr-2 are: the dev gallery uses mt-3, the not-found page and the route ErrorBoundary use mr-2).
   test('tailwind utilities beat kiln resets on a shadcn button', async ({ page }) => {
     await page.goto('/');
     const style = await page.evaluate(() => {
@@ -63,6 +63,9 @@ test.describe('foundation', () => {
     const before = listeners();
     await expect(answered(page, /never-sent/, async () => { throw new Error('the click failed'); })).rejects.toThrow('the click failed');
     expect(listeners()).toBe(before);
+    // a page that closes while the wait is open ends it, at once
+    const other = await page.context().newPage();
+    await expect(answered(other, /never-sent/, () => other.close())).rejects.toThrow('the page closed before');
     // and a POST the route matches is still waited for
     await answered(page, /\/api\/mock\/studio\/_scenario$/, () => page.evaluate(() => fetch('/api/mock/studio/_scenario', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: 'tidemark', idle: false }) })));
     expect(listeners()).toBe(before);
@@ -75,6 +78,12 @@ test.describe('foundation', () => {
     await page.getByRole('link', { name: 'Go home' }).click();
     await expect(page).toHaveURL('/');
     await expect(page.locator('main')).toBeVisible();
+  });
+
+  test('the mock API answers in mock mode (next.config.ts closes /api/mock in any other mode)', async ({ request }) => {
+    const res = await request.get('/api/mock/studio/projects');
+    expect(res.status()).toBe(200);
+    expect(Array.isArray(await res.json())).toBe(true);
   });
 
   test('no console errors', async ({ page }) => {

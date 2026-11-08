@@ -1315,7 +1315,8 @@ test.describe('Sign in with a session', () => {
   test('the wait for the session is Kiln’s spinner on the canvas, in dark and in light', async ({ page }) => {
     const release = await holdMe(page);
     await page.goto('/settings');
-    const wait = page.getByRole('status', { name: 'Loading' });
+    const wait = page.getByRole('status').filter({ hasText: 'Loading' });
+    await expect(wait).toHaveClass('s-auth-wait');
     await expect(wait.locator('.k-spinner')).toBeVisible();
     await expect(wait.locator('.s-auth-wait__in')).toHaveCSS('opacity', '1');   // it comes in after a beat, so a quick answer never flashes it
     expect((await wait.boundingBox())!.height).toBe(900);
@@ -1335,7 +1336,7 @@ test.describe('Sign in with a session', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const release = await holdMe(page);
     await page.goto('/settings');
-    const spin = page.getByRole('status', { name: 'Loading' }).locator('.k-spinner');
+    const spin = page.getByRole('status').filter({ hasText: 'Loading' }).locator('.k-spinner');
     await expect(page.locator('.s-auth-wait__in')).toHaveCSS('opacity', '1');
     expect(await spin.evaluate((el) => getComputedStyle(el).animationIterationCount)).toBe('1');
     release();

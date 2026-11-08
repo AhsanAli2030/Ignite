@@ -9,8 +9,9 @@ import { fieldInfo, type Brief, type RawEntity } from 'studio-shared';
 import type { SpecNode } from './schemas';
 import type { Plan } from './spec-model';
 
-// Tidemark's spec is read from the repo on disk, at run time, and only in mock mode: `turbopackIgnore` keeps the build's file trace
-// from taking these paths (the walk up to `specs/`) for the whole project.
+// Tidemark's spec is read from the repo on disk, at run time. This file is compiled into every build (its route is under /api/mock,
+// which next.config.ts only lets through in mock mode); `turbopackIgnore` keeps the build's file trace from taking these paths (the
+// walk up to `specs/`) for the whole project.
 const REAL: Record<string, string> = { tidemark: 'specs/tidemark' };
 
 function repoRoot(): string {

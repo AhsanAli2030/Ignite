@@ -36,6 +36,14 @@ const nextConfig: NextConfig = {
   },
   // A project is one workspace now (/p/[slug]?view=, spec §11.2): the old stage pages land on their view. Next passes the
   // request's own query (?ask=, ?job=) through to the destination.
+  // Every route under /api/mock is a test double (fixtures, and a read of specs/tidemark from disk): it answers only in mock mode. In any
+  // other build the whole folder is rewritten, before a route file is tried, to a path that is not there: a 404 like any other path that
+  // is not there, and a route added under /api/mock later is covered without a check of its own. (A proxy.ts would do the same, but it
+  // runs in front of every mock request in mock mode too, and buffering the body of an upload that the page then aborts printed
+  // `ECONNRESET` stacks in the e2e log; the rewrite adds nothing to the request path of mock mode.)
+  async rewrites() {
+    return process.env.NEXT_PUBLIC_STUDIO_MOCK === '1' ? [] : { beforeFiles: [{ source: '/api/mock/:path*', destination: '/not-here' }], afterFiles: [], fallback: [] };
+  },
   async redirects() {
     return [
       { source: '/p/:slug/brief', destination: '/p/:slug?view=brief', permanent: true },

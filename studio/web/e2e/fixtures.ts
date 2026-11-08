@@ -57,16 +57,18 @@ export async function answered(page: Page, route: RegExp, act: () => Promise<unk
     const hear = (r: Response) => {
       if (r.request().method() === 'POST' && route.test(new URL(r.url()).pathname)) { stop(); resolve(r); }
     };
+    const closed = () => cancel(new Error(`the page closed before ${route} was answered`));
     const timer = setTimeout(() => cancel(new Error(`${route} was not answered in 60 s`)), 60_000);
-    const stop = () => { clearTimeout(timer); page.off('response', hear); };
+    const stop = () => { clearTimeout(timer); page.off('response', hear); page.off('close', closed); };
     cancel = (why) => { stop(); reject(why); };
     page.on('response', hear);
+    page.on('close', closed);
   });
+  reply.catch(() => {});   // a rejection while `act` is still running (the timer, a closed page) is raised where `reply` is awaited, never as an unhandled one
   try {
     await act();
   } catch (e) {
-    cancel(e as Error);   // an `act` that fails ends the wait with it: no listener and no 60 s timer outlive the test, and the failure is the test's alone
-    await reply.catch(() => {});
+    cancel(e as Error);   // an `act` that fails ends the wait with it: no listener and no timer outlive the test, and the failure is the test's alone
     throw e;
   }
   expect((await reply).ok(), `${route} answered`).toBe(true);

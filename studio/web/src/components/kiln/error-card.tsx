@@ -7,7 +7,6 @@ import { cn } from '@/lib/utils';
 import { Icon } from './icon';
 import { tip } from './tooltip-attrs';
 import { useSwap } from './use-swap';
-import './error-card.css';
 
 const mountCinder = (el: HTMLElement | null) => { if (el) window.Kiln?.cinder.mount(el); };
 
@@ -66,7 +65,7 @@ export function ErrorCard({ title, sentence, details, state = 'error', verb = 'F
         <div className="k-err__in">
           <div className="k-err__head">
             <span className="k-err__status">
-              <span className="k-err__s" data-for="error">{(mark ?? !live) ? <span className="k-cinder" data-cinder="mark" data-scale="2" data-mood="help" ref={mountCinder} /> : glyph && <Icon name="warning-circle" size="sm" className="s-err-glyph" />}Didn&apos;t work</span>
+              <span className="k-err__s" data-for="error">{(mark ?? !live) ? <span className="k-cinder" data-cinder="mark" data-scale="2" data-mood="help" ref={mountCinder} /> : glyph && <Icon name="warning-circle" size="sm" />}Didn&apos;t work</span>
               <span className="k-err__s" data-for="fixing"><span className="k-spinner k-spinner--heat" /><span className="k-err__verb">{verb}</span></span>
             </span>
             <span className="k-err__safe" tabIndex={0} {...tip(safe)}><Icon name="shield-check" size="sm" />Nothing is lost</span>
