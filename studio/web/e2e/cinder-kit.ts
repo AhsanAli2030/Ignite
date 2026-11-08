@@ -18,6 +18,7 @@ export type Frame = {
   so: number; sx: number; sy: number; ssx: number;         // its shadow: opacity, position, scale
   svg: string;                                             // the sprite as drawn this frame
   pt: number | null; pl: number | null; pw: number | null; // its perch's top edge, left and width, read in the same frame (null: none)
+  ink: number | null; clipTop: number | null;              // the top of its highest drawn pixel, and the top inset of the clip on its layer (null: no clip)
 };
 export type Recording = { frames: Frame[]; layout: string[]; long: number[] };
 type Rec = { on: boolean; f: Frame[]; layout: Set<string>; long: number[]; stop?: () => void };
@@ -37,7 +38,7 @@ export async function recordFromLoad(page: Page) {
         if (!body || !wrap || !sh || !svg || !window.Kiln) return;
         const at = (el: HTMLElement) => { const t = getComputedStyle(el).transform; if (!t || t === 'none') return [0, 0, 1]; const m = new DOMMatrix(t); return [m.m41, m.m42, m.a]; };
         const s = window.Kiln.cinder.live().state(), [bx, by] = at(body), [sx, sy, ssx] = at(sh), pr = s.perch?.isConnected ? s.perch.getBoundingClientRect() : null;
-        rec.f.push({ pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: wrap.closest<HTMLElement>('.k-cinder-layer')!.hidden ? 0 : +getComputedStyle(wrap).opacity, mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML });
+        rec.f.push({ ink: null, clipTop: null, pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: wrap.closest<HTMLElement>('.k-cinder-layer')!.hidden ? 0 : +getComputedStyle(wrap).opacity, mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML });
       }, 0);
       requestAnimationFrame(frame);
     };
@@ -69,7 +70,10 @@ export async function record(page: Page) {
       const body = q('.k-cinder-live__body'), wrap = q('.k-cinder-live'), sh = q('.k-cinder-live__shadow'), svg = q('.k-cinder-live__body svg');
       if (body && wrap && sh && svg) {
         const s = window.Kiln.cinder.live().state(), [bx, by] = at(body), [sx, sy, ssx] = at(sh), pr = s.perch?.isConnected ? s.perch.getBoundingClientRect() : null;
-        rec.f.push({ pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: wrap.closest<HTMLElement>('.k-cinder-layer')!.hidden ? 0 : +getComputedStyle(wrap).opacity, mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML });
+        let ink = Infinity;
+        for (const r of svg.querySelectorAll('rect')) ink = Math.min(ink, r.getBoundingClientRect().top);
+        const m = /inset\(([\d.]+)px/.exec(getComputedStyle(wrap).clipPath);
+        rec.f.push({ ink: ink === Infinity ? null : ink, clipTop: m ? +m[1] : null, pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: wrap.closest<HTMLElement>('.k-cinder-layer')!.hidden ? 0 : +getComputedStyle(wrap).opacity, mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML });
         rec.layout.add(LAYOUT.map((k) => { const el = q(k)!, cs = getComputedStyle(el); return [cs.width, cs.height, cs.left, cs.top, cs.right, cs.bottom, cs.margin, cs.padding].join(','); }).join('|'));
       }
     };
@@ -128,13 +132,16 @@ export const still = (page: Page, timeout = 10_000) => page.waitForFunction(() =
 export const hitBox = (page: Page) => page.evaluate(() => { const r = document.querySelector('.k-cinder-live__hit')!.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, cx: r.left + r.width / 2, cy: r.top + r.height / 2 }; });
 
 /** Cinder has been resting and idle for `quiet` ms running: the app's own reactions and trips (a startle, a nod, a hop to its work) are over. */
-export const quiet = (page: Page, ms = 1300, timeout = 25_000) => page.waitForFunction(([want]) => {
-  const w = window as Window & { __q?: number };
-  const s = window.Kiln.cinder.live().state(), now = performance.now();
-  if (s.mode !== 'rest' || s.busy) { w.__q = now; return false; }
-  if (w.__q == null) w.__q = now;
-  return now - w.__q >= want;
-}, [ms], { timeout, polling: 100 });
+export const quiet = async (page: Page, ms = 1300, timeout = 25_000) => {
+  await page.evaluate(() => { delete (window as Window & { __q?: number }).__q; });      // from now: not from an earlier call
+  await page.waitForFunction(([want]) => {
+    const w = window as Window & { __q?: number };
+    const s = window.Kiln.cinder.live().state(), now = performance.now();
+    if (s.mode !== 'rest' || s.busy) { w.__q = now; return false; }
+    if (w.__q == null) w.__q = now;
+    return now - w.__q >= want;
+  }, [ms], { timeout, polling: 100 });
+};
 
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -182,6 +189,63 @@ export function quadraticFit(ms: number[], vs: number[]) {
   const col = (c: number) => det(A.map((row, i) => row.map((v, j) => (j === c ? r[i] : v)))) / d;
   const [c0, c1, c2] = [col(0), col(1), col(2)];
   return { a: 2 * c2, resid: Math.max(...ts.map((t, i) => Math.abs(vs[i] - (c0 + c1 * t + c2 * t * t)))) };
+}
+
+/**
+ * The frame-by-frame bar: every step of the drawn body against its neighbours. A step may be no more than `ratio` times the larger of the steps either side of it
+ * (and never less than `floor` px of room): a catch-up jump after a stall, a reversal, a pop. Pairs of frames where it cannot be seen (opacity under .05) are skipped.
+ * Returns what broke, as text.
+ */
+export function spikes(fs: Frame[], opts: { ratio?: number; floor?: number } = {}) {
+  const ratio = opts.ratio ?? 1.5, floor = opts.floor ?? 4, bad: string[] = [];
+  const step = (i: number) => (i >= 1 && i < fs.length && fs[i].o >= 0.05 && fs[i - 1].o >= 0.05 ? Math.hypot(fs[i].x - fs[i - 1].x, fs[i].y - fs[i - 1].y) : null);
+  for (let i = 1; i < fs.length; i++) {
+    const s = step(i);
+    const near = [step(i - 1), step(i + 1)].filter((v): v is number => v != null);
+    if (s == null || !near.length) continue;
+    if (s > Math.max(ratio * Math.max(...near), floor)) bad.push(`step ${i} (${Math.round(fs[i].t - fs[0].t)} ms): ${s.toFixed(1)} px against ${near.map((v) => v.toFixed(1)).join(' and ')}`);
+  }
+  return bad;
+}
+/** Every air frame whose vertical step turns from down to up after the body has been falling (a second jump). `from`: the index to start looking from. */
+export function risesAfterFalling(fs: Frame[], from = 0) {
+  let fell = false; const bad: number[] = [];
+  for (let i = Math.max(1, from); i < fs.length; i++) {
+    if (fs[i].mode !== 'air' || fs[i - 1].mode !== 'air') continue;
+    const dy = fs[i].y - fs[i - 1].y;
+    if (dy > 2) fell = true;
+    else if (fell && dy < -1) bad.push(i);
+  }
+  return bad;
+}
+
+/**
+ * A hand that is exactly as fast as the test says: PointerEvents dispatched on Cinder's body, one per animation frame, so the speed is (step / one frame)
+ * to the pixel and the browser stamps every event itself. `type` 'touch' makes them touch pointers. Presses at the middle of the body, moves
+ * one step per frame, then lets go in the same frame as the last move (unless `release` is false).
+ */
+export async function hand(page: Page, path: [number, number][], opts: { type?: 'mouse' | 'touch'; release?: boolean; from?: [number, number] } = {}) {
+  return page.evaluate(([steps, o]) => new Promise<{ press: [number, number]; at: [number, number] }>((resolve) => {
+    const hit = document.querySelector('.k-cinder-live__hit')!, r = hit.getBoundingClientRect();
+    const press: [number, number] = o.from ?? [r.left + r.width / 2, r.top + r.height / 2];
+    let at: [number, number] = [press[0], press[1]], i = 0;
+    const fire = (type: string, x: number, y: number) => hit.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 7, pointerType: o.type ?? 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, isPrimary: true }));
+    fire('pointerdown', at[0], at[1]);
+    const frame = () => {
+      if (i >= steps.length) { if (o.release !== false) fire('pointerup', at[0], at[1]); resolve({ press, at }); return; }
+      at = [at[0] + steps[i][0], at[1] + steps[i][1]]; i++;
+      fire('pointermove', at[0], at[1]);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }), [path, opts] as const);
+}
+/** A finger on a phone: real touch events through the browser (CDP), which become touch pointers with implicit capture. */
+export async function finger(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number, y?: number) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x!, y: y!, id: 1 }] });
+  return { down: (x: number, y: number) => send('touchStart', x, y), move: (x: number, y: number) => send('touchMove', x, y), up: () => send('touchEnd'), close: () => cdp.detach() };
 }
 
 /** A frame strip: the sampled frames of one move as the sprite was drawn, in a row, with where and when under each. Written to out/<name>.png. */

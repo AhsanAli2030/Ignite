@@ -385,8 +385,11 @@
        cinder.state()              { x, y (where it is drawn), mode, pose, mood, look, perch, work, shown, busy, hover }
      What the person drives runs on Kiln.motion (the springs): it is carried 1:1 from where it was grabbed (rubber-banding at the window's edges),
      let go with the speed of the pointer, and lands on the perch nearest where that speed would take it: gravity down, a spring sideways.
-     Every trip starts from where it is on screen and carries its speed; a newer trip re-targets it in the air. Its perch moving, or going,
-     eases it along, never a jump. A hidden tab pauses it; back, if its place moved, it is simply there, faded in.
+     Every trip starts from where it is on screen and carries its speed (gravity decides the time, so a flight that can reach its perch comes down onto the edge
+     and never goes up through it); a newer trip re-targets it in the air, a press holds it where it is. Its perch moving is followed 1:1 while it is scrolled,
+     dragged, animated or resized, and a perch that jumps eases it along, never a snap; a perch that goes sends it home in that very frame. Its body, not only
+     its edge, must be inside the scroller it sits in, and it is clipped to the scroller while it fades. A hidden tab pauses it; back, if its place moved,
+     it is simply there, faded in.
      Cinder never speaks. It lives in a fixed layer with pointer-events: none; only its body takes the pointer.
      Frames come from the shared ticker; rAF runs only while it moves or its perch moves; nothing runs in a hidden tab. */
   var C_LIVE = null;
@@ -448,7 +451,7 @@
     /* Motion: slack = how far the drawn body is from where it logically is (a perch that jumped is eased along, never snapped to); hang = the 2px it dangles
        lower when carried; track = the pointer's release velocity; mv = its own speed on screen (px/ms), carried into the next trip. */
     var M = Motion, slack = M.point({ response: 0.3 }), hang = M.spring({ response: 0.3 }), track = M.tracker(), mv = [0, 0], flying = null, fading = false;
-    var lastFrame = 0, lastPos = null, frameNo = 0, scrollFrame = -1, drivenUntil = 0, shownAt = 0, pt = [0, 0];
+    var lastFrame = 0, lastPos = null, frameNo = 0, scrollFrame = -1, drivenUntil = 0, shownAt = 0, pt = [0, 0], clipTimer = 0, movedPrev = false, late = false, gAir = 0.0026, held = null;
     var gen = 0, jobs = [], raf = 0, tracking = 0, trip = null, busy = false, idleAct = false, running = null, waiting = false, lastR = null, hiddenSince = 0, settleAt = 0;
     var nextFidget = Date.now() + 4000, nextBlink = cTick + 20, blinkTo = 0, idleLook = null, idleLookUntil = 0, lastWander = Date.now(), heldUntil = 0;
     var clips = typeof WeakMap === 'function' ? new WeakMap() : null, ro = 'ResizeObserver' in window ? new ResizeObserver(function () { startTrack(); settleAt = Date.now() + 400; }) : null;
@@ -487,8 +490,15 @@
       if (x == null) x = r.left + r.width / 2;
       var t = 0, b = innerHeight, l = 0, rr = innerWidth, list = scrollers(el);
       for (var i = 0; i < list.length; i++) { var q = rect(list[i]); t = Math.max(t, q.top); b = Math.min(b, q.bottom); l = Math.max(l, q.left); rr = Math.min(rr, q.right); }
-      return r.top >= t - 1 && r.top <= b - 6 && x >= l && x <= rr;
+      return r.top - 18 * s >= t - 1 && r.top <= b - 6 && x >= l && x <= rr;   // its body (18 sprite pixels above the edge) is inside too
     }
+    function clipTo(el) {        // its perch leaves the scroller: while it fades it is clipped to the scroller, so nothing of it is drawn over what lies above
+      var t = 0, b = innerHeight, l = 0, rr = innerWidth, list = scrollers(el);
+      for (var i = 0; i < list.length; i++) { var q = rect(list[i]); t = Math.max(t, q.top); b = Math.min(b, q.bottom); l = Math.max(l, q.left); rr = Math.min(rr, q.right); }
+      wrap.style.clipPath = 'inset(' + Math.max(0, t) + 'px ' + Math.max(0, innerWidth - rr) + 'px ' + Math.max(0, innerHeight - b) + 'px ' + Math.max(0, l) + 'px)';
+      clearTimeout(clipTimer); clipTimer = setTimeout(function () { wrap.style.clipPath = ''; }, 260);
+    }
+    function showSeat(el, x) { var seen = edgeSeen(el, x); if (!seen && st.shown) clipTo(el); setShown(seen); return seen; }
     function under(x, y) { var list = document.elementsFromPoint(x, y); for (var i = 0; i < list.length; i++) if (!layer.contains(list[i])) return list[i]; return null; }
     function open(el, x) {       // nothing on top of the edge (a dialog, a sticky bar)
       var r = rect(el), u = under(cClamp(x, r.left + 2, r.right - 2), r.top + 2);
@@ -506,8 +516,16 @@
     }
     function adopt(seat) {         // the perch it is heading for was drawn again (a re-render): the same place's new element is the seat now
       if (seat.el.isConnected) return;
-      var re = replaced(seat);
-      if (re) seat.el = re;
+      var re = replaced(seat), was = seat.el;
+      if (re) { seat.el = re; if (work === was) work = re; }
+    }
+    function animating(el) {       // a finite animation, running, on the perch or above it
+      var list = document.getAnimations ? document.getAnimations() : [];
+      for (var i = 0; i < list.length; i++) {
+        var a = list[i], t = a.effect && a.effect.target;
+        if (t && a.playState === 'running' && a.effect.getTiming().iterations !== Infinity && t.contains && !layer.contains(t) && t.contains(el)) return true;
+      }
+      return false;
     }
     function perches() { return [].slice.call(document.querySelectorAll('[data-cinder-perch]')).filter(function (el) { return edgeSeen(el); }); }
     /* Text and controls in the band Cinder would take above an edge: sampled with elementsFromPoint, then measured exactly. */
@@ -553,12 +571,14 @@
       if (st.mode === 'rest' && st.seat) {
         var p = seatPt(st.seat), mx = p.x - st.x, my = p.y - st.y;
         if (Math.round(p.x) !== Math.round(st.x) || Math.round(p.y) !== Math.round(st.y)) {
-          // scrolling is followed 1:1; a perch that jumps (a relayout, a pane that folds) is eased along: the jump goes into slack, which springs out
-          var jump = !cRM && !fading && st.shown && scrollFrame !== frameNo && now > drivenUntil && Math.hypot(mx, my) > 6;
+          // scrolling, a drag, an animation and any motion that goes on from one frame to the next are followed 1:1; a perch that jumps (a relayout)
+          // is eased along: the jump goes into slack, which springs out
+          var jump = !cRM && !fading && st.shown && scrollFrame !== frameNo && now > drivenUntil && !movedPrev && Math.hypot(mx, my) > (late ? 1.5 : 6);   // noticed late (a tick, not an event), it has already gone a way: eased from the first pixels
+          late = false;
           if (jump) { slack.x.value -= mx; slack.y.value -= my; }
-          st.x = p.x; st.y = p.y; st.ground = p.y; tracking = 20;
-        } else if (tracking) tracking--;
-        if (tracking && !fading && st.seat.el.isConnected) setShown(edgeSeen(st.seat.el, st.x));   // a perch that is gone is for rest() to settle: drawn again here, or home
+          st.x = p.x; st.y = p.y; st.ground = p.y; tracking = 20; movedPrev = true;
+        } else { movedPrev = false; if (tracking) tracking--; }
+        if (tracking && !fading && st.seat.el.isConnected) showSeat(st.seat.el, st.x);   // a perch that is gone is for rest() to settle: drawn again here, or home
       } else tracking = 0;
       if (dragging) {
         hang.step(dt); carry();                                   // held still, it stops swinging: the velocity is the pointer's of the last 100 ms
@@ -571,17 +591,24 @@
       var X = st.x + slack.x.value, Y = st.y + slack.y.value;
       mv = lastPos ? [mv[0] * 0.5 + 0.5 * (X - lastPos[0]) / (dt * 1000), mv[1] * 0.5 + 0.5 * (Y - lastPos[1]) / (dt * 1000)] : [0, 0];
       lastPos = [X, Y];
-      place();
+      place(); late = false;
       if (jobs.length || tracking || dragging || live) kick();
       else if (st.mode !== 'air') { lastFrame = 0; lastPos = null; mv = [0, 0]; }   // in the air between two trips, the speed it has is the speed the next one starts with
     }
     function startTrack() { tracking = 20; kick(); }   // follow the perch every frame until it has been still for 20 frames
+    function trackNow() {          // the perch was just moved by a script, in this frame: follow it in this frame too, not from the next one
+      if (document.hidden) return;
+      var was = tracking; tracking = 20;
+      if (was) return;                                  // already following every frame
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      loop(performance.now());
+    }
     function anim(ms, fn) {        // fn(p, dt) every frame for ms; resolves true at the end, null if a drag or a jump cut it short, false if fn returns false
       var g = gen, t0 = 0;
       return new Promise(function (done) {
         jobs.push(function (now, dt) {
           if (g !== gen) { done(null); return true; }
-          if (!t0) t0 = now - (dt || 0) * 1000;                // the first frame already moves: no frame stands still between one motion and the next
+          if (!t0) t0 = now - Math.min(dt || 0, 0.017) * 1000;   // the first frame already moves (by one frame at most): no frame stands still between one motion and the next
           var p = ms > 0 ? Math.min(1, (now - t0) / ms) : 1;
           if (fn(p, dt) === false) { done(false); return true; }
           if (p >= 1) { done(true); return true; }
@@ -593,7 +620,7 @@
     function wait(ms) { return anim(ms, function () {}); }
     function cut() { gen++; var j = jobs; jobs = []; j.forEach(function (f) { f(0); }); }   // every running motion resolves null now
 
-    function setShown(v) { if (v !== st.shown) { st.shown = v; shownAt = performance.now(); wrap.style.opacity = v ? '1' : '0'; } }
+    function setShown(v) { if (v !== st.shown) { st.shown = v; shownAt = performance.now(); wrap.style.opacity = v ? '1' : '0'; if (v) { clearTimeout(clipTimer); wrap.style.clipPath = ''; } } }
     function shownMood() { var m = c.mood; return dozing ? 'asleep' : listening && (m === 'idle' || m === 'asleep') ? 'listening' : m; }
     function place() {
       var sx = slack.x.value, sy = slack.y.value, X = Math.round(st.x + sx) - AX * s, Y = Math.round(st.y + sy) - AY * s;
@@ -655,12 +682,17 @@
       return new Promise(function (res) {
         if (trip) trip.res(false);
         trip = { seat: seat, res: res };
-        if (!busy && !dragging) act(trips);
+        if (!busy && !dragging && !down) act(trips);
       });
     }
     /* One thing at a time. Idle life (idle = true) never queues; anything real waits for a fidget to finish, never for more. */
     function act(fn, idle) {
       if (dragging) return Promise.resolve(false);
+      if (down) {                                       // a hand is on it: a reaction waits for it to be let go (the newest one), idle life does not
+        if (idle) return Promise.resolve(false);
+        if (held) held.res(false);
+        return new Promise(function (res) { held = { fn: fn, res: res }; });
+      }
       if (busy) {
         if (idle || !idleAct || waiting) return Promise.resolve(false);
         waiting = true;
@@ -676,7 +708,7 @@
       return running;
     }
     async function trips() {
-      while (trip && !dragging) {
+      while (trip && !dragging && !down) {
         var t = trip, ok = await journey(t);
         if (ok === null) break;                         // a drag cut in: the trip waits until it is put down
         if (trip === t) { trip = null; t.res(ok); }
@@ -686,7 +718,8 @@
     async function journey(t) {
       var seat = t.seat;
       if (!seat.el.isConnected) return false;
-      if (cRM || !st.shown || !edgeSeen(seat.el)) return fadeTo(seat, t);
+      var left = st.mode === 'rest' && st.seat && st.seat.el.isConnected && !edgeSeen(st.seat.el);   // the perch it stands on went out of sight (a folded pane, another tab): it is fading already
+      if (cRM || !st.shown || left || !edgeSeen(seat.el)) return fadeTo(seat, t);
       var air = st.mode === 'air';                       // re-targeted in the air: on from where it is, with the speed it has, no crouch
       if (!air && st.seat && st.seat.el === seat.el && st.mode === 'rest') {
         var d = Math.abs(seat.px - st.seat.px);
@@ -696,9 +729,16 @@
       var legs = route(seat);
       for (var i = 0; i < legs.length; i++) {
         var leg = legs[i], lastLeg = i === legs.length - 1;
-        var ok = await hop(leg, { bounce: i > 0 || air, chain: !lastLeg, from: st.seat && st.seat.el, to: leg.el, trip: t, v: i === 0 && air ? [mv[0], mv[1]] : null });
+        var ok = await hop(leg, { bounce: i > 0 || air, chain: !lastLeg, from: st.seat && st.seat.el, to: leg.el, trip: t, v: i === 0 && air ? [mv[0], mv[1]] : null, g: gAir });
         if (ok === null) return null;
-        if (ok === false) return false;                  // a newer trip took over (it goes on from here), or the perch is gone
+        if (ok === false) {                              // a newer trip took over (it goes on from here), or the perch is gone
+          if (trip === t && !leg.el.isConnected) {       // gone: on to its work or home from here, in this very frame, not on the next tick
+            var gone = leg.el, alt = [work, homeEl()].filter(function (e) { return e && e !== gone && e.isConnected && edgeSeen(e); })[0];
+            if (work === gone) work = null;
+            if (alt) { t.res(false); trip = { seat: seatFor(alt), res: function () {} }; }
+          }
+          return false;
+        }
         setSeat(leg);
         if (trip !== t) return false;
       }
@@ -733,8 +773,16 @@
     async function hop(seat, o) {   // to a seat (read every frame, so a moving perch is followed); lands on it
       o = o || {};
       var x0 = st.x, y0 = st.y, d0 = seatPt(seat), dx = d0.x - x0, dy = d0.y - y0, dist = Math.hypot(dx, dy);
-      var ms = o.ms || cClamp(300 + dist * 0.8, 350, 700), h = o.h != null ? o.h : cClamp(14 + dist * 0.2, 14, 80), sp = o.v ? Math.hypot(o.v[0], o.v[1]) : 0;
-      if (sp > 0.5) ms = cClamp(1.6 * dist / sp, 200, ms);       // thrown fast, it gets there fast: its speed is the one it leaves with
+      var ms = o.ms || cClamp(300 + dist * 0.8, 350, 700), h = o.h != null ? o.h : cClamp(14 + dist * 0.2, 14, 80), sp = o.v ? Math.hypot(o.v[0], o.v[1]) : 0, ballistic = false;
+      if (o.v) {
+        // Already moving: y(t) = y0 + vy·t + g·t²/2 with the flight's own gravity. If that reaches the perch the speed is kept and the time is whatever gravity makes
+        // of it (down onto the edge, never up through it); only when no such time exists does it push off with a standard arc.
+        var vy = o.v[1], gr = cClamp(o.g || 0.0026, 0.0012, 0.004), disc = vy * vy + 2 * gr * dy, T = disc >= 0 ? (-vy + Math.sqrt(disc)) / gr : 0;
+        if (T > 0) {
+          if (Math.abs(dx) / T > 1.6) { T = Math.abs(dx) / 1.6; if (vy > 0 && dy > 0) T = Math.min(T, 0.98 * dy / vy); }   // too far across for that time: a floatier flight
+          ms = cClamp(T, 60, 3000); ballistic = true;
+        } else if (sp > 0.5) ms = cClamp(1.6 * dist / sp, 200, ms);   // pushing off, thrown fast: there fast
+      }
       var src = o.from ? rect(o.from) : null, goal = M.point({ x: d0.x, y: d0.y, response: 0.12 });   // a perch that jumps mid-hop is followed by a spring, not a jump
       if (!o.keepLook) st.look = [cSign(dx, 6), cSign(dy, 40)];
       if (!o.bounce) { st.pose = 'crouch'; st.lean = 0; place(); if (!(await wait(o.prep || (dist > 160 ? 120 : 90)))) return null; }
@@ -744,10 +792,11 @@
         var stop = (o.trip && trip !== o.trip) || !seat.el.isConnected;   // a newer trip, or the perch is gone: this frame still moves, then it ends in the air
         var d = seatPt(seat); goal.to(d.x, d.y); goal.step(dt); d = { x: goal.x.value, y: goal.y.value };
         var top = Math.min(y0, d.y) - h, a0 = y0 - top, dd = d.y - y0, q = Math.sqrt(Math.max(0, a0 * (a0 + dd))), a = dd + 2 * a0 + 2 * q, b = dd - a, ex = d.x - x0, bx = ex;
-        if (o.v) {      // y(p) = y0 + b·p + (dd − b)·p²: b is the speed it leaves with. It keeps the one it has when that gets it there, else it pushes off
-          if (o.v[1] * ms <= dd - Math.max(10, 0.2 * Math.abs(dd))) b = o.v[1] * ms;
-          bx = cClamp(o.v[0] * ms, Math.min(-0.5 * ex, 2 * ex), Math.max(-0.5 * ex, 2 * ex));
+        if (o.v) {      // y(p) = y0 + b·p + (dd − b)·p²: b is the speed it leaves with: the one it has (ballistic), or a push-off
+          if (ballistic) b = o.v[1] * ms;
+          bx = cClamp(o.v[0] * ms, Math.min(-ex, 2 * ex), Math.max(-ex, 2 * ex));   // on the way to it: up to twice as fast as the average; away from it: by as much as the whole way back
         }
+        gAir = 2 * (dd - b) / (ms * ms);                  // this flight's gravity: a trip that re-targets it goes on with the same
         st.x = x0 + bx * p + (ex - bx) * p * p; st.y = y0 + b * p + (dd - b) * p * p;
         var tr = o.to ? rect(o.to) : null;      // the shadow falls on whichever surface is under it: the one it left, then the one it's heading for
         st.ground = p < 0.5 ? (src && st.x > src.left && st.x < src.right ? src.top : null) : (!tr || (st.x > tr.left && st.x < tr.right)) ? d.y : null;
@@ -808,28 +857,33 @@
       try { hit.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointers can't be captured */ }
       var X = st.x + slack.x.value, Y = st.y + slack.y.value;          // grabbed where it is drawn
       down = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: X - e.clientX, oy: Y - e.clientY };
-      pt = [e.clientX, e.clientY]; track.reset(); track.push(e.timeStamp, e.clientX, e.clientY);
+      pt = [e.clientX, e.clientY]; track.reset(); track.push(e.timeStamp, X, Y);
       input();
       if (st.mode === 'air') pickUp();                                  // caught in the air: no waiting for it to land
-      else { pressed = true; place(); }
+      else { cut(); pressed = true; place(); }                          // held: nothing it was doing goes on while the hand is on it
     });
     hit.addEventListener('pointermove', function (e) {
       if (!down || e.pointerId !== down.id) return;
-      var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
-      (evs && evs.length ? evs : [e]).forEach(function (q) { track.push(q.timeStamp, q.clientX, q.clientY); });
       pt = [e.clientX, e.clientY];
       if (!dragging && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 4) pickUp();
       if (!dragging) return;
+      var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;   // the release speed is the body's: past the window's edge it moves at the band's rate, not the hand's
+      (evs && evs.length ? evs : [e]).forEach(function (q) { track.push(q.timeStamp, bandX(q.clientX + down.ox), bandY(q.clientY + down.oy)); });
       carry(); kick();
     });
+    function bandX(x) { return M.band(x, 11 * s, innerWidth - 11 * s, innerWidth); }
+    function bandY(y) { return M.band(y, 18 * s, innerHeight, innerHeight); }
     function carry() {      // 1:1 with the pointer, the grab kept; past the window's edge it rubber-bands; carried by the top, it hangs lower
-      st.x = M.band(pt[0] + down.ox, 11 * s, innerWidth - 11 * s, innerWidth);
-      st.y = M.band(pt[1] + down.oy, 18 * s, innerHeight, innerHeight) + hang.value;
+      st.x = bandX(pt[0] + down.ox);
+      st.y = bandY(pt[1] + down.oy) + hang.value;
     }
     function release(e) {
       if (!down || e.pointerId !== down.id) return;
       down = null; pressed = false; document.documentElement.style.cursor = ''; hit.style.cursor = 'grab';
-      if (dragging) drop(); else { place(); if (e.type === 'pointerup') click(); }
+      if (dragging) { drop(); return; }
+      place(); if (e.type === 'pointerup') click();
+      var h = held; held = null;
+      if (h) act(h.fn).then(h.res); else if (trip && !busy) act(trips);   // what waited for the hand goes on
     }
     hit.addEventListener('pointerup', release);
     hit.addEventListener('pointercancel', release);
@@ -838,6 +892,7 @@
       cut(); dragging = true; dozing = false; pressed = false;
       st.x += slack.x.value; st.y += slack.y.value; slack.set(0, 0);   // what was left of an easing is where it is now
       st.mode = 'drag'; st.pose = 'stretch'; st.off = [0, 0]; st.squint = false; st.ground = null; flying = null;
+      down.ox = st.x - down.x; down.oy = st.y - down.y;              // the grab, from where it is drawn now: whatever moved it since the press, nothing snaps
       hang.set(0); hang.to(2 * s);
       document.documentElement.style.cursor = 'grabbing'; hit.style.cursor = 'grabbing';
       setShown(true); carry(); kick();
@@ -854,7 +909,7 @@
     function drop() {
       var v = track.velocity(performance.now()), sp = Math.hypot(v[0], v[1]);
       if (sp < 60) v = [0, 0];                             // a hand that hardly moved lets go at rest
-      v = [cClamp(v[0], -4000, 4000), cClamp(v[1], -4000, 4000)];
+      v = [cClamp(v[0], -4000, 4000), Math.max(cClamp(v[1], -4000, 4000), -1000 * Math.sqrt(2 * 0.0026 * Math.max(0, st.y - 18 * s)))];   // up: only as high as keeps it on screen
       dragging = false; st.lean = 0; hang.set(0); st.mode = 'air';        // st.y already holds the hang: it lets go from where it is drawn
       var target = landing(st.x + M.project(v[0]), st.y + M.project(v[1]));    // where its speed would take it, not just where it is
       if (!target) { var kept = st.seat && st.seat.el.isConnected && st.seat; if (!kept) { st.mode = 'rest'; return; } target = { el: kept.el, px: kept.px }; }   // nowhere to land: back where it was picked up
@@ -862,16 +917,17 @@
       act(function () { return cRM ? fadeTo(target) : fall(target, v); });
     }
     async function fall(seat, v) { // gravity onto the perch, a squash and a shake; v: the speed it was let go at, px/s
-      var x0 = st.x, y0 = st.y, d0 = seatPt(seat), g = 0.0026, vy = cClamp(v[1] / 1000, -1.6, 1.4), dy = Math.max(1, d0.y - y0), disc = vy * vy + 2 * g * (d0.y - y0);
-      var T = disc >= 0 ? cClamp((-vy + Math.sqrt(disc)) / g, 60, 1000) : Infinity, den = vy * T + g * T * T / 2;
-      if (d0.y < y0 - 8 || !(T < Infinity) || Math.abs(d0.x - x0) > 40 + 0.9 * T) {      // up there, or too far across to fall: a hop that starts from here at this speed
-        return hop(seat, { bounce: true, to: seat.el, v: [v[0] / 1000, v[1] / 1000] });
+      var x0 = st.x, y0 = st.y, d0 = seatPt(seat), g = 0.0026, vy = Math.max(v[1] / 1000, -Math.sqrt(2 * g * Math.max(0, y0 - 18 * s))), dy = Math.max(1, d0.y - y0), disc = vy * vy + 2 * g * (d0.y - y0);
+      var T = disc >= 0 ? Math.max(40, (-vy + Math.sqrt(disc)) / g) : Infinity, den = vy * T + g * T * T / 2;   // the time gravity takes: never clamped, so the speed it was let go at is the speed it has
+      gAir = g;
+      if (d0.y < y0 - 8 || !(T < Infinity) || Math.abs(d0.x - x0) > 40 + 0.35 * T) {      // up there, or too far across for a fall (a stiff spring): a hop that starts from here at this speed
+        return hop(seat, { bounce: true, to: seat.el, v: [v[0] / 1000, vy], g: g });
       }
       var thrown = Math.hypot(v[0], v[1]) > 400, xs = M.spring({ value: x0, target: d0.x, velocity: v[0], damping: thrown ? 0.8 : 1, response: cClamp(T / 1000 * 0.85, 0.1, 0.45) });
       st.mode = 'air'; st.pose = 'stretch'; st.look = [0, 1];
       var ok = await anim(T, function (p, dt) {
         adopt(seat);
-        var t = p * T, f = den > dy * 0.5 ? (vy * t + g * t * t / 2) / den : p * p, d = seatPt(seat), r = rect(seat.el);
+        var t = p * T, f = (vy * t + g * t * t / 2) / den, d = seatPt(seat), r = rect(seat.el);
         xs.to(d.x); xs.step(dt); st.x = xs.value; st.y = y0 + f * (d.y - y0);
         st.lean = cClamp(Math.round(xs.velocity / 450), -2, 2);
         st.ground = st.x > r.left && st.x < r.right ? d.y : null;
@@ -967,7 +1023,7 @@
         var kept = st.seat && st.seat.el.isConnected && edgeSeen(st.seat.el), back = kept ? st.seat.el : homeSeen();
         if (back) travel(seatFor(back, kept ? st.seat.px : undefined));
       }
-      if (!dragging && !busy && st.mode === 'rest') rest(now);
+      if (!dragging && !down && !busy && st.mode === 'rest') rest(now);
       attention(now);
       if (cTick >= nextBlink && !cRM) { blinkTo = cTick + 1 + (Math.random() < 0.3 ? 1 : 0); nextBlink = cTick + 25 + ((Math.random() * 40) | 0); if (Math.random() < 0.15) nextBlink = cTick + 4; }
       if (st.shown) place();
@@ -976,13 +1032,15 @@
       var el = st.seat.el;
       if (!el.isConnected) {
         var same = replaced(st.seat);                      // the same place, drawn again by a re-render: it stays, with no hop
-        if (same) { setSeat({ el: same, px: cClamp(st.x - rect(same).left, margin(rect(same)), rect(same).width - margin(rect(same))) }); return; }
+        if (same) { if (work === el) work = same; setSeat({ el: same, px: cClamp(st.x - rect(same).left, margin(rect(same)), rect(same).width - margin(rect(same))) }); return; }
         var h1 = homeEl(); if (h1 && h1 !== el) { work = work === el ? null : work; travel(seatFor(h1)); } else setShown(false);
         return;
       }
+      if (!tracking && animating(el)) { late = true; startTrack(); }   // a Web Animation moves it: no event announces those
       var r = rect(el), seen = edgeSeen(el, st.x) && open(el, st.x);
-      if (!lastR || r.left !== lastR.left || r.top !== lastR.top || r.width !== lastR.width) { lastR = r; startTrack(); settleAt = now + 400; }
+      if (!lastR || r.left !== lastR.left || r.top !== lastR.top || r.width !== lastR.width) { lastR = r; if (!tracking) late = true; startTrack(); settleAt = now + 400; }
       if (!seen) {
+        if (!edgeSeen(el, st.x)) clipTo(el);
         setShown(false);
         if (!hiddenSince) hiddenSince = now;
         var gone = !r.width && !r.height;
@@ -1027,6 +1085,11 @@
         if (st.mode === 'rest' && st.seat && !tracking) startTrack();
       }, { capture: true, passive: true });
     });
+    new MutationObserver(function (recs) {     // a style or class change at or above the perch can move it: follow from the next frame, not from the next tick
+      var el = st.seat && st.seat.el;
+      if (!el || st.mode !== 'rest') return;
+      for (var i = 0; i < recs.length; i++) { var t = recs[i].target; if (!layer.contains(t) && t.contains(el)) { trackNow(); return; } }
+    }).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['style', 'class'] });
     window.addEventListener('resize', function () { clips = clips && new WeakMap(); startTrack(); settleAt = Date.now() + 400; });
     /* A page that hides the layer (a route that has no Cinder) and shows it again for the next one, in one commit: its perch went with the old page, so it is not seen
        crossing the screen to the new one. It is there, faded in. (A layer toggled with its perch still in the page, as React's double mount does, is left alone.) */

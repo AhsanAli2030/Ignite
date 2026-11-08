@@ -72,14 +72,14 @@ A newer trip replaces an older one, which resolves `false`; reactions never pile
 - **Dozing:** after 25 seconds with no input and nothing asked of it, it dozes: eyes shut, a wisp of smoke, and a slow breath. Moving the pointer wakes it with a little shake.
 - **Direct interaction:**
   - **Hover:** it lifts a pixel and opens its eyes wide.
-  - **Press:** it braces at once (the crouch frame, eyes wide), before the hand has moved. Pressed while it is in the air, it is caught there.
+  - **Press:** it braces at once (the crouch frame, eyes wide), before the hand has moved, and nothing it was doing goes on while the hand is on it (a trip it is asked for waits). Pressed while it is in the air, it is caught there.
   - **Click:** it hops in place with happy eyes and a few sparks, at most once a second. Rapid clicks make it roll its eyes and shake it off quietly.
   - **Drag:** press and move 4px to pick it up. Touch works the same way.
     - It follows the pointer 1:1 and keeps the grab: wherever on its body it was taken stays under the hand. It hangs two sprite pixels lower, settling there on a spring.
     - Past the window's edge it rubber-bands: the hand draws it out, and it never follows all the way (`Kiln.motion.rubberband`).
     - While carried it dangles in the stretch frame, eyes wide and looking down. It leans with the pointer's speed (the last 100 ms of it), and settles when held still.
     - A small shadow marks where it will land, from where the pointer's speed would take it.
-  - **Drop:** the pointer's speed is handed to it. It lands on the perch nearest where that speed would take it (`Kiln.motion.project`): the first perch below that point, else the nearest, else home. A hand that was still lets it fall straight down; a flick throws it. Down, gravity does the work; sideways, a spring carries the throw (less damped after a throw); a perch above or far across is a hop that leaves from where it is at the speed it has. It lands with a squash and a shake, and after a moment returns to its work if it had some.
+  - **Drop:** the pointer's speed is handed to it. It lands on the perch nearest where that speed would take it (`Kiln.motion.project`): the first perch below that point, else the nearest, else home. A hand that was still lets it fall straight down; a flick throws it. The speed is the body's: past the window's edge, where it is banded, it is the band's rate, not the hand's. Down, gravity does the work; sideways, a spring carries the throw (less damped after a throw). A perch above or far across is a flight that leaves from where it is at the speed it has: if gravity can get it there, the speed is kept and gravity sets the time (it comes down onto the edge, never up through it); only when it cannot does it push off. A toss straight up goes on up at the speed it was let go at (only as high as keeps it on screen) and falls with gravity. It lands with a squash and a shake, and after a moment returns to its work if it had some.
 
 ### Wiring it to Studio's states (one line each)
 | State | Call |
@@ -106,7 +106,8 @@ A newer trip replaces an older one, which resolves `false`; reactions never pile
   - rAF runs only while it moves, is carried, or its perch moves.
   - Positioning is `translate3d` in whole pixels; only transform and opacity are ever animated (its shadow is scaled, never resized).
   - Nothing runs in a hidden tab. A tab that goes hidden stops it; back, if its place moved meanwhile, it is simply there, faded in.
-  - A perch that moves is followed: 1:1 while it is scrolled, dragged or animated, and a perch that jumps (a relayout) is eased along on a spring, never a snap. A perch that is drawn again in the same place changes nothing; one that is gone sends it home.
+  - A perch that moves is followed: 1:1 while it is scrolled, dragged, animated, resized or moved by script frame after frame (a style or class change at or above the perch is noticed at once), and a perch that jumps (a relayout) is eased along on a spring, never a snap. A perch that is drawn again in the same place changes nothing (the work goes with it); one that is gone sends it home in the same frame.
+  - Its body, not only its edge, has to be inside the scroller it sits in. As the perch leaves, it fades clipped to the scroller, so nothing of it is drawn over what lies above.
 
 ## Rules (drawings)
 - **Where it appears:** Home's empty state, Home beside the composer while drafting, the stage footer while Studio works, the first finished build, a sleeping or failed preview, and empty states in the Technical views.

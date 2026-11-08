@@ -27,7 +27,8 @@ describe('spring', () => {
     const s = M.spring({ value: 0, target: 100, response: 0.35 });
     const seen = path_(s, 0.35);
     expect(Math.max(...seen)).toBeLessThanOrEqual(100);
-    expect(s.value).toBeGreaterThan(70);       // (1 + 2π) e^(-2π) of the way is left: about 1.3% -- a response is the time to be almost there
+    expect(s.value).toBeGreaterThan(98);       // (1 + 2π) e^(-2π) of the way is left: 1.3%: a response is the time to be almost there (Task 18 relies on it)
+    expect(s.value).toBeLessThan(99);
     path_(s, 2);
     expect(s.value).toBe(100);
     expect(s.velocity).toBe(0);
