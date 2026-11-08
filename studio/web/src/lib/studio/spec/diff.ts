@@ -46,13 +46,13 @@ export function diffLines(a: readonly string[], b: readonly string[], limit = DI
   while (ea > lo && eb > lo && a[ea - 1] === b[eb - 1]) { ea--; eb--; }
   const A = a.slice(lo, ea), B = b.slice(lo, eb), n = A.length, m = B.length;
 
-  // the shortest edit script of the middle: v[k] is the furthest x reached on diagonal k, kept for every round to walk back
+  // the shortest edit script of the middle: v[k] is the furthest x reached on diagonal k; each round keeps the slice it read (diagonals -d-1 to d+1) to walk back
   const max = Math.min(n + m, limit), off = max + 1;
   const trace: Int32Array[] = [];
   const v = new Int32Array(2 * max + 3);
   let found = -1;
   search: for (let d = 0; d <= max; d++) {
-    trace.push(v.slice());
+    trace.push(v.slice(off - d - 1, off + d + 2));
     for (let k = -d; k <= d; k += 2) {
       let x = k === -d || (k !== d && v[off + k - 1] < v[off + k + 1]) ? v[off + k + 1] : v[off + k - 1] + 1;
       let y = x - k;
@@ -66,9 +66,9 @@ export function diffLines(a: readonly string[], b: readonly string[], limit = DI
   const mid: Row[] = [];
   let x = n, y = m;
   for (let d = found; d > 0; d--) {
-    const prev = trace[d], k = x - y;
-    const down = k === -d || (k !== d && prev[off + k - 1] < prev[off + k + 1]);
-    const px = prev[off + (down ? k + 1 : k - 1)], py = px - (down ? k + 1 : k - 1);
+    const prev = trace[d], k = x - y, at = (diagonal: number) => prev[diagonal + d + 1];
+    const down = k === -d || (k !== d && at(k - 1) < at(k + 1));
+    const px = at(down ? k + 1 : k - 1), py = px - (down ? k + 1 : k - 1);
     while (x > px && y > py) { x--; y--; mid.push({ op: 'ctx', text: A[x], a: lo + x + 1, b: lo + y + 1 }); }
     if (down) { y--; mid.push({ op: 'add', text: B[y], a: null, b: lo + y + 1 }); } else { x--; mid.push({ op: 'rm', text: A[x], a: lo + x + 1, b: null }); }
   }

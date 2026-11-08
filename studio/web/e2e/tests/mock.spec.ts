@@ -148,8 +148,21 @@ test('the spec has versions, and its routes answer for a version as the API does
   expect([word.status(), await said(word)]).toEqual([400, 'Which version?']);
   const lacks = await file('nothing.md', '&version=1');
   expect([lacks.status(), await said(lacks)]).toEqual([404, 'No such file']);
-  // a plan written, a build, a change: each passed job is a version, in the order they ended
+  expect(both.current).toBeNull();   // nothing has stopped
+  // a change that stopped left its files on disk: with no version asked for they are what is read, and `current` says which run
+  await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'SPEC_FAILED' } });
+  const stopped = await (await spec()).json();
+  expect(stopped.versions).toHaveLength(2);
+  expect([stopped.version, stopped.current.kind, stopped.current.prompt]).toEqual([null, 'plan', 'Keep a room for each appointment']);
+  expect(await file('screens.json').then((r) => r.json())).toMatchObject({ version: null });
+  expect((await (await file('screens.json')).json()).content).toContain('"room"');
+  expect((await (await file('screens.json', '&version=2')).json()).content).not.toContain('"room"');   // a version asked for is as it was
+  // a running job (the same edit, made again) means no run that stopped: the latest version is read
+  expect((await request.post(`${MOCK}/projects/harbour/spec/edit`, { data: { prompt: 'Keep a room for each appointment' } })).ok()).toBe(true);
+  const rerun = await (await spec()).json();
+  expect([rerun.current, rerun.version]).toEqual([null, 2]);
   await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'LIVE', changes: true } });
+  // a plan written, a build, a change: each passed job is a version, in the order they ended
   const live = (await (await spec()).json()).versions as { version: number; kind: string }[];
   expect(live.slice(0, 3).map((v) => v.kind)).toEqual(['plan', 'plan', 'build']);
   expect(live.slice(3).length).toBeGreaterThan(0);

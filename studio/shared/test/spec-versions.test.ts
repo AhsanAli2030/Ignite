@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { SPEC_TITLE_MAX, cleanSpecTitle, pickVersion } from '../src';
+import { PROMPT_MAX, SPEC_TITLE_MAX, cleanSpecTitle, pickVersion, rankVersions, stoppedAfter, type VersionJob } from '../src';
 
 const v = (version: number, kept: boolean) => ({ version, kept });
 
@@ -25,6 +25,60 @@ describe('pickVersion', () => {
   test('none made: the live spec with no version, and a version asked for is no version', () => {
     expect(pickVersion([], undefined)).toEqual({ version: null, from: 'live' });
     expect(pickVersion([], '1')).toEqual({ status: 404, message: 'There is no such version.' });
+  });
+
+  test('a run stopped after the latest version: no version asked for is the spec as it stands; a version asked for is unchanged', () => {
+    expect(pickVersion([v(1, true), v(2, true)], undefined, true)).toEqual({ version: null, from: 'live' });
+    expect(pickVersion([v(1, true), v(2, true)], '', true)).toEqual({ version: null, from: 'live' });
+    expect(pickVersion([], undefined, true)).toEqual({ version: null, from: 'live' });
+    expect(pickVersion([v(1, true), v(2, true)], '1', true)).toEqual({ version: 1, from: 'snapshot' });
+    expect(pickVersion([v(1, true)], 'x', true)).toEqual({ status: 400, message: 'Which version?' });
+    expect(pickVersion([v(1, true)], '5', true)).toEqual({ status: 404, message: 'There is no such version.' });
+  });
+});
+
+const T = (h: number) => Date.UTC(2026, 10, 7, h);
+let n = 0;
+const job = (kind: VersionJob['kind'], status: string, h: number, over: Partial<VersionJob> = {}): VersionJob => ({ id: `j${++n}`, kind, status, title: null, prompt: null, started: true, at: T(h), ...over });
+
+describe('rankVersions', () => {
+  test('passed jobs only, oldest first, numbered from 1, by end then id', () => {
+    const rows = [job('CHANGE', 'PASSED', 14), job('SPEC', 'FAILED', 13), job('BUILD', 'PASSED', 12), job('SPEC', 'PASSED', 9), job('SPEC', 'CANCELLED', 20), job('BUILD', 'RUNNING', 21)];
+    const v = rankVersions(rows);
+    expect(v.map((x) => [x.version, x.kind, x.jobId])).toEqual([[1, 'plan', rows[3].id], [2, 'build', rows[2].id], [3, 'change', rows[0].id]]);
+    expect(v[2].at).toBe(new Date(T(14)).toISOString());
+    const tie = rankVersions([{ ...job('BUILD', 'PASSED', 5), id: 'z' }, { ...job('CHANGE', 'PASSED', 5), id: 'm' }]);
+    expect(tie.map((x) => x.jobId)).toEqual(['m', 'z']);
+  });
+  test('title and prompt ride along, the prompt cut at its ceiling', () => {
+    const [a, b] = rankVersions([job('SPEC', 'PASSED', 1, { title: 'Added an emergency contact', prompt: 'Add one' }), job('CHANGE', 'PASSED', 2, { prompt: 'x'.repeat(500) })]);
+    expect([a.title, a.prompt]).toEqual(['Added an emergency contact', 'Add one']);
+    expect([b.title, b.prompt!.length]).toEqual([null, PROMPT_MAX]);
+  });
+});
+
+describe('stoppedAfter', () => {
+  test('the newest finished job did not pass: it is where the run stopped', () => {
+    const c = stoppedAfter([job('SPEC', 'PASSED', 9), job('SPEC', 'PASSED', 10), job('SPEC', 'FAILED', 11, { prompt: 'Keep a room for each appointment' })]);
+    expect(c).toMatchObject({ kind: 'plan', prompt: 'Keep a room for each appointment', title: null, at: new Date(T(11)).toISOString() });
+    expect(stoppedAfter([job('BUILD', 'PASSED', 1), job('BUILD', 'CANCELLED', 2)])).toMatchObject({ kind: 'build' });
+    expect(stoppedAfter([job('CHANGE', 'FAILED', 3, { title: 'A bigger Check in button' })])).toMatchObject({ kind: 'change', title: 'A bigger Check in button' });   // nothing passed before it
+  });
+  test('a later job that passed is the latest version: nothing stopped', () => {
+    expect(stoppedAfter([job('SPEC', 'FAILED', 5), job('SPEC', 'PASSED', 6)])).toBeNull();
+    expect(stoppedAfter([job('SPEC', 'PASSED', 5)])).toBeNull();
+    expect(stoppedAfter([])).toBeNull();
+  });
+  test('a job on its way means none: the spec is being rewritten, so the latest version is what is read', () => {
+    expect(stoppedAfter([job('SPEC', 'PASSED', 5), job('SPEC', 'FAILED', 6), job('SPEC', 'RUNNING', 7)])).toBeNull();
+    expect(stoppedAfter([job('SPEC', 'FAILED', 6), job('BUILD', 'QUEUED', 7, { started: false })])).toBeNull();
+  });
+  test('a job stopped before it began never touched the spec: it is not where anything stopped', () => {
+    expect(stoppedAfter([job('SPEC', 'PASSED', 5), job('CHANGE', 'CANCELLED', 6, { started: false })])).toBeNull();
+    expect(stoppedAfter([job('SPEC', 'FAILED', 5), job('CHANGE', 'CANCELLED', 6, { started: false })])).toMatchObject({ kind: 'plan' });   // the earlier one still is
+  });
+  test('the prompt is cut at its ceiling', () => {
+    expect(stoppedAfter([job('CHANGE', 'FAILED', 1, { prompt: 'y'.repeat(400) })])!.prompt).toHaveLength(PROMPT_MAX);
   });
 });
 

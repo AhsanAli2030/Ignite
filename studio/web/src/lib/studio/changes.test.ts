@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Job } from '@/lib/mock/studio/schemas';
 import type { SpecVersion } from 'studio-shared';
-import { agoOf, changesOf, titleOf, versionTitles, versionsOf, whenOf } from './changes';
+import { agoOf, changesOf, stoppedTitle, titleOf, versionTitles, versionsOf, whenOf } from './changes';
 
 let n = 0;
 const job = (extra: Partial<Job>): Job => ({
@@ -94,5 +94,19 @@ describe('versionTitles: the spec picker words a version as the Versions popover
     const popover = Object.fromEntries(versionsOf([build, change]).map((r) => [r.job.id, r.title]));
     const picker = versionTitles([ver('build', { jobId: build.id }), ver('change', { jobId: change.id, prompt: change.prompt ?? null })]);
     expect([popover[build.id], popover[change.id]]).toEqual([picker.get(1)!, picker.get(2)!]);
+  });
+});
+
+describe('stoppedTitle: the second line of "Where it stopped"', () => {
+  test('its own name when it had one; else the person’s words, cut as a version’s are', () => {
+    expect(stoppedTitle({ kind: 'plan', title: 'Added a room', prompt: 'Keep a room' })).toBe('Added a room');
+    expect(stoppedTitle({ kind: 'plan', title: null, prompt: 'keep a room for each appointment.' })).toBe('Keep a room for each appointment');
+    expect(stoppedTitle({ kind: 'change', title: null, prompt: 'make the buttons bigger' })).toBe('Make the buttons bigger');
+  });
+  test('a new look, and the kind’s own word when there are no words', () => {
+    expect(stoppedTitle({ kind: 'plan', title: null, prompt: 'Try another look' })).toBe('a new look');
+    expect(stoppedTitle({ kind: 'build', title: null, prompt: null })).toBe('the build');
+    expect(stoppedTitle({ kind: 'plan', title: null, prompt: null })).toBe('the plan');
+    expect(stoppedTitle({ kind: 'change', title: null, prompt: null })).toBe('the change');
   });
 });

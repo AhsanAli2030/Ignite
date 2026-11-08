@@ -175,6 +175,8 @@ export type JobEvent =
   | { type: 'spec.look'; design: DesignTokens; direction: string }
   /** What a spec edit changed, in a few words (past tense: "Added an emergency contact"): the name of its version. Sent once, by the editor. */
   | { type: 'spec.title'; title: string }
+  /** The editor's one sentence for the app's owner about what the plan does now that it didn't before: the edit's closing line. */
+  | { type: 'spec.say'; text: string }
   /* ---- Builds: the look and the pages as they are made, then the real app ---- */
   /** What a build starts from, in its first second: the approved data model's size and the brief's screens. */
   | { type: 'build.plan'; tables: number; workflows: number; people: number; screens: { title: string; roles?: string }[] }
@@ -310,6 +312,13 @@ export type StoredJobEvent = JobEvent & { seq: number; at: string };
  * versions were kept has none).
  */
 export type SpecVersion = { version: number; jobId: string; at: string; kind: 'plan' | 'build' | 'change'; title: string | null; prompt: string | null; kept: boolean };
+
+/**
+ * The run that stopped after the latest version: the newest finished SPEC, BUILD or CHANGE job when it did not pass, and no job is running now.
+ * The files it left are on disk (a spec is written in place), so the unversioned read serves them (`current`), and the picker shows them as
+ * "Where it stopped", not as a version. `title` and `prompt` are the job's, as a version's (the web words them alike).
+ */
+export type SpecCurrent = { jobId: string; at: string; kind: 'plan' | 'build' | 'change'; title: string | null; prompt: string | null };
 
 /** How long an interview run (a turn, or an edit) may take before the API stops it: the page reads the brief again by then. */
 export const INTERVIEW_TURN_LIMIT_MS = 240_000;

@@ -7,7 +7,7 @@ import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, waitHttp, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
 import { snapshotSpec } from '../spec-versions';
-import { LOOK_REQUEST, briefSchema, cleanLead, cleanReason, cleanSpecTitle, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type StopKind, type TokenTotals } from '../shared';
+import { LOOK_REQUEST, briefSchema, cleanLead, cleanReason, cleanSay, cleanSpecTitle, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type StopKind, type TokenTotals } from '../shared';
 import { SiteRun, SiteWorker } from '../site/site-worker';
 import { UsageService } from '../usage.service';
 import { JobsService } from './jobs.service';
@@ -36,6 +36,8 @@ class Run {
   readonly startedAt = Date.now();
   /** A change's answer to the person (its `reply` event). */
   reply = '';
+  /** A spec edit's closing sentence, in the editor's own words (its `spec.say` event). */
+  say = '';
   constructor(
     readonly id: string, readonly projectId: string, readonly slug: string, readonly brief: Brief, readonly webPort: number, readonly apiPort: number, readonly limits: Limits,
     readonly kind: 'SPEC' | 'BUILD' | 'CHANGE' = 'BUILD', readonly prompt: string | null = null,
@@ -64,7 +66,7 @@ const ANSI = /\u001b\[[0-9;]*m/g;
 const FORWARD = new Set([
   'phase', 'note', 'file', 'gate', 'screenshot', 'error', 'activity', 'lane', 'build.plan', 'build.lead', 'build.design', 'build.page', 'build.shot', 'build.agent', 'reply',
   'spec.base', 'spec.plan', 'spec.snapshot', 'spec.roles', 'spec.entity', 'spec.workflow', 'spec.seed', 'spec.issue', 'spec.check', 'spec.look',
-  'spec.screens', 'spec.direction', 'spec.title',
+  'spec.screens', 'spec.direction', 'spec.title', 'spec.say',
   // a change from the Preview: the agent's steps and words, the app catching up, the pictures before and after
   'step', 'say', 'live', 'change.shot',
 ]);
@@ -294,7 +296,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
           code === 2 ? 'Stopped: the checker still finds problems. Ask for a change, or build the spec again.' : undefined);
       }
       snapshotSpec(run.slug, dir);   // this plan is a version of the spec, kept before `done` (see the build's)
-      await this.emit(run, { type: 'done', ok: true, summary: run.prompt ? 'The change is in the spec, checked and seeded.' : 'The data model and workflows are written, checked and seeded. Review them, then approve the spec to build the app.', gaps: [] });
+      await this.emit(run, { type: 'done', ok: true, summary: run.prompt ? run.say || 'The change is in the spec, checked and seeded.' : 'The data model and workflows are written, checked and seeded. Review them, then approve the spec to build the app.', gaps: [] });
       await this.jobs.finish(run.id, 'PASSED');
     } catch (e) {
       const cancelled = run.cancelled && run.reason === 'Cancelled by you';
@@ -585,6 +587,12 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     if (!FORWARD.has(e.type)) return;
     // the words a person reads on the Build page are cut here, whatever the builder sent: a fixer's reason for a failed page
     if (e.type === 'build.page' && 'reason' in e) e = { ...e, reason: cleanReason(e.reason) };
+    if (e.type === 'spec.say') {   // the editor's closing sentence: cleaned as a website plan's line is, kept for the edit's `done`
+      const text = cleanSay(e.text);
+      if (!text) return;
+      run.say = text;
+      e = { type: 'spec.say', text };
+    }
     if (e.type === 'spec.title') {   // the name of a spec edit's version, cut as a title is
       const title = cleanSpecTitle(e.title);
       if (!title) return;

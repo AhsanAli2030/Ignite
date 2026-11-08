@@ -7,7 +7,7 @@ import { Logger } from '@nestjs/common';
 import { accessSync, constants, copyFileSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { DATA, SPECS } from './paths';
-import { SPEC_FILE_ABSENT, pickVersion, type SpecVersion } from './shared';
+import { SPEC_FILE_ABSENT, pickVersion, rankVersions, type SpecVersion, type VersionJob } from './shared';
 
 export type SpecNode = { name: string; path: string; kind: 'dir' | 'md' | 'json'; children?: SpecNode[] };
 
@@ -15,8 +15,6 @@ const ORDER = ['README.md', 'SPEC.md', 'modules', 'data-model.md', 'access.md', 
 const order = (n: string) => { const i = ORDER.indexOf(n); return i === -1 ? (n.endsWith('.json') ? 50 : 40) : i; };
 /** The files that are the spec: markdown and JSON, nothing that starts with a dot. */
 const TEXT = /\.(md|json)$/;
-/** Longest prompt a version carries: the web cuts it to a line anyway. */
-const PROMPT_MAX = 200;
 
 const log = new Logger('SpecVersions');
 
@@ -44,8 +42,10 @@ export function readSpecFile(root: string, rel: string): { ok: true; content: st
   try {
     if (!statSync(abs).isFile()) return { ok: false, status: 404, message: SPEC_FILE_ABSENT };
     return { ok: true, content: readFileSync(abs, 'utf8') };
-  } catch {
-    return { ok: false, status: 404, message: SPEC_FILE_ABSENT };
+  } catch (e) {
+    // a file that is not there is absent; one that is there and cannot be read (a folder that went wrong) is a version that cannot be read
+    const gone = ['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '');
+    return { ok: false, status: 404, message: gone ? SPEC_FILE_ABSENT : 'That version wasn’t kept.' };
   }
 }
 
@@ -99,28 +99,24 @@ export function isKept(jobDir: string): boolean {
   }
 }
 
-/** The part of a job row a version is made of. */
-export type PassedJob = { id: string; kind: 'SPEC' | 'BUILD' | 'CHANGE'; title: string | null; prompt: string | null; startedAt: Date | null; endedAt: Date | null; createdAt: Date };
-const KIND = { SPEC: 'plan', BUILD: 'build', CHANGE: 'change' } as const;
-const endOf = (j: PassedJob) => (j.endedAt ?? j.startedAt ?? j.createdAt).getTime();
+/** The job rows the version rules read (shared `VersionJob`), made from the project's job rows. */
+export type JobRow = { id: string; kind: 'SPEC' | 'BUILD' | 'CHANGE'; status: string; title: string | null; prompt: string | null; startedAt: Date | null; endedAt: Date | null; createdAt: Date };
+export const versionJobs = (rows: readonly JobRow[]): VersionJob[] => rows.map((j) => ({
+  id: j.id, kind: j.kind, status: j.status, title: j.title, prompt: j.prompt, started: !!j.startedAt, at: (j.endedAt ?? j.startedAt ?? j.createdAt).getTime(),
+}));
 
-/** The project's versions, oldest first: its passed jobs ranked by when they ended, then id, so a rank never moves for a version that exists. */
-export function versionsOf(jobs: readonly PassedJob[], jobsRoot = path.join(DATA, 'jobs')): SpecVersion[] {
-  return [...jobs]
-    .sort((a, b) => endOf(a) - endOf(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .map((j, i): SpecVersion => ({
-      version: i + 1, jobId: j.id, at: new Date(endOf(j)).toISOString(), kind: KIND[j.kind], title: j.title, prompt: j.prompt ? j.prompt.slice(0, PROMPT_MAX) : null,
-      kept: isKept(jobFolder(j.id, jobsRoot)),
-    }));
+/** The project's versions, oldest first: its passed jobs ranked by when they ended, then id (`rankVersions`), each with whether its snapshot can be read. */
+export function versionsOf(jobs: readonly VersionJob[], jobsRoot = path.join(DATA, 'jobs')): SpecVersion[] {
+  return rankVersions(jobs).map((v) => ({ ...v, kept: isKept(jobFolder(v.jobId, jobsRoot)) }));
 }
 
-/** Where a request for a version reads from: that version's snapshot, or the live folder for the latest one made before versions were kept. */
-export type Served = { ok: true; version: number | null; root: string };
+/** Where a request for a version reads from: that version's snapshot, or the live folder (a run stopped after the latest version left it as it is; or the latest version was made before versions were kept). */
+export type Served = { ok: true; version: number | null; root: string; from: 'snapshot' | 'live' };
 
-/** Which folder answers `?version=` (the raw query value): `pickVersion`'s answer, with the folders it names. */
-export function serve(versions: readonly SpecVersion[], want: string | undefined, live: string, jobsRoot = path.join(DATA, 'jobs')): Served | Refusal {
-  const r = pickVersion(versions, want);
+/** Which folder answers `?version=` (the raw query value): `pickVersion`'s answer, with the folders it names. `stopped`: a run stopped after the latest version. */
+export function serve(versions: readonly SpecVersion[], want: string | undefined, live: string, jobsRoot = path.join(DATA, 'jobs'), stopped = false): Served | Refusal {
+  const r = pickVersion(versions, want, stopped);
   if ('status' in r) return { ok: false, ...r };
-  if (r.from === 'live') return { ok: true, version: r.version, root: live };
-  return { ok: true, version: r.version, root: versionRoot(jobFolder(versions.find((v) => v.version === r.version).jobId, jobsRoot)) };
+  if (r.from === 'live') return { ok: true, version: r.version, root: live, from: 'live' };
+  return { ok: true, version: r.version, root: versionRoot(jobFolder(versions.find((v) => v.version === r.version).jobId, jobsRoot)), from: 'snapshot' };
 }

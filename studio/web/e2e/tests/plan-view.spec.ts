@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { test, expect, shot, consoleErrors, answered } from '../fixtures';
 
 /**
@@ -152,7 +152,7 @@ test.describe('the Plan view', () => {
     await expect(thread(page).locator('.k-msg--you').last()).toHaveText('Add an emergency contact for each patient');
     await expect(thread(page).locator('.k-approval__line').last()).toContainText('Asked for a change · version 1', { timeout: 10_000 });
     await expect(steps(page).locator('.k-step__label')).toHaveText(['Added an emergency contact to patients', 'Checked that it all fits together'], { timeout: 30_000 });
-    await expect(thread(page).locator('.k-msg:not(.k-msg--you) .k-msg__text').last()).toContainText('That’s version 2.');
+    await expect(thread(page).locator('.k-msg:not(.k-msg--you) .k-msg__text').last()).toHaveText('Patients now keep an emergency contact, and a patient’s page shows it. That’s version 2.');   // the editor's own sentence (plan-run.js)
     await expect(card(page)).toHaveCount(2);
     await expect(card(page).last()).toHaveAttribute('data-state', 'waiting');
     await expect(card(page).last()).toContainText('spec v2');
@@ -311,7 +311,7 @@ test.describe('the Plan view', () => {
       await expect(specOf(page).locator('.k-specdoc__h1')).toBeVisible();   // its files are there: a piece of the map has a file to open
     };
     const specOf = (page: Page) => page.locator('.s-plan-spec');
-    const versionButton = (page: Page) => specOf(page).getByRole('button', { name: /^Version \d+$/ });
+    const versionButton = (page: Page) => specOf(page).locator('.s-plan-versions > button');   // "Version N", or "Where it stopped"
     const versions = (page: Page) => specOf(page).locator('.s-plan-versions .k-specdoc__menu');
     const compareOf = (page: Page, n = 1) => specOf(page).getByRole('button', { name: `Compare with version ${n}` });
     const pickFile = async (page: Page, name: RegExp) => {
@@ -323,6 +323,8 @@ test.describe('the Plan view', () => {
       await versions(page).getByRole('option', { name: new RegExp(`^Version ${n}\\b`) }).click();
     };
     const FILE = /\/projects\/harbour\/spec\/file\?/;
+    const RETRY_PROMPT = 'Add an emergency contact for each patient';
+    const stopped = (page: Page) => specOf(page).getByRole('button', { name: 'Where it stopped' });
 
     test('the picker lists the plan’s two versions with their titles and the time, the newest chosen', async ({ page, request }) => {
       await history(request);
@@ -339,6 +341,7 @@ test.describe('the Plan view', () => {
       await expect(options.nth(1)).toHaveAttribute('aria-selected', 'false');
       await expect(options.nth(0).locator('.k-specdoc__opt-w')).toHaveText(/^Today \d\d:\d\d$/);
       expect(await options.locator('svg.s-plan-versions__kind').count()).toBe(0);   // plans have no kind icon (SpecDoc draws none)
+      expect(await options.locator('.s-plan-versions__gap').count()).toBe(0);       // and a list of plans only keeps no slot for one
     });
 
     test('a version is read as it was: the Patients module without the emergency contact, and Compare off at version 1', async ({ page, request }) => {
@@ -471,6 +474,35 @@ test.describe('the Plan view', () => {
       await expect(menu).not.toHaveAttribute('data-instant', '');
       await page.mouse.click(5, 5);
       await expect(menu).not.toHaveAttribute('data-open', '');
+      // opened from the keyboard and closed with the pointer: it leaves with its motion, as the pointer's does
+      await versionButton(page).focus();
+      await page.keyboard.press('Enter');
+      await expect(menu).toHaveAttribute('data-instant', '');
+      await page.mouse.click(5, 5);
+      await expect(menu).not.toHaveAttribute('data-open', '');
+      await expect(menu).not.toHaveAttribute('data-instant', '');
+    });
+
+    test('the file list and the version list open inside the panel, from a markdown head and from a JSON one', async ({ page, request }) => {
+      await history(request);
+      await technical(page);
+      const panel = specOf(page);
+      const inside = async (menu: Locator) => {
+        await expect(menu).toHaveAttribute('data-open', '');
+        await page.waitForTimeout(400);   // grown from its corner
+        const [m, p] = [await menu.boundingBox(), await panel.boundingBox()];
+        expect(m!.x).toBeGreaterThanOrEqual(p!.x - 1);
+        expect(m!.x + m!.width).toBeLessThanOrEqual(p!.x + p!.width + 1);
+      };
+      for (const file of [null, /screens\.json/]) {
+        if (file) await pickFile(page, file);
+        await panel.getByRole('button', { name: 'All files' }).click();
+        await inside(panel.locator('.s-plan-files .k-specdoc__menu'));
+        await page.keyboard.press('Escape');
+        await versionButton(page).click();
+        await inside(versions(page));
+        await page.keyboard.press('Escape');
+      }
     });
 
     test('a version that does not load is one sentence, with the pickers still there; a file it lacks says so', async ({ page, request }) => {
@@ -493,8 +525,13 @@ test.describe('the Plan view', () => {
       await expect(spec.locator('.k-specdoc__path')).toBeVisible();   // the header stays: another file or version can be chosen
       await pickFile(page, /screens\.json/);
       await expect(spec.locator('.k-code__scroll')).toHaveText('This file isn’t in version 1.');
+      const copy = spec.getByRole('button', { name: 'Copy' });   // nothing to copy while the body is a sentence
+      await expect(copy).toHaveAttribute('aria-disabled', 'true');
+      await expect(copy).toHaveAttribute('data-tip', 'Nothing to copy');
       await pickVersion(page, 2);
       await expect(spec.locator('.k-code__line').first()).toBeVisible();
+      await expect(copy).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(copy).toHaveAttribute('data-tip', 'Copy');
     });
 
     test('a file the earlier version lacks is all added in Compare; one that fails to load is the sentence', async ({ page, request }) => {
@@ -584,6 +621,14 @@ test.describe('the Plan view', () => {
       await expect(options.nth(0).locator('svg.s-plan-versions__kind use')).toHaveAttribute('href', '#ph-cube');
       await expect(options.nth(1)).toContainText('Added an emergency contact');
       await expect(options.nth(2)).toContainText('First plan');
+      // a list with a build in it: the plans keep the icon's place, so every label starts at the same x
+      const starts = await options.evaluateAll((els) => els.map((el) => {
+        const text = [...el.querySelector('.k-specdoc__opt-d')!.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).at(-1)!;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return Math.round(range.getBoundingClientRect().left);
+      }));
+      expect(new Set(starts).size).toBe(1);
       await page.keyboard.press('Escape');
       await compareOf(page, 2).click();
       await expect(specOf(page).locator('.k-specdoc__note')).toHaveText('No changes since version 2');
@@ -657,6 +702,109 @@ test.describe('the Plan view', () => {
           await screen.mouse.move(0, 0);
           await screen.waitForTimeout(500);
         },
+      });
+    });
+
+    // a run that stopped left its files on disk: they are what the unversioned read serves, shown as a row above the versions, not as a version
+    test.describe('where a run stopped', () => {
+      const row = (page: Page) => versions(page).getByRole('option', { name: /^Where it stopped/ });
+      test.beforeEach(async ({ page, request }) => {
+        await history(request, 'SPEC_FAILED');
+        await technical(page);
+      });
+
+      test('the row is above the versions, selected, with its time and what it was; it is not a version', async ({ page }) => {
+        await expect(stopped(page)).toHaveText('Where it stopped');
+        await stopped(page).click();
+        const options = versions(page).getByRole('option');
+        await expect(options).toHaveCount(3);
+        await expect(options.nth(0)).toContainText('Where it stopped');
+        await expect(options.nth(0)).toContainText('Not a version · Keep a room for each appointment');
+        await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
+        await expect(options.nth(0).locator('.k-specdoc__opt-w')).toHaveText(/^Today \d\d:\d\d$/);
+        await expect(options.nth(0)).not.toContainText('Version');
+        await expect(options.nth(1)).toContainText('Version 2');
+        await expect(options.nth(1)).toContainText('Added an emergency contact');
+        await expect(options.nth(1)).toHaveAttribute('aria-selected', 'false');
+        await expect(options.nth(2)).toContainText('Version 1');
+      });
+
+      test('what it shows is what the run left: the data model has the room, version 2 has not', async ({ page }) => {
+        const spec = specOf(page);
+        await pickFile(page, /data-model\.md/);
+        await expect(spec.locator('.k-specdoc__body')).toContainText('room');
+        await pickVersion(page, 2);
+        await expect(versionButton(page)).toHaveText('Version 2');
+        await expect.poll(async () => (await spec.locator('.k-specdoc__body').innerText()).includes('room')).toBe(false);
+        await versionButton(page).click();
+        await versions(page).getByRole('option', { name: /^Where it stopped/ }).click();   // the row again: back to the disk
+        await expect(stopped(page)).toBeVisible();
+        await expect.poll(async () => (await spec.locator('.k-specdoc__body').innerText()).includes('room')).toBe(true);
+      });
+
+      test('Compare on it reads the disk against the latest version: +1 −0 on screens.json, and the note says since version 2', async ({ page }) => {
+        const spec = specOf(page);
+        const compare = compareOf(page, 2);
+        await expect(compare).toHaveAttribute('data-tip', 'Compare with version 2');
+        await pickFile(page, /screens\.json/);
+        await compare.click();
+        await expect(spec.locator('.k-code--diff')).toBeVisible();
+        await expect(spec.locator('.k-code__stat')).toHaveText('+1−0');
+        await expect(spec.locator('.k-code__line--add')).toHaveCount(1);
+        await expect(spec.locator('.k-code__line--add')).toContainText('"room"');
+        await pickFile(page, /data-model\.md/);
+        await expect(spec.locator('.k-specdoc__note')).toHaveText('+1−0since version 2');
+        await expect(spec.locator('tr.k-specdoc__add-row')).toContainText('room');
+        await expect(stopped(page)).toBeVisible();
+      });
+
+      test('the keyboard reaches it: Enter opens on the row, Down goes to Version 2, Up comes back, Enter picks it', async ({ page }) => {
+        await stopped(page).focus();
+        await page.keyboard.press('Enter');
+        await expect(row(page)).toBeFocused();
+        await page.keyboard.press('ArrowDown');
+        await expect(versions(page).getByRole('option', { name: /^Version 2/ })).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(versionButton(page)).toHaveText('Version 2');
+        await page.keyboard.press('Enter');
+        await expect(versions(page).getByRole('option', { name: /^Version 2/ })).toBeFocused();   // opens on the chosen one
+        await page.keyboard.press('ArrowUp');
+        await expect(row(page)).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(stopped(page)).toBeFocused();
+        await expect(stopped(page)).toHaveText('Where it stopped');
+      });
+
+      test('a later job that passes takes the row away: the latest version is read again', async ({ page, request }) => {
+        test.setTimeout(60_000);
+        await expect(stopped(page)).toBeVisible();
+        // the edit is made again and passes (about half a minute): its files are the latest version, and nothing has stopped
+        expect((await request.post(`${MOCK}/projects/harbour/spec/edit`, { data: { prompt: RETRY_PROMPT } })).ok()).toBe(true);
+        await expect(versionButton(page)).toHaveText('Version 3', { timeout: 45_000 });
+        await versionButton(page).click();
+        await expect(versions(page).getByRole('option')).toHaveCount(3);
+        await expect(versions(page).getByRole('option', { name: /^Where it stopped/ })).toHaveCount(0);
+      });
+
+      test('a run on its way: the latest version is what is read, not the half-written disk', async ({ page, request }) => {
+        test.setTimeout(60_000);
+        expect((await request.post(`${MOCK}/projects/harbour/spec/edit`, { data: { prompt: RETRY_PROMPT } })).ok()).toBe(true);
+        await expect(versionButton(page)).toHaveText('Version 2', { timeout: 20_000 });
+        await expect(stopped(page)).toHaveCount(0);
+      });
+    });
+
+    test('plan-spec-stopped', async ({ page, request, artifact }) => {
+      await history(request, 'SPEC_FAILED');
+      await technical(page);
+      await stopped(page).click();
+      await expect(versions(page)).toHaveAttribute('data-open', '');
+      await page.mouse.move(0, 0);
+      await page.waitForTimeout(500);
+      await shot(page, 'plan-spec-stopped-1440-dark');
+      await artifact('technical-plan', {
+        view: 'technical', as: 'plan-spec-stopped-1440-dark',
+        act: async (screen) => { await screen.locator('[data-pick]').click(); await screen.mouse.move(0, 0); await screen.waitForTimeout(500); },
       });
     });
 

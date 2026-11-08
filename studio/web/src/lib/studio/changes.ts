@@ -5,7 +5,7 @@
  * undone. An undo on its way counts already; one that failed or was stopped does not. Pure, for the thread, the top bar and
  * `bun test`.
  */
-import { LOOK_REQUEST, type SpecVersion } from 'studio-shared';
+import { LOOK_REQUEST, type SpecCurrent, type SpecVersion } from 'studio-shared';
 import type { Job } from '@/lib/mock/studio/schemas';
 
 export type Standing = 'applying' | 'applied' | 'undone' | 'stopped' | 'failed' | 'data' | 'unchanged';
@@ -114,4 +114,15 @@ export function versionTitles(versions: readonly SpecVersion[]): Map<number, str
     else out.set(v.version, v.prompt === LOOK_REQUEST ? 'A new look' : plans++ === 0 && !v.prompt ? 'First plan' : v.title || titleOf(v) || 'Plan written again');
   }
   return out;
+}
+
+/**
+ * The second line of the picker's "Where it stopped" row, after "Not a version · ": the run's own name for what it was doing (a plan
+ * edit's title, the person's words cut as a version's are), else the kind's word: "the plan", "the build", "the change".
+ */
+export function stoppedTitle(c: Pick<SpecCurrent, 'kind' | 'title' | 'prompt'>): string {
+  if (c.title) return c.title;
+  if (c.kind === 'build') return 'the build';
+  if (c.kind === 'plan' && c.prompt === LOOK_REQUEST) return 'a new look';
+  return titleOf({ title: null, prompt: c.prompt }) || (c.kind === 'plan' ? 'the plan' : 'the change');
 }

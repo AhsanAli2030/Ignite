@@ -24,7 +24,7 @@ export function useListbox(scope: string) {
   useEffect(() => {
     if (!open) return;
     (menu.current?.querySelector<HTMLElement>('[aria-selected="true"]') ?? options()[0])?.focus({ preventScroll: true });
-    const away = (e: PointerEvent) => { if (!(e.target as Element).closest?.(`.${scope}`)) setOpen(false); };
+    const away = (e: PointerEvent) => { if (!(e.target as Element).closest?.(`.${scope}`)) { setInstant(false); setOpen(false); } };   // the pointer closes it with its motion
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
   }, [open, scope]);

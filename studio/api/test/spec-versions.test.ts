@@ -4,7 +4,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { SpecService } from '../src/studio/spec.service';
-import { isKept, readSpecFile, serve, snapshotSpec, versionRoot, versionsOf, walkSpec, type PassedJob } from '../src/studio/spec-versions';
+import type { VersionJob } from '../src/studio/shared';
+import { isKept, readSpecFile, serve, snapshotSpec, versionJobs, versionRoot, versionsOf, walkSpec } from '../src/studio/spec-versions';
 
 /**
  * Versions of an app's spec on plain inputs (spec §11.7, item 2): a temp dir for `specs/` and for the job folders, hand-made job
@@ -21,8 +22,9 @@ const put = (file: string, text: string) => { mkdirSync(path.dirname(file), { re
 const live = (rel: string, text: string, slug = 'harbour') => put(path.join(specs, slug, rel), text);
 const dirOf = (id: string) => path.join(jobs, id);
 const at = (h: number) => new Date(Date.UTC(2026, 10, 7, h));
-const job = (id: string, kind: PassedJob['kind'], endedH: number | null, over: Partial<PassedJob> = {}): PassedJob =>
-  ({ id, kind, title: null, prompt: null, startedAt: at(0), endedAt: endedH === null ? null : at(endedH), createdAt: at(0), ...over });
+/** A job that passed at hour `endedH` (the rows the rules read: shared `VersionJob`). */
+const job = (id: string, kind: VersionJob['kind'], endedH: number, over: Partial<VersionJob> = {}): VersionJob =>
+  ({ id, kind, status: 'PASSED', title: null, prompt: null, started: true, at: at(endedH).getTime(), ...over });
 const keep = (id: string, slug = 'harbour') => { mkdirSync(dirOf(id), { recursive: true }); return snapshotSpec(slug, dirOf(id), specs); };
 const tree = (n: ReturnType<typeof walkSpec>): string[] => n.flatMap((x) => (x.kind === 'dir' ? tree(x.children ?? []) : [x.path]));
 
@@ -82,6 +84,16 @@ describe('readSpecFile: the path guard holds inside a snapshot', () => {
       expect(r).toMatchObject({ ok: false, status: 400, message: 'That file isn’t part of the spec' });
     }
   });
+  test.skipIf(process.getuid?.() === 0)('a file that is there and cannot be read is not "No such file": the version cannot be read', () => {
+    put(path.join(snap(), 'closed.md'), 'x');
+    chmodSync(path.join(snap(), 'closed.md'), 0o000);
+    try {
+      expect(readSpecFile(snap(), 'closed.md')).toEqual({ ok: false, status: 404, message: 'That version wasn’t kept.' });
+    } finally {
+      chmodSync(path.join(snap(), 'closed.md'), 0o644);
+    }
+  });
+
   test('a path missing in that version, or a folder: 404 "No such file"', () => {
     for (const rel of ['screens.json', 'modules/nope.md']) expect(readSpecFile(snap(), rel)).toEqual({ ok: false, status: 404, message: 'No such file' });
     put(path.join(snap(), 'dir.md', 'x'), 'a folder named like a file');
@@ -110,9 +122,21 @@ describe('versionsOf: the rank is among passed SPEC, BUILD and CHANGE jobs, by e
     expect(v[4].prompt).toHaveLength(200);
   });
 
-  test('two jobs that ended together are ranked by id, so two tabs agree; a job with no end counts from its start', () => {
-    const v = versionsOf([job('z', 'BUILD', 5), job('m', 'CHANGE', 5), job('open', 'SPEC', null, { startedAt: at(3) })], jobs);
+  test('two jobs that ended together are ranked by id, so two tabs agree', () => {
+    const v = versionsOf([job('z', 'BUILD', 5), job('m', 'CHANGE', 5), job('open', 'SPEC', 3)], jobs);
     expect(v.map((x) => x.jobId)).toEqual(['open', 'm', 'z']);
+  });
+
+  test('a job row counts from when it ended, else when it started, else when it was made; only a job that began has started', () => {
+    const row = (over: object) => ({ id: 'j', kind: 'SPEC' as const, status: 'PASSED', title: null, prompt: null, startedAt: null, endedAt: null, createdAt: at(1), ...over });
+    expect(versionJobs([row({ endedAt: at(9), startedAt: at(5) })])[0]).toMatchObject({ at: at(9).getTime(), started: true });
+    expect(versionJobs([row({ startedAt: at(5) })])[0].at).toBe(at(5).getTime());
+    expect(versionJobs([row({})])[0]).toMatchObject({ at: at(1).getTime(), started: false });
+  });
+
+  test('a job that did not pass is no version', () => {
+    const v = versionsOf([job('a', 'SPEC', 1), job('f', 'SPEC', 2, { status: 'FAILED' }), job('r', 'BUILD', 3, { status: 'RUNNING' })], jobs);
+    expect(v.map((x) => x.jobId)).toEqual(['a']);
   });
 
   test('a later job only adds a version at the end: the ranks that exist do not move', () => {
@@ -158,15 +182,15 @@ describe('serve: which folder answers ?version=', () => {
   test('no version is the latest: its snapshot when it is kept', () => {
     fresh();
     keep('b1');
-    expect(serve(versionsOf(list, jobs), undefined, livePath, jobs)).toEqual({ ok: true, version: 3, root: versionRoot(dirOf('b1')) });
+    expect(serve(versionsOf(list, jobs), undefined, livePath, jobs)).toEqual({ ok: true, version: 3, root: versionRoot(dirOf('b1')), from: 'snapshot' });
   });
 
   test('the latest that is not kept (a project from before versions) is the live folder', () => {
     fresh();
     const v = versionsOf(list, jobs);
     expect(v.map((x) => x.kept)).toEqual([false, false, false]);
-    expect(serve(v, undefined, livePath, jobs)).toEqual({ ok: true, version: 3, root: livePath });
-    expect(serve(v, '3', livePath, jobs)).toEqual({ ok: true, version: 3, root: livePath });
+    expect(serve(v, undefined, livePath, jobs)).toEqual({ ok: true, version: 3, root: livePath, from: 'live' });
+    expect(serve(v, '3', livePath, jobs)).toEqual({ ok: true, version: 3, root: livePath, from: 'live' });
   });
 
   test('an earlier version that is kept is its snapshot; one that is not is 404 "That version wasn’t kept."', () => {
@@ -174,7 +198,7 @@ describe('serve: which folder answers ?version=', () => {
     keep('p2');
     keep('b1');
     const v = versionsOf(list, jobs);
-    expect(serve(v, '2', livePath, jobs)).toEqual({ ok: true, version: 2, root: versionRoot(dirOf('p2')) });
+    expect(serve(v, '2', livePath, jobs)).toEqual({ ok: true, version: 2, root: versionRoot(dirOf('p2')), from: 'snapshot' });
     expect(serve(v, '1', livePath, jobs)).toEqual({ ok: false, status: 404, message: 'That version wasn’t kept.' });
   });
 
@@ -186,6 +210,18 @@ describe('serve: which folder answers ?version=', () => {
     expect(r.ok && readFileSync(path.join(r.root, 'modules/01-today.md'), 'utf8')).toBe('# Today');
   });
 
+  test('a run stopped after the latest version: no version asked for is the live folder, with version null; a version asked for is read as before', () => {
+    fresh();
+    keep('p2');
+    keep('b1');
+    live('modules/01-today.md', '# what the stopped run left');
+    const v = versionsOf(list, jobs);
+    expect(serve(v, undefined, livePath, jobs, true)).toEqual({ ok: true, version: null, root: livePath, from: 'live' });
+    expect(serve(v, '', livePath, jobs, true)).toEqual({ ok: true, version: null, root: livePath, from: 'live' });
+    expect(serve(v, '2', livePath, jobs, true)).toEqual({ ok: true, version: 2, root: versionRoot(dirOf('p2')), from: 'snapshot' });
+    expect(serve(v, '1', livePath, jobs, true)).toEqual({ ok: false, status: 404, message: 'That version wasn’t kept.' });
+  });
+
   test('a version that is not a whole number is 400; one with no job behind it is 404', () => {
     const v = versionsOf(list, jobs);
     for (const q of ['abc', '1.5', '-1', '2x', ' 2']) expect(serve(v, q, livePath, jobs)).toEqual({ ok: false, status: 400, message: 'Which version?' });
@@ -193,34 +229,40 @@ describe('serve: which folder answers ?version=', () => {
   });
 
   test('no version asked for and none made: the live folder, version null; one asked for is "no such version"', () => {
-    expect(serve([], undefined, livePath, jobs)).toEqual({ ok: true, version: null, root: livePath });
-    expect(serve([], '', livePath, jobs)).toEqual({ ok: true, version: null, root: livePath });
+    expect(serve([], undefined, livePath, jobs)).toEqual({ ok: true, version: null, root: livePath, from: 'live' });
+    expect(serve([], '', livePath, jobs)).toEqual({ ok: true, version: null, root: livePath, from: 'live' });
     expect(serve([], '1', livePath, jobs)).toEqual({ ok: false, status: 404, message: 'There is no such version.' });
   });
 });
 
 describe('SpecService on a fake database', () => {
-  // a project whose passed jobs have no folder on disk: every version is not kept, and its live folder (specs/<slug>) is not there
-  const rows = (kinds: PassedJob['kind'][]) => kinds.map((kind, i) => ({ ...job(`nofolder-${i}`, kind, i + 1), number: i + 1, briefVersion: 1 }));
-  const service = (found: ReturnType<typeof rows>) => {
+  type Row = { id: string; kind: VersionJob['kind']; status: string; title: string | null; prompt: string | null; startedAt: Date | null; endedAt: Date | null; createdAt: Date; number: number; briefVersion: number };
+  /** A job row as the database has it, ended at hour `h` (the newest has the highest number). */
+  const row = (id: string, kind: VersionJob['kind'], status: string, h: number, over: Partial<Row> = {}): Row =>
+    ({ id, kind, status, title: null, prompt: null, startedAt: at(h - 1), endedAt: status === 'RUNNING' ? null : at(h), createdAt: at(h - 1), number: h, briefVersion: 1, ...over });
+  const service = (found: Row[]) => {
     const asked: unknown[] = [];
-    const prisma = { buildJob: { findMany: async (q: unknown) => { asked.push(q); return [...found].reverse(); } } };
+    const prisma = { buildJob: { findMany: async (q: unknown) => { asked.push(q); return [...found].sort((a, b) => b.number - a.number); } } };
     const projects = { find: async (_: unknown, slug: string) => ({ id: 'p', slug }) };
-    return { svc: new SpecService(prisma as never, projects as never), asked };
+    const svc = new SpecService(prisma as never, projects as never);
+    Object.assign(svc.roots, { specs, jobs });   // temp folders: no job here has a folder unless a test keeps one
+    return { svc, asked };
   };
   const user = { id: 'u', role: 'ADMIN' } as never;
+  const ids = (xs: { jobId: string }[]) => xs.map((x) => x.jobId);
 
-  test('it asks for the passed jobs of the project and lists every one as a version', async () => {
-    const { svc, asked } = service(rows(['SPEC', 'SPEC', 'BUILD', 'CHANGE']));
+  test('it asks for the project’s jobs and lists the passed ones as versions, with nothing stopped', async () => {
+    const { svc, asked } = service([row('n1', 'SPEC', 'PASSED', 1), row('n2', 'SPEC', 'PASSED', 2), row('n3', 'BUILD', 'PASSED', 3), row('n4', 'CHANGE', 'PASSED', 4)]);
     const r = await svc.tree(user, 'no-such-spec-folder');
-    expect(asked[0]).toMatchObject({ where: { projectId: 'p', status: 'PASSED' } });
+    expect(asked[0]).toMatchObject({ where: { projectId: 'p' } });
     expect(r.versions.map((v) => [v.version, v.kind, v.kept])).toEqual([[1, 'plan', false], [2, 'plan', false], [3, 'build', false], [4, 'change', false]]);
     expect(r.version).toBe(4);
+    expect(r.current).toBeNull();
     expect(r.tree).toBeNull();   // the latest is not kept and there is no live folder either
   });
 
   test('refusals are the API’s own sentences', async () => {
-    const { svc } = service(rows(['SPEC', 'BUILD']));
+    const { svc } = service([row('r1', 'SPEC', 'PASSED', 1), row('r2', 'BUILD', 'PASSED', 2)]);
     await expect(svc.tree(user, 'x', '1')).rejects.toMatchObject({ status: 404, message: 'That version wasn’t kept.' });
     await expect(svc.tree(user, 'x', '7')).rejects.toMatchObject({ status: 404, message: 'There is no such version.' });
     await expect(svc.tree(user, 'x', 'two')).rejects.toMatchObject({ status: 400, message: 'Which version?' });
@@ -228,9 +270,84 @@ describe('SpecService on a fake database', () => {
     await expect(svc.file(user, 'x', undefined)).rejects.toMatchObject({ status: 400, message: 'Which file?' });
   });
 
-  test('a project that has made nothing: no versions, no tree', async () => {
+  test('a project that has made nothing: no versions, no tree; a spec that is not on disk says "No spec yet", for a version of the live folder too', async () => {
     const { svc } = service([]);
-    expect(await svc.tree(user, 'x')).toEqual({ tree: null, builds: [], versions: [], version: null });
+    expect(await svc.tree(user, 'x')).toEqual({ tree: null, builds: [], versions: [], version: null, current: null });
     await expect(svc.file(user, 'x', 'README.md')).rejects.toMatchObject({ status: 404, message: 'No spec yet' });
+    const old = service([row('o1', 'BUILD', 'PASSED', 1)]);   // made before versions were kept: its latest is the live folder, which is gone
+    await expect(old.svc.file(user, 'x', 'README.md', '1')).rejects.toMatchObject({ status: 404, message: 'No spec yet' });
+  });
+
+  describe('where a run stopped', () => {
+    // two versions with snapshots (v1: the first plan, v2: its edit), then jobs after them; the live folder is what the last run wrote
+    const slug = 'stopped';
+    const setup = () => {
+      rmSync(path.join(specs, slug), { recursive: true, force: true });
+      for (const id of ['s1', 's2', 's3']) rmSync(dirOf(id), { recursive: true, force: true });
+      live('modules/01-today.md', '# Today v1', slug);
+      keep('s1', slug);
+      live('modules/01-today.md', '# Today v2', slug);
+      keep('s2', slug);
+      live('modules/01-today.md', '# Today as the run that stopped left it', slug);
+    };
+    const passed = [row('s1', 'SPEC', 'PASSED', 1), row('s2', 'SPEC', 'PASSED', 2, { prompt: 'Add an emergency contact', title: 'Added an emergency contact' })];
+    const text = async (svc: SpecService, version?: string) => (await svc.file(user, slug, 'modules/01-today.md', version)).content;
+
+    test('the newest finished job failed: the spec is read from disk, version null, and `current` says which run', async () => {
+      setup();
+      const { svc } = service([...passed, row('s3', 'SPEC', 'FAILED', 3, { prompt: 'Keep a room for each appointment' })]);
+      const r = await svc.tree(user, slug);
+      expect(r.version).toBeNull();
+      expect(r.current).toMatchObject({ jobId: 's3', kind: 'plan', title: null, prompt: 'Keep a room for each appointment', at: at(3).toISOString() });
+      expect(ids(r.versions)).toEqual(['s1', 's2']);
+      expect(r.tree).not.toBeNull();
+      const f = await svc.file(user, slug, 'modules/01-today.md');
+      expect(f).toMatchObject({ version: null, content: '# Today as the run that stopped left it' });
+      // a version asked for is that version, as ever
+      expect(await text(svc, '2')).toBe('# Today v2');
+      expect(await text(svc, '1')).toBe('# Today v1');
+    });
+
+    test('a stopped build or a failed change counts the same', async () => {
+      setup();
+      for (const [kind, status] of [['BUILD', 'CANCELLED'], ['CHANGE', 'FAILED']] as const) {
+        const { svc } = service([...passed, row('s3', kind, status, 3)]);
+        expect((await svc.tree(user, slug)).current).toMatchObject({ jobId: 's3', kind: kind === 'BUILD' ? 'build' : 'change' });
+      }
+    });
+
+    test('a job running now: the latest version is read, and nothing is said to have stopped', async () => {
+      setup();
+      const { svc } = service([...passed, row('s3', 'SPEC', 'FAILED', 3), row('s4', 'SPEC', 'RUNNING', 4)]);
+      const r = await svc.tree(user, slug);
+      expect(r.current).toBeNull();
+      expect(r.version).toBe(2);
+      expect(await text(svc)).toBe('# Today v2');   // the run is rewriting the folder: the last whole version is what is read
+    });
+
+    test('a later job that passed is the latest version: `current` goes away', async () => {
+      setup();
+      keep('s3', slug);
+      const { svc } = service([...passed, row('s3', 'SPEC', 'PASSED', 4), row('f', 'SPEC', 'FAILED', 3)]);
+      const r = await svc.tree(user, slug);
+      expect(r.current).toBeNull();
+      expect(r.version).toBe(3);
+      expect(await text(svc)).toBe('# Today as the run that stopped left it');
+    });
+
+    test('a job stopped before it began left nothing: the latest version is read', async () => {
+      setup();
+      const { svc } = service([...passed, row('s3', 'CHANGE', 'CANCELLED', 3, { startedAt: null })]);
+      expect((await svc.tree(user, slug)).current).toBeNull();
+      expect(await text(svc)).toBe('# Today v2');
+    });
+
+    test('a first plan that failed, with nothing before it: the live folder and `current`, no versions', async () => {
+      setup();
+      const { svc } = service([row('s3', 'SPEC', 'FAILED', 3)]);
+      const r = await svc.tree(user, slug);
+      expect([r.versions, r.version, r.current?.jobId]).toEqual([[], null, 's3']);
+      expect(await text(svc)).toBe('# Today as the run that stopped left it');
+    });
   });
 });

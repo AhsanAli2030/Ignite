@@ -14,7 +14,7 @@ export async function GET(req: Request, { params }: Ctx) {
   if (!db().briefs[slug]) return notFound('No such project');
   const at = specAt(slug, q.get('version'));
   if ('status' in at) return at.status === 400 ? bad(at.message) : notFound(at.message);
-  if (!at.versions.length) return notFound('No spec yet');
+  if (!at.versions.length && !at.current) return notFound('No spec yet');
   const content = specFile(slug, at.folder.files, p);
   return content === null ? notFound(SPEC_FILE_ABSENT) : ok({ path: p, version: at.version, content });
 }

@@ -66,16 +66,17 @@ function Files({ files, sel, onPick }: { files: string[]; sel: string | null; on
   );
 }
 
-function Copy({ text }: { text: string }) {
+/** Copy: `text` null when there is no file to copy (the body says why in a sentence): then it is off, and says so. */
+function Copy({ text }: { text: string | null }) {
   const [copied, setCopied] = useState(false);
   const [shown, swapping] = useSwap(copied);
   const copy = () => {
-    if (copied) return;
+    if (copied || text === null) return;
     void navigator.clipboard?.writeText(text).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 1600);
   };
-  return <button type="button" className="k-iconbtn k-code__copy" aria-label="Copy" {...tip(shown ? 'Copied' : 'Copy')} data-swapping={swapping ? '' : undefined} onClick={copy}><Icon name={shown ? 'check' : 'copy'} /></button>;
+  return <button type="button" className="k-iconbtn k-code__copy" aria-label="Copy" {...tip(text === null ? 'Nothing to copy' : shown ? 'Copied' : 'Copy')} aria-disabled={text === null ? true : undefined} data-swapping={swapping ? '' : undefined} onClick={copy}><Icon name={shown ? 'check' : 'copy'} /></button>;
 }
 
 /** One sentence in the place of a file (it is not in this version, or it did not load): in a document's own column, or in a code block's body. */
@@ -83,7 +84,7 @@ const Say = ({ text, doc }: { text: string; doc?: boolean }) => (doc ? <article 
 
 export function PlanSpecPanel({ slug, data, ref }: { slug: string; data: MapData; ref?: Ref<SpecPick> }) {
   const doc = useSpecDoc(slug);
-  const { files, path, body: view, busy, empty, version, choose } = doc;
+  const { files, path, body: view, busy, empty, viewing, choose } = doc;
   const scroll = useRef<HTMLDivElement>(null);
   const root = `specs/${slug}/`;
 
@@ -109,7 +110,7 @@ export function PlanSpecPanel({ slug, data, ref }: { slug: string; data: MapData
 
   if (!path) return <div className="k-specdoc"><div className="k-specdoc__empty"><span>{empty}</span></div></div>;
   const list = <Files files={files} sel={path} onPick={choose} />;
-  const picker = version === undefined ? null : <VersionPick versions={doc.versions} version={version} titles={doc.titles} onPick={doc.pick} compare={doc.compare} />;
+  const picker = viewing === undefined ? null : <VersionPick versions={doc.versions} viewing={viewing} current={doc.current} titles={doc.titles} onPick={doc.pick} compare={doc.compare} />;
 
   if (path.endsWith('.json')) {
     const c = view?.kind === 'json' ? view.compare : null, lines = c && !c.diff.capped;
@@ -118,7 +119,7 @@ export function PlanSpecPanel({ slug, data, ref }: { slug: string; data: MapData
         <div className="k-code__head">
           <Icon name={lines ? 'git-diff' : 'brackets-curly'} /><Path full={root + path} kind="code" />
           {c && <span className="k-code__stat k-num" {...tip(`${c.diff.added} added · ${c.diff.removed} removed`)}><span className="k-code__plus">+{c.diff.added}</span><span className="k-code__minus">−{c.diff.removed}</span></span>}
-          {list}{picker}<Copy text={view?.kind === 'json' ? prettyJson(view.content) : ''} />
+          {list}{picker}<Copy text={view?.kind === 'json' ? prettyJson(view.content) : null} />
         </div>
         <div ref={scroll} className="k-code__scroll" tabIndex={0} role="region" aria-label={path.split('/').pop()} aria-busy={busy || undefined}>
           {view?.kind === 'say' ? <Say text={view.text} />

@@ -27,12 +27,17 @@ export function parseJson(text: string): { ok: true; value: unknown } | { ok: fa
   }
 }
 
-/** `says`: what the summary is asked to be, where the caller reads it (the spec editor's is the name of its version). */
-export const doneTool = (onDone: (summary: string) => void, says?: string): AnyTool =>
-  def(tool('done', 'Finish: a one-line summary of what you did.', { summary: says ? z.string().describe(says) : z.string() }, async ({ summary }) => {
-    onDone(summary);
-    return reply('ok — finished; stop here.');
-  }));
+const DONE_ASKS = 'Finish: a one-line summary of what you did.';
+const FINISHED = () => reply('ok — finished; stop here.');
+/**
+ * `asks`: what the summary is asked to be, and (when the caller takes one) `say`, for a caller that reads them: the spec editor's summary
+ * is the name of its version and its `say` is the sentence the app's owner reads when the change is in.
+ */
+export const doneTool = (onDone: (summary: string, say?: string) => void, asks?: { summary?: string; say?: string }): AnyTool => {
+  const summary = asks?.summary ? z.string().describe(asks.summary) : z.string();
+  if (!asks?.say) return def(tool('done', DONE_ASKS, { summary }, async ({ summary }) => { onDone(summary); return FINISHED(); }));
+  return def(tool('done', DONE_ASKS, { summary, say: z.string().optional().describe(asks.say) }, async ({ summary, say }) => { onDone(summary, say); return FINISHED(); }));
+};
 
 /**
  * A fixer's optional word on why it could not finish its piece: what the person who owns the app reads on the Build page

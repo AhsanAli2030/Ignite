@@ -212,7 +212,7 @@ describe('item 5: a question carries what each of its answers would do, and a pi
 });
 
 describe('item 2: the spec has versions, one for each plan, build and change that passed', () => {
-  type Versions = { tree: { path: string; kind: string; children?: unknown[] }[] | null; version: number | null; versions: { version: number; jobId: string; at: string; kind: string; title: string | null; prompt: string | null; kept: boolean }[] };
+  type Versions = { tree: { path: string; kind: string; children?: unknown[] }[] | null; version: number | null; current: { jobId: string } | null; versions: { version: number; jobId: string; at: string; kind: string; title: string | null; prompt: string | null; kept: boolean }[] };
   const specOf = (project: string, query = '') => call(`/studio/projects/${project}/spec${query}`);
   const fileOf = (project: string, file: string, version?: number) => call(`/studio/projects/${project}/spec/file?path=${encodeURIComponent(file)}${version ? `&version=${version}` : ''}`);
   const said = async (res: Response) => ((await res.json()) as { message: string }).message;
@@ -221,7 +221,7 @@ describe('item 2: the spec has versions, one for each plan, build and change tha
     const res = await specOf(slug);
     expect(res.status).toBe(200);
     const body = (await res.json()) as Versions;
-    expect(body).toMatchObject({ tree: null, versions: [], version: null });
+    expect(body).toMatchObject({ tree: null, versions: [], version: null, current: null });
     const nope = await specOf(slug, '?version=1');
     expect(nope.status).toBe(404);
     expect(await said(nope)).toBe('There is no such version.');
@@ -258,6 +258,7 @@ describe('item 2: the spec has versions, one for each plan, build and change tha
     const first = (await (await specOf(project)).json()) as Versions;
     expect(first.versions.map((v) => [v.version, v.kind, v.kept])).toEqual([[1, 'plan', true]]);
     expect(first.version).toBe(1);
+    expect(first.current).toBeNull();   // nothing has stopped
 
     expect((await call(`/studio/projects/${project}/spec/edit`, { method: 'POST', json: { prompt: 'Keep an emergency contact for each patient' } })).ok).toBe(true);
     await passed(2);

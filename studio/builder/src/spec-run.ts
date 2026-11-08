@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  baseTables, briefSchema, cleanSpecTitle, deriveContract, roleName, workflowKey,
+  baseTables, briefSchema, cleanSay, cleanSpecTitle, deriveContract, roleName, workflowKey,
   type Brief, type Contract, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
 } from 'studio-shared';
 import { DesignSchema, EntitySchema, FrontendSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
@@ -55,6 +55,8 @@ const FIX_ROUNDS = 3;
 const SCREENS_ROUNDS = 2;
 /** What the editor's `done` summary is asked to be: the name of the spec version its change makes (the picker's row, "Added an emergency contact"). */
 const TITLE_ASK = 'What changed, for the person who asked: past tense, 3–6 words, no full stop (“Added an emergency contact”).';
+/** What the editor's `say` is asked to be: the closing line the app's owner reads once the change is in. */
+const SAY_ASK = 'One sentence for the app’s owner: what the plan does now that it didn’t before, in plain words; no field names.';
 
 const RESERVED_MODELS = new Set(['User', 'RefreshToken', 'Notification', 'AppSequence', 'WorkflowEvent', 'Role', 'Option']);
 const RESERVED_FIELDS = new Set(['id', 'state', 'createdAt', 'updatedAt', 'createdById', 'updatedById']);
@@ -832,14 +834,15 @@ async function main() {
     readSpec(a);
     emit({ type: 'spec.base', erd: baseTables(spec.roles.map((r) => r.name)) });
     snapshot();
-    // the editor's first `done` names the change; one in a fix round says something else, so it is not read
+    // the editor's first `done` names the change and says what it did; one in a fix round says something else, so it is not read
     let naming = true;
-    const titled = (summary: string) => {
-      const title = naming ? cleanSpecTitle(summary) : undefined;
+    const titled = (summary: string, say?: string) => {
+      const title = naming ? cleanSpecTitle(summary) : undefined, said = naming ? cleanSay(say) : undefined;
       naming = false;
       if (title) emit({ type: 'spec.title', title });
+      if (said) emit({ type: 'spec.say', text: said });
     };
-    editor.tools = [...schemaTools('editor'), ...workflowTools('editor'), ...lookTools(a.slug, 'as approved'), ...screensTools(a, brief), doneTool(titled, TITLE_ASK)];
+    editor.tools = [...schemaTools('editor'), ...workflowTools('editor'), ...lookTools(a.slug, 'as approved'), ...screensTools(a, brief), doneTool(titled, { summary: TITLE_ASK, say: SAY_ASK })];
     emit({ type: 'phase', phase: 'design', label: 'Making the change' });
     lane('schema', 'working', 'Reading your change');
     lane('workflows', 'working', 'Reading your change');

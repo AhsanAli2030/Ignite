@@ -6,7 +6,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecVersion, StoredJobEvent } from 'studio-shared';
+import type { Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, StoredJobEvent } from 'studio-shared';
 import { containerSchema, settingsSchema } from '@/lib/mock/studio/schemas';
 import type { BriefVersion, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
 import { outboxMessageSchema, siteBriefVersionSchema, siteViewSchema, type SiteAssetView, type SiteBriefVersion, type SiteView } from '@/lib/mock/studio/site/schemas';
@@ -70,13 +70,19 @@ export type BriefView = BriefVersion & {
   left?: number | null;
   versions: { version: number; coverage: number; approvedAt: string | null; createdAt: string }[];
 };
-/** The spec's files as one version left them, and every version (oldest first). `version`: the one `tree` is of (null: no version made yet). */
+/**
+ * The spec's files and every version (oldest first). `version`: the one `tree` is of; null when none is made yet, or when a run stopped
+ * after the latest version and `tree` is the spec as it left it (`current`, null when no run stopped).
+ */
 export type SpecView = {
   tree: SpecNode[] | null;
   builds: { jobId: string; number: number; briefVersion: number; endedAt: string | null }[];
   versions: SpecVersion[];
   version: number | null;
+  current: SpecCurrent | null;
 };
+/** Where a file is read from: a version, or the spec as the run `current` (a job id) left it, which has no version number. */
+export type SpecAt = number | { current: string };
 
 export const keys = {
   projects: ['studio', 'projects'] as const,
@@ -87,7 +93,7 @@ export const keys = {
   job: (id: string) => ['studio', 'job', id] as const,
   /** No version is the latest, and the prefix of every version's: invalidating it covers them all. */
   spec: (slug: string, version?: number) => (version === undefined ? (['studio', 'spec', slug] as const) : (['studio', 'spec', slug, version] as const)),
-  specFile: (slug: string, path: string, version?: number) => ['studio', 'spec-file', slug, path, version ?? 'latest'] as const,
+  specFile: (slug: string, path: string, at?: SpecAt) => ['studio', 'spec-file', slug, path, at === undefined ? 'latest' : typeof at === 'number' ? at : `current:${at.current}`] as const,
   settings: ['studio', 'settings'] as const,
   containers: ['studio', 'containers'] as const,
   usage: (slug: string) => ['studio', 'usage', slug] as const,
@@ -141,13 +147,14 @@ export const useSpec = (slug: string, version?: number) =>
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === slug ? previous : undefined),
   });
 /**
- * One file of a version (the latest without one). A version's file never changes, so another version of the same file keeps the
+ * One file of a version (the spec as it stands without one: what a stopped run left, else the latest version). A version's file never changes, so another version of the same file keeps the
  * one on screen while it loads (`placeholderData`: only for the same path: another file starts empty).
  */
-export const useSpecFile = (slug: string, path: string | null, version?: number, enabled = true) =>
+export const useSpecFile = (slug: string, path: string | null, at?: SpecAt, enabled = true) =>
   useQuery({
-    queryKey: keys.specFile(slug, path ?? '', version),
-    queryFn: () => call<{ path: string; version: number | null; content: string }>(`/projects/${slug}/spec/file?path=${encodeURIComponent(path!)}${version === undefined ? '' : `&${versionQuery(version)}`}`),
+    queryKey: keys.specFile(slug, path ?? '', at),
+    // no version asks for the spec as it stands: the run that stopped left it, or the latest version
+    queryFn: () => call<{ path: string; version: number | null; content: string }>(`/projects/${slug}/spec/file?path=${encodeURIComponent(path!)}${typeof at === 'number' ? `&${versionQuery(at)}` : ''}`),
     enabled: !!path && enabled,
     staleTime: 60_000,
     retry: retryUnlessRefused,
