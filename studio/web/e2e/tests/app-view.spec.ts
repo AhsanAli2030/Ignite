@@ -103,7 +103,9 @@ test.describe('the App view', () => {
     await expect(card).toHaveAttribute('data-state', 'stopped');
     await expect(card.locator('.k-change__b[data-for="stopped"]')).toBeVisible();
     await expect(thread(page).locator('.s-live-turn').last().locator('.k-msg:not(.k-msg--you) .k-msg__text')).toHaveText('Stopped. Today hasn’t changed.');
-    await expect(thread(page).locator('.s-live-turn').last().locator('.k-step[data-s="stopped"]')).toHaveCount(1);
+    // nothing goes on running: a step the cancel caught is stopped, a step that had finished before it landed stays done (when it lands decides which)
+    await expect(thread(page).locator('.s-live-turn').last().locator('.k-step[data-s="live"]')).toHaveCount(0);
+    expect(await thread(page).locator('.s-live-turn').last().locator('.k-step[data-s="stopped"]').count()).toBeLessThanOrEqual(1);
     await expect(input(page)).toHaveAttribute('placeholder', 'Tell me what to change');
   });
 
@@ -206,11 +208,12 @@ test.describe('the App view', () => {
     await expect.poll(() => sent.filter((x) => x.url === '/projects/harbour/changes').map((x) => (x.body as { prompt: string }).prompt), { timeout: 10_000 })
       .toEqual(['Make the waiting room list longer', 'Show the clinic phone number on Today']);
     expect(sent.filter((x) => x.url.endsWith('/preview/wake'))).toHaveLength(1);
-    // the first is made; the second, sent while the first runs, is refused by the API and comes back to be sent again
+    // the first is made; the second waits for the first to be taken, so it is the one refused (with the API's own sentence) and it comes back to be sent again: whichever arrived first
     await expect(cards(page).last()).toHaveAttribute('data-state', 'applying', { timeout: 10_000 });
     await expect(input(page)).toHaveValue('Show the clinic phone number on Today');
-    await expect(page.locator('.k-toast')).toContainText('Studio couldn’t start that change.');
+    await expect(page.locator('.k-toast')).toHaveText('Something is already running for this project.');
     await expect(thread(page).locator('.k-msg--you', { hasText: 'Show the clinic phone number on Today' })).toHaveCount(0);
+    await expect(thread(page).locator('.k-msg--you', { hasText: 'Make the waiting room list longer' })).toHaveCount(1);
   });
 
   test('the page picker also holds the demo people: picking one copies its sign-in', async ({ page, request, context }) => {

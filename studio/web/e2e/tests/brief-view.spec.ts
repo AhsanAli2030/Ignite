@@ -249,7 +249,7 @@ test.describe('the Brief view', () => {
     const input = page.getByRole('textbox', { name: 'Message', exact: true });
     await input.fill('Text them a new time');
     await input.press('Enter');
-    await expect(page.locator('.k-toast')).toHaveText('Studio couldn’t read that.');
+    await expect(page.locator('.k-toast')).toHaveText('Studio isn’t answering. Try again when it is back.');   // the connection failed: that is what happened, and it is what is said
     await expect(input).toHaveValue('Text them a new time');
     await expect(fold(page)).toHaveText('6 answers');
     await expect(question(page).locator('.k-question__title')).toHaveText('When a patient misses an appointment, what should happen?');
@@ -260,11 +260,15 @@ test.describe('the Brief view', () => {
     await expect(page.locator('.k-toast')).toHaveCount(1);
   });
 
-  test('a brief that doesn’t load says so in one line', async ({ page, request }) => {
+  test('a brief that doesn’t load says so in one sentence, with Try again, in the panel', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
-    await page.route(BRIEF, (route) => route.fulfill({ status: 500, json: { message: 'boom' } }));
+    await page.route(BRIEF, (route) => (route.request().method() === 'GET' ? route.fulfill({ status: 500, json: { message: 'boom' } }) : route.fallback()));
     await page.goto('/p/harbour');
-    await expect(page.locator('.s-panel .k-briefpanel__body')).toHaveText('The brief didn’t load.', { timeout: 15_000 });
+    await expect(page.locator('.s-panel .s-statepanel')).toContainText('The brief couldn’t be loaded.', { timeout: 15_000 });
+    await expect(page.locator('.s-panel .s-statepanel')).not.toContainText('boom');
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.locator('.s-panel .s-statepanel').getByRole('button', { name: 'Try again' }).click();
+    await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible();
   });
 
   test('the head counts the questions left as the artifact does, in a polite live region: each answer takes one off', async ({ page, request }) => {

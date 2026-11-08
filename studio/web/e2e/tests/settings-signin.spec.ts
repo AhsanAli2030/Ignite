@@ -9,6 +9,11 @@ import { test, expect, shot, consoleErrors } from '../fixtures';
 const MOCK = '/api/mock/studio';
 const API = 'http://127.0.0.1:3299/apis/v1';   // NEXT_PUBLIC_API_URL in playwright.config.ts: nothing listens there, a test answers
 const H = 3_600_000;
+/**
+ * How long a page that was never opened in this run may take to arrive: the dev server compiles a route on its first use, and a sign-in that goes to
+ * /p/[slug] (or a session that ends and goes to /login) waits for that. The product is not slow; a cold `next dev` is.
+ */
+const ARRIVES = 60_000;
 
 /** What the mock starts with (store.ts seed). */
 const SETTINGS = { apiKeyPresent: true, auth: 'subscription', limits: { turns: 120, costUsd: 12, minutes: 45, gateRounds: 3 }, concurrency: 2, review: false, image: { tag: 'codecraft-builder:7f3c2e1', builtAt: '' } };
@@ -957,10 +962,11 @@ test.describe('Sign in', () => {
   const submit = (page: Page) => page.getByRole('button', { name: 'Sign in', exact: true });
   const demo = (page: Page, who: 'Admin' | 'Maker') => page.getByRole('button', { name: `Sign in as ${who}` });
   const alert = (page: Page) => page.locator('form .k-field__error');
-  const open = async (page: Page) => {
-    await page.goto('/login');
+  const open = async (page: Page, to = '/login') => {
+    await page.goto(to);
     await expect(page.getByRole('heading', { name: 'Sign in to Studio' })).toBeVisible();
     await expect(email(page)).toBeFocused();   // autofocus, once the page has hydrated
+    await expect(page.locator('.s-signin-mark .k-cinder svg')).toBeVisible();   // and Cinder is drawn once it is alive: the button is a submit button from then
   };
   const fill = async (page: Page, e = 'iris@studio.dev', p = 'a password') => { await email(page).fill(e); await password(page).fill(p); };
   const logins = (page: Page) => {
@@ -1232,19 +1238,19 @@ test.describe('Sign in', () => {
 
   test('signing in goes where the link says, and only inside Studio', async ({ page }) => {
     await authApi(page, (path) => (path === '/auth/login' ? SIGNED_IN : undefined));
-    await page.goto(`/login?next=${encodeURIComponent('/p/harbour?view=plan')}`);
+    await open(page, `/login?next=${encodeURIComponent('/p/harbour?view=plan')}`);
     await fill(page);
     await submit(page).click();
-    await expect(page).toHaveURL('/p/harbour?view=plan');
+    await expect(page).toHaveURL('/p/harbour?view=plan', { timeout: ARRIVES });
   });
 
   for (const next of ['//evil.example/x', 'https://evil.example', '/\\evil.example', '/login?next=/settings']) {
     test(`a return address that leaves Studio or loops is ignored: ${next}`, async ({ page }) => {
       await authApi(page, (path) => (path === '/auth/login' ? SIGNED_IN : undefined));
-      await page.goto(`/login?next=${encodeURIComponent(next)}`);
+      await open(page, `/login?next=${encodeURIComponent(next)}`);
       await fill(page);
       await submit(page).click();
-      await expect(page).toHaveURL('/');
+      await expect(page).toHaveURL('/', { timeout: ARRIVES });
     });
   }
 
@@ -1383,12 +1389,14 @@ test.describe('A session that ends in the middle of an action', () => {
     session = false;   // the session ends while the form is open
     await intercept(page, '/admin/settings', 'PATCH', refuse(401));
     await review(page).click();   // the next thing they do reaches a server that no longer knows them
-    await expect(page).toHaveURL(`/login?next=${encodeURIComponent('/settings')}`);
+    await expect(page).toHaveURL(`/login?next=${encodeURIComponent('/settings')}`, { timeout: ARRIVES });
+    await expect(page.getByLabel('Email')).toBeFocused();   // the page is alive (autofocus runs at hydration): a form filled before that is not one the page can send
+    await expect(page.locator('.s-signin-mark .k-cinder svg')).toBeVisible();
     await page.unroute(`**${MOCK}/admin/settings`);
     await page.getByLabel('Email').fill('admin@studio.dev');
     await page.getByLabel('Password', { exact: true }).fill('admin123');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(page).toHaveURL('/settings');
+    await expect(page).toHaveURL('/settings', { timeout: ARRIVES });
     await loaded(page);
     await expect(lim(page, 'cost')).toHaveValue('15');   // typed before the session ended, kept through signing in again
     await expect(save(page)).not.toHaveAttribute('aria-disabled', 'true');

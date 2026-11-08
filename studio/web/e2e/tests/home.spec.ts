@@ -354,7 +354,8 @@ test.describe('Home', () => {
     test.setTimeout(40_000);
     await page.route(`**${MOCK}/projects`, (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 500, json: { message: 'down' } }) : r.fallback()));
     await page.goto('/');
-    await expect(page.getByText('Your projects couldn’t be loaded; Studio will keep trying.')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('Your projects couldn’t be loaded.')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
     await expect(input(page)).toBeVisible();
     await expect(page.locator('.k-plist')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'What do you want to make?' })).toHaveCount(0);

@@ -433,7 +433,8 @@ test.describe('the Brief view of a website', () => {
     await scenario(request, MARROW, 'DRAFTING');
     await page.route(new RegExp(`/projects/${MARROW}/brief(\\?.*)?$`), (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, json: { version: 1, data: { site: null }, coverage: 0 } }) : r.continue()));
     await page.goto(`/p/${MARROW}`);
-    await expect(page.locator('.k-briefpanel__meta', { hasText: 'The brief didn’t load.' })).toBeVisible();
+    await expect(page.locator('.s-statepanel').getByText('The brief came back in a form Studio can’t read.')).toBeVisible();   // one sentence, with Try again, in the panel's own place
+    await expect(page.locator('.s-statepanel').getByRole('button', { name: 'Try again' })).toBeVisible();
     await expect(page.locator('.s-brief-doc')).toHaveCount(0);
     expect(own(errors)).toEqual([]);
   });
@@ -1039,13 +1040,31 @@ test.describe('the Inbox', () => {
     await scenario(request, TEJO, 'LIVE');
     await open(page, TEJO, '', bar);
     await trigger(page).click();
+    // what is read is what was on screen: closed before the list has loaded (a cold server, a slow read), nothing was seen and nothing is marked read, so the seeded messages stay new
+    await expect(panel(page).locator('.s-inbox__row').first()).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(trigger(page)).toHaveAccessibleName('Inbox');
     const r = await request.post(`${MOCK}/site-preview/${TEJO}/__forms/startProject`, { data: { name: 'Rui Nobre', email: 'rui@example.pt', projectType: 'Renovation', message: 'A kitchen, mostly.' } });
     expect(r.status()).toBe(201);
-    await expect(trigger(page)).toHaveAccessibleName('Inbox, 1 new', { timeout: 10_000 });
+    // the Inbox reads every 5 seconds; the form's route (and the outbox's, on a cold dev server) is compiled on its first use, which can take the first read past the message: the next read is 5 s on
+    await expect(trigger(page)).toHaveAccessibleName('Inbox, 1 new', { timeout: 30_000 });
     await trigger(page).click();
     await expect(panel(page).locator('.s-inbox__row').first().locator('.k-versions__when')).toContainText('Rui Nobre');
+  });
+
+  test('closed before the list has loaded: nothing was seen, so nothing is marked read', async ({ page, request }) => {
+    await scenario(request, TEJO, 'LIVE');
+    await page.route(/\/site\/outbox$/, async (r) => { if (r.request().method() === 'GET') await new Promise((done) => setTimeout(done, 2500)); await r.fallback(); });
+    await open(page, TEJO, '', bar);
+    await trigger(page).click();
+    await expect(panel(page)).toContainText('Loading messages');
+    await page.keyboard.press('Escape');
+    await expect(trigger(page)).toHaveAccessibleName(/^Inbox, \d+ new$/, { timeout: 15_000 });   // the list came in after: what nobody saw is still new
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await trigger(page).click();
+    await expect(panel(page).locator('.s-inbox__row').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(trigger(page)).toHaveAccessibleName('Inbox');   // opened with the list on screen: read
   });
 
   test('empty: one line', async ({ page, request }) => {

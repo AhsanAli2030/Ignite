@@ -772,6 +772,23 @@ test.describe('the Plan view', () => {
         await expect(stopped(page)).toBeVisible();
       });
 
+      test('a job started since: the API answers with the latest version’s text, which is not the stopped run’s and is not kept as it', async ({ page }) => {
+        const spec = specOf(page);
+        // the unversioned read, as it answers once something else has started: the latest version's file, carrying that version
+        await page.route((u) => u.pathname === `${MOCK}/projects/harbour/spec/file` && !u.searchParams.has('version'), async (route) => {
+          const url = new URL(route.request().url());
+          url.searchParams.set('version', '2');
+          const res = await route.fetch({ url: url.toString() });
+          await route.fulfill({ response: res, json: { ...(await res.json()), version: 2 } });
+        });
+        await pickFile(page, /data-model\.md/);
+        await expect(spec.locator('.k-specdoc__body')).toContainText('This file didn’t open.');   // not version 2's words under the stopped run's name
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+        await pickFile(page, /screens\.json/);
+        await pickFile(page, /data-model\.md/);   // the disk again, read now: nothing was kept from the answer that was not its own
+        await expect.poll(async () => (await spec.locator('.k-specdoc__body').innerText()).includes('room')).toBe(true);
+      });
+
       test('the keyboard reaches it: Enter opens on the row, Down goes to Version 2, Up comes back, Enter picks it', async ({ page }) => {
         await stopped(page).focus();
         await page.keyboard.press('Enter');
@@ -893,6 +910,73 @@ test.describe('the Plan view', () => {
     await rail.click();   // no room for both: the map folds as the spec opens
     await expect(page.locator('.s-plan-spec')).toBeVisible();
     await expect(page.locator('.s-plan-body > .k-rail[aria-label="Map"]')).toBeVisible();
+  });
+});
+
+/**
+ * The number the thread says for a plan whose own `done` does not carry it (an older run) comes from the list of spec versions, and the
+ * list can lag the jobs. Here the run's `done` has no `version`, the jobs list says the plan is still running for its first two reads,
+ * the first read of the list is slow and so spans the moment the plan passes, and the list answers no version until then. The plan's card
+ * must wait for all of it and never say "spec" without its number and then grow.
+ */
+test.describe('the spec number in the thread', () => {
+  test('a done without its version: the card waits for the plan to have passed and the list to have been read after, then says the number once', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    const errors = consoleErrors(page);
+    await scenario(request, 'SPEC_READY');
+    const specs: number[] = [];
+    let jobReads = 0;
+    await page.route(/\/jobs\/[^/]+\/events/, async (route) => {
+      const res = await route.fetch();
+      const body = (await res.text()).split('\n').map((l) => {
+        if (!l.startsWith('data: ')) return l;
+        const e = JSON.parse(l.slice(6));
+        if (e.type === 'done') delete e.version;   // an older run: the number is not in its done
+        return `data: ${JSON.stringify(e)}`;
+      }).join('\n');
+      await route.fulfill({ response: res, body });
+    });
+    await page.route((u) => u.pathname === `${MOCK}/projects/harbour/jobs`, async (route) => {
+      const res = await route.fetch();
+      const jobs = (await res.json()) as { kind: string; status: string; endedAt: string | null }[];
+      const early = jobReads++ < 2;   // the first two reads are from before the plan's last step was written
+      await route.fulfill({ response: res, json: early ? jobs.map((j) => (j.kind === 'SPEC' ? { ...j, status: 'RUNNING', endedAt: null } : j)) : jobs });
+    });
+    await page.route((u) => u.pathname === `${MOCK}/projects/harbour/spec`, async (route) => {
+      specs.push(jobReads);
+      const res = await route.fetch();
+      const list = (await res.json()) as { versions: unknown[] };
+      if (specs.length === 1) {   // slow, and from before: it spans the jobs' change, and has no version in it
+        await new Promise((r) => setTimeout(r, 4500));
+        await route.fulfill({ response: res, json: { ...list, versions: [], builds: [] } });
+      } else await route.fulfill({ response: res, json: list });
+    });
+    await page.goto('/p/harbour');
+    await expect(page.locator('.s-plan-map .s-fm-board')).toBeVisible();
+    // every text the plan card's gate line ever has, from the first frame
+    await page.evaluate(() => {
+      const gate = new Set<string>();
+      (window as unknown as { __gate: Set<string> }).__gate = gate;
+      const look = () => document.querySelectorAll('.s-thread .k-approval__detail').forEach((el) => { if (el.textContent?.startsWith('spec')) gate.add(el.textContent.split(' · ')[0]); });
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true });
+      look();
+    });
+    await expect(card(page)).toContainText('spec v1', { timeout: 30_000 });
+    expect(await page.evaluate(() => [...(window as unknown as { __gate: Set<string> }).__gate])).toEqual(['spec v1']);   // never "spec" first
+    expect(specs.length).toBeGreaterThanOrEqual(2);   // the read that began before the jobs changed was given up, and the list asked again after
+    expect(errors).toEqual([]);
+  });
+
+  test('the versions are read only when a run needs them: a plan whose done says its number never asks the list, on any view', async ({ page, request }) => {
+    await scenario(request, 'SPEC_READY');
+    let asked = 0;
+    await page.route((u) => u.pathname === `${MOCK}/projects/harbour/spec`, (r) => { asked++; return r.fallback(); });
+    await page.goto('/p/harbour?view=brief');
+    await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible();
+    await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Plan' }).click();
+    await expect(page.locator('.s-plan-map .s-fm-board')).toBeVisible();
+    await expect(card(page)).toContainText('spec v1');
+    expect(asked).toBe(0);
   });
 });
 
