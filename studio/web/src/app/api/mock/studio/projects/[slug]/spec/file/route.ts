@@ -1,12 +1,12 @@
 import { SPEC_FILE_ABSENT } from 'studio-shared';
-import { bad, notFound, ok } from '../../../../_lib';
+import { bad, mockRoute, notFound, ok } from '../../../../_lib';
 import { db, specAt } from '@/lib/mock/studio/store';
 import { specFile } from '@/lib/mock/studio/spec';
 
 type Ctx = { params: Promise<{ slug: string }> };
 
 /** One file of a version (`?version=N`, else the latest), as the API answers: the same 404 sentences. */
-export async function GET(req: Request, { params }: Ctx) {
+export const GET = mockRoute(async (req: Request, { params }: Ctx) => {
   const { slug } = await params;
   const q = new URL(req.url).searchParams;
   const p = q.get('path');
@@ -17,4 +17,4 @@ export async function GET(req: Request, { params }: Ctx) {
   if (!at.versions.length && !at.current) return notFound('No spec yet');
   const content = specFile(slug, at.folder.files, p);
   return content === null ? notFound(SPEC_FILE_ABSENT) : ok({ path: p, version: at.version, content });
-}
+});

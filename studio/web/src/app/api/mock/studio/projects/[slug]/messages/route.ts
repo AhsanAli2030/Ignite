@@ -1,5 +1,5 @@
 import { applyPatch, applySitePatch, coverage, readEffects, siteCoverage, type AnswerEffects, type Brief, type BriefPatch, type DimensionKey, type SetPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
-import { bad, notFound, ok, sleep, sse } from '../../../_lib';
+import { bad, mockRoute, notFound, ok, sleep, sse } from '../../../_lib';
 import { addMessage, db, latestBrief, patchBrief } from '@/lib/mock/studio/store';
 import { keepEffects } from '@/lib/mock/studio/previews';
 import { REVIEW, effectsFor, interviewTurn } from '@/lib/mock/studio/interviewer';
@@ -9,11 +9,11 @@ import type { Message } from '@/lib/mock/studio/schemas';
 
 type Ctx = { params: Promise<{ slug: string }> };
 
-export async function GET(_: Request, { params }: Ctx) {
+export const GET = mockRoute(async (_: Request, { params }: Ctx) => {
   const { slug } = await params;
   const m = isSite(slug) ? siteMessages(slug) : db().messages[slug];
   return m ? ok(m) : notFound('No such project');
-}
+});
 
 type Turn = { patches: BriefPatch[]; question: string; dimension: string; suggestions: string[]; label: string; about: string };
 
@@ -111,8 +111,8 @@ async function turn<B>(k: Kind<B>, req: Request) {
   }, req.signal);
 }
 
-export async function POST(req: Request, { params }: Ctx) {
+export const POST = mockRoute(async (req: Request, { params }: Ctx) => {
   const { slug } = await params;
   if (isSite(slug)) return latestSite(slug) ? turn(site(slug), req) : notFound('No such project');
   return latestBrief(slug) ? turn(app(slug), req) : notFound('No such project');
-}
+});

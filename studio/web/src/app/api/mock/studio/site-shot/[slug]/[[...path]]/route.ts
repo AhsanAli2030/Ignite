@@ -1,4 +1,4 @@
-import { notFound } from '../../../_lib';
+import { mockRoute, notFound } from '../../../_lib';
 import { getSite, sitePlan, siteLook, siteView } from '@/lib/mock/studio/site/store';
 import { mediaUrl, sketchSvg } from '@/lib/mock/studio/site/render';
 import { shotOf } from '@/lib/mock/studio/site/shots';
@@ -9,7 +9,7 @@ type Ctx = { params: Promise<{ slug: string; path?: string[] }> };
  * A page screenshot as the mock has it (the real build serves PNGs taken by the crawl): the committed picture of a site's home
  * page (desktop) while the site is the seed's, else a drawn stand-in sketch of the page as the plan has it now.
  */
-export async function GET(req: Request, { params }: Ctx) {
+export const GET = mockRoute(async (req: Request, { params }: Ctx) => {
   const { slug, path } = await params;
   const plan = sitePlan(slug);
   const look = siteLook(slug);
@@ -24,4 +24,4 @@ export async function GET(req: Request, { params }: Ctx) {
   const heroUrl = hero ? (hero.startsWith('asset:') ? siteView(slug).assets.find((a) => a.key === hero.slice(6))?.url : mediaUrl(hero, slug, 1400)) : undefined;
   const svg = sketchSvg({ name: p.name, plan, look, path: page.path, mobile, heroUrl: heroUrl?.startsWith('/') ? new URL(heroUrl, req.url).toString() : heroUrl });
   return new Response(svg, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' } });
-}
+});

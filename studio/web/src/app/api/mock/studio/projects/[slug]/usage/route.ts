@@ -1,11 +1,11 @@
-import { notFound, ok } from '../../../_lib';
+import { mockRoute, notFound, ok } from '../../../_lib';
 import { jobsFor, projectRow } from '@/lib/mock/studio/store';
 import { isSite, siteJobsFor } from '@/lib/mock/studio/site/store';
 
 type Ctx = { params: Promise<{ slug: string }> };
 
 /** What the AI spent on a project, from its jobs (the prototype's ledger). */
-export async function GET(_: Request, { params }: Ctx) {
+export const GET = mockRoute(async (_: Request, { params }: Ctx) => {
   const { slug } = await params;
   if (!isSite(slug) && !projectRow(slug)) return notFound('No such project');
   const zero = { costUsd: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, known: 0 };
@@ -23,4 +23,4 @@ export async function GET(_: Request, { params }: Ctx) {
     models: ['claude-opus-5-5', 'claude-sonnet-5-5'].map((model) => ({ model, ...sum(entries.filter((e) => e.model === model)) })).filter((m) => m.calls),
     entries,
   });
-}
+});

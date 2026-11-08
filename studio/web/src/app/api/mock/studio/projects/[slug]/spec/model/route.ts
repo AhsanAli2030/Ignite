@@ -1,11 +1,11 @@
-import { ok } from '../../../../_lib';
+import { mockRoute, ok } from '../../../../_lib';
 import { hasPlan, planFor, projectRow } from '@/lib/mock/studio/store';
 import type { SpecModelView } from '@/lib/studio/api';
 
 type Ctx = { params: Promise<{ slug: string }> };
 
 /** The data part of the plan (null before a plan has passed): what the Plan view draws when no run is streaming. */
-export async function GET(_: Request, { params }: Ctx) {
+export const GET = mockRoute(async (_: Request, { params }: Ctx) => {
   const { slug } = await params;
   if (!projectRow(slug) || !hasPlan(slug)) return ok(null);
   const { model, screens, look, direction, seed } = planFor(slug)!;
@@ -15,4 +15,4 @@ export async function GET(_: Request, { params }: Ctx) {
     seed,
   };
   return ok(view);
-}
+});

@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import { notFound, ok, refused } from '../../../../_lib';
+import { mockRoute, notFound, ok, refused } from '../../../../_lib';
 import { assetsOf } from '@/lib/mock/studio/asset-routes';
 import { isRefusal, patchAsset, removeAsset } from '@/lib/mock/studio/assets';
 
 type Ctx = { params: Promise<{ slug: string; key: string }> };
 
-export async function GET(_: Request, { params }: Ctx) {
+export const GET = mockRoute(async (_: Request, { params }: Ctx) => {
   const { slug, key } = await params;
   const f = assetsOf(slug)?.file(key);
   if (!f) return notFound('No such image');
@@ -14,9 +14,9 @@ export async function GET(_: Request, { params }: Ctx) {
   return new Response(new Blob([f.bytes as BlobPart]), { headers: {
     'content-type': f.mime, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-cache',
   } });
-}
+});
 
-export async function PATCH(req: Request, { params }: Ctx) {
+export const PATCH = mockRoute(async (req: Request, { params }: Ctx) => {
   const { slug, key } = await params;
   const held = assetsOf(slug);
   if (!held) return notFound('No such image');
@@ -24,10 +24,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (isRefusal(r)) return refused(r);
   held.touch();
   return ok(r);
-}
+});
 
 /** 409 when a page, the plan or the look still shows the image. */
-export async function DELETE(_: Request, { params }: Ctx) {
+export const DELETE = mockRoute(async (_: Request, { params }: Ctx) => {
   const { slug, key } = await params;
   const held = assetsOf(slug);
   if (!held) return notFound('No such image');
@@ -35,4 +35,4 @@ export async function DELETE(_: Request, { params }: Ctx) {
   if (isRefusal(r)) return refused(r);
   held.touch();
   return ok(r);
-}
+});

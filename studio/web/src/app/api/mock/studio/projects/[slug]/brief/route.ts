@@ -1,5 +1,5 @@
 import { PatchConflict, PatchInvalid, REMOVE_CONFLICT, coverage, lint, parseBriefPatches, questionsLeft, refusal, type Brief, type BriefPatch } from 'studio-shared';
-import { bad, conflict, notFound, ok } from '../../../_lib';
+import { bad, conflict, mockRoute, notFound, ok } from '../../../_lib';
 import { answeredCount, db, patchBrief } from '@/lib/mock/studio/store';
 import { isSite, patchSiteBrief, siteBriefView } from '@/lib/mock/studio/site/store';
 import type { SiteBrief } from 'studio-shared';
@@ -16,14 +16,14 @@ const view = (slug: string, version?: number) => {
 /** The API's answers to a change that does not apply, in its words (studio-shared): a removal that found nothing is a 409; patches that are not patches, and a change the schema refuses, are 400s of their own sentences. */
 const refused = (e: unknown) => (e instanceof PatchConflict ? conflict(REMOVE_CONFLICT) : e instanceof PatchInvalid ? bad(e.message) : bad(refusal(e)));
 
-export async function GET(req: Request, { params }: Ctx) {
+export const GET = mockRoute(async (req: Request, { params }: Ctx) => {
   const { slug } = await params;
   const v = new URL(req.url).searchParams.get('version');
   const out = isSite(slug) ? siteBriefView(slug, v ? Number(v) : undefined) : view(slug, v ? Number(v) : undefined);
   return out ? ok(out) : notFound('No such project');
-}
+});
 
-export async function PATCH(req: Request, { params }: Ctx) {
+export const PATCH = mockRoute(async (req: Request, { params }: Ctx) => {
   const { slug } = await params;
   const site = isSite(slug);
   if (!site && !db().briefs[slug]) return notFound('No such project');
@@ -38,4 +38,4 @@ export async function PATCH(req: Request, { params }: Ctx) {
     return refused(e);
   }
   return ok(view(slug));
-}
+});

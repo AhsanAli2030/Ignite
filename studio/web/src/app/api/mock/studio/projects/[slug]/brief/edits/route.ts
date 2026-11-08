@@ -1,5 +1,5 @@
 import { BRIEF_UNSAVED, coverage, siteCoverage } from 'studio-shared';
-import { bad, notFound, sleep, sse } from '../../../../_lib';
+import { bad, mockRoute, notFound, sleep, sse } from '../../../../_lib';
 import { editPatches } from '@/lib/mock/studio/interviewer';
 import { latestBrief, patchBrief } from '@/lib/mock/studio/store';
 import { siteEditPatches } from '@/lib/mock/studio/site/interviewer';
@@ -13,7 +13,7 @@ type Ctx = { params: Promise<{ slug: string }> };
  * The patches are saved all together, as the API saves them: a brief that refuses one takes none, and the stream says `unsaved`. The
  * page closing does not cancel it.
  */
-export async function POST(req: Request, { params }: Ctx) {
+export const POST = mockRoute(async (req: Request, { params }: Ctx) => {
   const { slug } = await params;
   const site = isSite(slug);
   if (!site && !latestBrief(slug)) return notFound('No such project');
@@ -37,4 +37,4 @@ export async function POST(req: Request, { params }: Ctx) {
     send({ type: 'coverage', ...(site ? siteCoverage(latestSite(slug)!.data) : coverage(latestBrief(slug)!.data)) });
     send({ type: 'edit.done', applied: patches.length });
   }, req.signal);
-}
+});

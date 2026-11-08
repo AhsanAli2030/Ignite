@@ -1,12 +1,12 @@
-import { bad, ok } from '../../_lib';
+import { bad, mockRoute, ok } from '../../_lib';
 import { db } from '@/lib/mock/studio/store';
 
-export async function GET() {
+export const GET = mockRoute(async () => {
   return ok(db().settings);
-}
+});
 
 /** Like studio/api settings.service `update`: a number outside what is kept saves as the nearest one that is. */
-export async function PATCH(req: Request) {
+export const PATCH = mockRoute(async (req: Request) => {
   const body = (await req.json().catch(() => null)) as { limits?: Record<string, unknown>; concurrency?: unknown; review?: unknown } | null;
   if (!body || typeof body !== 'object') return bad('Send the settings to change');
   const s = db().settings;
@@ -19,4 +19,4 @@ export async function PATCH(req: Request) {
   s.concurrency = int(body.concurrency, 1, 4) ?? s.concurrency;
   if (typeof body.review === 'boolean') s.review = body.review;
   return ok(s);
-}
+});

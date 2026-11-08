@@ -1,18 +1,18 @@
-import { bad, notFound, ok, refused } from '../../../_lib';
+import { bad, mockRoute, notFound, ok, refused } from '../../../_lib';
 import { assetsOf } from '@/lib/mock/studio/asset-routes';
 import { addAsset, isRefusal, listOf } from '@/lib/mock/studio/assets';
 
 type Ctx = { params: Promise<{ slug: string }> };
 
 /** The project's images, for an app and a website alike. */
-export async function GET(_: Request, { params }: Ctx) {
+export const GET = mockRoute(async (_: Request, { params }: Ctx) => {
   const { slug } = await params;
   const held = assetsOf(slug);
   return held ? ok(listOf(held.bag, slug)) : notFound('No such project');
-}
+});
 
 /** Uploads an image (multipart: file, kind, label, alt). */
-export async function POST(req: Request, { params }: Ctx) {
+export const POST = mockRoute(async (req: Request, { params }: Ctx) => {
   const { slug } = await params;
   const held = assetsOf(slug);
   if (!held) return notFound('No such project');
@@ -24,4 +24,4 @@ export async function POST(req: Request, { params }: Ctx) {
   if (isRefusal(r)) return refused(r);
   held.touch();
   return ok(r, 201);
-}
+});

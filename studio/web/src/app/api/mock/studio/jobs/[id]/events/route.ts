@@ -1,11 +1,11 @@
-import { notFound, sleep, sse } from '../../../_lib';
+import { mockRoute, notFound, sleep, sse } from '../../../_lib';
 import { jobEvents } from '@/lib/mock/studio/store';
 import { siteJobEvents } from '@/lib/mock/studio/site/store';
 
 type Ctx = { params: Promise<{ id: string }> };
 
 /** Replays the job's events from Last-Event-ID (or the start), then streams new ones as they happen. */
-export async function GET(req: Request, { params }: Ctx) {
+export const GET = mockRoute(async (req: Request, { params }: Ctx) => {
   const { id } = await params;
   if (siteJobEvents(id)) return siteStream(req, id);
   if (!jobEvents(id)) return notFound('No such build');
@@ -20,7 +20,7 @@ export async function GET(req: Request, { params }: Ctx) {
       await sleep(400);
     }
   }, req.signal);
-}
+});
 
 function siteStream(req: Request, id: string) {
   const from = Number(req.headers.get('last-event-id') ?? new URL(req.url).searchParams.get('after') ?? 0);

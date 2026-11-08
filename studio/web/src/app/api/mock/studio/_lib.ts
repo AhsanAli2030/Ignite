@@ -1,6 +1,16 @@
 /** Helpers shared by the STUDIO mock routes. */
 import { NextResponse } from 'next/server';
 
+/**
+ * Every handler under /api/mock is wrapped in this, and it is the gate: a route is a test double (fixtures, a read of specs/tidemark
+ * from disk) that answers only in mock mode (NEXT_PUBLIC_STUDIO_MOCK=1). In any other build the handler never runs and the answer is a
+ * plain 404 with no body, however the request path was spelt (next.config.ts rewrites the plain paths first, but Next also tries a
+ * percent-decoded path, so `/api/%6Dock/…` gets past a rule on the raw one). src/lib/mock/gate.test.ts runs every route.ts under
+ * /api/mock with the flag off and expects 404, so a route that skips the wrapper fails it.
+ */
+export const mockRoute = <A extends unknown[]>(handler: (...args: A) => Response | Promise<Response>) =>
+  (...args: A): Response | Promise<Response> => (process.env.NEXT_PUBLIC_STUDIO_MOCK === '1' ? handler(...args) : new Response(null, { status: 404 }));
+
 export const ok = (data: unknown, init?: number) => NextResponse.json(data, { status: init ?? 200 });
 export const notFound = (what = 'Not found') => NextResponse.json({ message: what }, { status: 404 });
 export const bad = (message: string) => NextResponse.json({ message }, { status: 400 });
