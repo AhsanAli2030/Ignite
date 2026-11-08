@@ -1,0 +1,222 @@
+import type { Page } from '@playwright/test';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+/**
+ * What the Cinder specs share: an arena (perches in a clear room), a per-frame recorder of the live Cinder, and the pointer.
+ * Everything Cinder is measured with is read from the page: where it is DRAWN (the transform of its body, whole pixels), never from the runtime's
+ * own idea of where it is.
+ */
+export const OUT = path.join(import.meta.dirname, 'out');
+export const SCALE = 2;                                   // Kiln's live Cinder is drawn at 2x: the middle of its bottom edge is (16, 23) sprite pixels in
+export const ANCHOR: [number, number] = [16 * SCALE, 23 * SCALE];
+
+export type Frame = {
+  t: number; x: number; y: number;                         // where its base sits, drawn (px)
+  o: number;                                               // the opacity of Cinder as a whole
+  mode: string; pose: string; mood: string; shown: boolean; look: [number, number];
+  so: number; sx: number; sy: number; ssx: number;         // its shadow: opacity, position, scale
+  svg: string;                                             // the sprite as drawn this frame
+  pt: number | null; pl: number | null; pw: number | null; // its perch's top edge, left and width, read in the same frame (null: none)
+};
+export type Recording = { frames: Frame[]; layout: string[]; long: number[] };
+type Rec = { on: boolean; f: Frame[]; layout: Set<string>; long: number[]; stop?: () => void };
+type W = Window & { __rec?: Rec };
+
+/** Records from the first frame of the next page load (a mount is recorded, not just what follows it). Call before `goto`; stop with `stopRecording`. */
+export async function recordFromLoad(page: Page) {
+  await page.addInitScript((anchor) => {
+    const w = window as W;
+    const rec: Rec = { on: true, f: [], layout: new Set(), long: [] };
+    w.__rec = rec;
+    rec.stop = () => { rec.on = false; };
+    const frame = (now: number) => {
+      if (!rec.on) return;
+      setTimeout(() => {
+        const body = document.querySelector<HTMLElement>('.k-cinder-live__body'), wrap = document.querySelector<HTMLElement>('.k-cinder-live'), sh = document.querySelector<HTMLElement>('.k-cinder-live__shadow'), svg = document.querySelector('.k-cinder-live__body svg');
+        if (!body || !wrap || !sh || !svg || !window.Kiln) return;
+        const at = (el: HTMLElement) => { const t = getComputedStyle(el).transform; if (!t || t === 'none') return [0, 0, 1]; const m = new DOMMatrix(t); return [m.m41, m.m42, m.a]; };
+        const s = window.Kiln.cinder.live().state(), [bx, by] = at(body), [sx, sy, ssx] = at(sh), pr = s.perch?.isConnected ? s.perch.getBoundingClientRect() : null;
+        rec.f.push({ pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: wrap.closest<HTMLElement>('.k-cinder-layer')!.hidden ? 0 : +getComputedStyle(wrap).opacity, mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML });
+      }, 0);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }, ANCHOR);
+}
+
+/** Starts recording every animation frame of the live Cinder (and long tasks) until `stopRecording`. */
+export async function record(page: Page) {
+  await page.evaluate((anchor) => {
+    const w = window as W;
+    w.__rec?.stop?.();
+    const rec: Rec = { on: true, f: [], layout: new Set(), long: [] };
+    w.__rec = rec;
+    const q = (s: string) => document.querySelector<HTMLElement>(s);
+    const at = (el: HTMLElement) => { const t = getComputedStyle(el).transform; if (!t || t === 'none') return [0, 0, 1]; const m = new DOMMatrix(t); return [m.m41, m.m42, m.a]; };
+    const LAYOUT = ['.k-cinder-layer', '.k-cinder-live', '.k-cinder-live__shadow', '.k-cinder-live__body'];
+    let po: PerformanceObserver | null = null;
+    try { po = new PerformanceObserver((l) => l.getEntries().forEach((e) => rec.long.push(e.duration))); po.observe({ type: 'longtask' }); } catch { /* not everywhere */ }
+    rec.stop = () => { rec.on = false; po?.disconnect(); };
+    // sampled once the frame's callbacks are done (Cinder's own frame included), so a frame is read as it was drawn, never one frame behind
+    const frame = (now: number) => {
+      if (!rec.on) return;
+      setTimeout(sample, 0, now);
+      requestAnimationFrame(frame);
+    };
+    const sample = (now: number) => {
+      if (!rec.on) return;
+      const body = q('.k-cinder-live__body'), wrap = q('.k-cinder-live'), sh = q('.k-cinder-live__shadow'), svg = q('.k-cinder-live__body svg');
+      if (body && wrap && sh && svg) {
+        const s = window.Kiln.cinder.live().state(), [bx, by] = at(body), [sx, sy, ssx] = at(sh), pr = s.perch?.isConnected ? s.perch.getBoundingClientRect() : null;
+        rec.f.push({ pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: wrap.closest<HTMLElement>('.k-cinder-layer')!.hidden ? 0 : +getComputedStyle(wrap).opacity, mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML });
+        rec.layout.add(LAYOUT.map((k) => { const el = q(k)!, cs = getComputedStyle(el); return [cs.width, cs.height, cs.left, cs.top, cs.right, cs.bottom, cs.margin, cs.padding].join(','); }).join('|'));
+      }
+    };
+    requestAnimationFrame(frame);
+  }, ANCHOR);
+}
+export async function stopRecording(page: Page): Promise<Recording> {
+  return page.evaluate(() => { const w = window as W; const r = w.__rec!; r.stop?.(); return { frames: r.f, layout: [...r.layout], long: r.long }; });
+}
+
+/** The room: a stage over the page (so only what is set up here is seen), and perches in it. `fixed` positions are viewport pixels. */
+export type Perch = { id: string; left: number; top: number; width: number; where?: string };
+export async function arena(page: Page, perches: Perch[], opts: { sit?: string; mood?: string; home?: string } = {}) {
+  await page.evaluate(([list, o]) => {
+    document.getElementById('arena')?.remove();
+    const stage = document.createElement('div');
+    stage.id = 'arena';
+    stage.style.cssText = 'position:fixed;inset:0;z-index:20;background:#18181b;overflow:hidden';
+    for (const p of list) {
+      const d = document.createElement('div');
+      d.id = p.id; d.setAttribute('data-cinder-perch', p.where ?? 'center');
+      d.style.cssText = `position:absolute;left:${p.left}px;top:${p.top}px;width:${p.width}px;height:40px;background:#34343b;border-radius:6px`;
+      stage.appendChild(d);
+    }
+    document.body.appendChild(stage);
+    const c = window.Kiln.cinder.live();
+    c.dozeAfter = 600_000;
+    if (o.home) c.homeSelector = o.home;
+    if (o.sit) c.sit(document.getElementById(o.sit)!);
+    c.mood((o.mood ?? 'listening') as CinderMood);       // listening: no idle fidgets to come between a test and what it measures
+  }, [perches, opts] as const);
+  await page.waitForFunction(() => { const s = window.Kiln.cinder.live().state(); return s.shown && s.mode === 'rest'; });
+  await page.waitForTimeout(500);
+}
+
+/** Where Cinder's base is drawn now: the transform of its body, read from the page. */
+export const drawn = (page: Page) => page.evaluate((anchor) => {
+  const t = getComputedStyle(document.querySelector('.k-cinder-live__body')!).transform, m = t && t !== 'none' ? new DOMMatrix(t) : new DOMMatrix();
+  return { x: m.m41 + anchor[0], y: m.m42 + anchor[1] };
+}, ANCHOR);
+export const state = (page: Page) => page.evaluate(() => {
+  const s = window.Kiln.cinder.live().state();
+  return { x: s.x, y: s.y, mode: s.mode, pose: s.pose, mood: s.mood, look: s.look, shown: s.shown, busy: s.busy, hover: s.hover, pressed: s.pressed, perch: (s.perch as HTMLElement | null)?.id || (s.perch as HTMLElement | null)?.className || null, work: !!s.work };
+});
+/** Picks Cinder up where the hand lands: `fx`, `fy` across and down its body. Returns the grab: where the pointer is, and where Cinder's base is from there. */
+export async function grab(page: Page, fx = 0.3, fy = 0.7) {
+  const hb = await hitBox(page), at: [number, number] = [hb.x + hb.w * fx, hb.y + hb.h * fy];
+  await page.mouse.move(at[0], at[1]);
+  await sleep(80);
+  await page.mouse.down();
+  return { at, ox: hb.cx - at[0], oy: hb.y + hb.h - at[1] };
+}
+/** Waits until Cinder is resting and idle (a hop, a landing, a shake are over). */
+export const still = (page: Page, timeout = 10_000) => page.waitForFunction(() => { const s = window.Kiln.cinder.live().state(); return s.mode === 'rest' && !s.busy; }, undefined, { timeout });
+/** Cinder's body (the part that takes the pointer), in the middle of the page's coordinates. */
+export const hitBox = (page: Page) => page.evaluate(() => { const r = document.querySelector('.k-cinder-live__hit')!.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, cx: r.left + r.width / 2, cy: r.top + r.height / 2 }; });
+
+/** Cinder has been resting and idle for `quiet` ms running: the app's own reactions and trips (a startle, a nod, a hop to its work) are over. */
+export const quiet = (page: Page, ms = 1300, timeout = 25_000) => page.waitForFunction(([want]) => {
+  const w = window as Window & { __q?: number };
+  const s = window.Kiln.cinder.live().state(), now = performance.now();
+  if (s.mode !== 'rest' || s.busy) { w.__q = now; return false; }
+  if (w.__q == null) w.__q = now;
+  return now - w.__q >= want;
+}, [ms], { timeout, polling: 100 });
+
+export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** The pointer moves the way a hand does: a point every ~`every` ms along the path. Returns where it ended. */
+export async function glide(page: Page, from: [number, number], to: [number, number], steps: number, every = 14): Promise<[number, number]> {
+  for (let i = 1; i <= steps; i++) {
+    await page.mouse.move(from[0] + (to[0] - from[0]) * i / steps, from[1] + (to[1] - from[1]) * i / steps);
+    if (every) await sleep(every);
+  }
+  return to;
+}
+/** Logs every pointer move in the page, with the time the browser stamped it: the velocity of the hand, measured apart from Cinder's idea of it. */
+export async function logPointer(page: Page) {
+  await page.evaluate(() => {
+    const w = window as Window & { __pm?: { t: number; x: number; y: number }[] };
+    w.__pm = [];
+    document.addEventListener('pointermove', (e) => w.__pm!.push({ t: e.timeStamp, x: e.clientX, y: e.clientY }), { capture: true, passive: true });
+  });
+}
+/** The hand's velocity (px/s) over the last 100 ms of moves before `before` (a performance.now() time in the page, default now). */
+export const handSpeed = (page: Page) => page.evaluate(() => {
+  const pm = (window as Window & { __pm?: { t: number; x: number; y: number }[] }).__pm ?? [];
+  const end = pm[pm.length - 1];
+  if (!end) return [0, 0] as [number, number];
+  const from = pm.find((p) => end.t - p.t <= 100) ?? end, dt = end.t - from.t;
+  return (dt > 0 ? [(end.x - from.x) / dt * 1000, (end.y - from.y) / dt * 1000] : [0, 0]) as [number, number];
+});
+
+/** Frames between two moments, or from a predicate on. */
+export const between = (fs: Frame[], from: (f: Frame) => boolean, to: (f: Frame) => boolean = () => false) => {
+  const a = fs.findIndex(from);
+  if (a < 0) return [] as Frame[];
+  const rest = fs.slice(a), b = rest.findIndex((f, i) => i > 0 && to(f));
+  return b < 0 ? rest : rest.slice(0, b + 1);
+};
+export const air = (f: Frame) => f.mode === 'air';
+/** Per-frame steps of a series. */
+export const steps = (ns: number[]) => ns.slice(1).map((n, i) => n - ns[i]);
+/** A least-squares quadratic through (t ms, v px): its curvature `a` (px/s², the second derivative) and the largest |residual|. A parabola leaves < 2.5 px (whole-pixel positions). */
+export function quadraticFit(ms: number[], vs: number[]) {
+  const ts = ms.map((t) => (t - ms[0]) / 1000);      // seconds from the first sample: the powers stay small
+  const S = (k: number) => ts.reduce((a, t) => a + t ** k, 0), R = (k: number) => ts.reduce((a, t, i) => a + t ** k * vs[i], 0);
+  const det = (m: number[][]) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const A = [[S(0), S(1), S(2)], [S(1), S(2), S(3)], [S(2), S(3), S(4)]], r = [R(0), R(1), R(2)], d = det(A);
+  const col = (c: number) => det(A.map((row, i) => row.map((v, j) => (j === c ? r[i] : v)))) / d;
+  const [c0, c1, c2] = [col(0), col(1), col(2)];
+  return { a: 2 * c2, resid: Math.max(...ts.map((t, i) => Math.abs(vs[i] - (c0 + c1 * t + c2 * t * t)))) };
+}
+
+/** A frame strip: the sampled frames of one move as the sprite was drawn, in a row, with where and when under each. Written to out/<name>.png. */
+export async function strip(page: Page, name: string, frames: Frame[], opts: { every?: number; max?: number; note?: (f: Frame, i: number) => string } = {}) {
+  const every = opts.every ?? Math.max(1, Math.ceil(frames.length / (opts.max ?? 14)));
+  const picks = frames.filter((_, i) => i % every === 0 || i === frames.length - 1);
+  const t0 = frames[0]?.t ?? 0;
+  const cells = picks.map((f, i) => {
+    const note = opts.note ? opts.note(f, i) : `${Math.round(f.t - t0)}ms ${f.mode} ${f.pose}\n${Math.round(f.x)},${Math.round(f.y)}  o${f.o.toFixed(2)}`;
+    return `<figure><div class="cell"><svg width="64" height="52" viewBox="0 0 32 26" shape-rendering="crispEdges" style="opacity:${Math.max(0.15, f.o)}">${f.svg}</svg></div><figcaption>${note.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>')}</figcaption></figure>`;
+  }).join('');
+  const html = `<!doctype html><meta charset=utf-8><body style="margin:0;background:#101012;color:#b7b7bd;font:11px/14px ui-monospace,monospace"><div style="display:flex;flex-wrap:wrap;gap:6px;padding:10px;width:${Math.min(picks.length, 7) * 112 + 20}px">${cells}</div><style>figure{margin:0;width:106px}.cell{background:#1d1d21;height:60px;display:flex;align-items:center;justify-content:center;border-radius:4px}figcaption{padding-top:3px;white-space:normal}</style>`;
+  const ctx = await page.context().browser()!.newContext({ viewport: { width: 800, height: 400 }, deviceScaleFactor: 2 });
+  try {
+    const p = await ctx.newPage();
+    await p.setContent(html);
+    mkdirSync(OUT, { recursive: true });
+    await p.locator('body > div').screenshot({ path: path.join(OUT, `${name}.png`) });
+  } finally { await ctx.close(); }
+}
+/** A path strip: the page as it was, with every sampled position of the body laid over it. out/<name>.png. */
+export async function trail(page: Page, name: string, frames: Frame[], clip?: { x: number; y: number; width: number; height: number }) {
+  mkdirSync(OUT, { recursive: true });
+  const file = path.join(OUT, `${name}.png`);
+  const dots = frames.filter((f) => f.o > 0.05).map((f, i, all) => `<circle cx="${f.x}" cy="${f.y}" r="${i === 0 || i === all.length - 1 ? 5 : 2.5}" fill="${f.mode === 'air' ? '#ff8a1f' : f.mode === 'drag' ? '#5ab0ff' : '#ffe2a0'}" opacity="${0.35 + 0.65 * i / all.length}"/>`).join('');
+  await page.evaluate((svg) => {
+    document.getElementById('trail')?.remove();
+    const d = document.createElement('div');
+    d.id = 'trail'; d.style.cssText = 'position:fixed;inset:0;z-index:29;pointer-events:none';
+    d.innerHTML = `<svg width="100%" height="100%">${svg}</svg>`;
+    document.body.appendChild(d);
+  }, dots);
+  await page.screenshot({ path: file, clip });
+  await page.evaluate(() => document.getElementById('trail')?.remove());
+  return file;
+}
+export function writeJson(name: string, data: unknown) { mkdirSync(OUT, { recursive: true }); writeFileSync(path.join(OUT, name), JSON.stringify(data)); }
+

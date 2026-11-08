@@ -19,6 +19,7 @@ export const useLiveCinderShown = () => useSyncExternalStore(subscribe, liveCind
 /**
  * The page's one live Cinder, at home on `home` (a selector). Kiln keeps one per document, so a page that uses it shows it
  * and a page that leaves hides it; it mounts after the page's first commit, so it is already sitting at home on first paint.
+ * Calling it again with another `home` (the next page's composer) moves home there; Cinder fades in at it rather than cross the screen.
  */
 export function useCinder(home: string): CinderApi | null {
   const api = useSyncExternalStore(subscribe, () => live, () => null);

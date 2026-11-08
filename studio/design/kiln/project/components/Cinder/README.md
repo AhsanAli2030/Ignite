@@ -48,9 +48,10 @@ var cinder = Kiln.cinder.live({ home: '.k-composer', scale: 2, dozeAfter: 25000 
 | `cinder.react(kind)` | `nod` (a tiny hop in place), `delight` (a higher hop, happy eyes, sparks shaken loose on landing), `startle` (jumps back, then settles into `help`), `done` (the white-hot burst, then it cools). Resolves when it's finished |
 | `cinder.attend(el, ms)` | Looks at something, such as an error card, for a moment (2.4 seconds by default) |
 | `cinder.dozeAfter` | Milliseconds without input before it dozes (25000) |
-| `cinder.state()` | `{ x, y, mode, mood, pose, perch, work, shown, busy, hover }`, for tests |
+| `cinder.homeSelector` | Where home is. A later page's `Kiln.cinder.live({ home })` replaces it, so a route that changes the composer keeps the one Cinder |
+| `cinder.state()` | `{ x, y (where it is drawn), mode, mood, pose, look, perch, work, shown, busy, hover }`, for tests |
 
-A newer trip replaces an older one, which resolves `false`; reactions never pile up. Cinder never speaks.
+A newer trip replaces an older one, which resolves `false`; reactions never pile up. A newer trip in mid-hop re-targets it in the air: it goes on from where it is on screen, at the speed it has, and never lands on the old target. Cinder never speaks.
 
 ### How it lives
 - **It sits on things.** Its bottom row rests on the perch's top edge. It rides the perch through scroll, resize and layout changes. When the edge scrolls out of sight it hides, and when the edge comes back so does it.
@@ -71,12 +72,14 @@ A newer trip replaces an older one, which resolves `false`; reactions never pile
 - **Dozing:** after 25 seconds with no input and nothing asked of it, it dozes: eyes shut, a wisp of smoke, and a slow breath. Moving the pointer wakes it with a little shake.
 - **Direct interaction:**
   - **Hover:** it lifts a pixel and opens its eyes wide.
+  - **Press:** it braces at once (the crouch frame, eyes wide), before the hand has moved. Pressed while it is in the air, it is caught there.
   - **Click:** it hops in place with happy eyes and a few sparks, at most once a second. Rapid clicks make it roll its eyes and shake it off quietly.
   - **Drag:** press and move 4px to pick it up. Touch works the same way.
-    - While carried it dangles in the stretch frame, eyes wide and looking down.
-    - It leans with the pointer's speed, and settles when held still.
-    - A small shadow marks where it will land.
-  - **Drop:** it falls with gravity (a flick tosses it) onto the first perch below. If there is none, it goes to the nearest perch, else home. It lands with a squash and a shake, and after a moment returns to its work if it had some.
+    - It follows the pointer 1:1 and keeps the grab: wherever on its body it was taken stays under the hand. It hangs two sprite pixels lower, settling there on a spring.
+    - Past the window's edge it rubber-bands: the hand draws it out, and it never follows all the way (`Kiln.motion.rubberband`).
+    - While carried it dangles in the stretch frame, eyes wide and looking down. It leans with the pointer's speed (the last 100 ms of it), and settles when held still.
+    - A small shadow marks where it will land, from where the pointer's speed would take it.
+  - **Drop:** the pointer's speed is handed to it. It lands on the perch nearest where that speed would take it (`Kiln.motion.project`): the first perch below that point, else the nearest, else home. A hand that was still lets it fall straight down; a flick throws it. Down, gravity does the work; sideways, a spring carries the throw (less damped after a throw); a perch above or far across is a hop that leaves from where it is at the speed it has. It lands with a squash and a shake, and after a moment returns to its work if it had some.
 
 ### Wiring it to Studio's states (one line each)
 | State | Call |
@@ -101,8 +104,9 @@ A newer trip replaces an older one, which resolves `false`; reactions never pile
 - **Performance:**
   - Sprite frames come from the shared ticker at about nine a second, and redraw only when the frame changes.
   - rAF runs only while it moves, is carried, or its perch moves.
-  - Positioning is `translate3d` in whole pixels.
-  - Nothing runs in a hidden tab.
+  - Positioning is `translate3d` in whole pixels; only transform and opacity are ever animated (its shadow is scaled, never resized).
+  - Nothing runs in a hidden tab. A tab that goes hidden stops it; back, if its place moved meanwhile, it is simply there, faded in.
+  - A perch that moves is followed: 1:1 while it is scrolled, dragged or animated, and a perch that jumps (a relayout) is eased along on a spring, never a snap. A perch that is drawn again in the same place changes nothing; one that is gone sends it home.
 
 ## Rules (drawings)
 - **Where it appears:** Home's empty state, Home beside the composer while drafting, the stage footer while Studio works, the first finished build, a sleeping or failed preview, and empty states in the Technical views.

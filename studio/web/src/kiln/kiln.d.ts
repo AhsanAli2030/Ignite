@@ -16,7 +16,12 @@ interface KilnCinderLive {
   react(kind: 'nod' | 'delight' | 'startle' | 'done'): Promise<boolean>;
   attend(el: Element, ms?: number): void;
   dozeAfter: number;
-  state(): { x: number; y: number; mode: string; mood: CinderMood; pose: string; perch: Element | null; work: Element | null; shown: boolean; busy: boolean; hover: boolean };
+  /** Where it is drawn (x, y: the middle of its bottom edge), what it is doing, and where its eyes point (-1, 0 or 1 on each axis). */
+  state(): { x: number; y: number; mode: string; mood: CinderMood; pose: string; look: [number, number]; pressed: boolean; perch: Element | null; work: Element | null; shown: boolean; busy: boolean; hover: boolean };
+  /** Where home is. A later page's `Kiln.cinder.live({ home })` replaces it. */
+  homeSelector: string;
+  /** Its fixed layer: the one `.k-cinder-layer` of the page. */
+  el: HTMLElement;
 }
 
 /** A spring on one axis. Units: px, seconds, px/s. */
