@@ -96,6 +96,8 @@ export function stopSummary(kind: StopKind, r: Resume, limits: { costUsd: number
       return 'The spec isn’t ready to build: approve its data model and look first.';
     case 'generator':
       return `The generator couldn’t turn the pages into an app${kept}.`;
+    case 'start':
+      return `The site didn’t start${kept}.`;
     case 'unresolved':
       return `The build met a problem it couldn’t fix by itself${kept}.`;
     default:
@@ -105,8 +107,9 @@ export function stopSummary(kind: StopKind, r: Resume, limits: { costUsd: number
 
 /**
  * Why a build stopped, as a clause that finishes "The build stopped: …" (the Build page's ErrorCard, when no one page is to
- * blame). `said`: what the run's own stop.json gave, for a stop it knew the cause of. None for the person's Stop, missing
- * setup, an unready spec and a kind it does not know: the page then says only that it stopped.
+ * blame). `said`: what the run's own stop.json gave, for a stop it knew the cause of (an `unresolved` one without it says that
+ * a check fails: it only says so when one did). None for the person's Stop, missing setup, an unready spec and a kind it does
+ * not know: the page then says only that it stopped.
  */
 export function stopReason(kind: StopKind, limits: { costUsd: number; minutes: number }, said?: unknown): string | undefined {
   switch (kind) {
@@ -122,8 +125,10 @@ export function stopReason(kind: StopKind, limits: { costUsd: number; minutes: n
       return 'the generator couldn’t turn the pages into an app';
     case 'crash':
       return 'Studio hit a problem of its own';
+    case 'start':
+      return 'the site didn’t start';
     case 'unresolved':
-      return cleanReason(said) ?? 'a check still fails on it';
+      return cleanReason(said) ?? 'one of its checks still fails';
     default:
       return undefined;
   }
@@ -131,11 +136,15 @@ export function stopReason(kind: StopKind, limits: { costUsd: number; minutes: n
 
 /**
  * The `stop` of a build's `done` event: how it ended, whether it can continue, and why (the clause for "The build stopped: …",
- * and the page it was stuck on when its run said). `said`: what the run's own stop.json gave.
+ * and the page it was stuck on when its run said). `r`: what an app's stopped build keeps (a website's has none: a rebuild keeps
+ * every part already written, so it can go on unless Claude is not set up). `said`: what the run's own stop.json gave.
  */
-export function stopInfo(kind: StopKind, r: Resume, limits: { costUsd: number; minutes: number }, message: string, said: Pick<Stop, 'page' | 'reason'> = {}): StopInfo {
+export function stopInfo(kind: StopKind, r: Resume | undefined, limits: { costUsd: number; minutes: number }, message: string, said: Pick<Stop, 'page' | 'reason'> = {}): StopInfo {
   const reason = stopReason(kind, limits, said.reason);
-  return { kind, resumable: r.ok, ready: r.ready, total: r.total, detail: message.slice(0, 600), ...(reason ? { reason } : {}), ...(said.page ? { page: said.page } : {}) };
+  return {
+    kind, resumable: r ? r.ok : kind !== 'setup', ...(r ? { ready: r.ready, total: r.total } : {}), detail: message.slice(0, 600),
+    ...(reason ? { reason } : {}), ...(said.page ? { page: said.page } : {}),
+  };
 }
 
 export type Simplified = { id: string; title: string; path?: string; kind: 'page' | 'chrome' };

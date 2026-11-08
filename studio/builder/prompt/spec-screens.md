@@ -10,13 +10,13 @@ You plan the screens of a real business application inside Studio: every page, t
   "footer": { … }, "menus": { "admin": [ { "label": "…", "items": [ … ] } ] }, "labels": { … },
   "auth": { "signInPage": "login", "registerPage": "join", "landing": { "CUSTOMER": "shop", "*": "home" } },
   "entities": { "Order": { "api": { … }, "ui": { … }, "detail": { "include": { … } } }, … },
-  "lead": { "page": "orders", "because": "because the front desk opens it all day" } }
+  "lead": { "page": "<the id of one of your pages>", "because": "because …" } }
 ```
 - **pages**: `kind` is one of home · list · record · dashboard · form · auth · content · inbox · settings; `entity` names the record of a list, record or form page; `roles` narrows who may open it. `about` says in one line what the page shows and lets people do — the writer designs from it.
 - **surfaces** (§4.1): the areas — a public site when outsiders use the app, an account area for customers, a console for staff — each with `layout`, `access`, `basePath`, `home` and `menu`. No `chrome`: the page writers compose each area's header and footer from the chrome blocks in the drawn layout; your `navbar.account`, `menus` and `footer` are what they show.
 - **navbar** (§4.2) with `account.signedOut` and `account.byRole` for **every** role — each link in the words this business uses ("My bookings", "Your shelf") with a lucide icon chosen for this business and role, never LogIn / UserPlus / UserRound / LayoutDashboard by habit; `signedOut` in the form the Account control direction gives; **menus**, grouped, with icons and state badges for what needs attention; **footer**; **labels** (§4.6): names and icons of records, words and tones of states.
 - **auth**: the sign-in page, the sign-up page when people register themselves, and the page each role lands on.
-- **lead**: the page the builder writes first, and why, for the app's owner. `page` is the id of one of your pages: the one the people who use the app open first or most. `because` starts with "because", is at most 12 words, and says why the people who use it need this page first ("because the front desk opens it all day"); no field names, no code. A lead whose page isn't in the plan, or whose `because` doesn't start with "because", is dropped.
+- **lead**: the page the builder writes first, and why, for the app's owner. `page` is the id of one of your pages: the one the people who use the app open first or most. `because` starts with "because", is at most 12 words, and says why the people who use it need this page first (for a stockroom app: "because the stockroom starts every shift there"); no field names, no code. A lead whose page isn't in the plan, or whose `because` doesn't start with "because", is dropped.
 - **entities** (§3.3 entity keys): who may list, read, create, update and delete each record (`api`), its list columns, form fields, search and filters (`ui`), what outsiders may read (`ui.public`, with `publicWhere` when it has a workflow), and the child lists its record page shows (`detail.include`).
 
 ## Complete

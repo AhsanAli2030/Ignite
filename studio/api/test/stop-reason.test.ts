@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { stopIn, writeStop } from '../../builder/src/stop';
 import { readStop, stopInfo, stopReason } from '../src/studio/jobs/stop-reason';
 import type { StopKind } from '../src/studio/shared';
 
@@ -27,6 +28,11 @@ describe('stopReason', () => {
     expect(stopReason('restart', limits)).toBe('Studio restarted while it ran');
     expect(stopReason('generator', limits)).toBe('the generator couldn’t turn the pages into an app');
     expect(stopReason('crash', limits)).toBe('Studio hit a problem of its own');
+    expect(stopReason('start', limits)).toBe('the site didn’t start');
+  });
+
+  test('a site that would not start says so, whatever a run said besides', () => {
+    expect(stopReason('start', limits, 'a picture is missing')).toBe('the site didn’t start');
   });
 
   test('the time and the cost read the job’s own limits', () => {
@@ -34,12 +40,12 @@ describe('stopReason', () => {
     expect(stopReason('cost', { costUsd: 7.5, minutes: 45 })).toBe('it reached its $7.5 limit');
   });
 
-  test('unresolved: what the run said, else a check still fails', () => {
+  test('unresolved: what the run said, else one of its checks still fails', () => {
     expect(stopReason('unresolved', limits, 'appointments don’t keep a room yet')).toBe('appointments don’t keep a room yet');
     expect(stopReason('unresolved', limits, 'appointments don’t keep a room yet.')).toBe('appointments don’t keep a room yet');
-    expect(stopReason('unresolved', limits)).toBe('a check still fails on it');
-    expect(stopReason('unresolved', limits, '  ')).toBe('a check still fails on it');
-    expect(stopReason('unresolved', limits, 7)).toBe('a check still fails on it');
+    expect(stopReason('unresolved', limits)).toBe('one of its checks still fails');
+    expect(stopReason('unresolved', limits, '  ')).toBe('one of its checks still fails');
+    expect(stopReason('unresolved', limits, 7)).toBe('one of its checks still fails');
   });
 
   test('the person’s Stop, missing setup, an unready spec and a kind it does not know have none: the page says only that it stopped', () => {
@@ -91,5 +97,26 @@ describe('stopInfo', () => {
     const info = stopInfo('user', { ok: true, ready: 3, total: 8 }, limits, 'Cancelled by you');
     expect('reason' in info).toBe(false);
     expect('page' in info).toBe(false);
+  });
+});
+
+describe('a website’s stop', () => {
+  test('has no resume to keep: it can go on (a rebuild keeps what is written) unless Claude is not set up', () => {
+    expect(stopInfo('cost', undefined, limits, 'Stopped at the $12 cost limit')).toEqual({ kind: 'cost', resumable: true, detail: 'Stopped at the $12 cost limit', reason: 'it reached its $12 limit' });
+    expect(stopInfo('setup', undefined, limits, 'Claude access isn’t set up')).toEqual({ kind: 'setup', resumable: false, detail: 'Claude access isn’t set up' });
+  });
+
+  test('a site that would not start is told as that, not as a check that failed', () => {
+    expect(stopInfo('start', undefined, limits, 'The site didn’t start.')).toEqual({ kind: 'start', resumable: true, detail: 'The site didn’t start.', reason: 'the site didn’t start' });
+  });
+
+  test('the runner’s stop.json carries its kind to the worker: the builder writes it, the worker reads it, the page gets the reason', () => {
+    const dir = path.join(root, 'site-runner');
+    mkdirSync(dir, { recursive: true });
+    stopIn(dir);
+    writeStop({ kind: 'start', message: 'The site didn’t start.' });
+    const said = readStop(dir)!;
+    expect(said.kind).toBe('start');
+    expect(stopInfo(said.kind, undefined, limits, said.message, said).reason).toBe('the site didn’t start');
   });
 });

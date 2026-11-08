@@ -13,7 +13,7 @@
  * continues another (`base`: that build's run) starts from that run's pages as they stand, and follows them while they replay.
  * No React here: the host (build.tsx) re-renders on `subscribe`.
  */
-import { cleanReason, type DesignTokens, type MapData, type MapNode, type PageState, type PieceState, type Sketch, type StopInfo, type StoredJobEvent } from 'studio-shared';
+import { cleanLead, cleanReason, type DesignTokens, type MapData, type MapNode, type PageState, type PieceState, type Sketch, type StopInfo, type StoredJobEvent } from 'studio-shared';
 import { foldBuild } from '@/components/studio/build/build-state';
 import { describe } from '@/components/studio/build/describe';
 import type { MiniPart } from '@/components/studio/build/page-sketch';
@@ -144,7 +144,7 @@ export function journey(d: MapData): string[] {
  */
 export function errorSentence(run: BuildRun | undefined, page: BuildPage | undefined): string {
   const failed = page?.show === 'failed' ? page : undefined;
-  if (failed) return `I couldn’t finish the ${failed.title} page${cleanReason(failed.reason) ? `: ${cleanReason(failed.reason)}` : ''}.`;
+  if (failed) return `I couldn’t finish the ${failed.title} page${failed.reason ? `: ${failed.reason}` : ''}.`;   // its reason was read when the page was folded
   const why = cleanReason(run?.outcome?.stop?.reason);
   if (why) return `The build stopped: ${why}.`;
   return page ? `I couldn’t finish the ${page.title} page.` : 'The build stopped before it finished.';
@@ -231,7 +231,7 @@ export class BuildRun {
     this.seen.add(e.seq);
     this.events.push(e);
     // said once: a replay after a reconnect brings the same event again, and a second one never makes a second line
-    if (e.type === 'build.lead' && !this.lead && typeof e.page === 'string' && e.page) this.lead = { page: e.page, ...(cleanReason(e.because) ? { because: cleanReason(e.because) } : {}) };
+    if (e.type === 'build.lead' && !this.lead) this.lead = cleanLead(e) ?? null;
     if (!instant) this.watched = true;
     this.safely(() => this.update(!instant));
   }

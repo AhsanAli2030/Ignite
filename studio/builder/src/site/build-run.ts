@@ -16,8 +16,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { cleanReason, siteBriefSchema, type PlanPage, type PlanSection, type SiteLook, type SitePageState, type SitePlan, type SiteSectionState } from 'studio-shared';
-import { STUCK, abort, costStopped, def, reply, run, setMaxCost, type Agent, type AnyTool } from '../agent.ts';
+import { cleanReason, siteBriefSchema, type PlanPage, type StopKind, type PlanSection, type SiteLook, type SitePageState, type SitePlan, type SiteSectionState } from 'studio-shared';
+import { abort, costStopped, def, reply, run, setMaxCost, type Agent, type AnyTool } from '../agent.ts';
 import { authProblem } from '../auth.ts';
 import { emit, log } from '../events.ts';
 import { stopIn, writeStop } from '../stop.ts';
@@ -185,6 +185,9 @@ async function writeAll(ctx: Ctx, todo: Part[], system: string, saved: (t: Part)
 
 /* ---------- fixers ---------- */
 
+/** A website fixer's optional word on why it could not finish: what the site's owner reads on the Build page. */
+const SITE_STUCK = z.string().optional().describe('If you can’t fix a problem and the cause is outside the files you can change (something the plan lacks, a picture that isn’t there, a form with nowhere to send), say why for the site’s owner in at most 12 plain words: no code, no file names.');
+
 function fixerTools(ctx: Ctx, onDone: (stuck?: string) => void): AnyTool[] {
   return [
     def(tool('read_file', 'Reads a file under src/.', { path: z.string() }, async ({ path: rel }) => {
@@ -199,7 +202,7 @@ function fixerTools(ctx: Ctx, onDone: (stuck?: string) => void): AnyTool[] {
       const r = ctx.files.put(rel, code);
       return r.ok ? reply(r.fixed.length ? { ok: true, repaired: r.fixed } : { ok: true }) : reply(`Not written. ${r.reasons.slice(0, 6).join(' ')}`, true);
     })),
-    def(tool('done', 'Finish: a line on what you fixed.', { summary: z.string(), stuck: STUCK }, async ({ stuck }) => { onDone(stuck); return reply('ok — finished; stop here.'); })),
+    def(tool('done', 'Finish: a line on what you fixed.', { summary: z.string(), stuck: SITE_STUCK }, async ({ stuck }) => { onDone(stuck); return reply('ok — finished; stop here.'); })),
   ];
 }
 
@@ -221,9 +224,12 @@ async function fix(ctx: Ctx, id: string, problems: string, focus: string[]): Pro
   return why;
 }
 
-/** `at`: the page it is stuck on (its path) and why its fixer said, for stop.json and the Build page's ErrorCard. */
+/**
+ * `at`: the page it is stuck on (its path) and why its fixer said, for stop.json and the Build page's ErrorCard; `kind`: how it
+ * ended (a check it could not get past, unless it says otherwise).
+ */
 class Stop extends Error {
-  constructor(message: string, readonly at: { page?: string; reason?: string } = {}) {
+  constructor(message: string, readonly at: { page?: string; reason?: string } = {}, readonly kind: StopKind = 'unresolved') {
     super(message);
   }
 }
@@ -268,7 +274,7 @@ async function visitPages(ctx: Ctx, pages: PlanPage[]): Promise<Issue[]> {
 async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fixRounds: number }> {
   emit({ type: 'phase', phase: 'check', label: 'Final checks' });
   const { plan, files, inspector } = ctx;
-  if (!(await inspector.siteUp(90_000))) throw new Stop('The site didn’t start.');
+  if (!(await inspector.siteUp(90_000))) throw new Stop('The site didn’t start.', {}, 'start');
   const totalVisits = plan.pages.length * (ctx.look.palette.dark ? 3 : 2);
   let visitPending = plan.pages;
   let formsPending = plan.forms;
@@ -276,9 +282,10 @@ async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fix
   let left: Issue[] = [];
   let warnings = new Map<string, Issue>();
   let fixRounds = 0;
-  // why a page's fixer said it could not finish it, by the page's path (the last fixer's word stands)
+  // why a page's fixer said it could not finish it, by the page's path. Fixers run side by side, several on one page: a word is
+  // kept until a fixer gives another, and only goes when the page has nothing left failing (below), never because a fixer was silent
   const reasons = new Map<string, string>();
-  const about = (path_: string | undefined) => (why?: string) => { if (path_) { if (why) reasons.set(path_, why); else reasons.delete(path_); } };
+  const about = (path_: string | undefined) => (why?: string) => { if (path_ && why) reasons.set(path_, why); };
   const pageOfForm = (key: string) => plan.pages.find((p) => p.sections.some((s) => s.copy.form === key))?.path ?? '/';
 
   for (let round = 0; ; round++) {
@@ -298,6 +305,8 @@ async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fix
     const formErrors = sent.flat();
     emit({ type: 'site.gate', gate: 'forms', ok: !formErrors.length, errors: formErrors.length, detail: formErrors.length ? formErrors[0].what.slice(0, 300) : plan.forms.length ? `${plan.forms.length} form${plan.forms.length === 1 ? '' : 's'} sent with sample answers and received` : 'This site has no forms' });
     left = [...pageErrors, ...formErrors];
+    const failing = new Set([...left.map((i) => i.page), ...stubs.map((t) => t.page)]);
+    for (const at of [...reasons.keys()]) if (!failing.has(at)) reasons.delete(at);   // a page that passes has no reason left
 
     const clean = types.ok && bundle.ok && !left.length && !stubs.length;
     if (clean) break;
@@ -434,7 +443,7 @@ async function main() {
 main().catch((e) => {
   const message = (e as Error).message ?? String(e);
   log(message);
-  writeStop({ kind: costStopped() ? 'cost' : e instanceof Stop ? 'unresolved' : 'crash', message: message.slice(0, 500), ...(e instanceof Stop ? e.at : {}) });
+  writeStop({ kind: costStopped() ? 'cost' : e instanceof Stop ? e.kind : 'crash', message: message.slice(0, 500), ...(e instanceof Stop ? e.at : {}) });
   emit({ type: 'error', message: message.slice(0, 500), phase: 'check' });
   process.exit(e instanceof Stop || costStopped() ? 2 : 1);
 });

@@ -203,6 +203,29 @@ const SAY = z.string().optional().describe('One or two sentences, at most 40 wor
 
 /** `onSay`: a first plan's `done` takes `say` too (a change to the plan already has its own line in the thread). */
 function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void; onSay?: (say: string | undefined) => void }): AnyTool[] {
+  /** `done`: refused while the plan has problems; a first plan's takes `say` too. */
+  const finish = (summary: string, say?: string) => {
+    const problems = planProblems(ctx.plan, ctx.assets.map((a) => a.key));
+    // a page of the brief left out is told once: the agent may have folded it into another on purpose
+    const missing = ctx.editing || ctx.missingToldOnce ? [] : ctx.brief.pages.filter((p) => !ctx.plan.pages.some((x) => x.key === p.key || x.path === p.path)).map((p) => p.title);
+    if (missing.length) ctx.missingToldOnce = true;
+    const unplaced = ctx.plan.forms.filter((f) => !ctx.plan.pages.some((p) => p.sections.some((s) => s.copy.form === f.key))).map((f) => f.title);
+    // few pictures are told once, and only where the family leads with them: there may be none that fit, and the site still has to get made
+    const needsPictures = !ctx.editing && !ctx.picturesToldOnce && ctx.family?.photos === 'lead' && ctx.brief.design.imagery === 'photography';
+    const pictures = needsPictures ? new Set(ctx.plan.pages.flatMap((p) => p.sections.flatMap((s) => s.media))).size : 0;
+    const thin = needsPictures && pictures < 3;
+    if (thin) ctx.picturesToldOnce = true;
+    const all = [...problems, ...missing.map((t) => `the brief's page "${t}" isn't in the plan: put it, or call done again if another page covers it`), ...unplaced.map((t) => `the form "${t}" isn't on any page`), ...(thin ? [`the whole site has ${pictures} picture${pictures === 1 ? '' : 's'}, and this design family leads with pictures: look for more that truly fit, or call done again if there are none`] : [])];
+    if (all.length) return reply(`Not finished: ${all.slice(0, 8).join('; ')}`, true);
+    ctx.contentDone = true;
+    opts.onDone(summary);
+    opts.onSay?.(say);
+    return reply('ok — finished; stop here.');
+  };
+  const DONE = 'Finish: a one-line summary. Refused while the plan has unresolved problems.';
+  const done = opts.onSay
+    ? def(tool('done', DONE, { summary: z.string(), say: SAY }, async ({ summary, say }) => finish(summary, say)))
+    : def(tool('done', DONE, { summary: z.string() }, async ({ summary }) => finish(summary)));
   return [
     def(tool('view_photos', `Shows you Unsplash photographs by id, up to ${PHOTOS_AT_ONCE} at once, so you can see what they really show. A picture you haven't seen can't go in a page.`, { ids: z.array(z.string()) }, async ({ ids }) => viewPhotos(ctx, ids))),
     def(tool('set_shell', 'The navigation, footer and forms. Call it before the pages.', { shell: OBJECT }, async ({ shell }) => {
@@ -239,24 +262,7 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void; onSay
       savePlan(ctx);
       return reply({ ok: true, pages: pages.map((x) => x.key) });
     })),
-    def(tool('done', 'Finish: a one-line summary. Refused while the plan has unresolved problems.', (opts.onSay ? { summary: z.string(), say: SAY } : { summary: z.string() }) as { summary: z.ZodString; say: typeof SAY }, async ({ summary, say }) => {
-      const problems = planProblems(ctx.plan, ctx.assets.map((a) => a.key));
-      // a page of the brief left out is told once: the agent may have folded it into another on purpose
-      const missing = ctx.editing || ctx.missingToldOnce ? [] : ctx.brief.pages.filter((p) => !ctx.plan.pages.some((x) => x.key === p.key || x.path === p.path)).map((p) => p.title);
-      if (missing.length) ctx.missingToldOnce = true;
-      const unplaced = ctx.plan.forms.filter((f) => !ctx.plan.pages.some((p) => p.sections.some((s) => s.copy.form === f.key))).map((f) => f.title);
-      // few pictures are told once, and only where the family leads with them: there may be none that fit, and the site still has to get made
-      const needsPictures = !ctx.editing && !ctx.picturesToldOnce && ctx.family?.photos === 'lead' && ctx.brief.design.imagery === 'photography';
-      const pictures = needsPictures ? new Set(ctx.plan.pages.flatMap((p) => p.sections.flatMap((s) => s.media))).size : 0;
-      const thin = needsPictures && pictures < 3;
-      if (thin) ctx.picturesToldOnce = true;
-      const all = [...problems, ...missing.map((t) => `the brief's page "${t}" isn't in the plan: put it, or call done again if another page covers it`), ...unplaced.map((t) => `the form "${t}" isn't on any page`), ...(thin ? [`the whole site has ${pictures} picture${pictures === 1 ? '' : 's'}, and this design family leads with pictures: look for more that truly fit, or call done again if there are none`] : [])];
-      if (all.length) return reply(`Not finished: ${all.slice(0, 8).join('; ')}`, true);
-      ctx.contentDone = true;
-      opts.onDone(summary);
-      opts.onSay?.(say);
-      return reply('ok — finished; stop here.');
-    })),
+    done,
   ];
 }
 

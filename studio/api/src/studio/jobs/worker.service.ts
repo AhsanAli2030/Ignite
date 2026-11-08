@@ -6,7 +6,7 @@ import { BUILDER_ENTRY, CRAWL, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, claudeChild
 import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, waitHttp, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
-import { LOOK_REQUEST, briefSchema, cleanReason, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type StopKind, type TokenTotals } from '../shared';
+import { LOOK_REQUEST, briefSchema, cleanLead, cleanReason, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type StopKind, type TokenTotals } from '../shared';
 import { SiteRun, SiteWorker } from '../site/site-worker';
 import { UsageService } from '../usage.service';
 import { JobsService } from './jobs.service';
@@ -580,6 +580,11 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     if (!FORWARD.has(e.type)) return;
     // the words a person reads on the Build page are cut here, whatever the builder sent: a fixer's reason for a failed page
     if (e.type === 'build.page' && 'reason' in e) e = { ...e, reason: cleanReason(e.reason) };
+    if (e.type === 'build.lead') {   // the page it begins with must name one; its reason is read as every reason is
+      const lead = cleanLead(e);
+      if (!lead) return;
+      e = { type: 'build.lead', ...lead };
+    }
     await this.emit(run, e as JobEvent);
   }
 

@@ -134,12 +134,12 @@ test('a lead that names no page of the build falls back to the first page', () =
 test('the ErrorCard says why: the page and its reason, the stop’s reason where no page failed, else what it can', () => {
   const stop = (reason?: string) => ev({ type: 'done', ok: false, summary: 's', gaps: [], stop: { kind: 'unresolved', resumable: true, ...(reason ? { reason } : {}) } });
   const failed = new BuildRun('e1', 'App');
-  play(failed, [page('patients', 'planned', { title: 'Patients' }), page('patients', 'failed', { errors: 1, reason: 'appointments don’t keep a room yet' }), stop('a check still fails on it')]);
+  play(failed, [page('patients', 'planned', { title: 'Patients' }), page('patients', 'failed', { errors: 1, reason: 'appointments don’t keep a room yet' }), stop('one of its checks still fails')]);
   expect(failed.pages[0].reason).toBe('appointments don’t keep a room yet');
   expect(errorSentence(failed, failed.pages.find((p) => p.show === 'failed'))).toBe('I couldn’t finish the Patients page: appointments don’t keep a room yet.');
 
   const noReason = new BuildRun('e2', 'App');
-  play(noReason, [page('patients', 'planned', { title: 'Patients' }), page('patients', 'failed', { errors: 1 }), stop('a check still fails on it')]);
+  play(noReason, [page('patients', 'planned', { title: 'Patients' }), page('patients', 'failed', { errors: 1 }), stop('one of its checks still fails')]);
   expect(errorSentence(noReason, noReason.pages[0])).toBe('I couldn’t finish the Patients page.');   // the fixer said nothing: no clause
 
   // a limit stopped it while a page was being written: nothing failed, so the stop says why

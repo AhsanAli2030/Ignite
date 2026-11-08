@@ -35,9 +35,10 @@ export const SPEC_PHASES = [
  * Why a build stopped before Ready. `user`: the person's Stop; `time` / `cost`: the limits they set; `stall`: Claude
  * stopped answering; `restart`: the Studio API restarted under it; `unresolved`: something Studio couldn't fix (named
  * in the detail); `generator`: the generator refused the app; `crash`: Studio itself failed; `setup`: Claude access
- * isn't set up; `spec`: the spec lacks what a build needs. Studio resolves everything else as it goes.
+ * isn't set up; `spec`: the spec lacks what a build needs; `start`: a website's own server wouldn't start (a build had made it, or
+ * was making it). Studio resolves everything else as it goes.
  */
-export type StopKind = 'user' | 'time' | 'cost' | 'stall' | 'restart' | 'unresolved' | 'generator' | 'crash' | 'setup' | 'spec';
+export type StopKind = 'user' | 'time' | 'cost' | 'stall' | 'restart' | 'unresolved' | 'generator' | 'crash' | 'setup' | 'spec' | 'start';
 /**
  * `reason`: why, in a clause that finishes "The build stopped: …" ("it reached its $12 limit"); `page`: the page it was stuck on
  * (an app's page id, a website's path), when it was one page.
@@ -65,6 +66,16 @@ export function cleanReason(raw: unknown): string | undefined {
   const folded = raw.replace(/\s+/g, ' ').trim();
   const out = clip(folded, REASON_MAX).replace(/[\s.!…:;,]+$/, '');
   return out || undefined;
+}
+
+/**
+ * A `build.lead` as the page may use it: `page` must be a string with something in it (else there is no lead), `because` is read
+ * as a reason is. Anything else about it is left out.
+ */
+export function cleanLead(raw: { page?: unknown; because?: unknown } | null | undefined): { page: string; because?: string } | undefined {
+  if (!raw || typeof raw.page !== 'string' || !raw.page) return undefined;
+  const because = cleanReason(raw.because);
+  return { page: raw.page, ...(because ? { because } : {}) };
 }
 
 /** A website's plan line: whitespace folded, at most SAY_MAX characters (a cut one ends “…”). `undefined` when empty or not a string. */

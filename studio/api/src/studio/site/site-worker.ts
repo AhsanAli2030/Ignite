@@ -5,12 +5,12 @@ import path from 'node:path';
 import type { BuildJob, Project as ProjectRow } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { JobsService } from '../jobs/jobs.service';
-import { readStop, stopReason, type Stop } from '../jobs/stop-reason';
+import { readStop, stopInfo, type Stop } from '../jobs/stop-reason';
 import { REPO, SITE_BUILD_ENTRY, SITE_CHANGE_ENTRY, SITE_PLAN_ENTRY, claudeChildEnv, claudeProblem, jobDir } from '../paths';
 import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, type Running } from '../proc';
 import type { Limits } from '../settings.service';
-import { LOOK_REQUEST, cleanReason, cleanSay, emptySiteBrief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type SiteBrief, type StopKind, type TokenTotals } from '../shared';
+import { LOOK_REQUEST, cleanLead, cleanReason, cleanSay, emptySiteBrief, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type SiteBrief, type StopKind, type TokenTotals } from '../shared';
 import { UsageService } from '../usage.service';
 import { SiteService } from './site.service';
 import { restoreSnapshot } from './snapshot';
@@ -89,7 +89,8 @@ export class SiteWorker {
     return this.guarded(run, () => this.build(run), () => this.preview.stop(run.slug));
   }
 
-  private stop(run: SiteRun, reason: string, kind: StopKind = 'unresolved') {
+  /** Stops the run; `kind` says how it ended (the person's Stop, as WorkerService's, unless the caller says otherwise). */
+  private stop(run: SiteRun, reason: string, kind: StopKind = 'user') {
     if (run.cancelled) return;
     run.cancelled = true;
     run.reason = reason;
@@ -126,8 +127,7 @@ export class SiteWorker {
       await this.emit(run, { type: 'error', message, phase: run.phase });
       // a build says why it stopped (and where it was stuck), as an app's does; a plan or a change is told by its error
       const kind: StopKind = run.cancelled ? run.stopKind : e instanceof SiteStop ? e.kind : 'crash';
-      const why = stopReason(kind, run.limits, e instanceof SiteStop ? e.said.reason : undefined);
-      const stop = run.kind === 'BUILD' ? { stop: { kind, resumable: kind !== 'setup', detail: message.slice(0, 600), ...(why ? { reason: why } : {}), ...(e instanceof SiteStop && e.said.page ? { page: e.said.page } : {}) } } : {};
+      const stop = run.kind === 'BUILD' ? { stop: stopInfo(kind, undefined, run.limits, message, e instanceof SiteStop ? e.said : {}) } : {};
       await this.emit(run, { type: 'done', ok: false, summary: e instanceof SiteStop && e.summary ? e.summary : cancelled ? 'Cancelled before it finished.' : `Stopped during “${run.phase}”.`, gaps: [], ...stop });
       await this.jobs.finish(run.id, cancelled ? 'CANCELLED' : 'FAILED', message);
     } finally {
@@ -222,6 +222,11 @@ export class SiteWorker {
       return;
     }
     if (e.type === 'site.page' && 'reason' in e) e = { ...e, reason: cleanReason(e.reason) };
+    if (e.type === 'build.lead') {   // the path it begins with must name one
+      const lead = cleanLead(e);
+      if (!lead) return;
+      e = { type: 'build.lead', ...lead };
+    }
     await this.emit(run, e as JobEvent);
   }
 
@@ -252,7 +257,7 @@ export class SiteWorker {
   private async startLive(run: SiteRun) {
     const started = await this.preview.startSite(run.slug, run.webPort, { stop: () => run.cancelled, snap: false });
     if (run.cancelled) return;
-    if (!started.ok) return this.stop(run, `The site didn’t start. ${started.logTail.split('\n').filter(Boolean).slice(-2).join(' ')}`.slice(0, 900));
+    if (!started.ok) return this.stop(run, `The site didn’t start. ${started.logTail.split('\n').filter(Boolean).slice(-2).join(' ')}`.slice(0, 900), 'start');
     await this.emit(run, { type: 'site.live', url: `http://localhost:${run.webPort}` });
   }
 
@@ -283,7 +288,7 @@ export class SiteWorker {
   private async ensureRunning(run: SiteRun) {
     if (await listening(run.webPort)) return;
     const r = await this.preview.startSite(run.slug, run.webPort, { stop: () => run.cancelled });
-    if (!r.ok && !run.cancelled) throw new SiteStop(`The site didn’t start. ${r.logTail.split('\n').filter(Boolean).slice(-2).join(' ')}`.slice(0, 600));
+    if (!r.ok && !run.cancelled) throw new SiteStop(`The site didn’t start. ${r.logTail.split('\n').filter(Boolean).slice(-2).join(' ')}`.slice(0, 600), undefined, 'start');
   }
 
   private async change(run: SiteRun): Promise<Done> {

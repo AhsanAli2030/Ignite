@@ -711,6 +711,7 @@ function pumpFixers() {
     fixers++;
     p.fixing = true;
     p.attempts++;
+    p.reason = undefined;   // an attempt is its own: a fixer that throws, or says nothing, leaves no word from the last one
     if (changing) fixSteps.set(key, step('check', `Fixing ${labelOf(p)}`, 'run', { id: fixSteps.get(key), page: p.kind === 'page' ? stepPage(p.name) : undefined }));
     const runOne: Promise<void> = fixPiece(p)
       .catch((e) => { log(`fixer for ${key}: ${(e as Error).message}`); })

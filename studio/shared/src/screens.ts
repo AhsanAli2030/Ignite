@@ -44,15 +44,17 @@ export type ScreensPlan = {
 export const LEAD_BECAUSE_MAX = 140;
 
 /**
- * A plan's `lead` as it can be used: its page is one of the plan's pages and its `because` starts with "because " and is at
- * most LEAD_BECAUSE_MAX characters. Anything else is `undefined`: the lead is dropped and the plan still stands.
+ * A plan's `lead` as it can be used: its page is one of the plan's pages and its `because` starts with "because " (any case: a
+ * leading "Because" is kept, written "because") and is at most LEAD_BECAUSE_MAX characters. Anything else is `undefined`: the
+ * lead is dropped and the plan still stands.
  */
 export function readLead(plan: { pages: { id: string }[] }, raw: unknown): { page: string; because: string } | undefined {
   const v = raw as { page?: unknown; because?: unknown } | null | undefined;
   if (!v || typeof v.page !== 'string' || typeof v.because !== 'string') return undefined;
-  const because = v.because.replace(/\s+/g, ' ').trim();
-  if (!plan.pages.some((p) => p.id === v.page) || !/^because\s/i.test(because) || because.length > LEAD_BECAUSE_MAX) return undefined;
-  return { page: v.page, because };
+  const folded = v.because.replace(/\s+/g, ' ').trim();
+  if (!plan.pages.some((p) => p.id === v.page) || !/^because\s/i.test(folded) || folded.length > LEAD_BECAUSE_MAX) return undefined;
+  // a clause that follows "starting with Today, ": a model that capitalised it as a sentence of its own gets it lower-cased here, once
+  return { page: v.page, because: `because${folded.slice('because'.length)}` };
 }
 
 /**

@@ -55,6 +55,13 @@ describe('readLead', () => {
   test('keeps a lead that holds, its reason with the whitespace folded', () => {
     expect(readLead(p, { page: 'today', because: ` because  the front desk\nopens it ` })).toEqual({ page: 'today', because: 'because the front desk opens it' });
   });
+  test('a leading “Because” is kept, written as the clause it follows (“starting with Today, because …”)', () => {
+    expect(readLead(p, { page: 'today', because: 'Because the front desk opens it all day' })).toEqual({ page: 'today', because: BECAUSE });
+    expect(readLead(p, { page: 'today', because: 'BECAUSE the front desk opens it all day' })).toEqual({ page: 'today', because: BECAUSE });
+    // so the plan's lead, read the one way, is what the thread says
+    const capital = plan(['sign-in', 'today'], {}, { page: 'today', because: 'Because the front desk opens it all day' });
+    expect(buildLead(brief(['frontDesk', true]), capital)).toEqual({ page: 'today', because: BECAUSE });
+  });
   test('drops anything that is not a lead', () => {
     for (const raw of [undefined, null, 'today', {}, { page: 'today' }, { because: BECAUSE }, { page: 7, because: BECAUSE }, { page: 'today', because: 7 }, { page: 'today', because: 'becauses' }]) {
       expect(readLead(p, raw)).toBeUndefined();
