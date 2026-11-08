@@ -19,6 +19,7 @@ export type Frame = {
   svg: string;                                             // the sprite as drawn this frame
   pt: number | null; pl: number | null; pw: number | null; // its perch's top edge, left and width, read in the same frame (null: none)
   ink: number | null; clipTop: number | null;              // the top of its highest drawn pixel, and the top inset of the clip on its layer (null: no clip)
+  clipped: boolean;                                        // the layer has a clip and the whole body is outside it: Cinder is not seen
 };
 export type Recording = { frames: Frame[]; layout: string[]; long: number[] };
 type Rec = { on: boolean; f: Frame[]; layout: Set<string>; long: number[]; stop?: () => void };
@@ -38,7 +39,7 @@ export async function recordFromLoad(page: Page) {
         if (!body || !wrap || !sh || !svg || !window.Kiln) return;
         const at = (el: HTMLElement) => { const t = getComputedStyle(el).transform; if (!t || t === 'none') return [0, 0, 1]; const m = new DOMMatrix(t); return [m.m41, m.m42, m.a]; };
         const s = window.Kiln.cinder.live().state(), [bx, by] = at(body), [sx, sy, ssx] = at(sh), pr = s.perch?.isConnected ? s.perch.getBoundingClientRect() : null;
-        rec.f.push({ ink: null, clipTop: null, pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: wrap.closest<HTMLElement>('.k-cinder-layer')!.hidden ? 0 : +getComputedStyle(wrap).opacity, mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML });
+        rec.f.push({ ink: null, clipTop: null, clipped: false, pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: wrap.closest<HTMLElement>('.k-cinder-layer')!.hidden ? 0 : +getComputedStyle(wrap).opacity, mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML });
       }, 0);
       requestAnimationFrame(frame);
     };
@@ -72,8 +73,10 @@ export async function record(page: Page) {
         const s = window.Kiln.cinder.live().state(), [bx, by] = at(body), [sx, sy, ssx] = at(sh), pr = s.perch?.isConnected ? s.perch.getBoundingClientRect() : null;
         let ink = Infinity;
         for (const r of svg.querySelectorAll('rect')) ink = Math.min(ink, r.getBoundingClientRect().top);
-        const m = /inset\(([\d.]+)px/.exec(getComputedStyle(wrap).clipPath);
-        rec.f.push({ ink: ink === Infinity ? null : ink, clipTop: m ? +m[1] : null, pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: wrap.closest<HTMLElement>('.k-cinder-layer')!.hidden ? 0 : +getComputedStyle(wrap).opacity, mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML });
+        const m = /inset\(([\d.]+)px/.exec(getComputedStyle(wrap).clipPath), mm = /inset\(([\d.]+)px ([\d.]+)px ([\d.]+)px ([\d.]+)px\)/.exec(getComputedStyle(wrap).clipPath);
+        let clipped = false;
+        if (mm) { const bb = body.getBoundingClientRect(), [ct, cr, cb, cl] = mm.slice(1).map(Number); clipped = bb.right <= cl || bb.left >= innerWidth - cr || bb.bottom <= ct || bb.top >= innerHeight - cb; }
+        rec.f.push({ ink: ink === Infinity ? null : ink, clipTop: m ? +m[1] : null, clipped, pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: wrap.closest<HTMLElement>('.k-cinder-layer')!.hidden ? 0 : +getComputedStyle(wrap).opacity, mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML });
         rec.layout.add(LAYOUT.map((k) => { const el = q(k)!, cs = getComputedStyle(el); return [cs.width, cs.height, cs.left, cs.top, cs.right, cs.bottom, cs.margin, cs.padding].join(','); }).join('|'));
       }
     };

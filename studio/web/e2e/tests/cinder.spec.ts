@@ -1179,6 +1179,7 @@ test.describe('Cinder: it keeps its velocity through every interruption', () => 
     expect(fs.some((f) => f.mode === 'drag')).toBe(true);
     expect(Math.max(...steps(fs.map((f) => f.x)).map(Math.abs)), 'picked up with the hand, not snapped under it').toBeLessThan(10);
     expect(spikes(fs)).toEqual([]);
+    expect(jerks(fs), 'no kink, brake or lunge').toEqual([]);
     await page.mouse.up();
     await expect.poll(() => perchOf(page), { timeout: 12_000 }).toBe('B');          // the trip it had been asked for
   });
@@ -1322,35 +1323,115 @@ test.describe('Cinder: a re-target eases instead of lunging', () => {
       expect(risesAfterFalling(fs)).toEqual([]);
       expect(spikes(fs)).toEqual([]);
       expect(jerks(fs), 'no kink, brake or lunge').toEqual([]);
-      if (c.side === 1 && c.top === 500) await trail(page, 'cinder-retarget-across-path', fs);
     });
   }
 
-  // A perch falling cannot reach in the time (220 px across, 200 wide, 50 to 90 px below): the fall is braked at once, to the speed that gets it there without going below the edge, and
-  // eases from there; the sideways speed climbs at a bounded rate. Never a lunge, never up, never a flat run at the speed it had.
-  for (const c of [{ side: -1, top: 500 }, { side: 1, top: 500 }, { side: -1, top: 540 }, { side: 1, top: 540 }]) {
-    test(`re-targeted mid-fall toward a perch falling cannot reach, ${c.side < 0 ? 'left' : 'right'}, about ${c.top === 500 ? 50 : 90} px below: the fall eases, no lunge, never up, lands on it`, async ({ page }) => {
-      const centre = 736 + c.side * 250;
-      await room(page, 'C', [...ROOM.filter((p) => p.id !== 'B'), { id: 'F', left: 600, top: 720, width: 200 }, { id: 'P', left: centre - 100, top: c.top, width: 200 }]);
-      await record(page);
-      const at = await retarget(page, 430, 'P');
-      await sleep(1200);
-      await still(page, 12_000);
-      await sleep(500);
-      const { frames: fs } = await stopRecording(page);
-      expect(await perchOf(page)).toBe('P');
-      const k = fs.findIndex((f) => f.t >= at.t - 5), pre = speedBefore(fs, at.t), flight = fs.slice(k).filter(air);
-      for (let i = 1; i < flight.length; i++) expect(Math.abs(flight[i].x - flight[i - 1].x) * per(flight[i - 1], flight[i]), `sideways step ${i} against its speed before (${pre.toFixed(1)})`).toBeLessThanOrEqual(1.5 * pre + 8);
-      const dxs = stepsPer(flight, 'x').slice(1);
-      for (let i = 1; i < dxs.length; i++) expect(Math.abs(dxs[i] - dxs[i - 1]), `sideways speed changes by a bounded amount (${dxs.join(' ')})`).toBeLessThanOrEqual(4.5);
-      const dys = stepsPer(flight, 'y').slice(1);
-      for (let i = 1; i < dys.length - 1; i++) expect(dys[i], `the fall only eases (${dys.join(' ')})`).toBeLessThanOrEqual(dys[i - 1] + 1.5);
-      for (let i = 2; i < dys.length; i++) expect(dys[i] >= 12 && dys[i - 1] >= 12 && dys[i - 2] >= 12 && Math.abs(dys[i] - dys[i - 2]) <= 1, `no flat run at the speed it had (${dys.join(' ')})`).toBe(false);
-      expect(risesAfterFalling(fs)).toEqual([]);
-      expect(spikes(fs)).toEqual([]);
-      expect(fs.find((f, i) => i > k && f.mode === 'rest' && fs[i - 1].mode === 'air')!.pose).toBe('squash');
+  // A lower perch far across (200 wide, its middle 120 to 250 px to the side of the body, 25 to 60 px below it, built at the re-target from the live body): there is one budget for
+  // every push beyond gravity, |a - g| <= A (3.35 px/frame²) on both axes together. An arc within it comes down onto the perch (slowing by no more than A a frame, still
+  // falling at the end). When none does, the flight goes on as it was, lands on what it was going to (the squash), and the hop to the new perch starts the moment that squash is over.
+  const A_FRAME = 0.012 * 16.7 * 16.7;
+  async function farRow(page: Page, below: number, across: number, side: number, delay?: number) {   // delay: re-target that long after it leaves, else as it falls past y 430
+    await page.evaluate(() => { document.getElementById('P')?.remove(); window.Kiln.cinder.live().sit(document.getElementById('C')!); });
+    await expect.poll(() => page.evaluate(() => { const s = window.Kiln.cinder.live().state(); return s.shown && s.mode === 'rest' && !s.busy && (s.perch as HTMLElement | null)?.id === 'C'; }), { timeout: 8000 }).toBe(true);
+    await sleep(250);
+    await record(page);
+    const rt = await page.evaluate(([below, across, side, delay]) => new Promise<{ t: number; x: number; y: number; top: number; left: number }>((resolve) => {
+      const c = window.Kiln.cinder.live();
+      void c.work(document.getElementById('F')!, { mood: 'listening' });
+      const make = () => {
+        const s = c.state(), p = document.createElement('div'), left = Math.round(s.x + side * across - 100), top = Math.round(s.y + below);
+        p.id = 'P'; p.setAttribute('data-cinder-perch', 'center');
+        p.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:200px;height:40px;background:#34343b;border-radius:6px`;
+        document.getElementById('arena')!.appendChild(p);
+        resolve({ t: performance.now(), x: s.x, y: s.y, top, left });
+        void c.work(p, { mood: 'listening' });
+      };
+      const poll = () => {
+        const s = c.state();
+        if (delay != null) { if (s.mode === 'air') setTimeout(make, delay as number); else requestAnimationFrame(poll); }
+        else if (s.mode === 'air' && s.y >= 430) make();
+        else requestAnimationFrame(poll);
+      };
+      requestAnimationFrame(poll);
+    }), [below, across, side, delay ?? null] as const);
+    await sleep(1200);
+    await still(page, 12_000);
+    await sleep(300);
+    const { frames: fs } = await stopRecording(page);
+    return { fs, rt };
+  }
+  const onPerch = (f: Frame | undefined, left: number, top: number) => !!f && Math.abs((f.pl ?? -1e9) - left) < 1.5 && Math.abs((f.pt ?? -1e9) - top) < 1.5;
+  for (const side of [-1, 1]) {
+    test(`re-targeted mid-fall toward a lower perch far across, ${side < 0 ? 'left' : 'right'}, 25 to 60 px below and 120 to 250 px across: steered inside the budget, or landed on first and hopped on at once`, async ({ page }) => {
+      test.setTimeout(120_000);                                    // twelve rows of about three seconds
+      await room(page, 'C', [...ROOM.filter((p) => p.id !== 'B'), { id: 'F', left: 600, top: 720, width: 200 }]);
+      const arcs: string[] = [], firsts: string[] = [];
+      for (const below of [25, 40, 50, 60]) for (const across of [120, 180, 250]) {
+        const label = `${below} px below, ${across} px across`, { fs, rt } = await farRow(page, below, across, side);
+        const k = fs.findIndex((f) => f.t >= rt.t - 5), r0 = fs.findIndex((f, i) => i > k && f.mode === 'rest');
+        expect(r0, `${label}: it lands`).toBeGreaterThan(k);
+        const first = fs.slice(k, r0).filter(air), dys = stepsPer(first, 'y').slice(1);
+        expect(jerks(fs.slice(Math.max(0, k - 3))), `${label}: no kink, brake or lunge`).toEqual([]);
+        expect(spikes(fs), `${label}: every step like its neighbours`).toEqual([]);
+        expect(risesAfterFalling(fs.slice(0, r0 + 1)), `${label}: it never rises once it falls`).toEqual([]);
+        for (let i = 1; i < dys.length; i++) expect(dys[i], `${label}: each step grows by gravity or slows by no more than A a frame (${dys.map((d) => d.toFixed(1)).join(' ')})`).toBeGreaterThanOrEqual(dys[i - 1] - (A_FRAME + 1.5));
+        if (onPerch(fs[r0], rt.left, rt.top)) {            // an arc inside the budget: down onto the edge, still falling at the end
+          arcs.push(label);
+          expect(fs[r0].pose, `${label}: squash on the perch`).toBe('squash');
+          expect(dys.slice(-3).every((d) => d > 0), `${label}: it comes down onto the edge (${dys.slice(-4).map((d) => d.toFixed(1)).join(' ')})`).toBe(true);
+          for (let i = Math.max(1, dys.length - 3); i < dys.length; i++) expect(dys[i], `${label}: and speeds up at the end`).toBeGreaterThanOrEqual(dys[i - 1] - 1.5);
+        } else {                                           // no arc: it lands on what it was going to, then hops on with no idle frame between
+          firsts.push(label);
+          expect(onPerch(fs[r0], 600, 720), `${label}: the first landing is on F, the seat it was going to`).toBe(true);
+          expect(fs[r0].pose, `${label}: the first landing squashes`).toBe('squash');
+          const r1 = fs.findIndex((f, i) => i > r0 && f.mode === 'air');
+          expect(r1, `${label}: it hops on`).toBeGreaterThan(r0);
+          expect(fs.slice(r0, r1).every((f) => f.mode === 'rest' && f.pose === 'squash'), `${label}: from the landing to the next hop every frame is the squash (no idle frame)`).toBe(true);
+          expect(r1 - r0, `${label}: the squash is a beat, not a wait`).toBeLessThanOrEqual(7);
+          const r2 = fs.findIndex((f, i) => i > r1 && f.mode === 'rest');
+          expect(onPerch(fs[r2], rt.left, rt.top), `${label}: the hop lands on the perch it was sent to`).toBe(true);
+          expect(fs[r2].pose).toBe('squash');
+          if (below === 40 && across === 250 && side === 1) await trail(page, 'cinder-retarget-across-path', fs);
+        }
+        expect(await perchOf(page), label).toBe('P');
+      }
+      expect(arcs.length + firsts.length).toBe(12);
     });
   }
+
+  // A case the budget does handle: re-targeted 200 ms after it leaves (near the top of its hop, where it is not yet falling fast), 90 px below and 180 px across, the other way from where
+  // it was going: one steered arc, the sideways speed turning smoothly, the fall growing like gravity, down onto the edge. This is the strip of that.
+  test('re-targeted near the top of a hop toward a perch about 90 px below and 180 px across: one steered arc, no landing first', async ({ page }) => {
+    await room(page, 'C', [...ROOM.filter((p) => p.id !== 'B'), { id: 'F', left: 600, top: 720, width: 200 }]);
+    const { fs, rt } = await farRow(page, 90, 180, 1, 200);
+    const k = fs.findIndex((f) => f.t >= rt.t - 5), r0 = fs.findIndex((f, i) => i > k && f.mode === 'rest'), first = fs.slice(k, r0).filter(air), dys = stepsPer(first, 'y').slice(1), dxs = stepsPer(first, 'x').slice(1);
+    expect(onPerch(fs[r0], rt.left, rt.top), 'it lands on the perch itself, not on F first').toBe(true);
+    expect(fs[r0].pose).toBe('squash');
+    expect(jerks(fs.slice(Math.max(0, k - 3))), 'no kink, brake or lunge').toEqual([]);
+    expect(spikes(fs)).toEqual([]);
+    expect(risesAfterFalling(fs.slice(0, r0 + 1))).toEqual([]);
+    for (let i = 1; i < dys.length; i++) expect(dys[i], `slows by no more than A a frame (${dys.map((d) => d.toFixed(1)).join(' ')})`).toBeGreaterThanOrEqual(dys[i - 1] - (A_FRAME + 1.5));
+    expect(dys.slice(-3).every((d) => d > 0), `down onto the edge (${dys.slice(-4).map((d) => d.toFixed(1)).join(' ')})`).toBe(true);
+    for (let i = Math.max(1, dys.length - 3); i < dys.length; i++) expect(dys[i], 'and speeding up at the end').toBeGreaterThanOrEqual(dys[i - 1] - 1.5);
+    for (let i = 1; i < dxs.length; i++) expect(Math.abs(dxs[i] - dxs[i - 1]), `sideways speed turns at a bounded rate (${dxs.map((d) => d.toFixed(0)).join(' ')})`).toBeLessThanOrEqual(A_FRAME + 1.5);
+    expect(dxs[0] < 0 && dxs[dxs.length - 1] > 8, `it was going left and comes in from the left going right (${dxs.map((d) => d.toFixed(0)).join(' ')})`).toBe(true);
+    await trail(page, 'cinder-retarget-steer-path', fs);
+  });
+
+  // Just past a perch's edge: the perch is above the body now. The body never moves against its velocity: it goes on to what it was falling to, then hops up.
+  test('re-targeted mid-fall toward a perch the body has just passed (4 to 20 px above it): no snap up, it lands on what it was going to and hops up to it', async ({ page }) => {
+    await room(page, 'C', [...ROOM.filter((p) => p.id !== 'B'), { id: 'F', left: 600, top: 720, width: 200 }]);
+    for (const [below, across] of [[-4, 0], [-10, 0], [-20, 0], [-6, 60]]) {
+      const label = `${-below} px above, ${across} px across`, { fs, rt } = await farRow(page, below, across, 1);
+      const k = fs.findIndex((f) => f.t >= rt.t - 5), r0 = fs.findIndex((f, i) => i > k && f.mode === 'rest');
+      expect(risesAfterFalling(fs.slice(0, r0 + 1)), `${label}: it does not rise until it has landed`).toEqual([]);
+      for (let i = k + 1; i < r0; i++) expect(fs[i].y - fs[i - 1].y, `${label}: frame ${i - k} never moves against the fall`).toBeGreaterThan(-1.5);
+      expect(jerks(fs.slice(Math.max(0, k - 3))), `${label}: no kink, brake or lunge`).toEqual([]);
+      expect(spikes(fs), label).toEqual([]);
+      expect(onPerch(fs[r0], 600, 720), `${label}: it lands on F first`).toBe(true);
+      expect(await perchOf(page), label).toBe('P');
+    }
+  });
 
   test('re-targeted mid-fall toward a perch 8 to 25 px below it, under it: it lands on the edge, never below it, never rises', async ({ page }) => {
     for (const [top, label] of [[470, '24 px'], [458, '12 px']] as const) {
@@ -1441,6 +1522,70 @@ test.describe('Cinder: a re-target eases instead of lunging', () => {
       if (mood === 'asleep' || mood === 'done') expect(Math.min(...fs.filter((f) => f.ink != null).map((f) => f.ink!)), 'the effect really does reach above the scroller unclipped').toBeLessThan(top);
     });
   }
+
+  // The clip is for a body that stays in the scroller's box. Carried out of it and dropped, sent out of it and turned back, or its destination gone and sent back to the seat it left,
+  // the body is in the air outside the box with the seat it left as its target: it must be seen there, never clipped away.
+  async function scrollerRoom(page: Page) {
+    await room(page, 'A', [{ id: 'A', left: 160, top: 720, width: 280 }]);
+    await page.evaluate(() => {
+      const stage = document.getElementById('arena')!, sc = document.createElement('div');
+      sc.id = 'S'; sc.style.cssText = 'position:absolute;left:880px;top:140px;width:380px;height:300px;overflow:auto;background:#1f1f24;border-radius:6px';
+      sc.innerHTML = '<div style="height:44px"></div><div id="SP" data-cinder-perch="center" style="height:40px;margin:0 60px;background:#34343b;border-radius:6px"></div><div style="height:900px"></div>';
+      stage.appendChild(sc);
+      window.Kiln.cinder.live().homeSelector = '#nowhere';
+      window.Kiln.cinder.live().sit(document.getElementById('SP')!);
+    });
+    await expect.poll(() => page.evaluate(() => { const s = window.Kiln.cinder.live().state(); return s.shown && s.mode === 'rest' && !s.busy && (s.perch as HTMLElement | null)?.id === 'SP'; }), { timeout: 8000 }).toBe(true);
+    await sleep(600);
+  }
+  async function seenOutside(page: Page, fs: Frame[]) {
+    const box = (await page.locator('#S').boundingBox())!, flight = fs.filter(air);
+    const outside = flight.filter((f) => f.x < box.x || f.x > box.x + box.width || f.y < box.y || f.y > box.y + box.height);
+    expect(flight.length, 'it flew').toBeGreaterThan(8);
+    expect(outside.length, 'and was outside the scroller for a while in the air').toBeGreaterThan(5);
+    expect(outside.filter((f) => f.clipped).map((f) => `${Math.round(f.x)},${Math.round(f.y)}`), 'no air frame outside the scroller is clipped away').toEqual([]);
+    expect(flight.filter((f) => f.o < 0.5).length, 'and it is not faded').toBe(0);
+  }
+
+  test('carried out of the scroller and dropped, the nearest perch the one it left: seen the whole way down', async ({ page }) => {
+    await scrollerRoom(page);
+    await record(page);
+    const g = await grab(page);
+    await glide(page, g.at, [1400, 300], 14, 16);
+    await sleep(150);
+    await page.mouse.up();
+    await sleep(900);
+    await still(page, 12_000);
+    const { frames: fs } = await stopRecording(page);
+    expect(await perchOf(page)).toBe('SP');
+    await seenOutside(page, fs);
+  });
+
+  test('sent out of the scroller and turned back to the seat it left in mid-hop: seen the whole way back', async ({ page }) => {
+    await scrollerRoom(page);
+    await record(page);
+    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.getElementById('A')!, { mood: 'listening' }); });
+    await sleep(260);
+    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.getElementById('SP')!, { mood: 'listening' }); });
+    await sleep(900);
+    await still(page, 12_000);
+    const { frames: fs } = await stopRecording(page);
+    expect(await perchOf(page)).toBe('SP');
+    await seenOutside(page, fs);
+  });
+
+  test('its destination removed in mid-hop, only the seat it left in sight: seen the whole way back', async ({ page }) => {
+    await scrollerRoom(page);
+    await record(page);
+    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.getElementById('A')!, { mood: 'listening' }); });
+    await sleep(260);
+    await page.evaluate(() => { document.getElementById('A')!.remove(); });
+    await sleep(900);
+    await still(page, 12_000);
+    const { frames: fs } = await stopRecording(page);
+    expect(await perchOf(page)).toBe('SP');
+    await seenOutside(page, fs);
+  });
 });
 
 /** ───────────── a phone: 390 × 844, a finger ───────────── */
