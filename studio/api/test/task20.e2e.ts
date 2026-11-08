@@ -1,7 +1,7 @@
 /**
  * HTTP checks of Task 20's API changes, against a running Studio API with a seeded database (Task 16's real-API step):
  *
- *   STUDIO_API=http://localhost:3201 bun test studio/api/test/task20.e2e.ts
+ *   STUDIO_API=http://localhost:3201 bun test ./studio/api/test/task20.e2e.ts
  *
  * It signs in as the seeded admin (`ADMIN_EMAIL` / `ADMIN_PASSWORD` to change them) and makes its own projects. The checks that
  * need Claude (an edit that is really read) run only with `STUDIO_E2E_CLAUDE=1`: they spend a little. The name does not end in
@@ -33,7 +33,7 @@ type Message = { id: string; role: string; text: string };
 
 let slug = '';
 beforeAll(async () => {
-  const login = await fetch(`${API}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: process.env.ADMIN_EMAIL ?? 'admin@codecraft.dev', password: process.env.ADMIN_PASSWORD ?? 'admin123' }) });
+  const login = await fetch(`${API}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: process.env.ADMIN_EMAIL ?? 'admin@studio.dev', password: process.env.ADMIN_PASSWORD ?? 'admin123' }) });
   expect(login.ok).toBe(true);
   cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
   const made = await call('/studio/projects', { method: 'POST', json: { line: 'A booking tool for a climbing gym', depth: 'standard' } });
@@ -44,7 +44,7 @@ beforeAll(async () => {
     if ((await get<{ thinking: boolean }>(`/studio/projects/${slug}`)).thinking === false) break;
     await new Promise((r) => setTimeout(r, 1000));
   }
-});
+}, 150_000);   // the wait above is up to 120 s, and bun's own limit for a hook is 5
 
 describe('item 1: the brief view says how many questions are left', () => {
   test('an unapproved brief carries `left`, a whole number of at least one while it is not ready', async () => {
