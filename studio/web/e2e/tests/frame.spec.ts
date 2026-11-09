@@ -130,8 +130,8 @@ test.describe('workspace frame', () => {
     await edge(page).focus();
     await page.keyboard.press('ArrowLeft');
     expect((await convo(page).boundingBox())!.width).toBe(before + 104);
-    await edge(page).dblclick();
-    expect((await convo(page).boundingBox())!.width).toBe(before);
+    await edge(page).dblclick();   // it springs back (tests/motion.spec.ts), so the width is read when it has arrived
+    await expect.poll(async () => (await convo(page).boundingBox())!.width).toBe(before);
   });
 
   test('⌘\\ swaps the conversation and the panel, and it is remembered', async ({ page, request }) => {

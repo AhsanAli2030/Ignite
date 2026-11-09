@@ -6,7 +6,7 @@
  * is a Kiln Dialog panel made wide (layout only) with SchemaTable grids, and does what every Kiln dialog does (`useDialogFocus`: focus,
  * the page behind inert, Tab kept inside, Esc, focus back); Close and the backdrop close it too.
  */
-import { useId, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useDialogFocus } from '@/components/kiln/dialog';
 import { Icon } from '@/components/kiln/icon';
 import { tip } from '@/components/kiln/tooltip-attrs';
@@ -33,16 +33,32 @@ const modelName = (id: string) => {
 };
 const PAGE = 40;
 
-export function UsageSheet({ onClose }: { onClose: () => void }) {
+/**
+ * It stays in the page once opened, so it can leave the way it came (a dialog fades and scales in within 200ms and out faster): `open` is
+ * the address, `data-open` follows it a frame after the first mount so the dialog transitions in from its closed style. Closed, it reads nothing.
+ */
+export function UsageSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [seen, setSeen] = useState(open);
+  if (open && !seen) setSeen(true);
+  return seen ? <Sheet open={open} onClose={onClose} /> : null;
+}
+
+function Sheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { slug } = useWorkspace();
-  const { data, isLoading, error } = useUsage(slug);
+  const { data, isLoading, error } = useUsage(slug, open);
   const id = useId();
   const close = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const onKeyDown = useDialogFocus(true, onClose, panel, close);
+  const [drawn, setDrawn] = useState(false);   // the closed style has been drawn once: from now on `open` is a change the dialog can transition
+  useEffect(() => {
+    let b = 0;
+    const a = requestAnimationFrame(() => { b = requestAnimationFrame(() => setDrawn(true)); });
+    return () => { cancelAnimationFrame(a); cancelAnimationFrame(b); };
+  }, []);
+  const onKeyDown = useDialogFocus(open && drawn, onClose, panel, close);   // focus goes in once it is visible
   return (
-    <div className="k-dialog" data-open="" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={onKeyDown}>
-      <div ref={panel} className="k-dialog__panel s-usage" role="dialog" aria-modal="true" aria-labelledby={id}>
+    <div className="k-dialog" data-open={open && drawn ? '' : undefined} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={onKeyDown}>
+      <div ref={panel} className="k-dialog__panel s-usage" role="dialog" aria-modal="true" aria-labelledby={id} inert={!open}>
         <header className="s-usage__head">
           <h2 className="k-dialog__title" id={id}>Usage</h2>
           <button ref={close} type="button" className="k-iconbtn" aria-label="Close" {...tip('Close', 'Esc')} onClick={onClose}><Icon name="x" /></button>

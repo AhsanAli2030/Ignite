@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from './icon';
 
 export type NoticeKind = 'info' | 'success' | 'warning' | 'danger';
@@ -24,11 +24,21 @@ export function Notice({ kind, children, action, tech }: { kind: NoticeKind; chi
   );
 }
 
-/** A panel's slot for a notice: it unfolds over the content, which stays in place (the last good thing stays visible). */
+/**
+ * A panel's slot for a notice: it unfolds over the content, which stays in place (the last good thing stays visible). It folds away the way it
+ * came, so its words stay while it does (and go when it has: a closed slot holds nothing). Opacity and the fold only; the fold alone goes under reduced motion.
+ */
 export function NoticeSlot({ open, children }: { open: boolean; children: ReactNode }) {
+  const [held, setHeld] = useState<ReactNode>(null);   // what it said last, to say while it leaves
+  if (open && held !== children) setHeld(children);
+  useEffect(() => {
+    if (open) return;
+    const t = setTimeout(() => setHeld(null), 260);   // --dur-exit and a beat
+    return () => clearTimeout(t);
+  }, [open]);
   return (
     <div className="k-notice-slot" data-open={open ? '' : undefined} inert={!open}>
-      <div className="k-notice-slot__clip"><div className="k-notice-slot__in">{children}</div></div>
+      <div className="k-notice-slot__clip"><div className="k-notice-slot__in">{open ? children : held}</div></div>
     </div>
   );
 }

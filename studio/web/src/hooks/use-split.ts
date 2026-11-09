@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { flushSync } from 'react-dom';
 
 /**
  * Kiln Panes, the rules of `Shell.split()` in studio/design/screens/shell.js: two panes and the edge between them (a Kiln
@@ -8,7 +9,19 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
  * it folds into its rail (only the sides in `fold`, one at a time); short of the minimum it holds. Double-click the edge: back
  * to the default. The edge is a window splitter: ← → move it 16px (⇧ 64px), ↵ folds or opens. Too narrow for both minimums,
  * the split folds `b` (or `a`) by itself until there is room again. Width and fold are remembered in
- * localStorage `studio-pane-<key>`. Nothing animates while dragging; a pane that opens fades in with a 2px blur.
+ * localStorage `studio-pane-<key>`.
+ *
+ * The edge is moved by the hand and then by springs (Kiln.motion, Apple's fluid rules):
+ * - the press answers at once (the edge lights); nothing moves for 10px (hysteresis), then the edge follows the pointer 1:1, keeping the grab offset
+ *   (pointer capture);
+ * - past a pane's minimum it rubber-bands (the pane narrows a little, ever more stubbornly), and the pane that would fold dims;
+ * - on release the pointer's speed goes to the spring: a release past half the minimum folds the pane, and so does a flick whose projected
+ *   endpoint (`project(v)`) passes that line; otherwise the edge springs back to the minimum carrying the speed. A fold and an unfold are the same
+ *   spring, so they can be taken in the middle: grabbing the edge goes on from the width drawn;
+ * - a double-click springs back to the default; the arrow keys, Enter, and anything a key began do not animate; with reduced motion nothing
+ *   springs (a pane that comes back fades in with a 2px blur, or without it).
+ * While it moves, the columns are written to the container as `--split-live` (frame.css reads it before `--split-cols`), so a drag does not
+ * render React; the state follows when the edge comes to rest.
  */
 export type Side = 'a' | 'b';
 export type FoldSpec = { icon: string; label: string; foot?: boolean };
@@ -34,9 +47,13 @@ export type SplitOptions = {
 type State = { w: number | null; fold: Side | null; auto: Side | null };
 
 /** A mounted split, as the Layout menu sees it. */
-export type SplitEntry = { key: string; spec: SplitOptions['fold']; folded: (k: Side) => boolean; toggle: (k: Side) => void; open: (k: Side) => void; reset: () => void; min: () => number; el: () => HTMLElement | null };
+export type SplitEntry = { key: string; spec: SplitOptions['fold']; folded: (k: Side) => boolean; toggle: (k: Side) => void; open: (k: Side, now?: boolean) => void; reset: () => void; min: () => number; el: () => HTMLElement | null };
 
 const RAIL = 40;
+const HYSTERESIS = 10;   // px of travel before the edge follows the pointer
+const RUBBER = 120;   // the dimension of the rubber band: how far past its limit an edge can be pulled, at most
+const FLICK = 300;   // px/s: a release slower than this is a placing, not a flick
+const MOVE = { damping: 1, response: 0.35 };   // critically damped; the edge never overshoots
 const other = (k: Side): Side => (k === 'a' ? 'b' : 'a');
 const store = (key: string) => `studio-pane-${key}`;
 const DESK = '(min-width: 761px)';
@@ -67,9 +84,12 @@ export function minInside(el: Element | null | undefined, fallback: number): num
   return fallback;
 }
 
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Springs run for a pointer; a key, and reduced motion, move at once. */
+const springs = () => !reduced() && !window.Kiln.byKey();
+
 function reveal(el: HTMLElement | null) {
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  el?.animate(still ? { opacity: [0, 1] } : { opacity: [0, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: 200, easing: 'ease' });
+  el?.animate(reduced() ? { opacity: [0, 1] } : { opacity: [0, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: 200, easing: 'ease' });
 }
 
 /** What was remembered; null on a first visit. */
@@ -91,10 +111,13 @@ export function useSplit(o: SplitOptions) {
   const [dragging, setDragging] = useState(false);
   const box = useRef<HTMLElement | null>(null);
   const sides = useRef<Record<Side, HTMLElement | null>>({ a: null, b: null });
+  const handle = useRef<HTMLDivElement | null>(null);
   const opts = useRef(o);
   const drag = useRef(false);
   const was = useRef<Side | null | undefined>(undefined);
   const both = useRef(false);
+  /** The spring that is moving the edge now, and what it will leave when it arrives (what a key, or the edge being let go of, makes final). */
+  const run = useRef<{ stop: () => void; arrive: () => void } | null>(null);
 
   const fold = st.fold ?? st.auto;
   const m = minsOf(o), sw = !!o.swapped;
@@ -122,11 +145,93 @@ export function useSplit(o: SplitOptions) {
     if (o.fold.b && pB < m.b / 2) return ['b', undefined];
     return [null, Math.round(Math.max(m.a, Math.min(pA, t - H - m.b)))];
   };
-  const widthA = () => (fold === 'a' ? RAIL : fold === 'b' ? boxW() - H - RAIL : sides.current.a?.getBoundingClientRect().width ?? 0);
+  // how wide a looks: where the edge is, not the pane's box (a pane under its minimum keeps its minimum width and is cropped, see `crop`)
+  const widthA = () => {
+    if (fold === 'a') return RAIL;
+    if (fold === 'b') return boxW() - H - RAIL;
+    const h = handle.current, el = box.current;
+    if (!h || !el) return sides.current.a?.getBoundingClientRect().width ?? 0;
+    const cs = getComputedStyle(el), r = el.getBoundingClientRect(), e = h.getBoundingClientRect();
+    return sw ? r.right - parseFloat(cs.paddingRight) - e.right : e.left - r.left - parseFloat(cs.paddingLeft);
+  };
+  /** The widest and the narrowest a gets with both panes at their minimums. */
+  const limits = (): [number, number] => { const lo = m.a, hi = boxW() - H - m.b; return [lo, Math.max(lo, hi)]; };
+
+  // --- the edge in motion: the columns are written to the container, not rendered ---
+  const colsAt = (pA: number) => { const a = `${Math.max(0, pA)}px`, b = 'minmax(0, 1fr)'; return (sw ? [b, `${H}px`, a] : [a, `${H}px`, b]).join(' '); };
+  const room = useRef(0);   // the container's width while the edge moves (read once, not per frame)
+  // a pane squeezed under its minimum is not laid out narrower (its words would wrap, its composer would grow): it keeps its minimum width and is cropped
+  const crop = (el: HTMLElement | null, over: number, min: number) => {
+    if (!el) return;
+    if (over > 0.5) { el.style.minWidth = `${min}px`; el.style.clipPath = `inset(0 ${over}px 0 0)`; }
+    else if (el.style.clipPath) { el.style.minWidth = ''; el.style.clipPath = ''; }
+  };
+  const paint = (pA: number) => {
+    box.current?.style.setProperty('--split-live', colsAt(pA));
+    crop(sides.current.a, m.a - pA, m.a);
+    crop(sides.current.b, m.b - (room.current - H - pA), m.b);
+  };
+  const clearLive = () => { box.current?.style.removeProperty('--split-live'); crop(sides.current.a, 0, 0); crop(sides.current.b, 0, 0); };
+  const fading = () => { for (const k of ['a', 'b'] as const) { sides.current[k]?.removeAttribute('data-fold-ready'); sides.current[k]?.removeAttribute('data-folding'); } };
+  /** The edge is where it is drawn and the state says so: leaves the springs, the live columns and the dimming. */
+  const arrived = (change: () => void) => { run.current = null; flushSync(change); clearLive(); fading(); };
+  /** Stops a spring where it is. `end`: what it was heading for is made final at once (a key); not: the edge stays where it is drawn (a hand). */
+  const halt = (end = false) => { const r = run.current; run.current = null; r?.stop(); if (r && end) r.arrive(); };
+  const glide = (from: number, to: number, v: number, arrive: () => void) => {
+    halt();
+    room.current = boxW();
+    const sp = window.Kiln.motion.spring({ value: from, target: to, velocity: v, ...MOVE });
+    paint(from);
+    const stop = window.Kiln.motion.run((dt) => {
+      const more = sp.step(dt);
+      paint(sp.value);
+      if (!more) { arrive(); return false; }
+    });
+    run.current = { stop, arrive };
+  };
+  /** `o.def` as pixels in this container (it can be a share of its width). */
+  const defPx = () => {
+    const el = box.current;
+    if (!el) return m.a;
+    const wrap = document.createElement('div'), probe = document.createElement('div');
+    wrap.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;height:0;overflow:hidden;width:${boxW()}px`;
+    probe.style.width = o.def;
+    wrap.appendChild(probe);
+    el.appendChild(wrap);
+    const w = probe.getBoundingClientRect().width;
+    wrap.remove();
+    return w;
+  };
+  const clamp = (pA: number) => { const [lo, hi] = limits(); return Math.max(lo, Math.min(pA, hi)); };
+
+  /** Folds `k` into its rail: the edge springs to the rail's width, the pane dims on the way, and the state follows when it is there. */
+  const foldTo = (k: Side, from = widthA(), v = 0) => {
+    const w0 = st.w, to = k === 'a' ? RAIL : boxW() - H - RAIL;
+    sides.current[k]?.setAttribute('data-folding', '');
+    const arrive = () => {
+      arrived(() => set(k, w0));
+      reveal(box.current?.querySelector<HTMLElement>(':scope > .k-rail:not([hidden])') ?? null);
+    };
+    glide(from, to, v, arrive);
+  };
+  /** Opens `k` from its rail: the state is final at once, the edge starts at the rail's width and springs to the pane's. */
+  const unfoldTo = (k: Side, w: number | null = st.w) => {
+    const from = k === 'a' ? RAIL : boxW() - H - RAIL;
+    halt();
+    room.current = boxW();
+    paint(from);
+    flushSync(() => set(null, w));
+    glide(from, clamp(w ?? defPx()), 0, () => arrived(() => {}));
+  };
   // no room for both: opening one folds the other (whether it was folded by hand or by itself)
-  const open = (k: Side) => { if (fold !== k) return; if ((st.auto === k || boxW() < m.a + H + m.b) && o.fold[other(k)]) set(other(k)); else set(null); };
-  const toggle = (k: Side) => (fold === k ? open(k) : set(k));
-  const reset = () => { set(o.initial?.()?.fold ?? null, null, true); try { localStorage.removeItem(store(o.key)); } catch {} };
+  const open = (k: Side, now = false) => {   // `now`: the caller reads the pane's layout next (it scrolls to a sentence in it), so it opens at once
+    if (fold !== k) return;
+    if ((st.auto === k || boxW() < m.a + H + m.b) && o.fold[other(k)]) { halt(true); set(other(k)); }
+    else if (springs() && !now) unfoldTo(k);
+    else { halt(true); set(null); }
+  };
+  const toggle = (k: Side) => { if (fold === k) open(k); else if (springs() && !st.auto) foldTo(k); else { halt(true); set(k); } };
+  const reset = () => { halt(true); set(o.initial?.()?.fold ?? null, null, true); try { localStorage.removeItem(store(o.key)); } catch {} };
   // the least room it needs: what it has folded by hand, else the smallest it folds to by itself (an outer split leaves it
   // that, so a narrow panel folds its own side first and the conversation keeps its place)
   const min = () => {
@@ -137,33 +242,80 @@ export function useSplit(o: SplitOptions) {
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || !desk()) return;
     e.preventDefault();
-    const h = e.currentTarget;
-    h.setPointerCapture(e.pointerId);
+    const h = e.currentTarget, M = window.Kiln.motion;
+    try { h.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+    halt();   // an edge in the middle of a spring is taken from where it is drawn: its width is read below, from the page
     drag.current = true;
-    setDragging(true);
+    setDragging(true);   // the press answers at once
     document.documentElement.classList.add('k-resizing');
-    const x0 = e.clientX, a0 = widthA(), w0 = st.w, dir = sw ? -1 : 1;
-    let last: State = st;
-    // folded on the way: it opens again at the width it had
-    const move = (ev: globalThis.PointerEvent) => { const [f, w] = decide(a0 + (ev.clientX - x0) * dir); last = set(f, f ? w0 : w, true); };
+    const x0 = e.clientX, a0 = widthA(), w0 = st.w, dir = sw ? -1 : 1, T = boxW();
+    room.current = T;
+    const [lo, hi] = limits();
+    const rawTrack = M.tracker(), shownTrack = M.tracker();
+    let folded = fold === 'a' || fold === 'b' ? fold : null as Side | null;   // folded on the way: it opens again at the width it had
+    let went = false, raw = a0, shown = a0;
+    const ready = (r: number): Side | null => (o.fold.a && r < m.a / 2 ? 'a' : o.fold.b && T - H - r < m.b / 2 ? 'b' : null);
+    const move = (ev: globalThis.PointerEvent) => {
+      const dx = (ev.clientX - x0) * dir;
+      if (!went) { if (Math.abs(dx) < HYSTERESIS) return; went = true; }
+      raw = a0 + dx;
+      if (folded) {   // a pane's rail: the edge opens it once it is dragged out past half its minimum
+        const [f] = decide(raw);
+        if (f) return;
+        shown = Math.max(lo, raw);
+        paint(shown);
+        flushSync(() => set(null, w0, true));
+        folded = null;
+      } else {
+        shown = M.band(raw, lo, hi, RUBBER);   // held between the minimums, and resisting past them
+        paint(shown);
+      }
+      rawTrack.push(ev.timeStamp, raw, 0);
+      shownTrack.push(ev.timeStamp, shown, 0);
+      const r = ready(raw);   // where letting go would fold
+      for (const k of ['a', 'b'] as const) { if (r === k) sides.current[k]?.setAttribute('data-fold-ready', ''); else sides.current[k]?.removeAttribute('data-fold-ready'); }
+    };
     const up = () => {
-      h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+      h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); h.removeEventListener('lostpointercapture', up);
       drag.current = false;
       setDragging(false);
       document.documentElement.classList.remove('k-resizing');
-      save(o.key, last);
+      if (!went || folded) { clearLive(); fading(); return; }
+      const now = performance.now(), vRaw = rawTrack.velocity(now)[0], vShown = shownTrack.velocity(now)[0];
+      const end = raw + M.project(vRaw), flick = Math.abs(vRaw) > FLICK;
+      // past half a minimum, or a flick that would carry it there: it folds. Otherwise it settles at the nearest width it can have
+      const k: Side | null = o.fold.a && (raw < m.a / 2 || (flick && vRaw < 0 && end < m.a / 2)) ? 'a'
+        : o.fold.b && (T - H - raw < m.b / 2 || (flick && vRaw > 0 && T - H - end < m.b / 2)) ? 'b' : null;
+      if (k) {
+        if (springs()) foldTo(k, shown, vShown);
+        else { clearLive(); fading(); flushSync(() => set(k, w0)); reveal(box.current?.querySelector<HTMLElement>(':scope > .k-rail:not([hidden])') ?? null); }
+        return;
+      }
+      const to = Math.max(lo, Math.min(raw, hi)), w = Math.round(to);
+      const arrive = () => arrived(() => set(null, w));
+      // inside the minimums it is placed where it is let go, whatever the speed; in the rubber band it springs back to the limit carrying the speed it had
+      if (springs() && Math.abs(shown - to) > 0.5) glide(shown, to, vShown, arrive);
+      else { clearLive(); flushSync(() => set(null, w)); }
     };
-    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up); h.addEventListener('lostpointercapture', up);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (d) { e.preventDefault(); const [f, w] = decide(widthA() + d * (sw ? -1 : 1) * (e.shiftKey ? 64 : 16)); set(f, w); return; }
-    if (e.key === 'Enter') { e.preventDefault(); set(fold ? null : o.fold.a ? 'a' : 'b'); }
+    if (d) { e.preventDefault(); halt(); clearLive(); const [f, w] = decide(widthA() + d * (sw ? -1 : 1) * (e.shiftKey ? 64 : 16)); set(f, w); return; }
+    if (e.key === 'Enter') { e.preventDefault(); halt(true); set(fold ? null : o.fold.a ? 'a' : 'b'); }
+  };
+  // the double-click puts both back to the default width: by a spring from where the edge is drawn, or at once
+  const onDoubleClick = () => {
+    if (!springs()) { halt(true); both.current = true; set(null, null); return; }
+    const from = widthA(), to = clamp(defPx());
+    if (fold) { room.current = boxW(); paint(from); flushSync(() => set(null, null)); } else { halt(); }
+    glide(from, to, 0, () => arrived(() => set(null, null)));
   };
 
   // the newest closures for the Layout menu and for an outer split's minimum
   useLayoutEffect(() => { opts.current = o; splits.set(o.key, { key: o.key, spec: o.fold, folded: (k) => fold === k, toggle, open, reset, min, el: () => box.current }); });
   useEffect(() => () => { splits.delete(o.key); changed(); }, [o.key]);
+  useEffect(() => () => { const r = run.current; run.current = null; r?.stop(); }, []);
   // a fold or an open: the pane that comes back fades in (not while dragging), and everyone hears about it
   useLayoutEffect(() => {
     const before = was.current;   // undefined on mount: the menu hears about a new split too
@@ -212,6 +364,7 @@ export function useSplit(o: SplitOptions) {
     reset,
     containerProps: { ref: setBox, 'data-split': o.key, style: { '--split-cols': cols } as CSSProperties },
     handleProps: {
+      ref: handle,
       className: `k-split k-split--${o.kind ?? 'gap'}`,
       role: 'separator',
       tabIndex: 0,
@@ -224,7 +377,7 @@ export function useSplit(o: SplitOptions) {
       style: { order: 2 },
       onPointerDown,
       onKeyDown,
-      onDoubleClick: () => { both.current = true; set(null, null); },
+      onDoubleClick,
     },
     paneProps: (k: Side) => ({ ref: (el: HTMLElement | null) => { sides.current[k] = el; }, style: { order: order(k) }, 'data-folded': fold === k ? '' : undefined }),
     railProps: (k: Side) => ({ hidden: fold !== k, onClick: () => open(k), style: { order: order(k) } }),

@@ -376,7 +376,7 @@ export function SettingsView() {
   const failed = !!q.error && !s;   // it stays while Try again asks again (busy), so the sentence and its button never come and go
   const stale = !!q.error && !!s && !forbidden;   // a refresh failed: what is shown stays, and says it may be old
   return (
-    <div className="s-settings">
+    <div className="s-settings" data-k-fade>
       <div className="k-set"><div className="k-set__page">
         <h1 className="k-set__title">Settings</h1>
         {forbidden ? (

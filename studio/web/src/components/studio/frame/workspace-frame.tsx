@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Composer } from '@/components/kiln/composer';
 import { YouMsg } from '@/components/kiln/msg';
-import { Notice } from '@/components/kiln/notice';
+import { Notice, NoticeSlot } from '@/components/kiln/notice';
 import { Split } from '@/components/kiln/split';
 import { OFFLINE_SENTENCE, useOnline } from '@/components/studio/states/connection';
 import { Gone, StaleNotice, StateButton } from '@/components/studio/states/states';
@@ -106,6 +106,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const words = useKeptWords(slug, search.get('ask') ?? undefined);   // the composer's text, kept as it is typed (and what is on its way, and what waits for a stage): `?ask=` brings a sentence to send
   const { text: draft, set: setDraft } = words;
   const flip = useRef<[Element, DOMRect][] | null>(null);
+  const slid = useRef(0);   // the timer that hands the panes' transitions back after a swap
   const cinder = useCinder(CINDER_HOME);
   const giveBack = words.restore;   // words handed back go in front of what has been typed since: they never replace it
   const interview = useInterviewHost(slug, p, giveBack);
@@ -145,7 +146,9 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const label = viewLabel(p ?? { kind: 'APP' }, view);
   const mood = p ? moodOf(p) : null;
 
-  // swap sides: measure where the panes are, swap, then slide them from there (FLIP), unless motion is reduced
+  // swap sides: measure where the panes are drawn, swap, then slide them from there (FLIP). A CSS transition on `transform`, not a Web Animation: Cinder
+  // sees a transition begin and rides its perch from the first frame, and a second swap in the middle goes on from where the panes are drawn.
+  // Nothing slides under reduced motion, or when a key asked for it.
   const toggleSwap = useCallback(() => {
     const body = document.querySelector('.s-body');
     flip.current = body ? [...body.children].filter((k) => k.matches('.s-convo, .s-panel, .k-rail') && k.getClientRects().length).map((k) => [k, k.getBoundingClientRect()]) : null;
@@ -154,11 +157,18 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   useLayoutEffect(() => {
     const first = flip.current;
     flip.current = null;
-    if (!first || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    for (const [k, r] of first) {
-      const last = k.getBoundingClientRect();
-      k.animate([{ transform: `translateX(${r.left - last.left}px)` }, { transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.77,0,.175,1)' });
+    if (!first || matchMedia('(prefers-reduced-motion: reduce)').matches || window.Kiln.byKey()) return;
+    const els = first.map(([k]) => k as HTMLElement);
+    clearTimeout(slid.current);
+    for (const el of els) { el.style.transition = 'none'; el.style.transform = 'none'; }   // where each is laid out now, not where a slide in progress has it
+    const last = first.map(([k]) => k.getBoundingClientRect());
+    first.forEach(([, r], i) => { els[i].style.transform = `translateX(${r.left - last[i].left}px)`; });
+    void els[0]?.offsetWidth;
+    for (const el of els) {
+      el.style.transition = 'transform 360ms var(--ease-in-out)';
+      el.style.transform = '';
     }
+    slid.current = window.setTimeout(() => { for (const el of els) el.style.transition = ''; }, 400);   // the panes' own transitions (frame.css) are theirs again
   }, [swapped]);
   useEffect(() => { try { if (swapped) localStorage.setItem(SWAP_KEY, '1'); else localStorage.removeItem(SWAP_KEY); } catch {} }, [swapped]);
 
@@ -257,13 +267,16 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
       <div className="s-app">
         <TopBar onSearch={() => setCmdk(true)} />
         <div className="s-note s-note--frame" aria-live="polite">
-          {!online ? <Notice kind="warning">{OFFLINE_SENTENCE}</Notice> : error && p && !lost && (
-            <Notice kind="warning" action={{ label: 'Try again', onClick: () => void projectRead.refetch(), busy: projectRead.isFetching }}>{staleFailed(error, 'This project')}</Notice>
-          )}
+          <NoticeSlot open={!online || (!!error && !!p && !lost)}>
+            {!online ? <Notice kind="warning">{OFFLINE_SENTENCE}</Notice> : error && p && !lost && (
+              <Notice kind="warning" action={{ label: 'Try again', onClick: () => void projectRead.refetch(), busy: projectRead.isFetching }}>{staleFailed(error, 'This project')}</Notice>
+            )}
+          </NoticeSlot>
         </div>
         {projectState ?? <>
         <Split
           className="s-body"
+          data-k-fade
           data-tab={shownTab}
           opts={{
             key: 'chat', label: 'Resize the conversation', kind: 'gap', def: 'var(--chat-width)', swapped,
@@ -286,7 +299,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
         </>}
       </div>
       <CommandMenu open={cmdk} onClose={() => setCmdk(false)} />
-      {sheet === 'usage' && <UsageSheet onClose={() => setSheet(null)} />}
+      <UsageSheet open={sheet === 'usage'} onClose={() => setSheet(null)} />
       <RestoreDialog />
     </ChangeContext.Provider></BuildContext.Provider></PlanContext.Provider></InterviewContext.Provider></Ctx.Provider>
   );

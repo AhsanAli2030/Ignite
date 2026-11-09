@@ -1,0 +1,1404 @@
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
+import { test, expect } from '../fixtures';
+import { quiet, record as recordCinder, stopRecording as stopCinder, type Frame as CinderFrame } from '../cinder-kit';
+import { animated, easesOut, filmed, longWhileMoving, midway, record, series, steps, stopRecording, type Recording } from '../motion-kit';
+
+/**
+ * Motion and interaction physics (Task 18), measured in the page frame by frame: the computed opacity, transform and filter of the elements
+ * as they were drawn, the Web Animations running on them (which property, how long, which curve) and the main thread's long tasks. Nothing
+ * here reads what the code means to do.
+ *
+ * The rules, from Kiln's README ("Motion") and the fluid-interface rules: things the person moves run on springs (Kiln.motion) and are taken
+ * over from where they are drawn; states the person does not drag are CSS transitions (so an interruption turns round from the live value);
+ * menus, popovers and dialogs come in within 200 ms on an ease-out and leave faster; what a key does does not animate; reduced motion keeps
+ * the fades and drops everything that moves; only transform, opacity and (for the 2 px blur) filter animate, and no frame holds the thread
+ * for 50 ms.
+ */
+const MOCK = '/api/mock/studio';
+const scenario = async (request: APIRequestContext, status: string, over: object = {}) =>
+  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, finished: true, onePlan: true, ...over } })).ok()).toBe(true);
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** What may animate: movement is `transform` / `translate`, the rest is `opacity`, the 2 px blur is `filter`. `visibility` only holds the exit's end. */
+const MOVES = new Set(['transform', 'translate', 'opacity', 'filter', 'visibility']);
+const onlyMoves = (r: Recording, name: string) => expect(animated(r, name).filter((p) => !MOVES.has(p)), `${name}: only transform, opacity and filter animate`).toEqual([]);
+const noLongTask = (r: Recording) => expect(longWhileMoving(r).map((l) => Math.round(l.d)), 'no long task over 50 ms while it moved').toEqual([]);
+const maxOf = (ns: number[]) => Math.max(...ns);
+/** The durations (ms) of the transitions seen on a target that changed `prop` (and ran at all). */
+const durations = (r: Recording, name: string, prop: string) => (r.anims[name] ?? []).filter((a) => a.props.includes(prop) && a.duration > 1).map((a) => a.duration);
+const easings = (r: Recording, name: string, prop: string) => (r.anims[name] ?? []).filter((a) => a.props.includes(prop) && a.duration > 1).map((a) => a.easing);
+
+const convo = (page: Page) => page.locator('.s-body > .s-convo');
+const panel = (page: Page) => page.locator('.s-body > .s-panel');
+const edge = (page: Page) => page.locator('.s-body > .k-split');
+const rail = (page: Page) => page.locator('.s-body > .k-rail:not([hidden])');
+const ready = async (page: Page) => { await expect(page.locator('.k-topbar')).toBeVisible(); await expect(edge(page)).toBeVisible(); await sleep(900); };   // Cinder's arrival and the first reads are over
+
+/** Where the pointer must press to take the edge, and its y. */
+async function grip(page: Page) {
+  const e = (await edge(page).boundingBox())!;
+  return { x: e.x + e.width / 2, y: e.y + e.height / 2 };
+}
+const width = async (loc: Locator) => (await loc.boundingBox())!.width;
+/**
+ * How wide the conversation looks: where the edge is, from the body's 8 px padding. (A pane squeezed under its minimum is not laid out narrower, which would
+ * wrap its words: it keeps its minimum width and is cropped, so its box is not its look.)
+ */
+const look = async (page: Page) => (await edge(page).boundingBox())!.x - 8;
+/** The same in each frame of a recording that has `edge`. */
+const widths = (r: Recording) => series(r.frames, 'edge', (l) => l.x - 8);
+
+test.describe('the splitter', () => {
+  test.beforeEach(async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await page.goto('/p/harbour');
+    await ready(page);
+  });
+
+  test('the press answers at once, nothing moves for 10 px, then the edge follows the pointer 1:1, keeping the grab offset', async ({ page }) => {
+    const g = await grip(page), from = await look(page);
+    expect(from).toBe(420);
+    await record(page, { convo: '.s-convo', edge: '.s-body > .k-split' });
+    await page.mouse.move(g.x + 3, g.y);                 // the edge is grabbed 3 px off its middle
+    await page.mouse.down();
+    await expect(edge(page)).toHaveAttribute('data-dragging', '');     // feedback on the press, before anything has moved
+    await page.mouse.move(g.x + 3 + 6, g.y);
+    await sleep(120);
+    expect(await look(page), 'under 10 px: it has not moved').toBe(from);
+    const offsets: number[] = [];
+    for (let dx = 20; dx <= 100; dx += 16) {
+      await page.mouse.move(g.x + 3 + dx, g.y);
+      await sleep(70);
+      const e = (await edge(page).boundingBox())!;
+      offsets.push(e.x + e.width / 2 - (g.x + 3 + dx));
+      expect(await look(page), `at +${dx}`).toBe(from + dx);
+    }
+    expect(Math.max(...offsets) - Math.min(...offsets), 'the edge stays where it was taken: the same offset from the pointer in every frame').toBeLessThanOrEqual(1);
+    await page.mouse.up();
+    await sleep(250);
+    const r = await stopRecording(page);
+    expect(await look(page), 'let go inside the minimums: it stays where it was let go, with no slide').toBe(from + 100);
+    expect(Math.max(...widths(r)) - (from + 100)).toBeLessThanOrEqual(0.5);
+    onlyMoves(r, 'convo');
+    expect(animated(r, 'convo'), 'the width is the hand’s, never a CSS animation').not.toContain('width');
+    noLongTask(r);
+  });
+
+  test('past the minimum it rubber-bands: the pane narrows a little, ever more stubbornly, and springs back with the speed it was let go with, never past the minimum', async ({ page }) => {
+    const g = await grip(page);
+    await record(page, { convo: '.s-convo', edge: '.s-body > .k-split' });
+    await page.mouse.move(g.x, g.y);
+    await page.mouse.down();
+    const held: number[] = [];
+    for (const raw of [380, 340, 320, 300, 280, 260, 240, 220]) {      // the pointer draws the pane to this width
+      await page.mouse.move(g.x + (raw - 420), g.y);
+      await sleep(90);
+      held.push(await look(page));
+    }
+    expect(held.slice(0, 3), 'inside the minimum it is the hand’s').toEqual([380, 340, 320]);
+    const past = held.slice(2);       // 320, 300... : the pane's width past its minimum
+    expect(Math.min(...past), 'it never follows all the way').toBeGreaterThan(230);
+    for (let i = 1; i < past.length; i++) {
+      expect(past[i], 'it keeps narrowing').toBeLessThan(past[i - 1]);
+      expect(past[i - 1] - past[i], 'but by less than the 20 px the hand moved').toBeLessThan(20);
+    }
+    const pulls = past.slice(1).map((w, i) => past[i] - w);
+    expect(pulls[pulls.length - 1], 'ever more stubbornly').toBeLessThan(pulls[0]);
+    await sleep(160);
+    await page.mouse.up();            // let go at rest (the hand has been still)
+    await expect.poll(() => look(page), { timeout: 5000 }).toBe(320);
+    expect(await width(convo(page)), 'and the pane was never laid out narrower: its words did not wrap').toBe(320);
+    await sleep(150);
+    const r = await stopRecording(page);
+    const back = widths(r).slice(widths(r).findIndex((w, i, a) => i > 0 && w > a[i - 1] + 0.01 && a[i - 1] < 320) - 1);
+    expect(Math.max(...back), 'critically damped: it does not overshoot the minimum').toBeLessThanOrEqual(320.5);
+    expect(back.length, 'it arrives over several frames, not at once').toBeGreaterThan(3);
+    const up = steps(back);
+    expect(up.every((s) => s >= -0.01), 'it only goes one way').toBe(true);
+    expect(Math.max(...up), 'and eases in: the biggest step is not the first').toBeGreaterThan(up[0]);
+    onlyMoves(r, 'convo');
+    noLongTask(r);
+  });
+
+  test('past half the minimum, letting go folds it: the edge springs to the rail, the pane clears on the way, the rail fades in', async ({ page }) => {
+    const g = await grip(page);
+    await record(page, { convo: '.s-convo', rail: '.s-body > .k-rail', edge: '.s-body > .k-split', inner: '.s-brief-split > .k-split' });
+    await page.mouse.move(g.x, g.y);
+    await page.mouse.down();
+    for (const raw of [360, 300, 240, 180, 140, 110]) { await page.mouse.move(g.x + (raw - 420), g.y); await sleep(70); }
+    await expect(convo(page)).toHaveAttribute('data-fold-ready', '');       // letting go here would fold: the pane dims
+    await sleep(300);
+    const held = await look(page);
+    expect(held, 'it is still there, rubber-banded, not folded under the hand').toBeGreaterThan(240);
+    expect(held, 'but pulled in from the minimum').toBeLessThan(320);
+    await page.mouse.up();
+    await expect(rail(page)).toBeVisible();
+    await expect(convo(page)).toBeHidden();
+    await sleep(350);
+    const r = await stopRecording(page);
+    const w = widths(r), after = w.slice(w.findIndex((x) => x === held || Math.abs(x - held) < 0.5));
+    const way = after.filter((x) => x > 41 && x < held - 1);
+    expect(way.length, 'it goes there over several frames').toBeGreaterThan(2);
+    expect(Math.min(...after.filter((x) => x > 0)), 'and stops at the rail’s width, not under it').toBeGreaterThanOrEqual(39.9);
+    const dim = series(r.frames, 'convo', (l) => l.o);
+    expect(Math.min(...dim), 'the pane clears while it shrinks').toBeLessThan(0.3);
+    const fade = midway(r.frames, 'rail', (l) => l.o, 0.05, 0.95);
+    expect(fade.length, 'the rail fades in').toBeGreaterThan(0);
+    onlyMoves(r, 'convo');
+    noLongTask(r);
+    // the split inside the panel (the brief and its map) is its own: it never takes the outer edge's columns (a custom property is inherited)
+    expect(new Set(series(r.frames, 'inner', (l) => l.w)), 'the brief\u2019s own hairline stays a hairline, 1 px wide, the whole way').toEqual(new Set([1]));
+    expect(JSON.parse((await page.evaluate(() => localStorage.getItem('studio-pane-chat')))!)).toMatchObject({ fold: 'a' });
+  });
+
+  test('a flick toward the fold line folds it though it is let go above the minimum; the same place reached slowly does not', async ({ page }) => {
+    // a hand exactly as fast as the test says: one PointerEvent per animation frame on the edge, the browser stamps them itself
+    const hand = (dx: number, frames: number, hold: number) => page.evaluate(([step, n, rest]) => new Promise<void>((done) => {
+      const h = document.querySelector('.s-body > .k-split')!, r = h.getBoundingClientRect();
+      let x = r.left + r.width / 2;
+      const y = r.top + 200, fire = (type: string) => h.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 5, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, isPrimary: true }));
+      fire('pointerdown');
+      let i = 0;
+      const frame = () => {
+        if (i < n) { x += step; i++; fire('pointermove'); requestAnimationFrame(frame); }
+        else setTimeout(() => { fire('pointerup'); done(); }, rest);
+      };
+      requestAnimationFrame(frame);
+    }), [dx, frames, hold] as const);
+    // slowly: 100 px in 25 frames and a pause, let go at 320... well above the fold line (160): it stays
+    await hand(-4, 25, 120);
+    await sleep(600);
+    await expect(convo(page)).toBeVisible();
+    expect(await look(page)).toBe(320);
+    await edge(page).dblclick();
+    await expect.poll(() => look(page), { timeout: 5000 }).toBe(420);
+    // fast: 100 px in 5 frames (1200 px/s) and let go while it is moving: the projected end (about 600 px further) passes the fold line
+    await hand(-20, 5, 0);
+    await expect(rail(page)).toBeVisible({ timeout: 5000 });
+    await expect(convo(page)).toBeHidden();
+  });
+
+  test('grabbing the edge in the middle of its spring goes on from the width drawn; a second grab in a fold turns it round', async ({ page }) => {
+    const g = await grip(page);
+    await page.mouse.move(g.x, g.y);
+    await page.mouse.down();
+    for (const raw of [340, 300, 260, 230]) { await page.mouse.move(g.x + (raw - 420), g.y); await sleep(60); }
+    await sleep(200);
+    await page.mouse.up();                      // springs back from about 290 to 320
+    await record(page, { convo: '.s-convo', edge: '.s-body > .k-split' });
+    let mid = 0;
+    for (let i = 0; i < 60; i++) { mid = await look(page); if (mid > 296 && mid < 316) break; await sleep(8); }
+    expect(mid, 'caught on its way back').toBeGreaterThan(290);
+    const at = await grip(page);
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();                    // taken where it is drawn
+    await sleep(120);
+    const held = await look(page);
+    expect(Math.abs(held - mid), 'it stops where it was drawn, it does not run on to the minimum').toBeLessThan(14);
+    expect(held, 'and has not been sent to the minimum').toBeLessThan(319.5);
+    await page.mouse.move(at.x + 50, at.y, { steps: 10 });     // and carries on with the hand from there
+    await sleep(120);
+    expect(await look(page)).toBeGreaterThan(held + 10);
+    await page.mouse.up();
+    const r = await stopRecording(page);
+    noLongTask(r);
+  });
+
+  test('a double-click springs it back to the default; the arrow keys, Enter and a key-opened rail move it with no animation at all', async ({ page }) => {
+    const g = await grip(page);
+    await page.mouse.move(g.x, g.y);
+    await page.mouse.down();
+    await page.mouse.move(g.x + 80, g.y, { steps: 4 });
+    await page.mouse.up();
+    expect(await look(page)).toBe(500);
+    await record(page, { convo: '.s-convo', edge: '.s-body > .k-split' });
+    await edge(page).dblclick();
+    await expect.poll(() => look(page), { timeout: 5000 }).toBe(420);
+    await sleep(100);
+    let r = await stopRecording(page);
+    let w = widths(r);
+    const way = w.filter((x) => x > 421 && x < 499);
+    expect(way.length, 'by a spring: through widths in between').toBeGreaterThan(3);
+    expect(Math.min(...w), 'critically damped: never under the default').toBeGreaterThanOrEqual(419.9);
+    onlyMoves(r, 'convo');
+    noLongTask(r);
+    // keys
+    await edge(page).focus();
+    await record(page, { convo: '.s-convo', edge: '.s-body > .k-split' });
+    await page.keyboard.press('ArrowRight');
+    await sleep(250);
+    r = await stopRecording(page);
+    w = widths(r);
+    expect(w.filter((x) => x > 420.5 && x < 435.5), 'one jump from 420 to 436, nothing in between').toEqual([]);
+    expect(await look(page)).toBe(436);
+    await record(page, { convo: '.s-convo', rail: '.s-body > .k-rail', edge: '.s-body > .k-split' });
+    await page.keyboard.press('Enter');                      // folds it: at once
+    await expect(rail(page)).toBeVisible();
+    await sleep(250);
+    r = await stopRecording(page);
+    expect(widths(r).filter((x) => x > 40.5 && x < 435.5), 'no width in between').toEqual([]);
+    await record(page, { convo: '.s-convo', rail: '.s-body > .k-rail', edge: '.s-body > .k-split' });
+    await rail(page).focus();
+    await page.keyboard.press('Enter');                      // a key opens it: at once (the pane fades in, it does not slide)
+    await expect(convo(page)).toBeVisible();
+    await sleep(300);
+    r = await stopRecording(page);
+    expect(widths(r).filter((x) => x > 40.5 && x < 435.5), 'a key opening the rail: no width in between').toEqual([]);
+  });
+
+  test('the rail opens it on a spring: critically damped, in one go, the pane fades in with a 2 px blur', async ({ page }) => {
+    await page.getByRole('button', { name: 'Layout' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Conversation' }).click();        // pointer: folds on a spring
+    await page.mouse.click(700, 500);
+    await expect(rail(page)).toBeVisible({ timeout: 5000 });
+    await sleep(400);
+    await record(page, { convo: '.s-convo', edge: '.s-body > .k-split' });
+    await rail(page).click();
+    await expect.poll(() => look(page), { timeout: 5000 }).toBe(420);
+    await sleep(150);
+    const r = await stopRecording(page);
+    const w = widths(r);
+    expect(Math.max(...w), 'never past the width it opens to').toBeLessThanOrEqual(420.5);
+    const grow = steps(w);
+    expect(grow.every((s) => s > -0.01), 'only one way').toBe(true);
+    expect(w.filter((x) => x > 60 && x < 400).length, 'through several widths').toBeGreaterThan(2);
+    expect(Math.max(...series(r.frames, 'convo', (l) => l.blur)), 'the pane blurs in').toBeGreaterThan(0);
+    expect(Math.max(...series(r.frames, 'convo', (l) => l.blur)), 'by 2 px').toBeLessThanOrEqual(2.01);
+    onlyMoves(r, 'convo');
+    noLongTask(r);
+  });
+});
+
+test.describe('menus and popovers', () => {
+  test.beforeEach(async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await page.goto('/p/harbour');
+    await ready(page);
+  });
+
+  /** Opens a floating panel with the pointer and closes it by clicking elsewhere, recording both; then a key opens it, and Esc closes it. */
+  async function floats(page: Page, trigger: Locator, panelSel: string) {
+    const open = await trigger.boundingBox();
+    await record(page, { p: panelSel });
+    await trigger.click();
+    await expect(page.locator(panelSel)).toHaveAttribute('data-open', '');
+    await sleep(350);
+    const opening = await stopRecording(page);
+    const box = (await page.locator(panelSel).boundingBox())!;
+    await record(page, { p: panelSel });
+    await page.mouse.click(200, 450);        // on the conversation (the running app's frame is a document of its own: a click in it is another test)
+    await expect(page.locator(panelSel)).not.toHaveAttribute('data-open', '');
+    await sleep(350);
+    const closing = await stopRecording(page);
+    await trigger.focus();
+    await record(page, { p: panelSel });
+    await page.keyboard.press('Enter');
+    await expect(page.locator(panelSel)).toHaveAttribute('data-open', '');
+    await sleep(250);
+    const keyed = await stopRecording(page);
+    await record(page, { p: panelSel });
+    await page.keyboard.press('Escape');
+    await expect(page.locator(panelSel)).not.toHaveAttribute('data-open', '');
+    await sleep(250);
+    const keyedOut = await stopRecording(page);
+    return { open: open!, box, opening, closing, keyed, keyedOut };
+  }
+
+  const check = (m: Awaited<ReturnType<typeof floats>>) => {
+    const { opening, closing, keyed, keyedOut } = m;
+    // it grows from its trigger: the origin is where the trigger sits along its top edge
+    const origin = opening.frames.map((f) => f.at.p).find((l) => l && l.visible && l.o > 0.5)!.origin;
+    const [ox, oy] = origin.split(' ').map(parseFloat);
+    expect(oy, 'along its top edge').toBe(0);
+    const centre = m.open.x + m.open.width / 2 - m.box.x;
+    expect(Math.abs(ox - Math.min(Math.max(centre, 12), m.box.width - 12)), `from the trigger’s middle (${centre.toFixed(0)}), not the panel’s`).toBeLessThanOrEqual(3);
+    // comes in within 200 ms on an ease-out, goes out faster
+    const inn = [...durations(opening, 'p', 'opacity'), ...durations(opening, 'p', 'transform')], out = [...durations(closing, 'p', 'opacity'), ...durations(closing, 'p', 'transform')];
+    expect(inn.length, 'it animates in').toBeGreaterThan(0);
+    expect(maxOf(inn), 'in within 200 ms').toBeLessThanOrEqual(200);
+    expect(maxOf(out), 'out faster than it came in').toBeLessThan(maxOf(inn));
+    for (const e of easings(opening, 'p', 'transform')) expect(easesOut(e), `ease-out in: ${e}`).toBe(true);
+    // part of the way: opacity and scale are between their ends in some frame
+    expect(midway(opening.frames, 'p', (l) => l.o, 0.04, 0.96).length, 'a frame part of the way in').toBeGreaterThan(0);
+    expect(midway(closing.frames, 'p', (l) => l.o, 0.04, 0.96).length, 'a frame part of the way out').toBeGreaterThan(0);
+    const scale = series(opening.frames, 'p', (l) => l.sx);
+    expect(Math.min(...scale), 'it starts at .97').toBeGreaterThanOrEqual(0.969);
+    expect(Math.max(...scale), 'and ends at 1').toBeGreaterThan(0.999);
+    onlyMoves(opening, 'p'); onlyMoves(closing, 'p');
+    noLongTask(opening); noLongTask(closing);
+    // a key: no motion at all, in or out
+    expect(animated(keyed, 'p'), 'opened from the keyboard: nothing animates').toEqual([]);
+    expect(midway(keyed.frames, 'p', (l) => l.o, 0.01, 0.99), 'opened from the keyboard: never part of the way').toEqual([]);
+    expect(animated(keyedOut, 'p'), 'closed from the keyboard: nothing animates').toEqual([]);
+    expect(midway(keyedOut.frames, 'p', (l) => l.o, 0.01, 0.99)).toEqual([]);
+  };
+
+  test('a menu grows from its trigger, opens within 200 ms on an ease-out, closes faster, and a key opens and closes it with no motion', async ({ page }) => {
+    const m = await floats(page, page.getByRole('button', { name: 'Layout' }), '.k-topbar__right .k-menu-anchor:has([aria-label="Layout"]) .k-menu');
+    check(m);
+  });
+
+  test('the account menu, at the other end of the bar, grows from its own trigger', async ({ page }) => {
+    const m = await floats(page, page.getByRole('button', { name: 'Account' }), '.k-topbar__right .k-menu-anchor:has([aria-label="Account"]) .k-menu');
+    check(m);
+  });
+
+  test('the versions popover grows from its trigger the same way', async ({ page }) => {
+    const m = await floats(page, page.getByRole('button', { name: 'Versions' }), '.k-versions');
+    check(m);
+  });
+});
+
+test.describe('dialogs', () => {
+  test.beforeEach(async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await page.goto('/p/harbour');
+    await ready(page);
+  });
+
+  /** A dialog's scrim and panel: in within 200 ms on an ease-out (scale .96 and a fade), out faster. */
+  const checkDialog = (inn: Recording, out: Recording, trigger: { x: number; y: number }, down = true) => {
+    // it grows from what was pressed: the origin of its scale is that control's middle, on the panel
+    const shown = inn.frames.map((f) => f.at.panel).filter((l) => l && l.visible && l.o > 0.3), end = inn.frames[inn.frames.length - 1].at.panel!;
+    const [ox, oy] = end.origin.split(' ').map(parseFloat);      // (the panel may grow while its numbers arrive: the origin follows its size, so it is read at the end)
+    expect(Math.abs(ox - (trigger.x - end.x)), `from the pressed control's middle across (${(trigger.x - end.x).toFixed(0)})`).toBeLessThanOrEqual(4);
+    expect(shown.length).toBeGreaterThan(0);
+    if (down) expect(Math.abs(oy - (trigger.y - end.y)), `from the pressed control's middle down (${(trigger.y - end.y).toFixed(0)})`).toBeLessThanOrEqual(4);
+    const din = [...durations(inn, 'panel', 'opacity'), ...durations(inn, 'panel', 'transform')], dout = [...durations(out, 'panel', 'opacity'), ...durations(out, 'panel', 'transform')];
+    expect(din.length, 'it animates in').toBeGreaterThan(0);
+    expect(maxOf(din), 'in within 200 ms').toBeLessThanOrEqual(200);
+    expect(maxOf(dout), 'out faster than it came in').toBeLessThan(maxOf(din));
+    for (const e of easings(inn, 'panel', 'transform')) expect(easesOut(e), `ease-out in: ${e}`).toBe(true);
+    expect(midway(inn.frames, 'panel', (l) => l.o, 0.04, 0.96).length, 'a frame part of the way in').toBeGreaterThan(0);
+    expect(midway(out.frames, 'panel', (l) => l.o, 0.04, 0.96).length, 'a frame part of the way out').toBeGreaterThan(0);
+    const s = series(inn.frames, 'panel', (l) => l.sx);
+    expect(Math.min(...s), 'it starts at .96').toBeGreaterThanOrEqual(0.959);
+    expect(Math.max(...s)).toBeGreaterThan(0.999);
+    expect(midway(inn.frames, 'scrim', (l) => l.o, 0.04, 0.96).length, 'the backdrop fades with it').toBeGreaterThan(0);
+    for (const r of [inn, out]) { onlyMoves(r, 'panel'); onlyMoves(r, 'scrim'); noLongTask(r); }
+  };
+
+  test('Usage comes in within 200 ms (scale .96 and a fade, ease-out) and goes out faster, from a pointer', async ({ page }) => {
+    await page.locator('.k-topbar__crumb').click();
+    await sleep(300);
+    const targets = { scrim: '.k-dialog:has(.s-usage)', panel: '.k-dialog__panel.s-usage' };
+    const row = page.getByText('Usage', { exact: true }).first(), rb = (await row.boundingBox())!;
+    await record(page, targets);
+    await row.click();
+    await expect(page.locator('.k-dialog:has(.s-usage)')).toHaveAttribute('data-open', '');
+    await sleep(500);
+    const inn = await stopRecording(page);
+    await record(page, targets);
+    await page.getByRole('button', { name: 'Close' }).click();
+    await expect(page.locator('.k-dialog:has(.s-usage)')).not.toHaveAttribute('data-open', '');
+    await sleep(400);
+    const out = await stopRecording(page);
+    checkDialog(inn, out, { x: rb.x + rb.width / 2, y: rb.y + rb.height / 2 });
+  });
+
+  test('a key opens and closes a dialog with no motion at all', async ({ page }) => {
+    await page.locator('.k-topbar__crumb').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.k-switcher .k-menu__item', { hasText: 'Usage' })).toBeVisible();
+    await sleep(300);
+    const targets = { scrim: '.k-dialog:has(.s-usage)', panel: '.k-dialog__panel.s-usage' };
+    await record(page, targets);
+    const picked = page.locator('.k-switcher .k-menu__item[aria-selected="true"]');
+    for (let i = 0; i < 14; i++) {                         // arrow down to the row (the list is a combobox's options)
+      await page.keyboard.press('ArrowDown');
+      if ((await picked.count()) && /Usage/.test(await picked.first().innerText())) break;
+    }
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.k-dialog:has(.s-usage)')).toHaveAttribute('data-open', '');
+    await sleep(500);
+    const inn = await stopRecording(page);
+    expect(animated(inn, 'panel'), 'opened from the keyboard: nothing animates').toEqual([]);
+    expect(midway(inn.frames, 'panel', (l) => l.o, 0.01, 0.99), 'never part of the way').toEqual([]);
+    await record(page, targets);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.k-dialog:has(.s-usage)')).not.toHaveAttribute('data-open', '');
+    await sleep(400);
+    const out = await stopRecording(page);
+    expect(animated(out, 'panel'), 'closed from the keyboard: nothing animates').toEqual([]);
+    expect(midway(out.frames, 'panel', (l) => l.o, 0.01, 0.99)).toEqual([]);
+  });
+
+  test('Restore (the confirm dialog) does the same', async ({ page, request }) => {
+    await scenario(request, 'LIVE', { changes: true });
+    await page.goto('/p/harbour');
+    await ready(page);
+    await page.getByRole('button', { name: 'Versions' }).click();
+    const targets = { scrim: '.k-dialog:has([role="alertdialog"])', panel: '.k-dialog__panel[role="alertdialog"]' };
+    await sleep(300);
+    await record(page, targets);
+    const restore = page.getByRole('dialog', { name: 'Versions' }).locator('.k-versions__row').nth(2).getByRole('button', { name: 'Restore to before this' });
+    await restore.hover();
+    const rb = (await restore.boundingBox())!;
+    await restore.click();
+    await expect(page.locator('.k-dialog:has([role="alertdialog"])')).toHaveAttribute('data-open', '');
+    await sleep(500);
+    const inn = await stopRecording(page);
+    await record(page, targets);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.locator('.k-dialog:has([role="alertdialog"])')).not.toHaveAttribute('data-open', '');
+    await sleep(400);
+    const out = await stopRecording(page);
+    checkDialog(inn, out, { x: rb.x + rb.width / 2, y: rb.y + rb.height / 2 });
+  });
+});
+
+test.describe('toasts', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/dev/kiln');
+    await expect(page.locator('#toast')).toBeVisible();
+    await sleep(600);
+  });
+  const spawn = (page: Page, kind: string) => page.locator('#toast').getByRole('button', { name: kind, exact: true }).click();
+
+  test('a toast comes in from below and goes out the way it came in; the others slide into the room', async ({ page }) => {
+    await record(page, { t: '.k-toast', first: '.k-toast:nth-child(1)', second: '.k-toast:nth-child(2)' });
+    await spawn(page, 'Error');
+    await sleep(500);
+    await spawn(page, 'Success');
+    await sleep(500);
+    const inn = await stopRecording(page);
+    const enter = series(inn.frames, 'second', (l) => l.ty).filter((v) => v > 0.5);
+    expect(enter.length, 'a frame part of the way in').toBeGreaterThan(0);
+    expect(maxOf(enter), 'it starts below (24 px)').toBeLessThanOrEqual(24.01);
+    expect(maxOf(enter)).toBeGreaterThan(18);
+    expect(midway(inn.frames, 'second', (l) => l.o, 0.04, 0.96).length).toBeGreaterThan(0);
+    const slid = series(inn.frames, 'first', (l) => l.slide).filter((v) => Math.abs(v) > 0.5);
+    expect(slid.length, 'the first toast slides up into its place').toBeGreaterThan(1);
+    expect(Math.min(...slid), 'up').toBeGreaterThan(0);                  // translate: it starts below its new place and comes up to it
+    await record(page, { x: '.k-toast[data-exit]' });
+    await page.locator('.k-toast').first().getByRole('button', { name: 'Dismiss' }).click();
+    await sleep(500);
+    const out = await stopRecording(page);
+    const moveOut = series(out.frames, 'x', (l) => l.ty);
+    expect(Math.max(...moveOut), 'it leaves below, the way it came in').toBeGreaterThan(5);
+    expect(Math.min(...moveOut), 'and never above').toBeGreaterThanOrEqual(-0.5);
+    onlyMoves(inn, 'first'); onlyMoves(inn, 'second'); onlyMoves(out, 'x'); noLongTask(inn); noLongTask(out);
+  });
+
+  test('it enters and exits in the same direction, and the exit is the quicker', async ({ page }) => {
+    await record(page, { t: '.k-toast' });
+    await spawn(page, 'Error');
+    await sleep(500);
+    await page.locator('.k-toast').getByRole('button', { name: 'Dismiss' }).click();
+    await sleep(500);
+    const r = await stopRecording(page);
+    const tr = (r.anims.t ?? []).filter((a) => a.props.includes('transform') && a.duration > 1);
+    expect(tr.length).toBeGreaterThanOrEqual(2);
+    expect(tr[tr.length - 1].duration, 'the exit is quicker than the enter').toBeLessThan(tr[0].duration);
+    const ys = series(r.frames, 't', (l) => l.ty);
+    expect(Math.min(...ys), 'never above its place').toBeGreaterThanOrEqual(-0.5);
+    expect(Math.max(...ys), 'in and out, below').toBeGreaterThan(5);
+  });
+
+  /** Presses a toast and moves along `path` (x offsets from the press) with `pause` ms between moves; returns the toast's drawn translation at each. */
+  async function drag(page: Page, path: number[], pause = 40) {
+    const b = (await page.locator('.k-toast').last().boundingBox())!, y = b.y + b.height / 2, x0 = b.x + 60;
+    await page.mouse.move(x0, y);
+    await page.mouse.down();
+    const seen: number[] = [];
+    for (const dx of path) {
+      await page.mouse.move(x0 + dx, y);
+      await sleep(pause);
+      seen.push(await page.evaluate(() => { const t = document.querySelector('.k-toast:last-child'); const m = t ? getComputedStyle(t).transform : 'none'; return m === 'none' ? 0 : new DOMMatrix(m).m41; }));
+    }
+    return { seen, x0, y };
+  }
+
+  test('a swipe follows the pointer 1:1 after 10 px (the grab offset kept), and a slow, short one springs back, critically damped', async ({ page }) => {
+    await spawn(page, 'Neutral');
+    await expect(page.locator('.k-toast')).toHaveCount(1);
+    await sleep(500);
+    const { seen } = await drag(page, [4, 8, 14, 30, 50, 70]);
+    expect(seen.slice(0, 2), 'under 10 px it has not moved').toEqual([0, 0]);
+    expect(seen[2], 'at the first move past 10 px it is with the pointer').toBeCloseTo(14, 0);
+    expect(seen.slice(3), 'then 1:1').toEqual([30, 50, 70].map((v) => expect.closeTo(v, 0)));
+    await expect(page.locator('.k-toast')).toHaveAttribute('data-swiping', '');          // pressed: the timer is held and nothing eases it
+    await expect(page.locator('.k-toast')).toHaveAttribute('data-held', '');
+    await sleep(150);                           // slow and short: let go at rest at 70 px (the 40% line of a 280 px toast is 112)
+    await record(page, { t: '.k-toast' });
+    await page.mouse.up();
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector('.k-toast')!).transform), { timeout: 5000 }).toBe('none');
+    const r = await stopRecording(page);
+    const x = series(r.frames, 't', (l) => l.tx);
+    await expect(page.locator('.k-toast')).toHaveCount(1);
+    expect(x[x.length - 1], 'it is back in its place').toBe(0);
+    expect(Math.max(...x), 'springing back never goes past where it was let go').toBeLessThanOrEqual(70.5);
+    expect(Math.min(...x), 'critically damped: no overshoot to the other side').toBeGreaterThanOrEqual(-0.5);
+    expect(x.filter((v) => v > 1 && v < 69).length, 'it comes back over several frames').toBeGreaterThan(3);
+    const down = steps(x.slice(x.findIndex((v) => v > 60)));
+    expect(Math.max(...down.map((d) => -d)), 'and eases in: the first step is not the biggest').toBeGreaterThan(-down[0]);
+    onlyMoves(r, 't');
+    noLongTask(r);
+    await expect(page.locator('.k-toast'), 'the pointer is still over it: the timer is still held').toHaveAttribute('data-held', '');
+    await page.mouse.move(20, 20);
+    await expect(page.locator('.k-toast'), 'and goes on when the pointer leaves').not.toHaveAttribute('data-held', '');
+  });
+
+  test('pulled to the left it rubber-bands; a fast, short flick to the right is carried off by its speed (the projected endpoint counts)', async ({ page }) => {
+    await spawn(page, 'Neutral');
+    await sleep(500);
+    const { seen, x0, y } = await drag(page, [-4, -14, -40, -80, -120, -160]);
+    const left = seen.slice(2);
+    expect(left.every((v) => v < 0), 'to the left it moves the other way').toBe(true);
+    for (let i = 1; i < left.length; i++) expect(left[i - 1] - left[i], `it resists: less than the pointer's 40 at step ${i}`).toBeLessThan(40);
+    expect(Math.abs(left[left.length - 1]), 'and never follows all the way').toBeLessThan(120);
+    await page.mouse.up();
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector('.k-toast')!).transform), { timeout: 5000 }).toBe('none');
+    await expect(page.locator('.k-toast')).toHaveCount(1);
+    // a flick: 5 moves of 22 px, 8 ms apart (about 2700 px/s), let go while it is moving; 110 px is short of the 40% line (about 100), the speed carries it
+    void x0; void y;
+    const hand = await page.evaluate(() => new Promise<{ v: number; xs: number[] }>((done) => {
+      const t = document.querySelector<HTMLElement>('.k-toast')!, r = t.getBoundingClientRect();
+      let x = r.left + 60;
+      const yy = r.top + r.height / 2, fire = (type: string) => t.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: yy, pointerId: 9, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, isPrimary: true }));
+      fire('pointerdown');
+      const xs: number[] = [];
+      let i = 0;
+      const frame = () => {
+        if (i < 5) { x += 22; i++; fire('pointermove'); requestAnimationFrame(frame); return; }
+        fire('pointerup');
+        const read = () => { const m = getComputedStyle(t).transform; xs.push(m === 'none' ? 0 : new DOMMatrix(m).m41); };
+        const tick = () => { read(); if (xs.length < 40 && t.isConnected) requestAnimationFrame(tick); else done({ v: 22 / (16.7 / 1000), xs }); };
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(frame);
+    }));
+    expect(hand.xs[0], 'let go at about 110 px').toBeGreaterThan(80);
+    expect(Math.max(...hand.xs), 'it is carried off to the right, past its width').toBeGreaterThan(250);
+    const run = hand.xs.filter((v) => v > 0);
+    expect(steps(run).filter((s) => s < -1), 'and never turns back').toEqual([]);
+    await expect(page.locator('.k-toast')).toHaveCount(0);
+  });
+
+  test('hovering a toast holds its timer and its Undo bar; both go on from there when the pointer leaves', async ({ page }) => {
+    await spawn(page, 'Undo');
+    const t = page.locator('.k-toast');
+    await expect(t).toHaveCount(1);
+    await sleep(400);
+    await t.hover();
+    await expect(t).toHaveAttribute('data-held', '');
+    const bar = () => page.evaluate(() => getComputedStyle(document.querySelector('.k-toast__bar')!).animationPlayState);
+    expect(await bar()).toBe('paused');
+    await sleep(6200);                          // longer than its 6 s
+    await expect(t, 'still there after its time').toHaveCount(1);
+    expect(await bar()).toBe('paused');
+    await page.mouse.move(20, 20);
+    await expect(t).not.toHaveAttribute('data-held', '');
+    expect(await bar()).toBe('running');
+    await expect(t, 'it goes when the time it had left is up').toHaveCount(0, { timeout: 8000 });
+  });
+
+  test('with three or more, the fourth takes the oldest’s place and the stack holds its order: three at most, newest at the bottom', async ({ page }) => {
+    for (const k of ['Neutral', 'Success', 'Error', 'Undo']) { await spawn(page, k); await sleep(120); }
+    const live = page.locator('.k-toast:not([data-exit])');
+    await expect(live).toHaveCount(3);
+    await expect(page.locator('.k-toast')).toHaveCount(3, { timeout: 2000 });         // the oldest has left
+    const ys = await page.locator('.k-toast').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+    expect(ys, 'newest at the bottom').toEqual([...ys].sort((a, b) => a - b));
+    await sleep(500);
+    const b = await page.locator('.k-toast').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom]; }));
+    for (let i = 1; i < b.length; i++) expect(b[i][0] - b[i - 1][1], 'an 8 px gap between them').toBeCloseTo(8, 0);
+    // a swipe on the middle one does not disturb the others
+    const mid = (await page.locator('.k-toast').nth(1).boundingBox())!;
+    await page.mouse.move(mid.x + 60, mid.y + mid.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(mid.x + 200, mid.y + mid.height / 2, { steps: 5 });
+    await sleep(100);
+    const others = await page.locator('.k-toast').evaluateAll((els) => els.map((e) => getComputedStyle(e).transform));
+    expect(others[0]).toBe('none');
+    expect(others[2]).toBe('none');
+    await page.mouse.up();
+  });
+});
+
+test.describe('the segmented pill, and Simple to Technical', () => {
+  test.beforeEach(async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await page.goto('/p/harbour');
+    await ready(page);
+  });
+  const detail = (page: Page) => page.locator('.k-topbar').getByRole('group', { name: 'Detail' });
+  const pill = '.k-topbar__detail .k-seg__thumb';
+
+  test('the pill slides to the item that was pressed (transform only, at once on the press); a key puts it there with no slide', async ({ page }) => {
+    await page.goto('/');       // Home: the words it re-renders for Technical are few (the workspace's take 50 ms in dev, in the middle of the slide, and are not the pill's)
+    await expect(page.locator('.k-ptile').first()).toBeVisible();
+    await sleep(900);
+    await record(page, { thumb: pill });
+    await detail(page).getByRole('button', { name: 'Technical', exact: true }).click();
+    await expect(detail(page).getByRole('button', { name: 'Technical', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await sleep(450);
+    const r = await stopRecording(page);
+    const x = series(r.frames, 'thumb', (l) => l.tx), at = series(r.frames, 'thumb', (l) => l.sx);
+    expect(x[0], 'it starts on Simple').toBeLessThan(10);
+    expect(x[x.length - 1], 'and ends on Technical').toBeGreaterThan(50);
+    expect(steps(x).every((s) => s >= -0.01), 'one way').toBe(true);
+    expect(x.filter((v) => v > 6 && v < 54).length, 'it is seen part of the way').toBeGreaterThan(0);
+    expect(Math.min(...at), 'it takes the new item’s width as it goes (a scale from the old width)').toBeLessThan(1);
+    expect(Math.abs(at[at.length - 1] - 1), 'and ends at its own').toBeLessThan(0.001);
+    const d = durations(r, 'thumb', 'transform');
+    expect(d.length).toBeGreaterThan(0);
+    expect(maxOf(d), 'a short slide (160 ms)').toBeLessThanOrEqual(200);
+    for (const e of easings(r, 'thumb', 'transform')) expect(easesOut(e), `ease-out: ${e}`).toBe(true);
+    onlyMoves(r, 'thumb'); noLongTask(r);
+    // from a key: no slide
+    await detail(page).getByRole('button', { name: 'Technical', exact: true }).focus();
+    await record(page, { thumb: pill });
+    await page.keyboard.press('ArrowLeft');                 // the seg's arrow keys press the neighbour
+    await expect(detail(page).getByRole('button', { name: 'Simple', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await sleep(350);
+    const k = await stopRecording(page);
+    expect(series(k.frames, 'thumb', (l) => l.tx).filter((v) => v > 4 && v < 56), 'a key: the pill is just there').toEqual([]);
+    expect(animated(k, 'thumb')).toEqual([]);
+  });
+
+  test('an interrupted slide goes on from where the pill is drawn: it turns round, no frame jumps back', async ({ page }) => {
+    await record(page, { thumb: pill });
+    // both presses inside the page, 45 ms apart (the first slide takes 160 and is mostly done by 70: it leaves quickly)
+    await page.evaluate(() => new Promise<void>((done) => {
+      const q = (n: string) => [...document.querySelectorAll<HTMLButtonElement>('.k-topbar__detail .k-seg__item')].find((b) => b.textContent === n)!;
+      q('Technical').click();
+      setTimeout(() => { q('Simple').click(); done(); }, 45);
+    }));
+    await sleep(500);
+    const r = await stopRecording(page);
+    const x = series(r.frames, 'thumb', (l) => l.tx);
+    expect(Math.max(...x), 'it was on its way to Technical').toBeGreaterThan(4);
+    expect(Math.max(...x), 'and turned round before it got there').toBeLessThan(57.9);
+    expect(x[x.length - 1], 'it ends on Simple').toBeLessThan(2.1);
+    expect(steps(x).filter((s) => Math.abs(s) > 45), 'no frame jumps').toEqual([]);
+    const peak = x.indexOf(Math.max(...x));
+    expect(steps(x.slice(peak)).every((s) => s <= 0.01), 'after it turns it only comes back').toBe(true);
+  });
+
+  test('Simple to Technical is a crossfade: the page blurs out by 2 px and fades, the view changes while it is clear, it comes back; nothing is locked out', async ({ page }) => {
+    await page.evaluate(() => {
+      const w = window as unknown as { __flip: number[] };
+      w.__flip = [];
+      new MutationObserver(() => { const b = document.querySelector('.s-body'); w.__flip.push(b ? +getComputedStyle(b).opacity : -1); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-view'] });
+    });
+    await record(page, { body: '.s-body', bar: '.k-topbar' });
+    await detail(page).getByRole('button', { name: 'Technical', exact: true }).click();
+    await sleep(60);
+    await page.getByRole('button', { name: 'Layout' }).click();        // pressed in the middle of the fade: nothing is locked out
+    await expect(page.locator('.k-menu[aria-label="Layout"]')).toHaveAttribute('data-open', '');
+    await sleep(500);
+    const r = await stopRecording(page);
+    await expect(page.locator('html')).toHaveAttribute('data-view', 'technical');
+    const o = series(r.frames, 'body', (l) => l.o), b = series(r.frames, 'body', (l) => l.blur);
+    expect(Math.min(...o), 'it clears').toBeLessThan(0.05);
+    expect(o[o.length - 1], 'and is back').toBeGreaterThan(0.99);
+    expect(midway(r.frames, 'body', (l) => l.o, 0.05, 0.95).length, 'seen part of the way').toBeGreaterThan(1);
+    expect(Math.max(...b), 'blurred').toBeGreaterThan(1.5);
+    expect(Math.max(...b), 'by 2 px').toBeLessThanOrEqual(2.01);
+    expect(Math.min(...series(r.frames, 'bar', (l) => l.o)), 'the bar stays').toBe(1);
+    const flipped = await page.evaluate(() => (window as unknown as { __flip: number[] }).__flip);
+    expect(flipped.length).toBe(1);
+    expect(flipped[0], 'the view changed while the page was clear').toBeLessThan(0.1);
+    const fades = (r.anims.body ?? []).filter((a) => a.props.includes('opacity'));
+    expect(maxOf(fades.map((a) => a.duration)), 'a quick fade each way').toBeLessThanOrEqual(150);
+    onlyMoves(r, 'body'); noLongTask(r);
+  });
+
+  test('a key (⇧⌘T) changes it with no fade, and a second press mid-fade turns it round', async ({ page }) => {
+    await record(page, { body: '.s-body' });
+    await page.keyboard.press('ControlOrMeta+Shift+T');
+    await expect(page.locator('html')).toHaveAttribute('data-view', 'technical');
+    await sleep(300);
+    const k = await stopRecording(page);
+    expect(Math.min(...series(k.frames, 'body', (l) => l.o)), 'a key: it never fades').toBe(1);
+    expect(animated(k, 'body')).toEqual([]);
+    await page.keyboard.press('ControlOrMeta+Shift+T');
+    await expect(page.locator('html')).toHaveAttribute('data-view', 'simple');
+    // turned round by the pointer: Technical, then Simple 40 ms later (before the first change is made)
+    await record(page, { body: '.s-body' });
+    await detail(page).getByRole('button', { name: 'Technical', exact: true }).click();
+    await sleep(40);
+    await detail(page).getByRole('button', { name: 'Simple', exact: true }).click();
+    await sleep(400);
+    const r = await stopRecording(page);
+    await expect(page.locator('html')).toHaveAttribute('data-view', 'simple');
+    const o = series(r.frames, 'body', (l) => l.o);
+    expect(o[o.length - 1]).toBe(1);
+    expect(Math.max(...steps(o).map((s) => -s)), 'it went on fading out from where it was, then came back: no pop').toBeLessThan(0.85);
+  });
+});
+
+test.describe('press feedback', () => {
+  /** Presses the first visible match of `sel` (looking at `inner` inside it for the part that scales) and reads its scale while it is down; lets go elsewhere. */
+  async function pressed(page: Page, sel: string, inner = '') {
+    const loc = page.locator(sel).first();
+    await expect(loc, sel).toBeVisible();
+    await loc.scrollIntoViewIfNeeded();
+    const scale = (q: string) => loc.evaluate((el, i) => { const t = i ? el.querySelector(i)! : el; const m = getComputedStyle(t).transform; return m === 'none' ? 1 : new DOMMatrix(m).a; }, q);
+    const b = (await loc.boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height * 0.8);        // low in the control: Cinder may be perched on the top edge of what it is looking at
+    await page.mouse.down();
+    await sleep(320);
+    const during = await scale(inner);
+    await page.mouse.move(2, 400);
+    await page.mouse.up();
+    await sleep(320);
+    return { during, after: await scale(inner) };
+  }
+  /** Kiln's scale for what is pressed: .97 for a control, .985 for a wide one (an option, a row, a card), .94 for an icon button or the rail's icon. */
+  const CONTROL = 0.97, WIDE = 0.985, ICON = 0.94;
+  type Press = [name: string, sel: string, inner: string, scale: number];
+  const check = async (page: Page, list: Press[]) => {
+    for (const [name, sel, inner, scale] of list) {
+      const { during, after } = await pressed(page, sel, inner);
+      expect(during, `${name}: pressed`).toBeCloseTo(scale, 2);
+      expect(after, `${name}: let go`).toBe(1);
+    }
+  };
+  const BAR: Press[] = [
+    ['the project name', '.k-topbar__crumb', '', CONTROL],
+    ['a view', '.k-topbar .k-seg:not(.k-topbar__detail) .k-seg__item[aria-pressed="false"]:not([aria-disabled="true"])', '', CONTROL],
+    ['Simple or Technical', '.k-topbar__detail .k-seg__item[aria-pressed="false"]', '', CONTROL],
+    ['Search', '.k-topbar .k-iconbtn[aria-label="Search"]', '', ICON],
+  ];
+
+  test('the bar: the project name, a view, Simple or Technical, Search; and Kiln\u2019s answered line, button and icon button', async ({ page, request }) => {
+    await scenario(request, 'SPEC_READY');
+    await page.goto('/p/harbour?view=plan');
+    await ready(page);
+    await check(page, BAR);
+    await page.goto('/dev/kiln');
+    await expect(page.locator('#question')).toBeVisible();
+    await sleep(600);
+    await check(page, [['an answered line', '#question .k-answered', '', WIDE], ['a button', '#toast .k-btn', '', CONTROL], ['a segmented item', '.k-seg__item[aria-pressed="false"]', '', CONTROL]]);
+  });
+
+  test('Home: the wordmark, a tile; the brief: an answer, the buttons that approve, a map node, the rail', async ({ page, request }) => {
+    await page.goto('/');
+    await expect(page.locator('.k-ptile').first()).toBeVisible();
+    await sleep(900);
+    await check(page, [['the wordmark', '.s-wordmark', '', CONTROL], ['a tile', 'a.k-ptile', '.k-ptile__frame', WIDE]]);
+    await scenario(request, 'DRAFTING', { finished: false });
+    await page.goto('/p/harbour');
+    await ready(page);
+    await check(page, [['a map node', '.s-fm-node', '', WIDE]]);
+    await page.goto('/p/harbour');
+    await ready(page);
+    await check(page, [['an answer', '.k-option', '', WIDE]]);
+    await scenario(request, 'DRAFTING');
+    await page.goto('/p/harbour');
+    await ready(page);
+    await check(page, [['a primary button', '.k-approval .k-btn--primary', '', CONTROL], ['a secondary button', '.k-approval .k-btn--secondary', '', CONTROL]]);
+    await edge(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(rail(page)).toBeVisible();
+    await check(page, [['the rail\u2019s icon (a folded pane)', '.s-body > .k-rail', '.k-rail__icon', ICON]]);
+  });
+});
+
+test.describe('states that change in place', () => {
+  const tag = (page: Page, sel: string, name: string) => page.evaluate(([s, n]) => document.querySelector(s)!.setAttribute('data-t', n), [sel, name] as const);
+  const gallery = async (page: Page, hash: string) => { await page.goto('/dev/kiln'); await expect(page.locator(hash)).toBeVisible(); await sleep(700); };
+
+  /** A 2 px blur crossfade between two layers: both are part of the way in some frame, the blur never passes 2 px, and it is `dur-base` long. */
+  const crossfade = (r: Recording, out: string, into: string) => {
+    expect(midway(r.frames, out, (l) => l.o, 0.05, 0.95).length, `${out} is part of the way out`).toBeGreaterThan(0);
+    expect(midway(r.frames, into, (l) => l.o, 0.05, 0.95).length, `${into} is part of the way in`).toBeGreaterThan(0);
+    const blurs = [...series(r.frames, out, (l) => l.blur), ...series(r.frames, into, (l) => l.blur)];
+    expect(Math.max(...blurs), 'blurred').toBeGreaterThan(0.1);
+    expect(Math.max(...blurs), 'by at most 2 px').toBeLessThanOrEqual(2.01);
+    for (const n of [out, into]) {
+      const d = durations(r, n, 'opacity');
+      expect(d.length, `${n} fades`).toBeGreaterThan(0);
+      expect(maxOf(d), `${n}: one quick fade`).toBeLessThanOrEqual(200);
+      onlyMoves(r, n);
+    }
+  };
+
+  test('a ChangeCard changes state by a crossfade with a 2 px blur (Live to Undone), both words in the same place', async ({ page }) => {
+    await gallery(page, '#change');
+    await tag(page, '#change .k-change[data-state="applied"][data-latest="true"]', 'chg');
+    await record(page, { live: '[data-t=chg] .k-change__b[data-for="applied"]', undone: '[data-t=chg] .k-change__b[data-for="undone"]', card: '[data-t=chg]' });
+    await page.locator('[data-t=chg]').getByRole('button', { name: 'Undo' }).click();
+    await expect(page.locator('[data-t=chg]')).toHaveAttribute('data-state', 'undone');
+    await sleep(500);
+    const r = await stopRecording(page);
+    crossfade(r, 'live', 'undone');
+    expect(series(r.frames, 'live', (l) => l.o).pop()).toBe(0);
+    expect(series(r.frames, 'undone', (l) => l.o).pop()).toBe(1);
+    noLongTask(r);
+  });
+
+  test('a step ticks over (doing to done) by the same crossfade: the spinner blurs out as the check blurs in', async ({ page }) => {
+    await gallery(page, '#steps');
+    await tag(page, '#steps .k-step[data-s="live"]', 'step');
+    await record(page, { live: '[data-t=step] .k-step__g--live', done: '[data-t=step] .k-step__g--done' });
+    await page.evaluate(() => document.querySelector('[data-t=step]')!.setAttribute('data-s', 'done'));
+    await sleep(500);
+    const r = await stopRecording(page);
+    crossfade(r, 'live', 'done');
+    expect(series(r.frames, 'live', (l) => l.o).pop()).toBe(0);
+    expect(series(r.frames, 'done', (l) => l.o).pop()).toBe(1);
+    noLongTask(r);
+  });
+
+  test('the brief’s fresh tint is there at once and fades over dur-highlight (1400 ms) when the mark goes', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await page.goto('/p/harbour');
+    await ready(page);
+    await expect(page.locator('.k-briefpiece__text[contenteditable]').first()).toBeAttached();
+    await tag(page, '.k-briefpiece__text[contenteditable]', 'fresh');
+    await record(page, { tint: '[data-t=fresh]::after' });
+    await page.evaluate(() => document.querySelector('[data-t=fresh]')!.classList.add('is-fresh'));
+    await sleep(250);
+    await page.evaluate(() => document.querySelector('[data-t=fresh]')!.classList.remove('is-fresh'));
+    await sleep(1700);
+    const r = await stopRecording(page);
+    const o = series(r.frames, 'tint', (l) => l.o);
+    expect(Math.max(...o), 'lit at once').toBe(1);
+    expect(durations(r, 'tint', 'opacity'), 'it fades over dur-highlight').toContain(1400);
+    expect(midway(r.frames, 'tint', (l) => l.o, 0.1, 0.9).length, 'seen part of the way').toBeGreaterThan(2);
+    expect(o[o.length - 1]).toBe(0);
+    const down = o.slice(o.lastIndexOf(1));
+    expect(steps(down).every((s) => s <= 0.001), 'one way').toBe(true);
+    expect(animated(r, 'tint')).toEqual(['opacity']);
+  });
+
+  test('the answers come in staggered 35 ms apart (the title first), and the ones not picked step back when one is', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING', { finished: false });
+    await page.goto('/p/harbour');
+    await ready(page);
+    await expect(page.locator('.k-option').first()).toBeVisible();
+    await record(page, { title: '.k-question:last-of-type .k-question__title', a: '.k-question:last-of-type .k-option:nth-child(1)', b: '.k-question:last-of-type .k-option:nth-child(2)', c: '.k-question:last-of-type .k-option:nth-child(3)' });
+    await page.keyboard.press('1');                         // answers: the answers not picked step back, and the next question comes in
+    await expect(page.locator('.k-question').last().locator('.k-option').first()).toBeVisible({ timeout: 15_000 });
+    await sleep(3500);
+    const r = await stopRecording(page);
+    const rise = (n: string) => (r.anims[n] ?? []).find((x) => x.kind === 'waapi');
+    expect(['title', 'a', 'b', 'c'].map((n) => rise(n)?.delay), 'one after another, 35 ms apart, after the title').toEqual([0, 40, 75, 110]);
+    for (const n of ['title', 'a', 'b', 'c']) {
+      expect([...rise(n)!.props].sort(), `${n} rises and fades`).toEqual(['opacity', 'transform']);
+      expect(rise(n)!.duration, `${n}: quick`).toBeLessThanOrEqual(300);
+      expect(easesOut(rise(n)!.easing), `${n}: ease-out`).toBe(true);
+    }
+    const dim = [...(r.anims.b ?? []), ...(r.anims.c ?? [])].filter((x) => x.kind === 'transition' && x.props.includes('opacity'));
+    expect(dim.length, 'the answers not picked step back by a fade').toBeGreaterThan(0);
+    expect(maxOf(dim.map((x) => x.duration))).toBeLessThanOrEqual(200);
+  });
+});
+
+test.describe('the map’s heat', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/dev/kiln?map=harbour');
+    await expect(page.locator('#flowmap .s-fm-node').first()).toBeVisible();
+    await sleep(900);
+    await page.evaluate(() => { const m = window.__map!; (document.querySelector('[data-cinder-perch][data-key]') ?? m.node('today'))?.setAttribute('data-t', 'heat'); m.node('today')?.setAttribute('data-t', 'heat'); });
+  });
+
+  test('a piece being made breathes (its glow goes between 40% and 100% over dur-breathe) and, when it is done, cools over dur-cool on ease-cool', async ({ page }) => {
+    await page.evaluate(() => window.__map!.state('today', 'firing'));
+    await record(page, { glow: '[data-t=heat] > .s-fm-glow', core: '[data-t=heat] > .s-fm-glow::before', piece: '[data-t=heat]' });
+    await sleep(3000);                                     // more than one breath
+    const live = await stopRecording(page);
+    const core = series(live.frames, 'core', (l) => l.o);
+    expect(Math.max(...core), 'it breathes up to full').toBeGreaterThan(0.95);
+    expect(Math.min(...core), 'and down to about 40%').toBeLessThan(0.55);
+    expect(Math.min(...core)).toBeGreaterThan(0.35);
+    expect(series(live.frames, 'glow', (l) => l.o).pop(), 'the glow is lit').toBe(1);
+    expect((live.anims.core ?? []).find((a) => a.kind === 'animation')?.duration, 'one breath is dur-breathe').toBe(2400);
+    expect(animated(live, 'core')).toEqual(['opacity']);
+    await record(page, { glow: '[data-t=heat] > .s-fm-glow', piece: '[data-t=heat]' });
+    await page.evaluate(() => window.__map!.state('today', 'planned'));
+    await sleep(2000);
+    const cool = await stopRecording(page);
+    expect(durations(cool, 'glow', 'opacity'), 'the glow cools over dur-cool').toContain(1600);
+    expect(durations(cool, 'piece', 'border-top-color').length + durations(cool, 'piece', 'border-color').length, 'and so does the edge').toBeGreaterThan(0);
+    const o = series(cool.frames, 'glow', (l) => l.o);
+    expect(midway(cool.frames, 'glow', (l) => l.o, 0.05, 0.95).length, 'seen part of the way').toBeGreaterThan(4);
+    expect(o[o.length - 1]).toBe(0);
+    expect(steps(o).every((s) => s <= 0.001), 'one way').toBe(true);
+    const edges = new Set(cool.frames.map((f) => f.at.piece!.edge));
+    expect(edges.size, 'the edge goes through colours between ember and its hairline').toBeGreaterThan(3);
+    for (const e of easings(cool, 'glow', 'opacity')) expect(easesOut(e), `ease-cool is an ease-out: ${e}`).toBe(true);
+    onlyMoves(cool, 'glow');
+    noLongTask(cool);
+  });
+});
+
+test.describe('home tiles', () => {
+  test('the tiles come in with the page, each rising 6 px and fading, 70 ms after the one before', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __tiles: { name: string; delay: number; duration: number; props: string[] }[] };
+      w.__tiles = [];
+      document.addEventListener('animationstart', (e) => {
+        const t = e.target as Element;
+        if (!t.matches?.('.k-ptile')) return;
+        const a = t.getAnimations().find((x) => (x as CSSAnimation).animationName === e.animationName)!, eff = a.effect as KeyframeEffect;
+        w.__tiles.push({ name: e.animationName, delay: +(eff.getTiming().delay ?? 0), duration: +(eff.getTiming().duration ?? 0), props: [...new Set(eff.getKeyframes().flatMap((k) => Object.keys(k)).filter((p) => !['offset', 'easing', 'composite', 'computedOffset'].includes(p)))] });
+      }, true);
+    });
+    await page.goto('/');
+    await expect(page.locator('.k-ptile').first()).toBeVisible();
+    await sleep(900);
+    const tiles = await page.evaluate(() => (window as unknown as { __tiles: { name: string; delay: number; duration: number; props: string[] }[] }).__tiles);
+    expect(tiles.length, 'the tiles animate').toBeGreaterThan(1);
+    expect(tiles[0].name).toBe('k-ptile-enter');
+    expect(tiles[0].props.sort()).toEqual(['opacity', 'transform']);
+    expect(tiles[0].duration).toBeLessThanOrEqual(300);
+    const delays = tiles.map((t) => t.delay);
+    expect(delays.slice(1).map((d, i) => Math.round(d - delays[i])), 'staggered 70 ms apart').toEqual(delays.slice(1).map(() => 70));
+  });
+});
+
+test.describe('swapping sides', () => {
+  test.beforeEach(async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await page.goto('/p/harbour');
+    await ready(page);
+  });
+  const swap = async (page: Page) => { await page.getByRole('button', { name: 'Layout' }).click(); await page.getByRole('menuitem', { name: 'Swap sides' }).click(); };
+  /** The most a frame may move a pane: the swap's curve at its steepest (about 4 times the average speed; a frame's time is read a little after its stamp), with room. A jump would be ten times that. */
+  const fastest = (distance: number, ms: number) => 6 * distance / ms;
+  const perMs = (r: Recording, name: string) => { const f = r.frames.filter((x) => x.at[name]); return f.slice(1).map((x, i) => Math.abs(x.at[name]!.x - f[i].at[name]!.x) / Math.max(1, x.t - f[i].t)); };
+
+  test('the panes slide to their new places on a CSS transition (transform, 360 ms, ease-in-out): a second swap in the middle goes on from where they are drawn', async ({ page }) => {
+    const from = (await convo(page).boundingBox())!.x, D = (await panel(page).boundingBox())!.x - from + (await width(panel(page))) - (await width(convo(page)));
+    await record(page, { convo: '.s-convo', panel: '.s-panel' });
+    await swap(page);
+    await sleep(900);
+    const r = await stopRecording(page);
+    expect((await convo(page).boundingBox())!.x, 'it ended on the other side').toBeGreaterThan(from + 400);
+    expect(midway(r.frames, 'convo', (l) => l.tx, -900, -80).length, 'seen part of the way').toBeGreaterThan(1);
+    expect(durations(r, 'convo', 'transform')).toContain(360);
+    expect(Math.max(...perMs(r, 'convo')), 'no frame jumps').toBeLessThanOrEqual(fastest(Math.abs(D), 360));
+    onlyMoves(r, 'convo'); onlyMoves(r, 'panel'); noLongTask(r);
+    // interrupted
+    await record(page, { convo: '.s-convo' });
+    await swap(page);
+    await sleep(120);
+    await swap(page);
+    await sleep(900);
+    const t = await stopRecording(page);
+    const xs = series(t.frames, 'convo', (l) => l.x);
+    expect(xs[xs.length - 1], 'back where it began').toBeCloseTo(xs[0], 0);
+    expect(Math.max(...perMs(t, 'convo')), 'turned round with no jump').toBeLessThanOrEqual(fastest(Math.abs(D), 360));
+    noLongTask(t);
+  });
+
+  test('⌘\\ swaps them at once', async ({ page }) => {
+    await record(page, { convo: '.s-convo' });
+    await page.keyboard.press('Control+\\');
+    await sleep(500);
+    const r = await stopRecording(page);
+    const xs = series(r.frames, 'convo', (l) => l.x);
+    expect(new Set(xs.map(Math.round)).size, 'one place, then the other').toBeLessThanOrEqual(2);
+    expect(animated(r, 'convo')).toEqual([]);
+  });
+});
+
+/** Cinder rides what moves under it: one perch of each kind this task made move (a pane on a spring, a pane on a CSS transition, a toast on a CSS transition, a toast on the spring). */
+test.describe('Cinder rides what moves under it', () => {
+  /** In every frame the body is on the perch's top edge (within 3 px) and over the perch. */
+  const rides = (fs: CinderFrame[], what: string) => {
+    const on = fs.filter((f) => f.pt != null && f.pw! > 0 && f.o > 0.5 && f.mode === 'rest');
+    expect(on.length, `${what}: frames with it on the perch`).toBeGreaterThan(8);
+    for (const f of on) {
+      expect(Math.abs(f.y - f.pt!), `${what}: on the top edge at ${Math.round(f.t - fs[0].t)} ms`).toBeLessThanOrEqual(3);
+      expect(f.x, `${what}: over the perch`).toBeGreaterThanOrEqual(f.pl! - 1);
+      expect(f.x, `${what}: over the perch`).toBeLessThanOrEqual(f.pl! + f.pw! + 1);
+    }
+  };
+  const app = async (page: Page, request: APIRequestContext) => {
+    await scenario(request, 'DRAFTING');
+    await page.goto('/p/harbour?view=brief');
+    await expect(page.locator('.k-composer')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.Kiln.cinder.live().state().shown), { timeout: 15_000 }).toBe(true);
+    await page.mouse.move(2, 2);
+    await quiet(page);
+  };
+
+  test('the composer, while the edge springs back (the width is written every frame)', async ({ page, request }) => {
+    await app(page, request);
+    const g = await grip(page);
+    await page.mouse.move(g.x, g.y);
+    await page.mouse.down();
+    await page.mouse.move(g.x + 220, g.y, { steps: 8 });
+    await page.mouse.up();
+    await sleep(500);
+    await recordCinder(page);
+    await edge(page).dblclick();
+    await expect.poll(() => look(page), { timeout: 5000 }).toBe(420);
+    await sleep(600);
+    rides((await stopCinder(page)).frames, 'the edge on a spring');
+  });
+
+  test('the composer, while the sides swap (a CSS transition on transform)', async ({ page, request }) => {
+    await app(page, request);
+    await page.mouse.move(2, 2);
+    await recordCinder(page);
+    await page.getByRole('button', { name: 'Layout' }).click();
+    await page.getByRole('menuitem', { name: 'Swap sides' }).click();
+    await sleep(1200);
+    const fs = (await stopCinder(page)).frames;
+    rides(fs, 'the swap');
+    const xs = fs.filter((f) => f.pt != null && f.pw! > 0).map((f) => f.x);
+    expect(Math.max(...xs) - Math.min(...xs), 'it travelled with the pane').toBeGreaterThan(400);
+  });
+
+  /** A live Cinder on the gallery's page, sitting on the toast (a toast is a perch for the test). */
+  async function onToast(page: Page, nth: number) {
+    await page.evaluate((n) => {
+      const t = document.querySelectorAll<HTMLElement>('.k-toast')[n];
+      t.setAttribute('data-cinder-perch', 'center');
+      const c = window.Kiln.cinder.live({ home: '#toast .k-btn' });
+      c.dozeAfter = 600_000;
+      c.sit(t);
+      c.mood('listening');
+    }, nth);
+    await expect.poll(() => page.evaluate(() => { const s = window.Kiln.cinder.live().state(); return s.shown && s.mode === 'rest'; }), { timeout: 10_000 }).toBe(true);
+    await sleep(600);
+  }
+
+  test('a toast, while the others slide up into its room (a CSS transition on translate)', async ({ page }) => {
+    await page.goto('/dev/kiln');
+    await expect(page.locator('#toast')).toBeVisible();
+    await sleep(600);
+    await page.locator('#toast').getByRole('button', { name: 'Error', exact: true }).click();
+    await sleep(500);
+    await onToast(page, 0);
+    await recordCinder(page);
+    await page.locator('#toast').getByRole('button', { name: 'Success', exact: true }).click();
+    await sleep(700);
+    const fs = (await stopCinder(page)).frames;
+    rides(fs, 'the toast that slides');
+    const ys = fs.filter((f) => f.pt != null && f.pw! > 0).map((f) => f.pt!);
+    expect(Math.max(...ys) - Math.min(...ys), 'the toast moved up a whole toast').toBeGreaterThan(40);
+  });
+
+  test('a toast, while it is swiped and springs back (a spring written every frame)', async ({ page }) => {
+    await page.goto('/dev/kiln');
+    await expect(page.locator('#toast')).toBeVisible();
+    await sleep(600);
+    await page.locator('#toast').getByRole('button', { name: 'Error', exact: true }).click();
+    await sleep(500);
+    await onToast(page, 0);
+    const b = (await page.locator('.k-toast').boundingBox())!;
+    await recordCinder(page);
+    await page.mouse.move(b.x + 60, b.y + b.height - 6);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 160, b.y + b.height - 6, { steps: 8 });
+    await sleep(200);
+    await page.mouse.up();
+    await sleep(900);
+    const fs = (await stopCinder(page)).frames;
+    rides(fs, 'the toast that is swiped');
+    const xs = fs.filter((f) => f.pt != null && f.pw! > 0).map((f) => f.pl!);
+    expect(Math.max(...xs) - Math.min(...xs), 'the toast moved sideways').toBeGreaterThan(60);
+  });
+});
+
+/** Reduced motion: the fades stay, everything that moves goes (no scale, no slide, no blur, no spring, no breathing), and the person's own hand still moves what it holds. */
+test.describe('reduced motion', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } });
+  const FADES = new Set(['opacity', 'visibility']);
+  const onlyFades = (r: Recording, name: string) => expect(animated(r, name).filter((p) => !FADES.has(p)), `${name}: only opacity changes`).toEqual([]);
+  const still = (r: Recording, name: string) => {
+    const s = (pick: (l: NonNullable<Recording['frames'][number]['at'][string]>) => number) => series(r.frames, name, pick);
+    expect(Math.min(...s((l) => l.sx)), `${name}: no scale`).toBeGreaterThan(0.9999);
+    expect(Math.max(...s((l) => l.sx))).toBeLessThan(1.0001);
+    expect(Math.max(...s((l) => Math.abs(l.ty))), `${name}: no slide`).toBeLessThan(0.01);
+    expect(Math.max(...s((l) => l.blur)), `${name}: no blur`).toBe(0);
+  };
+
+  test('a menu and a dialog fade, with no scale', async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await page.goto('/p/harbour');
+    await ready(page);
+    const menu = '.k-topbar__right .k-menu-anchor:has([aria-label="Layout"]) .k-menu';
+    await record(page, { p: menu });
+    await page.getByRole('button', { name: 'Layout' }).click();
+    await expect(page.locator(menu)).toHaveAttribute('data-open', '');
+    await sleep(350);
+    const m = await stopRecording(page);
+    expect(midway(m.frames, 'p', (l) => l.o, 0.04, 0.96).length, 'it still fades').toBeGreaterThan(0);
+    still(m, 'p'); onlyFades(m, 'p');
+    await page.mouse.click(200, 450);
+    await page.locator('.k-topbar__crumb').click();
+    await sleep(300);
+    const targets = { scrim: '.k-dialog:has(.s-usage)', panel: '.k-dialog__panel.s-usage' };
+    await record(page, targets);
+    await page.getByText('Usage', { exact: true }).first().click();
+    await expect(page.locator('.k-dialog:has(.s-usage)')).toHaveAttribute('data-open', '');
+    await sleep(500);
+    const d = await stopRecording(page);
+    expect(midway(d.frames, 'panel', (l) => l.o, 0.04, 0.96).length, 'it still fades').toBeGreaterThan(0);
+    still(d, 'panel'); onlyFades(d, 'panel'); onlyFades(d, 'scrim');
+  });
+
+  test('a toast fades in and out in place; a swipe still follows the hand, and a fling fades where it was let go instead of flying', async ({ page }) => {
+    await page.goto('/dev/kiln');
+    await expect(page.locator('#toast')).toBeVisible();
+    await sleep(600);
+    await record(page, { t: '.k-toast' });
+    await page.locator('#toast').getByRole('button', { name: 'Neutral', exact: true }).click();
+    await sleep(500);
+    const inn = await stopRecording(page);
+    expect(midway(inn.frames, 't', (l) => l.o, 0.04, 0.96).length, 'it fades in').toBeGreaterThan(0);
+    still(inn, 't'); onlyFades(inn, 't');
+    const b = (await page.locator('.k-toast').boundingBox())!;
+    await page.mouse.move(b.x + 60, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 230, b.y + b.height / 2, { steps: 6 });
+    await sleep(100);
+    expect(await page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.k-toast')!).transform).m41), 'it follows the hand').toBeCloseTo(170, 0);
+    await record(page, { t: '.k-toast' });
+    await page.mouse.up();
+    await expect(page.locator('.k-toast')).toHaveCount(0, { timeout: 4000 });
+    const out = await stopRecording(page);
+    const xs = series(out.frames, 't', (l) => l.tx);
+    expect(Math.max(...xs) - Math.min(...xs), 'it did not fly: it faded where it was let go').toBeLessThan(2);
+    expect(midway(out.frames, 't', (l) => l.o, 0.04, 0.96).length, 'it faded').toBeGreaterThan(0);
+    onlyFades(out, 't');
+  });
+
+  test('the pill does not slide (it fades onto the next item), Simple to Technical fades with no blur, a ChangeCard crossfades with no blur', async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await page.goto('/p/harbour');
+    await ready(page);
+    await record(page, { thumb: '.k-topbar__detail .k-seg__thumb', body: '.s-body' });
+    await page.locator('.k-topbar').getByRole('group', { name: 'Detail' }).getByRole('button', { name: 'Technical', exact: true }).click();
+    await sleep(500);
+    const r = await stopRecording(page);
+    const x = series(r.frames, 'thumb', (l) => l.tx);
+    expect(x.filter((v) => v > 4 && v < 56), 'the pill does not travel').toEqual([]);
+    expect(midway(r.frames, 'thumb', (l) => l.o, 0.05, 0.95).length, 'it fades in on the next item').toBeGreaterThan(0);
+    onlyFades(r, 'thumb');
+    expect(series(r.frames, 'body', (l) => l.blur).every((v) => v === 0), 'the page fades with no blur').toBe(true);
+    expect(Math.min(...series(r.frames, 'body', (l) => l.o)), 'and clears').toBeLessThan(0.05);
+    onlyFades(r, 'body');
+    await page.goto('/dev/kiln');
+    await expect(page.locator('#change')).toBeVisible();
+    await sleep(600);
+    await page.evaluate(() => document.querySelector('#change .k-change[data-state="applied"][data-latest="true"]')!.setAttribute('data-t', 'chg'));
+    await record(page, { live: '[data-t=chg] .k-change__b[data-for="applied"]', undone: '[data-t=chg] .k-change__b[data-for="undone"]' });
+    await page.locator('[data-t=chg]').getByRole('button', { name: 'Undo' }).click();
+    await sleep(500);
+    const c = await stopRecording(page);
+    for (const n of ['live', 'undone']) {
+      expect(midway(c.frames, n, (l) => l.o, 0.05, 0.95).length, `${n} crossfades`).toBeGreaterThan(0);
+      expect(series(c.frames, n, (l) => l.blur).every((v) => v === 0), `${n}: no blur`).toBe(true);
+      onlyFades(c, n);
+    }
+  });
+
+  test('the splitter: the hand still moves the edge, but a fold, an unfold and a spring-back are made at once and the pane fades in without a blur', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await page.goto('/p/harbour');
+    await ready(page);
+    const g = await grip(page);
+    await page.mouse.move(g.x, g.y);
+    await page.mouse.down();
+    await page.mouse.move(g.x - 60, g.y, { steps: 6 });
+    await sleep(100);
+    expect(await look(page), 'the hand moves it, 1:1').toBe(360);
+    await page.mouse.move(g.x - 140, g.y, { steps: 6 });
+    await sleep(100);
+    const banded = await look(page);
+    expect(banded, 'it still resists past the minimum').toBeGreaterThan(280);
+    expect(banded).toBeLessThan(320);
+    await record(page, { convo: '.s-convo', edge: '.s-body > .k-split' });
+    await page.mouse.up();
+    await expect.poll(() => look(page), { timeout: 3000 }).toBe(320);
+    await sleep(150);
+    const back = await stopRecording(page);
+    expect(widths(back).filter((w) => w > 320.5 && w < banded - 0.5), 'put back at once: no width in between').toEqual([]);
+    // folds at once, and the rail fades in
+    const h = await grip(page);
+    await page.mouse.move(h.x, h.y);
+    await page.mouse.down();
+    await page.mouse.move(h.x - 200, h.y, { steps: 8 });
+    await record(page, { convo: '.s-convo', rail: '.s-body > .k-rail', edge: '.s-body > .k-split' });
+    await page.mouse.up();
+    await expect(rail(page)).toBeVisible({ timeout: 3000 });
+    await sleep(400);
+    const fold = await stopRecording(page);
+    expect(widths(fold).filter((w) => w > 40.5 && w < 300), 'folded at once').toEqual([]);
+    expect(series(fold.frames, 'rail', (l) => l.blur).every((v) => v === 0), 'no blur').toBe(true);
+    await record(page, { convo: '.s-convo', edge: '.s-body > .k-split' });
+    await rail(page).click();
+    await expect.poll(() => look(page), { timeout: 3000 }).toBe(320);       // at the width it had (the one it was put back to)
+    await sleep(300);
+    const open = await stopRecording(page);
+    expect(widths(open).filter((w) => w > 40.5 && w < 319.5), 'opened at once').toEqual([]);
+    expect(series(open.frames, 'convo', (l) => l.blur).every((v) => v === 0), 'the pane fades in with no blur').toBe(true);
+    onlyFades(open, 'convo');
+  });
+
+  test('pressing scales nothing; the map’s heat is lit without breathing and still cools by a fade; Home’s tiles fade in without rising', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __tiles: { name: string; props: string[] }[] };
+      w.__tiles = [];
+      document.addEventListener('animationstart', (e) => {
+        const t = e.target as Element;
+        if (!t.matches?.('.k-ptile')) return;
+        const a = t.getAnimations().find((x) => (x as CSSAnimation).animationName === e.animationName)!;
+        w.__tiles.push({ name: e.animationName, props: [...new Set((a.effect as KeyframeEffect).getKeyframes().flatMap((k) => Object.keys(k)).filter((p) => !['offset', 'easing', 'composite', 'computedOffset'].includes(p)))] });
+      }, true);
+    });
+    await page.goto('/');
+    await expect(page.locator('.k-ptile').first()).toBeVisible();
+    await sleep(900);
+    const tiles = await page.evaluate(() => (window as unknown as { __tiles: { name: string; props: string[] }[] }).__tiles);
+    expect(tiles.length).toBeGreaterThan(1);
+    expect(tiles.every((t) => t.name === 'k-ptile-fade' && t.props.join() === 'opacity'), 'tiles: the fade stays, the rise goes').toBe(true);
+    const b = (await page.locator('.s-wordmark').boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height * 0.8);
+    await page.mouse.down();
+    await sleep(300);
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector('.s-wordmark')!).transform), 'press: nothing scales').toBe('none');
+    await page.mouse.move(2, 400);
+    await page.mouse.up();
+    await page.goto('/dev/kiln?map=harbour');
+    await expect(page.locator('#flowmap .s-fm-node').first()).toBeVisible();
+    await sleep(900);
+    await page.evaluate(() => { window.__map!.node('today')!.setAttribute('data-t', 'heat'); window.__map!.state('today', 'firing'); });
+    await record(page, { core: '[data-t=heat] > .s-fm-glow::before', glow: '[data-t=heat] > .s-fm-glow' });
+    await sleep(2800);
+    const lit = await stopRecording(page);
+    expect(Math.min(...series(lit.frames, 'core', (l) => l.o)), 'lit and not breathing').toBeGreaterThan(0.99);
+    await record(page, { glow: '[data-t=heat] > .s-fm-glow' });
+    await page.evaluate(() => window.__map!.state('today', 'planned'));
+    await sleep(2000);
+    const cool = await stopRecording(page);
+    expect(midway(cool.frames, 'glow', (l) => l.o, 0.05, 0.95).length, 'it still cools, by a fade').toBeGreaterThan(2);
+    onlyFades(cool, 'glow');
+  });
+
+  test('swapping sides is made at once', async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await page.goto('/p/harbour');
+    await ready(page);
+    await record(page, { convo: '.s-convo' });
+    await page.getByRole('button', { name: 'Layout' }).click();
+    await page.getByRole('menuitem', { name: 'Swap sides' }).click();
+    await sleep(700);
+    const r = await stopRecording(page);
+    expect(series(r.frames, 'convo', (l) => l.tx).every((v) => v === 0), 'no slide').toBe(true);
+    expect(animated(r, 'convo')).toEqual([]);
+  });
+});
+
+/** The frame strips the person will look at: what the browser really drew, out/motion-*.png. (They assert only that the browser drew enough frames.) */
+test.describe('frame strips', () => {
+  test('the splitter: dragged, let go in the rubber band, flicked into a fold, caught in the middle', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    await scenario(request, 'DRAFTING');
+    await page.goto('/p/harbour');
+    await ready(page);
+    const clip = { x: 0, y: 470, width: 760, height: 260 };      // the conversation's last lines and the panel's first (the thread sits at the bottom)
+    const cols = 3, note = (i: number, ms: number) => `${ms} ms`;
+    let g = await grip(page);
+    // 1. dragged 1:1 (over 10 px of hysteresis first)
+    let n = await filmed(page, 'motion-splitter-drag', clip, async () => {
+      await page.mouse.move(g.x, g.y);
+      await page.mouse.down();
+      for (let dx = 8; dx <= 128; dx += 10) { await page.mouse.move(g.x + dx, g.y); await sleep(32); }
+      await sleep(120);
+      await page.mouse.up();
+    }, { max: 12, cols, scale: 0.6, note });
+    expect(n).toBeGreaterThan(4);
+    await edge(page).dblclick();
+    await expect.poll(() => look(page), { timeout: 5000 }).toBe(420);
+    // 2. let go in the rubber band: the pane was pulled in under its minimum, springs back
+    g = await grip(page);
+    n = await filmed(page, 'motion-splitter-spring-back', clip, async () => {
+      await page.mouse.move(g.x, g.y);
+      await page.mouse.down();
+      for (let dx = -20; dx >= -190; dx -= 20) { await page.mouse.move(g.x + dx, g.y); await sleep(32); }
+      await sleep(300);
+      await page.mouse.up();
+      await sleep(700);
+    }, { max: 15, cols, scale: 0.6, note });
+    expect(n).toBeGreaterThan(4);
+    // 3. flicked toward the fold line: it folds by its speed, though let go above the minimum
+    g = await grip(page);
+    n = await filmed(page, 'motion-splitter-fling-fold', clip, async () => {
+      await page.evaluate(() => new Promise<void>((done) => {
+        const h = document.querySelector('.s-body > .k-split')!, r = h.getBoundingClientRect();
+        let x = r.left + r.width / 2;
+        const y = r.top + 200, fire = (type: string) => h.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 6, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, isPrimary: true }));
+        fire('pointerdown');
+        let i = 0;
+        const frame = () => { if (i < 5) { x -= 20; i++; fire('pointermove'); requestAnimationFrame(frame); } else { fire('pointerup'); done(); } };
+        requestAnimationFrame(frame);
+      }));
+      await expect(rail(page)).toBeVisible({ timeout: 5000 });
+      await sleep(700);
+    }, { max: 15, cols, scale: 0.6, note });
+    expect(n).toBeGreaterThan(4);
+    await rail(page).click();
+    await expect.poll(() => look(page), { timeout: 5000 }).toBe(320);       // it opens at the width it had
+    await edge(page).dblclick();
+    await expect.poll(() => look(page), { timeout: 5000 }).toBe(420);
+    await sleep(300);
+    // 4. caught in the middle of its spring: let go in the band, grabbed on the way back, carried on
+    g = await grip(page);
+    await page.mouse.move(g.x, g.y);
+    await page.mouse.down();
+    for (let dx = -20; dx >= -150; dx -= 25) { await page.mouse.move(g.x + dx, g.y); await sleep(32); }
+    await sleep(250);
+    n = await filmed(page, 'motion-splitter-interrupt', clip, async () => {
+      await page.mouse.up();
+      for (let i = 0; i < 80; i++) { const w = await look(page); if (w > 296 && w < 312) break; await sleep(6); }
+      const at = await grip(page);
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      for (let dx = 8; dx <= 108; dx += 10) { await page.mouse.move(at.x + dx, at.y); await sleep(32); }
+      await sleep(150);
+      await page.mouse.up();
+      await sleep(300);
+    }, { max: 15, cols, scale: 0.6, note });
+    expect(n).toBeGreaterThan(4);
+  });
+
+  test('a toast swiped away, a menu opening and closing, Simple to Technical', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    await page.goto('/dev/kiln');
+    await expect(page.locator('#toast')).toBeVisible();
+    await sleep(600);
+    await page.locator('#toast').getByRole('button', { name: 'Success', exact: true }).click();
+    await sleep(800);
+    const b = (await page.locator('.k-toast').boundingBox())!;
+    const vp = page.viewportSize()!;
+    let n = await filmed(page, 'motion-toast-swipe', { x: vp.width - 460, y: vp.height - 120, width: 460, height: 120 }, async () => {
+      await page.mouse.move(b.x + 60, b.y + b.height / 2);
+      await page.mouse.down();
+      for (let dx = 12; dx <= 72; dx += 12) { await page.mouse.move(b.x + 60 + dx, b.y + b.height / 2); await sleep(30); }
+      await sleep(250);
+      for (let dx = 96; dx <= 168; dx += 24) { await page.mouse.move(b.x + 60 + dx, b.y + b.height / 2); await sleep(14); }     // and a flick
+      await page.mouse.up();
+      await sleep(600);
+    }, { max: 12, cols: 4, scale: 0.85 });
+    expect(n).toBeGreaterThan(4);
+    await scenario(request, 'LIVE');
+    await page.goto('/p/harbour');
+    await ready(page);
+    const layout = page.getByRole('button', { name: 'Layout' });
+    n = await filmed(page, 'motion-menu', { x: vp.width - 420, y: 0, width: 420, height: 300 }, async () => {
+      await layout.click();
+      await expect(page.locator('.k-menu[aria-label="Layout"]')).toHaveAttribute('data-open', '');
+      await sleep(450);
+      await page.mouse.click(200, 450);
+      await sleep(350);
+    }, { max: 12, cols: 4, scale: 0.85 });
+    expect(n).toBeGreaterThan(4);
+    n = await filmed(page, 'motion-technical', { x: 0, y: 0, width: 1100, height: 520 }, async () => {
+      await page.locator('.k-topbar').getByRole('group', { name: 'Detail' }).getByRole('button', { name: 'Technical', exact: true }).click();
+      await sleep(600);
+      await page.locator('.k-topbar').getByRole('group', { name: 'Detail' }).getByRole('button', { name: 'Simple', exact: true }).click();
+      await sleep(600);
+    }, { max: 16, cols: 4, scale: 0.45 });
+    expect(n).toBeGreaterThan(4);
+  });
+});

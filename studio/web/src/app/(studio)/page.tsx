@@ -27,11 +27,11 @@ export default function Home() {
       <PageHead />
       <ConnectionNote />
       {data && !data.length ? (
-        <div className="s-home-first"><HomeStart first /></div>
+        <div className="s-home-first" data-k-fade><HomeStart first /></div>
       ) : !data && !error ? (
         <Waiting label="Loading your projects" className="s-wait--page" />
       ) : (
-        <div className="s-home">
+        <div className="s-home" data-k-fade>
           <h1 className="k-sr">Home</h1>
           <div className="s-home-new"><HomeStart /></div>
           {data ? (

@@ -1,7 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import { Notice } from '@/components/kiln/notice';
+import { Notice, NoticeSlot } from '@/components/kiln/notice';
 import './states.css';
 
 const subscribe = (f: () => void) => {
@@ -25,7 +25,7 @@ export function ConnectionNote() {
   const online = useOnline();
   return (
     <div className="s-note" aria-live="polite">
-      {!online && <Notice kind="warning">{OFFLINE_SENTENCE}</Notice>}
+      <NoticeSlot open={!online}><Notice kind="warning">{OFFLINE_SENTENCE}</Notice></NoticeSlot>
     </div>
   );
 }

@@ -105,7 +105,7 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
     return <div className="k-briefpanel s-plan-panel"><header className="k-briefpanel__head s-plan-head"><h2 className="k-sr">Plan</h2></header><PanelState thing="The plan" read={plan.read} /></div>;
   }
 
-  const onPick = (key: string) => { if (detail === 'technical' && spec.current?.pick(key)) splits.find((s) => s.key === 'tplan')?.open('b'); };
+  const onPick = (key: string) => { if (detail === 'technical' && spec.current?.pick(key)) splits.find((s) => s.key === 'tplan')?.open('b', true); };
   const flow = <FlowMap ref={setMap} data={data} stage="plan" state={run?.pieces ?? 'raw'} look={data.look ?? null} onPick={onPick} />;
   const label = site ? SITE_MAP_LABEL : MAP_LABEL;
 

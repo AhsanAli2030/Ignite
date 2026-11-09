@@ -1,10 +1,20 @@
-import type { ButtonHTMLAttributes, HTMLAttributes } from 'react';
+import { useEffect, useRef, type ButtonHTMLAttributes, type HTMLAttributes } from 'react';
 import { cn } from '@/lib/utils';
 import { tip } from './tooltip-attrs';
 
-/** Kiln Segmented: a `role="group"` of `aria-pressed` buttons. Kiln's runtime moves between items with the arrow keys. */
-export function Seg({ label, size, className, ...rest }: HTMLAttributes<HTMLDivElement> & { label: string; size?: 'sm' }) {
-  return <div className={cn('k-seg', size === 'sm' && 'k-seg--sm', className)} role="group" aria-label={label} {...rest} />;
+/**
+ * Kiln Segmented: a `role="group"` of `aria-pressed` buttons. Kiln's runtime moves between items with the arrow keys, and slides the
+ * pill (`.k-seg__thumb`, rendered here so React owns it) to the item that becomes pressed, whoever changes `aria-pressed`.
+ */
+export function Seg({ label, size, className, children, ...rest }: HTMLAttributes<HTMLDivElement> & { label: string; size?: 'sm' }) {
+  const group = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (group.current) window.Kiln.seg(group.current); }, []);
+  return (
+    <div ref={group} className={cn('k-seg', size === 'sm' && 'k-seg--sm', className)} role="group" aria-label={label} {...rest}>
+      <span className="k-seg__thumb" aria-hidden="true" />
+      {children}
+    </div>
+  );
 }
 
 /**

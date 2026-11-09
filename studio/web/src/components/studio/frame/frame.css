@@ -9,6 +9,7 @@
 .s-convo > .s-thread { grid-row: 2; }   /* the thread and the composer by name, not by count: with or without a notice above (the gallery's has none) each has its row */
 .s-convo > .s-composer { grid-row: 3; }
 .s-thread { overflow: auto; padding: 20px 8px 48px 4px; display: flex; flex-direction: column; gap: 20px; min-height: 0; scroll-behavior: smooth; }   /* 48px of air above the composer for Cinder */
+@media (prefers-reduced-motion: reduce) { .s-thread { scroll-behavior: auto; } }
 .s-thread > :first-child { margin-top: auto; }   /* every workspace screen: the thread sits at the bottom */
 .s-ask { padding: 0 8px; }   /* a question in the thread lines up with the words above it */
 .s-panel { min-height: 0; min-width: 0; display: grid; }
@@ -16,9 +17,14 @@
 
 /* panes (Kiln Splitter and PaneRail, hooks/use-split): from 761px a split lays out its own columns, and a folded pane gives its column to its rail */
 @media (min-width: 761px) {
-  [data-split] { grid-template-columns: var(--split-cols); }
+  [data-split] { grid-template-columns: var(--split-live, var(--split-cols)); }   /* --split-live: the edge is in the hand or on a spring (hooks/use-split writes it per frame; the state follows) */
+  [data-split] [data-split] { --split-live: initial; }   /* ...and it is that split's own: a custom property is inherited, so a split inside another (the brief and its map, in the panel) must not read the outer one's edge */
   .s-body[data-split] { gap: 0; }
   [data-split] > [data-folded] { display: none !important; }
+  /* the pane that letting go would fold dims; the one that is folding goes on to clear. Opacity only */
+  [data-split] > :not(.k-split, .k-rail) { transition: opacity var(--dur-hover) var(--ease-out); }
+  [data-split] > [data-fold-ready] { opacity: .55; }
+  [data-split] > [data-folding] { opacity: 0; transition-duration: var(--dur-base); }
 }
 @media (max-width: 760px) { [data-split] > .k-split, [data-split] > .k-rail { display: none !important; } }
 
@@ -43,5 +49,7 @@
 /* Home and Settings: the slim page head stays put while the page scrolls. Kiln has no wordmark: Studio's name in the interface type, 600 */
 .s-page-head { position: sticky; top: 0; }
 .s-wordmark { display: inline-flex; align-items: center; height: var(--control-sm); padding: 0 6px; border-radius: var(--radius-sm);
-  font: 600 14px/20px var(--font-sans); letter-spacing: -.01em; color: var(--ink); text-decoration: none; }
+  font: 600 14px/20px var(--font-sans); letter-spacing: -.01em; color: var(--ink); text-decoration: none; transition: transform var(--dur-press) var(--ease-out); }
+.s-wordmark:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) { .s-wordmark:active { transform: none; } }
 

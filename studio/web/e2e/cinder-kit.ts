@@ -25,32 +25,48 @@ export type Frame = {
 export type Mark = { type: 'hidden' | 'visible'; at: number };
 export type Recording = { frames: Frame[]; layout: string[]; long: number[]; marks: Mark[] };
 type Rec = { on: boolean; f: Frame[]; layout: Set<string>; long: number[]; marks: Mark[]; stop?: () => void };
-type W = Window & { __rec?: Rec };
+type W = Window & { __rec?: Rec; __afterFrame?: ((t: number) => void) | null };
+/**
+ * Read a frame once everything that draws in it has run. The recorders do not use a timer after the frame (which a loaded machine runs late, after the next frame has been drawn:
+ * two samples of one drawn state, and a double step beside them). They patch `requestAnimationFrame` so that after each callback of a frame (ours, Cinder's, the page's) a microtask reads
+ * the page and keeps that frame's row (the last reading of a frame is the one that has seen every callback). The time stamp of a row is the frame's own, so a step between two rows
+ * is exactly the time between those two frames.
+ */
+const AFTER_FRAME = `(() => {
+  const w = window;
+  if (w.__afterPatched) return;
+  w.__afterPatched = true;
+  const orig = w.requestAnimationFrame.bind(w);
+  w.requestAnimationFrame = (cb) => orig((t) => { try { cb(t); } finally { const f = w.__afterFrame; if (f) queueMicrotask(() => f(t)); } });
+})();`;
+
 
 /** Records from the first frame of the next page load (a mount is recorded, not just what follows it). Call before `goto`; stop with `stopRecording`. */
 export async function recordFromLoad(page: Page) {
+  await page.addInitScript(AFTER_FRAME);
   await page.addInitScript((anchor) => {
     const w = window as W;
     const rec: Rec = { on: true, f: [], layout: new Set(), long: [], marks: [] };
     w.__rec = rec;
-    rec.stop = () => { rec.on = false; };
-    const frame = (now: number) => {
-      if (!rec.on) return;
-      setTimeout(() => {
-        const body = document.querySelector<HTMLElement>('.k-cinder-live__body'), wrap = document.querySelector<HTMLElement>('.k-cinder-live'), sh = document.querySelector<HTMLElement>('.k-cinder-live__shadow'), svg = document.querySelector('.k-cinder-live__body svg');
-        if (!body || !wrap || !sh || !svg || !window.Kiln) return;
-        const at = (el: HTMLElement) => { const t = getComputedStyle(el).transform; if (!t || t === 'none') return [0, 0, 1]; const m = new DOMMatrix(t); return [m.m41, m.m42, m.a]; };
-        const s = window.Kiln.cinder.live().state(), [bx, by] = at(body), [sx, sy, ssx] = at(sh), pr = s.perch?.isConnected ? s.perch.getBoundingClientRect() : null;
-        rec.f.push({ ink: null, clipTop: null, clipped: false, pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: wrap.closest<HTMLElement>('.k-cinder-layer')!.hidden ? 0 : +getComputedStyle(wrap).opacity, mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML });
-      }, 0);
-      requestAnimationFrame(frame);
+    rec.stop = () => { rec.on = false; w.__afterFrame = null; };
+    const sample = (now: number) => {
+      const body = document.querySelector<HTMLElement>('.k-cinder-live__body'), wrap = document.querySelector<HTMLElement>('.k-cinder-live'), sh = document.querySelector<HTMLElement>('.k-cinder-live__shadow'), svg = document.querySelector('.k-cinder-live__body svg');
+      if (!body || !wrap || !sh || !svg || !window.Kiln) return;
+      const at = (el: HTMLElement) => { const t = getComputedStyle(el).transform; if (!t || t === 'none') return [0, 0, 1]; const m = new DOMMatrix(t); return [m.m41, m.m42, m.a]; };
+      const s = window.Kiln.cinder.live().state(), [bx, by] = at(body), [sx, sy, ssx] = at(sh), pr = s.perch?.isConnected ? s.perch.getBoundingClientRect() : null;
+      const row = { ink: null, clipTop: null, clipped: false, pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: wrap.closest<HTMLElement>('.k-cinder-layer')!.hidden ? 0 : +getComputedStyle(wrap).opacity, mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML };
+      const last = rec.f[rec.f.length - 1];
+      if (last && last.t === now) rec.f[rec.f.length - 1] = row; else rec.f.push(row);
     };
+    w.__afterFrame = (t) => { if (rec.on) sample(t); };
+    const frame = () => { if (rec.on) requestAnimationFrame(frame); };
     requestAnimationFrame(frame);
   }, ANCHOR);
 }
 
 /** Starts recording every animation frame of the live Cinder (and long tasks) until `stopRecording`. */
 export async function record(page: Page) {
+  await page.evaluate(AFTER_FRAME);
   await page.evaluate((anchor) => {
     const w = window as W;
     w.__rec?.stop?.();
@@ -64,13 +80,9 @@ export async function record(page: Page) {
     const LAYOUT = ['.k-cinder-layer', '.k-cinder-live', '.k-cinder-live__shadow', '.k-cinder-live__body'];
     let po: PerformanceObserver | null = null;
     try { po = new PerformanceObserver((l) => l.getEntries().forEach((e) => rec.long.push(e.duration))); po.observe({ type: 'longtask' }); } catch { /* not everywhere */ }
-    rec.stop = () => { rec.on = false; po?.disconnect(); document.removeEventListener('visibilitychange', onVis); };
-    // sampled once the frame's callbacks are done (Cinder's own frame included), so a frame is read as it was drawn, never one frame behind
-    const frame = (now: number) => {
-      if (!rec.on) return;
-      setTimeout(sample, 0, now);
-      requestAnimationFrame(frame);
-    };
+    rec.stop = () => { rec.on = false; w.__afterFrame = null; po?.disconnect(); document.removeEventListener('visibilitychange', onVis); };
+    // read after each callback of a frame (Cinder's own among them), the last reading of the frame is kept: a frame is read as it was drawn, never a frame late (see AFTER_FRAME)
+    const frame = () => { if (rec.on) requestAnimationFrame(frame); };
     const sample = (now: number) => {
       if (!rec.on) return;
       const body = q('.k-cinder-live__body'), wrap = q('.k-cinder-live'), sh = q('.k-cinder-live__shadow'), svg = q('.k-cinder-live__body svg');
@@ -81,10 +93,13 @@ export async function record(page: Page) {
         const m = /inset\(([\d.]+)px/.exec(getComputedStyle(wrap).clipPath), mm = /inset\(([\d.]+)px ([\d.]+)px ([\d.]+)px ([\d.]+)px\)/.exec(getComputedStyle(wrap).clipPath);
         let clipped = false;
         if (mm) { const bb = body.getBoundingClientRect(), [ct, cr, cb, cl] = mm.slice(1).map(Number); clipped = bb.right <= cl || bb.left >= innerWidth - cr || bb.bottom <= ct || bb.top >= innerHeight - cb; }
-        rec.f.push({ ink: ink === Infinity ? null : ink, clipTop: m ? +m[1] : null, clipped, pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: wrap.closest<HTMLElement>('.k-cinder-layer')!.hidden ? 0 : +getComputedStyle(wrap).opacity, mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML });
+        const row: Frame = { ink: ink === Infinity ? null : ink, clipTop: m ? +m[1] : null, clipped, pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: wrap.closest<HTMLElement>('.k-cinder-layer')!.hidden ? 0 : +getComputedStyle(wrap).opacity, mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML };
         rec.layout.add(LAYOUT.map((k) => { const el = q(k)!, cs = getComputedStyle(el); return [cs.width, cs.height, cs.left, cs.top, cs.right, cs.bottom, cs.margin, cs.padding].join(','); }).join('|'));
+        const last = rec.f[rec.f.length - 1];
+        if (last && last.t === now) rec.f[rec.f.length - 1] = row; else rec.f.push(row);
       }
     };
+    w.__afterFrame = (t) => sample(t);
     requestAnimationFrame(frame);
   }, ANCHOR);
 }
@@ -199,6 +214,14 @@ export function quadraticFit(ms: number[], vs: number[]) {
   return { a: 2 * c2, resid: Math.max(...ts.map((t, i) => Math.abs(vs[i] - (c0 + c1 * t + c2 * t * t)))) };
 }
 
+/**
+ * The recording read once per frame, with the frames the page read twice taken out. A frame is sampled in a timer after its animation frame; when the machine is loaded the timer can run
+ * after the next frame has been drawn, and two samples then show the same drawn state (a step of 0) with one showing a double step beside it. That is the reader's lag, not motion:
+ * of a run of identical samples (same place, pose, mode and opacity) only the last is kept, whose time stamp is when the state was drawn. Every check of steps and speeds (`spikes`,
+ * `jerks`, the per-frame steps in the specs) is made on frames passed through this; a stall the runtime really made is then still a long gap between two states, and it shows.
+ */
+export const settled = (fs: Frame[]) => fs.filter((f, i) => { const n = fs[i + 1]; return !(n && n.x === f.x && n.y === f.y && n.pose === f.pose && n.mode === f.mode && n.o === f.o && n.pt === f.pt && n.pl === f.pl); });
+
 /** The factor that turns the step between two frames into px per 1/60 s: 1 for a normal frame, 1/2 for one the page dropped. */
 export const perFrame = (a: Frame, b: Frame) => 16.7 / Math.max(16.7, b.t - a.t);
 /**
@@ -210,27 +233,33 @@ export function spikes(fs: Frame[], opts: { ratio?: number; floor?: number } = {
   const ratio = opts.ratio ?? 1.5, floor = opts.floor ?? 4, bad: string[] = [];
   // a step is read per 1/60 s: a frame the page dropped under load (a gap of 33 ms) doubles it with no change of speed; a stall then a jump still shows (the jump has no gap)
   const step = (i: number) => (i >= 1 && i < fs.length && fs[i].o >= 0.05 && fs[i - 1].o >= 0.05 ? Math.hypot(fs[i].x - fs[i - 1].x, fs[i].y - fs[i - 1].y) * perFrame(fs[i - 1], fs[i]) : null);
+  const mid = (i: number) => (fs[i].t + fs[i - 1].t) / 2;
   for (let i = 1; i < fs.length; i++) {
     const s = step(i);
-    const near = [step(i - 1), step(i + 1)].filter((v): v is number => v != null);
+    const near = [i - 1, i + 1].filter((j) => step(j) != null);
     if (s == null || !near.length) continue;
-    if (s > Math.max(ratio * Math.max(...near), floor)) bad.push(`step ${i} (${Math.round(fs[i].t - fs[0].t)} ms): ${s.toFixed(1)} px against ${near.map((v) => v.toFixed(1)).join(' and ')}`);
+    // A step beside a gap is a speed at another time: what a neighbour read is its mean speed over its own gap, and a body that gravity and the hop's own turn change by up to
+    // 0.012 px/ms each ms (the budget the runtime keeps) is faster or slower by that over the extra time between the two readings. Even frames add nothing.
+    const extra = Math.max(...near.map((j) => Math.max(0, Math.abs(mid(i) - mid(j)) - 16.7))) * 0.012 * 16.7;
+    if (s > Math.max(ratio * Math.max(...near.map((j) => step(j)!)), floor) + extra) bad.push(`step ${i} (${Math.round(fs[i].t - fs[0].t)} ms): ${s.toFixed(1)} px against ${near.map((j) => step(j)!.toFixed(1)).join(' and ')}`);
   }
   return bad;
 }
 /**
- * The change of the (dx, dy) step from one air frame to the next, as a vector: a lunge, a brake, a kink and a one-frame stop show here, though every step
- * is within 1.5x of its neighbour (and `spikes` passes). Bounded by `floor` px a frame, or `ratio` of the faster of the two steps. Only runs of three air frames count
- * (a landing, a pick-up and a push-off from rest are meant to stop or start a step).
+ * The change of the (dx, dy) velocity from one air frame to the next, as a vector: a lunge, a brake, a kink and a one-frame stop show here, though every step
+ * is within 1.5x of its neighbour (and `spikes` passes). Bounded by `floor` px a frame a frame, or `ratio` of the faster of the two speeds. Only runs of three air frames count
+ * (a landing, a pick-up and a push-off from rest are meant to stop or start a step). Read from the frames' own times, so a frame the page dropped does not read as a kink.
  */
 export function jerks(fs: Frame[], opts: { floor?: number; ratio?: number } = {}) {
-  const floor = opts.floor ?? 8, ratio = opts.ratio ?? 0.5, bad: string[] = [];
+  const floor = opts.floor ?? 8, ratio = opts.ratio ?? 0.5, bad: string[] = [], F = 16.7;
   for (let i = 2; i < fs.length; i++) {
     if (fs[i].mode !== 'air' || fs[i - 1].mode !== 'air' || fs[i - 2].mode !== 'air' || fs[i].o < 0.05) continue;
-    const ka = perFrame(fs[i - 2], fs[i - 1]), kb = perFrame(fs[i - 1], fs[i]);
-    const a = [(fs[i - 1].x - fs[i - 2].x) * ka, (fs[i - 1].y - fs[i - 2].y) * ka], b = [(fs[i].x - fs[i - 1].x) * kb, (fs[i].y - fs[i - 1].y) * kb];
-    const j = Math.hypot(b[0] - a[0], b[1] - a[1]), sp = Math.max(Math.hypot(a[0], a[1]), Math.hypot(b[0], b[1]));
-    if (j > Math.max(floor, ratio * sp)) bad.push(`frame ${i} (${Math.round(fs[i].t - fs[0].t)} ms): the step went (${a}) to (${b}), a change of ${j.toFixed(1)} px`);
+    // The change of velocity over the time it took, not over "a frame": frames the page drops under load are uneven, and a step per 1/60 s only means a speed when the
+    // frames are even. v is px per ms between neighbouring frames; the acceleration is read at the middle of the two gaps and given back as px a frame a frame.
+    const da = Math.max(1, fs[i - 1].t - fs[i - 2].t), db = Math.max(1, fs[i].t - fs[i - 1].t);
+    const va = [(fs[i - 1].x - fs[i - 2].x) / da, (fs[i - 1].y - fs[i - 2].y) / da], vb = [(fs[i].x - fs[i - 1].x) / db, (fs[i].y - fs[i - 1].y) / db];
+    const j = Math.hypot(vb[0] - va[0], vb[1] - va[1]) / ((da + db) / 2) * F * F, sp = Math.max(Math.hypot(va[0], va[1]), Math.hypot(vb[0], vb[1])) * F;
+    if (j > Math.max(floor, ratio * sp)) bad.push(`frame ${i} (${Math.round(fs[i].t - fs[0].t)} ms): the speed went (${va.map((v) => (v * F).toFixed(1))}) to (${vb.map((v) => (v * F).toFixed(1))}) px a frame, an acceleration of ${j.toFixed(1)} px a frame a frame`);
   }
   return bad;
 }

@@ -17,11 +17,11 @@
 /* ---------- pieces: nodes, records, the rule and the badge. Raw is dashed; firing is the ember edge with the heat glow;
    planned cools to a solid hairline over dur-cool; stopped is dashed again; failed is the danger edge ---------- */
 .s-fm-piece { position: absolute; box-sizing: border-box; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
-  transition: border-color var(--dur-hover) ease, background-color var(--dur-hover) ease, color var(--dur-hover) ease, opacity var(--dur-hover) ease; }
-.s-fm-piece[data-cool] { transition: border-color var(--dur-cool) var(--ease-cool), background-color var(--dur-cool) var(--ease-cool), color var(--dur-cool) var(--ease-cool), opacity var(--dur-hover) ease; }
+  transition: border-color var(--dur-hover) ease, background-color var(--dur-hover) ease, color var(--dur-hover) ease, opacity var(--dur-hover) ease, transform var(--dur-press) var(--ease-out); }
+.s-fm-piece[data-cool] { transition: border-color var(--dur-cool) var(--ease-cool), background-color var(--dur-cool) var(--ease-cool), color var(--dur-cool) var(--ease-cool), opacity var(--dur-hover) ease, transform var(--dur-press) var(--ease-out); }
 .s-fm-piece:is([data-state="raw"], [data-state="stopped"], [data-state="ask"], [data-state="ghost"]) { border-style: dashed; background: transparent; }
 .s-fm-piece:is([data-state="ask"], [data-state="ghost"]) { border-color: var(--line-control); }   /* ghost: the answer under the pointer, before it is picked (interview-v2 `ghost`) */
-.s-fm-piece[data-state="firing"] { border-color: var(--ember); transition: border-color var(--dur-base) ease, background-color var(--dur-base) ease, opacity var(--dur-hover) ease; }
+.s-fm-piece[data-state="firing"] { border-color: var(--ember); transition: border-color var(--dur-base) ease, background-color var(--dur-base) ease, opacity var(--dur-hover) ease, transform var(--dur-press) var(--ease-out); }
 .s-fm-piece[data-state="failed"] { border-color: var(--danger); }
 .s-fm-glow { position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--dur-cool) var(--ease-cool); }
 .s-fm-glow::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--shadow-heat);

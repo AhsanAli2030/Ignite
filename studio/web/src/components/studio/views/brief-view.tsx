@@ -280,7 +280,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     held.current = id;
     litDoc(els);
     setTab('brief');
-    splits.find((x) => x.key === 'brief')?.open('a');
+    splits.find((x) => x.key === 'brief')?.open('a', true);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const first = els[0], pane = first.closest<HTMLElement>('.s-brief-body');
       if (pane) pane.scrollBy({ top: first.getBoundingClientRect().top - pane.getBoundingClientRect().top - 96, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });

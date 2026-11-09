@@ -5,7 +5,7 @@ import { ConfirmDialog } from '@/components/kiln/dialog';
 import { Icon } from '@/components/kiln/icon';
 import { useAnchored } from '@/components/kiln/use-anchored';
 import { tip } from '@/components/kiln/tooltip-attrs';
-import { useChange } from '@/components/studio/thread/change';
+import { useChange, useRestoring } from '@/components/studio/thread/change';
 import { useJobs } from '@/lib/studio/api';
 import { titleOf, usd, versionsOf, whenOf } from '@/lib/studio/changes';
 import { useWorkspace } from './workspace-frame';
@@ -57,7 +57,8 @@ const COUNT = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight
 
 /** Restore to before a change (from its card or from Versions): the question, with what it undoes and what stays. */
 export function RestoreDialog() {
-  const { restoring: c, closeRestore, undo, changes, thing } = useChange();
+  const c = useRestoring();
+  const { closeRestore, undo, changes, thing } = useChange();
   const later = c ? changes.asks.filter((x) => x.number > c.number && changes.standing(x) === 'applied').length : 0;
   const body = c ? `This undoes “${titleOf(c)}”${later ? ` and ${COUNT[later] ?? later} later change${later === 1 ? '' : 's'}` : ''}. Everything saved in the ${thing} stays.` : '';
   return (

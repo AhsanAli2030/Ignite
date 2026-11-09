@@ -138,11 +138,10 @@
     font-variant-numeric: tabular-nums;
   }
 }
+/* Reduced motion keeps the fades and drops the movement. Kiln's own CSS and each s- file say how (a transform becomes an opacity change),
+   so nothing here turns every duration into 0.01ms: that made a fade a pop. A loop is the one thing it still cuts: nothing repeats (the
+   wait's spinner turns once and stops, the heat is lit and does not breathe). */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
+  *, *::before, *::after { animation-iteration-count: 1 !important; }
 }

@@ -98,7 +98,7 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
   const [following, setFollowing] = useState(false);
   const [go, setGo] = useState<{ path: string; n: number } | null>(null);
   const [comparing, setComparing] = useState<string | null>(null);
-  const [restoring, setRestoring] = useState<Job | null>(null);
+  useEffect(() => () => setRestoring(null), [slug]);   // a question left open goes with the project
 
   // words sent: each shown at once, until its change is in the thread; back in the composer if Studio couldn't take it
   const [pending, setPending] = useState<Pending[]>([]);
@@ -170,9 +170,8 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
     /** Stop the change being made: the app stays as it was. */
     stop: () => { if (running && !stopping.current) { stopping.current = true; act({ id: running.id, action: 'cancel' }).catch((e) => toast.error(actionFailed(e, 'Studio couldn’t stop.', 'This change isn’t here any more.'))).finally(() => { stopping.current = false; }); } },
     undo: (id: string) => { if (!undoing.current.has(id)) { undoing.current.add(id); undoChange(id).catch((e) => toast.error(actionFailed(e, 'Studio couldn’t undo that.', 'This change isn’t here any more.'))).finally(() => undoing.current.delete(id)); } },
-    restoring,
     askRestore: setRestoring,
-    closeRestore: () => setRestoring(null),
+    closeRestore: closeRestoring,
     wake: () => { wakeOnce().catch((e) => toast.error(actionFailed(e, 'Studio couldn’t wake the preview.'))); },
     waking,
     woke,
@@ -185,10 +184,20 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
     /** Needs new data: the Plan, with the ask in the composer. */
     toPlan: (ask: string) => { setView('plan'); latest.current.giveBack(ask); },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` says a run was added
-  }), [slug, site, pages, changes, version, store, running, shown, built, jobs, jobsRead, cinder, request, retry, act, undoChange, restoring, wakeOnce, waking, woke, here, setHere, chip, follow, setFollow, following, go, setView, comparing]);
+  }), [slug, site, pages, changes, version, store, running, shown, built, jobs, jobsRead, cinder, request, retry, act, undoChange, wakeOnce, waking, woke, here, setHere, chip, follow, setFollow, following, go, setView, comparing]);
 }
 
 export type ChangeHost = ReturnType<typeof useChangeHost>;
+
+/**
+ * The change Restore is asking about. It is not in the host's value: a value that changes re-renders every card of the thread, and the dialog must start
+ * its transition on the frame the pointer pressed (a re-render of the whole conversation held the page for 100 ms). Only the dialog subscribes.
+ */
+let restoreOf: Job | null = null;
+const restoreSubs = new Set<() => void>();
+const closeRestoring = () => setRestoring(null);
+const setRestoring = (j: Job | null) => { restoreOf = j; restoreSubs.forEach((f) => f()); };
+export const useRestoring = () => useSyncExternalStore((f) => { restoreSubs.add(f); return () => { restoreSubs.delete(f); }; }, () => restoreOf, () => null);
 export const ChangeContext = createContext<ChangeHost | null>(null);
 export function useChange(): ChangeHost {
   const h = useContext(ChangeContext);

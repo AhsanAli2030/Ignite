@@ -296,8 +296,8 @@ export type UsageView = {
     tokensKnown: boolean;
   }[];
 };
-export const useUsage = (slug: string) =>
-  useQuery({ queryKey: keys.usage(slug), queryFn: () => callObject<UsageView>(`/projects/${slug}/usage`, ['total', 'entries']), refetchInterval: (q) => (q.state.data?.live ? 3000 : 10_000) });
+export const useUsage = (slug: string, enabled = true) =>
+  useQuery({ queryKey: keys.usage(slug), queryFn: () => callObject<UsageView>(`/projects/${slug}/usage`, ['total', 'entries']), refetchInterval: (q) => (q.state.data?.live ? 3000 : 10_000), enabled });
 
 export const useSpecModel = (slug: string, enabled = true) =>
   useQuery({

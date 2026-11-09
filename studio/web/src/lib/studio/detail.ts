@@ -14,14 +14,31 @@ const KEY = 'studio.view';   // also read by kiln-script.tsx
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 const read = (): Detail => (document.documentElement.dataset.view === 'technical' ? 'technical' : 'simple');
+/** What was asked for while the page is still fading to it: the control moves at once, the content a beat later (see `setDetail`). */
+let asked: Detail | null = null;
 
+/**
+ * Pointer: the regions that change (`[data-k-fade]`: Home, Settings, the workspace's body) blur out, the view changes, and they come
+ * back (Kiln.crossfade). From a key, or when the view is already this one, it just changes: no animation for what keys do. The control
+ * that asked (`useDetailChoice`) answers the press at once; the content (`useDetail`, `data-view`) follows when the page is clear.
+ */
 export function setDetail(d: Detail) {
-  document.documentElement.dataset.view = d;
-  try { localStorage.setItem(KEY, d); } catch {}
-  listeners.forEach((l) => l());
+  const instant = window.Kiln.byKey() || read() === d;
+  if (!instant) { asked = d; listeners.forEach((l) => l()); }
+  window.Kiln.crossfade(() => {
+    asked = null;
+    document.documentElement.dataset.view = d;
+    try { localStorage.setItem(KEY, d); } catch {}
+    listeners.forEach((l) => l());
+  }, { instant });
 }
 
 export const toggleDetail = () => setDetail(read() === 'technical' ? 'simple' : 'technical');
+
+/** The view the person asked for: the control's state. It is `useDetail`'s value except in the beat while the page crossfades to it. */
+export function useDetailChoice(): Detail {
+  return useSyncExternalStore(subscribe, () => asked ?? read(), () => 'simple' as Detail);
+}
 
 export function useDetail(): [Detail, (d: Detail) => void] {
   const d = useSyncExternalStore(subscribe, read, () => 'simple' as Detail);

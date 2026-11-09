@@ -1,6 +1,10 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+
+/** Where the pointer was last pressed, and when: a dialog opened by a press grows from there. */
+const press = { x: 0, y: 0, at: -1e9 };
+if (typeof document !== 'undefined') document.addEventListener('pointerdown', (e) => { press.x = e.clientX; press.y = e.clientY; press.at = performance.now(); }, true);
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -8,8 +12,22 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select
  * What every Kiln Dialog does while it is open (components/Dialog/README.md, Accessibility): `first` takes focus, the page behind
  * (`.s-app`) is inert, Tab and ⇧Tab cycle inside `panel`, Esc closes, and focus goes back to what had it. Put the returned
  * handler on the dialog's root `onKeyDown`.
+ *
+ * Motion (Kiln's Dialog CSS does it): opened with the pointer it grows from the point that was pressed (`--k-px`, `--k-py`), and leaves
+ * the way it came; opened or closed from the keyboard it shows no motion (`data-instant` on the root).
  */
 export function useDialogFocus(open: boolean, onClose: () => void, panel: RefObject<HTMLElement | null>, first: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const p = panel.current, root = p?.closest<HTMLElement>('.k-dialog');
+    if (!p || !root) return;
+    root.toggleAttribute('data-instant', window.Kiln.byKey());
+    // grows from what was pressed (a press in the last second and a half; a dialog opened by anything else comes from its middle). Kiln's CSS turns the point
+    // into the panel's own origin, so nothing here reads the layout.
+    if (open) {
+      if (performance.now() - press.at < 1500) { p.style.setProperty('--k-px', `${press.x}px`); p.style.setProperty('--k-py', `${press.y}px`); }
+      else { p.style.removeProperty('--k-px'); p.style.removeProperty('--k-py'); }
+    }   // closing keeps it: it leaves by the way it came
+  }, [open, panel]);
   useEffect(() => {
     if (!open) return;
     const from = document.activeElement as HTMLElement | null, behind = document.querySelector('.s-app');

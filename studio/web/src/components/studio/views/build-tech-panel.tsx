@@ -9,6 +9,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { StoredJobEvent } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
+import { Seg, SegItem } from '@/components/kiln/seg';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { useSwap } from '@/components/kiln/use-swap';
 import { size } from '@/components/studio/build/describe';
@@ -181,11 +182,11 @@ function Log({ lines, live, ended }: { lines: LogLine[]; live: boolean; ended: b
   return (
     <section className="k-log" data-theme="dark" data-filter={filter} data-follow={following ? 'on' : 'off'} data-live={live ? '' : undefined} data-empty={none ? '' : undefined} aria-label="Build log">
       <header className="k-log__bar">
-        <div className="k-seg k-seg--sm k-log__seg" role="group" aria-label="Show">
-          <button type="button" className="k-seg__item" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All <span className="k-num">{count.all}</span></button>
-          <button type="button" className="k-seg__item" aria-pressed={filter === 'warn'} {...tip('Warnings')} onClick={() => setFilter('warn')}><Icon name="warning" size="sm" /><span className="k-sr">Warnings</span><span className="k-num">{count.warn}</span></button>
-          <button type="button" className="k-seg__item" aria-pressed={filter === 'error'} {...tip('Errors')} onClick={() => setFilter('error')}><Icon name="x-circle" size="sm" /><span className="k-sr">Errors</span><span className="k-num">{count.error}</span></button>
-        </div>
+        <Seg label="Show" size="sm" className="k-log__seg">
+          <SegItem pressed={filter === 'all'} onClick={() => setFilter('all')}>All <span className="k-num">{count.all}</span></SegItem>
+          <SegItem pressed={filter === 'warn'} {...tip('Warnings')} onClick={() => setFilter('warn')}><Icon name="warning" size="sm" /><span className="k-sr">Warnings</span><span className="k-num">{count.warn}</span></SegItem>
+          <SegItem pressed={filter === 'error'} {...tip('Errors')} onClick={() => setFilter('error')}><Icon name="x-circle" size="sm" /><span className="k-sr">Errors</span><span className="k-num">{count.error}</span></SegItem>
+        </Seg>
         <span className="k-log__spacer" />
         <span className="k-log__live"><span className="k-live" />Running</span>
         <button type="button" className="k-iconbtn k-log__follow" aria-label="Follow" aria-pressed={following} aria-disabled={live ? undefined : true}
