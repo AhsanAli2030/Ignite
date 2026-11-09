@@ -1705,12 +1705,20 @@
     hit.forEach(function (g) { segPlace(g, !byKey); });
   }).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['aria-pressed', 'aria-selected'] });
 
-  /* Crossfade: change() is made while every [data-k-fade] region has blurred out (2px) and faded; they come back as it lands (Simple to Technical).
-     The regions stay live, so nothing is locked out. A second call before the change is made replaces it; one after turns the fade round from where it is. */
-  var fade = { timer: 0, change: null };
+  /* Crossfade: change() is made at the trough of a dip: every [data-k-fade] region (only the ones whose content changes) blurs by 2px and dips to .4,
+     and they come back as it lands (Simple to Technical). The regions stay live, so nothing is locked out. A second call before the change is made
+     replaces it; one after turns the fade round from where it is. options.regions: elements that take part for this change alone (the sides swapping
+     under reduced motion). */
+  var fade = { timer: 0, change: null, temp: [] };
+  function fadeDone() {
+    if (fade.timer || document.documentElement.hasAttribute('data-k-fading')) return;
+    fade.temp.forEach(function (e) { e.removeAttribute('data-k-fade'); });
+    fade.temp = [];
+  }
   function crossfade(change, o) {
-    var root = document.documentElement;
-    if ((o && o.instant) || !document.querySelector('[data-k-fade]')) { clearTimeout(fade.timer); fade.timer = 0; fade.change = null; root.removeAttribute('data-k-fading'); change(); return; }
+    var root = document.documentElement, extra = (o && o.regions) || [];
+    if ((o && o.instant) || (!extra.length && !document.querySelector('[data-k-fade]'))) { clearTimeout(fade.timer); fade.timer = 0; fade.change = null; root.removeAttribute('data-k-fading'); change(); fadeDone(); return; }
+    extra.forEach(function (e) { if (!e.hasAttribute('data-k-fade')) { e.setAttribute('data-k-fade', ''); fade.temp.push(e); } });
     fade.change = change;
     root.setAttribute('data-k-fading', '');
     if (fade.timer) return;
@@ -1718,7 +1726,7 @@
       fade.timer = 0;
       var fn = fade.change; fade.change = null;
       if (fn) fn();
-      setTimeout(function () { if (!fade.timer) root.removeAttribute('data-k-fading'); }, 0);   // once the page has drawn the change
+      setTimeout(function () { if (!fade.timer) root.removeAttribute('data-k-fading'); setTimeout(fadeDone, 160); }, 0);   // once the page has drawn the change (the regions are let go after they are back)
     }, 120);
   }
   /* A group drawn after boot (a script wrote it) has no pill yet: it gets one the first time the pointer or focus reaches it, before anything is pressed. */

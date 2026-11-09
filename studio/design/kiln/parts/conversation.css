@@ -348,6 +348,9 @@
   @keyframes k-step-fade { from { opacity: 0; } }
   .k-change[data-state="applying"]::after { animation: none; opacity: 1; }
   .k-toast[data-enter], .k-toast[data-exit] { transform: none; }
+  .k-toast { transition-property: opacity; }                                              /* nothing slides: not into the room of another, not home after a swipe */
+  .k-toast[data-putback] { opacity: 0; transition-duration: var(--dur-hover); }          /* let go and not sent away (toast.ts): it dips where it was let go... */
+  .k-toast[data-putback="in"] { opacity: 1; transition-duration: var(--dur-base); }      /* ...is put in its place while it is faint, and comes back over dur-base */
   .k-toast__bar { animation-timing-function: steps(1, end); }
 }
 

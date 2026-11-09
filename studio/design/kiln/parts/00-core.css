@@ -314,10 +314,11 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 .k-spec__icon span { min-width: 0; font: 400 11px/16px var(--font-mono); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- crossfade: a state swap in place, such as Simple to Technical (Kiln.crossfade) ----------
-   The regions that carry data-k-fade blur out (2px) and fade, the change is made while they are clear, and they come back the same way.
-   The regions are ordinary elements and stay live, so nothing is locked out; a second press turns it round from where it is. */
+   The regions that carry data-k-fade (only the ones whose content changes, never what stays the same) dip to .4 with a 2px blur, the change is made at
+   the trough, and they come back the same way: a dip, never a blank. The regions are ordinary elements and stay live, so nothing is locked out; a second
+   press turns it round from where it is. */
 [data-k-fade] { transition: opacity var(--dur-hover) var(--ease-out), filter var(--dur-hover) var(--ease-out); }
-html[data-k-fading] [data-k-fade] { opacity: 0; filter: blur(2px); }
+html[data-k-fading] [data-k-fade] { opacity: .4; filter: blur(2px); }
 
 @media (prefers-reduced-motion: reduce) {
   .k-spinner { animation-duration: 2.4s; }

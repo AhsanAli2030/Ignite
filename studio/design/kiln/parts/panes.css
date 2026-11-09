@@ -20,6 +20,13 @@
 html.k-resizing, html.k-resizing * { cursor: col-resize !important; user-select: none !important; }
 html.k-resizing iframe { pointer-events: none; }
 
+/* A pane carries data-pane. Letting go of the edge here would fold it: data-fold-ready dims it. It is folding (the edge springs to the rail, or under reduced
+   motion the pane fades before the fold is made): data-folding clears it over dur-base. Taking the edge back removes both; the opacity goes on from where it is.
+   Opacity only. */
+[data-pane]:not([data-k-fade]) { transition: opacity var(--dur-hover) var(--ease-out); }   /* (a pane that crossfades has its own transition) */
+[data-pane][data-fold-ready] { opacity: .55; }
+[data-pane][data-folding] { opacity: 0; transition-duration: var(--dur-base); }
+
 /* ---------- PaneRail ---------- */
 .k-rail { display: flex; flex-direction: column; align-items: center; width: 40px; min-height: 0; padding: 8px 0; margin: 0; border: 0; border-radius: var(--radius-lg);
   background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;

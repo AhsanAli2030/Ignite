@@ -13,7 +13,10 @@ The workspace's panes (the conversation, and inside the panel things like the br
 - A rail opens its pane on click. Of two panes that share a splitter only one can fold; folding one opens the other.
 - Too narrow for both minimums, the split folds one pane by itself (the map first) and opens it again when there is room. Opening it while there is still no room folds the other one.
 - Widths and folds are remembered: the conversation's across every screen, the others per screen.
-- Resizing and folding are direct: nothing animates while dragging. A pane that opens from its rail or the menu fades in over 200ms with a 2px blur.
+- The edge answers the press at once (it lights), moves nothing for 10px, then follows the pointer 1:1 keeping the grab offset. Past a pane's minimum it rubber-bands: the pane is cropped, never laid out narrower, so its words do not wrap. A pane that letting go would fold dims (`data-fold-ready`, .55).
+- Letting go springs (`Kiln.motion`, critically damped): back to the minimum carrying the hand's speed, or, past half the minimum or on a flick whose projected end passes it, to the rail while the pane clears (`data-folding`, `dur-base`) and the rail fades in. A pane carries `data-pane`. Every spring is taken over from the width drawn: a press, a tap or a new target during one goes on from there, with its speed. A press during a fold brings the pane back up under the hand.
+- Keys, the menu's keyboard route and Enter on the rail do not animate. A pane that opens from its rail or the menu springs open and fades in over 200ms with a 2px blur.
+- Reduced motion: the hand still moves the edge but it clamps at the minimum (no band); a fold fades the pane out over `dur-base` (`data-folding`) and then changes, the other pane taking the room while it is invisible; an opening pane changes and then fades in with no blur. Nothing springs, nothing slides.
 - Cinder leaves a pane that folds. With the conversation folded, its home is the rail's foot.
 - Phones have no splitters or rails: the conversation and the panel are tabs.
 

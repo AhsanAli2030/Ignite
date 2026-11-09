@@ -475,10 +475,11 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 .k-spec__icon span { min-width: 0; font: 400 11px/16px var(--font-mono); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- crossfade: a state swap in place, such as Simple to Technical (Kiln.crossfade) ----------
-   The regions that carry data-k-fade blur out (2px) and fade, the change is made while they are clear, and they come back the same way.
-   The regions are ordinary elements and stay live, so nothing is locked out; a second press turns it round from where it is. */
+   The regions that carry data-k-fade (only the ones whose content changes, never what stays the same) dip to .4 with a 2px blur, the change is made at
+   the trough, and they come back the same way: a dip, never a blank. The regions are ordinary elements and stay live, so nothing is locked out; a second
+   press turns it round from where it is. */
 [data-k-fade] { transition: opacity var(--dur-hover) var(--ease-out), filter var(--dur-hover) var(--ease-out); }
-html[data-k-fading] [data-k-fade] { opacity: 0; filter: blur(2px); }
+html[data-k-fading] [data-k-fade] { opacity: .4; filter: blur(2px); }
 
 @media (prefers-reduced-motion: reduce) {
   .k-spinner { animation-duration: 2.4s; }
@@ -865,6 +866,9 @@ html[data-k-fading] [data-k-fade] { opacity: 0; filter: blur(2px); }
   @keyframes k-step-fade { from { opacity: 0; } }
   .k-change[data-state="applying"]::after { animation: none; opacity: 1; }
   .k-toast[data-enter], .k-toast[data-exit] { transform: none; }
+  .k-toast { transition-property: opacity; }                                              /* nothing slides: not into the room of another, not home after a swipe */
+  .k-toast[data-putback] { opacity: 0; transition-duration: var(--dur-hover); }          /* let go and not sent away (toast.ts): it dips where it was let go... */
+  .k-toast[data-putback="in"] { opacity: 1; transition-duration: var(--dur-base); }      /* ...is put in its place while it is faint, and comes back over dur-base */
   .k-toast__bar { animation-timing-function: steps(1, end); }
 }
 
@@ -2735,6 +2739,13 @@ button.k-checklist__row:focus-visible, button.k-checklist__row.is-focus { outlin
 .k-split:focus-visible::after, .k-split.is-focus::after { opacity: 1; background: var(--focus); transition: none; }
 html.k-resizing, html.k-resizing * { cursor: col-resize !important; user-select: none !important; }
 html.k-resizing iframe { pointer-events: none; }
+
+/* A pane carries data-pane. Letting go of the edge here would fold it: data-fold-ready dims it. It is folding (the edge springs to the rail, or under reduced
+   motion the pane fades before the fold is made): data-folding clears it over dur-base. Taking the edge back removes both; the opacity goes on from where it is.
+   Opacity only. */
+[data-pane]:not([data-k-fade]) { transition: opacity var(--dur-hover) var(--ease-out); }   /* (a pane that crossfades has its own transition) */
+[data-pane][data-fold-ready] { opacity: .55; }
+[data-pane][data-folding] { opacity: 0; transition-duration: var(--dur-base); }
 
 /* ---------- PaneRail ---------- */
 .k-rail { display: flex; flex-direction: column; align-items: center; width: 40px; min-height: 0; padding: 8px 0; margin: 0; border: 0; border-radius: var(--radius-lg);
