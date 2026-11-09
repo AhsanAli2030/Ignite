@@ -508,16 +508,18 @@ test.describe('menus and popovers', () => {
 
   test('a Tab into the preview frame with a menu open closes it at once (a key did it)', async ({ page }) => {
     await expect(page.locator('iframe')).toBeVisible();
-    await page.getByRole('button', { name: 'Layout' }).click();
+    await page.getByRole('button', { name: 'Layout' }).click();            // opened by a pointer
     await expect(page.locator(layout)).toHaveAttribute('data-open', '');
     await sleep(350);
+    // focus goes to what comes just before the frame in the tab order (the menu stays open: nothing pressed), and Tab goes into the frame
+    await page.evaluate(() => {
+      const tabbable = [...document.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select, textarea, iframe, [tabindex]:not([tabindex="-1"])')].filter((el) => el.getClientRects().length && !el.closest('.k-menu'));
+      tabbable[tabbable.findIndex((el) => el instanceof HTMLIFrameElement) - 1].focus();
+    });
+    await expect(page.locator(layout)).toHaveAttribute('data-open', '');
     await record(page, { p: layout });
-    let into = false;
-    for (let i = 0; i < 60 && !into; i++) {          // from the bar, through whatever takes focus, into the frame
-      await page.keyboard.press('Tab');
-      into = await page.evaluate(() => document.activeElement instanceof HTMLIFrameElement);
-    }
-    expect(into, 'Tab reached the preview frame').toBe(true);
+    await page.keyboard.press('Tab');
+    await expect.poll(() => page.evaluate(() => document.activeElement instanceof HTMLIFrameElement), { message: 'Tab reached the preview frame' }).toBe(true);
     await expect(page.locator(layout)).not.toHaveAttribute('data-open', '');
     await sleep(350);
     const r = await stopRecording(page);
