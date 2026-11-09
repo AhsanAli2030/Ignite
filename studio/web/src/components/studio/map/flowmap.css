@@ -225,12 +225,12 @@
 .s-fm-rec[data-state="raw"] .s-fm-rec__name { color: var(--text-secondary); }
 .s-fm-rec__rows { display: flex; flex-direction: column; min-height: 0; }
 .s-fm-rec .s-fm-sketch { inset: 32px 10px 8px; justify-content: flex-start; }
-.s-fm-row1 { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 6px; height: 24px; margin: 0 -4px; padding: 0 4px; border-radius: var(--radius-xs);
+.s-fm-row1 { display: grid; grid-template-columns: 10px minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 6px; height: 24px; margin: 0 -4px; padding: 0 4px; border-radius: var(--radius-xs);
   transition: background-color var(--dur-highlight) ease, opacity var(--dur-hover) ease; }
 .s-fm-av { width: 10px; height: 10px; border-radius: var(--radius-pill); background: var(--k-av, var(--line-strong)); font-size: 0; }
 .s-fm-row1__n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px/16px var(--font-sans); color: var(--text); transition: color var(--dur-highlight) ease; }
-.s-fm-row1__x { display: flex; align-items: center; gap: 3px; font: 400 11px/16px var(--font-sans); color: var(--text-muted); white-space: nowrap; }
-.s-fm-row1__x > .k-i { width: 11px; height: 11px; }
+.s-fm-row1__x { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; font: 400 11px/16px var(--font-sans); color: var(--text-muted); white-space: nowrap; }
+.s-fm-row1__x > .k-i { width: 11px; height: 11px; margin-right: 3px; vertical-align: -2px; }
 .s-fm-col { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 20px; margin: 0 -4px; padding: 0 4px; border-radius: var(--radius-xs); font: 400 11px/16px var(--font-mono);
   transition: background-color var(--dur-highlight) ease, opacity var(--dur-hover) ease; }
 .s-fm-col__n { flex: 0 1 auto; min-width: min(100%, 7ch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
@@ -264,6 +264,12 @@
 .s-fm-verb { position: absolute; padding: 0 4px; border-radius: var(--radius-xs); background: var(--surface-sunken); white-space: nowrap;
   font: 400 11px/14px var(--font-sans); color: var(--text-muted); transition: color var(--dur-hover) ease; }   /* hit-testable for Cinder's perch check; it lights nothing */
 [data-view="technical"] .s-fm-verb { font-family: var(--font-mono); }
+/* The board zooms out to fit, down to 0.85, and the engine writes the zoom as --fm-z. --fm-t is the size that draws at 11px at that zoom: the map's own type (not the
+   miniature of a page, which draws somebody else's type small) never goes under it. Only a size under 11 / 0.85 can fall below 11 on screen, so only those are set. */
+.s-fm-board { --fm-t: calc(11px / var(--fm-z, 1)); }
+.s-fm-node__sub, .s-fm-rec__n, .s-fm-row1__x, .s-fm-col, .s-fm-ask, .s-fm-verb { font-size: max(11px, var(--fm-t)); }
+.s-fm-lane__name, .s-fm-row1__n, .s-fm-rule, .s-fm-badge, [data-view="technical"] .s-fm-rec__name, [data-view="technical"] .s-fm-board:not([data-stage="brief"]) .s-fm-node__name { font-size: max(12px, var(--fm-t)); }
+[data-view="technical"] :is(.s-fm-rule, .s-fm-badge) { font-size: max(11px, var(--fm-t)); }
 .s-fm-verb:is([data-state="raw"], [data-state="ghost"]) { color: var(--text-subtle); }
 .s-fm-board .s-fm-verb[data-cramped] { visibility: hidden; }   /* not in the artifact: a verb longer than its segment would sit on the nodes (the artifact's never are); brief, plan and build alike */
 .s-fm-verb[data-state="hot"] { color: var(--ember-text); }

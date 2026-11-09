@@ -163,6 +163,8 @@ export class FlowMapEngine {
   private noteById: Record<string, MapNote> = {};
   /** The tree's drop as the real map last drew it (what a preview keeps). */
   private realDrop: number | undefined;
+  /** The pane the real map was last laid out for: its box, and the room inside it (a real map that pans has scrollbars in it). */
+  private real: { ow: number; oh: number; aw: number; ah: number } | undefined;
   private all: string[] = [];
   private dir: 'v' | 'h' = 'v';
   private R: Record<string, Box | null> = {};
@@ -432,7 +434,7 @@ export class FlowMapEngine {
     if (!D.held) this.realDrop = drop;
     const lw = Math.max(aw, 2 * P + 16 + nk * NW + (nk - 1) * GS), lh = Math.max(ah, 2 * P + 2 * NH + 2 * G + drop + (RH ? HH + RH + G : 0));
     this.z = 1; root.toggleAttribute('data-pan', lw > aw + 1 || lh > ah + 1);
-    board.style.width = lw + 'px'; board.style.height = lh + 'px'; board.style.transform = 'none';
+    board.style.width = lw + 'px'; board.style.height = lh + 'px'; board.style.transform = 'none'; root.style.setProperty('--fm-z', '1');
     board.dataset.density = NW >= K.NWfull && NH >= K.NHfull ? 'full' : 'lite';
     if (NW < 132) board.dataset.narrow = '2'; else if (NW < 160) board.dataset.narrow = '1'; else board.removeAttribute('data-narrow');
     const used = 2 * NH + 2 * G + drop + (RH ? HH + RH + G : 0), y0 = P + G + Math.max(0, (lh - 2 * P - used) / 2), rowW = nk * NW + (nk - 1) * GS, x0 = (lw - rowW) / 2;
@@ -443,11 +445,24 @@ export class FlowMapEngine {
       if (e) { box4(e, c.x, c.y, c.w, c.h); R[n.id] = this.ab(c); }
     });
     const hangs = new Map<string, Box>();   // what each question hangs from: its page, then the question above it
+    const trunks = new Map<string, Pt[]>();   // the route of a line that is not the default (the pages a preview placed, the first question of a column of its own)
+    /* under a preview the real row of pages keeps its place, so the home page's questions that the real map made no room for (the preview's own) must not run on
+       into it: each takes the next column beside the first, to its left while the board has room there, then to the right of the line down to the pages (a question
+       out of line with its page hangs from the page's side by an elbow). Past the last column that fits the stack runs on and reaches the row. */
+    const rowTop = D.held ? Math.min(...D.nodes.filter((n) => !n.free && n.depth === 1 && R[n.id]).map((n) => R[n.id]!.u0)) : Infinity;
+    const pitch = NW - 8, hc = home && R[home.id] ? R[home.id]!.vc : lw / 2, atLeft = Math.max(0, Math.floor((hc - 8 - (NW - 16) - P) / pitch)), atRight = Math.max(0, Math.floor((lw - P - hc - 8) / pitch));
+    let col = 0;
     asks.forEach((x) => {
-      const e = this.el('note:' + x.id), A = hangs.get(x.anchor) ?? R[x.anchor]; if (!e || !A) return;
-      const s = this.size(e), u = A.u1 + (hangs.has(x.anchor) ? 4 : lead(x)), c = R[x.anchor]!.vc;   // c: the page's middle, where the line to its pages leaves it
-      const v0 = x.anchor === home?.id ? c - 8 - s.v : c - s.v / 2, B: Box = { u0: u, u1: u + s.u, v0, v1: v0 + s.v, uc: u + s.u / 2, vc: x.anchor === home?.id ? v0 + s.v - 10 : c };   // vc: where the quiet line meets it
+      const e = this.el('note:' + x.id); if (!e || !R[x.anchor]) return;
+      const s = this.size(e), isHome = x.anchor === home?.id, last = hangs.get(x.anchor);
+      let fresh = false;
+      if (isHome && last && D.held && col < atLeft + atRight && last.u1 + 4 + s.u > rowTop - 8) { col++; fresh = true; hangs.delete(x.anchor); }
+      const A = hangs.get(x.anchor) ?? R[x.anchor]!, u = A.u1 + (hangs.has(x.anchor) ? 4 : lead(x)), c = R[x.anchor]!.vc;   // c: the page's middle, where the line to its pages leaves it
+      const right = col > atLeft, v0 = !isHome ? c - s.v / 2 : !col ? c - 8 - s.v : right ? c + 8 + (col - atLeft - 1) * pitch : c - 8 - col * pitch - s.v;
+      const B: Box = { u0: u, u1: u + s.u, v0, v1: v0 + s.v, uc: u + s.u / 2, vc: !isHome ? c : right ? v0 + 10 : v0 + s.v - 10 };   // vc: where the quiet line meets it
       this.moveTo(e, u, v0); R['note:' + x.id] = B; hangs.set(x.anchor, B); above.set('note:' + x.id, A);
+      const H = R[x.anchor]!;
+      if (fresh && (B.vc < H.v0 || B.vc > H.v1)) trunks.set('note:' + x.id, [[H.uc, B.vc < H.v0 ? H.v0 - 3 : H.v1 + 3], [H.uc, B.vc], [B.u0 - 3, B.vc]]);
     });
     /* the pages a preview adds (`free`) sit on the grid the real pages are laid out on: the same width and gap, and never nearer a screen or a note than a
        question asked keeps (`ASK_LEAD`). Below the lowest piece, side by side in one row centred under the home page when the row fits wholly in view; else one
@@ -455,7 +470,6 @@ export class FlowMapEngine {
        One dashed trunk leaves the home page, runs down the gutter beside the first real page, and branches to each: along a bus into each one's top for a
        row, into each one's left side for a stack. */
     const bus = (y0 + (brief ? K.BH : NH) + y0 + NH + G + drop) / 2, rc = (b: Box): Rect => ({ x: b.v0, y: b.u0, w: b.v1 - b.v0, h: b.u1 - b.u0 });
-    const trunks = new Map<string, Pt[]>();   // the route of the line to each page that was placed, from the home page down
     let reachDown = 0;
     const lands = D.nodes.filter((n) => n.free && n.depth === 1);
     if (lands.length && home && R[home.id]) {
@@ -493,9 +507,14 @@ export class FlowMapEngine {
   layout() {
     if (this.dead) return;
     const D = this.data, R = this.R, root = this.root, board = this.board;
-    // Under a preview the real pieces are laid out for the pane as it is without scrollbars: the board that grows for a piece past the map brings classic scrollbars in, and
-    // measuring inside them would move every real piece by half of one (they are centred in the width)
-    const aw = root.clientWidth + (D.held ? root.offsetWidth - root.clientWidth : 0), ah = root.clientHeight + (D.held ? root.offsetHeight - root.clientHeight : 0);
+    // Under a preview the real pieces are laid out for the pane the real map was laid out for, whatever the preview's own board does to the scrollbars: a board that grows
+    // for a piece past the map brings classic scrollbars in (or a second one), and measuring inside them would move every real piece by half of one (they are centred in the
+    // width). The real map's pane is kept with the size of its box; a box of another size (the window moved) is laid out as the pane without scrollbars.
+    const ow = root.offsetWidth, oh = root.offsetHeight;
+    let aw = root.clientWidth, ah = root.clientHeight;
+    if (!D.held) this.real = { ow, oh, aw, ah };
+    else if (this.real && this.real.ow === ow && this.real.oh === oh) ({ aw, ah } = this.real);
+    else { aw = ow; ah = oh; }
     if (!aw || !ah || !board.firstChild) return;
     if (D.layout === 'tree') return this.layoutTree(aw, ah);
     const keeps = D.records && D.records.length ? 1 : 0, nl = (D.held?.lanes ?? D.lanes.length) + keeps, nc = D.held?.cols ?? D.cols, gate = !!D.gate;   // the plan's grid, in every stage (`held`: the real map's, under a preview)
@@ -507,6 +526,7 @@ export class FlowMapEngine {
     if (g.NW < 132) board.dataset.narrow = '2'; else if (g.NW < 160) board.dataset.narrow = '1'; else board.removeAttribute('data-narrow');
     root.toggleAttribute('data-pan', g.lw * z > aw + 1 || g.lh * z > ah + 1);
     board.style.width = g.lw + 'px'; board.style.height = g.lh + 'px'; board.style.transform = z === 1 ? 'none' : 'scale(' + z + ')';
+    root.style.setProperty('--fm-z', String(z));   // the map's own type reads this, so a zoomed-out board never draws it under 11px (set on the root: the board's markup stays the artifact's, piece for piece)
     const P = K.pad, brief = this.M.stage === 'brief', cell: Record<string, Rect> = {}, laneBox: number[] = [];   // a lane's start: x upright, y in lanes
     /* lanes and their names (the records lane is kept free in the brief stage, so nothing moves when it arrives) */
     const lanePos = (l: number) => P + l * (g.vert ? g.CW : g.LB);   // a lane's start, which is also where the gutter between it and the one before runs
