@@ -176,15 +176,18 @@ function recordOf(b: Brief, r: BriefRecord, col: number, x: Extras): MapRecord {
     try { return new Intl.NumberFormat(b.app.locale, { style: 'currency', currency: b.app.currency }).format(v / 100); } catch { return (v / 100).toFixed(2); }
   };
   const label = model?.label?.[0];
+  // a card shows what the model has: a sample's key the record does not have is not drawn, so a real build and a mock read the same card from the same model
+  const known = new Set([...have, ...Object.keys(model?.fields ?? {})]);
+  const had = (o: Record<string, unknown>) => Object.entries(o).filter(([k, v]) => known.has(k) && v !== null && v !== undefined && v !== '');
   const pair = (o: Record<string, unknown>) => {
-    const es = Object.entries(o), lead = es.find(([k]) => k === label) ?? es.find(([, v]) => typeof v === 'string') ?? es[0];
+    const es = had(o), lead = es.find(([k]) => k === label) ?? es.find(([, v]) => typeof v === 'string') ?? es[0];
     return [lead, es.find((e) => e !== lead)] as const;
   };
-  const rows = sample.slice(0, 4).map((o, i): RecordRow => {
+  const rows = sample.filter((o) => had(o).length).slice(0, 4).map((o, i): RecordRow => {
     const [lead, rest] = pair(o), who = lead ? fmt(lead[0], lead[1]) : '';
     return [who.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join(''), who, rest ? fmt(rest[0], rest[1]) : '', AV[i % AV.length]];
   });
-  const [lead, rest] = sample[0] ? pair(sample[0]) : [];
+  const first = sample.find((o) => had(o).length), [lead, rest] = first ? pair(first) : [];
   const heads: [string, string] | undefined = lead && [cap(snake(lead[0]).replace(/_/g, ' ')), rest ? cap(snake(rest[0]).replace(/_/g, ' ')) : ''];
   return { id: r.key, col, name: plural(r.label), table: tableOf(r.key), n: x.seed?.counts?.[name] ?? rows.length, ...(r.description ? { tip: r.description } : {}), rows, ...(heads ? { heads } : {}), cols };
 }

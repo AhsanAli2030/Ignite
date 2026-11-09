@@ -42,11 +42,21 @@ describe('mapFromPlan: Harbour Clinics', () => {
   test('example rows and counts come from the seed; money is written in the Brief’s currency', () => {
     const p = m.records.find((r) => r.id === 'patient')!;
     expect(p.n).toBe(12);
-    expect(p.rows[0]).toEqual(['AY', 'Amina Yusuf', 'Since 2023', '#c9b8f0']);
+    expect(p.rows[0]).toEqual(['AY', 'Amina Yusuf', '07700 900318', '#c9b8f0']);
     expect(p.rows).toHaveLength(4);
-    const inv = m.records.find((r) => r.id === 'invoice')!;
-    expect(inv.rows[0].slice(1, 3)).toEqual(['Lena Brandt', '£45.00']);   // the patient it is for, then what it cost
+    expect(m.records.find((r) => r.id === 'invoice')!.rows[0].slice(1, 3)).toEqual(['12 Mar', '£45.00']);   // the label the model names (when it was issued), then what it cost
     expect(m.records.find((r) => r.id === 'appointment')!.n).toBe(36);
+  });
+
+  test('a card shows only what the model has: a sample’s key the model lacks is not drawn, and the mock’s sample has none', () => {
+    const extra = { ...HARBOUR_SEED, sample: { ...HARBOUR_SEED.sample, Patient: [{ name: 'Amina Yusuf', since: 'Since 2023', phone: '07700 900318' }], Invoice: [{ patient: 'Lena Brandt', amount: 4500, status: 'PAID', issuedOn: '12 Mar' }] } };
+    const x = mapFromPlan(harbour, HARBOUR_SCREENS, harbourModel(1), { seed: extra });
+    expect(x.records.find((r) => r.id === 'patient')!.rows[0].slice(1, 3)).toEqual(['Amina Yusuf', '07700 900318']);
+    expect(x.records.find((r) => r.id === 'invoice')!.rows[0].slice(1, 3)).toEqual(['12 Mar', '£45.00']);
+    for (const e of harbourModel(1).entities) {
+      const keys = new Set(Object.keys(e.fields));
+      for (const row of HARBOUR_SEED.sample[e.model] ?? []) expect(Object.keys(row).filter((k) => !keys.has(k)), `${e.model}: keys the mock has and the model does not`).toEqual([]);
+    }
   });
 
   test('without a seed there are no example rows', () => {
