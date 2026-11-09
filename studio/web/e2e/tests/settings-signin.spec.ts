@@ -725,9 +725,9 @@ test.describe('Settings', () => {
       expect((await listed()).find((c) => c.projectSlug === 'ateliertejo')!.state).toBe('running');
       expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'ateliertejo', idle: true } })).ok()).toBe(true);
       await open(page);
-      // the longest up first, each with its time up: 1d 1h and 23h 40m when the mock was seeded, a little more as its server runs on
-      await expect(row(page, 'Tidemark').locator('.k-status')).toHaveText(/^Running · 1d \dh$/);
-      await expect(row(page, 'Atelier Tejo').locator('.k-status')).toHaveText(/^Idle · (23h \d+m|1d 0h)$/);
+      // the longest up first, each with the time up that the seed gave it, whatever the age of the mock server (it is counted back from now, not from when the server started)
+      await expect(row(page, 'Tidemark').locator('.k-status')).toHaveText('Running · 1d 1h');
+      await expect(row(page, 'Atelier Tejo').locator('.k-status')).toHaveText('Idle · 23h 40m');
       await expect(row(page, 'Atelier Tejo').locator('.k-status')).toHaveAttribute('data-status', 'idle');
       const order = await group(page, 'Running previews').locator('[data-preview]').evaluateAll((els) => els.map((e) => e.textContent ?? ''));
       expect(order.findIndex((t) => t.includes('Tidemark'))).toBeLessThan(order.findIndex((t) => t.includes('Atelier Tejo')));

@@ -42,3 +42,13 @@ export function keepEffects(messages: Message[] | undefined, id: string, effects
   const m = messages?.find((x) => x.id === id);
   if (m) m.effects = effects;
 }
+
+/**
+ * When a preview started, as Settings is told. A preview the seed put up has the uptime the seed gave it (`upFor`; else the span from the end of its build to
+ * the seed), counted back from now, so what Settings shows does not grow with how long the mock server has run. One started since the seed counts from the end of its build.
+ */
+export function startedAs(upFor: number | undefined, builtEnd: string, seededAt: number, now = Date.now()): string {
+  const end = Date.parse(builtEnd);
+  const span = upFor ?? (end <= seededAt ? seededAt - end : undefined);
+  return new Date(span === undefined ? end : now - span).toISOString();
+}

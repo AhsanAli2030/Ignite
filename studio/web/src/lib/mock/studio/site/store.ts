@@ -10,7 +10,7 @@ import {
 import type { Container, Job, Message, Project, ProjectStatus } from '../schemas';
 import type { Scripted } from '../job-scripts';
 import { ASSET_STAND_INS, SITES, TEJO_OUTBOX } from './fixtures';
-import { messagesOf } from '../previews';
+import { messagesOf, startedAs } from '../previews';
 import type { OutboxMessage, SiteBriefVersion, SiteView } from './schemas';
 import { buildRun, changeRun, planRun, TEJO_FOOTER } from './scripts';
 import type { Bag } from '../assets';
@@ -19,8 +19,8 @@ type Row = {
   id: string; slug: string; name: string; oneLiner: string | null; archived: boolean; createdAt: string; updatedAt: string; awake: boolean; accent: string;
   /** Its preview is up but nobody has opened it lately (Settings says Idle): a flag in the mock. */
   idle?: boolean;
-  /** When its preview started, where the seed says; else when its build ended. */
-  upSince?: number;
+  /** How long its preview had been up when the mock was seeded, where the seed says (counted back from now, so it does not grow with the mock server's age); else it counts from when its build ended. */
+  upFor?: number;
 };
 type JobRow = {
   id: string; number: number; slug: string; kind: 'SPEC' | 'BUILD' | 'CHANGE'; briefVersion: number; script: Scripted[];
@@ -34,6 +34,8 @@ type State = Bag & {
   rows: Row[]; messages: Record<string, Message[]>; briefs: Record<string, SiteBriefVersion[]>;
   plans: Record<string, SitePlan | null>; looks: Record<string, SiteLook | null>;
   jobs: JobRow[]; outbox: Record<string, OutboxMessage[]>; seq: number;
+  /** When the mock was seeded: the seed's "ago" are counted from it. */
+  seededAt: number;
   /** Uploads belong to the project, not to a brief version (`assets`, with their bytes and key counter: a `Bag`): adding one never unapproves the brief. */
 };
 
@@ -44,10 +46,10 @@ const firstPlan = (slug: string) => ({ say: SITES.find((f) => f.slug === slug)?.
 const end = (s: Scripted[]) => s.reduce((m, [o]) => Math.max(m, o), 0);
 function seed(): State {
   const now = Date.now();
-  const s: State = { rows: [], messages: {}, briefs: {}, plans: {}, looks: {}, jobs: [], outbox: {}, uploads: {}, seq: 1, assets: {}, assetSeq: {} };
+  const s: State = { rows: [], messages: {}, briefs: {}, plans: {}, looks: {}, jobs: [], outbox: {}, uploads: {}, seq: 1, seededAt: now, assets: {}, assetSeq: {} };
   for (const f of SITES) {
     const created = now - f.ageH * H;
-    s.rows.push({ id: `prj_${f.slug}`, slug: f.slug, name: f.name, oneLiner: f.brief.site.oneLiner, archived: false, createdAt: iso(created), updatedAt: iso(now - (f.stage === 'live' ? f.ageH : Math.min(f.ageH, 2) / 4) * H), awake: true, accent: f.accent, ...(f.slug === 'ateliertejo' ? { idle: true, upSince: now - (23 * H + 40 * 60_000) } : {}) });   // settings.html: Idle · 23h 40m
+    s.rows.push({ id: `prj_${f.slug}`, slug: f.slug, name: f.name, oneLiner: f.brief.site.oneLiner, archived: false, createdAt: iso(created), updatedAt: iso(now - (f.stage === 'live' ? f.ageH : Math.min(f.ageH, 2) / 4) * H), awake: true, accent: f.accent, ...(f.slug === 'ateliertejo' ? { idle: true, upFor: 23 * H + 40 * 60_000 } : {}) });   // settings.html: Idle · 23h 40m
     s.messages[f.slug] = messagesOf(f.slug, f.transcript, (i) => created + i * 90_000);
     const approved = f.stage !== 'drafting';
     s.assets[f.slug] = f.brief.assets;
@@ -79,7 +81,7 @@ function outboxMessage(slug: string, formKey: string, values: Record<string, str
 }
 
 /** Bumped when the seed's shape changes, so a running dev server reseeds instead of keeping stale state. */
-const REV = 10;
+const REV = 11;
 const g = globalThis as unknown as { __studioSiteMock?: State & { rev?: number } };
 const db0 = () => (g.__studioSiteMock ?? ({ plans: {} } as unknown as State));
 export const sdb = (): State => {
@@ -565,7 +567,7 @@ export function siteContainers(): Container[] {
     const built = siteJobsFor(r.slug).find((j) => j.kind === 'BUILD' && j.status === 'PASSED' && j.webPort);
     return built && r.awake ? [{
       id: `ctr_${r.slug}`, projectSlug: r.slug, projectName: r.name, webPort: built.webPort!, apiPort: built.webPort! + 1,
-      startedAt: r.upSince ? iso(r.upSince) : built.endedAt ?? r.updatedAt, state: r.idle ? 'idle' as const : 'running' as const,
+      startedAt: startedAs(r.upFor, built.endedAt ?? r.updatedAt, sdb().seededAt), state: r.idle ? 'idle' as const : 'running' as const,
     }] : [];
   });
 }

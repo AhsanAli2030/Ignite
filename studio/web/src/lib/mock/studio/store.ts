@@ -4,7 +4,7 @@
  */
 import { ASSET_PENDING, applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type SpecCurrent, type SpecVersion, type StoredJobEvent, type VersionJob, type VersionRefusal } from 'studio-shared';
 import { ACCENTS, BRIEFS, TRANSCRIPTS, harbourMid } from './fixtures';
-import { messagesOf } from './previews';
+import { messagesOf, startedAs } from './previews';
 import { DOCS, buildRun, changeRun, failingRun, harbourChanges, passingRun, scriptLength, specRun, type Scripted } from './job-scripts';
 import { planOf, type Plan } from './spec-model';
 import { specFolder } from './spec';
@@ -16,8 +16,8 @@ type ProjectRow = {
   id: string; slug: string; name: string; oneLiner: string | null; archived: boolean; createdAt: string; updatedAt: string; previewAwake: boolean;
   /** Its preview is up but nobody has opened it lately (Settings says Idle). The real API says so after 5 minutes unseen; here it is a flag, so a test can rely on it. */
   idle?: boolean;
-  /** When its preview started, where the seed says (Settings counts its uptime from it); else when its build ended. */
-  upSince?: number;
+  /** How long its preview had been up when the mock was seeded, where the seed says (Settings counts that back from now: its uptime does not grow with the mock server's age); else it counts from when its build ended. */
+  upFor?: number;
 };
 type JobRow = {
   id: string; number: number; slug: string; kind: 'SPEC' | 'BUILD' | 'CHANGE'; briefVersion: number; script: Scripted[]; startedAt: number; cancelledAt?: number; port: number;
@@ -41,6 +41,8 @@ type State = Bag & {
   /** The spec folder each job left (made the first time a version is read, from `JobRow.spec`): the real API copies it when the job passes. */
   specSnapshots: Record<string, Record<string, ReturnType<typeof specFolder>>>;
   settings: Settings;
+  /** When the mock was seeded: the seed's "ago" are counted from it. */
+  seededAt: number;
   seq: number;
 };
 
@@ -49,7 +51,7 @@ const iso = (t: number) => new Date(t).toISOString();
 
 function seed(): State {
   const now = Date.now();
-  const s: State = { projects: [], messages: {}, briefs: {}, plans: {}, jobs: [], specSnapshots: {}, assets: {}, uploads: {}, assetSeq: {}, seq: 1, settings: {
+  const s: State = { projects: [], messages: {}, briefs: {}, plans: {}, jobs: [], specSnapshots: {}, assets: {}, uploads: {}, assetSeq: {}, seq: 1, seededAt: now, settings: {
     apiKeyPresent: true,
     auth: 'subscription',
     limits: { turns: 120, costUsd: 12, minutes: 45, gateRounds: 3 },
@@ -57,14 +59,14 @@ function seed(): State {
     review: false,
     image: { tag: 'codecraft-builder:7f3c2e1', builtAt: iso(now - 26 * H) },
   } };
-  const add = (slug: string, name: string, ageH: number, opts: { archived?: boolean; upSince?: number; changedAgoH?: number } = {}) => {
+  const add = (slug: string, name: string, ageH: number, opts: { archived?: boolean; upFor?: number; changedAgoH?: number } = {}) => {
     const brief = BRIEFS[slug];
-    s.projects.push({ id: `prj_${slug}`, slug, name, oneLiner: brief.app.oneLiner || null, archived: !!opts.archived, createdAt: iso(now - ageH * H), updatedAt: iso(now - (opts.changedAgoH ?? Math.min(ageH, 3) / 3) * H), previewAwake: true, upSince: opts.upSince });
+    s.projects.push({ id: `prj_${slug}`, slug, name, oneLiner: brief.app.oneLiner || null, archived: !!opts.archived, createdAt: iso(now - ageH * H), updatedAt: iso(now - (opts.changedAgoH ?? Math.min(ageH, 3) / 3) * H), previewAwake: true, upFor: opts.upFor });
     s.messages[slug] = messagesOf(slug, TRANSCRIPTS[slug] ?? [], (i, all) => now - ageH * H + (i - all.length) * 90_000 + ageH * H * 0.5);
   };
   add('harbour', 'Harbour Clinics', 30);
   add('fieldnote', 'Fieldnote', 2);
-  add('tidemark', 'Tidemark', 72, { upSince: now - 25 * H, changedAgoH: 72 });   // settings.html: Running · 1d 1h; home.html: 3d ago
+  add('tidemark', 'Tidemark', 72, { upFor: 25 * H, changedAgoH: 72 });   // settings.html: Running · 1d 1h; home.html: 3d ago
   add('copperleaf-lettings', 'Copperleaf Lettings', 20);
   add('northwind-kitchen', 'Northwind Kitchen', 50);
   add('brightside-tutors', 'Brightside Tutors', 466, { archived: true, changedAgoH: 466 });   // home.html: 19 Oct
@@ -97,7 +99,7 @@ function seed(): State {
 }
 
 const g = globalThis as unknown as { __studioMock?: State & { rev?: number } };
-const REV = 10;
+const REV = 11;
 
 /** Runs recorded before builds were marked simulated: only Tidemark (and Harbour, whose preview is a page) has an app behind it. */
 function relabel(s: State) {
@@ -488,7 +490,7 @@ export function containers(): Container[] {
     const built = jobsFor(p.slug).find((j) => j.kind === 'BUILD' && j.status === 'PASSED' && j.webPort);
     return built && p.previewAwake ? [{
       id: `ctr_${p.slug}`, projectSlug: p.slug, projectName: p.name, webPort: built.webPort!, apiPort: built.apiPort!,
-      startedAt: p.upSince ? iso(p.upSince) : built.endedAt ?? p.updatedAt, state: p.idle ? 'idle' as const : 'running' as const,
+      startedAt: startedAs(p.upFor, built.endedAt ?? p.updatedAt, db().seededAt), state: p.idle ? 'idle' as const : 'running' as const,
     }] : [];
   });
   return [...apps, ...siteContainers()].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
