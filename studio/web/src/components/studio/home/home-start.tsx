@@ -10,6 +10,7 @@
  * nods at an idea and gets to work on Start.
  */
 import { useRouter } from 'next/navigation';
+import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
@@ -17,7 +18,7 @@ import { toast } from '@/components/kiln/toast';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { useCinder } from '@/hooks/use-cinder';
 import { useKeptWords } from '@/lib/use-kept-words';
-import { useCreateProject } from '@/lib/studio/api';
+import { createProjectKey, useCreateProject } from '@/lib/studio/api';
 import { useDetail } from '@/lib/studio/detail';
 import { actionFailed } from '@/lib/studio/failure';
 import { fitKilnPage, useResize } from './measure';
@@ -90,34 +91,34 @@ export function HomeStart({ first }: { first?: boolean }) {
   const { text, set: setText } = useKeptWords('new');   // kept as it is typed: a session that ends while it is sent brings it back after signing in
   const [kind, setKind] = useState<Kind>('APP');
   const [depth, setDepth] = useState<Depth>('standard');
-  const [starting, setStarting] = useState(false);
-  const going = useRef(false);   // a start is on its way: state is read stale by a second Enter in the same tick, this is not
-  const here = useRef(true);   // the page is still open (a start can end after the person has gone on)
-  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  // a start is on its way: asked of the mutation cache, so it is true on a Home opened again while the first goes on, and the second Enter in the same tick sees it too
+  const qc = useQueryClient();
+  const starting = useIsMutating({ mutationKey: createProjectKey }) > 0;
   const input = useRef<HTMLTextAreaElement>(null);
   const cinder = useCinder(HOME);
   const empty = !text.trim();
+  // Cinder works while a start is on its way (as it did before the person left Home and came back), and rests again if it did not go
+  const was = useRef(false);
+  useEffect(() => {
+    if (starting) cinder?.mood('working');
+    else if (was.current) cinder?.mood('idle');
+    was.current = starting;
+  }, [starting, cinder]);
 
   const start = () => {
     const line = text.trim();
-    if (!line || going.current) return;
+    if (!line || qc.isMutating({ mutationKey: createProjectKey })) return;
     if (line.length < 8) { toast({ text: 'Say a little more about what you want to make.', kind: 'error' }); return; }
-    going.current = true;
-    setStarting(true);
-    cinder?.mood('working');
     // on the promise, not per call: the callbacks of `mutate` are dropped when this page is left while the start is on its way
     create({ line, kind, depth: detail === 'technical' ? depth : 'standard' }).then(
       (p) => {
         setText('');
-        // still on Home: open it. Gone elsewhere: the person is not taken away from where they are, the project says it is ready and offers to open it
-        if (here.current) router.push(`/p/${p.slug}`);
-        else toast({ kind: 'build', text: `${p.name} is ready`, onAct: () => router.push(`/p/${p.slug}`) });
+        // where the person is when it answers decides: on Home, the project opens; anywhere else they are not taken away from it, and a toast says it is started and offers to open it
+        const open = () => router.push(`/p/${p.slug}`);
+        if (window.location.pathname === '/') open();
+        else toast({ text: `Started ${p.name}`, onAct: open });
       },
-      (e) => {
-        going.current = false;
-        if (here.current) { setStarting(false); cinder?.mood('idle'); }
-        toast({ text: actionFailed(e, 'Studio couldn’t start the project.'), kind: 'error' });
-      },
+      (e) => toast({ text: actionFailed(e, 'Studio couldn’t start the project.'), kind: 'error' }),
     );
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {

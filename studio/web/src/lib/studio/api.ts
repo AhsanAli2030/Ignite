@@ -339,9 +339,12 @@ export const useContainers = (enabled = true) =>
     refetchInterval: 5000,
   });
 
+/** The start of a project is one mutation under this key: what asks "is one on its way?" (Home, opened again) reads the mutation cache, which outlives the page. */
+export const createProjectKey = ['studio', 'create-project'] as const;
 export function useCreateProject() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: createProjectKey,
     mutationFn: ({ line, depth, kind = 'APP' }: { line: string; depth: 'quick' | 'standard' | 'thorough'; kind?: 'APP' | 'SITE' }) => call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, depth, kind }) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
   });

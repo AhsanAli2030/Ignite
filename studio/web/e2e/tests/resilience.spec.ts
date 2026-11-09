@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect, shot, consoleErrors } from '../fixtures';
 import {
   MOCK, SCREENS, USER, authApi, axeViolations, boxes, covered, errorsApartFromTheFailure, fail, failEverything, failPath, openScreen, prepare, scenario, slowEverything,
@@ -267,7 +267,8 @@ test.describe('an action that fails', () => {
         await page.goto(s.path);
         // ready to act is what the action needs: its button, or the composer once the project is read. The app and the site draw their preview besides, and that takes
         // the longest (the project, a probe of the preview, three redirects, the app's own start: 3 s on a quiet machine, 4 to 5 s on a busy one), so it is not waited for here
-        await expect(a.status ? page.getByRole('button', { name: 'Wake it' }) : a.typed ? composer(page) : s.loaded(page).first()).toBeEnabled({ timeout: 15_000 });
+        if (a.typed) await expect(composer(page)).toBeEnabled({ timeout: 15_000 });
+        else await expect(a.status ? page.getByRole('button', { name: 'Wake it' }) : s.loaded(page).first()).toBeVisible({ timeout: 15_000 });
         await failPath(page, a.route, how, [a.method]);
         await a.run(page);
         const said = a.says[how] ?? { down: OFFLINE, '409': API_409, '422': API_422 }[how as 'down' | '409' | '422'] ?? a.says['500'];
@@ -669,33 +670,77 @@ test.describe('two tabs and history', () => {
     expect(await count()).toBe(before + 1);
   });
 
-  test('away from Home while a start is on its way, and it goes: the person stays where they are, the words are cleared, and a toast names the project and opens it', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('.k-plist')).toBeVisible();
+  /** A start the test answers when it chooses: the POST is held until `release()`, so where the person is when it answers is the test's doing, not a timer's. */
+  async function heldStart(page: Page) {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const starts: string[] = [];
+    const made: { project?: { name: string; slug: string } } = {};
     await page.route((u) => u.pathname === `${MOCK}/projects`, async (r) => {
       if (r.request().method() !== 'POST') return r.fallback();
-      await new Promise((done) => setTimeout(done, 3000));   // the person is on another page by the time it answers
+      await gate;
       return r.fallback();
     });
-    const starts: string[] = [];
-    let made: { name: string; slug: string } | undefined;
     page.on('request', (r) => { if (r.method() === 'POST' && new URL(r.url()).pathname === `${MOCK}/projects`) starts.push(r.url()); });
-    page.on('response', async (r) => { if (r.request().method() === 'POST' && new URL(r.url()).pathname === `${MOCK}/projects` && r.ok()) made = await r.json(); });
-    await homeInput(page).fill('A booking tool for a climbing gym');
-    await homeInput(page).press('Enter');
-    await expect.poll(() => starts.length).toBe(1);
+    page.on('response', async (r) => { if (r.request().method() === 'POST' && new URL(r.url()).pathname === `${MOCK}/projects` && r.ok()) made.project = await r.json(); });
+    return { release, starts, made };
+  }
+  const toSettings = async (page: Page) => {
     await page.getByRole('button', { name: 'Account' }).click();
     await page.getByRole('menuitem', { name: 'Settings' }).click();   // a move inside the app: Home unmounts, the start is still on its way
     await expect(page).toHaveURL(/\/settings/);
     await expect(page.getByRole('switch', { name: 'Check the look after each build' })).toBeEnabled();
-    await expect.poll(() => made, { timeout: 15_000 }).toBeTruthy();
-    await expect(toast(page)).toContainText(`${made!.name} is ready`);
+  };
+  const WORDS_NEW = 'A booking tool for a climbing gym';
+  const projectsCount = async (request: APIRequestContext) => ((await (await request.get(`${MOCK}/projects`)).json()) as unknown[]).length;
+
+  test('away from Home while a start is on its way, and it goes: the person stays where they are, the words are cleared, and a plain toast names the project and opens it', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.k-plist')).toBeVisible();
+    const { release, starts, made } = await heldStart(page);
+    await homeInput(page).fill(WORDS_NEW);
+    await homeInput(page).press('Enter');
+    await expect.poll(() => starts.length).toBe(1);
+    await toSettings(page);
+    release();   // the person is on Settings: now it answers
+    await expect.poll(() => made.project, { timeout: 15_000 }).toBeTruthy();
+    const note = toast(page);
+    await expect(note).toContainText(`Started ${made.project!.name}`);
+    await expect(note).toHaveAttribute('data-kind', 'neutral');   // not the first build's toast
+    await expect(note.locator('.k-cinder')).toHaveCount(0);
+    await expect(note).toHaveAttribute('style', /--k-ms: 6000ms/);   // it carries an action: it stays as long as Undo's
     expect(await page.evaluate(() => sessionStorage.getItem('studio.words.new') ?? '')).toBe('');   // the words went with the project
     await page.waitForTimeout(500);
     await expect(page).toHaveURL(/\/settings/);   // not taken away
-    await toast(page).getByRole('button', { name: 'Open' }).click();
-    await expect(page).toHaveURL(new RegExp(`/p/${made!.slug}`));
+    await note.getByRole('button', { name: 'Open' }).click();
+    await expect(page).toHaveURL(new RegExp(`/p/${made.project!.slug}`));
     expect(starts).toHaveLength(1);
+  });
+
+  test('away from Home and back while a start is on its way: Home shows that start, a second Enter makes no second project, and the one that was started opens', async ({ page, request }) => {
+    await page.goto('/');
+    await expect(page.locator('.k-plist')).toBeVisible();
+    const before = await projectsCount(request);
+    const { release, starts, made } = await heldStart(page);
+    await homeInput(page).fill(WORDS_NEW);
+    await homeInput(page).press('Enter');
+    await expect.poll(() => starts.length).toBe(1);
+    await toSettings(page);
+    await page.goBack();   // client-side: Home mounts again, a new instance, with the first start still on its way
+    await expect(page.locator('.k-plist')).toBeVisible();
+    await expect(homeInput(page)).toHaveValue(WORDS_NEW);   // the kept words
+    await expect(homeInput(page)).toHaveAttribute('readonly', '');   // and the composer is busy with them
+    await expect(page.getByRole('button', { name: 'Start' })).toBeDisabled();
+    await expect.poll(() => page.evaluate(() => window.Kiln.cinder.live().state().mood)).toBe('working');   // Cinder works, as before the person left
+    await homeInput(page).press('Enter');
+    await page.waitForTimeout(700);
+    expect(starts).toHaveLength(1);   // no second start
+    release();   // it answers while the person is on Home: the project opens
+    await expect(page).toHaveURL(/\/p\//, { timeout: 15_000 });
+    await expect(toast(page)).toHaveCount(0);
+    expect(starts).toHaveLength(1);
+    expect(await projectsCount(request)).toBe(before + 1);
+    expect(made.project).toBeTruthy();
   });
 
   test('still on Home when a start goes: the project opens, and nothing else is said', async ({ page }) => {
@@ -703,7 +748,7 @@ test.describe('two tabs and history', () => {
     await expect(page.locator('.k-plist')).toBeVisible();
     const starts: string[] = [];
     page.on('request', (r) => { if (r.method() === 'POST' && new URL(r.url()).pathname === `${MOCK}/projects`) starts.push(r.url()); });
-    await homeInput(page).fill('A booking tool for a climbing gym');
+    await homeInput(page).fill(WORDS_NEW);
     await homeInput(page).press('Enter');
     await expect(page).toHaveURL(/\/p\//, { timeout: 15_000 });
     await expect(toast(page)).toHaveCount(0);

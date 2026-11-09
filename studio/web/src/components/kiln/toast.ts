@@ -8,6 +8,9 @@
  * it is). A toast can be swiped to the right: it follows the pointer 1:1 with the grab offset after 10px, rubber-bands to the left, and on
  * release it flies off with the pointer's speed if its projected endpoint is past 40% of its width, otherwise springs back (Kiln.motion).
  * The others slide into the room it leaves on the `translate` property, also a transition.
+ *
+ * A neutral toast may follow what it says with one action, Open (`onAct`: the same small ghost button as Undo's), and a toast with an
+ * action stays 6s.
  */
 
 import { liveCinderShown } from '@/hooks/use-cinder';
@@ -16,7 +19,7 @@ export type ToastKind = 'neutral' | 'success' | 'error' | 'undo' | 'build';
 export type ToastOptions = {
   text: string;
   kind?: ToastKind;
-  /** `undo`: Undo. `build`: Open (the first build of a project passes; Cinder flashes). */
+  /** `undo`: Undo. `build`: Open (the first build of a project passes; Cinder flashes). `neutral`: Open, for what the person can go to ('Started Harbour Clinics'). */
   onAct?: () => void;
 };
 
@@ -81,7 +84,8 @@ function revive(t: Leaving) {
 
 export function toast({ text, kind = 'neutral', onAct }: ToastOptions): void {
   const s = stack();
-  const ms = MS[kind];
+  const act = ACTION[kind] ?? (kind === 'neutral' && onAct ? 'Open' : undefined);
+  const ms = act ? Math.max(MS[kind], MS.undo) : MS[kind];   // a toast with an action stays as long as Undo's and the first build's
   const t = document.createElement('div');
   t.className = 'k-toast';
   t.dataset.kind = kind === 'undo' ? 'neutral' : kind;
@@ -96,7 +100,6 @@ export function toast({ text, kind = 'neutral', onAct }: ToastOptions): void {
   label.className = 'k-toast__text';
   label.textContent = text;
   t.appendChild(label);
-  const act = ACTION[kind];
   if (act) {
     t.insertAdjacentHTML('beforeend', `<button type="button" class="k-btn k-btn--ghost k-btn--sm" data-act><span class="k-btn__label">${act}</span></button>`);
   }

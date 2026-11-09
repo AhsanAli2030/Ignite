@@ -260,15 +260,30 @@ test.describe('the Brief view', () => {
     await expect(page.locator('.k-toast')).toHaveCount(1);
   });
 
-  test('a brief that doesn’t load says so in one sentence, with Try again, in the panel', async ({ page, request }) => {
+  test('a brief that doesn’t load says so in one sentence, with Try again, in the panel: the button asks at once, and the brief is back when Studio answers', async ({ page, request }) => {
+    test.setTimeout(60_000);
     await scenario(request, 'DRAFTING');
-    await page.route(BRIEF, (route) => (route.request().method() === 'GET' ? route.fulfill({ status: 500, json: { message: 'boom' } }) : route.fallback()));
+    const reads: number[] = [];
+    await page.route(BRIEF, (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      reads.push(Date.now());
+      return route.fulfill({ status: 500, json: { message: 'boom' } });
+    });
     await page.goto('/p/harbour');
-    await expect(page.locator('.s-panel .s-statepanel')).toContainText('The brief couldn’t be loaded.', { timeout: 15_000 });
-    await expect(page.locator('.s-panel .s-statepanel')).not.toContainText('boom');
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
-    await page.locator('.s-panel .s-statepanel').getByRole('button', { name: 'Try again' }).click({ timeout: 2000 }).catch(() => {});   // the brief is also asked again by itself every few seconds: it may be there already
-    await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible();
+    const failed = page.locator('.s-panel .s-statepanel');
+    await expect(failed).toContainText('The brief couldn’t be loaded.', { timeout: 15_000 });
+    await expect(failed).not.toContainText('boom');
+    const again = failed.getByRole('button', { name: 'Try again' });
+    await expect(again).toBeVisible();
+    // the brief is also asked again by itself every 4 s (a read, and the provider's one retry 0.8 s later). Press just after one whole cycle, so the next is 4 s away
+    // and a read within a second of the press is the button's
+    const seen = reads.length;
+    await expect.poll(() => reads.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(seen + 2);
+    const before = reads.length;
+    await again.click();
+    await expect.poll(() => reads.length, { timeout: 1000 }).toBeGreaterThan(before);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });   // Studio answers
+    await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible({ timeout: 15_000 });
   });
 
   test('the head counts the questions left as the artifact does, in a polite live region: each answer takes one off', async ({ page, request }) => {
