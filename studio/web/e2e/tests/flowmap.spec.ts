@@ -47,6 +47,37 @@ const color = (page: Page, value: string) => page.evaluate((v) => {
   const c = getComputedStyle(i).color; i.remove(); return c;
 }, value);
 
+/** The pairs of pieces, one matching `a` and one matching `b`, whose boxes cross (a box against itself does not count). */
+const overlaps = (page: Page, a: string, b: string) => page.evaluate(([a, b]) => {
+  const name = (e: Element) => (e as HTMLElement).dataset.node ?? ((e as HTMLElement).dataset.rec ? 'rec:' + (e as HTMLElement).dataset.rec : e.textContent!.trim());
+  const out: string[] = [];
+  for (const x of document.querySelectorAll(a)) for (const y of document.querySelectorAll(b)) {
+    if (x === y || !(x as HTMLElement).checkVisibility() || !(y as HTMLElement).checkVisibility()) continue;
+    const p = x.getBoundingClientRect(), q = y.getBoundingClientRect();
+    if (p.left < q.right - 0.5 && q.left < p.right - 0.5 && p.top < q.bottom - 0.5 && q.top < p.bottom - 0.5 && name(x) < name(y)) out.push(`${name(x)} over ${name(y)}`);
+  }
+  return out;
+}, [a, b]);
+
+/** Simple or Technical, as the shell's switch sets it: the engine redraws its words. */
+const setDetail = (page: Page, detail: 'simple' | 'technical') => page.evaluate(async (d) => {
+  document.documentElement.dataset.view = d;
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+}, detail);
+
+/** The text on the map that is not a miniature of a page (its sections draw somebody's own type small), as it is drawn: its size under the board's zoom. */
+const smallType = (page: Page) => page.evaluate(() => {
+  const board = document.querySelector<HTMLElement>('.s-fm-board')!, z = board.getBoundingClientRect().width / board.offsetWidth, small: string[] = [];
+  for (const el of board.querySelectorAll<HTMLElement>('*')) {
+    if (el.closest('.k-sr, .s-fm-av, .s-fm-node__slot')) continue;
+    const text = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim());
+    if (!text || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const px = parseFloat(getComputedStyle(el).fontSize) * z;
+    if (px < 10.95) small.push(`${el.className} "${el.textContent}" ${px.toFixed(2)}px`);
+  }
+  return { small, z };
+});
+
 test.describe('flow map', () => {
   test('draws Harbour: 8 nodes, 4 records and the Sign in gate', async ({ page }) => {
     const errors = consoleErrors(page);
@@ -129,6 +160,10 @@ test.describe('flow map', () => {
         const ours = (html: string) => unnamed(uncramped(html).replaceAll('class="s-fm-node__sub" data-trunc=""', 'class="s-fm-node__sub"'));
         const same = async (step: string) => {
           await frame();
+          // the port writes its zoom as --fm-z, and the map's own type under it is set larger by as much (the one deliberate difference, at a zoom under 1): the artifact's board
+          // is given the same zoom and laid out again, so its verbs are the size the port's are
+          const zoom = String(port.grid?.z ?? 1);
+          if (zoom !== (b.style.getPropertyValue('--fm-z') || '1')) { b.style.setProperty('--fm-z', zoom); art.redraw(); await frame(); }
           const brief = port.stage() === 'brief';
           // a website's brief (the artifact's engine never draws one): its nodes are the top strip of their plan cell, 44px, as the lanes' are,
           // and the edges that join them are shorter by as much; the rest of the board is the artifact's, piece for piece
@@ -365,11 +400,12 @@ test.describe('flow map', () => {
     expect(errors).toEqual([]);
   });
 
-  for (const [width, height] of [[1440, 900], [1280, 800], [1100, 760]]) {
-    test(`at ${width}×${height} no map text is under 11px and nothing leaves the panel`, async ({ page }) => {
+  for (const [width, height, detail] of [[1440, 900, 'simple'], [1280, 800, 'simple'], [1100, 760, 'simple'], [1440, 900, 'technical'], [1280, 800, 'technical'], [1100, 760, 'technical']] as const) {
+    test(`at ${width}×${height} in ${detail === 'simple' ? 'Simple' : 'Technical'} no map text is under 11px and nothing leaves the panel`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       const errors = consoleErrors(page);
       await open(page);
+      await setDetail(page, detail);
       await expect(page.locator('.s-fm')).not.toHaveAttribute('data-pan');
       const found = await page.evaluate(() => {
         const root = document.querySelector<HTMLElement>('.s-fm')!, board = root.querySelector<HTMLElement>('.s-fm-board')!, r = root.getBoundingClientRect();
@@ -390,6 +426,22 @@ test.describe('flow map', () => {
       expect(found.small).toEqual([]);
       expect(found.out).toEqual([]);
       expect(errors).toEqual([]);
+    });
+  }
+
+  // the board zooms out to fit, down to 0.85 (the artifact's engine does as well): the engine writes the zoom as --fm-z and the map's own type is set larger by as much
+  for (const detail of ['simple', 'technical'] as const) {
+    test(`zoomed out to fit, the map's own type is still drawn at 11px or more in ${detail === 'simple' ? 'Simple' : 'Technical'}`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await open(page);
+      await setDetail(page, detail);
+      for (const [w, h] of [[900, 600], [860, 560], [830, 540]]) {
+        await page.locator('.s-fm').evaluate(async (el: HTMLElement, [w, h]) => { el.style.width = `${w}px`; el.style.height = `${h}px`; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }, [w, h]);
+        const { small, z } = await smallType(page);
+        expect(z, `${w}×${h}: the board is zoomed out`).toBeLessThan(0.999);
+        expect(z, `${w}×${h}: not past the floor`).toBeGreaterThanOrEqual(0.85);
+        expect(small, `${w}×${h} at ${z.toFixed(3)}`).toEqual([]);
+      }
     });
   }
 
@@ -466,23 +518,41 @@ test.describe('a preview', () => {
   });
 
   // Chromium under Playwright hides scrollbars; a browser of its own keeps them, as a desktop's are
-  test('a board that grows for a page past the map leaves every real piece where it was, with classic scrollbars', async ({ baseURL }) => {
+  const classic = async (baseURL: string | undefined, viewport: { width: number; height: number }, run: (page: Page) => Promise<void>) => {
     const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
     try {
-      const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+      const context = await browser.newContext({ baseURL, viewport });
       await context.addInitScript((value) => localStorage.setItem('auth-storage', value), SIGNED_IN);
       const page = await context.newPage();
       await open(page);
-      const before = await real(page);
-      // four pages for the clinics’ lane, which has three free cells: the fourth finds none, stays past the map, and the board grows with scrollbars
-      await preview(page, [ghost('g1', 3, 0), ghost('g2', 3, 0), ghost('g3', 3, 0), ghost('g4', 3, 9)]);
-      const bar = await page.locator('.s-fm').evaluate((el: HTMLElement) => ({ pan: el.hasAttribute('data-pan'), taken: el.offsetWidth - el.clientWidth + el.offsetHeight - el.clientHeight }));
-      expect(bar.pan, 'the board grew').toBe(true);
-      expect(bar.taken, 'and classic scrollbars took room').toBeGreaterThan(0);
-      expect(await real(page, ['g1', 'g2', 'g3', 'g4'])).toEqual(before);
+      await run(page);
     } finally {
       await browser.close();
     }
+  };
+  const bars = (page: Page) => page.locator('.s-fm').evaluate((el: HTMLElement) => ({ pan: el.hasAttribute('data-pan'), taken: el.offsetWidth - el.clientWidth + el.offsetHeight - el.clientHeight }));
+
+  test('a board that grows for a page past the map leaves every real piece where it was, with classic scrollbars', async ({ baseURL }) => {
+    await classic(baseURL, { width: 1440, height: 900 }, async (page) => {
+      const before = await real(page);
+      // four pages for the clinics’ lane, which has three free cells: the fourth finds none, stays past the map, and the board grows with scrollbars
+      await preview(page, [ghost('g1', 3, 0), ghost('g2', 3, 0), ghost('g3', 3, 0), ghost('g4', 3, 9)]);
+      const bar = await bars(page);
+      expect(bar.pan, 'the board grew').toBe(true);
+      expect(bar.taken, 'and classic scrollbars took room').toBeGreaterThan(0);
+      expect(await real(page, ['g1', 'g2', 'g3', 'g4'])).toEqual(before);
+    });
+  });
+
+  test('a real map that already pans, with classic scrollbars in it, keeps every piece where it was under a preview', async ({ baseURL }) => {
+    await classic(baseURL, { width: 1100, height: 420 }, async (page) => {
+      const own = await bars(page);
+      expect(own.pan, 'the real map pans').toBe(true);
+      expect(own.taken, 'with classic scrollbars in it').toBeGreaterThan(0);
+      const before = await real(page);
+      await preview(page, [ghost('g1', 3, 0)]);   // one page that finds a free cell: the real map's scrollbars are in the pane, and the preview is laid out for it as it is
+      expect(await real(page, ['g1'])).toEqual(before);
+    });
   });
 
   test('the questions the preview adds to the home page do not push the real row of pages down', async ({ page }) => {
@@ -507,5 +577,32 @@ test.describe('a preview', () => {
     }, asks(6));
     await expect(page.locator('.s-fm-ask')).toHaveCount(6);
     expect(await real(page)).toEqual(before);
+    // and the preview's questions are not drawn over a page, a record or one another: they take columns of their own beside the real ones
+    expect(await overlaps(page, '.s-fm-ask', '.s-fm [data-node], .s-fm [data-rec], .s-fm-ask')).toEqual([]);
+  });
+
+  test('the questions the preview adds are drawn clear of the real pages in a narrow map too, where they go to the right of the line down to the pages', async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 560 });
+    await open(page);
+    const asks = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `q${i}`, kind: 'ask' as const, t: [`Question ${i}`, `Question ${i}`] as [string, string], tip: `Question ${i}`, uses: [], anchor: 'today' }));
+    await page.evaluate((notes) => {
+      const m = window.__map, D = structuredClone(m.data);
+      D.layout = 'tree'; delete D.gate; D.edges = []; D.verbs = [];
+      D.nodes = D.nodes.filter((n) => !n.gate).map((n, i, all) => (n.id === 'today' ? { ...n, depth: 0 as const, lane: undefined, col: undefined } : { ...n, depth: 1 as const, idx: all.filter((x) => x.id !== 'today').indexOf(n), lane: undefined, col: undefined }));
+      D.notes = notes;
+      m.setData(D);
+    }, asks(3));
+    const before = await real(page);
+    await page.evaluate((notes) => {
+      const m = window.__map, D = structuredClone(m.data);
+      D.notes = notes; D.held = { lanes: 0, cols: 0, kids: D.nodes.filter((n) => n.depth === 1).length };
+      m.setData(D);
+    }, asks(12));
+    await expect(page.locator('.s-fm-ask')).toHaveCount(12);
+    expect(await real(page)).toEqual(before);
+    expect(await overlaps(page, '.s-fm-ask', '.s-fm [data-node], .s-fm [data-rec], .s-fm-ask')).toEqual([]);
+    // 12 questions need columns on both sides of the line down to the pages
+    const sides = await page.evaluate(() => { const mid = document.querySelector('.s-fm [data-node="today"]')!.getBoundingClientRect(); const c = (mid.left + mid.right) / 2; return [...document.querySelectorAll('.s-fm-ask')].map((e) => e.getBoundingClientRect().left >= c ? 'right' : 'left'); });
+    expect(new Set(sides), 'both sides').toEqual(new Set(['left', 'right']));
   });
 });

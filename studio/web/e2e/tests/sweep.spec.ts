@@ -23,9 +23,13 @@ const DETAILS = ['simple', 'technical'] as const;
 type Theme = (typeof THEMES)[number];
 type Detail = (typeof DETAILS)[number];
 
+/** Something the page shows only in the state the scene names: a selector, and the words it carries (read as text, so a selector whose element holds the words of every state, one of them shown, must name its state: `[data-state]`). */
+type Marker = readonly [selector: string, text?: RegExp];
 type Scene = {
   name: string;
   url: string;
+  /** What the page shows once it is in the scene's state (every one, visible): `settle` fails when one never comes, so a scene never passes the checks in some other state. */
+  ready: Marker[];
   /** What to put the mock in first (`_scenario` bodies). */
   post?: object[];
   /** The design's screen beside it (and, for Technical, the one that is its own when the design has one). */
@@ -37,30 +41,31 @@ const NOT_THERE = /Failed to load resource: the server responded with a status o
 const harbour = (status: string, more: object = {}): object[] => [{ slug: 'harbour', status, onePlan: true, ...more }];
 
 const SCENES: Scene[] = [
-  { name: 'home', url: '/', post: harbour('BUILDING', { finished: true }), pair: { art: 'home' } },
-  { name: 'settings', url: '/settings', pair: { art: 'settings' } },
-  { name: 'not-found', url: '/nowhere-at-all', allow: NOT_THERE },
-  { name: 'project-missing', url: '/p/nowhere?view=brief', allow: NOT_THERE },
-  { name: 'harbour-drafting', url: '/p/harbour?view=brief', post: harbour('DRAFTING'), pair: { art: 'interview-v2' } },
-  { name: 'harbour-brief-ready', url: '/p/harbour?view=brief', post: harbour('DRAFTING', { finished: true }), pair: { art: 'brief-ready' } },
-  { name: 'harbour-ready', url: '/p/harbour', post: harbour('READY') },
-  { name: 'harbour-planning', url: '/p/harbour?view=plan', post: harbour('SPECCING'), pair: { art: 'planning' } },
-  { name: 'harbour-plan-ready', url: '/p/harbour?view=plan', post: harbour('SPEC_READY', { finished: true }), pair: { art: 'plan-ready', tech: 'technical-plan' } },
-  { name: 'harbour-plan-failed', url: '/p/harbour?view=plan', post: harbour('SPEC_FAILED') },
-  { name: 'harbour-building', url: '/p/harbour?view=build', post: harbour('BUILDING', { at: 70 }), pair: { art: 'building', query: 'at=70', tech: 'technical-build', techQuery: 'at=70' } },
-  { name: 'harbour-failed', url: '/p/harbour?view=build', post: harbour('FAILED'), pair: { art: 'needs-help' } },
-  { name: 'harbour-live', url: '/p/harbour?view=app', post: harbour('LIVE', { changes: true }), pair: { art: 'live' } },
-  { name: 'harbour-live-brief', url: '/p/harbour?view=brief', post: harbour('LIVE', { changes: true }) },
-  { name: 'harbour-live-plan', url: '/p/harbour?view=plan', post: harbour('LIVE', { changes: true }) },
-  { name: 'harbour-live-build', url: '/p/harbour?view=build', post: harbour('LIVE', { changes: true }) },
-  { name: 'harbour-asleep', url: '/p/harbour?view=app', post: harbour('STOPPED'), pair: { art: 'asleep' } },
-  { name: 'harbour-archived', url: '/p/harbour', post: harbour('ARCHIVED') },
-  { name: 'site-drafting', url: '/p/northfieldarchitecture?view=brief', post: [{ slug: 'northfieldarchitecture', status: 'DRAFTING' }] },
-  { name: 'site-plan-ready', url: '/p/marrowgrain?view=plan', post: [{ slug: 'marrowgrain', status: 'SPEC_READY', finished: true }], pair: { art: 'site-plan' } },
-  { name: 'site-building', url: '/p/lumenweddings?view=build', post: [{ slug: 'lumenweddings', status: 'BUILDING' }] },
-  { name: 'site-live', url: '/p/ateliertejo?view=app', post: [{ slug: 'ateliertejo', status: 'LIVE' }] },
+  { name: 'home', url: '/', ready: [['.k-ptile', /Harbour Clinics/]], post: harbour('BUILDING', { finished: true }), pair: { art: 'home' } },
+  { name: 'settings', url: '/settings', ready: [['.k-srow', /Turns/]], pair: { art: 'settings' } },
+  { name: 'not-found', url: '/nowhere-at-all', ready: [['.s-gone', /This page isn’t here/]], allow: NOT_THERE },
+  { name: 'project-missing', url: '/p/nowhere?view=brief', ready: [['.s-gone', /This project isn’t here/]], allow: NOT_THERE },
+  { name: 'harbour-drafting', url: '/p/harbour?view=brief', ready: [['.s-brief-state', /more questions/], ['.s-ask']], post: harbour('DRAFTING'), pair: { art: 'interview-v2' } },
+  { name: 'harbour-brief-ready', url: '/p/harbour?view=brief', ready: [['.s-brief-state', /Ready to plan/], ['.k-approval', /The brief is ready to plan/]], post: harbour('DRAFTING', { finished: true }), pair: { art: 'brief-ready' } },
+  { name: 'harbour-ready', url: '/p/harbour', ready: [['.s-plan-counts', /^0 (pages|routes)/], ['.k-approval', /Brief approved/]], post: harbour('READY') },
+  { name: 'harbour-planning', url: '/p/harbour?view=plan', ready: [['.s-plan-state[data-state="running"]']], post: harbour('SPECCING'), pair: { art: 'planning' } },
+  { name: 'harbour-plan-ready', url: '/p/harbour?view=plan', ready: [['.s-plan-state[data-state="ready"]'], ['.k-approval', /The plan is ready/]], post: harbour('SPEC_READY', { finished: true }), pair: { art: 'plan-ready', tech: 'technical-plan' } },
+  { name: 'harbour-plan-failed', url: '/p/harbour?view=plan', ready: [['.s-plan-state[data-state="failed"]'], ['.k-err', /didn’t pass its checks/]], post: harbour('SPEC_FAILED') },
+  { name: 'harbour-building', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="running"]'], ['.s-build-counts', /of 8 (pages|routes)/]], post: harbour('BUILDING', { at: 70 }), pair: { art: 'building', query: 'at=70', tech: 'technical-build', techQuery: 'at=70' } },
+  { name: 'harbour-failed', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="failed"]'], ['.k-err', /Patients page/]], post: harbour('FAILED'), pair: { art: 'needs-help' } },
+  { name: 'harbour-live', url: '/p/harbour?view=app', ready: [['.s-live-frame[data-state="live"]'], ['.k-change']], post: harbour('LIVE', { changes: true }), pair: { art: 'live' } },
+  { name: 'harbour-live-brief', url: '/p/harbour?view=brief', ready: [['.s-brief-state', /approved/], ['.k-change']], post: harbour('LIVE', { changes: true }) },
+  { name: 'harbour-live-plan', url: '/p/harbour?view=plan', ready: [['.s-plan-state[data-state="ready"]'], ['.k-approval', /Plan approved/]], post: harbour('LIVE', { changes: true }) },
+  { name: 'harbour-live-build', url: '/p/harbour?view=build', ready: [['.s-build-state[data-state="done"]'], ['.s-build-counts', /8 (pages|routes)/]], post: harbour('LIVE', { changes: true }) },
+  { name: 'harbour-asleep', url: '/p/harbour?view=app', ready: [['.s-live-frame[data-state="asleep"]'], ['.s-live-sleep', /The preview is asleep/]], post: harbour('STOPPED'), pair: { art: 'asleep' } },
+  { name: 'harbour-archived', url: '/p/harbour', ready: [['.s-live-frame']],   // an archived project reads as a running one: only the project menu says "Unarchive", so `put` checks the status was applied
+     post: harbour('ARCHIVED') },
+  { name: 'site-drafting', url: '/p/northfieldarchitecture?view=brief', ready: [['.s-brief-state', /more questions/], ['.s-ask']], post: [{ slug: 'northfieldarchitecture', status: 'DRAFTING' }] },
+  { name: 'site-plan-ready', url: '/p/marrowgrain?view=plan', ready: [['.s-plan-state[data-state="ready"]'], ['.s-plan-counts', /4 (pages|routes) · 12 sections · 2 forms/]], post: [{ slug: 'marrowgrain', status: 'SPEC_READY', finished: true }], pair: { art: 'site-plan' } },
+  { name: 'site-building', url: '/p/lumenweddings?view=build', ready: [['.s-build-state[data-state="running"]'], ['.s-build-counts', /of 4 (pages|routes)/]], post: [{ slug: 'lumenweddings', status: 'BUILDING' }] },
+  { name: 'site-live', url: '/p/ateliertejo?view=app', ready: [['.s-live-frame[data-state="live"]'], ['.s-inbox']], post: [{ slug: 'ateliertejo', status: 'LIVE' }] },
 ];
-const SIGNED_OUT: Scene = { name: 'sign-in', url: '/login', pair: { art: 'signin' } };
+const SIGNED_OUT: Scene = { name: 'sign-in', url: '/login', ready: [['.s-signin-title', /Sign in to Studio/]], pair: { art: 'signin' } };
 
 /** The theme and the detail the next load starts in (a cookie the init script below turns into what the app keeps in localStorage). */
 async function install(page: Page) {
@@ -77,20 +82,32 @@ const startIn = (page: Page, theme: Theme, detail: Detail) => page.context().add
 ]);
 
 /**
- * The page has arrived: fonts in, the project (a workspace's top bar names it) and the brief read, nothing waiting and nothing finite still moving. A page that never
- * arrives is read as it is, and its failure shows in the checks.
+ * The page has arrived, and in the state its scene names: fonts in, the project (a workspace's top bar names it) read, everything the scene's `ready` lists shown,
+ * nothing waiting and nothing finite still moving. A wait that runs out fails here, with what it was waiting for: a page that never arrives is a finding, not a
+ * page to read as it is.
  */
-async function settle(page: Page, scene?: Scene) {
+async function settle(page: Page, scene?: Scene, timeout = 15_000) {
   await page.evaluate(() => document.fonts.ready);
+  const named = scene?.name ?? '';
   if (scene?.url.startsWith('/p/') && scene.name !== 'project-missing') {
-    await page.waitForFunction(() => !!document.querySelector('.k-topbar__name')?.textContent?.trim(), undefined, { timeout: 15_000 }).catch(() => {});
+    await expect(page.locator('.k-topbar__name'), `${named}: the top bar never named the project`).toHaveText(/\S/, { timeout });
   }
+  // a phone shows one pane at a time (the thread or the panel) and draws the other not at all: there every marker is in the page, and one of them is shown
+  const phone = (page.viewportSize()?.width ?? 1440) < 700, found = (scene?.ready ?? []).map(([selector, text]) => ({ selector, text, at: page.locator(selector).filter(text ? { hasText: text } : {}).first() }));
+  for (const { selector, text, at } of found) {
+    const lacks = `${named} is not in its state: ${selector}${text ? ` ${text}` : ''} never showed`;
+    if (phone) await expect(at, lacks).toBeAttached({ timeout }); else await expect(at, lacks).toBeVisible({ timeout });
+  }
+  if (phone && found.length) await expect.poll(async () => { for (const f of found) if (await f.at.isVisible()) return true; return false; }, { message: `${named} shows none of what it is ready with: ${found.map((f) => f.selector).join(', ')}`, timeout }).toBe(true);
   await page.mouse.move(0, 0);
-  await expect.poll(() => page.evaluate(() => {
-    const waiting = document.querySelectorAll('.s-wait, .k-spinner:not(.k-spinner--heat), [aria-busy="true"], .s-brief-loading, .s-settings-skel').length;
+  const busy = () => page.evaluate(() => {
+    // what is shown: a spinner a button keeps for its own busy state is hidden until it is used
+    const shown = (e: Element) => (e as HTMLElement).checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+    const waiting = [...document.querySelectorAll('.s-wait, .k-spinner:not(.k-spinner--heat), [aria-busy="true"], .s-brief-loading, .s-settings-skel')].filter(shown).length;
     const moving = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).length;
-    return waiting + moving;
-  }), { timeout: 10_000 }).toBe(0).catch(() => {});
+    return { waiting, moving };
+  });
+  await expect.poll(busy, { message: `${named}: still waiting or moving (waiting: a spinner or a loading placeholder; moving: a finite animation)`, timeout: 10_000 }).toEqual({ waiting: 0, moving: 0 });
   await page.waitForTimeout(250);
 }
 
@@ -122,8 +139,8 @@ async function measure(page: Page): Promise<string[]> {
       }
       const direct = [...el.childNodes].some((c) => c.nodeType === Node.TEXT_NODE && c.textContent!.trim());
       if (!direct || el.closest(MINI)) continue;
-      // a type drawn under a transform is as small as it is drawn; the flow map's board is the exception: it zooms out down to 0.85 to fit, as the artifact's engine does (flowmap.spec holds it to the artifact call for call and reads its type at three widths)
-      const own = (el as HTMLElement).offsetWidth, scale = el.closest('.s-fm-board') || !own ? 1 : r.width / own, px = parseFloat(getComputedStyle(el).fontSize) * (scale || 1);
+      // a type drawn under a transform is as small as it is drawn (the flow map's board zooms out down to 0.85 to fit, and writes `--fm-z` so its type is set larger by as much)
+      const own = (el as HTMLElement).offsetWidth, scale = !own ? 1 : r.width / own, px = parseFloat(getComputedStyle(el).fontSize) * (scale || 1);
       if (px < 10.95 && px > 0) {
         const n = name(el);
         if (!seen.has('t' + n)) { seen.add('t' + n); out.push(`text of ${px.toFixed(1)}px: ${n}`); }
@@ -211,8 +228,13 @@ async function tabbing(page: Page): Promise<string[]> {
   return [...problems, ...found.bad, ...found.un];
 }
 
-async function put(request: APIRequestContext, scene: Scene) {
-  for (const body of scene.post ?? []) expect((await request.post(`${MOCK}/_scenario`, { data: body })).ok(), `${MOCK}/_scenario ${JSON.stringify(body)}`).toBe(true);
+async function put(request: APIRequestContext, scene: Pick<Scene, 'post'>) {
+  for (const body of scene.post ?? []) {
+    const res = await request.post(`${MOCK}/_scenario`, { data: body });
+    expect(res.ok(), `${MOCK}/_scenario ${JSON.stringify(body)}`).toBe(true);
+    const want = (body as { status?: string }).status;
+    if (want) expect((await res.json()).status, `${MOCK}/_scenario ${JSON.stringify(body)} was not applied`).toBe(want);
+  }
 }
 
 type Combo = { theme: Theme; detail: Detail; size: readonly [number, number] };
@@ -225,7 +247,7 @@ async function sweepOne(page: Page, scene: Scene, c: Combo, errors: string[], pa
   await page.setViewportSize({ width: c.size[0], height: c.size[1] });
   const from = errors.length;
   await page.goto(scene.url);
-  await settle(page, scene);
+  await settle(page, scene).catch((e: Error) => { throw new Error(`[${label(c)}] ${e.message}`); });
   const html = page.locator('html');
   await expect(html).toHaveAttribute('data-theme', c.theme).catch(() => found.push(`the page did not come up in the ${c.theme} theme`));
   found.push(...(await measure(page)));
@@ -249,7 +271,7 @@ async function reduced(page: Page, scene: Scene, errors: string[]): Promise<stri
       await startIn(page, theme, detail);
       await page.setViewportSize({ width: size[0], height: size[1] });
       await page.goto(scene.url);
-      await settle(page, scene);
+      await settle(page, scene).catch((e: Error) => { throw new Error(`[reduced motion, ${theme} ${detail}] ${e.message}`); });
     }
   } finally {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -300,6 +322,18 @@ test.describe('sweep: a phone, 390 wide', () => {
   });
 });
 
+/** The sweep's gate: a scene that is not in the state it names fails its settle, with what never showed; it is not read as the page it is. */
+test('a scene forced into the wrong state fails its settle, and settles in the state it names', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const building = SCENES.find((s) => s.name === 'harbour-building')!;
+  await put(request, { post: harbour('DRAFTING') });
+  await page.goto(building.url);
+  await expect(settle(page, building, 4_000)).rejects.toThrow(/harbour-building is not in its state: \.s-build-state\[data-state="running"\] never showed/);
+  await put(request, building);
+  await page.goto(building.url);
+  await settle(page, building);
+});
+
 /** The design's own screens open without a word: every file in design/screens except the index and the template. */
 test('the design screens load clean', async ({ browser }) => {
   test.setTimeout(180_000);
@@ -324,7 +358,7 @@ test('the design screens load clean', async ({ browser }) => {
 /** What the app used to restyle from its own `s-` selectors is Kiln's now, as variants: each is read where the app uses it. */
 test.describe('Kiln variants the app wears', () => {
   test('a read-only brief sentence reads as text: no hover ground, no text cursor', async ({ page, request }) => {
-    await put(request, { name: '', url: '', post: harbour('SPECCING') });
+    await put(request, { post: harbour('SPECCING') });
     await page.goto('/p/harbour?view=brief');
     const sentence = page.locator('.s-brief-doc[data-readonly] .k-briefpiece__text[aria-readonly="true"]').first();
     await expect(sentence).toBeVisible();
@@ -337,7 +371,7 @@ test.describe('Kiln variants the app wears', () => {
     test.use({ viewport: { width: 390, height: 844 } });
     for (const [name, url] of [['the workspace', '/p/harbour?view=app'], ['Home', '/']] as const) {
       test(`the top bar of ${name} is one row that holds: back, the project, the views; the tools wait in the account menu`, async ({ page, request }) => {
-        await put(request, { name: '', url: '', post: harbour('LIVE') });
+        await put(request, { post: harbour('LIVE') });
         await page.goto(url);
         const bar = page.locator('header.k-topbar').first();
         await expect(bar).toHaveClass(/k-topbar--phone/);
@@ -354,11 +388,11 @@ test.describe('Kiln variants the app wears', () => {
 
   test('the Plan’s spec is flush with its pane; the Build’s checks and log are flush with their column', async ({ page, request }) => {
     await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
-    await put(request, { name: '', url: '', post: harbour('SPEC_READY', { finished: true }) });
+    await put(request, { post: harbour('SPEC_READY', { finished: true }) });
     await page.goto('/p/harbour?view=plan');
     await expect(page.locator('.k-specdoc--flush').first()).toBeVisible();
     await expect(page.locator('.k-specdoc--flush').first()).toHaveCSS('border-radius', '0px');
-    await put(request, { name: '', url: '', post: harbour('BUILDING', { at: 70 }) });
+    await put(request, { post: harbour('BUILDING', { at: 70 }) });
     await page.goto('/p/harbour?view=build');
     const checks = page.locator('.k-checklist--flush'), log = page.locator('.k-log--flush');
     await expect(checks).toBeVisible();
@@ -370,7 +404,7 @@ test.describe('Kiln variants the app wears', () => {
   });
 
   test('a page’s path in the app’s page menu is set in mono, 11px', async ({ page, request }) => {
-    await put(request, { name: '', url: '', post: harbour('LIVE', { changes: true }) });
+    await put(request, { post: harbour('LIVE', { changes: true }) });
     await page.goto('/p/harbour?view=app');
     await page.locator('.k-deviceframe__page').click();
     const end = page.locator('.k-menu__end--mono').first();
@@ -392,26 +426,24 @@ test.describe('Kiln variants the app wears', () => {
     await expect(gone).toHaveCSS('background-color', (await look(live)).bg);
   });
 
-  test('the initials in a drawn page hold 4.5:1 on their ground in both themes', async ({ page, request }) => {
-    for (const theme of THEMES) {
-      await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
-      await put(request, { name: '', url: '', post: harbour('BUILDING', { at: 70 }) });
-      await page.goto('/p/harbour?view=build');
-      await expect(page.locator('.s-build-av').first()).toBeAttached();
-      await settle(page);
-      const worst = await page.evaluate(() => {
-        const px = (v: string) => { const c = document.createElement('canvas').getContext('2d')!; c.fillStyle = '#000'; c.fillStyle = v; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); };
-        const lum = ([r, g, b]: number[]) => { const f = (x: number) => { const s = x / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-        const ratios = [...document.querySelectorAll('.s-build-av, .s-build-me')].map((el) => { const s = getComputedStyle(el), a = lum(px(s.color)), b = lum(px(s.backgroundColor)); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); });
-        return { n: ratios.length, min: Math.min(...ratios) };
-      });
-      expect(worst.n, `${theme}: initials drawn`).toBeGreaterThan(0);
-      expect(worst.min, `${theme}: the lowest ratio`).toBeGreaterThanOrEqual(4.5);
-    }
+  // the drawn page wears the app's own look (`--a-*`), so its ground is the same in either theme: one measurement, on Harbour's
+  test('the initials in a drawn page hold 4.5:1 on their ground', async ({ page, request }) => {
+    await put(request, { post: harbour('BUILDING', { at: 70 }) });
+    await page.goto('/p/harbour?view=build');
+    await expect(page.locator('.s-build-av').first()).toBeAttached();
+    await settle(page);
+    const worst = await page.evaluate(() => {
+      const px = (v: string) => { const c = document.createElement('canvas').getContext('2d')!; c.fillStyle = '#000'; c.fillStyle = v; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+      const lum = ([r, g, b]: number[]) => { const f = (x: number) => { const s = x / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+      const ratios = [...document.querySelectorAll('.s-build-av, .s-build-me')].map((el) => { const s = getComputedStyle(el), a = lum(px(s.color)), b = lum(px(s.backgroundColor)); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); });
+      return { n: ratios.length, min: Math.min(...ratios) };
+    });
+    expect(worst.n, 'initials drawn').toBeGreaterThan(0);
+    expect(worst.min, 'the lowest ratio').toBeGreaterThanOrEqual(4.5);
   });
 
   test('the App view’s thread starts at the top: a short one leaves no band of air above its first line', async ({ page, request }) => {
-    await put(request, { name: '', url: '', post: harbour('LIVE') });
+    await put(request, { post: harbour('LIVE') });
     await page.goto('/p/harbour?view=app');
     await expect(page.locator('.k-topbar__name')).toHaveText('Harbour Clinics');
     await settle(page);
@@ -428,13 +460,13 @@ test.describe('Kiln variants the app wears', () => {
 
 /** site-plan.html lists the few answers a website's brief took; once the plan is approved they fold into one line, as the other screens draw them. */
 test('three answers are listed while the plan waits, and fold into one line once it is approved', async ({ page, request }) => {
-  await put(request, { name: '', url: '', post: [{ slug: 'marrowgrain', status: 'SPEC_READY', finished: true }] });
+  await put(request, { post: [{ slug: 'marrowgrain', status: 'SPEC_READY', finished: true }] });
   await page.goto('/p/marrowgrain?view=plan');
   const thread = page.locator('.s-thread');
   await expect(thread.locator('button.k-answered', { hasText: 'Both, but wholesale pays the bills' })).toBeVisible();
   await expect(thread.locator('button.k-answered').filter({ has: page.locator('.k-answered__q') })).toHaveCount(3);
   await expect(thread.locator('.k-msg__done')).toHaveCount(0);
-  await put(request, { name: '', url: '', post: [{ slug: 'marrowgrain', status: 'BUILDING' }] });
+  await put(request, { post: [{ slug: 'marrowgrain', status: 'BUILDING' }] });
   await page.goto('/p/marrowgrain?view=build');
   await expect(thread.locator('.k-msg__done')).toHaveText('3 answers');
   await expect(thread.locator('button.k-answered').filter({ has: page.locator('.k-answered__q') })).toHaveCount(0);   // folded, so inert
@@ -442,7 +474,7 @@ test('three answers are listed while the plan waits, and fold into one line once
 
 /** Found by the sweep: focus that leaves the brief's sentences for something else puts out what they lit, as the pointer leaving does. */
 test('focus leaving a sentence of the brief for the composer puts out what the sentence lit', async ({ page, request }) => {
-  await put(request, { name: '', url: '', post: harbour('DRAFTING') });
+  await put(request, { post: harbour('DRAFTING') });
   await page.goto('/p/harbour?view=brief');
   const sentence = page.locator('.s-brief-doc .k-briefpiece--name .k-briefpiece__text');
   await sentence.focus();
@@ -454,7 +486,7 @@ test('focus leaving a sentence of the brief for the composer puts out what the s
 /** Streams stay few: a browser holds six connections to an origin, and one that stays open for a project that was left starves the next. */
 test('ten project opens in one tab leave two streams open at most', async ({ page, request }) => {
   test.setTimeout(240_000);
-  await put(request, { name: '', url: '', post: [...harbour('BUILDING', { at: 70 }), { slug: 'lumenweddings', status: 'BUILDING' }, { slug: 'marrowgrain', status: 'SPEC_READY', finished: true }, { slug: 'ateliertejo', status: 'LIVE' }] });
+  await put(request, { post: [...harbour('BUILDING', { at: 70 }), { slug: 'lumenweddings', status: 'BUILDING' }, { slug: 'marrowgrain', status: 'SPEC_READY', finished: true }, { slug: 'ateliertejo', status: 'LIVE' }] });
   const streams = new Set<import('@playwright/test').Request>();
   let peak = 0;
   page.on('response', (r) => { if ((r.headers()['content-type'] ?? '').includes('text/event-stream')) { streams.add(r.request()); peak = Math.max(peak, streams.size); } });
@@ -475,5 +507,6 @@ test('ten project opens in one tab leave two streams open at most', async ({ pag
     await expect(page.locator('.k-plist')).toBeVisible();
   }
   expect(Math.max(...settledCounts), `open streams once each project had settled: ${settledCounts.join(' ')}`).toBeLessThanOrEqual(2);
+  expect(peak, 'a stream was seen at all').toBeGreaterThan(0);
   expect(peak, 'the most open at any moment').toBeLessThanOrEqual(2);
 });

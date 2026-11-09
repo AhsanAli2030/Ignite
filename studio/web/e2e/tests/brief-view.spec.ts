@@ -1486,15 +1486,15 @@ test.describe('answer previews', () => {
     await scenario(request, 'DRAFTING');
     await asking(page, request, { answered: 7, patch: ANSWER_PHYSIO, then: [[{ path: 'screens.7.purpose', value: 'Their week and the notes still to write' }], null, null, null] });
     await open(page);
+    await page.evaluate(() => {   // every state the screen is in, in order, from before the key that fires it
+      const w = window as unknown as { __states: string[] };
+      const el = () => document.querySelector<HTMLElement>('.s-fm [data-node="my-day"]');
+      w.__states = [];
+      new MutationObserver(() => { const s = el()?.dataset.state; if (s && w.__states.at(-1) !== s) w.__states.push(s); }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] });
+    });
     await page.keyboard.press('1');
     await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'firing');
     await expect(question(page).locator('.k-question__title')).toHaveText('Who should hear when an appointment changes?');
-    await page.evaluate(() => {   // every state the screen is in, in order, from here on
-      const w = window as unknown as { __states: string[] };
-      const el = () => document.querySelector<HTMLElement>('.s-fm [data-node="my-day"]');
-      w.__states = [el()?.dataset.state ?? ''];
-      new MutationObserver(() => { const s = el()?.dataset.state; if (s && w.__states.at(-1) !== s) w.__states.push(s); }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-state'] });
-    });
     await option(page, 0).hover();
     await expect(node(page, 'my-day')).toHaveAttribute('data-state', /^(planned|ghost)$/, { timeout: 6000 });   // it cools as it would; after that it can be previewed
     await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost', { timeout: 3000 });
