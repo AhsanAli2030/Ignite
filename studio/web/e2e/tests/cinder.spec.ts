@@ -1307,12 +1307,17 @@ const lineFit = (a: Frame[]) => {
 };
 /**
  * The frames from the re-target (`k`) to the landing (`r0`) that are off the hop's line. A hop's x is a straight line in time, so if nothing steered the whole flight (`a0` to `r0`) is one
- * line, re-target or not. The room is 1.2 px (whole pixels, and a line fitted through them) and, when the page took longer than a frame over the re-target, the extra time at the hop's speed:
- * on even frames it is 1.2 px, and a stall of one frame that leaves the body 5 px behind the line is a miss.
+ * line, re-target or not. The room is 1.2 px (whole pixels, and a line fitted through them) and, for the time the page took over a frame where the new hop starts, that extra time at the
+ * hop's speed: on even frames it is 1.2 px, and a stall of one frame that leaves the body 5 px behind the line is a miss.
+ *
+ * Where the new hop starts is measured, not assumed (the probe of the 10x runs under load, 24 rows, every gap of 20 ms or more in a flight and the travel the body lost across it): the
+ * hop's clock begins `min(dt, 17 ms)` before its first frame (the runtime's rule: "the first frame already moves by one frame at most"), so a gap that ends on that first frame costs
+ * the body (gap - 16.7) ms of travel (0.86 to 1.09 of it, in every row); a gap anywhere else in the flight, before the re-target or after the hop's first frame, cost nothing. That first
+ * frame is the first after the re-target, or the one after it (the plan waits a frame): `k` is the first frame within 5 ms of the re-target, so it is `k`, `k + 1` or `k + 2`.
  */
 const lineMisses = (fs: Frame[], a0: number, k: number, r0: number) => {
   const { mt, mx, m: slope } = lineFit(fs.slice(a0, r0));
-  const gap = Math.max(16.7, ...[k - 1, k, k + 1].filter((i) => i > 0 && i < fs.length).map((i) => fs[i].t - fs[i - 1].t));
+  const gap = Math.max(16.7, ...[k, k + 1, k + 2].filter((i) => i > 0 && i < fs.length).map((i) => fs[i].t - fs[i - 1].t));
   const room = 1.2 + Math.abs(slope) * Math.max(0, gap - 16.7), bad: string[] = [];
   for (let i = k; i < r0; i++) {
     const off = Math.abs(fs[i].x - (mx + slope * (fs[i].t - mt)));
@@ -1369,9 +1374,13 @@ test.describe('the sweeps\' own checks can fail', () => {
     expect(jerks(fs), '5 px a frame a frame is under the floor of 8').toEqual([]);
     expect(spikes(fs)).toEqual([]);
     expect(lineMisses(fs, a0, k, r0).length, 'the line check catches it').toBeGreaterThan(0);
-    // what the page really dropping a frame there looks like is not a miss: the same offset with a frame missing at the re-target, the body where its line has it for the time
-    const slow = hop(), gone = slow.filter((_, i) => i !== K);
-    expect(lineMisses(gone, a0, K, gone.findIndex((f) => f.mode === 'rest'))).toEqual([]);
+    // what the page really dropping a frame where the new hop starts looks like is not a miss: a frame missing there, and the body one frame of travel behind its line for it (the runtime's
+    // first-frame rule), as the probe of the runs under load saw it
+    const lost = hop((i) => (i >= K + 1 ? [5, 0] : [0, 0])).filter((_, i) => i !== K), mRest = lost.findIndex((f) => f.mode === 'rest');
+    expect(lineMisses(lost, a0, K, mRest), 'a dropped frame at the new hop\'s first frame, which costs the body its travel').toEqual([]);
+    // the same loss at a frame far from it (the probe saw none there) is a miss
+    const late = hop((i) => (i >= K + 6 ? [5, 0] : [0, 0])).filter((_, i) => i !== K + 6), lRest = late.findIndex((f) => f.mode === 'rest');
+    expect(lineMisses(late, a0, K, lRest).length, 'the same loss six frames later is not the first-frame rule: a miss').toBeGreaterThan(0);
   });
 
   test('a lunge below the new perch at the re-target (the body 40 px lower in the next frame, the frames even) is not a stall, and the checks of the row fail it', () => {
@@ -1527,8 +1536,8 @@ test.describe('Cinder: a re-target eases instead of lunging', () => {
   async function landsAndHops(page: Page, fs: Frame[], k: number, r0: number, to: Perch, label: string) {
     let a0 = k; while (a0 > 0 && fs[a0 - 1].mode === 'air') a0--;
     // The re-target is made between two frames, and the new hop starts from where the body was last drawn (it goes on from the live position and speed, the clock begun at most a frame
-    // early). On a page that drops frames, the time between those two frames can be 80 ms: the body is behind where the old hop's line had it by the time over a frame at its speed,
-    // whatever it does next. So the room is 1.2 px (whole pixels and a fitted line) and, for the time the page took over a frame, that time at the hop's speed: on even frames it is 1.2 px.
+    // early). On a page that drops frames, the time between those frames can be 80 ms: the body is behind where the old hop's line had it by the time over a frame at its speed,
+    // whatever it does next (see `lineMisses`). So the room is 1.2 px (whole pixels and a fitted line) and, for that time, it at the hop's speed: on even frames it is 1.2 px.
     // "Nothing steered" is also said by the speed itself, which the re-target must not change: the line through the frames before it and the line through the frames after it have the same slope.
     expect(lineMisses(fs, a0, k, r0), `${label}: nothing steered`).toEqual([]);
     if (k - a0 >= 4 && r0 - k >= 4) {
