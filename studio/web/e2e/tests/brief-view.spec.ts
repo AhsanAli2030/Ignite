@@ -1489,14 +1489,17 @@ test.describe('answer previews', () => {
     await page.keyboard.press('1');
     await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'firing');
     await expect(question(page).locator('.k-question__title')).toHaveText('Who should hear when an appointment changes?');
+    await page.evaluate(() => {   // every state the screen is in, in order, from here on
+      const w = window as unknown as { __states: string[] };
+      const el = () => document.querySelector<HTMLElement>('.s-fm [data-node="my-day"]');
+      w.__states = [el()?.dataset.state ?? ''];
+      new MutationObserver(() => { const s = el()?.dataset.state; if (s && w.__states.at(-1) !== s) w.__states.push(s); }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-state'] });
+    });
     await option(page, 0).hover();
-    await page.waitForTimeout(150);
-    if ((await node(page, 'my-day').getAttribute('data-state')) === 'firing') {   // still hot: the preview leaves it alone
-      await expect(node(page, 'my-day')).not.toHaveAttribute('data-state', 'ghost');
-      await expect(page.locator('.s-fm-glow').first()).toBeAttached();
-    }
     await expect(node(page, 'my-day')).toHaveAttribute('data-state', /^(planned|ghost)$/, { timeout: 6000 });   // it cools as it would; after that it can be previewed
     await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost', { timeout: 3000 });
+    // hot, cooled, then previewed: the pointer on the answer never turned the screen from firing straight to a ghost, whether or not the heat was still on when it arrived
+    expect(await page.evaluate(() => (window as unknown as { __states: string[] }).__states)).toEqual(['firing', 'planned', 'ghost']);
   });
 
   test('the answer the server read as typed leaves no stale preview: the first patch that is not the answer’s own ends it', async ({ page, request }) => {

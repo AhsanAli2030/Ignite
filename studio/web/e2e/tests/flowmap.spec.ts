@@ -1,8 +1,8 @@
-import type { Page } from '@playwright/test';
+import { chromium, type Page } from '@playwright/test';
 import path from 'node:path';
 import type { FlowMapEngine } from '../../src/components/studio/map/flowmap';
 import type { MapData, MapNode, MapNote, MapStage } from '../../../shared/src/map/types';
-import { test, expect, shot, consoleErrors } from '../fixtures';
+import { test, expect, shot, consoleErrors, SIGNED_IN } from '../fixtures';
 
 /**
  * The flow map (src/components/studio/map): the engine ported from studio/design/screens/assets/flowmap.js behind <FlowMap>,
@@ -416,5 +416,96 @@ test.describe('flow map', () => {
     await page.locator('#flowmap').getByRole('group', { name: 'Detail' }).getByRole('button', { name: 'Technical' }).click();
     await shot(page, 'flowmap-1100-technical');
     await artifact('plan-ready', { view: 'technical', as: 'plan-ready-1100-technical' });
+  });
+});
+
+/**
+ * A map drawn for a preview keeps what is real where it is (`MapData.held`): the pages a preview adds find their own cells and the board grows for the
+ * ones that find none, but no real piece moves. Each test sets the preview straight on the engine, as the Brief view's hover does.
+ */
+test.describe('a preview', () => {
+  /** The real map's pieces, each by its box relative to the map (the pieces a preview adds are left out). */
+  const real = async (page: Page, not: string[] = []) => Object.fromEntries(Object.entries(await boxes(page)).filter(([id]) => !not.includes(id)));
+  const ghost = (id: string, lane: number, col: number) => ({ id, lane, col });
+
+  /** Puts the pages `adds` on the map as a preview does: free, on the real grid. */
+  const preview = (page: Page, adds: { id: string; lane: number; col: number }[]) => page.evaluate((list) => {
+    const m = window.__map, D = structuredClone(m.data), today = D.nodes.find((n) => n.id === 'today')!;
+    for (const a of list) D.nodes.push({ ...structuredClone(today), ...a, name: a.id, free: true });
+    D.held = { lanes: D.lanes.length, cols: D.cols, kids: 0 };
+    m.setData(D);
+  }, adds);
+
+  test('a page that would sit on a line the journey runs along takes the nearest cell no line crosses', async ({ page }) => {
+    await open(page);
+    const before = await real(page);
+    // Book online (lane 0, row 0) runs down its lane into Today (row 1): row 1 of that lane is under the line, so the page that wanted it takes row 2
+    await preview(page, [ghost('ghost', 0, 1)]);
+    const after = await boxes(page);
+    expect(Math.abs(after.ghost[1] - after.patients[1]), 'the row of Patients (row 2), not Today’s').toBeLessThan(2);
+    expect(Math.abs(after.ghost[0] - after.book[0]), 'in Book online’s lane').toBeLessThan(2);
+    expect(await real(page, ['ghost'])).toEqual(before);
+  });
+
+  test('a page that would sit across the link of a note takes the nearest cell the link does not cross', async ({ page }) => {
+    await open(page);
+    // a badge in the clinics’ lane (3) in row 0 that hangs from Appointments (lane 1) has its link across Physio’s lane (2) in row 0; with My day’s way out to
+    // Invoices taken off, row 3 of Physio’s lane is the one cell there that no line crosses (row 1 is under the journey, row 2 is My day’s)
+    await page.evaluate(() => {
+      const m = window.__map, D = structuredClone(m.data);
+      D.notes = [...(D.notes ?? []), { id: 'far', kind: 'badge', icon: 'bell', t: ['Far', 'far'], tip: 'Far', uses: [], anchor: 'appts', lane: 3, col: 0 }];
+      D.edges = [...D.edges.filter((e) => e.id !== 'e3'), { id: 'qe-far', a: 'appts', b: 'note:far', path: 'note', kind: 'soft' }];
+      m.setData(D);
+    });
+    const before = await real(page);
+    await preview(page, [ghost('ghost', 2, 0)]);   // it would like row 0 of Physio’s lane: under the link
+    const after = await boxes(page);
+    expect(Math.abs(after.ghost[1] - after.invoices[1]), 'row 3, not row 0').toBeLessThan(2);
+    expect(Math.abs(after.ghost[0] - after.myday[0]), 'in Physio’s lane').toBeLessThan(2);
+    expect(await real(page, ['ghost'])).toEqual(before);
+  });
+
+  // Chromium under Playwright hides scrollbars; a browser of its own keeps them, as a desktop's are
+  test('a board that grows for a page past the map leaves every real piece where it was, with classic scrollbars', async ({ baseURL }) => {
+    const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+    try {
+      const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+      await context.addInitScript((value) => localStorage.setItem('auth-storage', value), SIGNED_IN);
+      const page = await context.newPage();
+      await open(page);
+      const before = await real(page);
+      // four pages for the clinics’ lane, which has three free cells: the fourth finds none, stays past the map, and the board grows with scrollbars
+      await preview(page, [ghost('g1', 3, 0), ghost('g2', 3, 0), ghost('g3', 3, 0), ghost('g4', 3, 9)]);
+      const bar = await page.locator('.s-fm').evaluate((el: HTMLElement) => ({ pan: el.hasAttribute('data-pan'), taken: el.offsetWidth - el.clientWidth + el.offsetHeight - el.clientHeight }));
+      expect(bar.pan, 'the board grew').toBe(true);
+      expect(bar.taken, 'and classic scrollbars took room').toBeGreaterThan(0);
+      expect(await real(page, ['g1', 'g2', 'g3', 'g4'])).toEqual(before);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('the questions the preview adds to the home page do not push the real row of pages down', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 560 });
+    await open(page);
+    // Harbour as a tree: Today the home page, its other pages under it, four questions open at the home page
+    const asks = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `q${i}`, kind: 'ask' as const, t: [`Question ${i}`, `Question ${i}`] as [string, string], tip: `Question ${i}`, uses: [], anchor: 'today' }));
+    await page.evaluate((notes) => {
+      const m = window.__map, D = structuredClone(m.data);
+      D.layout = 'tree'; delete D.gate; D.edges = []; D.verbs = [];
+      D.nodes = D.nodes.filter((n) => !n.gate).map((n, i, all) => (n.id === 'today' ? { ...n, depth: 0 as const, lane: undefined, col: undefined } : { ...n, depth: 1 as const, idx: all.filter((x) => x.id !== 'today').indexOf(n), lane: undefined, col: undefined }));
+      D.notes = notes;
+      m.setData(D);
+    }, asks(4));
+    await expect(page.locator('.s-fm-ask')).toHaveCount(4);
+    const before = await real(page);
+    // the preview has two more questions at the home page
+    await page.evaluate((notes) => {
+      const m = window.__map, D = structuredClone(m.data);
+      D.notes = notes; D.held = { lanes: 0, cols: 0, kids: D.nodes.filter((n) => n.depth === 1).length };
+      m.setData(D);
+    }, asks(6));
+    await expect(page.locator('.s-fm-ask')).toHaveCount(6);
+    expect(await real(page)).toEqual(before);
   });
 });

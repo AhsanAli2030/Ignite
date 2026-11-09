@@ -41,6 +41,7 @@
    Simple and Technical: the engine re-renders its words when html[data-view] changes (routes, tables and columns in mono,
    verbs as moves). Needs window.Kiln (icons). Classes: s-fm-* (flowmap.css). */
 
+import { journeyCells, noteCells } from 'studio-shared';
 import type { MapData, MapLook, MapNode, MapNote, MapRecord, MapSection, MapStage, Pair, PieceState, StateInit } from 'studio-shared';
 
 export type FlowMapOptions = {
@@ -160,6 +161,8 @@ export class FlowMapEngine {
   private M: { stage: MapStage; look: MapLook | null; st: Record<string, PieceState>; fill: Record<string, number | null | undefined>; wear: Record<string, Worn>; lit: string | string[] | null };
   private byId: Record<string, MapNode> = {};
   private noteById: Record<string, MapNote> = {};
+  /** The tree's drop as the real map last drew it (what a preview keeps). */
+  private realDrop: number | undefined;
   private all: string[] = [];
   private dir: 'v' | 'h' = 'v';
   private R: Record<string, Box | null> = {};
@@ -424,7 +427,9 @@ export class FlowMapEngine {
     asks.forEach((x) => { const e = this.el('note:' + x.id); if (e) e.style.maxWidth = Math.round(x.anchor === home?.id ? NW - 16 : NW) + 'px'; });
     const lead = (x: MapNote) => (x.asking ? ASK_LEAD : 8);   // the question being asked keeps 44px of air above it for Cinder, as a screen's top does
     const homeAsks = asks.filter((x) => x.anchor === home?.id).reduce((h, x, i) => { const e = this.el('note:' + x.id); return e ? h + (i ? 4 : lead(x)) + this.size(e).u : h; }, 0);
-    const drop = homeAsks ? Math.max(0, (brief ? K.BH : NH) + homeAsks + 8 - (NH + G)) : 0;
+    // what the home page's questions push the row of pages down by; under a preview it is the real map's own (the preview's notes may be more, and the row of real pages must not move for them)
+    const drop = D.held && this.realDrop !== undefined ? this.realDrop : homeAsks ? Math.max(0, (brief ? K.BH : NH) + homeAsks + 8 - (NH + G)) : 0;
+    if (!D.held) this.realDrop = drop;
     const lw = Math.max(aw, 2 * P + 16 + nk * NW + (nk - 1) * GS), lh = Math.max(ah, 2 * P + 2 * NH + 2 * G + drop + (RH ? HH + RH + G : 0));
     this.z = 1; root.toggleAttribute('data-pan', lw > aw + 1 || lh > ah + 1);
     board.style.width = lw + 'px'; board.style.height = lh + 'px'; board.style.transform = 'none';
@@ -488,7 +493,9 @@ export class FlowMapEngine {
   layout() {
     if (this.dead) return;
     const D = this.data, R = this.R, root = this.root, board = this.board;
-    const aw = root.clientWidth, ah = root.clientHeight;
+    // Under a preview the real pieces are laid out for the pane as it is without scrollbars: the board that grows for a piece past the map brings classic scrollbars in, and
+    // measuring inside them would move every real piece by half of one (they are centred in the width)
+    const aw = root.clientWidth + (D.held ? root.offsetWidth - root.clientWidth : 0), ah = root.clientHeight + (D.held ? root.offsetHeight - root.clientHeight : 0);
     if (!aw || !ah || !board.firstChild) return;
     if (D.layout === 'tree') return this.layoutTree(aw, ah);
     const keeps = D.records && D.records.length ? 1 : 0, nl = (D.held?.lanes ?? D.lanes.length) + keeps, nc = D.held?.cols ?? D.cols, gate = !!D.gate;   // the plan's grid, in every stage (`held`: the real map's, under a preview)
@@ -527,7 +534,9 @@ export class FlowMapEngine {
     if (free.length) {
       const inset = P, sx = root.scrollLeft / z, sy = root.scrollTop / z, vw = aw / z, vh = ah / z;
       const inView = (c: Rect) => c.x >= sx + inset && c.x + c.w <= sx + vw - inset && c.y >= sy + inset && c.y + (brief ? K.BH : c.h) <= sy + vh - inset;
-      const taken = new Set<string>([...D.nodes.filter((n) => !n.free && !n.gate).map((n) => `${n.lane ?? 0}:${n.col ?? 0}`), ...(D.notes ?? []).map((x) => `${x.lane ?? 0}:${x.col ?? 0}`)]);
+      // a cell is taken by a real screen, a note, a run of the journey through it and the link of a note across it (the real map's: a ghost's own edges are drawn after it is placed)
+      const real: MapData = { ...D, nodes: D.nodes.filter((n) => !n.free), edges: D.edges.filter((e) => ![e.a, e.b].some((id) => D.nodes.find((n) => n.id === id)?.free)) };
+      const taken = new Set<string>([...D.nodes.filter((n) => !n.free && !n.gate).map((n) => `${n.lane ?? 0}:${n.col ?? 0}`), ...(D.notes ?? []).map((x) => `${x.lane ?? 0}:${x.col ?? 0}`), ...journeyCells(real), ...noteCells(real)]);
       for (const n of free) {
         const lane = n.lane ?? 0, want = n.col ?? 0, ok = (r: number) => r >= 0 && r < nc && !taken.has(`${lane}:${r}`) && inView(at(lane, r));
         let spot: number | undefined = ok(want) ? want : undefined;

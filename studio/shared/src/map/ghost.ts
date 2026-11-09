@@ -11,7 +11,7 @@ import { journeyCells } from './notes';
 const cell = (lane: number | undefined, col: number | undefined) => `${lane ?? 0}:${col ?? 0}`;
 
 /** The cells the real notes take: each one's own, and the ones its link crosses (the lanes between its screen's and its own, in its row). */
-function noteCells(d: MapData): Set<string> {
+export function noteCells(d: MapData): Set<string> {
   const out = new Set<string>();
   for (const n of d.notes ?? []) {
     if (n.lane === undefined || n.col === undefined) continue;

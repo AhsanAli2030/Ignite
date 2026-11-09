@@ -20,6 +20,9 @@ const AUTH_STORAGE = {
   version: 0,
 };
 
+/** What a page of the harness keeps in localStorage to be signed in (a page the fixtures do not make, from a browser of its own, sets it the same way). */
+export const SIGNED_IN = JSON.stringify(AUTH_STORAGE);
+
 export type ArtifactOptions = {
   theme?: 'dark' | 'light';
   /** Simple or Technical, as the artifact's top bar toggle. */
@@ -82,7 +85,7 @@ export const test = base.extend<{
   signedIn: [true, { option: true }],
 
   page: async ({ page, signedIn }, provide) => {
-    if (signedIn) await page.addInitScript((value) => localStorage.setItem('auth-storage', value), JSON.stringify(AUTH_STORAGE));
+    if (signedIn) await page.addInitScript((value) => localStorage.setItem('auth-storage', value), SIGNED_IN);
     const open = new Set<Request>();
     writing.set(page, open);
     page.on('request', (r) => { if (r.method() !== 'GET' && r.url().includes('/api/mock/')) open.add(r); });
