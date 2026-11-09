@@ -18,7 +18,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, Fragment, useContext, useEffect, useRef, useState } from 'react';
 import { BRIEF_MOVED, BRIEF_UNSAVED, INTERVIEW_READ_FAILED, applyPatch, applySitePatch, patchOfEvent, type Brief, type BriefPatch, type InterviewEvent, type SiteBrief } from 'studio-shared';
-import { AnsweredFold } from '@/components/kiln/answered';
+import { Answered, AnsweredFold } from '@/components/kiln/answered';
 import { ApprovalCard } from '@/components/kiln/approval';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { Question, useAnswerKeys } from '@/components/kiln/question';
@@ -205,6 +205,9 @@ export function useInterview(): InterviewHost {
   return iv;
 }
 
+/** How many answers are listed rather than folded once the brief is approved. */
+const LISTED = 3;
+
 /** The interview's part of the thread. */
 export function Interview({ project: p, setView }: { project: Project | undefined; setView: (v: View) => void }) {
   const { slug, thread, turn: t, open, answering, ask, setPreview, read } = useInterview();
@@ -226,7 +229,10 @@ export function Interview({ project: p, setView }: { project: Project | undefine
   return (
     <>
       {answered.length > 0
-        ? <AnsweredFold items={answered}>{thread.first && <YouMsg text={thread.first} />}</AnsweredFold>
+        ? p?.briefApproved && answered.length <= LISTED
+          // a few answers, once the brief is approved, are listed as site-plan.html lists them (each opens the Brief); more fold into one line
+          ? <>{thread.first && <YouMsg text={thread.first} />}<div className="flex flex-col">{answered.map((x, i) => <Answered key={i} q={x.q} a={x.a} onClick={() => setView('brief')} />)}</div></>
+          : <AnsweredFold items={answered}>{thread.first && <YouMsg text={thread.first} />}</AnsweredFold>
         : thread.first && <YouMsg text={thread.first} />}
       {t?.folded && !t.from && <YouMsg text={t.you} />}
       {streaming || (p?.thinking && !t)

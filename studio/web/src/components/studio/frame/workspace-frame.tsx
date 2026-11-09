@@ -281,6 +281,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
         <Split
           className="s-body"
           data-tab={shownTab}
+          data-ws-view={view}
           opts={{
             key: 'chat', label: 'Resize the conversation', kind: 'gap', def: 'var(--chat-width)', swapped,
             // the conversation keeps its width across every view; the panel keeps room for a split inside it

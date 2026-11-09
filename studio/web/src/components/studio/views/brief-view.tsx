@@ -294,7 +294,12 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
       if (t.closest('.s-brief-doc')) fromDoc(t);
       else if (docLit.current.length || lastKeys.current) { litDoc([]); lightMap([]); }
     };
-    const onFocus = (e: FocusEvent) => { const t = e.target as Element; if (!held.current && t.closest?.('.s-brief-doc')) fromDoc(t); };
+    const onFocus = (e: FocusEvent) => {
+      const t = e.target as Element;
+      if (held.current || !t.closest) return;
+      if (t.closest('.s-brief-doc')) fromDoc(t);
+      else if (!t.closest('.s-fm') && (docLit.current.length || lastKeys.current)) { litDoc([]); lightMap([]); }   // focus left the sentences for something else: what they lit goes dark, as it does when the pointer leaves (the map lights itself)
+    };
     const onClick = (e: MouseEvent) => { const t = e.target as Element; if (!t.closest?.('.s-fm [data-key], .s-brief-doc .k-briefpiece')) release(); };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') release(); };
     document.addEventListener('pointerover', onOver);

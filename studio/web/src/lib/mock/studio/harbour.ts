@@ -109,10 +109,10 @@ export const HARBOUR_SEED = {
     { email: 'amina.yusuf@example.com', password: 'harbour123', role: 'PATIENT', firstName: 'Amina', lastName: 'Yusuf' },
   ],
   sample: {
-    Patient: [{ name: 'Amina Yusuf', phone: '07700 900318' }, { name: 'Tom Okafor', phone: '07700 900527' }, { name: 'Lena Brandt', phone: '07700 900142' }, { name: 'Rafael Pires', phone: '07700 900611' }],
+    Patient: [{ name: 'Amina Yusuf', since: 'Since 2023' }, { name: 'Tom Okafor', since: 'Since 2025' }, { name: 'Lena Brandt', since: 'Since 2024' }, { name: 'Rafael Pires', since: 'Since 2022' }],
     Clinic: [{ name: 'Harbour Quay', opensAt: '08:00', closesAt: '19:00' }, { name: 'Stockbridge', opensAt: '08:00', closesAt: '18:00' }, { name: 'Portobello', opensAt: '09:00', closesAt: '18:00' }, { name: 'Morningside', opensAt: '08:00', closesAt: '19:00' }],
-    Appointment: [{ physio: 'Dr Hale', startsAt: 'Tue 10:30' }, { physio: 'Dr Osei', startsAt: 'Tue 11:15' }, { physio: 'Dr Hale', startsAt: 'Wed 09:00' }, { physio: 'Dr Kaur', startsAt: 'Wed 14:45' }],
-    Invoice: [{ amount: 4500, status: 'PAID' }, { amount: 6000, status: 'OPEN' }, { amount: 9000, status: 'OPEN' }, { amount: 4500, status: 'OPEN' }],
+    Appointment: [{ patient: 'Amina Yusuf', startsAt: 'Tue 10:30' }, { patient: 'Tom Okafor', startsAt: 'Tue 11:15' }, { patient: 'Lena Brandt', startsAt: 'Wed 09:00' }, { patient: 'Rafael Pires', startsAt: 'Wed 14:45' }],
+    Invoice: [{ patient: 'Lena Brandt', amount: 4500, status: 'PAID' }, { patient: 'Mei Kobayashi', amount: 6000, status: 'OPEN' }, { patient: 'Tom Okafor', amount: 9000, status: 'OPEN' }, { patient: 'Amina Yusuf', amount: 4500, status: 'OPEN' }],
   } as Record<string, Record<string, unknown>[]>,
 };
 

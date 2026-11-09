@@ -42,9 +42,10 @@ describe('mapFromPlan: Harbour Clinics', () => {
   test('example rows and counts come from the seed; money is written in the Brief’s currency', () => {
     const p = m.records.find((r) => r.id === 'patient')!;
     expect(p.n).toBe(12);
-    expect(p.rows[0]).toEqual(['AY', 'Amina Yusuf', '07700 900318', '#c9b8f0']);
+    expect(p.rows[0]).toEqual(['AY', 'Amina Yusuf', 'Since 2023', '#c9b8f0']);
     expect(p.rows).toHaveLength(4);
-    expect(m.records.find((r) => r.id === 'invoice')!.rows[0][2]).toBe('£45.00');
+    const inv = m.records.find((r) => r.id === 'invoice')!;
+    expect(inv.rows[0].slice(1, 3)).toEqual(['Lena Brandt', '£45.00']);   // the patient it is for, then what it cost
     expect(m.records.find((r) => r.id === 'appointment')!.n).toBe(36);
   });
 
