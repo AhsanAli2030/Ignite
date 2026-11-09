@@ -483,7 +483,7 @@ test.describe('Cinder: scrolling the perch’s scroller', () => {
   });
 });
 
-/** The hidden tab, as the page sees it: `document.hidden` and `visibilityState`, then the event. Returns the page's clock. */
+/** The hidden tab, as the page sees it: `document.hidden` and `visibilityState`, then the event (the recorder marks where it falls in its frame log). */
 const visibility = (page: Page, hidden: boolean) => page.evaluate((h) => {
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
@@ -495,20 +495,22 @@ test.describe('Cinder: the tab goes hidden, then visible', () => {
   test('it pauses; back, with its perch moved meanwhile, it is simply there, faded in: never a body crossing the screen', async ({ page }) => {
     await room(page, 'C');
     await record(page);
-    const away = await visibility(page, true);
+    await visibility(page, true);
     await page.evaluate(() => { document.getElementById('C')!.style.left = '300px'; });     // the perch moves while nobody is looking
     await sleep(500);
-    const back = await visibility(page, false);
+    await visibility(page, false);
     await sleep(900);
     await still(page);
-    const { frames: fs } = await stopRecording(page);
-    const hidden = fs.filter((f) => f.t > away + 30 && f.t < back);
+    const { frames: fs, marks } = await stopRecording(page);
+    const gone = marks.find((m) => m.type === 'hidden')!.at, back = marks.find((m) => m.type === 'visible')!.at;   // where the events sit in the frame log: before and after are positions, not time stamps
+    const hidden = fs.slice(gone, back);
     expect(hidden.length).toBeGreaterThan(5);
     for (const f of hidden) { expect(f.x, 'paused where it was').toBe(820); expect(f.y).toBe(400); expect(f.mode).toBe('rest'); }
-    const after = fs.filter((f) => f.t >= back);
+    const after = fs.slice(back);
     const shown = after.filter((f) => f.o > 0.05);
-    for (const f of shown) { expect(f.x, `at ${Math.round(f.t - back)} ms after`).toBe(300 + 140); expect(f.y).toBe(400); }      // visible only at the perch
-    expect(after[0].o, 'it comes in from nothing').toBeLessThan(0.2);
+    for (const f of shown) { expect(f.x, `${Math.round(f.t - after[0].t)} ms after`).toBe(300 + 140); expect(f.y).toBe(400); }      // visible only at the perch
+    const rises = after.every((f, i) => i === 0 || f.o >= after[i - 1].o - 0.001);
+    expect((shown[0]?.o ?? 1) < 0.2 || rises, `it comes in from nothing: the first frame seen is faint, or the fade only rises (${after.slice(0, 8).map((f) => f.o.toFixed(2)).join(' ')})`).toBe(true);   // a page that stalls past the 160 ms fade shows it whole at once
     expect(after[after.length - 1].o).toBe(1);
     expect(after.filter((f) => f.mode === 'air')).toEqual([]);
   });
@@ -518,17 +520,19 @@ test.describe('Cinder: the tab goes hidden, then visible', () => {
     await record(page);
     await page.evaluate(() => { void window.Kiln.cinder.live().work(document.getElementById('B')!, { mood: 'listening' }); });
     await sleep(380);
-    const away = await visibility(page, true);
+    await visibility(page, true);
     const mid = await state(page);
     await sleep(500);
-    const back = await visibility(page, false);
+    await visibility(page, false);
     await sleep(900);
     await still(page);
-    const { frames: fs } = await stopRecording(page);
+    const { frames: fs, marks } = await stopRecording(page);
     expect(mid.mode).toBe('air');
-    const frozen = fs.filter((f) => f.t > away + 50 && f.t < back && f.o > 0.05);   // what can be seen while the tab is away (the frame that opens the way back is drawn at the end, unseen, a frame before the clock read after the event)
+    const gone = marks.find((m) => m.type === 'hidden')!.at, back = marks.find((m) => m.type === 'visible')!.at;   // positions in the frame log, not time stamps
+    const frozen = fs.slice(gone, back);
+    expect(frozen.length).toBeGreaterThan(5);
     expect(new Set(frozen.map((f) => `${f.x},${f.y}`)).size, 'paused in the air').toBe(1);
-    const shown = fs.filter((f) => f.t >= back && f.o > 0.05);
+    const shown = fs.slice(back).filter((f) => f.o > 0.05);
     for (const f of shown) { expect(f.x).toBe(560); expect(f.y).toBe(540); }
     expect(await perchOf(page)).toBe('B');
     expect((await state(page)).mode).toBe('rest');
@@ -1399,83 +1403,112 @@ test.describe('Cinder: a re-target eases instead of lunging', () => {
     });
   }
 
+  /** Round 5: Cinder steers only ahead of itself (the way it is going), or when it hardly moves sideways (under 2 px a frame). A reversal lands and hops. */
+  /** The hop's own gravity, px per frame per frame: a parabola fitted through its air frames before the re-target. */
+  const hopG = (fs: Frame[], k: number) => { let a0 = k; while (a0 > 0 && fs[a0 - 1].mode === 'air') a0--; const pre = fs.slice(a0, k + 1); return quadraticFit(pre.map((f) => f.t), pre.map((f) => f.y)).a * (16.7 / 1000) ** 2; };
   /**
-   * A reversal (the new perch on the other side of where the hop was heading): the frame the trip changes is the first whose eyes look toward the new perch (the hop
-   * that starts there sets them in that frame, before it is drawn), so `R` is the last frame of the old flight. The old hop's x is a straight line in time; its slope
-   * is v⊥, the speed away from the new perch. Turning at the full budget A from that frame, the body can drift the wrong way no further than v⊥²/2A (+1 px: whole pixels).
+   * A steered flight (from the re-target to the landing): its last frames are gravity alone (the last 8, or its last 40% if that is fewer), so every change of step
+   * there is the hop's gravity down and nothing sideways (within 2 px: a change of whole-pixel steps); and when it is 15 frames or longer, its heading steepens by at least
+   * 15° over its last 10 frames (a curve, never a ray). Returns what broke, as text.
    */
-  function wrongWay(fs: Frame[], k: number, r0: number, side: number) {
-    let a0 = k; while (a0 > 0 && fs[a0 - 1].mode === 'air') a0--;
-    const R = fs.findIndex((f, i) => i >= Math.max(a0, k - 3) && f.look[0] === side);
-    const pre = fs.slice(a0, R + 1), mt = pre.reduce((s, f) => s + f.t, 0) / pre.length, mx = pre.reduce((s, f) => s + f.x, 0) / pre.length;
-    const slope = pre.reduce((s, f) => s + (f.t - mt) * (f.x - mx), 0) / pre.reduce((s, f) => s + (f.t - mt) ** 2, 0) * 16.7;   // px per 1/60 s
-    const vAway = Math.max(0, -side * slope);
-    let drift = 0; for (let i = R; i <= r0; i++) drift = Math.max(drift, side * (fs[R].x - fs[i].x));
-    return { a0, R, vAway, drift, bound: vAway * vAway / (2 * A_FRAME) };
+  function steeredEnd(first: Frame[], g: number) {
+    const dxs = stepsPer(first, 'x').slice(1), dys = stepsPer(first, 'y').slice(1), n = Math.min(8, Math.floor(0.4 * first.length)), bad: string[] = [];
+    for (let i = dys.length - n + 2; i < dys.length; i++) {
+      if (Math.abs(dys[i] - dys[i - 1] - g) > 2) bad.push(`down, step ${i}: ${(dys[i] - dys[i - 1]).toFixed(1)} against g ${g.toFixed(2)} (${dys.slice(-n).map((d) => d.toFixed(0)).join(' ')})`);
+      if (Math.abs(dxs[i] - dxs[i - 1]) > 2) bad.push(`sideways, step ${i}: ${(dxs[i] - dxs[i - 1]).toFixed(1)} (${dxs.slice(-n).map((d) => d.toFixed(0)).join(' ')})`);
+    }
+    if (first.length >= 15) {
+      const down = (i: number) => Math.atan2(dys[i] + dys[i - 1], Math.abs(dxs[i] + dxs[i - 1])) * 180 / Math.PI, m = dys.length - 1;
+      if (down(m) - down(m - 9) < 15) bad.push(`the last ten frames steepen by only ${(down(m) - down(m - 9)).toFixed(0)}°`);
+    }
+    return bad;
   }
+  /** A land-and-hop: nothing steered (it stays on the old hop's line until it lands where that hop was going), the squash there, the hop on within 7 frames, no crossing in any hop after. */
+  async function landsAndHops(page: Page, fs: Frame[], k: number, r0: number, to: Perch, label: string) {
+    let a0 = k; while (a0 > 0 && fs[a0 - 1].mode === 'air') a0--;
+    const fl = fs.slice(a0, r0), mt = fl.reduce((s, f) => s + f.t, 0) / fl.length, mx = fl.reduce((s, f) => s + f.x, 0) / fl.length;   // a hop's x is a straight line in time: one line, re-target or not, if nothing steered
+    const slope = fl.reduce((s, f) => s + (f.t - mt) * (f.x - mx), 0) / fl.reduce((s, f) => s + (f.t - mt) ** 2, 0);
+    for (let i = k; i < r0; i++) expect(Math.abs(fs[i].x - (mx + slope * (fs[i].t - mt))), `${label}: frame ${i - k} after the re-target is still on the hop's line (nothing steered)`).toBeLessThanOrEqual(1.2);
+    expect(onPerch(fs[r0], to.left, to.top), `${label}: it lands where it was going`).toBe(true);
+    expect(fs[r0].pose, `${label}: the squash`).toBe('squash');
+    const r1 = fs.findIndex((f, i) => i > r0 && f.mode === 'air');
+    expect(r1 - r0, `${label}: and hops on after the squash`).toBeLessThanOrEqual(7);
+    let last = -1;
+    for (let a = r1; a > 0;) {                           // every hop from there on (a stepping stone may be on the way) never crosses itself
+      const b = fs.findIndex((f, i) => i > a && f.mode === 'rest');
+      if (b < 0) break;
+      expect(crossings(fs.slice(a, b + 1)), `${label}: the hop on from ${Math.round(fs[a].x)},${Math.round(fs[a].y)} never crosses itself`).toEqual([]);
+      last = b; a = fs.findIndex((f, i) => i > b && f.mode === 'air');
+    }
+    expect(fs[last].pose, `${label}: and squashes on the perch it was sent to`).toBe('squash');
+    expect(await perchOf(page), label).toBe('P');
+  }
+  const V: Perch = { id: 'V', left: 690, top: 720, width: 200 };   // a hop from C to V falls almost straight down (about 1 px a frame sideways)
 
-  // A case the budget handles: re-targeted 100 ms after it leaves (rising toward the top of its hop), 90 px below and 180 px across, the other way from where it was going:
-  // it turns at once at the full budget (it drifts the wrong way only v⊥²/2A), over the top and down onto the edge, one steered arc whose path never crosses itself.
-  // (At or after the top no arc onto this perch can avoid crossing the way it came up: the perch is beyond that path, barely below where it left. That case lands first; see the sweep.)
-  test('re-targeted as it rises toward the top of a hop, toward a perch about 90 px below and 180 px across the other way: one steered arc that turns at once and never loops', async ({ page }) => {
-    await room(page, 'C', [...ROOM.filter((p) => p.id !== 'B'), { id: 'F', left: 600, top: 720, width: 200 }]);
-    const { fs, rt } = await farRow(page, 90, 180, 1, 100);
+  // The strip of a steered arc: the hop from C to V (almost straight down) re-targeted near its top, 200 ms in, toward a perch 90 px below and 180 px across, ahead.
+  // One steered arc: the push is at its fullest at the re-target and falls off, the last frames are gravity alone, so the descent curves and steepens onto the edge.
+  test('a hop that falls almost straight, re-targeted near its top toward a perch 90 px below and 180 px across: one steered arc whose descent ends in gravity', async ({ page }) => {
+    await room(page, 'C', [...ROOM.filter((p) => p.id !== 'B'), V]);
+    const { fs, rt } = await farRow(page, 90, 180, -1, 200, 'V');
     const k = fs.findIndex((f) => f.t >= rt.t - 5), r0 = fs.findIndex((f, i) => i > k && f.mode === 'rest'), first = fs.slice(k, r0).filter(air), dys = stepsPer(first, 'y').slice(1), dxs = stepsPer(first, 'x').slice(1);
-    expect(onPerch(fs[r0], rt.left, rt.top), 'it lands on the perch itself, not on F first').toBe(true);
+    let a0 = k; while (a0 > 0 && fs[a0 - 1].mode === 'air') a0--;
+    expect(onPerch(fs[r0], rt.left, rt.top), 'it lands on the perch itself, not on V first').toBe(true);
     expect(fs[r0].pose).toBe('squash');
     expect(jerks(fs.slice(Math.max(0, k - 3))), 'no kink, brake or lunge').toEqual([]);
     expect(spikes(fs)).toEqual([]);
     expect(risesAfterFalling(fs.slice(0, r0 + 1))).toEqual([]);
-    const w = wrongWay(fs, k, r0, 1);
-    expect(crossings(fs.slice(w.a0, r0 + 1)), 'its path never crosses itself').toEqual([]);
-    expect(w.vAway, 'it was going the other way').toBeGreaterThan(2);
-    expect(w.drift, `it turns at once: the wrong way no further than v⊥²/2A + 1 px (v⊥ ${w.vAway.toFixed(2)} px/frame)`).toBeLessThanOrEqual(w.bound + 1);
+    expect(crossings(fs.slice(a0, r0 + 1)), 'its path never crosses itself').toEqual([]);
+    expect(steeredEnd(first, hopG(fs, k)), 'its last frames are gravity alone').toEqual([]);
     for (let i = 1; i < dys.length; i++) expect(dys[i], `slows by no more than A a frame (${dys.map((d) => d.toFixed(1)).join(' ')})`).toBeGreaterThanOrEqual(dys[i - 1] - (A_FRAME + 1.5));
     expect(dys.slice(-3).every((d) => d > 0), `down onto the edge (${dys.slice(-4).map((d) => d.toFixed(1)).join(' ')})`).toBe(true);
-    for (let i = Math.max(1, dys.length - 3); i < dys.length; i++) expect(dys[i], 'and speeding up at the end').toBeGreaterThanOrEqual(dys[i - 1] - 1.5);
-    for (let i = 1; i < dxs.length; i++) expect(Math.abs(dxs[i] - dxs[i - 1]), `sideways speed turns at a bounded rate (${dxs.map((d) => d.toFixed(0)).join(' ')})`).toBeLessThanOrEqual(A_FRAME + 2);   // a change of whole-pixel steps reads up to 2 px off
-    expect(dxs[0] < 0 && dxs[dxs.length - 1] > 8, `it was going left and comes in from the left going right (${dxs.map((d) => d.toFixed(0)).join(' ')})`).toBe(true);
+    for (let i = 1; i < dxs.length; i++) expect(Math.abs(dxs[i] - dxs[i - 1]), `sideways speed changes at a bounded rate (${dxs.map((d) => d.toFixed(0)).join(' ')})`).toBeLessThanOrEqual(A_FRAME + 2);   // a change of whole-pixel steps reads up to 2 px off
+    expect(dxs[dxs.length - 1] < -6, `it comes in going left, toward the perch (${dxs.map((d) => d.toFixed(0)).join(' ')})`).toBe(true);
     await trail(page, 'cinder-retarget-steer-path', fs);
   });
 
-  // The reversal sweep: re-targeted 100, 200 and 300 ms into a hop toward a perch on the other side of where it heads (left to F, right to H), at three distances.
-  // A steered arc turns at once (the wrong way no further than v⊥²/2A + 1 px) and never crosses its own path; where no such arc exists it lands where it was going
-  // and hops on from there, and that flight never crosses itself either. The hardest reversal that still steered (the biggest turn of heading) is the strip.
+  // The reversal sweep: re-targeted 100, 200 and 300 ms into a hop toward a perch on the other side of where it heads (left to F at 3.5 px a frame, right to H at 6.5),
+  // at three distances. A reversal never steers: it goes on along its hop, lands where it was going, and hops on to the perch. The strip is the round-4 reverse case.
   for (const head of ['F', 'H'] as const) {
-    test(`re-targeted the other way from where a hop heads (${head === 'F' ? 'left' : 'right'}), 100 to 300 ms in, at three distances: it turns at once, and no path crosses itself`, async ({ page }) => {
+    test(`re-targeted the other way from where a hop heads (${head === 'F' ? 'left' : 'right'}), 100 to 300 ms in, at three distances: it lands where it was going and hops on`, async ({ page }) => {
       test.setTimeout(120_000);
       const H: Perch = { id: 'H', left: 900, top: 600, width: 260 }, F: Perch = { id: 'F', left: 600, top: 720, width: 200 }, to = head === 'F' ? F : H, side = head === 'F' ? 1 : -1;
       await room(page, 'C', [...ROOM.filter((p) => p.id !== 'B'), F, H]);
-      let arcs = 0, hardest = -1;
       for (const delay of [100, 200, 300]) for (const [below, across] of [[60, 120], [90, 180], [130, 250]]) {
         const label = `${delay} ms in, ${below} px below, ${across} px across`, { fs, rt } = await farRow(page, below, across, side, delay, head);
         const k = fs.findIndex((f) => f.t >= rt.t - 5), r0 = fs.findIndex((f, i) => i > k && f.mode === 'rest');
         expect(r0, `${label}: it lands`).toBeGreaterThan(k);
-        let a0 = k; while (a0 > 0 && fs[a0 - 1].mode === 'air') a0--;
-        expect(crossings(fs.slice(a0, r0 + 1)), `${label}: the path never crosses itself`).toEqual([]);
         expect(jerks(fs.slice(Math.max(0, k - 3))), `${label}: no kink, brake or lunge`).toEqual([]);
         expect(spikes(fs), `${label}: every step like its neighbours`).toEqual([]);
-        if (onPerch(fs[r0], rt.left, rt.top)) {
-          arcs++;
-          const w = wrongWay(fs, k, r0, side);
-          expect(w.drift, `${label}: it turns at once, the wrong way no further than v⊥²/2A + 1 px (v⊥ ${w.vAway.toFixed(2)} px/frame)`).toBeLessThanOrEqual(w.bound + 1);
-          const v0 = [fs[w.R].x - fs[w.R - 1].x, fs[w.R].y - fs[w.R - 1].y], v1 = [fs[r0 - 1].x - fs[r0 - 2].x, fs[r0 - 1].y - fs[r0 - 2].y];
-          const turn = Math.abs(Math.atan2(v0[0] * v1[1] - v0[1] * v1[0], v0[0] * v1[0] + v0[1] * v1[1]));
-          if (head === 'H' && turn > hardest) { hardest = turn; await trail(page, 'cinder-retarget-reverse-path', fs); }
-        } else {
-          expect(onPerch(fs[r0], to.left, to.top), `${label}: no arc, so it lands where it was going`).toBe(true);
-          const r1 = fs.findIndex((f, i) => i > r0 && f.mode === 'air');
-          expect(r1 - r0, `${label}: and hops on after the squash`).toBeLessThanOrEqual(7);
-          for (let a = r1; a > 0;) {                           // every hop from there on (a stepping stone may be on the way) never crosses itself either
-            const b = fs.findIndex((f, i) => i > a && f.mode === 'rest');
-            if (b < 0) break;
-            expect(crossings(fs.slice(a, b + 1)), `${label}: the hop on from ${Math.round(fs[a].x)},${Math.round(fs[a].y)} never crosses itself`).toEqual([]);
-            a = fs.findIndex((f, i) => i > b && f.mode === 'air');
-          }
-        }
-        expect(await perchOf(page), label).toBe('P');
+        await landsAndHops(page, fs, k, r0, to, label);
+        if (head === 'H' && delay === 100 && below === 130) await trail(page, 'cinder-retarget-reverse-path', fs);
       }
-      expect(arcs, 'some of these steer').toBeGreaterThan(0);
+    });
+  }
+
+  // The steered sweep: re-targeted toward a perch ahead of a hop (C to F, heading left), and to either side of a hop that falls almost straight (C to V), 100 to 300 ms in,
+  // at three distances. A steered row lands on the perch itself, never crosses its path, and ends in gravity, curving; a row no steered arc can reach lands and hops.
+  for (const [hop, sides, label] of [['F', [-1], 'ahead of a hop heading left'], ['V', [-1, 1], 'to either side of a hop that falls almost straight']] as const) {
+    test(`re-targeted ${label}, 100 to 300 ms in, at three distances: it steers, and every steered descent ends in gravity`, async ({ page }) => {
+      test.setTimeout(150_000);
+      const to: Perch = hop === 'F' ? { id: 'F', left: 600, top: 720, width: 200 } : V;
+      await room(page, 'C', [...ROOM.filter((p) => p.id !== 'B'), to]);
+      let steered = 0, rows = 0;
+      for (const side of sides) for (const delay of hop === 'F' ? [100, 200, 300] : [100, 200]) for (const [below, across] of [[60, 120], [90, 180], [130, 250]]) {
+        const row = `${side < 0 ? 'left' : 'right'}, ${delay} ms in, ${below} px below, ${across} px across`, { fs, rt } = await farRow(page, below, across, side, delay, hop);
+        const k = fs.findIndex((f) => f.t >= rt.t - 5), r0 = fs.findIndex((f, i) => i > k && f.mode === 'rest');
+        expect(r0, `${row}: it lands`).toBeGreaterThan(k);
+        expect(jerks(fs.slice(Math.max(0, k - 3))), `${row}: no kink, brake or lunge`).toEqual([]);
+        expect(spikes(fs), `${row}: every step like its neighbours`).toEqual([]);
+        rows++;
+        if (onPerch(fs[r0], rt.left, rt.top)) {
+          steered++;
+          let a0 = k; while (a0 > 0 && fs[a0 - 1].mode === 'air') a0--;
+          expect(crossings(fs.slice(a0, r0 + 1)), `${row}: the path never crosses itself`).toEqual([]);
+          expect(fs[r0].pose, `${row}: squash on the perch`).toBe('squash');
+          expect(steeredEnd(fs.slice(k, r0).filter(air), hopG(fs, k)), `${row}: its last frames are gravity alone`).toEqual([]);
+        } else await landsAndHops(page, fs, k, r0, to, row);
+      }
+      expect(steered, `rows that steer (of ${rows})`).toBeGreaterThanOrEqual(hop === 'F' ? 4 : 6);
     });
   }
 

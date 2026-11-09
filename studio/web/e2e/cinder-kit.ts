@@ -21,15 +21,17 @@ export type Frame = {
   ink: number | null; clipTop: number | null;              // the top of its highest drawn pixel, and the top inset of the clip on its layer (null: no clip)
   clipped: boolean;                                        // the layer has a clip and the whole body is outside it: Cinder is not seen
 };
-export type Recording = { frames: Frame[]; layout: string[]; long: number[] };
-type Rec = { on: boolean; f: Frame[]; layout: Set<string>; long: number[]; stop?: () => void };
+/** A marker in the frame log: the tab went `hidden` or `visible`, between frame `at - 1` and frame `at` (frames are classified by where they sit, never by their time stamps). */
+export type Mark = { type: 'hidden' | 'visible'; at: number };
+export type Recording = { frames: Frame[]; layout: string[]; long: number[]; marks: Mark[] };
+type Rec = { on: boolean; f: Frame[]; layout: Set<string>; long: number[]; marks: Mark[]; stop?: () => void };
 type W = Window & { __rec?: Rec };
 
 /** Records from the first frame of the next page load (a mount is recorded, not just what follows it). Call before `goto`; stop with `stopRecording`. */
 export async function recordFromLoad(page: Page) {
   await page.addInitScript((anchor) => {
     const w = window as W;
-    const rec: Rec = { on: true, f: [], layout: new Set(), long: [] };
+    const rec: Rec = { on: true, f: [], layout: new Set(), long: [], marks: [] };
     w.__rec = rec;
     rec.stop = () => { rec.on = false; };
     const frame = (now: number) => {
@@ -52,14 +54,17 @@ export async function record(page: Page) {
   await page.evaluate((anchor) => {
     const w = window as W;
     w.__rec?.stop?.();
-    const rec: Rec = { on: true, f: [], layout: new Set(), long: [] };
+    const rec: Rec = { on: true, f: [], layout: new Set(), long: [], marks: [] };
     w.__rec = rec;
+    // the visibility event goes into the same log: a frame sampled after it (whatever its rAF time stamp) shows what came after it
+    const onVis = () => { if (rec.on) rec.marks.push({ type: document.hidden ? 'hidden' : 'visible', at: rec.f.length }); };
+    document.addEventListener('visibilitychange', onVis);
     const q = (s: string) => document.querySelector<HTMLElement>(s);
     const at = (el: HTMLElement) => { const t = getComputedStyle(el).transform; if (!t || t === 'none') return [0, 0, 1]; const m = new DOMMatrix(t); return [m.m41, m.m42, m.a]; };
     const LAYOUT = ['.k-cinder-layer', '.k-cinder-live', '.k-cinder-live__shadow', '.k-cinder-live__body'];
     let po: PerformanceObserver | null = null;
     try { po = new PerformanceObserver((l) => l.getEntries().forEach((e) => rec.long.push(e.duration))); po.observe({ type: 'longtask' }); } catch { /* not everywhere */ }
-    rec.stop = () => { rec.on = false; po?.disconnect(); };
+    rec.stop = () => { rec.on = false; po?.disconnect(); document.removeEventListener('visibilitychange', onVis); };
     // sampled once the frame's callbacks are done (Cinder's own frame included), so a frame is read as it was drawn, never one frame behind
     const frame = (now: number) => {
       if (!rec.on) return;
@@ -84,7 +89,7 @@ export async function record(page: Page) {
   }, ANCHOR);
 }
 export async function stopRecording(page: Page): Promise<Recording> {
-  return page.evaluate(() => { const w = window as W; const r = w.__rec!; r.stop?.(); return { frames: r.f, layout: [...r.layout], long: r.long }; });
+  return page.evaluate(() => { const w = window as W; const r = w.__rec!; r.stop?.(); return { frames: r.f, layout: [...r.layout], long: r.long, marks: r.marks }; });
 }
 
 /** The room: a stage over the page (so only what is set up here is seen), and perches in it. `fixed` positions are viewport pixels. */

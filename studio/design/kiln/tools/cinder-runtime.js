@@ -172,8 +172,8 @@
      let go with the speed of the pointer, and lands on the perch nearest where that speed would take it: gravity down, a spring sideways.
      Every trip starts from where it is on screen and carries its speed (gravity decides the time, so a flight that can reach its perch comes down onto the edge
      and never goes up through it; sideways it turns at a bounded rate and lands on the nearest reachable part of the edge, then walks to where it was sent);
-     a newer trip re-targets it in the air without a lunge (going the wrong way it turns at once, and its path never crosses itself: where no arc can, it lands
-     where it was going and hops on), a press holds it where it is. Its perch moving is followed 1:1 while it is scrolled,
+     a newer trip re-targets it in the air without a lunge (it steers only toward a place ahead of it, and the end of a steered arc is gravity alone; sent back the other way,
+     or where no arc reaches, it lands where it was going and hops on), a press holds it where it is. Its perch moving is followed 1:1 while it is scrolled,
      dragged, animated or resized, and a perch that jumps eases it along, never a snap; a perch that goes sends it home in that very frame. Its body, not only
      its edge, must be inside the scroller it sits in, and the whole layer is clipped to that scroller while it rests there. A hidden tab pauses it; back, if its place moved,
      it is simply there, faded in.
@@ -605,68 +605,62 @@
       legs.push(seat);
       return legs;
     }
-    /* An arc in the air (a plan from planArc) t ms after it starts, from where it started: [x, y, vx, vy]. Down: gravity, plus the push the fall's own time cannot give
-       (eased in and out over the part after the turn: q(u) = 2u³ − u⁴). Sideways: the turn at the full budget (a1 for ts ms, until the sideways speed is zero), then one constant push (ax). */
+    /* An arc in the air (a plan from planArc) t ms after it starts, from where it started: [x, y, vx, vy]. Gravity, plus one push (ax, ay) that is at its fullest in the
+       frame it starts and falls off in a straight line to nothing L ms later; from there on it is gravity alone. Turned the wrong way (only when it hardly moves sideways),
+       it first pushes sideways at the full budget (a1) for ts ms, until it stops going that way. */
+    function arcPd(s, L) { return s <= L ? s * s / 2 - s * s * s / (6 * L) : L * L / 3 + L * (s - L) / 2; }   // how far a push of 1 that falls off over L ms has moved it after s ms
+    function arcPv(s, L) { return s <= L ? s - s * s / (2 * L) : L / 2; }                                      // and how fast
     function arcAt(P, t) {
-      var ts = P.ts, L = P.T - ts, s = Math.max(0, t - ts), u = L > 0 ? s / L : 1, k = Math.min(t, ts);
-      return [P.vx * t + P.a1 * k * (t - k / 2) + P.ax * s * s / 2, P.vy * t + P.g * t * t / 2 + P.ey * u * u * u * (2 - u),
-        P.vx + P.a1 * k + P.ax * s, P.vy + P.g * t + (L > 0 ? P.ey * u * u * (6 - 4 * u) / L : 0)];
+      var k = Math.min(t, P.ts), s = Math.max(0, t - P.ts), X1 = P.vx * k + P.a1 * k * k / 2, V1 = P.vx + P.a1 * k;
+      return [X1 + V1 * s + P.ax * arcPd(s, P.L), P.vy * t + P.g * t * t / 2 + P.ay * arcPd(s, P.L), V1 + P.ax * arcPv(s, P.L), P.vy + P.g * t + P.ay * arcPv(s, P.L)];
     }
-    function arcPush(P, t) { var L = P.T - P.ts, u = (t - P.ts) / L; return [t < P.ts ? P.a1 : P.ax, t > P.ts ? P.ey * 12 * u * (1 - u) / (L * L) : 0]; }
-    /* The arc a body already moving at v (px/ms) takes onto seat's edge under gravity g, or null. Every push beyond gravity comes from one budget, |a − g| <= A (the hop's own
-       sideways bound), and acts from the first frame: no push eased in. Moving away from where it lands, it turns at the full budget at once, sideways, until it stops going the wrong
-       way (it drifts the least there is, v²/2A); then one constant push sideways lands it. Moving toward it, one constant push from the first frame. Each part is a constant push, so
-       the path bends one way only and the speed toward the target never falls back. Down it is gravity, at the fall's own time whenever it can be (T starts there and grows by 6%,
-       up to 700 ms, a normal hop's time); a longer time takes a push eased in and out after the turn, and then it still never rises once it falls and comes down onto the edge,
-       speeding up. When it steers a flight it is already in, the arc is kept only if it bends one way, never crosses the path flown since it left the ground (or its own), and
-       passes no nearer than 2 px to it. Not when it goes on to the landing it was already making (on), nor for a drop or a fling, whose flight starts here. It lands on the clear place nearest where it was sent; none in reach: the nearest place. */
+    function arcPush(P, t) { if (t < P.ts) return [P.a1, 0]; var w = Math.max(0, 1 - (t - P.ts) / P.L); return [P.ax * w, P.ay * w]; }
+    /* The arc a body already moving at v (px/ms) takes onto seat's edge under gravity g, or null. Cinder is a hopper, not a flyer: it steers only where that cannot look
+       wrong, and everywhere else it lands and hops (journey). Steering a flight it is already in, it lands only ahead of itself, the way it is going, unless it hardly moves
+       sideways (under 2 px a frame): a reversal never steers. Every push beyond gravity comes from one budget, |a − g| <= A (the hop's own sideways bound); it is at its fullest
+       in the re-target frame and falls off in a straight line, so that the last 8 frames of the flight (or its last 40%, if that is less) are gravity alone and the descent curves
+       and steepens like anything thrown. Down it is gravity at the fall's own time whenever it can be (T starts there and grows by 6%, up to 700 ms, a normal hop's time); with a
+       longer time the push holds it up early, and then it still never rises once it falls and comes down onto the edge, speeding up. A flight it is already in is also kept from
+       crossing the path flown since it left the ground (or its own), and from passing nearer than 2 px to it. Not so when it goes on to the landing it was already making (on),
+       nor for a drop or a fling, whose flight starts here. It lands on the clear place nearest where it was sent; none in reach: the nearest place. */
     function planArc(seat, v, g, x0, y0, on) {
       var d0 = seatPt(seat), rr = rect(seat.el), mg = margin(rr), SL = rr.left + mg, SR = Math.max(SL, rr.right - mg);
       var vx = v[0], vy = v[1], dy = d0.y - y0, vcap = Math.max(1.5 * Math.hypot(vx, vy), 1), A = 0.012, VMIN = 0.12;
-      if (vy >= 0 && dy <= 0 && dy > -1.5 && x0 >= SL - 4 && x0 <= SR + 4) { var lx = cClamp(x0, SL, SR); return { T: 1, land: lx, vx: vx, vy: vy, g: g, ts: 0, a1: 0, ax: 2 * (lx - x0 - vx), ey: dy - vy - g / 2 }; }   // on the edge already: it lands now
+      if (vy >= 0 && dy <= 0 && dy > -1.5 && x0 >= SL - 4 && x0 <= SR + 4) { var lx = cClamp(x0, SL, SR); return { T: 1, L: 1, land: lx, vx: vx, vy: vy, g: g, ts: 0, a1: 0, ax: 3 * (lx - x0 - vx), ay: 3 * (dy - vy - g / 2) }; }   // on the edge already: it lands now
       var disc = vy * vy + 2 * g * dy, Ty = disc >= 0 ? (-vy + Math.sqrt(disc)) / g : 0, T0 = Ty > 0 ? Math.max(Ty, 1) : 30, obs = obstacles(rr), clear = [], all = [];
       for (var px = mg; px <= rr.width - mg + 0.5; px += 3) { all.push(rr.left + px); if (Math.round(px - mg) % 6 === 0 && covered(obs, rr.left + px, rr.top) <= 4) clear.push(rr.left + px); }
       all.push(cClamp(x0 + vx * T0, SL, SR));                                   // and where it lands with no push at all: in reach even when the edge is under a frame away
+      if (on) clear.push(all[all.length - 1]);                                  // going on to the landing it was making: that very place, so the flight goes on unchanged
       var nearest = function (a, b) { return Math.abs(a - d0.x) - Math.abs(b - d0.x); }, steer = !on && path.length > 1;   // steering a flight it is already in (a drop or a fling starts one here: no path behind it)
+      var ahead = steer && Math.abs(vx) >= 0.12;                                // 2 px a frame sideways: it only lands the way it is going
       clear.sort(nearest); all.sort(nearest);
       return search(clear) || search(all);
       function search(xs) {
         for (var T = T0; T <= Math.max(700, T0 * 1.3); T *= 1.06) {
-          var down = [];                                                         // the vertical part for this time, straight on [0] and after a turn [1]
+          var tail = Math.min(8 * 16.7, 0.4 * T);                                // the end of the flight that is gravity alone
           for (var k = 0; k < xs.length; k++) {
-            var D = xs[k] - x0, rev = vx * D < 0 ? 1 : 0, ts = rev ? Math.abs(vx) / A : 0, L = T - ts;
-            if (L <= 0) continue;                                                // it cannot even turn before it lands
-            var V = down[rev] == null ? (down[rev] = vertical(T, ts)) : down[rev];
-            if (!V) continue;
-            var a1 = rev ? (D > 0 ? A : -A) : 0, ax = rev ? 2 * (D + a1 * ts * ts / 2) / (L * L) : 2 * (D - vx * T) / (T * T);
-            if (ax * ax + V.peak * V.peak > A * A) continue;                     // one budget for both
-            if (!rev && ax * vx < 0 && (vx + ax * T) * vx < 0) continue;          // slowing toward the place, it never turns back from it
-            var P = { T: T, land: xs[k], vx: vx, vy: vy, g: g, ts: ts, a1: a1, ax: ax, ey: V.ey };
-            if (Math.abs(arcAt(P, T)[2]) > vcap) continue;
-            if (!steer || (bendsOneWay(P) && clearOfPath(P))) return P;
+            var D = xs[k] - x0;
+            if (ahead && D * vx < 0) continue;                                   // behind it: a reversal, it lands and hops instead
+            var rev = vx * D < 0, ts = rev ? Math.abs(vx) / A : 0, a1 = rev ? (D > 0 ? A : -A) : 0, L = T - tail - ts;
+            if (L <= 0) continue;
+            var K = arcPd(T - ts, L), ax = (D - vx * ts - a1 * ts * ts / 2 - (vx + a1 * ts) * (T - ts)) / K, ay = (dy - vy * T - g * T * T / 2) / K;
+            if (ax * ax + ay * ay > A * A) continue;                             // one budget for both
+            var P = { T: T, L: L, land: xs[k], vx: vx, vy: vy, g: g, ts: ts, a1: a1, ax: ax, ay: ay }, ve = arcAt(P, T)[2];
+            if (!rev && ax * vx < 0 && ve * vx < 0) continue;                     // slowing toward the place, it never turns back from it
+            if (Math.abs(ve) > vcap || !falls(P)) continue;
+            if (!steer || clearOfPath(P)) return P;
           }
         }
         return null;
       }
-      function vertical(T, ts) {
-        var L = T - ts, ey = dy - vy * T - g * T * T / 2, peak = 3 * Math.abs(ey) / (L * L), P = { T: T, vx: 0, vy: vy, g: g, ts: ts, a1: 0, ax: 0, ey: ey }, fell = vy >= VMIN;
-        if (peak > A) return false;
-        for (var i = 1; i <= 32; i++) {
-          var t = T * i / 32, w = arcAt(P, t)[3];
+      function falls(P) {
+        var fell = vy >= VMIN;
+        for (var i = 1; i <= 40; i++) {
+          var t = P.T * i / 40, w = arcAt(P, t)[3];
           if (w >= VMIN) fell = true; else if (fell) return false;              // once it falls it never slows to a stop or goes back up
-          if (T - t <= 50 && P.g + arcPush(P, t)[1] < 0) return false;          // and it speeds up over the last frames: down onto the edge, not creeping onto it
+          if (P.T - t <= 50 && P.g + arcPush(P, t)[1] < 0) return false;        // and it speeds up over the last frames: down onto the edge, not creeping onto it
         }
-        return arcAt(P, T)[3] >= VMIN && { ey: ey, peak: peak };
-      }
-      function bendsOneWay(P) {     // the way its heading turns (v × a / |v|², radians a frame) never changes sign along it; under 0.004 rad a frame it is straight
-        var sg = 0;
-        for (var i = 0; i <= 48; i++) {
-          var t = P.T * i / 48, w = arcAt(P, t), a = arcPush(P, t), om = (w[2] * (P.g + a[1]) - w[3] * a[0]) * 16.7 / Math.max(w[2] * w[2] + w[3] * w[3], 0.004);
-          if (Math.abs(om) < 0.004) continue;
-          if (sg && (om > 0 ? 1 : -1) !== sg) return false;
-          sg = om > 0 ? 1 : -1;
-        }
-        return true;
+        return arcAt(P, P.T)[3] >= VMIN;
       }
       function clearOfPath(P) {
         var n = Math.max(8, Math.ceil(P.T / 8)), pts = [], m = path.length, i, j;
@@ -687,7 +681,7 @@
     async function hop(seat, o) {   // to a seat (read every frame, so a moving perch is followed); lands on it
       o = o || {};
       var x0 = st.x, y0 = st.y, d0 = seatPt(seat), dx = d0.x - x0, dy = d0.y - y0, dist = Math.hypot(dx, dy);
-      var ms = o.ms || cClamp(300 + dist * 0.8, 350, 700), h = o.h != null ? o.h : cClamp(14 + dist * 0.2, 14, 80), sp = o.v ? Math.hypot(o.v[0], o.v[1]) : 0, shift = 0, landPx = null, plan = null, gr = cClamp(o.g || 0.0026, 0.0012, 0.006);
+      var ms = o.ms || cClamp(300 + dist * 0.8, 350, 700), h = o.h != null ? o.h : cClamp(14 + dist * 0.2, 14, 80), sp = o.v ? Math.hypot(o.v[0], o.v[1]) : 0, shift = 0, landPx = null, plan = null, gr = cClamp(o.g || 0.0026, 0.0012, 0.006), byLive = null;
       if (st.mode !== 'air') path = [[x0, y0]];          // it leaves the ground here
       if (o.v) {
         // Already moving: it goes on from where it is at the speed it has, on both axes, under the flight's own gravity; any push beyond gravity is one vector within a fixed budget
@@ -700,6 +694,7 @@
           if (sp > 0.5) ms = cClamp(1.6 * dist / sp, 200, ms);
           for (var m2 = ms, j = 0; j < 14; j++, m2 *= 1.2) { var ve = 2 * dx / m2 - vx; if (Math.abs(ve - vx) / m2 <= A && Math.abs(ve) <= Math.max(vcap, 1.6)) break; }
           ms = Math.min(m2, 2500);
+          if (dy >= 0 && 2 * (dy - o.v[1] * ms) / (ms * ms) >= 0.0012) byLive = o.v[1] * ms;   // down to the perch (or level): it goes on at the speed it has down too, falling, not a new jump
         }
       }
       var src = o.from ? rect(o.from) : null, goal = M.point({ x: d0.x, y: d0.y, response: 0.12 });   // a perch that jumps mid-hop is followed by a spring, not a jump
@@ -722,8 +717,9 @@
           st.x = x0 + w[0] + mx * bl; st.y = y0 + w[1] + my * bl;
           flying.v = [w[2] + mx * bv, w[3] + my * bv];
           gAir = gr;                                    // this flight's gravity: a trip that re-targets it goes on with the same
-        } else {         // y(p) = y0 + b·p + (dd − b)·p²; a push-off carries its sideways speed exactly
+        } else {         // y(p) = y0 + b·p + (dd − b)·p²; a push-off carries its sideways speed exactly, and going down to its perch its speed down too
           if (o.v) bx = o.v[0] * ms;
+          if (byLive != null) b = byLive;
           gAir = cClamp(2 * (dd - b) / (ms * ms), 0.0012, 0.006);
           st.x = x0 + bx * p + (ex - bx) * p * p;
           st.y = y0 + b * p + (dd - b) * p * p;
