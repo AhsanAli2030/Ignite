@@ -1,7 +1,7 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { quiet, record as recordCinder, stopRecording as stopCinder, type Frame as CinderFrame } from '../cinder-kit';
-import { animated, easesOut, filmed, frameOf, longWhileMoving, midway, record, series, steps, stopRecording, type Recording } from '../motion-kit';
+import { animated, easesOut, filmed, frameOf, longWhileMoving, midway, record, series, steps, stopRecording, times, type Recording } from '../motion-kit';
 
 /**
  * Motion and interaction physics (Task 18), measured in the page frame by frame: the computed opacity, transform and filter of the elements
@@ -154,7 +154,7 @@ test.describe('the splitter', () => {
 
   test('past half the minimum, letting go folds it: the edge springs to the rail, the pane clears on the way, the rail fades in', async ({ page }) => {
     const g = await grip(page);
-    await record(page, { convo: '.s-convo', rail: '.s-body > .k-rail', edge: '.s-body > .k-split', inner: '.s-brief-split > .k-split' });
+    await record(page, { convo: '.s-convo', rail: '.s-body > .k-rail', edge: '.s-body > .k-split', inner: '.s-brief-split > .k-split', brief: '.s-brief-body', briefSplit: '.s-brief-split' });
     await page.mouse.move(g.x, g.y);
     await page.mouse.down();
     for (const raw of [360, 300, 240, 180, 140, 110]) { await page.mouse.move(g.x + (raw - 420), g.y); await sleep(70); }
@@ -178,7 +178,13 @@ test.describe('the splitter', () => {
     expect(fade.length, 'the rail fades in').toBeGreaterThan(0);
     onlyMoves(r, 'convo');
     noLongTask(r);
-    // the split inside the panel (the brief and its map) is its own: it never takes the outer edge's columns (a custom property is inherited)
+    // the split inside the panel (the brief and its map) is its own: it never takes the outer edge's columns (a custom property is inherited). The brief's own
+    // width shows it: it is its split's share (clamp(300px, 36%, 400px)) in every frame, however wide the panel gets; with the outer edge's columns inherited it is
+    // drawn at the outer edge's width, which falls from 400 to 48 px as the outer pane folds
+    const brief = series(r.frames, 'brief', (l) => l.w), room = series(r.frames, 'briefSplit', (l) => l.w);
+    expect(brief.length, 'the brief pane was measured in every frame').toBe(series(r.frames, 'edge', (l) => l.w).length);
+    expect(brief.map((b, i) => Math.abs(b - Math.max(300, Math.min(0.36 * room[i], 400)))).filter((d) => d > 1.5), 'in every frame the brief is its own share of its split').toEqual([]);
+    expect(Math.min(...brief), 'and never narrower than its own minimum').toBeGreaterThanOrEqual(300);
     expect(new Set(series(r.frames, 'inner', (l) => l.w)), 'the brief\u2019s own hairline stays a hairline, 1 px wide, the whole way').toEqual(new Set([1]));
     expect(JSON.parse((await page.evaluate(() => localStorage.getItem('studio-pane-chat')))!)).toMatchObject({ fold: 'a' });
   });
@@ -481,6 +487,43 @@ test.describe('menus and popovers', () => {
     const m = await floats(page, page.getByRole('button', { name: 'Versions' }), '.k-versions');
     check(m);
   });
+
+  // the running app is a document of its own: a press in it never reaches this one, the window loses focus to the frame instead (menu.tsx)
+  const layout = '.k-topbar__right .k-menu-anchor:has([aria-label="Layout"]) .k-menu';
+
+  test('a click inside the preview frame with a menu open closes it, animated (a pointer did it)', async ({ page }) => {
+    await expect(page.locator('iframe')).toBeVisible();
+    await page.getByRole('button', { name: 'Layout' }).click();
+    await expect(page.locator(layout)).toHaveAttribute('data-open', '');
+    await sleep(350);
+    await record(page, { p: layout });
+    await page.frameLocator('iframe').locator('body').click({ position: { x: 20, y: 20 } });
+    await expect(page.locator(layout)).not.toHaveAttribute('data-open', '');
+    await sleep(350);
+    const r = await stopRecording(page);
+    expect(midway(r.frames, 'p', (l) => l.o, 0.04, 0.96).length, 'it fades out: a frame part of the way').toBeGreaterThan(0);
+    expect(maxOf(durations(r, 'p', 'opacity')), 'in a quick fade').toBeLessThanOrEqual(200);
+    onlyMoves(r, 'p'); noLongTask(r);
+  });
+
+  test('a Tab into the preview frame with a menu open closes it at once (a key did it)', async ({ page }) => {
+    await expect(page.locator('iframe')).toBeVisible();
+    await page.getByRole('button', { name: 'Layout' }).click();
+    await expect(page.locator(layout)).toHaveAttribute('data-open', '');
+    await sleep(350);
+    await record(page, { p: layout });
+    let into = false;
+    for (let i = 0; i < 60 && !into; i++) {          // from the bar, through whatever takes focus, into the frame
+      await page.keyboard.press('Tab');
+      into = await page.evaluate(() => document.activeElement instanceof HTMLIFrameElement);
+    }
+    expect(into, 'Tab reached the preview frame').toBe(true);
+    await expect(page.locator(layout)).not.toHaveAttribute('data-open', '');
+    await sleep(350);
+    const r = await stopRecording(page);
+    expect(midway(r.frames, 'p', (l) => l.o, 0.01, 0.99), 'it is gone at once: never part of the way').toEqual([]);
+    expect(animated(r, 'p'), 'nothing animates').toEqual([]);
+  });
 });
 
 test.describe('dialogs', () => {
@@ -528,6 +571,26 @@ test.describe('dialogs', () => {
     await sleep(400);
     const out = await stopRecording(page);
     checkDialog(inn, out, { x: rb.x + rb.width / 2, y: rb.y + rb.height / 2 });
+  });
+
+  test('Usage starts to come in on the press frame (the closed style is computed in that frame, not two frames later)', async ({ page }) => {
+    await page.locator('.k-topbar__crumb').click();
+    await sleep(300);
+    await record(page, { panel: '.k-dialog__panel.s-usage' });
+    await page.evaluate(() => {
+      const m = (window as unknown as { __motion: { t0: number; marks: Record<string, number> } }).__motion;
+      const row = [...document.querySelectorAll<HTMLElement>('.k-menu__item')].find((el) => el.textContent?.trim().startsWith('Usage'))!;
+      m.marks.press = performance.now() - m.t0;
+      row.click();
+    });
+    await expect(page.locator('.k-dialog:has(.s-usage)')).toHaveAttribute('data-open', '');
+    await sleep(400);
+    const r = await stopRecording(page), at = frameOf(r, 'press');
+    // from the first frame the sheet is in the page (mounting it is the page's own work, which a loaded machine stretches) to the first frame it is seen: the transition begins at its start
+    // value in the first frame after the sheet is drawn, and has moved in the next. Waiting two animation frames before opening it made that three or four.
+    const exists = r.frames.findIndex((f, i) => i >= at && f.at.panel), seen = r.frames.findIndex((f, i) => i >= at && (f.at.panel?.o ?? 0) > 0.02);
+    expect(exists, 'the sheet was mounted by the press').toBeGreaterThanOrEqual(0);
+    expect(seen - exists, 'seen to come in two frames after it is drawn at the latest').toBeLessThanOrEqual(2);
   });
 
   test('a key opens and closes a dialog with no motion at all', async ({ page }) => {
@@ -684,25 +747,29 @@ test.describe('toasts', () => {
     await page.mouse.up();
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector('.k-toast')!).transform), { timeout: 5000 }).toBe('none');
     await expect(page.locator('.k-toast')).toHaveCount(1);
-    // a flick: 5 moves of 22 px, 8 ms apart (about 2700 px/s), let go while it is moving; 110 px is short of the 40% line (about 100), the speed carries it
+    // a flick: 3 moves of 16 px, one a frame (about 960 px/s), let go while it is moving at 48 px: that is far short of the 40% line (a share of the toast's width, over 110 px), so
+    // the speed alone carries it: the projected endpoint (about 480 px further) is what decides
     void x0; void y;
-    const hand = await page.evaluate(() => new Promise<{ v: number; xs: number[] }>((done) => {
-      const t = document.querySelector<HTMLElement>('.k-toast')!, r = t.getBoundingClientRect();
+    const hand = await page.evaluate(() => new Promise<{ w: number; at: number; xs: number[] }>((done) => {
+      const t = document.querySelector<HTMLElement>('.k-toast')!, r = t.getBoundingClientRect(), w = t.offsetWidth;
       let x = r.left + 60;
       const yy = r.top + r.height / 2, fire = (type: string) => t.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: yy, pointerId: 9, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, isPrimary: true }));
       fire('pointerdown');
       const xs: number[] = [];
       let i = 0;
       const frame = () => {
-        if (i < 5) { x += 22; i++; fire('pointermove'); requestAnimationFrame(frame); return; }
-        fire('pointerup');
+        if (i < 3) { x += 16; i++; fire('pointermove'); requestAnimationFrame(frame); return; }
         const read = () => { const m = getComputedStyle(t).transform; xs.push(m === 'none' ? 0 : new DOMMatrix(m).m41); };
-        const tick = () => { read(); if (xs.length < 40 && t.isConnected) requestAnimationFrame(tick); else done({ v: 22 / (16.7 / 1000), xs }); };
+        read();                                   // where it is when it is let go
+        fire('pointerup');
+        const tick = () => { read(); if (xs.length < 40 && t.isConnected) requestAnimationFrame(tick); else done({ w, at: xs[0], xs: xs.slice(1) }); };
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(frame);
     }));
-    expect(hand.xs[0], 'let go at about 110 px').toBeGreaterThan(80);
+    expect(hand.at, 'let go at about 48 px').toBeGreaterThan(44);
+    expect(hand.at).toBeLessThan(52);
+    expect(hand.at, 'which is short of the 40% line by more than half').toBeLessThan(0.2 * hand.w);
     expect(Math.max(...hand.xs), 'it is carried off to the right, past its width').toBeGreaterThan(250);
     const run = hand.xs.filter((v) => v > 0);
     expect(steps(run).filter((s) => s < -1), 'and never turns back').toEqual([]);
@@ -805,7 +872,10 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     expect(Math.max(...x), 'it was on its way to Technical').toBeGreaterThan(4);
     expect(Math.max(...x), 'and turned round before it got there').toBeLessThan(57.9);
     expect(x[x.length - 1], 'it ends on Simple').toBeLessThan(2.1);
-    expect(steps(x).filter((s) => Math.abs(s) > 45), 'no frame jumps').toEqual([]);
+    // no frame jumps: a step is at most what the slide's own speed gives in the time between the two frames. The slide is 58 px in 160 ms on ease-out (cubic-bezier(.23, 1, .32, 1)), whose
+    // steepest slope is 1/.23 at its start: 58 x 4.35 / 160 = 1.6 px a ms. A jump back to Simple in one frame (38 px in 17 ms = 2.2 px a ms) is more than that.
+    const at = times(r.frames, 'thumb');
+    expect(steps(x).map((s, i) => [s, 1.6 * (at[i + 1] - at[i]) + 1.5] as const).filter(([s, room]) => Math.abs(s) > room), 'no frame jumps').toEqual([]);
     const peak = x.indexOf(Math.max(...x));
     expect(steps(x.slice(peak)).every((s) => s <= 0.01), 'after it turns it only comes back').toBe(true);
   });

@@ -6,7 +6,7 @@
  * is a Kiln Dialog panel made wide (layout only) with SchemaTable grids, and does what every Kiln dialog does (`useDialogFocus`: focus,
  * the page behind inert, Tab kept inside, Esc, focus back); Close and the backdrop close it too.
  */
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useDialogFocus } from '@/components/kiln/dialog';
 import { Icon } from '@/components/kiln/icon';
 import { tip } from '@/components/kiln/tooltip-attrs';
@@ -49,11 +49,11 @@ function Sheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const id = useId();
   const close = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const [drawn, setDrawn] = useState(false);   // the closed style has been drawn once: from now on `open` is a change the dialog can transition
-  useEffect(() => {
-    let b = 0;
-    const a = requestAnimationFrame(() => { b = requestAnimationFrame(() => setDrawn(true)); });
-    return () => { cancelAnimationFrame(a); cancelAnimationFrame(b); };
+  const [drawn, setDrawn] = useState(false);   // the closed style has been computed once: from now on `open` is a change the dialog can transition
+  useLayoutEffect(() => {
+    void panel.current?.offsetWidth;   // computed here, in the press frame, so the transition starts from it at once (not two frames later)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the second commit is the point: the dialog is drawn closed once, then opened
+    setDrawn(true);
   }, []);
   const onKeyDown = useDialogFocus(open && drawn, onClose, panel, close);   // focus goes in once it is visible
   return (

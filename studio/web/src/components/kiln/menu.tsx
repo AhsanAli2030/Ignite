@@ -50,8 +50,8 @@ export function Menu({ label, end, className, trigger, children }: { label: stri
     focusOn.current = null;
     if (which) { const l = rows(); (which === 'last' ? l[l.length - 1] : l[0])?.focus({ preventScroll: true }); }
     const away = (e: PointerEvent) => { if (!anchor.current?.contains(e.target as Node)) { setInstant(false); setOpen(false); } };
-    // a click inside an iframe (the running app under the bar) never reaches this document: the window loses focus to the frame instead
-    const intoFrame = () => setTimeout(() => { if (document.activeElement instanceof HTMLIFrameElement) { setInstant(false); setOpen(false); } });
+    // a click inside an iframe (the running app under the bar) never reaches this document: the window loses focus to the frame instead. A Tab into it is a key: nothing animates
+    const intoFrame = () => setTimeout(() => { if (document.activeElement instanceof HTMLIFrameElement) { setInstant(window.Kiln.byKey()); setOpen(false); } });
     document.addEventListener('pointerdown', away);
     window.addEventListener('blur', intoFrame);
     return () => { document.removeEventListener('pointerdown', away); window.removeEventListener('blur', intoFrame); };

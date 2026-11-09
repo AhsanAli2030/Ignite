@@ -204,14 +204,6 @@ export function quadraticFit(ms: number[], vs: number[]) {
   return { a: 2 * c2, resid: Math.max(...ts.map((t, i) => Math.abs(vs[i] - (c0 + c1 * t + c2 * t * t)))) };
 }
 
-/**
- * The recording read once per frame, with the frames the page read twice taken out. A frame is sampled in a timer after its animation frame; when the machine is loaded the timer can run
- * after the next frame has been drawn, and two samples then show the same drawn state (a step of 0) with one showing a double step beside it. That is the reader's lag, not motion:
- * of a run of identical samples (same place, pose, mode and opacity) only the last is kept, whose time stamp is when the state was drawn. Every check of steps and speeds (`spikes`,
- * `jerks`, the per-frame steps in the specs) is made on frames passed through this; a stall the runtime really made is then still a long gap between two states, and it shows.
- */
-export const settled = (fs: Frame[]) => fs.filter((f, i) => { const n = fs[i + 1]; return !(n && n.x === f.x && n.y === f.y && n.pose === f.pose && n.mode === f.mode && n.o === f.o && n.pt === f.pt && n.pl === f.pl); });
-
 /** The factor that turns the step between two frames into px per 1/60 s: 1 for a normal frame, 1/2 for one the page dropped. */
 export const perFrame = (a: Frame, b: Frame) => 16.7 / Math.max(16.7, b.t - a.t);
 /**
