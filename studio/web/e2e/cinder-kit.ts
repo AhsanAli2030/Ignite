@@ -229,6 +229,29 @@ export function jerks(fs: Frame[], opts: { floor?: number; ratio?: number } = {}
   }
   return bad;
 }
+/**
+ * Where the drawn path crosses itself (a loop, a lasso): every pair of non-neighbouring steps of the polyline through the frames that properly intersect
+ * (touching is not crossing; frames standing still are one point). Returns what crossed, as text.
+ */
+export function crossings(fs: Frame[]) {
+  const pts: [number, number][] = [];
+  for (const f of fs) { const q = pts[pts.length - 1]; if (!q || q[0] !== f.x || q[1] !== f.y) pts.push([f.x, f.y]); }
+  const turn = (p: number[], q: number[], r: number[]) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const cross = (a: number[], b: number[], c: number[], d: number[]) => turn(c, d, a) * turn(c, d, b) < 0 && turn(a, b, c) * turn(a, b, d) < 0;
+  const bad: string[] = [];
+  for (let i = 0; i < pts.length - 1; i++) for (let j = i + 2; j < pts.length - 1; j++) if (cross(pts[i], pts[i + 1], pts[j], pts[j + 1])) bad.push(`step ${i} (${pts[i]} to ${pts[i + 1]}) crosses step ${j} (${pts[j]} to ${pts[j + 1]})`);
+  return bad;
+}
+/** A mid-air stall: a step (px per 1/60 s) under `ratio` of the smaller of its two neighbours, all of them in the air (a landing and a take-off are meant to stop and start). */
+export function stalls(fs: Frame[], ratio = 0.5) {
+  const step = (i: number) => Math.hypot(fs[i].x - fs[i - 1].x, fs[i].y - fs[i - 1].y) * perFrame(fs[i - 1], fs[i]), bad: string[] = [];
+  for (let i = 2; i < fs.length - 1; i++) {
+    if (![i - 2, i - 1, i, i + 1].every((k) => fs[k].mode === 'air' && fs[k].o >= 0.05)) continue;
+    const s = step(i), n = Math.min(step(i - 1), step(i + 1));
+    if (n > 2 && s < ratio * n) bad.push(`step ${i} (${Math.round(fs[i].t - fs[0].t)} ms): ${s.toFixed(1)} px between ${step(i - 1).toFixed(1)} and ${step(i + 1).toFixed(1)}`);
+  }
+  return bad;
+}
 /** Every air frame whose vertical step turns from down to up after the body has been falling (a second jump). `from`: the index to start looking from. */
 export function risesAfterFalling(fs: Frame[], from = 0) {
   let fell = false; const bad: number[] = [];
