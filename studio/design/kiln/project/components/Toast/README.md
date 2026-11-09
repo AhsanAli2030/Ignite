@@ -20,8 +20,9 @@ Bottom right (`layer-toast`), 16px from the edges, 8px apart, newest at the bott
 
 ## Motion
 - **Enter:** slides up 24px and fades in over `dur-enter`, `ease-drawer`.
-- **Exit:** faster, over `dur-exit` with `ease`: fades and drops 8px.
-- **Layout animation:** the others move to their new place over `dur-enter`, `ease-drawer` (a FLIP in the preview).
+- **Exit:** the way it came in and faster: it fades and drops the same 24px over `dur-exit`, `ease-out`. Both are CSS transitions on the same properties, so a toast taken back mid-exit turns round from where it is.
+- **Swipe** (Studio's toast.ts, on `Kiln.motion`): a press holds the timer (`data-held`, which also pauses the hairline) and the toast takes the pointer after 10px, keeping the grab offset, 1:1 to the right and resisting to the left (a rubber band). On release the projected endpoint (`project(v)`) decides: past 40% of its width it flies off carrying the speed, otherwise it springs back with it (critically damped). Grabbing it again while it springs, or while it leaves by itself, goes on from where it is drawn. Reduced motion: it follows the hand, then fades where it was let go (or is put back).
+- **Layout animation:** the others slide into the room on the `translate` property over `dur-enter`, `ease-drawer` (a transition, not a Web Animation, so Cinder rides a toast that is moving).
 - The hairline runs `scaleX` 1 to 0 linearly over the toast's time.
 - Reduced motion: fades only; the hairline holds full; Cinder shows its cooled frame.
 

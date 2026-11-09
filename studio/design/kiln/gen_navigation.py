@@ -838,9 +838,9 @@ A dialog stops the person to confirm something that matters, and nothing else: r
 - **Focus:** the primary for a reversible confirm (Enter confirms), the input for type-to-confirm. Rings are the 2px `focus`.
 
 ## Motion
-- **Enter:** the backdrop fades in over `dur-base`; the panel fades and scales from .96 to 1 over `dur-base` with `ease-out`, from its centre. Not origin-aware: what opened it is behind the backdrop.
+- **Enter:** the backdrop fades in over `dur-base`; the panel fades and scales from .96 to 1 over `dur-base` with `ease-out`. Opened with the pointer it grows from the point that was pressed: the app sets `--k-px` and `--k-py` (viewport pixels) on the panel and its `transform-origin` is that point on the centred panel; without them, from its centre. It stays centred (a 4% scale from a far point is a drift of a few pixels toward what opened it, not a slide). Opened or closed from the keyboard (`data-instant` on `.k-dialog`) it shows no motion.
 - **Exit:** the same, faster (`dur-hover`).
-- **Sheet:** slides up over `dur-enter` with `ease-drawer`, down over `dur-exit`.
+- **Sheet:** slides up over `dur-base` with `ease-drawer`, down over `dur-hover`: a dialog is in within 200ms and out faster.
 - **Reduced motion:** the scale and the slide go; the fades stay.
 
 ## Simple vs Technical

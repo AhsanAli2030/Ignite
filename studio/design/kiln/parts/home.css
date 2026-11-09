@@ -342,3 +342,9 @@
   .k-ptile[data-enter] { animation-name: k-ptile-fade; }    /* the fade stays, the rise goes */
 }
 @keyframes k-ptile-fade { from { opacity: 0; } }
+
+/* reduced motion: a crossfade is opacity alone (the 2px blur is movement of a kind) */
+@media (prefers-reduced-motion: reduce) {
+  .k-status[data-swapping],
+  .k-srow__secretval[data-swapping] { filter: none !important; }
+}

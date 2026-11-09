@@ -278,10 +278,14 @@
 .k-toast {
   position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; width: max-content; min-width: min(280px, 100%); max-width: min(400px, calc(100vw - 32px)); padding: 8px 8px 8px 16px; min-height: 44px;
   border-radius: var(--radius-xl); background: var(--surface-raised); box-shadow: var(--shadow-overlay); color: var(--text); font: 400 14px/20px var(--font-sans); pointer-events: auto;
-  transition: opacity var(--dur-enter) var(--ease-drawer), transform var(--dur-enter) var(--ease-drawer);
+  transition: opacity var(--dur-enter) var(--ease-drawer), transform var(--dur-enter) var(--ease-drawer); transition-property: opacity, transform, translate;   /* translate: the others sliding to make room */
+  touch-action: pan-y;   /* a sideways swipe is the toast's (Studio's toast.ts: it tracks the pointer, then flies off with its speed or springs back) */
 }
-.k-toast[data-enter] { opacity: 0; transform: translateY(24px); }
-.k-toast[data-exit] { opacity: 0; transform: translateY(8px); transition-duration: var(--dur-exit); transition-timing-function: ease; }
+/* it leaves by the way it came in: both are the same 24px below, so a toast that is interrupted either way turns round from where it is */
+.k-toast[data-enter], .k-toast[data-exit] { opacity: 0; transform: translateY(24px); }
+.k-toast[data-exit] { transition-duration: var(--dur-exit); transition-timing-function: var(--ease-out); }
+.k-toast[data-swiping] { transition: none; cursor: grabbing; user-select: none; }
+.k-toast-stack > .k-toast { min-width: min(280px, calc(100vw - 32px)); }   /* not a share of the stack: the stack is as wide as its widest toast, so leaving would narrow the rest */
 .k-toast--static { max-width: min(400px, 100%); pointer-events: auto; }
 .k-toast__glyph { margin-left: -2px; }
 .k-toast[data-kind="success"] .k-toast__glyph { color: var(--success); }
@@ -291,7 +295,7 @@
 .k-toast__bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--text-muted); opacity: .5; transform-origin: left center; animation: k-toast-run var(--k-ms, 6000ms) linear both; }
 .k-toast--static .k-toast__bar { animation: none; }
 .k-toast__bar--paused { transform: scaleX(.55); }
-.k-toast:hover .k-toast__bar, .k-toast:focus-within .k-toast__bar, .k-toast.is-hover .k-toast__bar { animation-play-state: paused; }
+.k-toast:hover .k-toast__bar, .k-toast:focus-within .k-toast__bar, .k-toast.is-hover .k-toast__bar, .k-toast[data-held] .k-toast__bar { animation-play-state: paused; }   /* [data-held]: the pointer, focus or a swipe has the toast */
 @keyframes k-toast-run { to { transform: scaleX(0); } }
 
 /* specimen stage: a window for the toasts to rise in */
@@ -345,4 +349,19 @@
   .k-change[data-state="applying"]::after { animation: none; opacity: 1; }
   .k-toast[data-enter], .k-toast[data-exit] { transform: none; }
   .k-toast__bar { animation-timing-function: steps(1, end); }
+}
+
+/* reduced motion: a crossfade is opacity alone (the 2px blur is movement of a kind) */
+@media (prefers-reduced-motion: reduce) {
+  .k-msg__think[data-state="live"] .k-msg__layer--done,
+  .k-msg__think[data-state="done"] .k-msg__layer--live,
+  .k-step__g,
+  .k-approval__done,
+  .k-approval[data-state="done"] .k-approval__full,
+  .k-change__b,
+  .k-err__s,
+  .k-err__work,
+  .k-err[data-state="fixing"] .k-err__acts,
+  .k-err__done,
+  .k-err[data-state="fixed"] .k-err__full { filter: none !important; }
 }

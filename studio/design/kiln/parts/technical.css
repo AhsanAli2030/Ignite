@@ -349,3 +349,13 @@ button.k-checklist__row:focus-visible, button.k-checklist__row.is-focus { outlin
   .k-specdoc__menu { transform: none; }
   .k-log__jump .k-btn { transform: none; }
 }
+
+/* reduced motion: a crossfade is opacity alone (the 2px blur is movement of a kind) */
+@media (prefers-reduced-motion: reduce) {
+  .k-code__copy[data-swapping] > .k-i,
+  .k-schema__copy[data-swapping] > .k-i,
+  .k-log__copy[data-swapping] > .k-i,
+  .k-checklist__copy[data-swapping] > .k-i,
+  .k-checklist__item[data-swapping] > .k-checklist__row .k-checklist__glyph,
+  .k-checklist__item[data-swapping] > .k-checklist__row .k-checklist__n { filter: none !important; }
+}

@@ -92,7 +92,7 @@
 .k-iconbtn[data-swapping] > .k-i { opacity: 0; filter: blur(2px); }                   /* Kiln.swap on an icon button: copy → check */
 
 /* ---------- segmented control ---------- */
-.k-seg { width: max-content;
+.k-seg { width: max-content; position: relative;
   display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-md);
   background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -100,14 +100,25 @@
   display: inline-flex; align-items: center; gap: 6px; height: var(--control-xs); padding: 0 10px; border: 0;
   border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); cursor: pointer;
   font: 500 13px/18px var(--font-sans); white-space: nowrap;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;   /* switching itself never animates */
+  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
+.k-seg__item:active:not(:disabled):not([aria-disabled="true"]), .k-seg__item.is-active { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) { .k-seg__item:hover:not([aria-pressed="true"]):not(:disabled), .k-seg__item.is-hover { color: var(--text); } }
 .k-seg__item[aria-pressed="true"], .k-seg__item[aria-selected="true"] {
   background: var(--surface-raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-control);
 }
 .k-seg__item:disabled, .k-seg__item[aria-disabled="true"] { color: var(--text-disabled); cursor: default; }
 .k-seg--sm .k-seg__item { height: 20px; padding: 0 8px; font-size: 12px; line-height: 16px; }
+/* the selected pill is one element (Kiln.seg adds it and places it) that slides to the item that becomes selected: transform only.
+   Where a group has no pill, the selected item draws its own, as above. */
+.k-seg__thumb { display: none; }
+.k-seg[data-thumb] > .k-seg__thumb {
+  display: block; position: absolute; left: 0; top: 0; z-index: 0; border-radius: var(--radius-sm); pointer-events: none; transform-origin: 0 0; will-change: transform;
+  background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-control);
+  transition: transform var(--dur-press) var(--ease-out), opacity var(--dur-hover) ease;
+}
+.k-seg[data-thumb] > .k-seg__item { position: relative; z-index: 1; }
+.k-seg[data-thumb] > .k-seg__item[aria-pressed="true"], .k-seg[data-thumb] > .k-seg__item[aria-selected="true"] { background: transparent; box-shadow: none; }
 
 /* ---------- tooltip ---------- */
 .k-tip {
@@ -274,7 +285,8 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 [data-view="simple"] .k-option .k-kbd { display: none; }
 .k-question__foot { display: flex; gap: 4px; align-items: center; }
 /* an answered question collapses to one line you can reopen */
-.k-answered { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; width: 100%; padding: 8px; border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; cursor: pointer; transition: background-color var(--dur-hover) ease; }
+.k-answered { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; width: 100%; padding: 8px; border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; cursor: pointer; transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease; }
+.k-answered:active, .k-answered.is-active { transform: scale(.985); }
 @media (hover: hover) and (pointer: fine) { .k-answered:hover, .k-answered.is-hover { background: var(--surface-hover); } }
 .k-answered > .k-i { margin-top: 2px; color: var(--text-muted); }
 .k-answered__q { display: block; color: var(--text-muted); font-size: 13px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* one line; the full question is in the tooltip */
@@ -305,11 +317,28 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 @media (hover: hover) and (pointer: fine) { .k-spec__icon:hover { background: var(--surface-hover); } }
 .k-spec__icon span { min-width: 0; font: 400 11px/16px var(--font-mono); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* ---------- crossfade: a state swap in place, such as Simple to Technical (Kiln.crossfade) ----------
+   The regions that carry data-k-fade blur out (2px) and fade, the change is made while they are clear, and they come back the same way.
+   The regions are ordinary elements and stay live, so nothing is locked out; a second press turns it round from where it is. */
+[data-k-fade] { transition: opacity var(--dur-hover) var(--ease-out), filter var(--dur-hover) var(--ease-out); }
+html[data-k-fading] [data-k-fade] { opacity: 0; filter: blur(2px); }
+
 @media (prefers-reduced-motion: reduce) {
   .k-spinner { animation-duration: 2.4s; }
-  .k-btn:active, .k-iconbtn:active, .k-option:active, .k-checkbox:active, .k-radio:active, .k-send:active, .k-stop:active { transform: none !important; }
+  .k-btn:active, .k-iconbtn:active, .k-option:active, .k-checkbox:active, .k-radio:active, .k-send:active, .k-stop:active, .k-seg__item:active, .k-answered:active { transform: none !important; }
+  .k-seg[data-thumb] > .k-seg__thumb { transition: opacity var(--dur-hover) ease; }     /* the pill fades onto the next item instead of sliding */
+  html[data-k-fading] [data-k-fade] { filter: none; }                                  /* fades only: the blur is movement of a kind */
   .k-tip { transform: none; }
   .k-checkbox::after { transition: none; }
+}
+
+/* reduced motion: a crossfade is opacity alone (the 2px blur is movement of a kind) */
+@media (prefers-reduced-motion: reduce) {
+  .k-btn[aria-busy="true"] .k-btn__label,
+  .k-btn[data-swapping] .k-btn__label,
+  .k-iconbtn[data-swapping] > .k-i,
+  .k-composer[data-busy] .k-send,
+  .k-composer:not([data-busy]) .k-stop { filter: none !important; }
 }
 
 /* ==================== 01-cinder ==================== */
@@ -609,10 +638,14 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 .k-toast {
   position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; width: max-content; min-width: min(280px, 100%); max-width: min(400px, calc(100vw - 32px)); padding: 8px 8px 8px 16px; min-height: 44px;
   border-radius: var(--radius-xl); background: var(--surface-raised); box-shadow: var(--shadow-overlay); color: var(--text); font: 400 14px/20px var(--font-sans); pointer-events: auto;
-  transition: opacity var(--dur-enter) var(--ease-drawer), transform var(--dur-enter) var(--ease-drawer);
+  transition: opacity var(--dur-enter) var(--ease-drawer), transform var(--dur-enter) var(--ease-drawer); transition-property: opacity, transform, translate;   /* translate: the others sliding to make room */
+  touch-action: pan-y;   /* a sideways swipe is the toast's (Studio's toast.ts: it tracks the pointer, then flies off with its speed or springs back) */
 }
-.k-toast[data-enter] { opacity: 0; transform: translateY(24px); }
-.k-toast[data-exit] { opacity: 0; transform: translateY(8px); transition-duration: var(--dur-exit); transition-timing-function: ease; }
+/* it leaves by the way it came in: both are the same 24px below, so a toast that is interrupted either way turns round from where it is */
+.k-toast[data-enter], .k-toast[data-exit] { opacity: 0; transform: translateY(24px); }
+.k-toast[data-exit] { transition-duration: var(--dur-exit); transition-timing-function: var(--ease-out); }
+.k-toast[data-swiping] { transition: none; cursor: grabbing; user-select: none; }
+.k-toast-stack > .k-toast { min-width: min(280px, calc(100vw - 32px)); }   /* not a share of the stack: the stack is as wide as its widest toast, so leaving would narrow the rest */
 .k-toast--static { max-width: min(400px, 100%); pointer-events: auto; }
 .k-toast__glyph { margin-left: -2px; }
 .k-toast[data-kind="success"] .k-toast__glyph { color: var(--success); }
@@ -622,7 +655,7 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 .k-toast__bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--text-muted); opacity: .5; transform-origin: left center; animation: k-toast-run var(--k-ms, 6000ms) linear both; }
 .k-toast--static .k-toast__bar { animation: none; }
 .k-toast__bar--paused { transform: scaleX(.55); }
-.k-toast:hover .k-toast__bar, .k-toast:focus-within .k-toast__bar, .k-toast.is-hover .k-toast__bar { animation-play-state: paused; }
+.k-toast:hover .k-toast__bar, .k-toast:focus-within .k-toast__bar, .k-toast.is-hover .k-toast__bar, .k-toast[data-held] .k-toast__bar { animation-play-state: paused; }   /* [data-held]: the pointer, focus or a swipe has the toast */
 @keyframes k-toast-run { to { transform: scaleX(0); } }
 
 /* specimen stage: a window for the toasts to rise in */
@@ -676,6 +709,21 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
   .k-change[data-state="applying"]::after { animation: none; opacity: 1; }
   .k-toast[data-enter], .k-toast[data-exit] { transform: none; }
   .k-toast__bar { animation-timing-function: steps(1, end); }
+}
+
+/* reduced motion: a crossfade is opacity alone (the 2px blur is movement of a kind) */
+@media (prefers-reduced-motion: reduce) {
+  .k-msg__think[data-state="live"] .k-msg__layer--done,
+  .k-msg__think[data-state="done"] .k-msg__layer--live,
+  .k-step__g,
+  .k-approval__done,
+  .k-approval[data-state="done"] .k-approval__full,
+  .k-change__b,
+  .k-err__s,
+  .k-err__work,
+  .k-err[data-state="fixing"] .k-err__acts,
+  .k-err__done,
+  .k-err[data-state="fixed"] .k-err__full { filter: none !important; }
 }
 
 /* ==================== brief ==================== */
@@ -1506,6 +1554,13 @@ button.k-rolechip:active, .k-rolechip.is-active { transform: scale(.985); }
   .k-buildreplay__track.is-drag .k-buildreplay__head, .k-buildreplay__track.is-active .k-buildreplay__head { transform: none; }
 }
 
+/* reduced motion: a crossfade is opacity alone (the 2px blur is movement of a kind) */
+@media (prefers-reduced-motion: reduce) {
+  .k-stagepiece__m,
+  .k-pagesketch__st,
+  .k-pagesketch__f { filter: none !important; }
+}
+
 /* ==================== navigation ==================== */
 
 /* Kiln v3, batch navigation: TopBar, Menu, ProjectSwitcher, CommandMenu, Dialog, VersionsPopover.
@@ -1711,7 +1766,7 @@ button.k-rolechip:active, .k-rolechip.is-active { transform: scale(.985); }
 .k-dialog[data-open] { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity var(--dur-base) ease, visibility 0s; }
 .k-dialog__panel {
   width: 440px; max-width: 100%; min-width: 0; padding: 24px; border-radius: var(--radius-xl); background: var(--surface-raised); box-shadow: var(--shadow-overlay); color: var(--text);
-  opacity: 0; transform: scale(.96); transform-origin: center;
+  opacity: 0; transform: scale(.96); transform-origin: calc(var(--k-px) - (100vw - 100%) / 2) calc(var(--k-py) - (100dvh - 100%) / 2);   /* the pressed point (--k-px, --k-py: viewport px, set by the app when a pointer opened it) on the centred panel; without them, its middle */
   transition: opacity var(--dur-hover) ease, transform var(--dur-hover) var(--ease-out);
 }
 .k-dialog[data-open] .k-dialog__panel { opacity: 1; transform: none; transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out); }
@@ -1720,12 +1775,13 @@ button.k-rolechip:active, .k-rolechip.is-active { transform: scale(.985); }
 .k-dialog__panel code { padding: 1px 4px; border-radius: var(--radius-xs); background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: 400 12px/16px var(--font-mono); }
 .k-dialog__field { margin-top: 16px; }
 .k-dialog__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+.k-dialog[data-instant], .k-dialog[data-instant] .k-dialog__panel { transition: none; }                                   /* opened or closed from the keyboard: no motion */
 .k-dialog--sheet { place-items: end stretch; padding: 0; }
 .k-dialog--sheet .k-dialog__panel {
   width: 100%; padding: 24px 16px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: var(--radius-2xl) var(--radius-2xl) 0 0; opacity: 1; transform: translateY(100%);
-  transition: transform var(--dur-exit) var(--ease-drawer);
+  transition: transform var(--dur-hover) var(--ease-drawer);
 }
-.k-dialog--sheet[data-open] .k-dialog__panel { transform: none; transition: transform var(--dur-enter) var(--ease-drawer); }
+.k-dialog--sheet[data-open] .k-dialog__panel { transform: none; transition: transform var(--dur-base) var(--ease-drawer); }   /* a dialog comes in within 200ms and leaves faster */
 .k-dialog--sheet .k-dialog__actions { flex-direction: column; align-items: stretch; margin-top: 20px; }
 /* specimen frames */
 .k-dialog__frame > .k-dialog { position: absolute; z-index: 2; }
@@ -2129,6 +2185,12 @@ button.k-rolechip:active, .k-rolechip.is-active { transform: scale(.985); }
 }
 @keyframes k-ptile-fade { from { opacity: 0; } }
 
+/* reduced motion: a crossfade is opacity alone (the 2px blur is movement of a kind) */
+@media (prefers-reduced-motion: reduce) {
+  .k-status[data-swapping],
+  .k-srow__secretval[data-swapping] { filter: none !important; }
+}
+
 /* ==================== technical ==================== */
 
 /* Kiln v3, Technical batch: FileTree, CodeBlock, SpecDoc, SchemaTable, LogView, CheckList.
@@ -2481,6 +2543,16 @@ button.k-checklist__row:focus-visible, button.k-checklist__row.is-focus { outlin
   .k-code__caret { animation: none; }
   .k-specdoc__menu { transform: none; }
   .k-log__jump .k-btn { transform: none; }
+}
+
+/* reduced motion: a crossfade is opacity alone (the 2px blur is movement of a kind) */
+@media (prefers-reduced-motion: reduce) {
+  .k-code__copy[data-swapping] > .k-i,
+  .k-schema__copy[data-swapping] > .k-i,
+  .k-log__copy[data-swapping] > .k-i,
+  .k-checklist__copy[data-swapping] > .k-i,
+  .k-checklist__item[data-swapping] > .k-checklist__row .k-checklist__glyph,
+  .k-checklist__item[data-swapping] > .k-checklist__row .k-checklist__n { filter: none !important; }
 }
 
 /* ==================== panes ==================== */

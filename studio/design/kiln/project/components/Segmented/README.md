@@ -12,7 +12,7 @@ A segmented control switches between a few views of the same thing: the project'
 Default (24px items), `k-seg--sm` (20px) for tabs inside a panel, and icon-only items, which carry `aria-label` and `data-tip`.
 
 ## Motion
-Selection never animates: people switch views dozens of times a day, and the new view appears at once. Only the hover colour fades (`dur-hover`).
+People switch views dozens of times a day, so the new view appears at once; the control answers the press, and only the control moves. The selected item's raised surface is one element, the pill (`.k-seg__thumb`, added by `Kiln.seg`, which React's `Seg` renders itself): it slides to the item that becomes selected on `transform` alone over `dur-press`, `ease-out`, taking the new item's width as it goes (a scale from the old width), and an interrupted slide goes on from where the pill is drawn. From the keyboard (arrow keys) the pill is simply there. Under reduced motion it fades onto the next item. A group without a pill draws the selection on the item itself, as before. The hover colour fades (`dur-hover`); pressing an item scales it to 0.97.
 
 ## Accessibility
 `role="group"` with an `aria-label`; items are buttons with `aria-pressed`. Tab reaches the group; arrow keys move between items.

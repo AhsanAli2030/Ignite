@@ -127,9 +127,80 @@ ${write}
       if (!seg.hasAttribute('data-seg-nav') && !to.hasAttribute('data-go')) to.click();
     });
   }
-  function boot() { sprite(); bindTips(); bindSeg(); cinderAll(); }
+  /* Whether the last thing the person did was a key. A change a key made does not animate (a menu, the pill, a pane, the Simple/Technical swap):
+     keys are for people who do it often. A press puts it back. */
+  var byKey = false;
+  document.addEventListener('keydown', function () { byKey = true; }, true);
+  document.addEventListener('pointerdown', function () { byKey = false; }, true);
+
+  /* Segmented pill. The selected item's raised surface is one element that slides (transform only, dur-press) to the item that becomes selected;
+     an interrupted slide goes on from where the pill is drawn. From a key, and for the first placement, it is just there; under reduced motion it
+     fades onto the next item. Kiln.seg(group) adds the pill if there is none; groups already on the page are bound at boot (React renders its own pill). */
+  var segs = new ResizeObserver(function (list) {
+    list.forEach(function (e) { if (!e.target.isConnected) segs.unobserve(e.target); else segPlace(e.target, false); });
+  });
+  function segPlace(seg, slide) {
+    var th = seg.__thumb, it = seg.querySelector('.k-seg__item[aria-pressed="true"], .k-seg__item[aria-selected="true"]');
+    if (!th) return;
+    if (!it || !it.offsetWidth) { th.style.opacity = '0'; th.__w = 0; return; }
+    var x = it.offsetLeft, y = it.offsetTop, w = it.offsetWidth, h = it.offsetHeight, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var seen = th.__w > 0 && th.style.opacity !== '0', moved = !th.__to || th.__to !== x + ',' + y + ',' + w;
+    th.__to = x + ',' + y + ',' + w;
+    var t = getComputedStyle(th).transform, m = t && t !== 'none' ? new DOMMatrix(t) : new DOMMatrix();   // where it is drawn now (read before the transition is stopped)
+    th.style.transition = 'none';
+    if (slide && seen && !still && moved) {
+      th.style.width = w + 'px'; th.style.height = h + 'px';
+      th.style.transform = 'translate(' + m.e + 'px,' + m.f + 'px) scaleX(' + (th.__w * m.a / w) + ')';
+      void th.offsetWidth;
+      th.style.transition = '';
+      th.style.transform = 'translate(' + x + 'px,' + y + 'px) scaleX(1)';
+    } else {
+      th.style.width = w + 'px'; th.style.height = h + 'px';
+      th.style.transform = 'translate(' + x + 'px,' + y + 'px) scaleX(1)';
+      if (still && slide && seen && moved) th.style.opacity = '0';
+      void th.offsetWidth;
+      th.style.transition = ''; th.style.opacity = '';
+    }
+    th.__w = w;
+  }
+  function segBind(seg) {
+    if (seg.__thumb) return;
+    var th = seg.querySelector(':scope > .k-seg__thumb');
+    if (!th) { th = document.createElement('span'); th.className = 'k-seg__thumb'; th.setAttribute('aria-hidden', 'true'); seg.insertBefore(th, seg.firstChild); }
+    seg.__thumb = th; th.__w = 0;
+    seg.setAttribute('data-thumb', '');
+    segPlace(seg, false);
+    segs.observe(seg);
+  }
+  new MutationObserver(function (list) {
+    var hit = [];
+    list.forEach(function (r) { var g = r.target.closest && r.target.closest('.k-seg'); if (g && g.__thumb && hit.indexOf(g) < 0) hit.push(g); });
+    hit.forEach(function (g) { segPlace(g, !byKey); });
+  }).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['aria-pressed', 'aria-selected'] });
+
+  /* Crossfade: change() is made while every [data-k-fade] region has blurred out (2px) and faded; they come back as it lands (Simple to Technical).
+     The regions stay live, so nothing is locked out. A second call before the change is made replaces it; one after turns the fade round from where it is. */
+  var fade = { timer: 0, change: null };
+  function crossfade(change, o) {
+    var root = document.documentElement;
+    if ((o && o.instant) || !document.querySelector('[data-k-fade]')) { clearTimeout(fade.timer); fade.timer = 0; fade.change = null; root.removeAttribute('data-k-fading'); change(); return; }
+    fade.change = change;
+    root.setAttribute('data-k-fading', '');
+    if (fade.timer) return;
+    fade.timer = setTimeout(function () {
+      fade.timer = 0;
+      var fn = fade.change; fade.change = null;
+      if (fn) fn();
+      setTimeout(function () { if (!fade.timer) root.removeAttribute('data-k-fading'); }, 0);   // once the page has drawn the change
+    }, 120);
+  }
+  /* A group drawn after boot (a script wrote it) has no pill yet: it gets one the first time the pointer or focus reaches it, before anything is pressed. */
+  ['pointerover', 'focusin'].forEach(function (t) {
+    document.addEventListener(t, function (e) { var g = e.target.closest && e.target.closest('.k-seg'); if (g && !g.__thumb) segBind(g); }, true);
+  });
+  function boot() { sprite(); bindTips(); bindSeg(); [].forEach.call(document.querySelectorAll('.k-seg'), function (g) { if (!g.querySelector(':scope > .k-seg__thumb')) segBind(g); }); cinderAll(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-  window.Kiln = { version: 3, icons: Object.keys(ICONS), icon: icon, sprite: sprite, spec: spec, swap: swap, tooltips: bindTips, motion: Motion, cinder: { mount: cMount, all: cinderAll, settle: cSettle, live: cLive }, write: kWrite };
+  window.Kiln = { version: 3, icons: Object.keys(ICONS), icon: icon, sprite: sprite, spec: spec, swap: swap, tooltips: bindTips, motion: Motion, seg: segBind, crossfade: crossfade, byKey: function () { return byKey; }, cinder: { mount: cMount, all: cinderAll, settle: cSettle, live: cLive }, write: kWrite };
 })();
 `;
 if (/<\/script|<!--/i.test(js)) throw new Error('forbidden sequence in bundle.js');

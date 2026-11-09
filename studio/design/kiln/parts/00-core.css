@@ -88,7 +88,7 @@
 .k-iconbtn[data-swapping] > .k-i { opacity: 0; filter: blur(2px); }                   /* Kiln.swap on an icon button: copy → check */
 
 /* ---------- segmented control ---------- */
-.k-seg { width: max-content;
+.k-seg { width: max-content; position: relative;
   display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-md);
   background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -96,14 +96,25 @@
   display: inline-flex; align-items: center; gap: 6px; height: var(--control-xs); padding: 0 10px; border: 0;
   border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); cursor: pointer;
   font: 500 13px/18px var(--font-sans); white-space: nowrap;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;   /* switching itself never animates */
+  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
+.k-seg__item:active:not(:disabled):not([aria-disabled="true"]), .k-seg__item.is-active { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) { .k-seg__item:hover:not([aria-pressed="true"]):not(:disabled), .k-seg__item.is-hover { color: var(--text); } }
 .k-seg__item[aria-pressed="true"], .k-seg__item[aria-selected="true"] {
   background: var(--surface-raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-control);
 }
 .k-seg__item:disabled, .k-seg__item[aria-disabled="true"] { color: var(--text-disabled); cursor: default; }
 .k-seg--sm .k-seg__item { height: 20px; padding: 0 8px; font-size: 12px; line-height: 16px; }
+/* the selected pill is one element (Kiln.seg adds it and places it) that slides to the item that becomes selected: transform only.
+   Where a group has no pill, the selected item draws its own, as above. */
+.k-seg__thumb { display: none; }
+.k-seg[data-thumb] > .k-seg__thumb {
+  display: block; position: absolute; left: 0; top: 0; z-index: 0; border-radius: var(--radius-sm); pointer-events: none; transform-origin: 0 0; will-change: transform;
+  background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-control);
+  transition: transform var(--dur-press) var(--ease-out), opacity var(--dur-hover) ease;
+}
+.k-seg[data-thumb] > .k-seg__item { position: relative; z-index: 1; }
+.k-seg[data-thumb] > .k-seg__item[aria-pressed="true"], .k-seg[data-thumb] > .k-seg__item[aria-selected="true"] { background: transparent; box-shadow: none; }
 
 /* ---------- tooltip ---------- */
 .k-tip {
@@ -270,7 +281,8 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 [data-view="simple"] .k-option .k-kbd { display: none; }
 .k-question__foot { display: flex; gap: 4px; align-items: center; }
 /* an answered question collapses to one line you can reopen */
-.k-answered { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; width: 100%; padding: 8px; border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; cursor: pointer; transition: background-color var(--dur-hover) ease; }
+.k-answered { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; width: 100%; padding: 8px; border: 0; border-radius: var(--radius-md); background: transparent; text-align: left; cursor: pointer; transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease; }
+.k-answered:active, .k-answered.is-active { transform: scale(.985); }
 @media (hover: hover) and (pointer: fine) { .k-answered:hover, .k-answered.is-hover { background: var(--surface-hover); } }
 .k-answered > .k-i { margin-top: 2px; color: var(--text-muted); }
 .k-answered__q { display: block; color: var(--text-muted); font-size: 13px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* one line; the full question is in the tooltip */
@@ -301,9 +313,26 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 @media (hover: hover) and (pointer: fine) { .k-spec__icon:hover { background: var(--surface-hover); } }
 .k-spec__icon span { min-width: 0; font: 400 11px/16px var(--font-mono); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* ---------- crossfade: a state swap in place, such as Simple to Technical (Kiln.crossfade) ----------
+   The regions that carry data-k-fade blur out (2px) and fade, the change is made while they are clear, and they come back the same way.
+   The regions are ordinary elements and stay live, so nothing is locked out; a second press turns it round from where it is. */
+[data-k-fade] { transition: opacity var(--dur-hover) var(--ease-out), filter var(--dur-hover) var(--ease-out); }
+html[data-k-fading] [data-k-fade] { opacity: 0; filter: blur(2px); }
+
 @media (prefers-reduced-motion: reduce) {
   .k-spinner { animation-duration: 2.4s; }
-  .k-btn:active, .k-iconbtn:active, .k-option:active, .k-checkbox:active, .k-radio:active, .k-send:active, .k-stop:active { transform: none !important; }
+  .k-btn:active, .k-iconbtn:active, .k-option:active, .k-checkbox:active, .k-radio:active, .k-send:active, .k-stop:active, .k-seg__item:active, .k-answered:active { transform: none !important; }
+  .k-seg[data-thumb] > .k-seg__thumb { transition: opacity var(--dur-hover) ease; }     /* the pill fades onto the next item instead of sliding */
+  html[data-k-fading] [data-k-fade] { filter: none; }                                  /* fades only: the blur is movement of a kind */
   .k-tip { transform: none; }
   .k-checkbox::after { transition: none; }
+}
+
+/* reduced motion: a crossfade is opacity alone (the 2px blur is movement of a kind) */
+@media (prefers-reduced-motion: reduce) {
+  .k-btn[aria-busy="true"] .k-btn__label,
+  .k-btn[data-swapping] .k-btn__label,
+  .k-iconbtn[data-swapping] > .k-i,
+  .k-composer[data-busy] .k-send,
+  .k-composer:not([data-busy]) .k-stop { filter: none !important; }
 }

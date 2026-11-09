@@ -506,3 +506,10 @@
   .k-deviceframe__reload.is-spinning .k-i { animation: none; }
   .k-buildreplay__track.is-drag .k-buildreplay__head, .k-buildreplay__track.is-active .k-buildreplay__head { transform: none; }
 }
+
+/* reduced motion: a crossfade is opacity alone (the 2px blur is movement of a kind) */
+@media (prefers-reduced-motion: reduce) {
+  .k-stagepiece__m,
+  .k-pagesketch__st,
+  .k-pagesketch__f { filter: none !important; }
+}
