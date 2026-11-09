@@ -1682,6 +1682,16 @@ test.describe('frame strips', () => {
       await sleep(300);
     }, { max: 15, cols, scale: 0.6, note });
     expect(n).toBeGreaterThan(4);
+    // 5. caught in the middle of a fold: let go below half the minimum, grabbed eight frames into the fold, dragged back out, let go (it springs to the minimum)
+    await edge(page).dblclick();
+    await expect.poll(() => look(page), { timeout: 5000 }).toBe(420);
+    await sleep(300);
+    const back = Array.from({ length: 10 }, (_, i) => [{ move: 12 * (i + 1) }, { wait: 1 }] as Act[]).flat();
+    n = await filmed(page, 'motion-splitter-caught-fold', clip, async () => {
+      await script(page, [...pull(300), { wait: 8 }, { down: 0 }, { wait: 4 }, ...back, { wait: 12 }, { up: true }, { wait: 60 }]);
+      await sleep(300);
+    }, { max: 18, cols, scale: 0.6, note });
+    expect(n).toBeGreaterThan(4);
   });
 
   test('a toast swiped away, a menu opening and closing, Simple to Technical', async ({ page, request }) => {
@@ -1715,12 +1725,64 @@ test.describe('frame strips', () => {
       await sleep(350);
     }, { max: 12, cols: 4, scale: 0.85 });
     expect(n).toBeGreaterThan(4);
-    n = await filmed(page, 'motion-technical', { x: 0, y: 0, width: 1100, height: 520 }, async () => {
-      await page.locator('.k-topbar').getByRole('group', { name: 'Detail' }).getByRole('button', { name: 'Technical', exact: true }).click();
+    const seg = page.locator('.k-topbar').getByRole('group', { name: 'Detail' });
+    n = await filmed(page, 'motion-technical-app', { x: 0, y: 0, width: 1100, height: 520 }, async () => {      // the running app: its frame never changes
+      await seg.getByRole('button', { name: 'Technical', exact: true }).click();
       await sleep(600);
-      await page.locator('.k-topbar').getByRole('group', { name: 'Detail' }).getByRole('button', { name: 'Simple', exact: true }).click();
+      await seg.getByRole('button', { name: 'Simple', exact: true }).click();
       await sleep(600);
     }, { max: 16, cols: 4, scale: 0.45 });
+    expect(n).toBeGreaterThan(4);
+    await page.goto('/p/harbour?view=build');
+    await ready(page);
+    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
+    await sleep(500);
+    n = await filmed(page, 'motion-technical', { x: 0, y: 0, width: 1440, height: 640 }, async () => {      // the build: the map stays, the thread dips, the checks come in
+      await seg.getByRole('button', { name: 'Technical', exact: true }).click();
+      await sleep(700);
+      await seg.getByRole('button', { name: 'Simple', exact: true }).click();
+      await sleep(600);
+    }, { max: 20, cols: 4, scale: 0.4 });
+    expect(n).toBeGreaterThan(4);
+  });
+});
+
+/** The same, under reduced motion: gentle fades, never a slide and never a jump. out/motion-reduced-*.png */
+test.describe('frame strips, reduced motion', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
+  test('a toast put back after a swipe, and a pane folded', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    await page.goto('/dev/kiln');
+    await expect(page.locator('#toast')).toBeVisible();
+    await sleep(600);
+    await page.locator('#toast').getByRole('button', { name: 'Success', exact: true }).click();
+    await sleep(800);
+    const b = (await page.locator('.k-toast').boundingBox())!;
+    const vp = page.viewportSize()!;
+    let n = await filmed(page, 'motion-reduced-toast-putback', { x: vp.width - 460, y: vp.height - 120, width: 460, height: 120 }, async () => {
+      await page.mouse.move(b.x + 60, b.y + b.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b.x + 60 + 90, b.y + b.height / 2, { steps: 5 });
+      await sleep(350);
+      await page.mouse.up();                       // let go at 90 px, at rest: put back
+      await sleep(800);
+    }, { max: 16, cols: 4, scale: 0.85 });
+    expect(n).toBeGreaterThan(4);
+    await scenario(request, 'DRAFTING');
+    await page.goto('/p/harbour');
+    await ready(page);
+    const clip = { x: 0, y: 470, width: 760, height: 260 };
+    const g = await grip(page);
+    n = await filmed(page, 'motion-reduced-fold', clip, async () => {
+      await page.mouse.move(g.x, g.y);
+      await page.mouse.down();
+      await page.mouse.move(g.x - 300, g.y, { steps: 8 });
+      await sleep(250);
+      await page.mouse.up();
+      await expect(rail(page)).toBeVisible({ timeout: 5000 });
+      await sleep(600);
+    }, { max: 16, cols: 4, scale: 0.6, note: (i, ms) => `${ms} ms` });
     expect(n).toBeGreaterThan(4);
   });
 });
