@@ -205,8 +205,9 @@ export function useInterview(): InterviewHost {
   return iv;
 }
 
-/** How many answers are listed rather than folded once the brief is approved. */
+/** How many answers are listed rather than folded while the plan is made, and the stages that is. */
 const LISTED = 3;
+const PLANNING: string[] = ['SPECCING', 'SPEC_READY', 'SPEC_FAILED'];
 
 /** The interview's part of the thread. */
 export function Interview({ project: p, setView }: { project: Project | undefined; setView: (v: View) => void }) {
@@ -229,8 +230,8 @@ export function Interview({ project: p, setView }: { project: Project | undefine
   return (
     <>
       {answered.length > 0
-        ? p?.briefApproved && answered.length <= LISTED
-          // a few answers, once the brief is approved, are listed as site-plan.html lists them (each opens the Brief); more fold into one line
+        ? p?.briefApproved && PLANNING.includes(p.status) && answered.length <= LISTED
+          // while the plan is made and waits for its approval, a few answers are listed as site-plan.html lists them (each opens the Brief); more, and every later stage, fold into one line
           ? <>{thread.first && <YouMsg text={thread.first} />}<div className="flex flex-col">{answered.map((x, i) => <Answered key={i} q={x.q} a={x.a} onClick={() => setView('brief')} />)}</div></>
           : <AnsweredFold items={answered}>{thread.first && <YouMsg text={thread.first} />}</AnsweredFold>
         : thread.first && <YouMsg text={thread.first} />}

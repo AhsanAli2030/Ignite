@@ -921,7 +921,7 @@ test.describe('"Add images" in the App composer', () => {
     await expect.poll(async () => (await request.delete(`${MOCK}/projects/harbour/assets/${key}`)).status(), { timeout: 15_000 }).toBe(200);   // refused until the undo has put the page back
     await page.reload();
     await expect(app(page).getByRole('main')).toBeVisible();
-    await expect(thread(page).locator('.k-msg--you', { hasText: WORDS }).locator('span.k-chip', { hasText: 'Removed image' })).toBeVisible();   // a plain label now, not a button that opens it
+    await expect(thread(page).locator('.k-msg--you', { hasText: WORDS }).locator('span.k-msg__chip--static', { hasText: 'Removed image' })).toBeVisible();   // a plain label now, not a button that opens it
   });
 });
 
