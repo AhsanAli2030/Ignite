@@ -1,5 +1,6 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
+import { AFTER_FRAME, type AfterFrames } from '../after-frame';
 import { quiet, record as recordCinder, stopRecording as stopCinder, type Frame as CinderFrame } from '../cinder-kit';
 import { animated, easesOut, filmed, frameOf, longWhileMoving, midway, record, series, steps, stopRecording, times, type Recording } from '../motion-kit';
 
@@ -889,6 +890,25 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     new MutationObserver(() => { const b = document.querySelector(sel); w.__swap.push(b ? +getComputedStyle(b).opacity : -1); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-view'] });
   }, sel);
   const swapped = (page: Page) => page.evaluate(() => (window as unknown as { __swap: number[] }).__swap);
+  /** What is drawn at a point, as the eye sees it: the opacity of the element there times that of everything that holds it, one reading per frame (until `stopPoint`). */
+  const watchPoint = async (page: Page, x: number, y: number) => {
+    await page.evaluate(AFTER_FRAME);
+    await page.evaluate(([x, y]) => {
+      const w = window as unknown as AfterFrames & { __pt: { on: boolean; v: [number, number][]; stop: () => void } };
+      const hook = (t: number) => {
+        if (!w.__pt.on) return;
+        let o = 1;
+        for (let e = document.elementFromPoint(x, y); e; e = e.parentElement) o *= +getComputedStyle(e).opacity;
+        const last = w.__pt.v[w.__pt.v.length - 1];
+        if (last && last[0] === t) last[1] = o; else w.__pt.v.push([t, o]);
+      };
+      w.__pt = { on: true, v: [], stop: () => { w.__pt.on = false; w.__afterFrames?.delete(hook); } };
+      w.__afterFrames?.add(hook);
+      const frame = () => { if (w.__pt.on) requestAnimationFrame(frame); };
+      requestAnimationFrame(frame);
+    }, [x, y]);
+  };
+  const stopPoint = (page: Page) => page.evaluate(() => { const w = window as unknown as { __pt: { v: [number, number][]; stop: () => void } }; w.__pt.stop(); return w.__pt.v.map((r) => r[1]); });
   /** Only the regions whose content differs dip; what stays the same (the preview, the map, the bar, the composer) is at full opacity in every frame. */
   const stays = (r: Recording, ...names: string[]) => { for (const n of names) expect(new Set(series(r.frames, n, (l) => l.o)), `${n}: never changes opacity`).toEqual(new Set([1])); };
 
@@ -921,7 +941,7 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     onlyMoves(r, 'thread'); noLongTask(r);
   });
 
-  test('on the Build view the map and the checks panel: the map is at full opacity in every frame, the technical panel comes in dipped (never blank) and the thread dips', async ({ page, request }) => {
+  test('on the Build view the map and the checks panel dip with the thread (never blank): the technical panel comes in dipped, the map’s own board is at full opacity in every frame', async ({ page, request }) => {
     await scenario(request, 'LIVE');
     await page.goto('/p/harbour?view=build');
     await ready(page);
@@ -933,7 +953,11 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     await expect(page.locator('.s-build-side')).toBeVisible();
     await sleep(600);
     const r = await stopRecording(page);
-    stays(r, 'map', 'board', 'bar', 'composer');
+    stays(r, 'board', 'bar', 'composer');
+    const mapO = series(r.frames, 'map', (l) => l.o);
+    expect(Math.min(...mapO), 'the map dips with it, never blank').toBeGreaterThan(0.39);
+    expect(Math.min(...mapO), 'and is seen to dip').toBeLessThan(0.45);
+    expect(mapO[mapO.length - 1]).toBe(1);
     const side = series(r.frames, 'side', (l) => l.o);
     expect(side.length, 'the technical panel was there to be measured').toBeGreaterThan(3);
     expect(Math.min(...side), 'it comes in dipped, never blank').toBeGreaterThan(0.39);
@@ -949,8 +973,52 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     await expect(page.locator('.s-build-side')).toHaveCount(0);
     await sleep(500);
     const back = await stopRecording(page);
-    stays(back, 'map', 'board');
+    stays(back, 'board');
+    expect(Math.min(...series(back.frames, 'map', (l) => l.o)), 'the map dips on the way back, never blank').toBeGreaterThan(0.39);
     expect(Math.min(...series(back.frames, 'side', (l) => l.o)), 'the panel dipped on its way out, it did not blank').toBeGreaterThan(0.39);
+  });
+
+  test('on the Build view what is drawn where the checks panel goes dips with it and comes back with it: no cut between full strength and the dip, going in or coming out', async ({ page }) => {
+    await page.goto('/p/harbour?view=build');
+    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
+    await sleep(600);
+    const b = (await page.locator('.s-build-body').boundingBox())!;
+    await record(page, { side: '.s-build-side' });
+    await watchPoint(page, b.x + b.width - 100, b.y + b.height / 2);       // inside the right 361 px: the map's last lane in Simple, the checks panel in Technical
+    await detail(page).getByRole('button', { name: 'Technical', exact: true }).click();
+    await expect(page.locator('.s-build-side')).toBeVisible();
+    await sleep(600);
+    await detail(page).getByRole('button', { name: 'Simple', exact: true }).click();
+    await expect(page.locator('.s-build-side')).toHaveCount(0);
+    await sleep(600);
+    const r = await stopRecording(page), there = await stopPoint(page);
+    const dip = Math.max(...steps(series(r.frames, 'side', (l) => l.o)).map(Math.abs));      // the panel's own ramps, in and out: the dip's largest step
+    expect(there.length, 'the spot was read').toBeGreaterThan(20);
+    expect(Math.min(...there), 'never blank there').toBeGreaterThan(0.39);
+    expect(Math.min(...there), 'seen to dip there').toBeLessThan(0.45);
+    // the dip is .6 deep over 120 ms: a frame that covers .6 is a cut, a frame that is late (the page re-renders at the trough) may cover up to .5 of the ramp
+    expect(Math.max(...steps(there).map(Math.abs)), `no step there beyond the dip's own largest (${dip.toFixed(2)}, or .5 in a late frame)`).toBeLessThanOrEqual(Math.max(dip, 0.5) + 0.03);
+    expect(there[there.length - 1]).toBe(1);
+  });
+
+  test('Kiln.crossfade makes every change asked for, in the order asked: the ones asked in one dip land together at its trough, an instant one makes the waiting ones first', async ({ page }) => {
+    const got = await page.evaluate(async () => {
+      const K = (window as unknown as { Kiln: { crossfade(f: () => void, o?: { instant?: boolean }): void } }).Kiln, log: string[] = [], wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      K.crossfade(() => log.push('a'));
+      K.crossfade(() => log.push('b'));
+      await wait(600);
+      const landed = [...log];
+      K.crossfade(() => log.push('c'));
+      K.crossfade(() => log.push('d'));
+      K.crossfade(() => log.push('e'), { instant: true });
+      const now = [...log];
+      await wait(600);
+      return { landed, now, end: [...log], fading: document.documentElement.hasAttribute('data-k-fading') };
+    });
+    expect(got.landed, 'both land').toEqual(['a', 'b']);
+    expect(got.now, 'an instant one makes the waiting ones first').toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(got.end).toEqual(got.now);
+    expect(got.fading).toBe(false);
   });
 
   test('a key (⇧⌘T) changes it with no fade, and a second press mid-fade turns it round', async ({ page }) => {
@@ -1608,6 +1676,55 @@ test.describe('reduced motion', () => {
     expect(animated(r, 'convo').filter((p) => p !== 'opacity')).toEqual([]);
     // the body is as it was after: the attribute that lent it to the fade is gone
     await expect(page.locator('.s-body')).not.toHaveAttribute('data-k-fade', '');
+  });
+
+  test('a swap of sides dips the thread no deeper than the body: the opacities of a region and of what holds it do not multiply (the thread is at .4 or more, drawn, in every frame)', async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await page.goto('/p/harbour');
+    await ready(page);
+    await expect(page.locator('.s-body .s-thread')).toHaveCount(1);
+    await record(page, { thread: '.s-thread', body: '.s-body' });
+    await page.getByRole('button', { name: 'Layout' }).click();
+    await page.getByRole('menuitem', { name: 'Swap sides' }).click();
+    await sleep(700);
+    const r = await stopRecording(page);
+    const drawn = r.frames.filter((f) => f.at.thread && f.at.body).map((f) => f.at.thread!.o * f.at.body!.o);
+    expect(drawn.length).toBeGreaterThan(10);
+    expect(Math.min(...drawn), 'the thread drawn at .4 or more in every frame').toBeGreaterThan(0.39);
+    expect(Math.min(...drawn), 'and the dip is seen').toBeLessThan(0.45);
+    expect(drawn[drawn.length - 1]).toBe(1);
+  });
+
+  /** Presses the first match of each name in one turn of the page, as quick as a hand cannot (the Layout menu is open first, so the press is a pointer's, not a key's). */
+  const together = async (page: Page, ...names: string[]) => {
+    await page.getByRole('button', { name: 'Layout' }).click();
+    await page.evaluate((names) => {
+      for (const n of names) [...document.querySelectorAll<HTMLElement>('[role=menuitem], .k-topbar [role=group] button')].find((e) => (e.textContent ?? '').trim().startsWith(n))!.click();
+    }, names);
+    await sleep(900);
+  };
+
+  test('two swaps of sides pressed in the same moment are two swaps: the sides end as they were', async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await page.goto('/p/harbour');
+    await ready(page);
+    const from = (await convo(page).boundingBox())!.x;
+    await together(page, 'Swap sides', 'Swap sides');
+    expect((await convo(page).boundingBox())!.x, 'back where they were').toBeCloseTo(from, 0);
+    await expect(page.locator('html')).not.toHaveAttribute('data-k-fading', '');
+    await expect(page.locator('.s-body')).not.toHaveAttribute('data-k-fade', '');
+    await together(page, 'Swap sides');
+    expect((await convo(page).boundingBox())!.x, 'and one swap swaps').toBeGreaterThan(from + 200);
+  });
+
+  test('a swap of sides and a switch to Technical pressed in the same moment both happen', async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await page.goto('/p/harbour');
+    await ready(page);
+    const from = (await convo(page).boundingBox())!.x;
+    await together(page, 'Swap sides', 'Technical');
+    await expect(page.locator('html')).toHaveAttribute('data-view', 'technical');
+    expect((await convo(page).boundingBox())!.x, 'the sides changed places').toBeGreaterThan(from + 200);
   });
 });
 

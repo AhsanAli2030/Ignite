@@ -18,9 +18,10 @@ const read = (): Detail => (document.documentElement.dataset.view === 'technical
 let asked: Detail | null = null;
 
 /**
- * Pointer: the regions that change (`[data-k-fade]`: Home, Settings, the workspace's body) blur out, the view changes, and they come
- * back (Kiln.crossfade). From a key, or when the view is already this one, it just changes: no animation for what keys do. The control
- * that asked (`useDetailChoice`) answers the press at once; the content (`useDetail`, `data-view`) follows when the page is clear.
+ * Pointer: only the regions that change (`[data-k-fade]`: Home and Settings, and in the workspace the thread, the panes that read differently and the
+ * counts; never the preview, the bar or the composer) blur out, the view changes, and they come back (Kiln.crossfade). From a key, or when the view
+ * is already this one, it just changes: no animation for what keys do. The control that asked (`useDetailChoice`) answers the press at once; the
+ * content (`useDetail`, `data-view`) follows when the page is clear.
  */
 export function setDetail(d: Detail) {
   const instant = window.Kiln.byKey() || read() === d;
