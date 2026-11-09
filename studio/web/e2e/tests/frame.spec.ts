@@ -199,6 +199,24 @@ test.describe('workspace frame', () => {
     await expect(cmdk.getByRole('option', { name: /^Approve/ })).toHaveCount(0);
   });
 
+  test('⌘K: Approve the brief opens the plan, and Approve the plan and build opens the build (the menu is gone by the time Studio answers)', async ({ page, request }) => {
+    const cmdk = page.getByRole('dialog', { name: 'Command menu' });
+    await scenario(request, 'DRAFTING');
+    await page.goto('/p/harbour');
+    await expect(viewBtn(page, 'Brief')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('ControlOrMeta+K');
+    await cmdk.getByRole('option', { name: /^Approve the brief/ }).click();
+    await expect(cmdk).toBeHidden();
+    await expect(viewBtn(page, 'Plan')).toHaveAttribute('aria-pressed', 'true');
+    await scenario(request, 'SPEC_READY');
+    await page.goto('/p/harbour?view=plan');
+    await expect(viewBtn(page, 'Plan')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('ControlOrMeta+K');
+    await cmdk.getByRole('option', { name: /^Approve the plan and build/ }).click();
+    await expect(cmdk).toBeHidden();
+    await expect(viewBtn(page, 'Build')).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('the account menu changes the theme and signs out', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     await page.goto('/p/harbour');

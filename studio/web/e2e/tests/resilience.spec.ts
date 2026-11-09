@@ -621,6 +621,46 @@ test.describe('two tabs and history', () => {
     expect(errorsApartFromTheFailure(errors)).toEqual([]);
   });
 
+  test('two Enters in the same tick start exactly one project', async ({ page, request }) => {
+    await page.goto('/');
+    await expect(page.locator('.k-plist')).toBeVisible();
+    const count = async () => ((await (await request.get(`${MOCK}/projects`)).json()) as unknown[]).length;
+    const before = await count();
+    const starts: string[] = [];
+    page.on('request', (r) => { if (r.method() === 'POST' && new URL(r.url()).pathname === `${MOCK}/projects`) starts.push(r.url()); });
+    await homeInput(page).fill('A booking tool for a climbing gym');
+    await page.evaluate(() => {   // one task: React has not drawn the first Enter's "starting" when the second comes
+      const el = document.querySelector('textarea[aria-label="Describe what to build"]')!;
+      for (let i = 0; i < 2; i++) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    });
+    await expect(page).toHaveURL(/\/p\//, { timeout: 15_000 });
+    await page.waitForTimeout(500);
+    expect(starts).toHaveLength(1);
+    expect(await count()).toBe(before + 1);
+  });
+
+  test('away from Home while a start is on its way, and it goes: the words are cleared and the project opens, once', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.k-plist')).toBeVisible();
+    await page.route((u) => u.pathname === `${MOCK}/projects`, async (r) => {
+      if (r.request().method() !== 'POST') return r.fallback();
+      await new Promise((done) => setTimeout(done, 3000));   // the person is on another page by the time it answers
+      return r.fallback();
+    });
+    const starts: string[] = [];
+    page.on('request', (r) => { if (r.method() === 'POST' && new URL(r.url()).pathname === `${MOCK}/projects`) starts.push(r.url()); });
+    await homeInput(page).fill('A booking tool for a climbing gym');
+    await homeInput(page).press('Enter');
+    await expect.poll(() => starts.length).toBe(1);
+    await page.getByRole('button', { name: 'Account' }).click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();   // a move inside the app: Home unmounts, the start is still on its way
+    await expect(page).toHaveURL(/\/settings/);
+    await expect(page.getByRole('switch', { name: 'Check the look after each build' })).toBeEnabled();
+    await expect(page).toHaveURL(/\/p\//, { timeout: 15_000 });   // it went: the project opens, though Home was left
+    expect(await page.evaluate(() => sessionStorage.getItem('studio.words.new') ?? '')).toBe('');
+    expect(starts).toHaveLength(1);
+  });
+
   test('back while a start is on its way: the project is made once, and the words are not lost if it did not go', async ({ page }) => {
     await page.goto('/settings');
     await expect(page.getByRole('switch', { name: 'Check the look after each build' })).toBeEnabled();
@@ -967,25 +1007,73 @@ test.describe('a sentence written into the brief that never reached Studio', () 
     expect(errorsApartFromTheFailure(errors)).toEqual([]);
   });
 
-  test('Studio is down and the browser is online (no online event): it goes once when Studio answers again, and not before', async ({ page, request }) => {
-    test.setTimeout(60_000);
+  /** The sentence reached Studio (an answer to the POST). */
+  const delivered = (page: Page) => {
+    let n = 0;
+    page.on('response', (r) => { if (r.request().method() === 'POST' && EDITS.test(new URL(r.url()).pathname) && r.ok()) n++; });
+    return () => n;
+  };
+
+  test('Studio is down and the browser is online (no online event): it is tried again at a read answering, never at every poll, and goes once when Studio is back', async ({ page, request }) => {
+    test.setTimeout(90_000);
     const errors = consoleErrors(page);
     await openScreen(page, request, SCREENS.find((x) => x.id === 'brief')!);
     await failPath(page, EDITS, 'down', ['POST']);
     await failPath(page, /\/projects\/harbour$/, 'down', ['GET']);   // its reads fail too: Studio is not answering
     await writeKeeps(page);
     await expect(keeps(page)).toHaveAttribute('data-unsent', '');
-    const sent = posted(page);
-    await page.waitForTimeout(6000);   // the project is read again meanwhile (a poll, 4 s), fails, and nothing is sent
-    expect(sent).toEqual([]);
-    await expect(keeps(page)).toHaveAttribute('data-unsent', '');
+    const sent = posted(page), went = delivered(page);
+    await page.waitForTimeout(7000);   // reads of the other parts answer meanwhile: it is tried again, not at each of them
+    expect(sent.length).toBeLessThanOrEqual(2);
+    expect(went()).toBe(0);
+    await expect(keeps(page)).toHaveAttribute('data-unsent', '');   // still marked: held again each time
     await page.unrouteAll({ behavior: 'ignoreErrors' });   // Studio is back: no online event, only its answers
-    await expect.poll(() => sent.length, { timeout: 15_000 }).toBe(1);
+    await expect.poll(went, { timeout: 30_000 }).toBe(1);
     await expect(keeps(page)).not.toHaveAttribute('data-unsent', '');
     await page.waitForTimeout(800);
-    expect(sent).toEqual([MINE]);   // exactly once
+    expect(went()).toBe(1);   // once
     await expect.poll(() => page.evaluate(() => sessionStorage.getItem('studio.unsent.harbour'))).toBeNull();
     expect(errorsApartFromTheFailure(errors)).toEqual([]);
+  });
+
+  test('the outage is over before any read failed (only the send saw it): the next read that answers sends it, once', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    const errors = consoleErrors(page);
+    await openScreen(page, request, SCREENS.find((x) => x.id === 'brief')!);
+    await failPath(page, EDITS, 'down', ['POST']);   // the reads all answer
+    await writeKeeps(page);
+    await expect(keeps(page)).toHaveAttribute('data-unsent', '');
+    const went = delivered(page);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });   // over: no read has failed, and no online event comes
+    await expect.poll(went, { timeout: 30_000 }).toBe(1);
+    await expect(keeps(page)).not.toHaveAttribute('data-unsent', '');
+    await page.waitForTimeout(800);
+    expect(went()).toBe(1);
+    expect(errorsApartFromTheFailure(errors)).toEqual([]);
+  });
+
+  test('"Not saved yet" is in the accessibility tree only while a sentence is held, and only on that sentence', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    await openScreen(page, request, SCREENS.find((x) => x.id === 'brief')!);
+    const text = keeps(page).locator('.k-briefpiece__text'), other = page.locator('.s-brief-doc [data-line="roles"] .k-briefpiece__text').first();
+    const said = async () => (await page.locator('body').ariaSnapshot()).includes('Not saved yet');
+    expect(await said()).toBe(false);   // nothing held: nothing is said anywhere in the Brief
+    expect(await page.locator('body').ariaSnapshot()).not.toContain('sent again');
+    await expect(text).toHaveAccessibleDescription('');
+    await expect(text).not.toHaveAttribute('aria-describedby');
+    await failPath(page, EDITS, 'down', ['POST']);
+    await writeKeeps(page);
+    await expect(keeps(page)).toHaveAttribute('data-unsent', '');
+    await expect(text).toHaveAccessibleDescription('Not saved yet. It is sent again when Studio is back.');   // held: on that sentence
+    await expect(other).toHaveAccessibleDescription('');
+    const snapshot = await page.locator('body').ariaSnapshot();
+    expect(snapshot.split('\n').filter((l) => l.includes('Not saved yet')).map((l) => l.trim())).toEqual(['- text: Not saved yet']);   // the mark under that sentence, once
+    expect(snapshot).not.toContain('sent again');   // and the long sentence only as a description, never as a paragraph in the document
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(keeps(page)).not.toHaveAttribute('data-unsent', '');
+    await expect(text).toHaveAccessibleDescription('');
+    await expect(text).not.toHaveAttribute('aria-describedby');
   });
 
   test('offline, and the page is opened again before it went: the sentence is in the composer', async ({ page, request }) => {
@@ -1157,6 +1245,16 @@ test.describe('a sentence about old data sits in the flow of its own region', ()
     await page.getByRole('button', { name: 'Stop', exact: true }).click();
     await expect(toast(page)).toHaveText('This run isn’t here any more.');
   });
+
+  for (const [id, label, route, words] of [['brief', 'Approve the brief', /\/brief\/approve$/, 'The brief wasn’t approved.'], ['plan', 'Approve the plan and build', /\/spec\/approve$/, 'The plan wasn’t approved.']] as const) {
+    test(`the command menu’s "${label}" that fails says so: the menu is gone by then, and the toast still comes`, async ({ page, request }) => {
+      await openScreen(page, request, SCREENS.find((x) => x.id === id)!);
+      await failPath(page, route, '500', ['POST']);
+      await page.keyboard.press('ControlOrMeta+K');
+      await page.getByRole('option', { name: new RegExp(`^${label}`) }).click();
+      await expect(toast(page)).toHaveText(words);
+    });
+  }
 
   test('the command menu’s Stop on a job that is gone says the same', async ({ page, request }) => {
     await openScreen(page, request, SCREENS.find((x) => x.id === 'build')!);

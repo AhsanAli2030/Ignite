@@ -34,6 +34,8 @@ import './brief-doc.css';
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const glyph = (name: string, cls?: string) => window.Kiln.icon(name, cls);
 const PLACEHOLDER = 'Write a detail, or @ to mention';
+/** How long after a sentence failed to go that a read of Studio answering sends it again (the reads poll every 2 to 4 s; a part up while the rest is down would send it at every one). */
+const RETRY_AFTER = 5000;
 
 type PieceIn = Pick<DocSentence, 'id' | 'text' | 'bind' | 'tech'>;
 /** A BriefPiece: the sentence is where you write it. `plain`: words as they are (the name, the one line), not markup. */
@@ -144,6 +146,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
   const held = useRef<{ text: string; after: string }[]>([]);   // "Ask me about it" while a question is open
   const [said, setSaid] = useState('');
   const unsentNote = useId();   // the sentence that says what "Not saved yet" means: the unsent text is described by it
+  const tried = useRef(0);   // when a sentence last failed to go: a read that answers retries it, but not at every poll
   const unsent = useRef<{ text: string; el: HTMLElement }[]>([]);   // sentences that never reached Studio: they stay where they were written, marked, and go when it is back
 
   const build = (data: AnyBrief, n: number, ro = readOnly) => {
@@ -250,6 +253,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
     el.querySelector('.k-briefpiece__text')?.setAttribute('aria-describedby', unsentNote);
     unsent.current = [...unsent.current.filter((u) => u.el !== el), { text, el }];
     writeList(unsentKey(slug), unsent.current.map((u) => u.text));
+    tried.current = Date.now();
   };
   const release = (el: HTMLElement) => {
     delete el.dataset.unsent;
@@ -258,6 +262,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
     writeList(unsentKey(slug), unsent.current.map((u) => u.text));
   };
   const resend = () => {
+    tried.current = Date.now();
     const list = unsent.current;
     list.forEach((u) => release(u.el));
     list.forEach((u) => edit(u.text, u.el));   // still no answer: it is held again, once
@@ -269,12 +274,10 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
   useEffect(() => {
     const online = () => again.current();
     window.addEventListener('online', online);
-    // Studio can be down while the browser is online (no `online` event comes): a read of it that failed and is answered again is "it is back" too (the same read, so a part that is up is no sign)
-    const failed = new Set<string>();
+    // Studio can be down while the browser is online (no `online` event comes), or be back before any read of it failed: a read of it that is answered is
+    // "it is back" too, so the sentence goes with the next one (not within RETRY_AFTER of the last try: a read of one part answering is a sign, not a promise)
     const back = qc.getQueryCache().subscribe((e) => {
-      if (e.type !== 'updated' || e.query.queryKey[0] !== 'studio') return;
-      if (e.action.type === 'error') failed.add(e.query.queryHash);
-      else if (e.action.type === 'success' && failed.delete(e.query.queryHash) && unsent.current.length) again.current();
+      if (e.type === 'updated' && e.action.type === 'success' && e.query.queryKey[0] === 'studio' && unsent.current.length && Date.now() - tried.current >= RETRY_AFTER) again.current();
     });
     return () => {
       window.removeEventListener('online', online);
@@ -397,7 +400,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
         dangerouslySetInnerHTML={inner}
       />
       <p className="k-sr" aria-live="polite">{said}</p>
-      <p className="k-sr" id={unsentNote}>Not saved yet. It is sent again when Studio is back.</p>
+      <p className="k-sr" id={unsentNote} hidden>Not saved yet. It is sent again when Studio is back.</p>   {/* out of the tree and the tab order until a sentence names it by aria-describedby: a hidden element still gives its text to what describes itself with it */}
     </>
   );
 }

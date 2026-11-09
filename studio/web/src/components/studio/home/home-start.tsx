@@ -10,7 +10,7 @@
  * nods at an idea and gets to work on Start.
  */
 import { useRouter } from 'next/navigation';
-import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { toast } from '@/components/kiln/toast';
@@ -85,30 +85,35 @@ function Idea({ idea, i, onPick }: { idea: (typeof IDEAS)[number]; i: number; on
 /* ---------------- the composer ---------------- */
 export function HomeStart({ first }: { first?: boolean }) {
   const router = useRouter();
-  const { mutate: create } = useCreateProject();
+  const { mutateAsync: create } = useCreateProject();
   const [detail] = useDetail();
   const { text, set: setText } = useKeptWords('new');   // kept as it is typed: a session that ends while it is sent brings it back after signing in
   const [kind, setKind] = useState<Kind>('APP');
   const [depth, setDepth] = useState<Depth>('standard');
   const [starting, setStarting] = useState(false);
+  const going = useRef(false);   // a start is on its way: state is read stale by a second Enter in the same tick, this is not
+  const here = useRef(true);   // the page is still open (a start can end after the person has gone on)
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const input = useRef<HTMLTextAreaElement>(null);
   const cinder = useCinder(HOME);
   const empty = !text.trim();
 
   const start = () => {
     const line = text.trim();
-    if (!line || starting) return;
+    if (!line || going.current) return;
     if (line.length < 8) { toast({ text: 'Say a little more about what you want to make.', kind: 'error' }); return; }
+    going.current = true;
     setStarting(true);
     cinder?.mood('working');
-    create({ line, kind, depth: detail === 'technical' ? depth : 'standard' }, {
-      onSuccess: (p) => { setText(''); router.push(`/p/${p.slug}`); },
-      onError: (e) => {
-        setStarting(false);
-        cinder?.mood('idle');
+    // on the promise, not per call: the callbacks of `mutate` are dropped when this page is left while the start is on its way
+    create({ line, kind, depth: detail === 'technical' ? depth : 'standard' }).then(
+      (p) => { setText(''); router.push(`/p/${p.slug}`); },
+      (e) => {
+        going.current = false;
+        if (here.current) { setStarting(false); cinder?.mood('idle'); }
         toast({ text: actionFailed(e, 'Studio couldn’t start the project.'), kind: 'error' });
       },
-    });
+    );
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); start(); }
