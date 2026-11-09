@@ -19,6 +19,7 @@ import { tip } from '@/components/kiln/tooltip-attrs';
 import { useCinder } from '@/hooks/use-cinder';
 import { useKeptWords } from '@/lib/use-kept-words';
 import { createProjectKey, useCreateProject } from '@/lib/studio/api';
+import type { Project } from '@/lib/mock/studio/schemas';
 import { useDetail } from '@/lib/studio/detail';
 import { actionFailed } from '@/lib/studio/failure';
 import { fitKilnPage, useResize } from './measure';
@@ -84,26 +85,40 @@ function Idea({ idea, i, onPick }: { idea: (typeof IDEAS)[number]; i: number; on
 }
 
 /* ---------------- the composer ---------------- */
+/** Resolves when the page is no longer Home (the navigation has landed), or after `ms`: the start is held on Home until then. */
+const leftHome = (ms = 15_000) => new Promise<void>((done) => {
+  const t0 = Date.now(), poll = () => (window.location.pathname !== '/' || Date.now() - t0 > ms ? done() : void setTimeout(poll, 50));
+  poll();
+});
+
 export function HomeStart({ first }: { first?: boolean }) {
   const router = useRouter();
-  const { mutateAsync: create } = useCreateProject();
   const [detail] = useDetail();
   const { text, set: setText } = useKeptWords('new');   // kept as it is typed: a session that ends while it is sent brings it back after signing in
   const [kind, setKind] = useState<Kind>('APP');
   const [depth, setDepth] = useState<Depth>('standard');
+  const cinder = useCinder(HOME);
+  // what is done with the project once it is made. It is the mutation's own last step, so the start stays under way (here, and in a Home opened again) until the page has left
+  const arrive = async (p: Project) => {
+    setText('');   // the kept words go with the project, in every Home that is open
+    const open = () => router.push(`/p/${p.slug}`);
+    // where the person is when it answers decides: on Home, the project opens (and Home is held until it has); anywhere else they are not taken away from it, and a toast says it was started and offers to open it
+    if (window.location.pathname === '/') { open(); await leftHome(); }
+    else toast({ text: `Started ${p.name}`, onAct: open });
+  };
+  const { mutateAsync: create } = useCreateProject(arrive);
   // a start is on its way: asked of the mutation cache, so it is true on a Home opened again while the first goes on, and the second Enter in the same tick sees it too
   const qc = useQueryClient();
   const starting = useIsMutating({ mutationKey: createProjectKey }) > 0;
   const input = useRef<HTMLTextAreaElement>(null);
-  const cinder = useCinder(HOME);
   const empty = !text.trim();
-  // Cinder works while a start is on its way (as it did before the person left Home and came back), and rests again if it did not go
-  const was = useRef(false);
-  useEffect(() => {
-    if (starting) cinder?.mood('working');
-    else if (was.current) cinder?.mood('idle');
-    was.current = starting;
-  }, [starting, cinder]);
+  // Cinder's mood is true to the start: working while one is on its way, Home's resting mood otherwise, set when Home opens and whenever that changes
+  useEffect(() => { cinder?.mood(starting ? 'working' : 'idle'); }, [starting, cinder]);
+  // a start that ends while the person is on another page (not a project, whose own mood is set by its page, and not Home, which is the effect above) leaves no working Cinder behind
+  const rest = () => {
+    const at = window.location.pathname;
+    if (cinder && at !== '/' && !at.startsWith('/p/') && cinder.state().mood === 'working') cinder.mood('idle');
+  };
 
   const start = () => {
     const line = text.trim();
@@ -111,14 +126,8 @@ export function HomeStart({ first }: { first?: boolean }) {
     if (line.length < 8) { toast({ text: 'Say a little more about what you want to make.', kind: 'error' }); return; }
     // on the promise, not per call: the callbacks of `mutate` are dropped when this page is left while the start is on its way
     create({ line, kind, depth: detail === 'technical' ? depth : 'standard' }).then(
-      (p) => {
-        setText('');
-        // where the person is when it answers decides: on Home, the project opens; anywhere else they are not taken away from it, and a toast says it is started and offers to open it
-        const open = () => router.push(`/p/${p.slug}`);
-        if (window.location.pathname === '/') open();
-        else toast({ text: `Started ${p.name}`, onAct: open });
-      },
-      (e) => toast({ text: actionFailed(e, 'Studio couldn’t start the project.'), kind: 'error' }),
+      rest,
+      (e) => { rest(); toast({ text: actionFailed(e, 'Studio couldn’t start the project.'), kind: 'error' }); },
     );
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {

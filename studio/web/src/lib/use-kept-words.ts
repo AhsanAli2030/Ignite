@@ -8,6 +8,9 @@ export const readList = (key: string): string[] => {
   try { const v: unknown = JSON.parse(read(key) || '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; }
 };
 export const writeList = (key: string, v: string[]) => write(key, v.length ? JSON.stringify(v) : '');
+/** A box's words changed: every box open on the same key reads them again. */
+const WORDS_EVENT = 'studio:words';
+const tell = (key: string, value: string) => window.dispatchEvent(new CustomEvent<{ key: string; value: string }>(WORDS_EVENT, { detail: { key, value } }));
 
 /** Where the sentences written into a brief that never reached Studio are kept (components/studio/brief/brief-doc.tsx); a page that opens again brings them to the composer. */
 export const unsentKey = (slug: string) => `studio.unsent.${slug}`;
@@ -38,6 +41,16 @@ export function useKeptWords(slug: string, initial?: string) {
     now.current = next;
     setText(next);
     write(key, next);
+    tell(key, next);
+  }, [key]);
+  // the same box open in another place (Home opened again while its start was on its way) hears when it is changed here: words cleared by one are cleared in all
+  useEffect(() => {
+    const heard = (e: Event) => {
+      const { key: from, value } = (e as CustomEvent<{ key: string; value: string }>).detail;
+      if (from === key && value !== now.current) { now.current = value; setText(value); }   // the words as they were set, not as storage gives them (it may be off)
+    };
+    window.addEventListener(WORDS_EVENT, heard);
+    return () => window.removeEventListener(WORDS_EVENT, heard);
   }, [key]);
   /** A send starts: the box empties, and the words wait in storage as in flight until it is known they went. */
   const begin = useCallback((words: string) => {
@@ -45,6 +58,7 @@ export function useKeptWords(slug: string, initial?: string) {
     now.current = '';
     setText('');
     write(key, '');
+    tell(key, '');
   }, [key, sending]);
   const unlist = useCallback((words: string) => {
     const list = readList(sending), at = list.indexOf(words);

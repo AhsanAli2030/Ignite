@@ -341,11 +341,19 @@ export const useContainers = (enabled = true) =>
 
 /** The start of a project is one mutation under this key: what asks "is one on its way?" (Home, opened again) reads the mutation cache, which outlives the page. */
 export const createProjectKey = ['studio', 'create-project'] as const;
-export function useCreateProject() {
+/**
+ * `arrive`: what is done with the project once it is made (Home opens it, or says it was started): the mutation stays pending until that has finished, so the guard against
+ * a second start, and a Home that shows the start under way, last until the page has left, not only until Studio answered.
+ */
+export function useCreateProject(arrive?: (p: Project) => Promise<void>) {
   const qc = useQueryClient();
   return useMutation({
     mutationKey: createProjectKey,
-    mutationFn: ({ line, depth, kind = 'APP' }: { line: string; depth: 'quick' | 'standard' | 'thorough'; kind?: 'APP' | 'SITE' }) => call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, depth, kind }) }),
+    mutationFn: async ({ line, depth, kind = 'APP' }: { line: string; depth: 'quick' | 'standard' | 'thorough'; kind?: 'APP' | 'SITE' }) => {
+      const p = await call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, depth, kind }) });
+      try { await arrive?.(p); } catch { /* the project is made: what was to be done with it is the page's concern */ }
+      return p;
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.projects }),
   });
 }

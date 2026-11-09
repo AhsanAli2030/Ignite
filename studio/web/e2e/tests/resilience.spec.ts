@@ -743,6 +743,71 @@ test.describe('two tabs and history', () => {
     expect(made.project).toBeTruthy();
   });
 
+  const cinderMood = (page: Page) => page.evaluate(() => window.Kiln.cinder.live().state().mood);
+
+  test('a start that has answered holds Home until the project opens: a Home opened again has its words cleared and is busy, and Enter makes no second project', async ({ page, request }) => {
+    await page.goto('/');
+    await expect(page.locator('.k-plist')).toBeVisible();
+    const before = await projectsCount(request);
+    const { release, starts, made } = await heldStart(page);
+    await homeInput(page).fill(WORDS_NEW);
+    await homeInput(page).press('Enter');
+    await expect.poll(() => starts.length).toBe(1);
+    await toSettings(page);
+    await page.goBack();   // a Home opened again: the first one, and the code that answers, are gone
+    await expect(page.locator('.k-plist')).toBeVisible();
+    await expect(homeInput(page)).toHaveValue(WORDS_NEW);
+    // the project's page is held: Studio has answered and the person is still on Home
+    let open!: () => void;
+    const held = new Promise<void>((r) => { open = r; });
+    await page.route((u) => u.pathname.startsWith('/p/'), async (r) => { await held; await r.fallback(); });
+    release();
+    await expect.poll(() => made.project, { timeout: 15_000 }).toBeTruthy();
+    await expect(homeInput(page)).toHaveValue('');   // the kept words went with the project, in the Home that is open
+    await expect(homeInput(page)).toHaveAttribute('readonly', '');
+    await expect(page.getByRole('button', { name: 'Start' })).toBeDisabled();
+    await expect.poll(() => cinderMood(page)).toBe('working');
+    await homeInput(page).press('Enter');
+    await page.waitForTimeout(700);   // a window for a second start, if one could go
+    expect(starts).toHaveLength(1);
+    expect(new URL(page.url()).pathname).toBe('/');   // still held
+    open();
+    await expect(page).toHaveURL(/\/p\//, { timeout: 15_000 });
+    expect(starts).toHaveLength(1);
+    expect(await projectsCount(request)).toBe(before + 1);
+  });
+
+  test('a start that fails while the person is away: no page shows Cinder working, and Home opened again has the words, rests, and starts again', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.k-plist')).toBeVisible();
+    let release!: () => void, failing = true;
+    const gate = new Promise<void>((r) => { release = r; });
+    const starts: string[] = [];
+    await page.route((u) => u.pathname === `${MOCK}/projects`, async (r) => {
+      if (r.request().method() !== 'POST') return r.fallback();
+      starts.push(r.request().url());
+      await gate;
+      return failing ? r.fulfill({ status: 500, json: { message: 'P2002 raw database words' } }) : r.fallback();
+    });
+    await homeInput(page).fill(WORDS_NEW);
+    await homeInput(page).press('Enter');
+    await expect.poll(() => starts.length).toBe(1);
+    await expect.poll(() => cinderMood(page)).toBe('working');
+    await toSettings(page);
+    release();   // it fails while the person is on Settings
+    await expect(toast(page).first()).toHaveText('Studio couldn’t start the project.');
+    await expect.poll(() => cinderMood(page)).not.toBe('working');   // nothing leaves it working, on the page the person is on
+    await page.goBack();
+    await expect(page.locator('.k-plist')).toBeVisible();
+    await expect(homeInput(page)).toHaveValue(WORDS_NEW);   // the words are kept
+    await expect(homeInput(page)).not.toHaveAttribute('readonly', '');
+    await expect.poll(() => cinderMood(page)).not.toBe('working');   // and Home rests
+    failing = false;
+    await page.getByRole('button', { name: 'Start' }).click();   // Start works
+    await expect(page).toHaveURL(/\/p\//, { timeout: 15_000 });
+    expect(starts).toHaveLength(2);
+  });
+
   test('still on Home when a start goes: the project opens, and nothing else is said', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('.k-plist')).toBeVisible();
