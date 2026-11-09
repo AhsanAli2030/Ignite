@@ -21,6 +21,12 @@ const SENTENCE = {
   '500': /couldn’t be loaded\./,
   malformed: /came back in a form Studio can’t read\./,
 };
+/**
+ * Every open slot has finished unfolding: nothing of it is still moving and its clip shows all that is in it. While it unfolds, the clip has revealed only the top of the
+ * notice and the content that slides down under it is what is at the middle of Try again: that is the fold, not a cover, and it lasts a few frames.
+ */
+const unfolded = (page: Page) => expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.k-notice-slot[data-open]')].every((slot) => !slot.getAnimations().length
+  && slot.querySelector('.k-notice-slot__clip')!.clientHeight >= slot.querySelector('.k-notice-slot__in')!.scrollHeight)), { timeout: 5000 }).toBe(true);
 const tryAgain = (page: Page) => page.getByRole('button', { name: 'Try again' });
 /** The notices on the screen: not the ones in a slot that is folded away (inert). */
 const notices = (page: Page) => page.locator('.k-notice:not([inert] .k-notice)');
@@ -66,6 +72,39 @@ test.describe('the brief could not be read at first', () => {
       await expect(page.getByText(/couldn’t be loaded\./)).toHaveCount(0);
     });
   }
+  test('brief: while it keeps failing, the sentence and Try again stay open and still through two tries (it is asked again every 4 s)', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    const s = SCREENS.find((x) => x.id === 'brief')!;
+    await prepare(request, s);
+    await failPath(page, /\/projects\/harbour\/brief$/, '500', ['GET']);
+    await page.goto(s.path);
+    await expect(page.getByText(/couldn’t be loaded\./).first()).toBeVisible({ timeout: 15_000 });
+    await expect(tryAgain(page)).toBeFocused();
+    let asked = 0;
+    page.on('request', (r) => { if (r.method() === 'GET' && new URL(r.url()).pathname === `${MOCK}/projects/harbour/brief`) asked++; });
+    // every frame for 9.5 s, which spans two tries: the notice is there, Try again is where it was and has the focus
+    const frames = await page.evaluate(async () => {
+      const at = (document.querySelector('.s-gone .k-notice__action') as HTMLElement | null)?.getBoundingClientRect().top;
+      const bad: string[] = [];
+      let n = 0;
+      const t0 = performance.now();
+      await new Promise<void>((done) => {
+        const tick = () => {
+          n++;
+          const b = document.querySelector<HTMLElement>('.s-gone .k-notice__action');
+          if (!b) bad.push(`${Math.round(performance.now() - t0)}ms: no notice`);
+          else if (b.getBoundingClientRect().top !== at) bad.push(`${Math.round(performance.now() - t0)}ms: Try again moved`);
+          else if (document.activeElement !== b) bad.push(`${Math.round(performance.now() - t0)}ms: Try again lost the focus`);
+          if (performance.now() - t0 < 9500) requestAnimationFrame(tick); else done();
+        };
+        requestAnimationFrame(tick);
+      });
+      return { n, bad: bad.slice(0, 5) };
+    });
+    expect(asked).toBeGreaterThanOrEqual(3);   // it was asked again, twice over (each try is asked twice)
+    expect(frames.n).toBeGreaterThan(100);
+    expect(frames.bad).toEqual([]);
+  });
   test('a refusal (403) is the answer: it is not asked again', async ({ page, request }) => {
     const s = SCREENS.find((x) => x.id === 'plan')!;
     await prepare(request, s);
@@ -182,8 +221,8 @@ test.describe('a read that fails after the screen loaded', () => {
       await expect(stale).toBeVisible({ timeout: 20_000 });
       await expect(s.loaded(page).first()).toBeVisible();
       await expect(notices(page)).toHaveCount(1);   // one notice for the region
+      await unfolded(page);
       expect(await covered(page)).toEqual([]);   // the sentence is in the flow: it covers no head, no bar, no control, and its own Try again is the thing under the pointer
-      await page.waitForTimeout(400);   // the slot has unfolded
       await shot(page, `resilience-${s.id}-stale`);
       // Try again while the server is slow: the button does not go anywhere, and says it is busy
       await page.unrouteAll({ behavior: 'ignoreErrors' });

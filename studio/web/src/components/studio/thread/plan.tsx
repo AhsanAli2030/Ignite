@@ -21,7 +21,7 @@ import { toast } from '@/components/kiln/toast';
 import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { keys, useApproveSpec, useBrief, useEditSpec, useJobAction, useJobs, useSiteBrief, useSpecList, useSpecModel, useTryLook } from '@/lib/studio/api';
 import { actionFailed } from '@/lib/studio/failure';
-import { readOf } from '@/lib/studio/reads';
+import { useRead } from '@/lib/studio/reads';
 import { foldSitePlan, siteSize } from '@/lib/studio/site-plan';
 import { foldSpec, type SpecState } from '@/lib/studio/spec-state';
 import { useDetail } from '@/lib/studio/detail';
@@ -57,7 +57,7 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
   const appBriefRead = useBrief(slug, undefined, app);   // one endpoint: the server answers with the brief the project has
   const siteBriefRead = useSiteBrief(slug, undefined, site);
   const { data: appBrief } = appBriefRead, { data: siteBrief } = siteBriefRead;
-  const read = readOf(site ? siteBriefRead : appBriefRead, jobsRead);   // what the plan and the build draw from; the views say when it is not there
+  const read = useRead(site ? siteBriefRead : appBriefRead, jobsRead);   // what the plan and the build draw from; the views say when it is not there
   const running = p?.status === 'SPECCING' || p?.status === 'READY';
   const { data: model } = useSpecModel(slug, app && planned && !running);
   const { mutate: act, isPending: retrying } = useJobAction(slug);

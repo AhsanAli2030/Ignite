@@ -29,7 +29,7 @@ import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { useBrief, useSiteBrief } from '@/lib/studio/api';
 import { docModel, type AnyBrief } from '@/lib/studio/brief/doc-model';
 import { linker, refsOf } from '@/lib/studio/brief/sentences';
-import { readOf } from '@/lib/studio/reads';
+import { useRead } from '@/lib/studio/reads';
 import { readOnly, type View } from '@/lib/studio/views';
 import './brief-view.css';
 
@@ -155,7 +155,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const iv = useInterview();
   const appView = useBrief(slug, undefined, p?.kind === 'APP'), siteView = useSiteBrief(slug, undefined, site);   // one endpoint: the server answers with the brief the project has
   const { data: view } = site ? siteView : appView;
-  const read = readOf(site ? siteView : appView);
+  const read = useRead(site ? siteView : appView);
   const splits = useSplits();
   const brief: AnyBrief | undefined = p ? iv.live ?? view?.data : undefined;   // until the project says which it is, there is no brief to draw
   const { text: qText, label: qLabel, about: qAbout } = iv.open ?? { text: '', label: '', about: '' };   // the question waiting for an answer: by its words, so a new Line of the same one redraws nothing
