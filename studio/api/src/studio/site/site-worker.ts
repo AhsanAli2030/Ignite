@@ -166,7 +166,7 @@ export class SiteWorker {
     // what the runner said about its own stop (stop.json: its kind, and the page it was stuck on and why) before what its exit code suggests
     const said = readStop(jobDir(run.id));
     const where = { page: said?.page, reason: said?.reason };
-    if (code === 2) { const g = gaveUpWords(said, gaveUp, tail); throw new SiteStop(g.message, g.summary, g.kind, where); }
+    if (code === 2) { const g = gaveUpWords(said, gaveUp, tail, run.limits); throw new SiteStop(g.message, g.summary, g.kind, where); }
     throw new SiteStop(`The run stopped unexpectedly (exit ${code})${tail ? `: ${tail}` : '.'}`.slice(0, 900), undefined, said?.kind ?? 'crash', where);
   }
 

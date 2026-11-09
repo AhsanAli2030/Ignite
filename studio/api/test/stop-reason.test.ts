@@ -124,16 +124,20 @@ describe('a website’s stop', () => {
 describe('gaveUpWords', () => {
   const gaveUp = 'The site still has problems after its fix rounds';
   test('a check that stayed failed is told as it always was', () => {
-    expect(gaveUpWords(null, gaveUp, 'a · b')).toEqual({ message: `${gaveUp}: a · b`, summary: gaveUp, kind: 'unresolved' });
-    expect(gaveUpWords({ kind: 'unresolved', message: 'x' }, gaveUp, '')).toEqual({ message: `${gaveUp}.`, summary: gaveUp, kind: 'unresolved' });
+    expect(gaveUpWords(null, gaveUp, 'a · b', limits)).toEqual({ message: `${gaveUp}: a · b`, summary: gaveUp, kind: 'unresolved' });
+    expect(gaveUpWords({ kind: 'unresolved', message: 'x' }, gaveUp, '', limits)).toEqual({ message: `${gaveUp}.`, summary: gaveUp, kind: 'unresolved' });
   });
   test('a site that did not start is not said to have problems after its fix rounds: the details agree with the sentence', () => {
-    const g = gaveUpWords({ kind: 'start', message: 'The site didn’t start. port 5999 is taken' }, gaveUp, 'tail');
+    const g = gaveUpWords({ kind: 'start', message: 'The site didn’t start. port 5999 is taken' }, gaveUp, 'tail', limits);
     expect(g.kind).toBe('start');
     expect(g.message).toBe('The site didn’t start. port 5999 is taken');
     expect(g.summary + g.message).not.toContain('fix rounds');
   });
-  test('a stop that wrote no words of its own falls back to the plain ones', () => {
-    expect(gaveUpWords({ kind: 'cost', message: '  ' }, gaveUp, '')).toEqual({ message: `${gaveUp}.`, summary: gaveUp, kind: 'cost' });   // the kind is the runner’s whatever it wrote
+  test('a stop that wrote no words of its own has the words its kind always has, so the details still agree', () => {
+    for (const [kind, words] of [['cost', 'The build reached its $12 cost limit.'], ['time', 'The build reached its 45-minute limit.'], ['start', 'The site didn’t start.']] as const) {
+      const g = gaveUpWords({ kind, message: '  ' }, gaveUp, 'tail', limits);
+      expect(g).toEqual({ message: words, summary: words, kind });
+      expect(g.message).not.toContain('fix rounds');
+    }
   });
 });

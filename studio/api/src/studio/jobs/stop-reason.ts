@@ -31,14 +31,15 @@ export function readStop(dir: string): Stop | null {
 
 /**
  * What a runner that gave up (exit 2) gave up on, as the words the job carries (its error, its details, its summary). "Still has problems
- * after its fix rounds" (`gaveUp`) is true only of a check that stayed failed (`unresolved`, or a stop that says nothing); any other stop
- * (the site didn't start, a limit) is told by what the runner wrote about it itself, so the details agree with the sentence the screen shows.
+ * after its fix rounds" (`gaveUp`) is true only of a check that stayed failed (`unresolved`); any other stop (the site didn't start, a limit)
+ * is told by what the runner wrote about it itself, and when it wrote nothing, by the words that kind always has (`stopSummary`): so the
+ * details agree with the sentence the screen shows, whatever the runner said.
  */
-export function gaveUpWords(said: Stop | null, gaveUp: string, tail: string): { message: string; summary: string; kind: StopKind } {
+export function gaveUpWords(said: Stop | null, gaveUp: string, tail: string, limits: { costUsd: number; minutes: number }): { message: string; summary: string; kind: StopKind } {
   const kind = said?.kind ?? 'unresolved';
-  const own = said && kind !== 'unresolved' ? said.message.trim() : '';
-  if (own) return { message: own.slice(0, 900), summary: own.slice(0, 300), kind };
-  return { message: `${gaveUp}${tail ? `: ${tail}` : '.'}`.slice(0, 900), summary: gaveUp, kind };
+  if (kind === 'unresolved') return { message: `${gaveUp}${tail ? `: ${tail}` : '.'}`.slice(0, 900), summary: gaveUp, kind };
+  const own = said!.message.trim() || stopSummary(kind, { ok: false, ready: 0, total: 0 }, limits);
+  return { message: own.slice(0, 900), summary: own.slice(0, 300), kind };
 }
 
 /** The exit code alone, for runs that wrote nothing (the single-session Builder, a crash). */
