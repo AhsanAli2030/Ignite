@@ -118,8 +118,9 @@ export default function BuildView() {
   const flow = <FlowMap ref={setMap} data={data} stage="build" state="raw" look={data.look ?? null} content={(n) => run?.content(n.id) ?? null} />;
   return (
     <div className="k-briefpanel s-build-panel">
-      <StaleNotice thing="The build" read={plan.read} />
       {head}
+      <div className="s-panel-body">
+      <StaleNotice thing="The build" read={plan.read} />
       {detail === 'technical' ? (
         <Split
           className="s-build-body"
@@ -133,6 +134,7 @@ export default function BuildView() {
       ) : (
         <div className="s-build-body"><section className="s-build-map" aria-label={site ? SITE_MAP_LABEL : MAP_LABEL}>{flow}<Unreadable open={plan.unreadable} /></section></div>
       )}
+      </div>
     </div>
   );
 }

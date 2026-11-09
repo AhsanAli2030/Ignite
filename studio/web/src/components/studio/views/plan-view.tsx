@@ -111,8 +111,9 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
 
   return (
     <div className="k-briefpanel s-plan-panel">
-      <StaleNotice thing="The plan" read={plan.read} />
       <Head run={run} data={data} detail={detail} startedAt={newest?.job.startedAt} site={site} />
+      <div className="s-panel-body">
+      <StaleNotice thing="The plan" read={plan.read} />
       {detail === 'technical' && !site ? (
         <Split
           className="s-plan-body"
@@ -126,6 +127,7 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
       ) : (
         <div className="s-plan-body"><section className="s-plan-map" aria-label={label}>{flow}<Unreadable open={plan.unreadable} /></section></div>
       )}
+      </div>
     </div>
   );
 }

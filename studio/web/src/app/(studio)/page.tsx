@@ -11,18 +11,21 @@ import { Notice } from '@/components/kiln/notice';
 import { PageHead } from '@/components/studio/frame/page-head';
 import { HomeStart } from '@/components/studio/home/home-start';
 import { ProjectList } from '@/components/studio/home/project-list';
+import { ConnectionNote, useOnline } from '@/components/studio/states/connection';
 import { Waiting } from '@/components/studio/states/states';
 import { useProjects } from '@/lib/studio/api';
-import { loadFailed, staleFailed } from '@/lib/studio/failure';
+import { loadFailed, staleFailed, whyFailed } from '@/lib/studio/failure';
 import '@/components/studio/home/home.css';
 
 export default function Home() {
   const read = useProjects();
   const { data, error } = read;
-  const again = { label: 'Try again', onClick: () => void read.refetch(), busy: read.isFetching };
+  const online = useOnline();
+  const again = whyFailed(error) === 'forbidden' ? undefined : { label: 'Try again', onClick: () => void read.refetch(), busy: read.isFetching };
   return (
     <>
       <PageHead />
+      <ConnectionNote />
       {data && !data.length ? (
         <div className="s-home-first"><HomeStart first /></div>
       ) : !data && !error ? (
@@ -33,7 +36,7 @@ export default function Home() {
           <div className="s-home-new"><HomeStart /></div>
           {data ? (
             <>
-              {error && <Notice kind="warning" action={again}>{staleFailed(error, 'Your projects')}</Notice>}
+              {error && online && <Notice kind="warning" action={again}>{staleFailed(error, 'Your projects')}</Notice>}   {/* offline says it already */}
               <ProjectList projects={data} />
             </>
           ) : <Notice kind="danger" action={again}>{loadFailed(error, 'Your projects')}</Notice>}

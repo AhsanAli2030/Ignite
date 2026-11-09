@@ -16,7 +16,6 @@ import { Seg, SegItem } from '@/components/kiln/seg';
 import { toast } from '@/components/kiln/toast';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
-import { Waiting } from '@/components/studio/states/states';
 import { pageAt, type Shot } from '@/components/studio/preview/change-state';
 import { useChange, type AppPage } from '@/components/studio/thread/change';
 import { useTicks } from '@/components/studio/thread/runs';
@@ -74,7 +73,7 @@ export default function AppView() {
   const run = ch.running ? ch.runOf(ch.running.id) : undefined;
   useTicks(run);
   const target = run?.state.focus?.page ?? null;
-  const asleep = p?.status === 'STOPPED' || !awake || up === false;
+  const asleep = !!p && (p.status === 'STOPPED' || !awake || up === false);   // no project yet: nothing to call asleep, the frame says it is reaching it
   const down = asleep && awake && p?.status !== 'STOPPED';   // it is meant to be running and does not answer: not asleep, so it is not called that
   const state = asleep ? 'asleep'
     : ch.changes.undoing ? 'updating'
@@ -222,7 +221,6 @@ export default function AppView() {
     return out;
   }, []);
 
-  if (!p) return <Waiting label="Loading the app" />;   // no project yet: nothing to call asleep
   return (
     <div className="k-deviceframe s-live-frame" data-state={state} data-device={device}>
       <div className="k-deviceframe__bar">

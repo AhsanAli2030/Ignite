@@ -31,7 +31,7 @@ import { actionFailed, loadFailed } from '@/lib/studio/failure';
 import { readOf } from '@/lib/studio/reads';
 import { composerMode, type View } from '@/lib/studio/views';
 import { lineOf, readThread, samePatch, type Line } from './line';
-import { readEdit } from './read-edit';
+import { readEdit, type EditOutcome } from './read-edit';
 
 export type { Line };
 
@@ -139,8 +139,9 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
 
   /**
    * Words the person wrote into the brief, read by Studio as a change to it: the brief and the map change as it records them (`live`),
-   * and nothing joins the thread. Resolves true when something was recorded; how it ended is one toast (`readEdit`), and when nothing was
-   * recorded the page is built again from the server.
+   * and nothing joins the thread. Resolves how it ended (one toast, `readEdit`): when nothing was recorded the page is built again from the server,
+   * and words that failed or were refused come back to the composer; words that never reached Studio (`unsent`) stay in the document, which sends them
+   * again when the browser is online.
    */
   const runEdit = async (text: string) => {
     const site = latest.current.kind === 'SITE';
@@ -150,7 +151,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     });
     setLive(null);
     if ((outcome === 'failed' || outcome === 'unsaved') && !text.startsWith('Take out: ')) giveBack(text);   // the person's sentence is in no brief: it is in the composer
-    return outcome === 'recorded';
+    return outcome;
   };
 
   /** One job at a time, in the order they were asked; a job that broke on the way says so once and clears, so the next still goes. */
@@ -182,12 +183,17 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     answering,
     /** The person's answer to Studio, after any turn under way. Resolves true when Studio read it. */
     ask: (text: string, picked?: number) => queue(() => run(text, picked)),
-    /** Words the person wrote into the brief, after any turn under way: not an answer, so the open question stays open. Resolves true when Studio recorded something. */
-    edit: (text: string) => queue(() => runEdit(text)),
+    /** Words the person wrote into the brief, after any turn under way: not an answer, so the open question stays open. Resolves how it ended (read-edit.ts `EditOutcome`: `unsent` is for words that never reached Studio). */
+    edit: (text: string): Promise<EditOutcome> => {
+      let out: EditOutcome = 'failed';
+      return queue(async () => { out = await runEdit(text); return out === 'recorded'; }).then(() => out);
+    },
     /** Words that did not save go back to the composer. */
     keep: giveBack,
     /** The conversation while it is not there (loading, or why not); null once it has been read. */
     read: messages ? null : readOf(messagesRead),
+    /** The conversation was read and a later read failed: it may be old. */
+    stale: messages ? readOf(messagesRead) : null,
   };
 }
 

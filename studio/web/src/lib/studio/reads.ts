@@ -5,6 +5,9 @@
 export type Readable = { isLoading: boolean; isError: boolean; error: unknown; isFetching: boolean; refetch: () => unknown };
 export type Read = { loading: boolean; error: unknown; fetching: boolean; retry: () => void };
 
+/** A read that is not failing: what a region of notices is given when there is nothing to say. */
+export const NO_READ: Read = { loading: false, error: null, fetching: false, retry: () => undefined };
+
 export function readOf(...queries: Readable[]): Read {
   const failed = queries.filter((q) => q.isError);
   return {

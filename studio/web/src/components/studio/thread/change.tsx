@@ -165,9 +165,11 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
     retry,
     /** The changes while they are not there (loading, or why not); null once read. A project with nothing built has none to read. */
     read: !built || jobs ? null : readOf(jobsRead),
+    /** The changes were read and a later read failed: they may be old. */
+    stale: built && jobs ? readOf(jobsRead) : null,
     /** Stop the change being made: the app stays as it was. */
-    stop: () => { if (running && !stopping.current) { stopping.current = true; act({ id: running.id, action: 'cancel' }).catch((e) => toast.error(actionFailed(e, 'Studio couldn’t stop.'))).finally(() => { stopping.current = false; }); } },
-    undo: (id: string) => { if (!undoing.current.has(id)) { undoing.current.add(id); undoChange(id).catch((e) => toast.error(actionFailed(e, 'Studio couldn’t undo that.'))).finally(() => undoing.current.delete(id)); } },
+    stop: () => { if (running && !stopping.current) { stopping.current = true; act({ id: running.id, action: 'cancel' }).catch((e) => toast.error(actionFailed(e, 'Studio couldn’t stop.', 'This change isn’t here any more.'))).finally(() => { stopping.current = false; }); } },
+    undo: (id: string) => { if (!undoing.current.has(id)) { undoing.current.add(id); undoChange(id).catch((e) => toast.error(actionFailed(e, 'Studio couldn’t undo that.', 'This change isn’t here any more.'))).finally(() => undoing.current.delete(id)); } },
     restoring,
     askRestore: setRestoring,
     closeRestore: () => setRestoring(null),

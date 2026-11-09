@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { PageHead } from '@/components/studio/frame/page-head';
+import { ConnectionNote } from '@/components/studio/states/connection';
 import { SettingsView } from '@/components/studio/settings/settings-view';
 
 export const metadata: Metadata = { title: 'Settings' };
@@ -9,6 +10,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHead />
+      <ConnectionNote />
       <SettingsView />
     </>
   );

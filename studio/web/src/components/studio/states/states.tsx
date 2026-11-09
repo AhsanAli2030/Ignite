@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Notice } from '@/components/kiln/notice';
-import { loadFailed, staleFailed } from '@/lib/studio/failure';
+import { Notice, NoticeSlot } from '@/components/kiln/notice';
+import { loadFailed, staleFailed, whyFailed } from '@/lib/studio/failure';
+import { useOnline } from './connection';
 import type { Read } from '@/lib/studio/reads';
 import { cn } from '@/lib/utils';
 import './states.css';
@@ -66,12 +67,21 @@ export function PanelState({ thing, read }: { thing: string; read: Read }) {
   );
 }
 
-/** What stays on screen after a read failed again: the last good thing, and over it one sentence that it may be out of date, with Try again. */
+/**
+ * What stays on screen after a read failed again: the last good thing, and in the flow above it (Kiln's NoticeSlot unfolds it, and what is under it
+ * stays in place) one sentence that it may be out of date, with Try again (none for a refusal: asking again cannot help). While the browser is offline
+ * the offline sentence says it, once, and this one waits. It sits in a live region that is always there, so it is announced when it comes.
+ */
 export function StaleNotice({ thing, read }: { thing: string; read: Read }) {
-  if (!read.error) return null;
+  const online = useOnline();
+  const open = !!read.error && online;
   return (
-    <div className="s-over">
-      <Notice kind="warning" action={{ label: 'Try again', onClick: read.retry, busy: read.fetching }}>{staleFailed(read.error, thing)}</Notice>
+    <div className="s-note" aria-live="polite">
+      <NoticeSlot open={open}>
+        {open && (
+          <Notice kind="warning" action={whyFailed(read.error) === 'forbidden' ? undefined : { label: 'Try again', onClick: read.retry, busy: read.fetching }}>{staleFailed(read.error, thing)}</Notice>
+        )}
+      </NoticeSlot>
     </div>
   );
 }

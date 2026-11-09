@@ -24,7 +24,8 @@ import { toast } from '@/components/kiln/toast';
 import { useKilnWrite } from '@/hooks/use-kiln-write';
 import { StudioError, keys, sendAnswer, usePatchBrief } from '@/lib/studio/api';
 import { actionFailed } from '@/lib/studio/failure';
-import { readEdit } from '@/components/studio/thread/read-edit';
+import { readEdit, type EditOutcome } from '@/components/studio/thread/read-edit';
+import { unsentKey, writeList } from '@/lib/use-kept-words';
 import { docModel, type AnyBrief, type DocModel } from '@/lib/studio/brief/doc-model';
 import { plainOf, type DocSentence } from '@/lib/studio/brief/sentences';
 import './brief-doc.css';
@@ -114,11 +115,12 @@ export type BriefDocProps = {
   /** A question for Studio ("Ask me about it") goes through the host's interview (one turn at a time with the conversation's); without it, BriefDoc sends it. */
   ask?: (text: string) => Promise<unknown>;
   /**
-   * Words written into the brief go through the host the same way: after any turn under way, and not an answer. Resolves true when
-   * Studio recorded something; when it did not (it failed, or found nothing in the words), the page is built again from the server so
-   * it does not keep a sentence the brief does not have. Without a host, BriefDoc sends them.
+   * Words written into the brief go through the host the same way: after any turn under way, and not an answer. Resolves how it ended
+   * (read-edit.ts): when Studio did not record them (it failed, or found nothing in the words), the page is built again from the server so
+   * it does not keep a sentence the brief does not have; when they never reached Studio (`unsent`) the sentence stays on the page, marked as
+   * not saved, and is sent again when the browser is online. Without a host, BriefDoc sends them.
    */
-  edit?: (text: string) => Promise<boolean>;
+  edit?: (text: string) => Promise<EditOutcome>;
   /** A sentence that did not save is given here (the host's composer), so the words the person wrote are not lost with the page that goes back to the server's. */
   keep?: (text: string) => void;
   /** The open question's id: "Ask me about it" waits until it is answered. */
@@ -141,6 +143,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
   const pending = useRef<(() => void) | undefined>(undefined);
   const held = useRef<{ text: string; after: string }[]>([]);   // "Ask me about it" while a question is open
   const [said, setSaid] = useState('');
+  const unsent = useRef<{ text: string; el: HTMLElement }[]>([]);   // sentences that never reached Studio: they stay where they were written, marked, and go when it is back
 
   const build = (data: AnyBrief, n: number, ro = readOnly) => {
     const sentences = m.sentences(data, 'technical');
@@ -201,7 +204,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
   const things = useMemo(() => m.things(shown.data), [shown, m]);
   // one object per build: React 19 sets innerHTML again whenever this prop is a new object, even with the same string
   const inner = useMemo(() => ({ __html: shown.html }), [shown]);
-  const rebuild = () => { const data = latest.current; setShown((s) => build(data, s.n + 1)); };
+  const rebuild = () => { if (unsent.current.some((u) => u.el.isConnected)) return; const data = latest.current; setShown((s) => build(data, s.n + 1)); };   // a sentence that is not saved yet is not built away
   const later = (fn: () => void) => { pending.current?.(); pending.current = whenIdle(ref.current, fn); };
   useEffect(() => { if (shown.ro !== readOnly) later(rebuild); });   // the project moved in or out of a read-only status
 
@@ -232,13 +235,46 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
    * Studio did not record them, the page is built again from the brief as the server has it, once the person is not writing: the
    * sentence they wrote is not in the brief, and the page does not keep showing it as if it were.
    */
-  const edit = (text: string) => queue(async () => {
-    const kept = hostEdit ? await hostEdit(text) : (await readEdit(qc, slug, text, (e) => onEvents?.(e))) === 'recorded';
-    if (kept) return;
+  const edit = (text: string, el?: HTMLElement) => queue(async () => {
+    const outcome = hostEdit ? await hostEdit(text) : await readEdit(qc, slug, text, (e) => onEvents?.(e));
+    if (outcome === 'recorded') return;
+    if (outcome === 'unsent' && el?.isConnected && !text.startsWith('Take out: ')) { hold(text, el); return; }
     const server = qc.getQueryData<{ data: AnyBrief }>(keys.brief(slug))?.data;
     if (server) latest.current = server;
     later(rebuild);
   });
+  /** A sentence that did not reach Studio: marked as not saved, kept in storage too (a reload brings it back to the composer), sent again by `resend`. */
+  const hold = (text: string, el: HTMLElement) => {
+    el.dataset.unsent = '';
+    el.setAttribute('aria-description', 'Not saved yet. It is sent again when Studio is back.');
+    unsent.current = [...unsent.current.filter((u) => u.el !== el), { text, el }];
+    writeList(unsentKey(slug), unsent.current.map((u) => u.text));
+  };
+  const release = (el: HTMLElement) => {
+    delete el.dataset.unsent;
+    el.removeAttribute('aria-description');
+    unsent.current = unsent.current.filter((u) => u.el !== el);
+    writeList(unsentKey(slug), unsent.current.map((u) => u.text));
+  };
+  const resend = () => {
+    const list = unsent.current;
+    list.forEach((u) => release(u.el));
+    list.forEach((u) => edit(u.text, u.el));   // still no answer: it is held again, once
+  };
+  const again = useRef(resend);
+  useLayoutEffect(() => { again.current = resend; });
+  const giving = useRef(keep);
+  useLayoutEffect(() => { giving.current = keep; });
+  useEffect(() => {
+    const online = () => again.current();
+    window.addEventListener('online', online);
+    return () => {
+      window.removeEventListener('online', online);
+      for (const u of unsent.current) giving.current?.(u.text);   // the view closes with a sentence unsent: its words go to the composer
+      unsent.current = [];
+      writeList(unsentKey(slug), []);
+    };
+  }, [slug]);
   /**
    * Saves `patches` when their turn comes. A failure puts the page back to what the server has and says so in one sentence.
    * `list` is the list a removal took an item out of: the server answers 409 when the words are no longer in it.
@@ -317,7 +353,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
         const known = reg.current.get(el.dataset.line!);
         if (known) known.plain = words;   // what the server has for it now, to find it by if it goes
       }
-      else if (words) edit(words);
+      else if (words) { release(el); edit(words, el); }
       reconcile();
     },
     removed: (lines) => {

@@ -46,7 +46,8 @@ const clock = (v: string) => v.match(/\d{1,2}:\d{2}/)?.[0] ?? v;
 const initials = (v: string) => v.split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
 const Pill = ({ v }: { v: string }) => <em className="s-build-pill" data-k={ON.test(v) ? 'on' : undefined}>{words(v)}</em>;
-const Av = ({ v }: { v: string }) => <i className="s-build-av">{initials(v)}</i>;
+/** The initials in a drawing of a page (an avatar, in the app's own two colours, a few pixels high): a picture; the name beside it is what is read. */
+const Av = ({ v }: { v: string }) => <i className="s-build-av" aria-hidden="true">{initials(v)}</i>;
 
 /** A record's example row in a list: a time first when it leads with one, a status as a badge. */
 function Row({ r, i }: { r: RecordRow; i: number }) {
@@ -157,7 +158,7 @@ function TopUI({ node, ctx, gate }: { node: MapNode; ctx: MiniCtx; gate: boolean
       <span className="s-build-bar">
         <b className="s-build-brand">{ctx.app}</b>
         <span className="s-build-links">{menu.map((n) => <i key={n.id} data-on={n.id === node.id ? '' : undefined}>{n.name}</i>)}</span>
-        {!pub && node.lane != null && ctx.me[node.lane] && <i className="s-build-me">{ctx.me[node.lane]}</i>}
+        {!pub && node.lane != null && ctx.me[node.lane] && <i className="s-build-me" aria-hidden="true">{ctx.me[node.lane]}</i>}
       </span>
       <span className={pub ? 's-build-hero' : 's-build-title'}>
         {pub ? <><b>{node.name}</b><small>{node.sub}</small></> : <span className="s-build-title__t"><b>{node.name}</b><small>{node.sub}</small></span>}
@@ -206,7 +207,7 @@ function PlanTop({ node, ctx, gate }: { node: MapNode; ctx: MiniCtx; gate: boole
       <span className="s-build-bar s-sk-nav">
         <b className="s-build-brand">{ctx.app}</b>
         <span className="s-build-links">{links.map((l, i) => <i key={i} data-on={!site && l === node.name ? '' : undefined}>{l}</i>)}</span>
-        {site ? nav?.cta && <u className="s-sk-cta">{nav.cta}</u> : node.lane != null && ctx.me[node.lane] && <i className="s-build-me">{ctx.me[node.lane]}</i>}
+        {site ? nav?.cta && <u className="s-sk-cta">{nav.cta}</u> : node.lane != null && ctx.me[node.lane] && <i className="s-build-me" aria-hidden="true">{ctx.me[node.lane]}</i>}
       </span>
       {!site && <span className="s-build-title"><span className="s-build-title__t"><b>{node.name}</b><i className="s-sk-line" /></span></span>}
     </>

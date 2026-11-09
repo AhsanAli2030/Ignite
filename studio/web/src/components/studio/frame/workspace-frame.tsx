@@ -8,7 +8,8 @@ import { Composer } from '@/components/kiln/composer';
 import { YouMsg } from '@/components/kiln/msg';
 import { Notice } from '@/components/kiln/notice';
 import { Split } from '@/components/kiln/split';
-import { Gone, StateButton } from '@/components/studio/states/states';
+import { OFFLINE_SENTENCE, useOnline } from '@/components/studio/states/connection';
+import { Gone, StaleNotice, StateButton } from '@/components/studio/states/states';
 import { IMAGE_TYPES, useAttachments, type Taken } from '@/components/studio/thread/attachments';
 import { BuildContext, BuildThread, useBuildHost } from '@/components/studio/thread/build';
 import { ChangeContext, ChangeThread, useChangeHost } from '@/components/studio/thread/change';
@@ -22,6 +23,7 @@ import type { Project, ProjectStatus } from '@/lib/mock/studio/schemas';
 import { isWorking, useProject } from '@/lib/studio/api';
 import { useDetail, useDetailShortcut, type Detail } from '@/lib/studio/detail';
 import { loadFailed, staleFailed, whyFailed } from '@/lib/studio/failure';
+import { NO_READ } from '@/lib/studio/reads';
 import { composerMode, defaultView, viewLabel, viewLocks, VIEWS, type ComposerMode, type View } from '@/lib/studio/views';
 import { CommandMenu } from './command-menu';
 import { PhoneTabs, type Tab } from './phone-tabs';
@@ -88,20 +90,24 @@ const moodOf = (p: Project) =>
  */
 export function WorkspaceFrame({ slug }: { slug: string }) {
   const qc = useQueryClient();
+  const online = useOnline();
   const projectRead = useProject(slug);
   const { data: p, error } = projectRead;
-  const gone = !!error && whyFailed(error) === 'gone';   // no such project: it was never here, or it was deleted while it was open
+  const why = error ? whyFailed(error) : null;
+  // no such project (it was never here, or it was deleted while it was open), or a project that has since been closed to the person: a project that was open is no longer one
+  const lost = why === 'gone' || (!!p && why === 'forbidden');
+  const blocked = (!p && !!error) || lost;   // no project to work on: the frame says so in place of its panes
   const search = useSearchParams();
   const router = useRouter();
   const [detail, setDetail] = useDetail();
   const [swapped, setSwapped] = useState(() => { try { return localStorage.getItem(SWAP_KEY) === '1'; } catch { return false; } });
   const [cmdk, setCmdk] = useState(false);
   const [tab, setTab] = useState<Tab | null>(null);
-  const words = useKeptWords(`studio.words.${slug}`, search.get('ask') ?? undefined);   // the composer's text, kept as it is typed: `?ask=` brings a sentence to send
+  const words = useKeptWords(slug, search.get('ask') ?? undefined);   // the composer's text, kept as it is typed (and what is on its way, and what waits for a stage): `?ask=` brings a sentence to send
   const { text: draft, set: setDraft } = words;
   const flip = useRef<[Element, DOMRect][] | null>(null);
   const cinder = useCinder(CINDER_HOME);
-  const giveBack = useCallback((text: string) => setDraft((d) => (d.trim() ? `${d}\n${text}` : text)), [setDraft]);   // words handed back never replace new ones
+  const giveBack = words.restore;   // words handed back go in front of what has been typed since: they never replace it
   const interview = useInterviewHost(slug, p, giveBack);
   const replace = useCallback((set: Record<string, string | null>) => {
     const q = new URLSearchParams(search.toString());
@@ -167,6 +173,15 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [toggleSwap]);
 
+  // a frame that cannot go on has no composer to wait on: Cinder waits by the sentence, asking for help, and goes home when the project is back
+  useLayoutEffect(() => {
+    const el = blocked && cinder ? document.querySelector('.s-gone__text') : null;
+    if (!el || !cinder) return;
+    cinder.sit(el);
+    void cinder.work(el, { mood: 'help' });
+    return () => { void cinder.home(); };
+  }, [blocked, cinder]);
+
   // Cinder's mood tells the truth about the project; the views send it to work on what they make
   useEffect(() => { if (cinder && mood) cinder.mood(mood); }, [cinder, mood]);
 
@@ -186,30 +201,31 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const planning = p?.status === 'SPECCING' || p?.status === 'READY';
   const building = p?.status === 'BUILDING';
   const dispatch = (text: string, taken: Taken | null) => {
-    const back = (ok: boolean) => { if (ok) words.finish(); else setDraft((d) => d || text); };   // the words stay kept until it is known they went
-    if (mode === 'answer') { words.begin(); void interview.ask(text.trim()).then(back); }
-    else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { words.begin(); void plan.edit(text.trim()).then(back); }
-    else if (mode === 'fix' && p?.status === 'FAILED') { words.begin(); words.finish(); build.queue(text.trim()); build.fix(); }   // the change waits for the app; the fix goes now
-    else if (mode === 'stop' && planning) { words.begin(); words.finish(); plan.queue(text.trim()); }
-    else if (mode === 'stop' && building) { words.begin(); words.finish(); build.queue(text.trim()); }
+    const back = (ok: boolean) => { if (ok) words.finish(text); else words.restore(text); };   // the words stay kept until it is known they went, and come back if they did not
+    if (mode === 'answer') { words.begin(text); void interview.ask(text).then(back); }
+    else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { words.begin(text); void plan.edit(text).then(back); }
+    else if (mode === 'fix' && p?.status === 'FAILED') { words.begin(text); build.queue(text); words.finish(text); build.fix(); }   // the change waits for the app (kept as queued words); the fix goes now
+    else if (mode === 'stop' && planning) { words.begin(text); plan.queue(text); words.finish(text); }
+    else if (mode === 'stop' && building) { words.begin(text); build.queue(text); words.finish(text); }
     else if (mode === 'change' || mode === 'wake') {
-      words.begin();
-      // an app's change names the images that go with it; a website's reads them all. A change that could not be started gives its chips back
-      void change.request(text.trim(), site ? [] : taken?.images ?? []).then((out) => { back(out === 'sent'); if (taken && out !== 'sent') void attach.restore(taken, out === 'gone'); });
+      words.begin(text);
+      // an app's change names the images that go with it; a website's reads them all. A change that could not be started gives its words back itself (`giveBack`) and its chips here
+      void change.request(text, site ? [] : taken?.images ?? []).then((out) => { if (out === 'sent') words.finish(text); else if (taken) void attach.restore(taken, out === 'gone'); });
     }
   };
   // words that refer to an image go after it has been added (its chip says so); until then they show in the thread, and if the image
   // did not go they come back to the composer with its chip and Try again, never sent without it. A website's images go with any message;
   // an app's only with a change
-  const send = (text: string) => {
+  const send = (typed: string) => {
+    const text = typed.trim();
     const go = () => dispatch(text, takes ? attach.take() : null);
     if (!(takes && attach.busy)) { go(); return; }
     const key = ++heldKey.current;
-    words.begin();
+    words.begin(text);
     setHeld((h) => [...h, { key, text }]);
     void attach.settled().then((ok) => {
       setHeld((h) => h.filter((x) => x.key !== key));
-      if (ok) go(); else giveBack(text);
+      if (ok) { words.finish(text); go(); } else words.restore(text);
     });
   };
   const stop = () => { if (planning) plan.stop(); else if (building) build.stop(); else if (p?.changing) change.stop(); };
@@ -225,14 +241,14 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const shownTab: Tab = tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel');
   // no project to work on: it could not be read, or it is not there (deleted while it was open too). The top bar stays, so the person can go elsewhere. While it loads the frame
   // is drawn as it will be (the composer and the panes in their places, each pane waiting in its own words), so nothing moves when the project arrives
-  const blocked = (!p && !!error) || gone;
-  const why = error ? whyFailed(error) : null;
+  // the conversation or the changes read again and failed while the project read fine: what is shown there may be old (one sentence, in the composer's region)
+  const threadStale = interview.stale?.error ? { thing: 'The conversation', read: interview.stale } : change.stale?.error ? { thing: 'The changes', read: change.stale } : { thing: 'The conversation', read: NO_READ };
   const projectState = !blocked ? null : (
     <Gone
-      sentence={why === 'gone' ? 'This project isn’t here.' : why === 'forbidden' ? 'You don’t have access to this project.' : loadFailed(error, 'This project')}
+      sentence={why === 'gone' ? 'This project isn’t here.' : why === 'forbidden' ? `You don’t have access to this project${p ? ' any more' : ''}.` : loadFailed(error, 'This project')}
       tech={error instanceof Error ? error.message : undefined}
     >
-      {why !== 'gone' && why !== 'forbidden' && <StateButton primary busy={projectRead.isFetching} onClick={() => void qc.invalidateQueries({ queryKey: ['studio'] })}>Try again</StateButton>}   {/* everything that failed with it is read again, not only the project */}
+      {why !== 'gone' && why !== 'forbidden' && <StateButton primary busy={projectRead.isFetching} onClick={() => void qc.invalidateQueries({ queryKey: ['studio'], predicate: (q) => q.state.status === 'error' })}>Try again</StateButton>}   {/* what failed with it is read again, and only that */}
       <StateButton primary={why === 'gone' || why === 'forbidden'} onClick={() => router.push('/')}>All projects</StateButton>
     </Gone>
   );
@@ -240,6 +256,11 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     <Ctx.Provider value={ws}><InterviewContext.Provider value={interview}><PlanContext.Provider value={plan}><BuildContext.Provider value={build}><ChangeContext.Provider value={change}>
       <div className="s-app">
         <TopBar onSearch={() => setCmdk(true)} />
+        <div className="s-note s-note--frame" aria-live="polite">
+          {!online ? <Notice kind="warning">{OFFLINE_SENTENCE}</Notice> : error && p && !lost && (
+            <Notice kind="warning" action={{ label: 'Try again', onClick: () => void projectRead.refetch(), busy: projectRead.isFetching }}>{staleFailed(error, 'This project')}</Notice>
+          )}
+        </div>
         {projectState ?? <>
         <Split
           className="s-body"
@@ -252,6 +273,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
           }}
           a={{
             className: 's-convo', label: 'Conversation', children: <>
+              <StaleNotice thing={threadStale.thing} read={threadStale.read} />
               <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}{changeThread}{held.map((h) => <YouMsg key={h.key} text={h.text} />)}</Thread>
               <div className="s-composer" data-cinder-scope>
                 <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
@@ -261,11 +283,6 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
           b={{ className: 's-panel', label, children: panel }}
         />
         <PhoneTabs tab={shownTab} onTab={setTab} panel={label} />
-        {error && p && !gone && (
-          <div className="s-over">
-            <Notice kind="warning" action={{ label: 'Try again', onClick: () => void projectRead.refetch(), busy: projectRead.isFetching }}>{staleFailed(error, 'This project')}</Notice>
-          </div>
-        )}
         </>}
       </div>
       <CommandMenu open={cmdk} onClose={() => setCmdk(false)} />

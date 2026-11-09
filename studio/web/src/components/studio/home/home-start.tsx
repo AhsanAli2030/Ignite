@@ -87,7 +87,7 @@ export function HomeStart({ first }: { first?: boolean }) {
   const router = useRouter();
   const { mutate: create } = useCreateProject();
   const [detail] = useDetail();
-  const { text, set: setText, finish: forget } = useKeptWords('studio.words.new');   // kept as it is typed: a session that ends while it is sent brings it back after signing in
+  const { text, set: setText } = useKeptWords('new');   // kept as it is typed: a session that ends while it is sent brings it back after signing in
   const [kind, setKind] = useState<Kind>('APP');
   const [depth, setDepth] = useState<Depth>('standard');
   const [starting, setStarting] = useState(false);
@@ -102,7 +102,7 @@ export function HomeStart({ first }: { first?: boolean }) {
     setStarting(true);
     cinder?.mood('working');
     create({ line, kind, depth: detail === 'technical' ? depth : 'standard' }, {
-      onSuccess: (p) => { forget(); router.push(`/p/${p.slug}`); },
+      onSuccess: (p) => { setText(''); router.push(`/p/${p.slug}`); },
       onError: (e) => {
         setStarting(false);
         cinder?.mood('idle');

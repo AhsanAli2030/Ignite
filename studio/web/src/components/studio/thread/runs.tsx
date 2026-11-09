@@ -9,6 +9,7 @@ import type { LiveEvent, StoredJobEvent } from 'studio-shared';
 import { StudioLine, type Think } from '@/components/kiln/msg';
 import type { Job } from '@/lib/mock/studio/schemas';
 import { subscribeJob } from '@/lib/studio/api';
+import { readList, writeList } from '@/lib/use-kept-words';
 
 /** A replay arrives in one burst: the first events, each within this long of the one before, were already there. */
 export const BURST = 300;
@@ -31,10 +32,13 @@ export function followJob(id: string, onEvent: (e: StoredJobEvent, burst: boolea
 
 /**
  * Words sent while Studio works: shown in the thread at once, sent when the stage they wait for is ready (`sent`), handed back
- * to the composer (`giveBack`) when it fails or is stopped. Several go as one. `latest` is what the effects that send read.
+ * to the composer (`giveBack`) when it fails or is stopped. Several go as one. `latest` is what the effects that send read. `store`: where the words
+ * that wait are kept (use-kept-words.ts `queuedKey`).
  */
-export function useQueuedWords(giveBack: (text: string) => void) {
+export function useQueuedWords(giveBack: (text: string) => void, store?: string) {
   const [pending, setPending] = useState<{ texts: string[]; sent: boolean } | null>(null);
+  // the words still waiting are kept in session storage (`store`), so a reload or a session that ends does not drop what the thread said it had taken
+  useEffect(() => { if (store) writeList(store, pending && !pending.sent ? pending.texts : []); }, [pending, store]);
   const latest = useRef({ pending, giveBack });
   useLayoutEffect(() => { latest.current = { pending, giveBack }; });
   /** The stage failed or was stopped: words waiting for it go back to the composer. */
@@ -44,7 +48,10 @@ export function useQueuedWords(giveBack: (text: string) => void) {
     setPending(null);
     latest.current.giveBack(q.texts.join('\n'));
   }, []);
-  const queue = useCallback((text: string) => setPending((q) => (q && !q.sent ? { texts: [...q.texts, text], sent: false } : { texts: [text], sent: false })), []);
+  const queue = useCallback((text: string) => {
+    if (store) writeList(store, [...readList(store), text]);   // at once: not in the next effect
+    setPending((q) => (q && !q.sent ? { texts: [...q.texts, text], sent: false } : { texts: [text], sent: false }));
+  }, [store]);
   return { pending, setPending, latest, returnQueued, queue };
 }
 

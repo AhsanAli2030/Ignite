@@ -2,9 +2,9 @@
    (minus the review bar, which is not part of the design) and assets/home-page.css. */
 
 /* the workspace fills the window: the top bar, then the conversation beside the thing being made, 8px gutters on the canvas */
-.s-app { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr; min-height: 0; background: var(--canvas); }
+.s-app { position: fixed; inset: 0; display: grid; grid-template-rows: auto auto 1fr; min-height: 0; background: var(--canvas); }   /* the top bar, the notices (empty most of the time), the body */
 .s-body { display: grid; grid-template-columns: var(--chat-width) minmax(0, 1fr); gap: 8px; padding: 0 8px 8px; min-height: 0; }
-.s-convo { display: grid; grid-template-rows: 1fr auto; min-height: 0; min-width: 0; }
+.s-convo { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; min-width: 0; }   /* the notices of the conversation (empty most of the time), the thread, the composer */
 .s-thread { overflow: auto; padding: 20px 8px 48px 4px; display: flex; flex-direction: column; gap: 20px; min-height: 0; scroll-behavior: smooth; }   /* 48px of air above the composer for Cinder */
 .s-thread > :first-child { margin-top: auto; }   /* every workspace screen: the thread sits at the bottom */
 .s-ask { padding: 0 8px; }   /* a question in the thread lines up with the words above it */

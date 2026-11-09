@@ -10,15 +10,22 @@ const subscribe = (f: () => void) => {
   return () => { window.removeEventListener('online', f); window.removeEventListener('offline', f); };
 };
 
+/** Whether the browser says it is online. */
+export const useOnline = () => useSyncExternalStore(subscribe, () => navigator.onLine, () => true);
+
+export const OFFLINE_SENTENCE = 'You’re offline. Studio carries on when you’re back.';
+
 /**
- * The browser is offline: one sentence over the top of whatever screen is open, which keeps working (what is typed stays, and what is sent
- * says it didn’t go). It goes when the connection is back, and the screens read again by themselves (react-query's reconnect).
+ * The browser is offline: one sentence in the flow of the screen's own notices (it pushes what is under it down, and covers nothing), in a live region that is
+ * always there so that it is announced when it arrives. The screen keeps working (what is typed stays, and what is sent says it didn’t go), and the
+ * sentences about data that may be out of date give way to this one, which is the cause. It goes when the connection is back, and the screens read again by
+ * themselves (`refetchOnReconnect`).
  */
-export function Connection() {
-  const online = useSyncExternalStore(subscribe, () => navigator.onLine, () => true);
+export function ConnectionNote() {
+  const online = useOnline();
   return (
-    <div className="s-offline">
-      {!online && <Notice kind="warning">You’re offline. Studio carries on when you’re back.</Notice>}
+    <div className="s-note" aria-live="polite">
+      {!online && <Notice kind="warning">{OFFLINE_SENTENCE}</Notice>}
     </div>
   );
 }

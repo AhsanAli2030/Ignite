@@ -24,6 +24,7 @@ import { actionFailed } from '@/lib/studio/failure';
 import type { View } from '@/lib/studio/views';
 import { BuildRun, errorSentence, type BuildStep, type StepSub } from './build-run';
 import { fresh, followJob, Line, Runs, useQueuedWords } from './runs';
+import { queuedKey } from '@/lib/use-kept-words';
 import { SiteBuildRun } from './site-build-run';
 
 const RUNNING = 'It’s running. Try it, then tell me what to change.';
@@ -66,7 +67,7 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
   const newest = list[list.length - 1] ?? null;
 
   // words sent while it builds: shown now, sent as a change once the app runs; back to the composer if it doesn't
-  const { pending, setPending, latest, returnQueued, queue } = useQueuedWords(giveBack);
+  const { pending, setPending, latest, returnQueued, queue } = useQueuedWords(giveBack, queuedKey(slug, 'build'));
 
   // one subscription per Build job, made once (once the project's name is there for "Start …"), kept for the page's life
   const ids = builds.map((j) => j.id).join(' ');
@@ -121,11 +122,11 @@ export function useBuildHost(slug: string, p: Project | undefined, giveBack: (te
     stop: () => {
       const n = newest;
       if (!n?.run.live || acting) return;
-      act({ id: n.job.id, action: 'cancel' }, { onSuccess: () => { n.run.halt(); returnQueued(); }, onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t stop.')) });
+      act({ id: n.job.id, action: 'cancel' }, { onSuccess: () => { n.run.halt(); returnQueued(); }, onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t stop.', 'This run isn’t here any more.')) });
     },
     /** Fix it for me, Carry on: it goes on from the pages it had. */
-    fix: () => { if (newest && !acting) act({ id: newest.job.id, action: 'continue' }, { onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t carry on.')) }); },
-    retry: () => { if (newest && !acting) act({ id: newest.job.id, action: 'retry' }, { onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t try again.')) }); },
+    fix: () => { if (newest && !acting) act({ id: newest.job.id, action: 'continue' }, { onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t carry on.', 'This run isn’t here any more.')) }); },
+    retry: () => { if (newest && !acting) act({ id: newest.job.id, action: 'retry' }, { onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t try again.', 'This run isn’t here any more.')) }); },
     /** A page named in a step: light its node on the map a moment. */
     show: (id: string) => list.find((x) => x.run.attached)?.run.light(id),
     /** Words sent while Studio builds (or while it needs help): shown now, made as a change when the app runs (several go as one). */

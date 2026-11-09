@@ -29,6 +29,7 @@ import { versionSaid } from '@/lib/studio/spec/versions';
 import type { View } from '@/lib/studio/views';
 import { PlanRun, type RunStep } from './plan-run';
 import { fresh, followJob, Line, Runs, Streamed, useQueuedWords } from './runs';
+import { queuedKey } from '@/lib/use-kept-words';
 import { SitePlanRun } from './site-plan-run';
 
 const INTRO = 'I’m planning each page where it sits on your map, starting with what the app keeps.';
@@ -65,7 +66,7 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
   const { mutate: tryLook } = useTryLook(slug);
   const [store] = useState(() => new Runs<PlanRun>());
   const version = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
-  const words = useQueuedWords(giveBack);
+  const words = useQueuedWords(giveBack, queuedKey(slug, 'plan'));
   const { pending, setPending, returnQueued } = words;
 
   const specs = useMemo(() => (jobs ?? []).filter((j) => j.kind === 'SPEC').sort((a, b) => a.number - b.number), [jobs]);
@@ -169,9 +170,9 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     stop: () => {
       const n = newest;
       if (!n?.run.live || retrying) return;
-      act({ id: n.job.id, action: 'cancel' }, { onSuccess: () => { n.run.halt(); returnQueued(); }, onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t stop.')) });
+      act({ id: n.job.id, action: 'cancel' }, { onSuccess: () => { n.run.halt(); returnQueued(); }, onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t stop.', 'This run isn’t here any more.')) });
     },
-    carryOn: () => { if (newest && !retrying) act({ id: newest.job.id, action: 'retry' }, { onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t carry on.')) }); },
+    carryOn: () => { if (newest && !retrying) act({ id: newest.job.id, action: 'retry' }, { onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t carry on.', 'This run isn’t here any more.')) }); },
     retrying,
     /** A change in words: re-plans what it touches. Resolves false when it couldn't start. */
     edit: (text: string) => editSpecAsync(text).then(() => true, (e) => { toast.error(actionFailed(e, 'Studio couldn’t start that change.')); return false; }),

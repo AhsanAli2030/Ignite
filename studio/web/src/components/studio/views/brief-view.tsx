@@ -377,7 +377,15 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     return (
       <div className="k-briefpanel s-statepanel">
         <header className="k-briefpanel__head"><h2 className="k-sr">Brief</h2></header>
-        <PanelState thing="The brief" read={read} />
+        {/* the brief while it is read: raw pieces are the panel's empty and loading state (BriefPanel: no skeletons, no spinner) */}
+        {read.error ? <PanelState thing="The brief" read={read} /> : (
+          <div className="k-briefpanel__body" role="status" aria-busy="true">
+            <span className="k-sr">Loading the brief</span>
+            <div className="s-brief-doc s-brief-loading" aria-hidden="true">
+              {[0, 1, 2, 3, 4].map((i) => <div key={i} className="k-briefpiece" data-state="raw"><div className="k-briefpiece__raw"><span className="k-briefpiece__what" /></div></div>)}
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -390,7 +398,6 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
 
   return (
     <div className="k-briefpanel s-brief-panel" data-tab={tab}>
-      <StaleNotice thing="The brief" read={read} />
       <header className="k-briefpanel__head">
         <h2 className="k-sr">Brief</h2>
         <Seg label="Show" size="sm" className="s-brief-seg">
@@ -402,6 +409,8 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
           {state}
         </div>
       </header>
+      <div className="s-panel-body">
+      <StaleNotice thing="The brief" read={read} />
       <Split
         className="s-brief-split"
         opts={{
@@ -418,6 +427,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
           children: data.nodes.length ? <FlowMap ref={map} data={shownMap ?? data} stage="brief" state={nodeStates} onLight={onMapLight} onPick={onMapPick} /> : <p className="s-brief-empty">{site ? 'The pages show here as you answer.' : 'The screens show here as you answer.'}</p>,
         }}
       />
+      </div>
     </div>
   );
 }

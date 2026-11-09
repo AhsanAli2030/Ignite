@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { KilnScript } from '@/components/kiln/kiln-script';
 import { ThemeProvider } from '@/components/theme/ThemeProvider';
 import { QueryProvider } from '@/components/query-provider';
-import { Connection } from '@/components/studio/states/connection';
 import './fonts.css';
 import './globals.css';
 
@@ -24,7 +23,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <QueryProvider>
           <ThemeProvider>
             {children}
-            <Connection />
           </ThemeProvider>
         </QueryProvider>
       </body>

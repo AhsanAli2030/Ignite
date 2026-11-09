@@ -16,6 +16,7 @@ import { Seg, SegItem } from '@/components/kiln/seg';
 import { toast } from '@/components/kiln/toast';
 import { tip } from '@/components/kiln/tooltip-attrs';
 import { useSwap } from '@/components/kiln/use-swap';
+import { useOnline } from '@/components/studio/states/connection';
 import type { Container, Settings } from '@/lib/mock/studio/schemas';
 import { keys, useContainers, useSettings, useStopPreview, useUpdateSettings } from '@/lib/studio/api';
 import { useDetail } from '@/lib/studio/detail';
@@ -282,6 +283,7 @@ function PreviewRow({ c, busy, stopped, onStop, onGone }: { c: Container; busy: 
 
 function PreviewsGroup({ enabled }: { enabled: boolean }) {
   const list = useContainers(enabled);
+  const online = useOnline();
   const stop = useStopPreview();
   const qc = useQueryClient();
   // previews being stopped here stay in the list (in place) until their row has said Stopped and left
@@ -324,8 +326,8 @@ function PreviewsGroup({ enabled }: { enabled: boolean }) {
         )}
         {!rows.length && list.data && <div className="s-settings-empty" role="status"><span className="k-cinder" data-cinder="portrait" data-scale="2" data-mood="asleep" ref={mountCinder} />No previews running</div>}
       </div>
-      {list.error && list.data && (
-        <Notice kind="warning" action={{ label: 'Try again', onClick: () => void list.refetch(), busy: list.isFetching }}>{staleFailed(list.error, 'Running previews')}</Notice>
+      {list.error && list.data && online && (
+        <Notice kind="warning" action={whyFailed(list.error) === 'forbidden' ? undefined : { label: 'Try again', onClick: () => void list.refetch(), busy: list.isFetching }}>{staleFailed(list.error, 'Running previews')}</Notice>
       )}
     </Group>
   );
@@ -366,6 +368,7 @@ function SectionNav() {
 }
 
 export function SettingsView() {
+  const online = useOnline();
   const admin = useAuthStore((st) => st.user?.roles?.includes('ADMIN') ?? false);
   const q = useSettings(admin);
   const s = q.data;
@@ -382,7 +385,7 @@ export function SettingsView() {
           <div className="s-settings-state"><Notice kind="danger" action={{ label: 'Try again', onClick: () => void q.refetch(), busy: q.isFetching }}>{loadFailed(q.error, 'Settings')}</Notice></div>
         ) : (
           <>
-            {stale && (
+            {stale && online && (
               <div className="s-settings-state">
                 <Notice kind="warning" action={{ label: 'Try again', onClick: () => void q.refetch(), busy: q.isFetching }}>{staleFailed(q.error, 'Settings')}</Notice>
               </div>

@@ -22,6 +22,7 @@ test('an action that failed is one sentence: the API’s own when it refused wit
   expect(actionFailed(err(0), plain)).toBe('Studio isn’t answering. Try again when it is back.');
   expect(actionFailed(err(403, 'Forbidden resource'), plain)).toBe('You don’t have access to do that.');
   expect(actionFailed(err(404, 'Not Found'), plain)).toBe('This project isn’t here any more.');
+  expect(actionFailed(err(404, 'No such job'), plain, 'This change isn’t here any more.')).toBe('This change isn’t here any more.');   // what is gone is said
   expect(actionFailed(err(200, 'x', { unreadable: true }), plain)).toBe('Studio’s answer couldn’t be read, so that may not have gone through.');
   expect(actionFailed(err(400, 'Build #3 is still running'), plain)).toBe('Build #3 is still running.');
   expect(actionFailed(err(409, 'The brief changed while you were approving it.'), plain)).toBe('The brief changed while you were approving it.');
@@ -42,4 +43,5 @@ test('a page that did not load, or a refresh that failed, says which', () => {
   expect(loadFailed(err(500), 'The brief')).toBe('The brief couldn’t be loaded.');
   expect(staleFailed(err(0), 'The brief')).toBe('Studio isn’t answering, so what’s shown may be out of date.');
   expect(staleFailed(err(500), 'The brief')).toBe('The brief couldn’t be refreshed, so what’s shown may be out of date.');
+  expect(staleFailed(err(403), 'Your projects')).toBe('You no longer have access to your projects, so what’s shown may be out of date.');
 });
