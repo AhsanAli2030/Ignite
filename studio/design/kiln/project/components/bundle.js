@@ -1706,26 +1706,27 @@
   }).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['aria-pressed', 'aria-selected'] });
 
   /* Crossfade: change() is made at the trough of a dip: every [data-k-fade] region (only the ones whose content changes) blurs by 2px and dips to .4,
-     and they come back as it lands (Simple to Technical). The regions stay live, so nothing is locked out. A second call before the change is made
-     replaces it; one after turns the fade round from where it is. options.regions: elements that take part for this change alone (the sides swapping
-     under reduced motion). */
-  var fade = { timer: 0, change: null, temp: [] };
+     and they come back as it lands (Simple to Technical). The regions stay live, so nothing is locked out. Every change asked for is made, in the order
+     asked: one asked before the trough waits for it (they land together); one asked after turns the fade round from where it is and lands at the next
+     trough; an instant one makes the changes waiting first. options.regions: elements that take part for this change alone (the sides swapping under
+     reduced motion). */
+  var fade = { timer: 0, changes: [], temp: [] };
   function fadeDone() {
     if (fade.timer || document.documentElement.hasAttribute('data-k-fading')) return;
     fade.temp.forEach(function (e) { e.removeAttribute('data-k-fade'); });
     fade.temp = [];
   }
+  function fadeMake() { var q = fade.changes; fade.changes = []; q.forEach(function (f) { f(); }); }
   function crossfade(change, o) {
     var root = document.documentElement, extra = (o && o.regions) || [];
-    if ((o && o.instant) || (!extra.length && !document.querySelector('[data-k-fade]'))) { clearTimeout(fade.timer); fade.timer = 0; fade.change = null; root.removeAttribute('data-k-fading'); change(); fadeDone(); return; }
+    if ((o && o.instant) || (!extra.length && !document.querySelector('[data-k-fade]'))) { clearTimeout(fade.timer); fade.timer = 0; root.removeAttribute('data-k-fading'); fadeMake(); change(); fadeDone(); return; }
     extra.forEach(function (e) { if (!e.hasAttribute('data-k-fade')) { e.setAttribute('data-k-fade', ''); fade.temp.push(e); } });
-    fade.change = change;
+    fade.changes.push(change);
     root.setAttribute('data-k-fading', '');
     if (fade.timer) return;
     fade.timer = setTimeout(function () {
       fade.timer = 0;
-      var fn = fade.change; fade.change = null;
-      if (fn) fn();
+      fadeMake();
       setTimeout(function () { if (!fade.timer) root.removeAttribute('data-k-fading'); setTimeout(fadeDone, 160); }, 0);   // once the page has drawn the change (the regions are let go after they are back)
     }, 120);
   }

@@ -323,6 +323,7 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
    press turns it round from where it is. */
 [data-k-fade] { transition: opacity var(--dur-hover) var(--ease-out), filter var(--dur-hover) var(--ease-out); }
 html[data-k-fading] [data-k-fade] { opacity: .4; filter: blur(2px); }
+html[data-k-fading] [data-k-fade] [data-k-fade] { opacity: 1; filter: none; }   /* a region inside one that is dipping does not dip again: the opacities would multiply (.4 x .4) */
 
 @media (prefers-reduced-motion: reduce) {
   .k-spinner { animation-duration: 2.4s; }
