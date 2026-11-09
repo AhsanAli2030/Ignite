@@ -47,7 +47,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       }
 
       return (
-        <Gone page={this.props.page} sentence="This part of Studio stopped working. What you wrote is kept." tech={this.state.error?.message}>
+        <Gone page={this.props.page} sentence="This part of Studio stopped working." tech={this.state.error?.message}>
           <StateButton primary onClick={this.handleReset}>Try again</StateButton>
           <StateButton onClick={() => window.location.reload()}>Reload the page</StateButton>
         </Gone>

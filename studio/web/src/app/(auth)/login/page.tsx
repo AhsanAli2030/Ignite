@@ -115,7 +115,7 @@ export default function LoginPage() {
   const password = register('password');
   return (
     <form
-      className="s-signin-form" data-cinder-scope noValidate aria-busy={busy ? true : undefined}
+      className="s-signin-form" data-cinder-scope noValidate method="post" aria-busy={busy ? true : undefined}
       onSubmit={(e) => {
         // what the browser holds is what is sent: an autofill that fired no event is not missed
         const typed = new FormData(e.currentTarget);
@@ -157,8 +157,8 @@ export default function LoginPage() {
         {passwordError && <FieldError id="s-signin-password-e">{passwordError}</FieldError>}
       </div>
       {problem && !problem.field && <FieldError>{problem.text}</FieldError>}
-      {/* until the page is alive the button submits nothing: a form sent by the browser itself, before there is a handler, would send the password in the address */}
-      <button className="k-btn k-btn--primary k-btn--lg s-signin-submit" type={mounted ? 'submit' : 'button'} aria-busy={busy === 'form' ? true : undefined} aria-disabled={busy && busy !== 'form' ? true : undefined}>
+      {/* until the page is alive the button submits nothing, and looks it (a form sent by the browser itself, before there is a handler, would send the password in the address; `method="post"` keeps it out of the address whatever happens) */}
+      <button className="k-btn k-btn--primary k-btn--lg s-signin-submit" type={mounted ? 'submit' : 'button'} aria-busy={busy === 'form' ? true : undefined} aria-disabled={!mounted || (busy && busy !== 'form') ? true : undefined}>
         <span className="k-btn__label">Sign in</span><span className="k-spinner" />
       </button>
       <div className="s-signin-demo">
@@ -166,7 +166,7 @@ export default function LoginPage() {
         {DEMO.map((d) => (
           <button
             key={d.key} type="button" className="k-btn k-btn--secondary k-btn--sm" aria-label={`Sign in as ${d.label}`} {...tip(d.email)}
-            aria-busy={busy === d.key ? true : undefined} aria-disabled={busy && busy !== d.key ? true : undefined} onClick={() => demo(d)}
+            aria-busy={busy === d.key ? true : undefined} aria-disabled={!mounted || (busy && busy !== d.key) ? true : undefined} onClick={() => demo(d)}
           >
             <span className="k-btn__label">{d.label}</span><span className="k-spinner" />
           </button>

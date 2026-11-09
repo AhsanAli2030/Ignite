@@ -74,15 +74,24 @@ async function bodyOf(res: Response): Promise<string> {
   }
 }
 
+/**
+ * What an answer is, or why it is not one: its JSON when it is ok (an empty body is an answer too: a spec that is not made yet is `null`, sent as nothing);
+ * a StudioError by its status, with the API's own words when it gave some (`nowords`: the words when it gave none); `unreadable` when an ok answer is not JSON.
+ * An error page from a proxy is a failure by its status, whatever it says. A body that breaks off on the way is the server not answering.
+ */
+export async function answerOf(res: Response, nowords: string): Promise<unknown> {
+  const text = await bodyOf(res);
+  let body: unknown = {};
+  if (text) {
+    try { body = JSON.parse(text); } catch { if (res.ok) throw new StudioError(UNREADABLE, res.status, true); }
+  }
+  if (!res.ok) throw new StudioError(typeof (body as { message?: unknown } | null)?.message === 'string' ? (body as { message: string }).message : nowords, res.status);
+  return body;
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await authed(`${BASE}${path}`, { ...init, headers: { 'content-type': 'application/json', ...init?.headers } });
-  const text = await bodyOf(res);
-  let body: unknown = {};   // an empty body is an answer too (a spec that is not made yet is `null`, sent as nothing)
-  if (text) {
-    try { body = JSON.parse(text); } catch { if (res.ok) throw new StudioError(UNREADABLE, res.status, true); }   // an error page from a proxy is a failure by its status, whatever it says
-  }
-  if (!res.ok) throw new StudioError((typeof (body as { message?: unknown } | null)?.message === 'string' ? (body as { message: string }).message : null) ?? `${NO_WORDS} (${res.status})`, res.status);
-  return body as T;
+  return (await answerOf(res, `${NO_WORDS} (${res.status})`)) as T;
 }
 
 /**
@@ -522,6 +531,14 @@ const assetsChanged = (qc: ReturnType<typeof useQueryClient>, slug: string) => {
   for (const key of [keys.assets(slug), siteKeys.site(slug), keys.brief(slug)]) void qc.invalidateQueries({ queryKey: key });
 };
 /**
+ * What a request that threw is, for an upload: a StudioError stands as it is (not answering is 0, refused is its status), a wait that ran out is 408, and
+ * anything else is a bug and is thrown as one: never "Studio isn’t answering".
+ */
+export function uploadFailure(e: unknown): unknown {
+  if (e instanceof DOMException && e.name === 'TimeoutError') return new StudioError('Studio took too long to save that image', 408);
+  return e;
+}
+/**
  * Uploads a logo or photo (multipart). A failure is a StudioError with the status (0: the server never answered, 408: it took
  * too long) and, for a refusal (400, 413), the API's own sentence about the image.
  */
@@ -535,13 +552,9 @@ export function useUploadAsset(slug: string) {
       try {
         res = await authed(`${BASE}/projects/${slug}/assets`, { method: 'POST', body, signal: AbortSignal.timeout(UPLOAD_WAIT) });
       } catch (e) {
-        if (e instanceof StudioError) throw e;
-        if (e instanceof DOMException && e.name === 'TimeoutError') throw new StudioError('Studio took too long to save that image', 408);
-        throw new StudioError('Studio’s server isn’t answering', 0);
+        throw uploadFailure(e);
       }
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok) throw new StudioError((out as { message?: string }).message ?? 'That image couldn’t be uploaded', res.status);
-      return out as AssetView;
+      return (await answerOf(res, 'That image couldn’t be uploaded')) as AssetView;
     },
     onSuccess: () => { assetsChanged(qc, slug); void qc.invalidateQueries({ queryKey: keys.project(slug) }); },
   });
