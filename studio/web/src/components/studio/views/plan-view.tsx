@@ -78,7 +78,7 @@ function Head({ run, data, detail, startedAt, site }: { run: PlanRun | null; dat
         <span className="s-plan-state__fail"><Icon name="warning-circle" size="sm" className="s-plan-state__fail-i" /><span>Needs a fix</span></span>
         <span className="s-plan-state__ready"><Icon name="check" size="sm" /><span>Plan ready</span></span>
       </div>
-      <span className="k-briefpanel__meta s-plan-counts" aria-live="off" data-trunc>
+      <span className="k-briefpanel__meta s-plan-counts" aria-live="off" data-trunc data-k-fade>
         {counts.map((n, i) => <span key={i}>{i > 0 && ' · '}<span className="k-num">{n}</span> {units[i][n === 1 ? 0 : 1]}</span>)}
       </span>
     </header>
@@ -122,7 +122,7 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
             fold: { a: { icon: 'flow-arrow', label: 'Map' }, b: { icon: 'file-text', label: 'Spec' } },
           }}
           a={{ className: 's-plan-map', label, live: !!run?.live, children: flow }}
-          b={{ className: 's-plan-spec', label: 'Spec', children: <PlanSpecPanel key={slug} ref={spec} slug={slug} data={data} /> }}
+          b={{ className: 's-plan-spec', label: 'Spec', fade: true, children: <PlanSpecPanel key={slug} ref={spec} slug={slug} data={data} /> }}
         />
       ) : (
         <div className="s-plan-body"><section className="s-plan-map" aria-label={label}>{flow}<Unreadable open={plan.unreadable} /></section></div>

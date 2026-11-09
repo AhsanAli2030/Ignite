@@ -30,5 +30,5 @@ export function Thread({ children, answers }: { children?: ReactNode; answers?: 
     return () => { t.removeEventListener('scroll', onScroll); watch.disconnect(); resize.disconnect(); };
   }, []);
 
-  return <div className="s-thread" ref={el}>{children}</div>;
+  return <div className="s-thread" data-k-fade ref={el}>{children}</div>;
 }

@@ -419,7 +419,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
           initial: () => { const w = document.querySelector('.s-body > .s-panel')?.clientWidth; return w && w < SPLIT_AT ? { fold: 'b' } : null; },   // never trust a 0: not laid out yet
         }}
         a={{
-          className: 'k-briefpanel__body s-brief-body', label: 'Brief', live: writing,
+          className: 'k-briefpanel__body s-brief-body', label: 'Brief', live: writing, fade: true,
           children: <BriefDoc key={slug} slug={slug} kind={site ? 'SITE' : 'APP'} brief={{ data: brief }} ghost={ghostBrief} ask={iv.ask} edit={iv.edit} keep={iv.keep} asking={iv.asking} readOnly={readOnly(p)} />,
         }}
         b={{

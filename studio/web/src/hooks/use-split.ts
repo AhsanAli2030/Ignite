@@ -18,8 +18,9 @@ import { flushSync } from 'react-dom';
  * - on release the pointer's speed goes to the spring: a release past half the minimum folds the pane, and so does a flick whose projected
  *   endpoint (`project(v)`) passes that line; otherwise the edge springs back to the minimum carrying the speed. A fold and an unfold are the same
  *   spring, so they can be taken in the middle: grabbing the edge goes on from the width drawn;
- * - a double-click springs back to the default; the arrow keys, Enter, and anything a key began do not animate; with reduced motion nothing
- *   springs (a pane that comes back fades in with a 2px blur, or without it).
+ * - a double-click springs back to the default; the arrow keys, Enter, and anything a key began do not animate. With reduced motion nothing springs and
+ *   nothing slides: the edge clamps at a minimum instead of rubber-banding, a fold fades the pane out (`data-folding`) and is made when it is clear, and a pane
+ *   that comes back is there at once and fades in.
  * While it moves, the columns are written to the container as `--split-live` (frame.css reads it before `--split-cols`), so a drag does not
  * render React; the state follows when the edge comes to rest.
  */
@@ -88,6 +89,8 @@ export function minInside(el: Element | null | undefined, fallback: number): num
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Springs run for a pointer; a key, and reduced motion, move at once. */
 const springs = () => !reduced() && !window.Kiln.byKey();
+/** What a pointer makes happen is animated and what a key makes happen is not: by a spring, or, under reduced motion, by a fade. */
+const animates = () => !window.Kiln.byKey();
 
 function reveal(el: HTMLElement | null) {
   el?.animate(reduced() ? { opacity: [0, 1] } : { opacity: [0, 1], filter: ['blur(2px)', 'blur(0)'] }, { duration: 200, easing: 'ease' });
@@ -121,7 +124,7 @@ export function useSplit(o: SplitOptions) {
    * The spring that is moving the edge now: what it will leave when it arrives (what a key, or the edge being let go of, makes final), and how to
    * send it on again from some width (a press that moved nothing lets the caught spring go on).
    */
-  const run = useRef<{ stop: () => void; arrive: () => void; sp: KilnSpring; again: (from: number, v: number) => void } | null>(null);
+  const run = useRef<{ stop: () => void; arrive: () => void; sp?: KilnSpring; again: (from: number, v: number) => void } | null>(null);
   /** The state as the last `set` made it (a closure is the state of its render: a key in the middle of a spring needs the newest). */
   const last = useRef(st);
 
@@ -186,7 +189,7 @@ export function useSplit(o: SplitOptions) {
    * Stops a spring where it is, and says how fast it was going. `end`: what it was heading for is made final at once (a key); not: the edge stays
    * where it is drawn (a hand, or another spring that goes on from there).
    */
-  const halt = (end = false) => { const r = run.current; run.current = null; r?.stop(); if (r && end) r.arrive(); return r?.sp.velocity ?? 0; };
+  const halt = (end = false) => { const r = run.current; run.current = null; r?.stop(); if (r && end) r.arrive(); return r?.sp?.velocity ?? 0; };
   /**
    * Springs the edge from `from` to `to`. `v`: the speed it starts with; not given, it is the speed of the spring this one takes over from (a new
    * target never restarts at rest). `on`: what to show while it moves (it is shown again when a press that moved nothing lets the spring go on).
@@ -219,8 +222,24 @@ export function useSplit(o: SplitOptions) {
   };
   const clamp = (pA: number) => { const [lo, hi] = limits(); return Math.max(lo, Math.min(pA, hi)); };
 
+  /**
+   * Reduced motion: the pane fades out over dur-base (`data-folding`), and when it is clear the fold is made; the other pane takes the room while the
+   * folded one cannot be seen. The edge stays where it was let go. A press, a key or a tap in the middle of it is taken like a spring's.
+   */
+  const fadeFold = (k: Side) => {
+    halt();
+    const w0 = st.w, pane = sides.current[k];
+    const stop = () => { clearTimeout(timer); pane?.removeEventListener('transitionend', end); };
+    const arrive = () => { stop(); arrived(() => set(k, w0)); reveal(box.current?.querySelector<HTMLElement>(':scope > .k-rail:not([hidden])') ?? null); };
+    const end = (e: TransitionEvent) => { if (e.target === pane && e.propertyName === 'opacity') arrive(); };
+    const timer = window.setTimeout(arrive, 400);   // (should the fade never run: a pane already clear)
+    pane?.addEventListener('transitionend', end);
+    pane?.setAttribute('data-folding', '');
+    run.current = { stop, arrive, again: () => fadeFold(k) };
+  };
   /** Folds `k` into its rail: the edge springs to the rail's width, the pane dims on the way, and the state follows when it is there. */
   const foldTo = (k: Side, from = widthA(), v?: number) => {
+    if (reduced()) { fadeFold(k); return; }
     const w0 = st.w, to = k === 'a' ? RAIL : boxW() - H - RAIL;
     const arrive = () => {
       arrived(() => set(k, w0));
@@ -243,7 +262,7 @@ export function useSplit(o: SplitOptions) {
     else if (springs() && !now) unfoldTo(k);
     else { halt(true); set(null); }
   };
-  const toggle = (k: Side) => { if (fold === k) open(k); else if (springs() && !st.auto) foldTo(k); else { halt(true); set(k); } };
+  const toggle = (k: Side) => { if (fold === k) open(k); else if (animates() && !st.auto) foldTo(k); else { halt(true); set(k); } };
   const reset = () => { halt(true); set(o.initial?.()?.fold ?? null, null, true); try { localStorage.removeItem(store(o.key)); } catch {} };
   // the least room it needs: what it has folded by hand, else the smallest it folds to by itself (an outer split leaves it
   // that, so a narrow panel folds its own side first and the conversation keeps its place)
@@ -287,7 +306,7 @@ export function useSplit(o: SplitOptions) {
         flushSync(() => set(null, w0, true));
         folded = null;
       } else {
-        shown = M.band(raw, lo2, hi2, RUBBER, PULL);   // held between the minimums, and resisting past them
+        shown = reduced() ? Math.max(lo2, Math.min(raw, hi2)) : M.band(raw, lo2, hi2, RUBBER, PULL);   // held between the minimums, resisting past them (reduced motion: held at them, so a release has nothing to spring back from)
         paint(shown);
       }
       rawTrack.push(ev.timeStamp, raw, 0);
@@ -310,7 +329,7 @@ export function useSplit(o: SplitOptions) {
       const k: Side | null = o.fold.a && (raw < m.a / 2 || (flick && vRaw < 0 && end < m.a / 2)) ? 'a'
         : o.fold.b && (T - H - raw < m.b / 2 || (flick && vRaw > 0 && T - H - end < m.b / 2)) ? 'b' : null;
       if (k) {
-        if (springs()) foldTo(k, shown, vShown);
+        if (animates()) foldTo(k, shown, vShown);
         else { clearLive(); fading(); flushSync(() => set(k, w0)); reveal(box.current?.querySelector<HTMLElement>(':scope > .k-rail:not([hidden])') ?? null); }
         return;
       }
@@ -409,7 +428,7 @@ export function useSplit(o: SplitOptions) {
       onKeyDown,
       onDoubleClick,
     },
-    paneProps: (k: Side) => ({ ref: (el: HTMLElement | null) => { sides.current[k] = el; }, style: { order: order(k) }, 'data-folded': fold === k ? '' : undefined }),
+    paneProps: (k: Side) => ({ ref: (el: HTMLElement | null) => { sides.current[k] = el; }, style: { order: order(k) }, 'data-pane': '', 'data-folded': fold === k ? '' : undefined }),
     railProps: (k: Side) => ({ hidden: fold !== k, onClick: () => open(k), style: { order: order(k) } }),
   };
 }

@@ -62,7 +62,7 @@ function Head({ run, job, turn, data, detail, site, onOpen }: { run: BuildRun | 
         <span className="s-build-state__fail"><Icon name="warning-circle" size="sm" className="s-build-state__fail-i" /><span>Didn’t finish</span></span>
         <span className="s-build-state__done"><Icon name="check-circle" size="sm" className="s-build-state__done-i" /><span>Live</span></span>
       </div>
-      <span className="k-briefpanel__meta s-build-counts" aria-live="off" data-trunc>
+      <span className="k-briefpanel__meta s-build-counts" aria-live="off" data-trunc data-k-fade>
         {state !== 'done' ? <>{n(made)} of {n(pages)} {tech ? 'routes' : 'pages'}</>
           : tech ? <>{n(pages)} routes<span className="s-build-c-more"> · {n(things)} {site ? 'forms' : 'tables'}</span> · {n(took)}<span className="s-build-c-more"> · {n(`$${cost.toFixed(2)}`)}</span></>
           : <>{n(pages)} pages<span className="s-build-c-more"> · {n(things)} {site ? (things === 1 ? 'form' : 'forms') : 'kinds of things'}</span><span className="s-build-c-time"> · <span className="s-build-c-in">built in </span>{n(took)}</span></>}
@@ -129,7 +129,7 @@ export default function BuildView() {
             fold: { a: { icon: 'flow-arrow', label: 'Map' }, b: { icon: 'list-checks', label: 'Checks and log' } },
           }}
           a={{ className: 's-build-map', label: site ? SITE_MAP_LABEL : MAP_LABEL, children: <>{flow}<Unreadable open={plan.unreadable} /></> }}
-          b={{ className: 's-build-side', label: 'Checks and log', live: !!run?.live, children: <BuildTechPanel run={run} site={site} /> }}
+          b={{ className: 's-build-side', label: 'Checks and log', live: !!run?.live, fade: true, children: <BuildTechPanel run={run} site={site} /> }}
         />
       ) : (
         <div className="s-build-body"><section className="s-build-map" aria-label={site ? SITE_MAP_LABEL : MAP_LABEL}>{flow}<Unreadable open={plan.unreadable} /></section></div>

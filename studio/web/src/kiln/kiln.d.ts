@@ -124,8 +124,11 @@ interface KilnRuntime {
   tooltips(): void;
   /** The group's pill (`.k-seg__thumb`): placed on the selected item now, and moved when `aria-pressed` / `aria-selected` changes (a slide; none from a key). Idempotent. */
   seg(group: Element): void;
-  /** Makes `change` while the page's `[data-k-fade]` regions have blurred out (2px), then brings them back (Simple to Technical). `instant`: just make it. */
-  crossfade(change: () => void, options?: { instant?: boolean }): void;
+  /**
+   * Makes `change` at the trough of a dip: the page's `[data-k-fade]` regions blur (2px) and fade to .4, then come back (Simple to Technical). `instant`: just
+   * make it. `regions`: elements that take part in this change alone (the sides swapping under reduced motion).
+   */
+  crossfade(change: () => void, options?: { instant?: boolean; regions?: Element[] }): void;
   /** The last thing the person did was a key: what it changes does not animate. A pointer press puts it back. */
   byKey(): boolean;
   write: KilnWrite;

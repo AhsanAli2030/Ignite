@@ -21,10 +21,6 @@
   [data-split] [data-split] { --split-live: initial; }   /* ...and it is that split's own: a custom property is inherited, so a split inside another (the brief and its map, in the panel) must not read the outer one's edge */
   .s-body[data-split] { gap: 0; }
   [data-split] > [data-folded] { display: none !important; }
-  /* the pane that letting go would fold dims; the one that is folding goes on to clear. Opacity only */
-  [data-split] > :not(.k-split, .k-rail) { transition: opacity var(--dur-hover) var(--ease-out); }
-  [data-split] > [data-fold-ready] { opacity: .55; }
-  [data-split] > [data-folding] { opacity: 0; transition-duration: var(--dur-base); }
 }
 @media (max-width: 760px) { [data-split] > .k-split, [data-split] > .k-rail { display: none !important; } }
 

@@ -56,7 +56,8 @@ const widths = (r: Recording) => series(r.frames, 'edge', (l) => l.x - 8);
 type Act = { down: number } | { move: number } | { up: true } | { key: string; shift?: true } | { click: string; text?: string } | { wait: number } | { mark: string };
 const script = (page: Page, acts: Act[]) => page.evaluate((acts) => new Promise<void>((done) => {
   const h = document.querySelector<HTMLElement>('.s-body > .k-split')!;
-  let x = 0, x0 = 0, y = 0, id = 7;
+  const id = 7;
+  let x = 0, x0 = 0, y = 0;
   const fire = (type: string) => h.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: id, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, isPrimary: true }));
   let i = 0, skip = 0;
   const frame = () => {
@@ -809,13 +810,19 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     expect(steps(x.slice(peak)).every((s) => s <= 0.01), 'after it turns it only comes back').toBe(true);
   });
 
-  test('Simple to Technical is a crossfade: the page blurs out by 2 px and fades, the view changes while it is clear, it comes back; nothing is locked out', async ({ page }) => {
-    await page.evaluate(() => {
-      const w = window as unknown as { __flip: number[] };
-      w.__flip = [];
-      new MutationObserver(() => { const b = document.querySelector('.s-body'); w.__flip.push(b ? +getComputedStyle(b).opacity : -1); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-view'] });
-    });
-    await record(page, { body: '.s-body', bar: '.k-topbar' });
+  /** The value `pick` reads of `sel` at the moment `data-view` changes (a mutation observer: a microtask after the change is made, before the page draws it). */
+  const atTheSwap = (page: Page, sel: string) => page.evaluate((sel) => {
+    const w = window as unknown as { __swap: number[] };
+    w.__swap = [];
+    new MutationObserver(() => { const b = document.querySelector(sel); w.__swap.push(b ? +getComputedStyle(b).opacity : -1); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-view'] });
+  }, sel);
+  const swapped = (page: Page) => page.evaluate(() => (window as unknown as { __swap: number[] }).__swap);
+  /** Only the regions whose content differs dip; what stays the same (the preview, the map, the bar, the composer) is at full opacity in every frame. */
+  const stays = (r: Recording, ...names: string[]) => { for (const n of names) expect(new Set(series(r.frames, n, (l) => l.o)), `${n}: never changes opacity`).toEqual(new Set([1])); };
+
+  test('Simple to Technical dips what changes (the thread: to .4, blurred 2 px) and changes it at the trough; the preview, the bar and the composer are at full opacity in every frame', async ({ page }) => {
+    await atTheSwap(page, '.s-thread');
+    await record(page, { thread: '.s-thread', app: 'iframe', bar: '.k-topbar', composer: '.s-composer' });
     await detail(page).getByRole('button', { name: 'Technical', exact: true }).click();
     await sleep(60);
     await page.getByRole('button', { name: 'Layout' }).click();        // pressed in the middle of the fade: nothing is locked out
@@ -823,42 +830,79 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     await sleep(500);
     const r = await stopRecording(page);
     await expect(page.locator('html')).toHaveAttribute('data-view', 'technical');
-    const o = series(r.frames, 'body', (l) => l.o), b = series(r.frames, 'body', (l) => l.blur);
-    expect(Math.min(...o), 'it clears').toBeLessThan(0.05);
-    expect(o[o.length - 1], 'and is back').toBeGreaterThan(0.99);
-    expect(midway(r.frames, 'body', (l) => l.o, 0.05, 0.95).length, 'seen part of the way').toBeGreaterThan(1);
+    const o = series(r.frames, 'thread', (l) => l.o), b = series(r.frames, 'thread', (l) => l.blur);
+    expect(Math.min(...o), 'it dips: never blank').toBeGreaterThan(0.39);
+    expect(Math.min(...o), 'but it is seen to dip').toBeLessThan(0.45);
+    expect(o[o.length - 1], 'and is back').toBe(1);
+    expect(midway(r.frames, 'thread', (l) => l.o, 0.41, 0.95).length, 'seen part of the way, both ways').toBeGreaterThan(1);
     expect(Math.max(...b), 'blurred').toBeGreaterThan(1.5);
     expect(Math.max(...b), 'by 2 px').toBeLessThanOrEqual(2.01);
-    expect(Math.min(...series(r.frames, 'bar', (l) => l.o)), 'the bar stays').toBe(1);
-    const flipped = await page.evaluate(() => (window as unknown as { __flip: number[] }).__flip);
-    expect(flipped.length).toBe(1);
-    expect(flipped[0], 'the view changed while the page was clear').toBeLessThan(0.1);
-    const fades = (r.anims.body ?? []).filter((a) => a.props.includes('opacity'));
+    stays(r, 'app', 'bar', 'composer');
+    expect(r.frames.some((f) => f.at.app), 'the preview was there to be measured').toBe(true);
+    const at = await swapped(page);
+    expect(at.length).toBe(1);
+    expect(at[0], 'the view changed at the trough').toBeLessThan(0.43);
+    expect(at[0]).toBeGreaterThan(0.39);
+    expect(at[0], 'which is the lowest the thread went (within a frame of the trough)').toBeLessThanOrEqual(Math.min(...o) + 0.03);
+    const fades = (r.anims.thread ?? []).filter((a) => a.props.includes('opacity'));
     expect(maxOf(fades.map((a) => a.duration)), 'a quick fade each way').toBeLessThanOrEqual(150);
-    onlyMoves(r, 'body'); noLongTask(r);
+    onlyMoves(r, 'thread'); noLongTask(r);
+  });
+
+  test('on the Build view the map and the checks panel: the map is at full opacity in every frame, the technical panel comes in dipped (never blank) and the thread dips', async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await page.goto('/p/harbour?view=build');
+    await ready(page);
+    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
+    await sleep(600);
+    await atTheSwap(page, '.s-thread');
+    await record(page, { thread: '.s-thread', map: '.s-build-map', board: '.s-build-map .s-fm-board', side: '.s-build-side', bar: '.k-topbar', composer: '.s-composer' });
+    await detail(page).getByRole('button', { name: 'Technical', exact: true }).click();
+    await expect(page.locator('.s-build-side')).toBeVisible();
+    await sleep(600);
+    const r = await stopRecording(page);
+    stays(r, 'map', 'board', 'bar', 'composer');
+    const side = series(r.frames, 'side', (l) => l.o);
+    expect(side.length, 'the technical panel was there to be measured').toBeGreaterThan(3);
+    expect(Math.min(...side), 'it comes in dipped, never blank').toBeGreaterThan(0.39);
+    expect(side[0], 'and starts at the dip').toBeLessThan(0.45);
+    expect(side[side.length - 1], 'and is all there').toBe(1);
+    const o = series(r.frames, 'thread', (l) => l.o);
+    expect(Math.min(...o), 'the thread dips, never blank').toBeGreaterThan(0.39);
+    expect(Math.min(...o)).toBeLessThan(0.45);
+    expect((await swapped(page))[0], 'the thread changed at the trough').toBeLessThan(0.43);
+    // and back to Simple: the panel dips and leaves, the map still at full opacity
+    await record(page, { thread: '.s-thread', map: '.s-build-map', board: '.s-build-map .s-fm-board', side: '.s-build-side' });
+    await detail(page).getByRole('button', { name: 'Simple', exact: true }).click();
+    await expect(page.locator('.s-build-side')).toHaveCount(0);
+    await sleep(500);
+    const back = await stopRecording(page);
+    stays(back, 'map', 'board');
+    expect(Math.min(...series(back.frames, 'side', (l) => l.o)), 'the panel dipped on its way out, it did not blank').toBeGreaterThan(0.39);
   });
 
   test('a key (⇧⌘T) changes it with no fade, and a second press mid-fade turns it round', async ({ page }) => {
-    await record(page, { body: '.s-body' });
+    await record(page, { thread: '.s-thread' });
     await page.keyboard.press('ControlOrMeta+Shift+T');
     await expect(page.locator('html')).toHaveAttribute('data-view', 'technical');
     await sleep(300);
     const k = await stopRecording(page);
-    expect(Math.min(...series(k.frames, 'body', (l) => l.o)), 'a key: it never fades').toBe(1);
-    expect(animated(k, 'body')).toEqual([]);
+    stays(k, 'thread');
+    expect(animated(k, 'thread')).toEqual([]);
     await page.keyboard.press('ControlOrMeta+Shift+T');
     await expect(page.locator('html')).toHaveAttribute('data-view', 'simple');
     // turned round by the pointer: Technical, then Simple 40 ms later (before the first change is made)
-    await record(page, { body: '.s-body' });
+    await record(page, { thread: '.s-thread' });
     await detail(page).getByRole('button', { name: 'Technical', exact: true }).click();
     await sleep(40);
     await detail(page).getByRole('button', { name: 'Simple', exact: true }).click();
     await sleep(400);
     const r = await stopRecording(page);
     await expect(page.locator('html')).toHaveAttribute('data-view', 'simple');
-    const o = series(r.frames, 'body', (l) => l.o);
+    const o = series(r.frames, 'thread', (l) => l.o);
     expect(o[o.length - 1]).toBe(1);
-    expect(Math.max(...steps(o).map((s) => -s)), 'it went on fading out from where it was, then came back: no pop').toBeLessThan(0.85);
+    expect(Math.min(...o), 'it dipped no lower than the dip').toBeGreaterThan(0.39);
+    expect(Math.max(...steps(o).map((s) => -s)), 'it went on fading out from where it was, then came back: no pop').toBeLessThan(0.5);
   });
 });
 
@@ -1299,7 +1343,7 @@ test.describe('reduced motion', () => {
     await scenario(request, 'LIVE');
     await page.goto('/p/harbour');
     await ready(page);
-    await record(page, { thumb: '.k-topbar__detail .k-seg__thumb', body: '.s-body' });
+    await record(page, { thumb: '.k-topbar__detail .k-seg__thumb', thread: '.s-thread', body: '.s-body' });
     await page.locator('.k-topbar').getByRole('group', { name: 'Detail' }).getByRole('button', { name: 'Technical', exact: true }).click();
     await sleep(500);
     const r = await stopRecording(page);
@@ -1307,9 +1351,11 @@ test.describe('reduced motion', () => {
     expect(x.filter((v) => v > 4 && v < 56), 'the pill does not travel').toEqual([]);
     expect(midway(r.frames, 'thumb', (l) => l.o, 0.05, 0.95).length, 'it fades in on the next item').toBeGreaterThan(0);
     onlyFades(r, 'thumb');
-    expect(series(r.frames, 'body', (l) => l.blur).every((v) => v === 0), 'the page fades with no blur').toBe(true);
-    expect(Math.min(...series(r.frames, 'body', (l) => l.o)), 'and clears').toBeLessThan(0.05);
-    onlyFades(r, 'body');
+    expect(series(r.frames, 'thread', (l) => l.blur).every((v) => v === 0), 'what changes fades with no blur').toBe(true);
+    expect(Math.min(...series(r.frames, 'thread', (l) => l.o)), 'it dips to .4').toBeLessThan(0.45);
+    expect(Math.min(...series(r.frames, 'thread', (l) => l.o)), 'and no lower').toBeGreaterThan(0.39);
+    expect(new Set(series(r.frames, 'body', (l) => l.o)), 'the body as a whole stays').toEqual(new Set([1]));
+    onlyFades(r, 'thread');
     await page.goto('/dev/kiln');
     await expect(page.locator('#change')).toBeVisible();
     await sleep(600);
@@ -1325,7 +1371,7 @@ test.describe('reduced motion', () => {
     }
   });
 
-  test('the splitter: the hand still moves the edge, but a fold, an unfold and a spring-back are made at once and the pane fades in without a blur', async ({ page, request }) => {
+  test('the splitter: the hand moves the edge and it clamps at the minimum; a fold fades the pane out over dur-base and is then made; an unfold is made and the pane fades in (no blur, nothing springs)', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     await page.goto('/p/harbour');
     await ready(page);
@@ -1335,37 +1381,94 @@ test.describe('reduced motion', () => {
     await page.mouse.move(g.x - 60, g.y, { steps: 6 });
     await sleep(100);
     expect(await look(page), 'the hand moves it, 1:1').toBe(360);
+    await record(page, { convo: '.s-convo', edge: '.s-body > .k-split' });
     await page.mouse.move(g.x - 140, g.y, { steps: 6 });
     await sleep(100);
-    const banded = await look(page);
-    expect(banded, 'it still resists past the minimum').toBeGreaterThan(280);
-    expect(banded).toBeLessThan(320);
-    await record(page, { convo: '.s-convo', edge: '.s-body > .k-split' });
+    expect(await look(page), 'past the minimum it does not rubber-band: it holds at it').toBe(320);
     await page.mouse.up();
-    await expect.poll(() => look(page), { timeout: 3000 }).toBe(320);
-    await sleep(150);
+    await sleep(300);
     const back = await stopRecording(page);
-    expect(widths(back).filter((w) => w > 320.5 && w < banded - 0.5), 'put back at once: no width in between').toEqual([]);
-    // folds at once, and the rail fades in
+    const held = widths(back);
+    expect(new Set(held.slice(held.findIndex((x) => x < 320.5)).map(Math.round)), 'and a release has nothing to spring back from: 320 in every frame from the minimum on').toEqual(new Set([320]));
+    onlyFades(back, 'convo');
+    // a fold: the pane clears over dur-base with the edge where it was let go, then the fold is made and the rail fades in
     const h = await grip(page);
     await page.mouse.move(h.x, h.y);
     await page.mouse.down();
-    await page.mouse.move(h.x - 200, h.y, { steps: 8 });
+    await page.mouse.move(h.x - 300, h.y, { steps: 8 });
+    await sleep(120);
     await record(page, { convo: '.s-convo', rail: '.s-body > .k-rail', edge: '.s-body > .k-split' });
     await page.mouse.up();
     await expect(rail(page)).toBeVisible({ timeout: 3000 });
     await sleep(400);
     const fold = await stopRecording(page);
-    expect(widths(fold).filter((w) => w > 40.5 && w < 300), 'folded at once').toEqual([]);
-    expect(series(fold.frames, 'rail', (l) => l.blur).every((v) => v === 0), 'no blur').toBe(true);
+    const w = widths(fold), o = series(fold.frames, 'convo', (l) => l.o);
+    const made = w.findIndex((x) => x < 100);
+    expect(made, 'the fold was made').toBeGreaterThan(0);
+    expect(w.filter((x) => x > 40.5 && x < 319.5), 'in one step: the edge never springs').toEqual([]);
+    expect(o.slice(made - 1).concat(0)[0], 'and the pane was clear when it was made').toBeLessThan(0.05);
+    expect(midway(fold.frames, 'convo', (l) => l.o, 0.05, 0.5).length, 'it faded out over several frames').toBeGreaterThan(3);
+    const t = fold.frames.filter((f) => f.at.edge).map((f) => f.t);
+    expect(t[made] - t[0], 'over about dur-base (200 ms) from the release').toBeGreaterThan(120);
+    expect(t[made] - t[0]).toBeLessThan(480);
+    expect(series(fold.frames, 'rail', (l) => l.blur).every((v) => v === 0), 'the rail fades in with no blur').toBe(true);
+    expect(midway(fold.frames, 'rail', (l) => l.o, 0.05, 0.95).length, 'the rail fades in').toBeGreaterThan(0);
+    onlyFades(fold, 'convo');
+    expect(JSON.parse((await page.evaluate(() => localStorage.getItem('studio-pane-chat')))!)).toMatchObject({ fold: 'a' });
+    // an unfold: the width is made at once, the pane fades in
     await record(page, { convo: '.s-convo', edge: '.s-body > .k-split' });
     await rail(page).click();
-    await expect.poll(() => look(page), { timeout: 3000 }).toBe(320);       // at the width it had (the one it was put back to)
+    await expect.poll(() => look(page), { timeout: 3000 }).toBe(320);       // at the width it had (the one it was held at)
     await sleep(300);
     const open = await stopRecording(page);
-    expect(widths(open).filter((w) => w > 40.5 && w < 319.5), 'opened at once').toEqual([]);
-    expect(series(open.frames, 'convo', (l) => l.blur).every((v) => v === 0), 'the pane fades in with no blur').toBe(true);
+    expect(widths(open).filter((x) => x > 40.5 && x < 319.5), 'opened at once').toEqual([]);
+    expect(midway(open.frames, 'convo', (l) => l.o, 0.05, 0.95).length, 'and the pane fades in').toBeGreaterThan(0);
+    expect(series(open.frames, 'convo', (l) => l.blur).every((v) => v === 0), 'with no blur').toBe(true);
     onlyFades(open, 'convo');
+  });
+
+  test('a toast let go and not sent away is put back by a dip: it is put in its place while it is faint, and never slides home', async ({ page }) => {
+    await page.goto('/dev/kiln');
+    await expect(page.locator('#toast')).toBeVisible();
+    await sleep(600);
+    await page.locator('#toast').getByRole('button', { name: 'Neutral', exact: true }).click();
+    await sleep(500);
+    const b = (await page.locator('.k-toast').boundingBox())!;
+    await page.mouse.move(b.x + 60, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 130, b.y + b.height / 2, { steps: 6 });
+    await sleep(200);
+    const x0 = await page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.k-toast')!).transform).m41);
+    expect(x0, 'it follows the hand').toBeCloseTo(70, 0);
+    await record(page, { t: '.k-toast' });
+    await page.mouse.up();                                  // let go at rest, at 70 px: not enough to go
+    await sleep(900);
+    const r = await stopRecording(page);
+    const x = series(r.frames, 't', (l) => l.tx), o = series(r.frames, 't', (l) => l.o);
+    expect(await page.locator('.k-toast').count(), 'it was put back, not sent away').toBe(1);
+    expect(x[0]).toBeCloseTo(70, 0);
+    expect(x[x.length - 1], 'it ends in its place').toBe(0);
+    expect(x.filter((v) => v > 0.5 && v < x0 - 0.5), 'no frame between where it was let go and its place: it does not slide').toEqual([]);
+    expect(x.some((v, i) => v > 0.5 && o[i] > 0.99 && x[i + 1] !== undefined && x[i + 1] < 0.5), 'and it is not moved while it is fully opaque').toBe(false);
+    const moved = x.findIndex((v) => v < 0.5);
+    expect(o[moved], 'it is put in its place while it is faint').toBeLessThan(0.1);
+    expect(Math.min(...o), 'it dipped').toBeLessThan(0.05);
+    expect(midway(r.frames, 't', (l) => l.o, 0.05, 0.95).length, 'and comes back by a fade').toBeGreaterThan(3);
+    expect(o[o.length - 1]).toBe(1);
+    onlyFades(r, 't');
+    still(r, 't');
+    // taken again in the middle of the dip, it is the hand's from where it is drawn, and fully there under it
+    await page.mouse.move(b.x + 60, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 130, b.y + b.height / 2, { steps: 6 });
+    await sleep(100);
+    await page.mouse.up();
+    await sleep(60);
+    await page.mouse.move(b.x + 60 + 70, b.y + b.height / 2);
+    await page.mouse.down();
+    await sleep(300);
+    expect(await page.evaluate(() => +getComputedStyle(document.querySelector('.k-toast')!).opacity), 'held, it is all there').toBeGreaterThan(0.99);
+    await page.mouse.up();
   });
 
   test('pressing scales nothing; the map’s heat is lit without breathing and still cools by a fade; Home’s tiles fade in without rising', async ({ page }) => {
@@ -1408,17 +1511,31 @@ test.describe('reduced motion', () => {
     onlyFades(cool, 'glow');
   });
 
-  test('swapping sides is made at once', async ({ page, request }) => {
+  test('swapping sides is a dip, not a slide: the body fades to .4, the sides change places at the trough, it comes back', async ({ page, request }) => {
     await scenario(request, 'LIVE');
     await page.goto('/p/harbour');
     await ready(page);
-    await record(page, { convo: '.s-convo' });
+    const from = (await convo(page).boundingBox())!.x;
+    await record(page, { convo: '.s-convo', panel: '.s-panel', body: '.s-body', bar: '.k-topbar' });
     await page.getByRole('button', { name: 'Layout' }).click();
     await page.getByRole('menuitem', { name: 'Swap sides' }).click();
     await sleep(700);
     const r = await stopRecording(page);
+    expect((await convo(page).boundingBox())!.x, 'the sides changed places').toBeGreaterThan(from + 200);
+    const x = series(r.frames, 'convo', (l) => l.x), o = series(r.frames, 'body', (l) => l.o);
     expect(series(r.frames, 'convo', (l) => l.tx).every((v) => v === 0), 'no slide').toBe(true);
-    expect(animated(r, 'convo')).toEqual([]);
+    expect(x.filter((v) => v > from + 0.5 && v < x[x.length - 1] - 0.5), 'the sides are in one place or the other in every frame: they jump only while faint').toEqual([]);
+    const jump = x.findIndex((v) => v > from + 0.5);
+    expect(o[jump], 'and they change places at the trough').toBeLessThan(0.45);
+    expect(Math.min(...o), 'the body dips').toBeLessThan(0.45);
+    expect(Math.min(...o), 'but not to nothing').toBeGreaterThan(0.39);
+    expect(o[o.length - 1]).toBe(1);
+    expect(series(r.frames, 'body', (l) => l.blur).every((v) => v === 0), 'with no blur').toBe(true);
+    expect(new Set(series(r.frames, 'bar', (l) => l.o)), 'the bar stays').toEqual(new Set([1]));
+    onlyFades(r, 'body');
+    expect(animated(r, 'convo').filter((p) => p !== 'opacity')).toEqual([]);
+    // the body is as it was after: the attribute that lent it to the fade is gone
+    await expect(page.locator('.s-body')).not.toHaveAttribute('data-k-fade', '');
   });
 });
 

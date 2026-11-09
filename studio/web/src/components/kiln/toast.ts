@@ -142,7 +142,7 @@ export function toast({ text, kind = 'neutral', onAct }: ToastOptions): void {
  * The swipe (Apple's fluid rules, with Kiln.motion): feedback on the press, the toast follows the pointer 1:1 keeping the grab offset once it
  * has moved 10px, rubber-bands when pulled against the screen (left), and on release the projected endpoint (`project(v)`) decides: past 40% of
  * its width it flies off carrying the speed, otherwise it springs back with it. Grabbing it while it springs, or while it is leaving by itself,
- * goes on from where it is drawn. With reduced motion it still follows the hand; it then fades where it was let go, or is put back.
+ * goes on from where it is drawn. With reduced motion it still follows the hand; it then fades where it was let go, or is put back by a dip (it never slides home).
  */
 function swipe(s: HTMLElement, t: HTMLElement, pause: () => void, resume: () => void, gone: (flies: boolean) => void) {
   const M = window.Kiln.motion;
@@ -151,11 +151,26 @@ function swipe(s: HTMLElement, t: HTMLElement, pause: () => void, resume: () => 
   const draw = (v: number) => { t.style.transform = v ? `translateX(${v}px)` : ''; };
   const drawn = () => { const m = getComputedStyle(t).transform; return m && m !== 'none' ? new DOMMatrix(m).m41 : 0; };
   const rest = () => { stop = null; draw(0); t.removeAttribute('data-swiping'); };
+  // reduced motion: a toast let go and not sent away is put back by fades alone (Kiln's .k-toast[data-putback]): it dips where it was let go, is put in its
+  // place while it is faint, and comes back. `backing` cancels a put-back that a hand interrupts.
+  let backing: (() => void) | null = null;
+  const afterFade = (next: () => void) => {
+    const end = (e?: TransitionEvent) => { if (e && (e.target !== t || e.propertyName !== 'opacity')) return; backing?.(); next(); };
+    const timer = window.setTimeout(end, 400);   // (should the fade never run)
+    t.addEventListener('transitionend', end);
+    backing = () => { clearTimeout(timer); t.removeEventListener('transitionend', end); backing = null; };
+  };
+  const putBack = () => {
+    t.removeAttribute('data-swiping');
+    t.setAttribute('data-putback', '');
+    afterFade(() => { draw(0); t.setAttribute('data-putback', 'in'); afterFade(() => t.removeAttribute('data-putback')); });
+  };
 
   t.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || (e.target as Element).closest('button, a, input')) return;
     const revived = revive(t);
     stop?.(); stop = null;
+    backing?.(); t.removeAttribute('data-putback');   // a put-back that this press interrupts
     pause();   // pressed: the timer is held until it is let go
     const from = revived ? 0 : drawn();   // an interrupted spring goes on from where the toast is drawn
     const x0 = e.clientX, id = e.pointerId, W = t.offsetWidth;
@@ -183,7 +198,7 @@ function swipe(s: HTMLElement, t: HTMLElement, pause: () => void, resume: () => 
       gone(goes);
       resume();
       if (reduced()) {   // fades only: it fades out where it was let go, or is put back
-        if (goes) { t.removeAttribute('data-swiping'); leave(s, t); } else rest();
+        if (goes) { t.removeAttribute('data-swiping'); leave(s, t); } else putBack();
         return;
       }
       x.set(shown); x.velocity = v;

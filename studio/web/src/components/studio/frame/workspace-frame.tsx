@@ -148,9 +148,13 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
 
   // swap sides: measure where the panes are drawn, swap, then slide them from there (FLIP). A CSS transition on `transform`, not a Web Animation: Cinder
   // sees a transition begin and rides its perch from the first frame, and a second swap in the middle goes on from where the panes are drawn.
-  // Nothing slides under reduced motion, or when a key asked for it.
+  // Nothing slides under reduced motion: the body dips (Kiln.crossfade), the sides swap at the trough, and it comes back. A key asked for it: it is just done.
   const toggleSwap = useCallback(() => {
     const body = document.querySelector('.s-body');
+    if (body && matchMedia('(prefers-reduced-motion: reduce)').matches && !window.Kiln.byKey()) {
+      window.Kiln.crossfade(() => setSwapped((s) => !s), { regions: [body] });
+      return;
+    }
     flip.current = body ? [...body.children].filter((k) => k.matches('.s-convo, .s-panel, .k-rail') && k.getClientRects().length).map((k) => [k, k.getBoundingClientRect()]) : null;
     setSwapped((s) => !s);
   }, []);
@@ -276,7 +280,6 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
         {projectState ?? <>
         <Split
           className="s-body"
-          data-k-fade
           data-tab={shownTab}
           opts={{
             key: 'chat', label: 'Resize the conversation', kind: 'gap', def: 'var(--chat-width)', swapped,
