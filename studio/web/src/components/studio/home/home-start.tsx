@@ -107,7 +107,12 @@ export function HomeStart({ first }: { first?: boolean }) {
     cinder?.mood('working');
     // on the promise, not per call: the callbacks of `mutate` are dropped when this page is left while the start is on its way
     create({ line, kind, depth: detail === 'technical' ? depth : 'standard' }).then(
-      (p) => { setText(''); router.push(`/p/${p.slug}`); },
+      (p) => {
+        setText('');
+        // still on Home: open it. Gone elsewhere: the person is not taken away from where they are, the project says it is ready and offers to open it
+        if (here.current) router.push(`/p/${p.slug}`);
+        else toast({ kind: 'build', text: `${p.name} is ready`, onAct: () => router.push(`/p/${p.slug}`) });
+      },
       (e) => {
         going.current = false;
         if (here.current) { setStarting(false); cinder?.mood('idle'); }

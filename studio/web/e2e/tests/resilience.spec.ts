@@ -639,7 +639,7 @@ test.describe('two tabs and history', () => {
     expect(await count()).toBe(before + 1);
   });
 
-  test('away from Home while a start is on its way, and it goes: the words are cleared and the project opens, once', async ({ page }) => {
+  test('away from Home while a start is on its way, and it goes: the person stays where they are, the words are cleared, and a toast names the project and opens it', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('.k-plist')).toBeVisible();
     await page.route((u) => u.pathname === `${MOCK}/projects`, async (r) => {
@@ -648,7 +648,9 @@ test.describe('two tabs and history', () => {
       return r.fallback();
     });
     const starts: string[] = [];
+    let made: { name: string; slug: string } | undefined;
     page.on('request', (r) => { if (r.method() === 'POST' && new URL(r.url()).pathname === `${MOCK}/projects`) starts.push(r.url()); });
+    page.on('response', async (r) => { if (r.request().method() === 'POST' && new URL(r.url()).pathname === `${MOCK}/projects` && r.ok()) made = await r.json(); });
     await homeInput(page).fill('A booking tool for a climbing gym');
     await homeInput(page).press('Enter');
     await expect.poll(() => starts.length).toBe(1);
@@ -656,7 +658,25 @@ test.describe('two tabs and history', () => {
     await page.getByRole('menuitem', { name: 'Settings' }).click();   // a move inside the app: Home unmounts, the start is still on its way
     await expect(page).toHaveURL(/\/settings/);
     await expect(page.getByRole('switch', { name: 'Check the look after each build' })).toBeEnabled();
-    await expect(page).toHaveURL(/\/p\//, { timeout: 15_000 });   // it went: the project opens, though Home was left
+    await expect.poll(() => made, { timeout: 15_000 }).toBeTruthy();
+    await expect(toast(page)).toContainText(`${made!.name} is ready`);
+    expect(await page.evaluate(() => sessionStorage.getItem('studio.words.new') ?? '')).toBe('');   // the words went with the project
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(/\/settings/);   // not taken away
+    await toast(page).getByRole('button', { name: 'Open' }).click();
+    await expect(page).toHaveURL(new RegExp(`/p/${made!.slug}`));
+    expect(starts).toHaveLength(1);
+  });
+
+  test('still on Home when a start goes: the project opens, and nothing else is said', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.k-plist')).toBeVisible();
+    const starts: string[] = [];
+    page.on('request', (r) => { if (r.method() === 'POST' && new URL(r.url()).pathname === `${MOCK}/projects`) starts.push(r.url()); });
+    await homeInput(page).fill('A booking tool for a climbing gym');
+    await homeInput(page).press('Enter');
+    await expect(page).toHaveURL(/\/p\//, { timeout: 15_000 });
+    await expect(toast(page)).toHaveCount(0);
     expect(await page.evaluate(() => sessionStorage.getItem('studio.words.new') ?? '')).toBe('');
     expect(starts).toHaveLength(1);
   });
