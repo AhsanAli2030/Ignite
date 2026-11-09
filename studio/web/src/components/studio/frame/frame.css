@@ -32,16 +32,6 @@
   .s-body[data-tab="chat"] > .s-panel, .s-body:not([data-tab="chat"]) > .s-convo { display: none; }
 }
 
-/* phones: one row that holds. Back, the project, the views; the tools wait in the account menu (which stays) */
-@media (max-width: 760px) {
-  .k-topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
-  .k-topbar .k-topbar__name { max-width: 96px; }
-  .k-topbar__right > :not(.s-account), .k-topbar__left > .k-iconbtn:not(:first-child) { display: none; }
-  .k-topbar > .k-seg { justify-self: end; }
-  .k-topbar > .k-seg .k-seg__item { padding: 0 7px; font-size: 12px; }
-}
-@media (max-width: 380px) { .k-topbar .k-topbar__name { max-width: 72px; } }
-
 /* Home and Settings: the slim page head stays put while the page scrolls. Kiln has no wordmark: Studio's name in the interface type, 600 */
 .s-page-head { position: sticky; top: 0; }
 .s-wordmark { display: inline-flex; align-items: center; height: var(--control-sm); padding: 0 6px; border-radius: var(--radius-sm);

@@ -126,7 +126,7 @@ function SiteChecks({ run }: { run: BuildRun | null }) {
 function CheckList({ rows }: { rows: Row[] }) {
   const passed = rows.filter((r) => r.state === 'passed').length;
   return (
-    <section className="k-checklist" aria-label="Build checks">
+    <section className="k-checklist k-checklist--flush" aria-label="Build checks">
       <div className="k-checklist__head">
         <h3 className="k-checklist__title">Checks</h3>
         <span className="k-checklist__count">
@@ -180,7 +180,7 @@ function Log({ lines, live, ended }: { lines: LogLine[]; live: boolean; ended: b
   };
 
   return (
-    <section className="k-log" data-theme="dark" data-filter={filter} data-follow={following ? 'on' : 'off'} data-live={live ? '' : undefined} data-empty={none ? '' : undefined} aria-label="Build log">
+    <section className="k-log k-log--flush" data-theme="dark" data-filter={filter} data-follow={following ? 'on' : 'off'} data-live={live ? '' : undefined} data-empty={none ? '' : undefined} aria-label="Build log">
       <header className="k-log__bar">
         <Seg label="Show" size="sm" className="k-log__seg">
           <SegItem pressed={filter === 'all'} onClick={() => setFilter('all')}>All <span className="k-num">{count.all}</span></SegItem>

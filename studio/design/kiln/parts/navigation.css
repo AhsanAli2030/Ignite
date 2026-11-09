@@ -39,6 +39,7 @@
 .k-menu__item > .k-i, .k-menu__lead { color: var(--text-muted); }
 .k-menu__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-menu__end { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 12px; line-height: 16px; }
+.k-menu__end--mono { font-family: var(--font-mono); font-size: 11px; }   /* the end slot holds code: a path, an address */
 .k-menu__lead { display: grid; place-items: center; width: 16px; height: 16px; }
 .k-menu__check { color: var(--ink); opacity: 0; }
 .k-menu__item[aria-checked="true"] .k-menu__check { opacity: 1; }
@@ -96,6 +97,15 @@
 .k-topbar__avatar:active, .k-topbar__avatar.is-active { transform: scale(.94); }
 @media (hover: hover) and (pointer: fine) { .k-topbar__avatar:hover, .k-topbar__avatar.is-hover { color: var(--ink); box-shadow: 0 0 0 1px var(--line-control); } }
 .k-topbar__avatar[aria-expanded="true"] { color: var(--ink); box-shadow: 0 0 0 1px var(--line-control); }
+/* phones (k-topbar--phone): one row that holds. Back, the project, the views; the tools wait in the account menu, whose avatar stays */
+@media (max-width: 760px) {
+  .k-topbar--phone { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+  .k-topbar--phone .k-topbar__name { max-width: 96px; }
+  .k-topbar--phone .k-topbar__right > :not(.k-topbar__avatar, :has(.k-topbar__avatar)), .k-topbar--phone .k-topbar__left > .k-iconbtn:not(:first-child) { display: none; }
+  .k-topbar--phone > .k-seg { justify-self: end; }
+  .k-topbar--phone > .k-seg .k-seg__item { padding: 0 7px; font-size: 12px; }
+}
+@media (max-width: 380px) { .k-topbar--phone .k-topbar__name { max-width: 72px; } }
 .k-topbar__ctl { grid-template-columns: 88px repeat(5, 160px); }
 .k-topbar__spec { display: flex; flex-direction: column; gap: 8px; }
 .k-topbar__spec--960 { width: 960px; max-width: 100%; }

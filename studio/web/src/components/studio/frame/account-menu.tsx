@@ -25,7 +25,6 @@ export function AccountMenu({ workspace }: { workspace?: { onSearch: () => void;
     <Menu
       label="Account"
       end
-      className="s-account"
       trigger={(t) => <button type="button" className="k-topbar__avatar" aria-label="Account" {...t}>{initials}</button>}
     >
       {workspace ? (

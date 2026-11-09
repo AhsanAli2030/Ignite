@@ -39,6 +39,10 @@ The bar is the same in both; only the toggle's pressed state differs.
 ## Writing
 - The project name is the person's own. Tooltips are one to three words, no full stop.
 
+## Variants
+
+- `k-topbar--phone`: below 760px the bar is one row that holds. Back, the project and the views stay; the other tools leave the bar (they wait in the account menu) and only the avatar's menu stays on the right.
+
 ## Markup
 ```html
 <header class="k-topbar" data-view="simple">

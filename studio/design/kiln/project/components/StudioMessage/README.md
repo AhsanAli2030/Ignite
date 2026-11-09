@@ -39,6 +39,10 @@ Technical adds the mono meta line in the summary and the page path on the chip. 
 - The disclosure reads "Thought for 4s"; the time is a timer (`k-num`).
 - The person's words are shown as typed.
 
+## Variants
+
+- `k-msg__chip--static`: a chip that is a label, not a button (an image that was removed). Same size and colours as the chips beside it; it does not answer hover or a press.
+
 ## Markup
 ```html
 <div class="k-msg">

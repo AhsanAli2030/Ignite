@@ -84,7 +84,7 @@ export function YouMsg({ text, page, images }: { text: string; page?: { name: st
     const body = <><Icon name="image" size="sm" /><span className="k-msg__page">{x.name}</span></>;
     return x.href
       ? <button key={i} type="button" className="k-msg__chip" {...tip(`Open ${x.name}`)} onClick={() => window.open(x.href, '_blank', 'noopener,noreferrer')}>{body}</button>
-      : <span key={i} className="k-chip" {...tip('This image was removed')}>{body}</span>;
+      : <span key={i} className="k-msg__chip k-msg__chip--static" {...tip('This image was removed')}>{body}</span>;
   });
   return (
     <div className="k-msg k-msg--you">

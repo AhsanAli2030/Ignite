@@ -80,6 +80,7 @@
    ===================================================================== */
 .k-code { --k-code-bg: var(--surface-sunken); position: relative; display: flex; width: 100%; flex-direction: column; min-width: 0; margin: 0; border-radius: var(--radius-lg); background: var(--k-code-bg); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
 .k-code--bare { border-radius: 0; box-shadow: none; }
+.k-code--flush { border-radius: 0; }   /* fills a pane edge to edge: no corners */
 .k-code__head { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 4px 4px 12px; border-bottom: 1px solid var(--line); }
 .k-code__head > .k-i { color: var(--text-muted); }
 .k-code__stat { display: inline-flex; gap: 6px; padding: 0 4px; font: 500 12px/16px var(--font-mono); white-space: nowrap; }
@@ -123,6 +124,7 @@
    SpecDoc: the reading view for a generated markdown file
    ===================================================================== */
 .k-specdoc { container-type: inline-size; display: flex; flex-direction: column; width: 100%; min-width: 0; background: var(--surface); border-radius: var(--radius-2xl); box-shadow: inset 0 0 0 1px var(--line); }
+.k-specdoc--flush { border-radius: 0; }   /* fills a pane edge to edge: no corners */
 .k-specdoc__head { position: relative; z-index: var(--layer-sticky); display: flex; align-items: center; gap: 8px; height: var(--topbar-height); padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); border-radius: var(--radius-2xl) var(--radius-2xl) 0 0; }
 .k-specdoc__head > .k-i { color: var(--text-muted); }
 .k-specdoc__pick { position: relative; flex: none; margin-left: 4px; }
@@ -237,6 +239,8 @@
    The root carries data-theme="dark" so status colours and the buttons inside keep their dark values.
    ===================================================================== */
 .k-log { position: relative; display: flex; flex-direction: column; width: 100%; min-width: 0; border-radius: var(--radius-xl); background: var(--stage); box-shadow: inset 0 0 0 1px var(--stage-line); color: var(--stage-text); font: 400 13px/18px var(--font-sans); overflow: hidden; }
+.k-log--flush { min-height: 0; border-radius: 0; }   /* fills what is left of a column, edge to edge, and scrolls inside */
+.k-log--flush .k-log__body { flex: 1; height: auto; min-height: 0; }
 .k-log__bar { display: flex; align-items: center; gap: 4px; height: var(--topbar-height); padding: 0 8px 0 12px; border-bottom: 1px solid var(--stage-line); }
 .k-log__seg .k-seg__item { gap: 4px; }
 .k-log__seg .k-num { color: var(--text-subtle); font-weight: 400; }
@@ -283,6 +287,7 @@
    CheckList: the build gates
    ===================================================================== */
 .k-checklist { position: relative; width: 100%; margin: 0; padding: 0; background: var(--surface); border-radius: var(--radius-xl); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.k-checklist--flush { border-radius: 0; box-shadow: none; border-bottom: 1px solid var(--line); }   /* a column's first block: no corners or ring, a hairline under it */
 .k-checklist__list { margin: 0; padding: 0; list-style: none; }
 .k-checklist__head { display: flex; align-items: center; gap: 8px; height: var(--topbar-height); padding: 0 16px; border-bottom: 1px solid var(--line); }
 .k-checklist__title { flex: 1; margin: 0; color: var(--ink); font: 600 13px/18px var(--font-sans); }

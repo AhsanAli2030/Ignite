@@ -34,6 +34,10 @@ A written piece is a `textbox` (`contenteditable`, `aria-multiline`) labelled by
 ## Writing
 The raw slot says "Not discussed yet" or the question. Nothing else. Written words are the person's own; Studio never rewrites them without asking.
 
+## Variants
+
+- A sentence with `aria-readonly="true"` (contenteditable stays "false") reads as text: no hover or focus ground, the default cursor.
+
 ## Markup
 ```html
 <div class="k-briefpiece" data-state="raw" data-ask="next" data-label="Rule">

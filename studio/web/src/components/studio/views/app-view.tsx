@@ -246,10 +246,10 @@ export default function AppView() {
         >
           {groups.map((g, i) => [
             i > 0 && <MenuSep key={`sep${i}`} />,
-            ...g.map((x) => <MenuItem key={x.id} label={x.title} checked={x.id === here?.id} radio end={x.path} onSelect={() => open(x.path)} />),
+            ...g.map((x) => <MenuItem key={x.id} label={x.title} checked={x.id === here?.id} radio end={x.path} mono onSelect={() => open(x.path)} />),
           ])}
           {logins.length > 0 && <MenuSep />}
-          {logins.map((l) => <MenuItem key={l.email} icon="key" label={l.label} end={l.email} onSelect={() => copyLogin(l)} />)}
+          {logins.map((l) => <MenuItem key={l.email} icon="key" label={l.label} end={l.email} mono onSelect={() => copyLogin(l)} />)}
         </Menu>
         <span className="k-deviceframe__switch" onClick={() => ch.setFollow(!ch.follow)}>
           <button type="button" className="k-switch" role="switch" aria-checked={ch.follow} aria-label="Follow Studio" {...tip('Show the page Studio is changing')} />

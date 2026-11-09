@@ -21,6 +21,9 @@
 .k-briefpiece__text[contenteditable].is-entering { animation: k-briefpiece-in var(--dur-base) var(--ease-out) both; }
 .k-briefpiece--name .k-briefpiece__text[contenteditable] { font: 500 32px/38px var(--font-sans); letter-spacing: -.022em; color: var(--ink); }
 .k-briefpiece--lede .k-briefpiece__text[contenteditable] { font: 400 16px/24px var(--font-sans); color: var(--text-muted); }
+/* read-only (aria-readonly, contenteditable stays "false" so the type above still applies): the sentence reads as text, not as a place to write */
+.k-briefpiece__text[contenteditable][aria-readonly="true"] { cursor: auto; }
+.k-briefpiece__text[contenteditable][aria-readonly="true"]:is(:hover, :focus, .is-hover, .is-lit, .is-focus) { background: transparent; }
 
 /* ---------- Mention: the words stay prose. The things the app is made of stand out by weight: ink at 600 against text-secondary at 400.
    Colour only when Studio acts: named or linked just now, a mention comes in hot (ember-text) and cools to ink over dur-cool ---------- */

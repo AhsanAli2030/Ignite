@@ -37,6 +37,10 @@ Keys (`k-kbds--hint`) show in Technical and hide in Simple; they still work. The
 - A destructive row ends in "…" because it asks first.
 - A disabled reason is a short phrase, no full stop.
 
+## Variants
+
+- `k-menu__end--mono`: the end slot holds code (a path, an address): JetBrains Mono at 11px.
+
 ## Markup
 ```html
 <div class="k-menu-anchor">

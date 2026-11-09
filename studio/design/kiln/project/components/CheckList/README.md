@@ -31,6 +31,10 @@ Rows that open are `button`s with `aria-expanded`; the detail follows and is `hi
 ## Writing
 Gate names are the machine's: Types, Production build, Pages, Forms. One number per row, with its unit. Failures show counts ("2 errors"), never "Some errors". No detail sentences on the rows.
 
+## Variants
+
+- `k-checklist--flush`: no corners and no ring, a hairline under it: the first block of a column.
+
 ## Markup
 ```html
 <section class="k-checklist" aria-label="Build checks">

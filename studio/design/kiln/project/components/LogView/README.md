@@ -32,6 +32,10 @@ The body is `role="log"` with `aria-live="off"` (too fast to announce) and is fo
 ## Writing
 Messages are the machine's words, unchanged. Studio's own words are few: "Running", "Latest", "3 new", "No errors", "No builds yet". Phase names say what is happening: "Checking", "Seeding", "Building", "Crawling desktop".
 
+## Variants
+
+- `k-log--flush`: no corners; it fills what is left of a column and scrolls inside.
+
 ## Markup
 ```html
 <section class="k-log" data-theme="dark" data-filter="all" data-follow="on" data-live aria-label="Build log">

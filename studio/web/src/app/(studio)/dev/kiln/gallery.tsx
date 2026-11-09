@@ -202,6 +202,7 @@ function MessagesSection() {
           <YouMsg text="Send the reminder a day earlier." page={{ name: 'Appointment reminders', path: '/appointment-reminders', onOpen: () => setChip('Appointment reminders') }} />
         </Spec>
         <Spec label="Naming a page"><YouMsg text="Put the booking button at the top of [[Today|page:today]]." /></Spec>
+        <Spec label="With images"><YouMsg text="Make the front door bigger." images={[{ name: 'clinic-front.jpg', href: '#front' }, { name: 'waiting-room.png' }]} /></Spec>
         <p className={prose}>Chip opened: <Log name="chip">{chip}</Log></p>
       </Col>
     </Section>

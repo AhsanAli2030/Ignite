@@ -15,7 +15,7 @@ export function PageHead() {
   const router = useRouter();
   useDetailShortcut();
   return (
-    <header className="k-topbar s-page-head">
+    <header className="k-topbar k-topbar--phone s-page-head">
       <div className="k-topbar__left">
         {path !== '/' && (
           <button type="button" className="k-iconbtn" aria-label="Home" {...tip('Home')} onClick={() => router.push('/')}>

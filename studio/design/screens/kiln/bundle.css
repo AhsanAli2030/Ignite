@@ -65,7 +65,7 @@
 }
 .k-btn:disabled, .k-btn[aria-disabled="true"] { background: var(--surface-active); color: var(--text-disabled); box-shadow: none; cursor: not-allowed; }
 .k-btn--ghost:disabled, .k-btn--ghost[aria-disabled="true"] { background: transparent; }
-.k-btn .k-kbd { background: transparent; color: inherit; opacity: .6; box-shadow: inset 0 0 0 1px currentColor; height: 16px; min-width: 16px; font-size: 10px; }
+.k-btn .k-kbd { background: transparent; color: inherit; opacity: .6; box-shadow: inset 0 0 0 1px currentColor; height: 16px; min-width: 16px; }
 .k-btn--primary .k-kbd { opacity: .5; }
 /* loading: the label keeps its width and blurs out; a spinner takes its place */
 .k-btn__label { display: inline-flex; align-items: center; gap: inherit; transition: opacity var(--dur-base) ease, filter var(--dur-base) ease; }
@@ -131,7 +131,7 @@
 .k-tip[data-open] { opacity: 1; transform: none; }
 .k-tip[data-instant] { transition-duration: 0ms; }
 .k-tip .k-kbds { margin-left: 6px; vertical-align: top; }
-.k-tip .k-kbd { background: transparent; color: inherit; opacity: .7; box-shadow: inset 0 0 0 1px currentColor; height: 16px; font-size: 10px; }
+.k-tip .k-kbd { background: transparent; color: inherit; opacity: .7; box-shadow: inset 0 0 0 1px currentColor; height: 16px; }
 .k-tip--static { position: relative; display: inline-block; opacity: 1; transform: none; }
 
 /* ---------- text field ---------- */
@@ -423,8 +423,9 @@ html[data-k-fading] [data-k-fade] [data-k-fade] { opacity: 1; filter: none; }   
 /* the page name (and its path in Technical) truncates; the tooltip holds it whole */
 .k-msg__page { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-msg__path { margin-left: 6px; color: var(--text-muted); font: 400 11px/16px var(--font-mono); }
-.k-msg__chip:active, .k-msg__chip.is-active { transform: scale(.97); }
-@media (hover: hover) and (pointer: fine) { .k-msg__chip:hover, .k-msg__chip.is-hover { background: var(--surface-hover); color: var(--text); } }
+.k-msg__chip:not(.k-msg__chip--static):active, .k-msg__chip.is-active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .k-msg__chip:not(.k-msg__chip--static):hover, .k-msg__chip.is-hover { background: var(--surface-hover); color: var(--text); } }
+.k-msg__chip--static { cursor: default; }   /* a label, not a button: an image that was removed. Same size and colour as the chips beside it, and it does not answer a press */
 
 /* specimen stage: holds the height while a message streams */
 .k-msg-stage { min-height: 80px; }
@@ -1609,6 +1610,7 @@ button.k-rolechip:active, .k-rolechip.is-active { transform: scale(.985); }
 .k-menu__item > .k-i, .k-menu__lead { color: var(--text-muted); }
 .k-menu__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-menu__end { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 12px; line-height: 16px; }
+.k-menu__end--mono { font-family: var(--font-mono); font-size: 11px; }   /* the end slot holds code: a path, an address */
 .k-menu__lead { display: grid; place-items: center; width: 16px; height: 16px; }
 .k-menu__check { color: var(--ink); opacity: 0; }
 .k-menu__item[aria-checked="true"] .k-menu__check { opacity: 1; }
@@ -1666,6 +1668,15 @@ button.k-rolechip:active, .k-rolechip.is-active { transform: scale(.985); }
 .k-topbar__avatar:active, .k-topbar__avatar.is-active { transform: scale(.94); }
 @media (hover: hover) and (pointer: fine) { .k-topbar__avatar:hover, .k-topbar__avatar.is-hover { color: var(--ink); box-shadow: 0 0 0 1px var(--line-control); } }
 .k-topbar__avatar[aria-expanded="true"] { color: var(--ink); box-shadow: 0 0 0 1px var(--line-control); }
+/* phones (k-topbar--phone): one row that holds. Back, the project, the views; the tools wait in the account menu, whose avatar stays */
+@media (max-width: 760px) {
+  .k-topbar--phone { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+  .k-topbar--phone .k-topbar__name { max-width: 96px; }
+  .k-topbar--phone .k-topbar__right > :not(.k-topbar__avatar, :has(.k-topbar__avatar)), .k-topbar--phone .k-topbar__left > .k-iconbtn:not(:first-child) { display: none; }
+  .k-topbar--phone > .k-seg { justify-self: end; }
+  .k-topbar--phone > .k-seg .k-seg__item { padding: 0 7px; font-size: 12px; }
+}
+@media (max-width: 380px) { .k-topbar--phone .k-topbar__name { max-width: 72px; } }
 .k-topbar__ctl { grid-template-columns: 88px repeat(5, 160px); }
 .k-topbar__spec { display: flex; flex-direction: column; gap: 8px; }
 .k-topbar__spec--960 { width: 960px; max-width: 100%; }
@@ -2280,6 +2291,7 @@ button.k-rolechip:active, .k-rolechip.is-active { transform: scale(.985); }
    ===================================================================== */
 .k-code { --k-code-bg: var(--surface-sunken); position: relative; display: flex; width: 100%; flex-direction: column; min-width: 0; margin: 0; border-radius: var(--radius-lg); background: var(--k-code-bg); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
 .k-code--bare { border-radius: 0; box-shadow: none; }
+.k-code--flush { border-radius: 0; }   /* fills a pane edge to edge: no corners */
 .k-code__head { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 4px 4px 12px; border-bottom: 1px solid var(--line); }
 .k-code__head > .k-i { color: var(--text-muted); }
 .k-code__stat { display: inline-flex; gap: 6px; padding: 0 4px; font: 500 12px/16px var(--font-mono); white-space: nowrap; }
@@ -2323,6 +2335,7 @@ button.k-rolechip:active, .k-rolechip.is-active { transform: scale(.985); }
    SpecDoc: the reading view for a generated markdown file
    ===================================================================== */
 .k-specdoc { container-type: inline-size; display: flex; flex-direction: column; width: 100%; min-width: 0; background: var(--surface); border-radius: var(--radius-2xl); box-shadow: inset 0 0 0 1px var(--line); }
+.k-specdoc--flush { border-radius: 0; }   /* fills a pane edge to edge: no corners */
 .k-specdoc__head { position: relative; z-index: var(--layer-sticky); display: flex; align-items: center; gap: 8px; height: var(--topbar-height); padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); border-radius: var(--radius-2xl) var(--radius-2xl) 0 0; }
 .k-specdoc__head > .k-i { color: var(--text-muted); }
 .k-specdoc__pick { position: relative; flex: none; margin-left: 4px; }
@@ -2437,6 +2450,8 @@ button.k-rolechip:active, .k-rolechip.is-active { transform: scale(.985); }
    The root carries data-theme="dark" so status colours and the buttons inside keep their dark values.
    ===================================================================== */
 .k-log { position: relative; display: flex; flex-direction: column; width: 100%; min-width: 0; border-radius: var(--radius-xl); background: var(--stage); box-shadow: inset 0 0 0 1px var(--stage-line); color: var(--stage-text); font: 400 13px/18px var(--font-sans); overflow: hidden; }
+.k-log--flush { min-height: 0; border-radius: 0; }   /* fills what is left of a column, edge to edge, and scrolls inside */
+.k-log--flush .k-log__body { flex: 1; height: auto; min-height: 0; }
 .k-log__bar { display: flex; align-items: center; gap: 4px; height: var(--topbar-height); padding: 0 8px 0 12px; border-bottom: 1px solid var(--stage-line); }
 .k-log__seg .k-seg__item { gap: 4px; }
 .k-log__seg .k-num { color: var(--text-subtle); font-weight: 400; }
@@ -2483,6 +2498,7 @@ button.k-rolechip:active, .k-rolechip.is-active { transform: scale(.985); }
    CheckList: the build gates
    ===================================================================== */
 .k-checklist { position: relative; width: 100%; margin: 0; padding: 0; background: var(--surface); border-radius: var(--radius-xl); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.k-checklist--flush { border-radius: 0; box-shadow: none; border-bottom: 1px solid var(--line); }   /* a column's first block: no corners or ring, a hairline under it */
 .k-checklist__list { margin: 0; padding: 0; list-style: none; }
 .k-checklist__head { display: flex; align-items: center; gap: 8px; height: var(--topbar-height); padding: 0 16px; border-bottom: 1px solid var(--line); }
 .k-checklist__title { flex: 1; margin: 0; color: var(--ink); font: 600 13px/18px var(--font-sans); }
@@ -2642,6 +2658,9 @@ html.k-resizing iframe { pointer-events: none; }
 .k-briefpiece__text[contenteditable].is-entering { animation: k-briefpiece-in var(--dur-base) var(--ease-out) both; }
 .k-briefpiece--name .k-briefpiece__text[contenteditable] { font: 500 32px/38px var(--font-sans); letter-spacing: -.022em; color: var(--ink); }
 .k-briefpiece--lede .k-briefpiece__text[contenteditable] { font: 400 16px/24px var(--font-sans); color: var(--text-muted); }
+/* read-only (aria-readonly, contenteditable stays "false" so the type above still applies): the sentence reads as text, not as a place to write */
+.k-briefpiece__text[contenteditable][aria-readonly="true"] { cursor: auto; }
+.k-briefpiece__text[contenteditable][aria-readonly="true"]:is(:hover, :focus, .is-hover, .is-lit, .is-focus) { background: transparent; }
 
 /* ---------- Mention: the words stay prose. The things the app is made of stand out by weight: ink at 600 against text-secondary at 400.
    Colour only when Studio acts: named or linked just now, a mention comes in hot (ember-text) and cools to ink over dur-cool ---------- */

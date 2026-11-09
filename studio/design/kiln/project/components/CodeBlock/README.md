@@ -27,6 +27,10 @@ The body is a focusable `role="region"` labelled with the file name, so the side
 ## Writing
 Header paths are real paths. Streaming says "Writing". No captions, no language chip.
 
+## Variants
+
+- `k-code--flush`: no corners, for a file that fills a pane edge to edge (`k-code--bare` also drops the ring).
+
 ## Markup
 ```html
 <figure class="k-code">

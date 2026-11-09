@@ -22,7 +22,7 @@ export function TopBar({ onSearch }: { onSearch: () => void }) {
   const locks = p ? viewLocks(p) : {};
   const live = p ? liveView(p) : null;
   return (
-    <header className="k-topbar">
+    <header className="k-topbar k-topbar--phone">
       <div className="k-topbar__left">
         <button type="button" className="k-iconbtn" aria-label="All projects" {...tip('All projects')} onClick={() => router.push('/')}>
           <Icon name="caret-left" />

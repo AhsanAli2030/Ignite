@@ -108,14 +108,14 @@ export function PlanSpecPanel({ slug, data, ref }: { slug: string; data: MapData
   useEffect(() => { scroll.current?.scrollTo({ top: 0 }); }, [path]);
   const added = useMemo(() => (view?.kind === 'md' && view.compare ? addedLines(view.compare.diff) : undefined), [view]);
 
-  if (!path) return <div className="k-specdoc"><div className="k-specdoc__empty"><span>{empty}</span></div></div>;
+  if (!path) return <div className="k-specdoc k-specdoc--flush"><div className="k-specdoc__empty"><span>{empty}</span></div></div>;
   const list = <Files files={files} sel={path} onPick={choose} />;
   const picker = viewing === undefined ? null : <VersionPick versions={doc.versions} viewing={viewing} current={doc.current} titles={doc.titles} onPick={doc.pick} compare={doc.compare} />;
 
   if (path.endsWith('.json')) {
     const c = view?.kind === 'json' ? view.compare : null, lines = c && !c.diff.capped;
     return (
-      <figure className={`k-code${lines ? ' k-code--diff' : ''}`} data-doc>
+      <figure className={`k-code k-code--flush${lines ? ' k-code--diff' : ''}`} data-doc>
         <div className="k-code__head">
           <Icon name={lines ? 'git-diff' : 'brackets-curly'} /><Path full={root + path} kind="code" />
           {c && <span className="k-code__stat k-num" {...tip(`${c.diff.added} added · ${c.diff.removed} removed`)}><span className="k-code__plus">+{c.diff.added}</span><span className="k-code__minus">−{c.diff.removed}</span></span>}
@@ -131,7 +131,7 @@ export function PlanSpecPanel({ slug, data, ref }: { slug: string; data: MapData
   }
   const c = view?.kind === 'md' ? view.compare : null;
   return (
-    <div className="k-specdoc" data-doc {...(c ? { 'data-compare': '' } : {})}>
+    <div className="k-specdoc k-specdoc--flush" data-doc {...(c ? { 'data-compare': '' } : {})}>
       <header className="k-specdoc__head"><Icon name="file-text" /><Path full={root + path} kind="specdoc" />{list}{picker}</header>
       <div className="k-specdoc__note" role="status">
         {c && (

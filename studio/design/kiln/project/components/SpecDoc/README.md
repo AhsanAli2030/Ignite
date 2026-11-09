@@ -30,6 +30,10 @@ The picker is a button with `aria-haspopup="listbox"` and `aria-expanded`; items
 ## Writing
 Version rows: "Version 2", a time, and what changed in a few words ("Added the 24 hour rule"), never "v2" or a hash. The empty state is three words.
 
+## Variants
+
+- `k-specdoc--flush`: no corners, for a document that fills a pane edge to edge.
+
 ## Markup
 ```html
 <div class="k-specdoc">

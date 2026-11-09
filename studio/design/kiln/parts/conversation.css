@@ -61,8 +61,9 @@
 /* the page name (and its path in Technical) truncates; the tooltip holds it whole */
 .k-msg__page { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-msg__path { margin-left: 6px; color: var(--text-muted); font: 400 11px/16px var(--font-mono); }
-.k-msg__chip:active, .k-msg__chip.is-active { transform: scale(.97); }
-@media (hover: hover) and (pointer: fine) { .k-msg__chip:hover, .k-msg__chip.is-hover { background: var(--surface-hover); color: var(--text); } }
+.k-msg__chip:not(.k-msg__chip--static):active, .k-msg__chip.is-active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .k-msg__chip:not(.k-msg__chip--static):hover, .k-msg__chip.is-hover { background: var(--surface-hover); color: var(--text); } }
+.k-msg__chip--static { cursor: default; }   /* a label, not a button: an image that was removed. Same size and colour as the chips beside it, and it does not answer a press */
 
 /* specimen stage: holds the height while a message streams */
 .k-msg-stage { min-height: 80px; }
