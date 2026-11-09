@@ -9,11 +9,6 @@ import { test, expect, shot, consoleErrors } from '../fixtures';
 const MOCK = '/api/mock/studio';
 const API = 'http://127.0.0.1:3299/apis/v1';   // NEXT_PUBLIC_API_URL in playwright.config.ts: nothing listens there, a test answers
 const H = 3_600_000;
-/**
- * How long a page that was never opened in this run may take to arrive: the dev server compiles a route on its first use, and a sign-in that goes to
- * /p/[slug] (or a session that ends and goes to /login) waits for that. The product is not slow; a cold `next dev` is.
- */
-const ARRIVES = 60_000;
 
 /** What the mock starts with (store.ts seed). */
 const SETTINGS = { apiKeyPresent: true, auth: 'subscription', limits: { turns: 120, costUsd: 12, minutes: 45, gateRounds: 3 }, concurrency: 2, review: false, image: { tag: 'codecraft-builder:7f3c2e1', builtAt: '' } };
@@ -1241,7 +1236,7 @@ test.describe('Sign in', () => {
     await open(page, `/login?next=${encodeURIComponent('/p/harbour?view=plan')}`);
     await fill(page);
     await submit(page).click();
-    await expect(page).toHaveURL('/p/harbour?view=plan', { timeout: ARRIVES });
+    await expect(page).toHaveURL('/p/harbour?view=plan');
   });
 
   for (const next of ['//evil.example/x', 'https://evil.example', '/\\evil.example', '/login?next=/settings']) {
@@ -1250,7 +1245,7 @@ test.describe('Sign in', () => {
       await open(page, `/login?next=${encodeURIComponent(next)}`);
       await fill(page);
       await submit(page).click();
-      await expect(page).toHaveURL('/', { timeout: ARRIVES });
+      await expect(page).toHaveURL('/');
     });
   }
 
@@ -1389,14 +1384,14 @@ test.describe('A session that ends in the middle of an action', () => {
     session = false;   // the session ends while the form is open
     await intercept(page, '/admin/settings', 'PATCH', refuse(401));
     await review(page).click();   // the next thing they do reaches a server that no longer knows them
-    await expect(page).toHaveURL(`/login?next=${encodeURIComponent('/settings')}`, { timeout: ARRIVES });
+    await expect(page).toHaveURL(`/login?next=${encodeURIComponent('/settings')}`);
     await expect(page.getByLabel('Email')).toBeFocused();   // the page is alive (autofocus runs at hydration): a form filled before that is not one the page can send
     await expect(page.locator('.s-signin-mark .k-cinder svg')).toBeVisible();
     await page.unroute(`**${MOCK}/admin/settings`);
     await page.getByLabel('Email').fill('admin@studio.dev');
     await page.getByLabel('Password', { exact: true }).fill('admin123');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(page).toHaveURL('/settings', { timeout: ARRIVES });
+    await expect(page).toHaveURL('/settings');
     await loaded(page);
     await expect(lim(page, 'cost')).toHaveValue('15');   // typed before the session ended, kept through signing in again
     await expect(save(page)).not.toHaveAttribute('aria-disabled', 'true');

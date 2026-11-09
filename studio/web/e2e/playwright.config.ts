@@ -7,6 +7,8 @@ const viewport = { width: 1440, height: 900 };
 
 export default defineConfig({
   testDir: './tests',
+  // every route the specs use is compiled once before any test (global-setup.ts): `next dev` compiles on first use
+  globalSetup: './global-setup.ts',
   outputDir: './test-results',
   // the mock store is one copy per server and specs set it with _scenario: one worker, one test at a time
   fullyParallel: false,

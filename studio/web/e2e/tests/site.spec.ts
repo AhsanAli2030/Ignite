@@ -1046,8 +1046,8 @@ test.describe('the Inbox', () => {
     await expect(trigger(page)).toHaveAccessibleName('Inbox');
     const r = await request.post(`${MOCK}/site-preview/${TEJO}/__forms/startProject`, { data: { name: 'Rui Nobre', email: 'rui@example.pt', projectType: 'Renovation', message: 'A kitchen, mostly.' } });
     expect(r.status()).toBe(201);
-    // the Inbox reads every 5 seconds; the form's route (and the outbox's, on a cold dev server) is compiled on its first use, which can take the first read past the message: the next read is 5 s on
-    await expect(trigger(page)).toHaveAccessibleName('Inbox, 1 new', { timeout: 30_000 });
+    // the Inbox reads every 5 seconds: the first read may have been before the message, the next is 5 s on
+    await expect(trigger(page)).toHaveAccessibleName('Inbox, 1 new', { timeout: 10_000 });
     await trigger(page).click();
     await expect(panel(page).locator('.s-inbox__row').first().locator('.k-versions__when')).toContainText('Rui Nobre');
   });

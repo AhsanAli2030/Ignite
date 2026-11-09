@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect, shot, consoleErrors } from '../fixtures';
 import {
-  MOCK, SCREENS, USER, authApi, axeViolations, boxes, errorsApartFromTheFailure, failEverything, failPath, openScreen, prepare, scenario, slowEverything,
+  MOCK, SCREENS, USER, authApi, axeViolations, boxes, covered, errorsApartFromTheFailure, fail, failEverything, failPath, openScreen, prepare, scenario, slowEverything,
   type Failure,
 } from '../resilience-kit';
 
@@ -22,6 +22,8 @@ const SENTENCE = {
   malformed: /came back in a form Studio can’t read\./,
 };
 const tryAgain = (page: Page) => page.getByRole('button', { name: 'Try again' });
+/** The notices on the screen: not the ones in a slot that is folded away (inert). */
+const notices = (page: Page) => page.locator('.k-notice:not([inert] .k-notice)');
 /** Nothing is blank: the main region has words in it, whatever state it is in. */
 const hasWords = async (page: Page) => expect((await page.locator('main').first().innerText()).trim().length).toBeGreaterThan(20);
 
@@ -151,6 +153,9 @@ test.describe('a read that fails after the screen loaded', () => {
       const stale = page.getByText(/couldn’t be refreshed, so what’s shown may be out of date\./);
       await expect(stale).toBeVisible({ timeout: 20_000 });
       await expect(s.loaded(page).first()).toBeVisible();
+      await expect(notices(page)).toHaveCount(1);   // one notice for the region
+      expect(await covered(page)).toEqual([]);   // the sentence is in the flow: it covers no head, no bar, no control, and its own Try again is the thing under the pointer
+      await page.waitForTimeout(400);   // the slot has unfolded
       await shot(page, `resilience-${s.id}-stale`);
       // Try again while the server is slow: the button does not go anywhere, and says it is busy
       await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -335,7 +340,6 @@ test.describe('a double submit', () => {
 /* ---------- the session ends ---------- */
 test.describe('the session ends', () => {
   test.use({ signedIn: false });
-  const ARRIVES = 60_000;   // a page is compiled on its first use in a cold dev server, and a sign-in waits for it
   const SIGNED_IN = { status: 200, json: { user: USER, expiresAt: Date.now() + 900_000 } };
   /** Signed in once, at the start (the fixture's seed would sign them in again on every page load, as a hard redirect makes one), and an API whose session can end. */
   async function endable(page: Page, refresh: 'ends' | 'renews' = 'ends') {
@@ -370,11 +374,11 @@ test.describe('the session ends', () => {
       await composer(page).fill(WORDS);
       state.session = false;
       await failPath(page, /\/projects\/harbour$/, '401', ['GET']);   // the next read is refused: the poll, within seconds
-      await expect(page).toHaveURL(`/login?next=${encodeURIComponent(path)}`, { timeout: ARRIVES });
+      await expect(page).toHaveURL(`/login?next=${encodeURIComponent(path)}`);
       await page.unrouteAll({ behavior: 'ignoreErrors' });
       await endable(page);
       await signIn(page);
-      await expect(page).toHaveURL(path, { timeout: ARRIVES });
+      await expect(page).toHaveURL(path);
       await expect(composer(page)).toHaveValue(WORDS);
     });
   }
@@ -391,7 +395,7 @@ test.describe('the session ends', () => {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await endable(page);
     await signIn(page);
-    await expect(page).toHaveURL('/', { timeout: ARRIVES });
+    await expect(page).toHaveURL('/');
     await expect(homeInput(page)).toHaveValue('A booking tool for a climbing gym');
   });
 
@@ -432,7 +436,7 @@ test.describe('the session ends', () => {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await endable(page);
     await signIn(page);
-    await expect(page).toHaveURL('/p/harbour?view=app', { timeout: ARRIVES });
+    await expect(page).toHaveURL('/p/harbour?view=app');
     await expect(composer(page)).toHaveValue(WORDS);
   });
 });
@@ -450,13 +454,17 @@ test.describe('offline, then online', () => {
       if (typed) await typed.fill(WORDS);
       await context.setOffline(true);
       await expect(page.getByText(OFFLINE_NOTICE)).toBeVisible();
-      await expect(page.getByText('Studio isn’t answering, so what’s shown may be out of date.').first()).toBeVisible({ timeout: 20_000 });
+      await page.waitForEvent('requestfailed', { predicate: (r) => r.url().includes('/api/mock/'), timeout: 20_000 });   // a poll has failed: the data may be old, and it is not said again
+      await expect(page.getByText('Studio isn’t answering, so what’s shown may be out of date.')).toHaveCount(0);   // offline is the known cause: its sentence is the only one
+      await expect(notices(page)).toHaveCount(1);
       await expect(s.loaded(page).first()).toBeVisible();   // the last good thing stays
+      expect(await covered(page)).toEqual([]);   // and nothing is under the sentence
       if (typed) await expect(typed).toHaveValue(WORDS);
       await shot(page, `resilience-${id}-offline`);
       await context.setOffline(false);
       await expect(page.getByText(OFFLINE_NOTICE)).toHaveCount(0);
-      await expect(page.getByText('Studio isn’t answering, so what’s shown may be out of date.')).toHaveCount(0, { timeout: 20_000 });
+      await expect(page.getByText('Studio isn’t answering, so what’s shown may be out of date.')).toHaveCount(0, { timeout: 20_000 });   // read again by itself
+      expect(await covered(page)).toEqual([]);
       if (typed) await expect(typed).toHaveValue(WORDS);
       expect(errorsApartFromTheFailure(errors).filter((e) => !/ERR_INTERNET_DISCONNECTED/.test(e))).toEqual([]);
     });
@@ -619,12 +627,16 @@ test.describe('two tabs and history', () => {
     await page.goto('/');
     await expect(page.locator('.k-plist')).toBeVisible();
     await failPath(page, /\/projects$/, '500', ['POST']);
+    const starts: string[] = [];
+    page.on('request', (r) => { if (r.method() === 'POST' && new URL(r.url()).pathname === `${MOCK}/projects`) starts.push(r.url()); });
     await homeInput(page).fill('A booking tool for a climbing gym');
     await homeInput(page).press('Enter');
+    await expect.poll(() => starts.length).toBe(1);
     await page.goBack();
     await expect(page.getByRole('switch', { name: 'Check the look after each build' })).toBeEnabled();
     await page.goForward();
     await expect(homeInput(page)).toHaveValue('A booking tool for a climbing gym');
+    expect(starts).toHaveLength(1);   // made at most once, however the person moved around it
   });
 });
 
@@ -705,7 +717,8 @@ async function tabStops(page: Page, limit = 150) {
       const el = document.activeElement as HTMLElement | null;
       if (!el || el === document.body) return null;
       const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-      const name = el.getAttribute('aria-label') || el.getAttribute('title') || (el.textContent ?? '').trim().slice(0, 60) || (el as HTMLInputElement).placeholder || el.tagName;
+      const labelled = (el.getAttribute('aria-labelledby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent?.trim() ?? '').join(' ').trim();
+      const name = el.getAttribute('aria-label') || labelled || (el as HTMLInputElement).labels?.[0]?.textContent?.trim() || (el.textContent ?? '').trim().slice(0, 60) || el.getAttribute('title') || (el as HTMLInputElement).placeholder || '';   // what a person using a reader hears: never the tag
       return { name, shown: r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' };
     });
     if (!stop) break;   // focus went back to the browser: the page has been walked round
@@ -721,7 +734,7 @@ test.describe('keyboard only', () => {
       expect(stops.length).toBeGreaterThan(4);
       expect(stops.length).toBeLessThan(150);   // the walk ends (focus leaves the page for the browser), it does not go round for ever
       expect(stops.filter((x) => !x.shown).map((x) => x.name)).toEqual([]);
-      expect(stops.filter((x) => !x.name).length).toBe(0);
+      expect(stops.filter((x) => !x.name).length, 'a stop with no name').toBe(0);
     });
   }
 
@@ -790,14 +803,25 @@ test.describe('statuses the screen has never heard of', () => {
     await expect(page.locator('a.k-ptile').first()).toBeVisible();
     expect(errorsApartFromTheFailure(errors)).toEqual([]);
   });
-  for (const [id, path] of [['Brief', '/p/harbour?view=brief'], ['Plan', '/p/harbour?view=plan'], ['App', '/p/harbour?view=app']] as const) {
-    test(`${id}: a project with a status that is new opens on the brief, read-only, and nothing breaks`, async ({ page, request }) => {
+  test('a project with a status that is new opens on the brief, read-only, and nothing breaks', async ({ page, request }) => {
+    const errors = consoleErrors(page);
+    await scenario(request, 'harbour', 'LIVE');
+    await rewrite(page, /\/projects\/harbour$/, (p) => ({ ...(p as object), status: 'PAUSED' }));
+    await page.goto('/p/harbour');   // no view asked for: the status says where it opens
+    await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible();
+    await expect(page.locator('.s-brief-doc')).toHaveAttribute('data-readonly', '');   // read-only: the sentences are text, not places to write
+    await expect(composer(page)).toBeDisabled();   // nothing is sent until Studio knows what the status means
+    await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Brief' })).toHaveAttribute('aria-pressed', 'true');
+    expect(errorsApartFromTheFailure(errors)).toEqual([]);
+  });
+  for (const [id, path, loaded] of [['Plan', '/p/harbour?view=plan', '.s-plan-map .s-fm-board'], ['App', '/p/harbour?view=app', '.s-live-frame']] as const) {
+    test(`${id}: asked for by address, it still draws for a status that is new, and nothing breaks`, async ({ page, request }) => {
       const errors = consoleErrors(page);
       await scenario(request, 'harbour', 'LIVE');
       await rewrite(page, /\/projects\/harbour$/, (p) => ({ ...(p as object), status: 'PAUSED' }));
       await page.goto(path);
-      await expect(page.locator('.k-topbar')).toBeVisible();
-      await expect.poll(async () => (await page.locator('main').innerText()).trim().length).toBeGreaterThan(40);
+      await expect(page.locator(loaded)).toBeVisible();
+      await expect(composer(page)).toBeDisabled();
       expect(errorsApartFromTheFailure(errors)).toEqual([]);
     });
   }
@@ -897,5 +921,283 @@ test.describe('a website’s images', () => {
     await request.post(`${MOCK}/_scenario`, { data: { slug: 'ateliertejo', status: 'LIVE', finished: true } });
     await expect(chips).toHaveCount(1, { timeout: 15_000 });   // back where a message goes to the site: the image is still waiting for it
     // (each `_scenario` puts the site's store back as it seeds it, so nothing the test uploaded outlives it)
+  });
+});
+
+/* ---------- words that never reached Studio are unsent, not lost ---------- */
+test.describe('a sentence written into the brief that never reached Studio', () => {
+  const EDITS = /\/projects\/harbour\/brief\/edits$/;
+  const keeps = (page: Page) => page.locator('.s-brief-doc [data-line="keeps"]');
+  const MINE = 'It keeps patients, appointments, clinics and invoices and referrals.';
+  async function writeKeeps(page: Page) {
+    await keeps(page).locator('.k-briefpiece__text').focus();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type(' and referrals.');
+    await page.keyboard.press('Escape');
+  }
+  const posted = (page: Page) => {
+    const seen: string[] = [];
+    page.on('request', (r) => { if (r.method() === 'POST' && EDITS.test(new URL(r.url()).pathname)) seen.push((r.postDataJSON() as { text: string }).text); });
+    return seen;
+  };
+
+  test('offline: it stays where it was written, marked as not saved, nothing is given back, and it goes once when the connection is back', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    const errors = consoleErrors(page);
+    await openScreen(page, request, SCREENS.find((x) => x.id === 'brief')!);
+    await failPath(page, EDITS, 'down', ['POST']);
+    await writeKeeps(page);
+    await expect(toast(page)).toHaveText('Studio isn’t answering. What you wrote stays here, and goes when it is back.');
+    await expect(keeps(page)).toHaveAttribute('data-unsent', '');
+    await expect(keeps(page).locator('.k-briefpiece__text')).toHaveText(MINE);   // its words stay in the document
+    await expect(keeps(page)).toHaveAccessibleDescription('Not saved yet. It is sent again when Studio is back.');
+    await expect(composer(page)).toHaveValue('');   // it is in the document, not given back
+    expect(await page.evaluate(() => sessionStorage.getItem('studio.unsent.harbour'))).toBe(JSON.stringify([MINE]));   // and in storage, for a reload
+    await shot(page, 'resilience-brief-unsent');
+    // the connection is back: once
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    const sent = posted(page);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect.poll(() => sent.length).toBe(1);
+    await expect(keeps(page)).not.toHaveAttribute('data-unsent', '');
+    await page.waitForTimeout(800);
+    expect(sent).toEqual([MINE]);   // exactly once
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('studio.unsent.harbour'))).toBeNull();
+    expect(errorsApartFromTheFailure(errors)).toEqual([]);
+  });
+
+  test('offline, and the page is opened again before it went: the sentence is in the composer', async ({ page, request }) => {
+    await openScreen(page, request, SCREENS.find((x) => x.id === 'brief')!);
+    await failPath(page, EDITS, 'down', ['POST']);
+    await writeKeeps(page);
+    await expect(keeps(page)).toHaveAttribute('data-unsent', '');
+    await page.reload();
+    await expect(composer(page)).toHaveValue(MINE);
+  });
+
+  test('refused (500): the page goes back to the brief the server has, and the sentence is in the composer, not marked', async ({ page, request }) => {
+    await openScreen(page, request, SCREENS.find((x) => x.id === 'brief')!);
+    await failPath(page, EDITS, '500', ['POST']);
+    await writeKeeps(page);
+    await expect(toast(page)).toHaveText('Studio couldn’t read that.');
+    await expect(composer(page)).toHaveValue(MINE);
+    await expect(page.locator('.s-brief-doc [data-unsent]')).toHaveCount(0);
+  });
+
+  test('a removal that never reached Studio: the sentence is still in the brief, and says so', async ({ page, request }) => {
+    await openScreen(page, request, SCREENS.find((x) => x.id === 'brief')!);
+    await failPath(page, EDITS, 'down', ['POST']);
+    const text = keeps(page).locator('.k-briefpiece__text');
+    await text.focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Escape');
+    await expect(toast(page)).toHaveText('Studio isn’t answering, so that sentence is still in the brief.');
+    await expect(keeps(page).locator('.k-briefpiece__text')).toContainText('It keeps patients');
+  });
+});
+
+/* ---------- the composer's words: handed back in front, cleared one send at a time, queued words kept ---------- */
+test.describe('the composer’s words', () => {
+  const MESSAGES = /\/projects\/harbour\/messages$/;
+  const NEXT = 'And a note for the physio';
+  /** Holds the answers' POST until `release()`; `then` says what it does then. */
+  async function holdAnswers(page: Page, then: 'fail' | 'go') {
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route((u) => MESSAGES.test(u.pathname), async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      await held;
+      return then === 'fail' ? fail(route, '500') : route.fallback();
+    });
+    return release;
+  }
+
+  test('a send that fails while the next sentence is being typed gives its words back in front of it, with a line break', async ({ page, request }) => {
+    await openScreen(page, request, SCREENS.find((x) => x.id === 'brief')!);
+    const release = await holdAnswers(page, 'fail');
+    await composer(page).fill(WORDS);
+    await composer(page).press('Enter');
+    await expect(composer(page)).toHaveValue('');
+    await composer(page).fill(NEXT);   // typed while the first is on its way
+    release();
+    await expect(toast(page)).toHaveText('Studio couldn’t read that.');
+    await expect(composer(page)).toHaveValue(`${WORDS}\n${NEXT}`);   // neither replaced the other
+    expect(await page.evaluate(() => sessionStorage.getItem('studio.words.harbour'))).toBe(`${WORDS}\n${NEXT}`);
+  });
+
+  test('a send that goes clears only what it sent: the words typed since stay in the box and in storage, through a reload', async ({ page, request }) => {
+    await openScreen(page, request, SCREENS.find((x) => x.id === 'brief')!);
+    const release = await holdAnswers(page, 'go');
+    await composer(page).fill(WORDS);
+    await composer(page).press('Enter');
+    await composer(page).fill(NEXT);
+    expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('studio.words.harbour.sending') ?? '[]'))).toEqual([WORDS]);   // on its way: kept too
+    release();
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('studio.words.harbour.sending'))).toBeNull();   // it went
+    await expect(composer(page)).toHaveValue(NEXT);
+    expect(await page.evaluate(() => sessionStorage.getItem('studio.words.harbour'))).toBe(NEXT);
+    await page.reload();
+    await expect(composer(page)).toHaveValue(NEXT);
+  });
+
+  test('a send that is on its way when the page is opened again comes back to the composer', async ({ page, request }) => {
+    await openScreen(page, request, SCREENS.find((x) => x.id === 'brief')!);
+    await holdAnswers(page, 'go');
+    await composer(page).fill(WORDS);
+    await composer(page).press('Enter');
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.reload();   // the server may have it: it is kept rather than lost
+    await expect(composer(page)).toHaveValue(WORDS);
+  });
+
+  for (const [what, status, view, queue] of [['plans', 'SPECCING', 'plan', 'plan'], ['builds', 'BUILDING', 'build', 'build']] as const) {
+    test(`words queued while Studio ${what} are kept like a draft: a reload brings them back to the composer`, async ({ page, request }) => {
+      test.setTimeout(60_000);
+      await scenario(request, 'harbour', status);
+      await page.goto(`/p/harbour?view=${view}`);
+      await expect(composer(page)).toBeEnabled();
+      await composer(page).fill(WORDS);
+      await composer(page).press('Enter');
+      await expect(page.locator('.s-thread .k-msg--you').last()).toContainText(WORDS);   // the thread says it has them
+      expect(await page.evaluate((k) => JSON.parse(sessionStorage.getItem(k) ?? '[]'), `studio.queued.harbour.${queue}`)).toEqual([WORDS]);
+      await page.reload();
+      await expect(composer(page)).toHaveValue(WORDS);
+      expect(await page.evaluate((k) => sessionStorage.getItem(k), `studio.queued.harbour.${queue}`)).toBeNull();
+    });
+  }
+});
+
+/* ---------- notices in the flow: a panel's, the conversation's, one per region ---------- */
+test.describe('a sentence about old data sits in the flow of its own region', () => {
+  test('Plan: the jobs fail to read again: the panel’s slot says so under its head, which stays; the conversation says nothing', async ({ page, request }) => {
+    const plan = SCREENS.find((x) => x.id === 'plan')!;
+    await openScreen(page, request, plan);
+    const head = page.locator('.s-plan-head');
+    const before = await head.boundingBox();
+    await failPath(page, /\/projects\/harbour\/jobs$/, '500', ['GET']);
+    const note = page.locator('.s-plan-panel .s-panel-body .s-note .k-notice');
+    await expect(note).toHaveText(/The plan couldn’t be refreshed, so what’s shown may be out of date\./, { timeout: 20_000 });
+    await expect(notices(page)).toHaveCount(1);
+    await page.waitForTimeout(500);   // the slot has unfolded
+    expect(await head.boundingBox()).toEqual(before);   // the head is where it was
+    const noteBox = (await note.boundingBox())!, headBox = before!;
+    expect(noteBox.y).toBeGreaterThanOrEqual(headBox.y + headBox.height - 1);   // under the head, in the flow
+    expect(await covered(page)).toEqual([]);
+    await shot(page, 'resilience-plan-panel-stale');
+  });
+
+  test('App: the changes fail to read again: one sentence at the top of the conversation, the device bar stays usable, and Try again is the thing under the pointer', async ({ page, request }) => {
+    const appScreen = SCREENS.find((x) => x.id === 'app')!;
+    await openScreen(page, request, appScreen);
+    await failPath(page, /\/projects\/harbour\/jobs$/, '500', ['GET']);
+    const note = page.locator('.s-convo .k-notice');
+    await expect(note).toHaveText(/The changes couldn’t be refreshed, so what’s shown may be out of date\./, { timeout: 20_000 });
+    await page.waitForTimeout(500);
+    expect(await covered(page)).toEqual([]);
+    await page.getByRole('group', { name: 'Device size' }).getByRole('button', { name: 'Tablet' }).click();   // the bar answers while the sentence is up
+    await expect(page.locator('.s-live-frame')).toHaveAttribute('data-device', 'tablet');
+    await shot(page, 'resilience-app-thread-stale');
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await note.getByRole('button', { name: 'Try again' }).click();
+    await expect(note).toHaveCount(0);
+  });
+
+  test('Brief: an answer goes and the conversation cannot be read again after it: the conversation says it may be old, at its own top', async ({ page, request }) => {
+    await openScreen(page, request, SCREENS.find((x) => x.id === 'brief')!);
+    await failPath(page, /\/projects\/harbour\/messages$/, '500', ['GET']);
+    await composer(page).fill(WORDS);
+    await composer(page).press('Enter');
+    await expect(page.locator('.s-convo .k-notice')).toHaveText(/The conversation couldn’t be refreshed, so what’s shown may be out of date\./, { timeout: 20_000 });
+    expect(await covered(page)).toEqual([]);
+  });
+
+  test('a 403 on a refetch of a project that was open: it says the person no longer has access, with no Try again', async ({ page, request }) => {
+    await openScreen(page, request, SCREENS.find((x) => x.id === 'brief')!);
+    await failPath(page, /\/projects\/harbour$/, '403', ['GET']);
+    await expect(page.getByText('You don’t have access to this project any more.')).toBeVisible({ timeout: 20_000 });
+    await expect(tryAgain(page)).toHaveCount(0);
+  });
+
+  test('Home: a 403 on the list that was loaded: "You no longer have access…", with no Try again', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.k-plist')).toBeVisible();
+    await failPath(page, /\/projects$/, '403', ['GET']);
+    await expect(page.getByText('You no longer have access to your projects, so what’s shown may be out of date.')).toBeVisible({ timeout: 20_000 });
+    await expect(tryAgain(page)).toHaveCount(0);
+  });
+
+  test('a job that is gone (404) on Stop says what is gone, not the project', async ({ page, request }) => {
+    await openScreen(page, request, SCREENS.find((x) => x.id === 'build')!);
+    await failPath(page, /\/jobs\/[^/]+\/cancel$/, '404', ['POST']);
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect(toast(page)).toHaveText('This run isn’t here any more.');
+  });
+});
+
+test.describe('the frame that cannot go on', () => {
+  test('Try again reads again only what failed with the project', async ({ page, request }) => {
+    const s = SCREENS.find((x) => x.id === 'brief')!;
+    await prepare(request, s);
+    await failPath(page, /\/projects\/harbour$/, '500', ['GET']);   // the project alone fails: the conversation and the brief read fine
+    const reads: string[] = [];
+    page.on('request', (r) => { if (r.method() === 'GET' && r.url().includes(`${MOCK}/projects/harbour`)) reads.push(new URL(r.url()).pathname.replace(`${MOCK}/projects/harbour`, '') || '/'); });
+    await page.goto(s.path);
+    await expect(page.getByText(/This project couldn’t be loaded\./)).toBeVisible();
+    await expect.poll(() => reads.includes('/messages')).toBe(true);   // read once, and fine
+    await page.waitForTimeout(500);
+    reads.length = 0;
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await tryAgain(page).click();
+    await expect(s.loaded(page).first()).toBeVisible();
+    expect(reads).toContain('/');   // the project, again
+    expect(reads).not.toContain('/messages');   // not what had been read
+  });
+
+  test('Cinder leaves the composer for the sentence, asking for help, and goes home when the project is back', async ({ page, request }) => {
+    const s = SCREENS.find((x) => x.id === 'app')!;
+    await openScreen(page, request, s);
+    await failPath(page, /\/projects\/harbour$/, '404', ['GET']);
+    await expect(page.getByText('This project isn’t here.')).toBeVisible({ timeout: 20_000 });
+    await expect.poll(() => page.evaluate(() => {
+      const st = window.Kiln.cinder.live().state();
+      return st.mode === 'rest' && st.mood === 'help' && !!(st.perch as Element | null)?.classList.contains('s-gone__text');
+    }), { timeout: 15_000 }).toBe(true);
+  });
+});
+
+/* ---------- the brief while it is read, and Sign in before it is alive ---------- */
+test.describe('loading and Sign in, as the design draws them', () => {
+  test('the brief panel waits with raw pieces: no skeleton, no spinner', async ({ page, request }) => {
+    const s = SCREENS.find((x) => x.id === 'brief')!;
+    await prepare(request, s);
+    await page.route((u) => u.pathname === `${MOCK}/projects/harbour/brief`, async (r) => { await new Promise((done) => setTimeout(done, 2000)); await r.fallback(); });
+    await page.goto(s.path);
+    await expect(page.locator('.s-brief-loading .k-briefpiece[data-state="raw"]')).toHaveCount(5);
+    await expect(page.locator('.s-statepanel .k-spinner')).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: 'Loading the brief' })).toBeAttached();
+    await expect(s.loaded(page).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.s-brief-loading')).toHaveCount(0);
+  });
+
+  test.describe('Sign in', () => {
+    test.use({ signedIn: false });
+    test('before the page is alive the form cannot send: the button looks disabled, nothing reaches the address, and what was typed is still there after', async ({ page }) => {
+      await page.route('**/_next/static/**/*.js', async (r) => { await new Promise((done) => setTimeout(done, 2500)); await r.fallback(); });
+      await page.goto('/login?next=%2Fsettings', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('form.s-signin-form')).toHaveAttribute('method', 'post');
+      const submit = page.getByRole('button', { name: 'Sign in', exact: true });
+      await expect(submit).toHaveAttribute('aria-disabled', 'true');
+      await page.getByLabel('Email').fill('early@studio.dev');
+      await page.getByLabel('Password', { exact: true }).fill('typed-early');
+      await page.getByLabel('Password', { exact: true }).press('Enter');
+      await submit.click({ force: true });
+      expect(page.url()).toBe(`http://localhost:${process.env.E2E_PORT ?? '3220'}/login?next=%2Fsettings`);   // no fields in the address, nothing left behind
+      await expect(page.locator('.s-signin-mark .k-cinder svg')).toBeVisible({ timeout: 20_000 });
+      await expect(submit).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(page.getByLabel('Email')).toHaveValue('early@studio.dev');
+      await expect(page.getByLabel('Password', { exact: true })).toHaveValue('typed-early');
+    });
   });
 });

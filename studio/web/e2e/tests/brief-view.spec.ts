@@ -551,7 +551,6 @@ test.describe('the Brief view', () => {
     ['a request the server refuses', { error: 'status' }, 'Studio couldn’t read that.', false],
     ['a brief that does not take what was shown', { error: 'unsaved', patch: ANSWER_PHYSIO }, 'Studio couldn’t save that to the brief.', true],
     ['words with nothing in them to record', {}, 'Studio read that, but it changed nothing in the brief.', false],
-    ['a connection that fails before an answer comes', { error: 'drop' }, DROPPED, false],
     ['a stream that ends with neither edit.done nor an error', { error: 'ends', patch: ANSWER_PHYSIO }, DROPPED, false],   // the whole stream is in at once: what it showed is gone before it can be looked for (the cut stream, below, shows it)
   ] as const) {
     test(`${name}: one sentence, the brief is read again so the page does not keep what the brief does not have, and the open question stands`, async ({ page, request }) => {
@@ -577,6 +576,25 @@ test.describe('the Brief view', () => {
       await expect.poll(() => calls.edits).toHaveLength(2);
     });
   }
+
+  test('a connection that fails before an answer comes: the words never reached Studio, so they stay in the document, marked, the open question stands, and nothing is read again', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const calls = await asking(page, request, { answered: 7, edit: { error: 'drop' } });
+    let reads = 0;
+    page.on('request', (r) => { if (r.method() === 'GET' && BRIEF.test(r.url())) reads++; });
+    await open(page);
+    const before = reads, lines = await thread(page).innerText();
+    const words = await writeKeeps(page);
+    await expect.poll(() => calls.edits).toHaveLength(1);
+    await expect(page.locator('.k-toast')).toHaveText('Studio isn’t answering. What you wrote stays here, and goes when it is back.');
+    await expect(words).toContainText('and referrals');   // kept: it is unsent, not lost
+    await expect(doc(page).locator('[data-line="keeps"]')).toHaveAttribute('data-unsent', '');
+    await page.waitForTimeout(600);
+    expect(reads).toBe(before);   // nothing changed on the server: nothing to read
+    expect(calls.messages).toEqual([]);
+    expect(await thread(page).innerText()).toBe(lines);
+    await expect(question(page).locator('.k-question__title')).toHaveText('What should a physio see first each morning?');
+  });
 
   /** A server that starts an edit's stream and then drops the socket under it: what `route.fulfill` cannot do. */
   async function cutting(frames: object[]) {

@@ -45,7 +45,8 @@ export async function prepare(request: APIRequestContext, s: Screen) {
 export async function openScreen(page: Page, request: APIRequestContext, s: Screen) {
   await prepare(request, s);
   await page.goto(s.path);
-  await expect(s.loaded(page).first()).toBeVisible();
+  // a map is drawn by a layout run in the page (elk): on a machine that is busy with another run it takes longer than a default expectation
+  await expect(s.loaded(page).first()).toBeVisible({ timeout: 15_000 });
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -110,21 +111,38 @@ export async function boxes(page: Page, selectors: string[]) {
 }
 
 /**
- * The pictures of the person's own pages (a tile's miniature, the map's sections, the dashed "not made yet" parts): drawn in the colours of the app or
- * site being made, or dim on purpose, and hidden from assistive technology. They are art, not the interface's words, so contrast is not asked of them.
+ * axe's serious and critical violations on the page as it is: the rule and the first places it found it. Two passes, so that nothing that a screen reader
+ * reads is left out of any rule: every rule except contrast over the whole page with no exclusions, then contrast over the whole page except what is
+ * `aria-hidden` (the pictures of a project's pages, the dashed "not made yet" parts: drawn in the colours of the app being made or dim on purpose, and
+ * hidden from assistive technology; contrast is asked of what is read).
  */
-const ART = ['.k-ptile__mini', '.s-build-raw', '.s-fm-sec', '.s-fm-node__slot'];
-
-/** axe's serious and critical violations on the page as it is: the rule and the first place it found it. */
 export async function axeViolations(page: Page, include?: string): Promise<string[]> {
   // nothing is mid-fade: a card rising in or a label cross-fading has colours that are not the ones it settles on
   await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).length), { timeout: 15_000 }).toBe(0);
   const require = createRequire(import.meta.url);
   await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
-  const found = await page.evaluate(async ([scope, art]) => {
-    const axe = (window as unknown as { axe: { run: (ctx: unknown, o: unknown) => Promise<{ violations: { id: string; impact: string; nodes: { target: string[]; any: { message: string }[] }[] }[] }> } }).axe;
-    const r = await axe.run({ ...(scope ? { include: [[scope]] } : {}), exclude: art.map((a) => [a]) }, { resultTypes: ['violations'] });
-    return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.impact}) ×${v.nodes.length}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} ${n.any[0]?.message ?? ''}`).join(' | ')}`);
-  }, [include, ART] as const);
-  return found;
+  return page.evaluate(async (scope) => {
+    type Result = { violations: { id: string; impact: string; nodes: { target: string[]; any: { message: string }[] }[] }[] };
+    const axe = (window as unknown as { axe: { run: (ctx: unknown, o: unknown) => Promise<Result> } }).axe;
+    const every = await axe.run(scope ? { include: [[scope]] } : document, { resultTypes: ['violations'], rules: { 'color-contrast': { enabled: false } } });
+    const contrast = await axe.run({ ...(scope ? { include: [[scope]] } : {}), exclude: [['[aria-hidden="true"]']] }, { resultTypes: ['violations'], runOnly: ['color-contrast'] });
+    return [...every.violations, ...contrast.violations]
+      .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+      .map((v) => `${v.id} (${v.impact}) ×${v.nodes.length}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} ${n.any[0]?.message ?? ''}`).join(' | ')}`);
+  }, include);
+}
+
+/** Every button on the page whose middle is covered by something that is not it (a notice over a control, an overlay over a bar): none, ever, in any state. */
+export async function covered(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const b of document.querySelectorAll<HTMLElement>('button, [role="button"], a[href], [role="switch"], input, textarea')) {
+      const r = b.getBoundingClientRect();
+      if (!r.width || !r.height || b.closest('[inert], [hidden]') || getComputedStyle(b).visibility === 'hidden') continue;
+      if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;   // scrolled out of the window
+      const at = document.elementFromPoint(Math.min(Math.max(r.left + r.width / 2, 0), innerWidth - 1), Math.min(Math.max(r.top + r.height / 2, 0), innerHeight - 1));
+      if (at && at !== b && !b.contains(at) && !at.contains(b)) out.push(`${b.getAttribute('aria-label') || b.textContent?.trim().slice(0, 30) || b.tagName} is under ${(at as HTMLElement).className || at.tagName}`);
+    }
+    return out;
+  });
 }
