@@ -1,7 +1,7 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { quiet, record as recordCinder, stopRecording as stopCinder, type Frame as CinderFrame } from '../cinder-kit';
-import { animated, easesOut, filmed, longWhileMoving, midway, record, series, steps, stopRecording, type Recording } from '../motion-kit';
+import { animated, easesOut, filmed, frameOf, longWhileMoving, midway, record, series, steps, stopRecording, type Recording } from '../motion-kit';
 
 /**
  * Motion and interaction physics (Task 18), measured in the page frame by frame: the computed opacity, transform and filter of the elements
@@ -47,6 +47,37 @@ const width = async (loc: Locator) => (await loc.boundingBox())!.width;
 const look = async (page: Page) => (await edge(page).boundingBox())!.x - 8;
 /** The same in each frame of a recording that has `edge`. */
 const widths = (r: Recording) => series(r.frames, 'edge', (l) => l.x - 8);
+
+/**
+ * A hand (and a few keys) exactly as fast as the script says, one act at a time on the animation frames of the page, so an interruption lands in a known frame:
+ * `down: dx` presses the edge (dx from its middle, where it is drawn right then), `move: dx` takes the pointer dx from where it pressed, `up`, `key` (on the edge),
+ * `click` (a selector, the one with this text), `wait: n` the next act n frames later, `mark` says "now" in the recording (`frameOf`). Synthetic events: the browser stamps them itself.
+ */
+type Act = { down: number } | { move: number } | { up: true } | { key: string; shift?: true } | { click: string; text?: string } | { wait: number } | { mark: string };
+const script = (page: Page, acts: Act[]) => page.evaluate((acts) => new Promise<void>((done) => {
+  const h = document.querySelector<HTMLElement>('.s-body > .k-split')!;
+  let x = 0, x0 = 0, y = 0, id = 7;
+  const fire = (type: string) => h.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: id, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, isPrimary: true }));
+  let i = 0, skip = 0;
+  const frame = () => {
+    if (skip > 0) { skip--; requestAnimationFrame(frame); return; }
+    while (i < acts.length) {
+      const a = acts[i++];
+      if ('wait' in a) { skip = a.wait - 1; break; }
+      if ('down' in a) { const r = h.getBoundingClientRect(); x0 = x = r.left + r.width / 2 + a.down; y = r.top + 200; fire('pointerdown'); }
+      else if ('move' in a) { x = x0 + a.move; fire('pointermove'); }
+      else if ('up' in a) fire('pointerup');
+      else if ('key' in a) { h.focus(); h.dispatchEvent(new KeyboardEvent('keydown', { key: a.key, shiftKey: !!a.shift, bubbles: true, cancelable: true })); }
+      else if ('click' in a) [...document.querySelectorAll<HTMLElement>(a.click)].find((el) => !a.text || el.textContent?.includes(a.text))!.click();
+      else { const m = (window as unknown as { __motion: { t0: number; marks: Record<string, number> } }).__motion; m.marks[a.mark] = performance.now() - m.t0; }
+    }
+    if (i >= acts.length && skip <= 0) done(); else requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}), acts);
+/** The pointer takes the edge, pulls it past the conversation's minimum (320) by `to` px, holds still, and lets go: a spring-back (or a fold, from 160). */
+const pull = (to: number): Act[] => [{ down: 0 }, { wait: 2 }, { move: -40 }, { wait: 1 }, { move: -Math.round(to / 2) }, { wait: 1 }, { move: -to }, { wait: 12 }, { up: true }];
+const biggest = (ns: number[]) => Math.max(0, ...ns.map(Math.abs));
 
 test.describe('the splitter', () => {
   test.beforeEach(async ({ page, request }) => {
@@ -178,7 +209,7 @@ test.describe('the splitter', () => {
     await expect(convo(page)).toBeHidden();
   });
 
-  test('grabbing the edge in the middle of its spring goes on from the width drawn; a second grab in a fold turns it round', async ({ page }) => {
+  test('grabbing the edge in the middle of its spring-back, and dragging on, goes on from the width drawn', async ({ page }) => {
     const g = await grip(page);
     await page.mouse.move(g.x, g.y);
     await page.mouse.down();
@@ -201,6 +232,108 @@ test.describe('the splitter', () => {
     expect(await look(page)).toBeGreaterThan(held + 10);
     await page.mouse.up();
     const r = await stopRecording(page);
+    noLongTask(r);
+  });
+
+  // --- the edge caught in the middle of what it was doing: every one of these starts from the width drawn, never from the one the state still has ---
+
+  test('a tap on the edge in the middle of its spring-back holds it where it is drawn, and lets it go on to the minimum', async ({ page }) => {
+    await record(page, { convo: '.s-convo', edge: '.s-body > .k-split' });
+    await script(page, [...pull(200), { wait: 5 }, { mark: 'press' }, { down: 0 }, { wait: 3 }, { up: true }, { wait: 70 }]);
+    const r = await stopRecording(page), w = widths(r), p = frameOf(r, 'press');
+    expect(w[p - 1], 'caught on its way back').toBeGreaterThan(285);
+    expect(w[p - 1], 'caught on its way back').toBeLessThan(316);
+    const stepBefore = biggest(steps(w.slice(p - 5, p)));
+    expect(biggest(steps(w.slice(p - 1, p + 4))), 'the press moves nothing more than the spring would have in that frame').toBeLessThanOrEqual(stepBefore + 0.6);
+    expect(w.slice(p + 1, p + 4).map((x) => Math.round(x * 10)), 'held where it is drawn while the pointer is down').toEqual(Array(3).fill(Math.round(w[p + 1] * 10)));
+    const after = w.slice(p + 3);
+    expect(biggest(steps(after)), 'the spring goes on from there: no step larger than its speed').toBeLessThanOrEqual(stepBefore + 0.6);
+    expect(Math.max(...after), 'and does not go to the width the state had before the drag (420)').toBeLessThanOrEqual(320.5);
+    expect(steps(after).every((s) => s > -0.01), 'only one way').toBe(true);
+    expect(w[w.length - 1]).toBe(320);
+    noLongTask(r);
+  });
+
+  test('a tap on the edge in the middle of a fold lets the fold go on from where it is drawn', async ({ page }) => {
+    await record(page, { convo: '.s-convo', rail: '.s-body > .k-rail', edge: '.s-body > .k-split' });
+    await script(page, [...pull(300), { wait: 6 }, { mark: 'press' }, { down: 0 }, { wait: 3 }, { up: true }, { wait: 70 }]);
+    const r = await stopRecording(page), w = widths(r), p = frameOf(r, 'press');
+    expect(w[p - 1], 'caught on its way to the rail').toBeGreaterThan(60);
+    expect(w[p - 1], 'caught on its way to the rail').toBeLessThan(250);
+    const stepBefore = biggest(steps(w.slice(p - 5, p)));
+    const o = series(r.frames, 'convo', (l) => l.o);
+    expect(Math.abs(w[p + 1] - w[p - 1]), 'the press moves nothing more than the spring would have').toBeLessThanOrEqual(stepBefore + 0.6);
+    expect(biggest(steps(w.slice(p + 3).filter((x) => x > 0))), 'the fold goes on at the speed it had').toBeLessThanOrEqual(stepBefore + 0.6);
+    await expect(rail(page)).toBeVisible();
+    await expect(convo(page)).toBeHidden();
+    expect(Math.min(...o.slice(p + 3)), 'the pane goes on clearing').toBeLessThan(0.1);
+    expect(JSON.parse((await page.evaluate(() => localStorage.getItem('studio-pane-chat')))!)).toMatchObject({ fold: 'a' });
+    noLongTask(r);
+  });
+
+  test('an arrow key in the middle of a spring steps from the width drawn', async ({ page }) => {
+    await record(page, { convo: '.s-convo', edge: '.s-body > .k-split' });
+    await script(page, [...pull(200), { wait: 5 }, { mark: 'press' }, { key: 'ArrowRight', shift: true }, { wait: 40 }]);
+    const r = await stopRecording(page), w = widths(r), p = frameOf(r, 'press');
+    expect(w[p - 1], 'on its way back').toBeGreaterThan(285);
+    expect(w[p - 1], 'on its way back').toBeLessThan(316);
+    const stepBefore = biggest(steps(w.slice(p - 5, p)));
+    expect(w[p] - w[p - 1], 'one step of 64 px from where it was drawn (not from the width the state had: 420 + 64)').toBeGreaterThan(64 - stepBefore - 1);
+    expect(w[p] - w[p - 1]).toBeLessThan(64 + stepBefore + 1);
+    expect(new Set(w.slice(p).map((x) => Math.round(x))).size, 'at once, and there it stays: a key does not animate').toBe(1);
+    expect(Math.round(w[p]), 'and it is the width the state has now').toBe(Math.round(await look(page)));
+    noLongTask(r);
+  });
+
+  test('catching the edge in the middle of a fold takes it from where it is drawn: the pane comes back up under the hand, and the drag back is 1:1', async ({ page }) => {
+    await record(page, { convo: '.s-convo', rail: '.s-body > .k-rail', edge: '.s-body > .k-split' });
+    const back = Array.from({ length: 10 }, (_, i) => [{ move: 12 * (i + 1) }, { wait: 1 }] as Act[]).flat();
+    await script(page, [...pull(300), { wait: 8 }, { mark: 'press' }, { down: 0 }, { wait: 4 }, ...back, { wait: 12 }, { mark: 'let go' }, { up: true }, { wait: 70 }]);
+    const r = await stopRecording(page), w = widths(r), o = series(r.frames, 'convo', (l) => l.o), p = frameOf(r, 'press'), q = frameOf(r, 'let go');
+    const a0 = w[p + 1];   // where the hand took it
+    expect(a0, 'caught on its way to the rail, under half the minimum').toBeGreaterThan(60);
+    expect(a0).toBeLessThan(159);
+    const stepBefore = biggest(steps(w.slice(p - 5, p)));
+    expect(Math.abs(a0 - w[p - 1]), 'the first frame of the grab: no jump out to the band (the old one went from ~140 to ~256)').toBeLessThanOrEqual(2 * stepBefore + 0.6);
+    expect(biggest(steps(w.slice(p + 1, p + 4))), 'and the edge stays where it was taken until the hand moves').toBeLessThanOrEqual(0.01);
+    expect(o[p - 1], 'the pane was clearing').toBeLessThan(0.6);
+    expect(o.slice(p).every((x, i, a) => i === 0 || x >= a[i - 1] - 0.01), 'and from the grab its opacity only goes back up: never left at nothing under the hand').toBe(true);
+    expect(Math.min(...o.slice(p + 2)), 'not nothing under the hand').toBeGreaterThan(Math.min(0.1, o[p - 1] - 0.01));
+    expect(o[q], 'and it is all there by the time it is let go').toBeGreaterThan(0.98);
+    expect(biggest(steps(w.slice(p + 1, q))), 'the drag back is 1:1, 12 px a frame').toBeLessThanOrEqual(12.6);
+    expect(w[q] - a0, 'the whole way back, from where it was drawn (120 px of hand, 1:1)').toBeGreaterThan(120 - 1);
+    expect(w[q] - a0).toBeLessThan(120 + 1);
+    expect(biggest(steps(w.slice(q))), 'let go in the middle of the free zone, it springs to the minimum with no step larger than its speed').toBeLessThanOrEqual(biggest(steps(w.slice(q - 2, q))) + 40);
+    await expect(convo(page)).toBeVisible();
+    await expect.poll(() => look(page)).toBe(320);
+    expect(JSON.parse((await page.evaluate(() => localStorage.getItem('studio-pane-chat')))!)).toMatchObject({ fold: null, w: 320 });
+    noLongTask(r);
+  });
+
+  test('a second toggle in the middle of a spring goes on at the speed it had; one that turns it round does it without a step', async ({ page }) => {
+    await page.getByRole('button', { name: 'Layout' }).click();
+    const item = page.getByRole('menuitemcheckbox', { name: 'Conversation' });
+    await expect(item).toBeVisible();
+    await sleep(300);
+    const toggle = '[role="menuitemcheckbox"]', text = 'Conversation';
+    await record(page, { convo: '.s-convo', rail: '.s-body > .k-rail', edge: '.s-body > .k-split' });
+    await script(page, [{ click: toggle, text }, { wait: 9 }, { mark: 'again' }, { click: toggle, text }, { wait: 70 }]);       // fold, and fold once more in the middle of it
+    let r = await stopRecording(page), w = widths(r), p = frameOf(r, 'again');
+    await expect(rail(page)).toBeVisible();
+    const sp = steps(w);
+    expect(Math.abs(sp[p - 1]), 'it is going fast when it is toggled again').toBeGreaterThan(6);
+    expect(Math.abs(sp[p]) / Math.abs(sp[p - 1]), 'and it goes on at that speed, it does not stop and start again').toBeGreaterThan(0.75);
+    expect(Math.abs(sp[p]) / Math.abs(sp[p - 1])).toBeLessThan(1.25);
+    expect(Math.min(...w.slice(p).filter((x) => x > 0)), 'and arrives at the rail without going under it').toBeGreaterThanOrEqual(39.9);
+    // open it (the rail), and in the middle of that fold it again: turned round from the width drawn, with the speed it had
+    await record(page, { convo: '.s-convo', rail: '.s-body > .k-rail', edge: '.s-body > .k-split' });
+    await script(page, [{ click: '.s-body > .k-rail:not([hidden])' }, { wait: 7 }, { mark: 'round' }, { click: toggle, text }, { wait: 80 }]);
+    r = await stopRecording(page); w = widths(r); p = frameOf(r, 'round');
+    const st = steps(w), around = st.slice(p - 3, p + 4);
+    expect(Math.abs(st[p - 1]), 'opening, at speed').toBeGreaterThan(6);
+    expect(biggest(around), 'turning round does not go faster than it was going').toBeLessThanOrEqual(biggest(st.slice(p - 6, p)) + 0.6);
+    expect(Math.max(...around.slice(1).map((s, i) => Math.abs(s - around[i]))), 'and each frame changes the speed gently: a spring, not a hitch').toBeLessThan(Math.abs(st[p - 1]) * 0.8);
+    await expect(rail(page)).toBeVisible();
     noLongTask(r);
   });
 

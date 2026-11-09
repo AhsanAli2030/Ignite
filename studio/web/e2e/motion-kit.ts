@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { AFTER_FRAME, type AfterFrames } from './after-frame';
 
 /**
  * What tests/motion.spec.ts measures motion with. Everything is read from the page, frame by frame, as it was drawn: the computed opacity,
@@ -27,24 +28,28 @@ export type Frame = { t: number; at: Record<string, Look | null> };
 export type Anim = { kind: 'transition' | 'animation' | 'waapi'; props: string[]; duration: number; delay: number; easing: string };
 /** A long task of the main thread: when it began (ms from the first frame's clock) and how long it held the thread. */
 export type Long = { at: number; d: number };
-export type Recording = { frames: Frame[]; long: Long[]; anims: Record<string, Anim[]> };
-type Rec = { on: boolean; f: Frame[]; long: Long[]; anims: Record<string, Anim[]>; seen: Set<string>; stop?: () => void };
-type W = Window & { __motion?: Rec };
+/** `marks`: when (ms from the first frame's clock) a script said "now" while recording (`mark`). */
+export type Recording = { frames: Frame[]; long: Long[]; anims: Record<string, Anim[]>; marks: Record<string, number> };
+type Rec = { on: boolean; t0: number; f: Frame[]; long: Long[]; anims: Record<string, Anim[]>; seen: Set<string>; marks: Record<string, number>; stop?: () => void };
+type W = Window & AfterFrames & { __motion?: Rec };
 
 /**
- * Starts recording every animation frame (read once the frame's callbacks have run, so a spring that writes its style in a frame is read as drawn)
- * of the elements `targets` names (name -> selector; the first match; `sel::after` reads a pseudo-element), until `stopRecording`.
+ * Starts recording every animation frame (read in a microtask after each callback of the frame, the last reading kept, so a spring that writes its
+ * style in a frame is read as drawn and never a frame late: see `after-frame.ts`) of the elements `targets` names (name -> selector; the first match;
+ * `sel::after` reads a pseudo-element), until `stopRecording`.
  */
 export async function record(page: Page, targets: Record<string, string>) {
+  await page.evaluate(AFTER_FRAME);
   await page.evaluate((targets) => {
     const w = window as W;
     w.__motion?.stop?.();
-    const rec: Rec = { on: true, f: [], long: [], anims: {}, seen: new Set() };
-    w.__motion = rec;
     const t0 = performance.now();
+    const rec: Rec = { on: true, t0, f: [], long: [], anims: {}, seen: new Set(), marks: {} };
+    w.__motion = rec;
     let po: PerformanceObserver | null = null;
     try { po = new PerformanceObserver((l) => l.getEntries().forEach((e) => rec.long.push({ at: e.startTime - t0, d: e.duration }))); po.observe({ type: 'longtask' }); } catch { /* not everywhere */ }
-    rec.stop = () => { rec.on = false; po?.disconnect(); };
+    const hook = (now: number) => { if (rec.on) sample(now); };
+    rec.stop = () => { rec.on = false; w.__afterFrames?.delete(hook); po?.disconnect(); };
     const names = Object.keys(targets);
     const look = (el: Element, pseudo: string | null): Look => {
       const cs = getComputedStyle(el, pseudo), r = el.getBoundingClientRect(), m = cs.transform && cs.transform !== 'none' ? new DOMMatrix(cs.transform) : new DOMMatrix();
@@ -66,7 +71,6 @@ export async function record(page: Page, targets: Record<string, string>) {
       (rec.anims[name] ??= []).push({ kind, props, duration: +(t.duration ?? 0), delay: +(t.delay ?? 0), easing: String(eff.getTiming().easing) });
     };
     const sample = (now: number) => {
-      if (!rec.on) return;
       const row: Frame = { t: now - t0, at: {} };
       for (const n of names) {
         const [sel, pseudo] = targets[n].split('::');   // 'sel::after': the pseudo-element's style
@@ -74,20 +78,23 @@ export async function record(page: Page, targets: Record<string, string>) {
         row.at[n] = el ? look(el, pseudo ? `::${pseudo}` : null) : null;
         if (el) for (const a of el.getAnimations({ subtree: true })) note(a, el, n, pseudo ? `::${pseudo}` : null);
       }
-      rec.f.push(row);
+      const last = rec.f[rec.f.length - 1];
+      if (last && last.t === row.t) rec.f[rec.f.length - 1] = row; else rec.f.push(row);   // a frame has one row: the last reading of it
     };
-    const frame = (now: number) => {
-      if (!rec.on) return;
-      setTimeout(sample, 0, now);
-      requestAnimationFrame(frame);
-    };
+    w.__afterFrames!.add(hook);
+    const frame = () => { if (rec.on) requestAnimationFrame(frame); };
     requestAnimationFrame(frame);
   }, targets);
 }
 
 export async function stopRecording(page: Page): Promise<Recording> {
-  return page.evaluate(() => { const r = (window as W).__motion!; r.stop?.(); return { frames: r.f, long: r.long, anims: r.anims }; });
+  return page.evaluate(() => { const r = (window as W).__motion!; r.stop?.(); return { frames: r.f, long: r.long, anims: r.anims, marks: r.marks }; });
 }
+
+/** Says "now" in the recording (from a test): the frame in which it was said is `frameOf(r, name)`. */
+export const mark = (page: Page, name: string) => page.evaluate((n) => { const r = (window as W).__motion!; r.marks[n] = performance.now() - r.t0; }, name);
+/** The index of the frame in which `name` was marked inside the page (the frame being made when the mark was taken: the first one whose time is later is the next). */
+export const frameOf = (r: Recording, name: string) => Math.max(0, r.frames.findIndex((f) => f.t >= r.marks[name]) - 1);
 
 /** The series of one number over the frames where the target exists. */
 export const series = (fs: Frame[], name: string, pick: (l: Look) => number) => fs.filter((f) => f.at[name]).map((f) => pick(f.at[name]!));

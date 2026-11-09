@@ -53,6 +53,7 @@ const RAIL = 40;
 const HYSTERESIS = 10;   // px of travel before the edge follows the pointer
 const RUBBER = 120;   // the dimension of the rubber band: how far past its limit an edge can be pulled, at most
 const FLICK = 300;   // px/s: a release slower than this is a placing, not a flick
+const PULL = 0.55;   // how hard the rubber band pulls (Kiln.motion's default)
 const MOVE = { damping: 1, response: 0.35 };   // critically damped; the edge never overshoots
 const other = (k: Side): Side => (k === 'a' ? 'b' : 'a');
 const store = (key: string) => `studio-pane-${key}`;
@@ -116,8 +117,13 @@ export function useSplit(o: SplitOptions) {
   const drag = useRef(false);
   const was = useRef<Side | null | undefined>(undefined);
   const both = useRef(false);
-  /** The spring that is moving the edge now, and what it will leave when it arrives (what a key, or the edge being let go of, makes final). */
-  const run = useRef<{ stop: () => void; arrive: () => void } | null>(null);
+  /**
+   * The spring that is moving the edge now: what it will leave when it arrives (what a key, or the edge being let go of, makes final), and how to
+   * send it on again from some width (a press that moved nothing lets the caught spring go on).
+   */
+  const run = useRef<{ stop: () => void; arrive: () => void; sp: KilnSpring; again: (from: number, v: number) => void } | null>(null);
+  /** The state as the last `set` made it (a closure is the state of its render: a key in the middle of a spring needs the newest). */
+  const last = useRef(st);
 
   const fold = st.fold ?? st.auto;
   const m = minsOf(o), sw = !!o.swapped;
@@ -134,6 +140,7 @@ export function useSplit(o: SplitOptions) {
   };
   const set = (f: Side | null, w?: number | null, keep = false): State => {
     const next = { w: w === undefined ? st.w : w, fold: f, auto: null };
+    last.current = next;
     setSt(next);
     if (!keep) save(o.key, next);
     return next;
@@ -175,19 +182,27 @@ export function useSplit(o: SplitOptions) {
   const fading = () => { for (const k of ['a', 'b'] as const) { sides.current[k]?.removeAttribute('data-fold-ready'); sides.current[k]?.removeAttribute('data-folding'); } };
   /** The edge is where it is drawn and the state says so: leaves the springs, the live columns and the dimming. */
   const arrived = (change: () => void) => { run.current = null; flushSync(change); clearLive(); fading(); };
-  /** Stops a spring where it is. `end`: what it was heading for is made final at once (a key); not: the edge stays where it is drawn (a hand). */
-  const halt = (end = false) => { const r = run.current; run.current = null; r?.stop(); if (r && end) r.arrive(); };
-  const glide = (from: number, to: number, v: number, arrive: () => void) => {
-    halt();
+  /**
+   * Stops a spring where it is, and says how fast it was going. `end`: what it was heading for is made final at once (a key); not: the edge stays
+   * where it is drawn (a hand, or another spring that goes on from there).
+   */
+  const halt = (end = false) => { const r = run.current; run.current = null; r?.stop(); if (r && end) r.arrive(); return r?.sp.velocity ?? 0; };
+  /**
+   * Springs the edge from `from` to `to`. `v`: the speed it starts with; not given, it is the speed of the spring this one takes over from (a new
+   * target never restarts at rest). `on`: what to show while it moves (it is shown again when a press that moved nothing lets the spring go on).
+   */
+  const glide = (from: number, to: number, arrive: () => void, v?: number, on?: () => void) => {
+    const carried = halt();
     room.current = boxW();
-    const sp = window.Kiln.motion.spring({ value: from, target: to, velocity: v, ...MOVE });
+    const sp = window.Kiln.motion.spring({ value: from, target: to, velocity: v ?? carried, ...MOVE });
+    on?.();
     paint(from);
     const stop = window.Kiln.motion.run((dt) => {
       const more = sp.step(dt);
       paint(sp.value);
       if (!more) { arrive(); return false; }
     });
-    run.current = { stop, arrive };
+    run.current = { stop, arrive, sp, again: (f, vel) => glide(f, to, arrive, vel, on) };
   };
   /** `o.def` as pixels in this container (it can be a share of its width). */
   const defPx = () => {
@@ -205,23 +220,21 @@ export function useSplit(o: SplitOptions) {
   const clamp = (pA: number) => { const [lo, hi] = limits(); return Math.max(lo, Math.min(pA, hi)); };
 
   /** Folds `k` into its rail: the edge springs to the rail's width, the pane dims on the way, and the state follows when it is there. */
-  const foldTo = (k: Side, from = widthA(), v = 0) => {
+  const foldTo = (k: Side, from = widthA(), v?: number) => {
     const w0 = st.w, to = k === 'a' ? RAIL : boxW() - H - RAIL;
-    sides.current[k]?.setAttribute('data-folding', '');
     const arrive = () => {
       arrived(() => set(k, w0));
       reveal(box.current?.querySelector<HTMLElement>(':scope > .k-rail:not([hidden])') ?? null);
     };
-    glide(from, to, v, arrive);
+    glide(from, to, arrive, v, () => sides.current[k]?.setAttribute('data-folding', ''));
   };
   /** Opens `k` from its rail: the state is final at once, the edge starts at the rail's width and springs to the pane's. */
   const unfoldTo = (k: Side, w: number | null = st.w) => {
-    const from = k === 'a' ? RAIL : boxW() - H - RAIL;
-    halt();
+    const from = k === 'a' ? RAIL : boxW() - H - RAIL, v = halt();
     room.current = boxW();
     paint(from);
     flushSync(() => set(null, w));
-    glide(from, clamp(w ?? defPx()), 0, () => arrived(() => {}));
+    glide(from, clamp(w ?? defPx()), () => arrived(() => {}), v);
   };
   // no room for both: opening one folds the other (whether it was folded by hand or by itself)
   const open = (k: Side, now = false) => {   // `now`: the caller reads the pane's layout next (it scrolls to a sentence in it), so it opens at once
@@ -244,17 +257,24 @@ export function useSplit(o: SplitOptions) {
     e.preventDefault();
     const h = e.currentTarget, M = window.Kiln.motion;
     try { h.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
-    halt();   // an edge in the middle of a spring is taken from where it is drawn: its width is read below, from the page
+    // a spring in the middle is taken from where it is drawn: its width is read from the page, the spring stops, and the pane that was clearing
+    // is not clearing any more (it goes back up to what the hand says, never left at nothing under the hand)
+    const caught = run.current, a0 = widthA(), w0 = st.w, dir = sw ? -1 : 1, T = boxW(), x0 = e.clientX;
+    halt();
+    fading();
     drag.current = true;
     setDragging(true);   // the press answers at once
     document.documentElement.classList.add('k-resizing');
-    const x0 = e.clientX, a0 = widthA(), w0 = st.w, dir = sw ? -1 : 1, T = boxW();
     room.current = T;
-    const [lo, hi] = limits();
-    const rawTrack = M.tracker(), shownTrack = M.tracker();
     let folded = fold === 'a' || fold === 'b' ? fold : null as Side | null;   // folded on the way: it opens again at the width it had
+    // the band's limits. An edge caught outside them (a fold or a spring-back in the middle) takes the place where it is as the limit on its side:
+    // the hand brings it in 1:1, from where it is drawn, and the band begins where the real limit does
+    const [lo, hi] = limits(), lo2 = folded ? lo : Math.min(lo, a0), hi2 = folded ? hi : Math.max(hi, a0);
+    const rawTrack = M.tracker(), shownTrack = M.tracker();
     let went = false, raw = a0, shown = a0;
     const ready = (r: number): Side | null => (o.fold.a && r < m.a / 2 ? 'a' : o.fold.b && T - H - r < m.b / 2 ? 'b' : null);
+    const mark = (r: Side | null) => { for (const k of ['a', 'b'] as const) { if (r === k) sides.current[k]?.setAttribute('data-fold-ready', ''); else sides.current[k]?.removeAttribute('data-fold-ready'); } };
+    if (!folded) mark(ready(a0));   // caught below half the minimum: letting go here folds, and the pane says so from the first frame
     const move = (ev: globalThis.PointerEvent) => {
       const dx = (ev.clientX - x0) * dir;
       if (!went) { if (Math.abs(dx) < HYSTERESIS) return; went = true; }
@@ -267,20 +287,23 @@ export function useSplit(o: SplitOptions) {
         flushSync(() => set(null, w0, true));
         folded = null;
       } else {
-        shown = M.band(raw, lo, hi, RUBBER);   // held between the minimums, and resisting past them
+        shown = M.band(raw, lo2, hi2, RUBBER, PULL);   // held between the minimums, and resisting past them
         paint(shown);
       }
       rawTrack.push(ev.timeStamp, raw, 0);
       shownTrack.push(ev.timeStamp, shown, 0);
-      const r = ready(raw);   // where letting go would fold
-      for (const k of ['a', 'b'] as const) { if (r === k) sides.current[k]?.setAttribute('data-fold-ready', ''); else sides.current[k]?.removeAttribute('data-fold-ready'); }
+      mark(ready(raw));   // where letting go would fold
     };
     const up = () => {
       h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); h.removeEventListener('lostpointercapture', up);
       drag.current = false;
       setDragging(false);
       document.documentElement.classList.remove('k-resizing');
-      if (!went || folded) { clearLive(); fading(); return; }
+      if (!went || folded) {
+        // let go without moving: a spring that was caught goes on from where it is drawn (it is not given the width the state still has)
+        if (caught && !folded) caught.again(a0, 0); else { clearLive(); fading(); }
+        return;
+      }
       const now = performance.now(), vRaw = rawTrack.velocity(now)[0], vShown = shownTrack.velocity(now)[0];
       const end = raw + M.project(vRaw), flick = Math.abs(vRaw) > FLICK;
       // past half a minimum, or a flick that would carry it there: it folds. Otherwise it settles at the nearest width it can have
@@ -294,26 +317,33 @@ export function useSplit(o: SplitOptions) {
       const to = Math.max(lo, Math.min(raw, hi)), w = Math.round(to);
       const arrive = () => arrived(() => set(null, w));
       // inside the minimums it is placed where it is let go, whatever the speed; in the rubber band it springs back to the limit carrying the speed it had
-      if (springs() && Math.abs(shown - to) > 0.5) glide(shown, to, vShown, arrive);
+      if (springs() && Math.abs(shown - to) > 0.5) glide(shown, to, arrive, vShown);
       else { clearLive(); flushSync(() => set(null, w)); }
     };
     h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up); h.addEventListener('lostpointercapture', up);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (d) { e.preventDefault(); halt(); clearLive(); const [f, w] = decide(widthA() + d * (sw ? -1 : 1) * (e.shiftKey ? 64 : 16)); set(f, w); return; }
-    if (e.key === 'Enter') { e.preventDefault(); halt(true); set(fold ? null : o.fold.a ? 'a' : 'b'); }
+    if (d) {   // a step from where the edge is drawn, also in the middle of a spring (the live columns are read before they are cleared)
+      e.preventDefault();
+      const drawn = widthA();
+      halt(); clearLive(); fading();
+      const [f, w] = decide(drawn + d * (sw ? -1 : 1) * (e.shiftKey ? 64 : 16));
+      set(f, w);
+      return;
+    }
+    if (e.key === 'Enter') { e.preventDefault(); halt(true); const f = last.current.fold ?? last.current.auto; set(f ? null : o.fold.a ? 'a' : 'b'); }   // what a spring was heading for is made final first, then Enter folds or opens from there
   };
   // the double-click puts both back to the default width: by a spring from where the edge is drawn, or at once
   const onDoubleClick = () => {
     if (!springs()) { halt(true); both.current = true; set(null, null); return; }
     const from = widthA(), to = clamp(defPx());
-    if (fold) { room.current = boxW(); paint(from); flushSync(() => set(null, null)); } else { halt(); }
-    glide(from, to, 0, () => arrived(() => set(null, null)));
+    if (fold) { room.current = boxW(); paint(from); flushSync(() => set(null, null)); }
+    glide(from, to, () => arrived(() => set(null, null)));
   };
 
   // the newest closures for the Layout menu and for an outer split's minimum
-  useLayoutEffect(() => { opts.current = o; splits.set(o.key, { key: o.key, spec: o.fold, folded: (k) => fold === k, toggle, open, reset, min, el: () => box.current }); });
+  useLayoutEffect(() => { last.current = st; opts.current = o; splits.set(o.key, { key: o.key, spec: o.fold, folded: (k) => fold === k, toggle, open, reset, min, el: () => box.current }); });
   useEffect(() => () => { splits.delete(o.key); changed(); }, [o.key]);
   useEffect(() => () => { const r = run.current; run.current = null; r?.stop(); }, []);
   // a fold or an open: the pane that comes back fades in (not while dragging), and everyone hears about it

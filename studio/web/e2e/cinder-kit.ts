@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { AFTER_FRAME, type AfterFrames } from './after-frame';
 
 /**
  * What the Cinder specs share: an arena (perches in a clear room), a per-frame recorder of the live Cinder, and the pointer.
@@ -25,20 +26,7 @@ export type Frame = {
 export type Mark = { type: 'hidden' | 'visible'; at: number };
 export type Recording = { frames: Frame[]; layout: string[]; long: number[]; marks: Mark[] };
 type Rec = { on: boolean; f: Frame[]; layout: Set<string>; long: number[]; marks: Mark[]; stop?: () => void };
-type W = Window & { __rec?: Rec; __afterFrame?: ((t: number) => void) | null };
-/**
- * Read a frame once everything that draws in it has run. The recorders do not use a timer after the frame (which a loaded machine runs late, after the next frame has been drawn:
- * two samples of one drawn state, and a double step beside them). They patch `requestAnimationFrame` so that after each callback of a frame (ours, Cinder's, the page's) a microtask reads
- * the page and keeps that frame's row (the last reading of a frame is the one that has seen every callback). The time stamp of a row is the frame's own, so a step between two rows
- * is exactly the time between those two frames.
- */
-const AFTER_FRAME = `(() => {
-  const w = window;
-  if (w.__afterPatched) return;
-  w.__afterPatched = true;
-  const orig = w.requestAnimationFrame.bind(w);
-  w.requestAnimationFrame = (cb) => orig((t) => { try { cb(t); } finally { const f = w.__afterFrame; if (f) queueMicrotask(() => f(t)); } });
-})();`;
+type W = Window & AfterFrames & { __rec?: Rec };
 
 
 /** Records from the first frame of the next page load (a mount is recorded, not just what follows it). Call before `goto`; stop with `stopRecording`. */
@@ -48,7 +36,8 @@ export async function recordFromLoad(page: Page) {
     const w = window as W;
     const rec: Rec = { on: true, f: [], layout: new Set(), long: [], marks: [] };
     w.__rec = rec;
-    rec.stop = () => { rec.on = false; w.__afterFrame = null; };
+    const hook = (t: number) => { if (rec.on) sample(t); };
+    rec.stop = () => { rec.on = false; w.__afterFrames?.delete(hook); };
     const sample = (now: number) => {
       const body = document.querySelector<HTMLElement>('.k-cinder-live__body'), wrap = document.querySelector<HTMLElement>('.k-cinder-live'), sh = document.querySelector<HTMLElement>('.k-cinder-live__shadow'), svg = document.querySelector('.k-cinder-live__body svg');
       if (!body || !wrap || !sh || !svg || !window.Kiln) return;
@@ -58,7 +47,7 @@ export async function recordFromLoad(page: Page) {
       const last = rec.f[rec.f.length - 1];
       if (last && last.t === now) rec.f[rec.f.length - 1] = row; else rec.f.push(row);
     };
-    w.__afterFrame = (t) => { if (rec.on) sample(t); };
+    w.__afterFrames!.add(hook);
     const frame = () => { if (rec.on) requestAnimationFrame(frame); };
     requestAnimationFrame(frame);
   }, ANCHOR);
@@ -80,7 +69,8 @@ export async function record(page: Page) {
     const LAYOUT = ['.k-cinder-layer', '.k-cinder-live', '.k-cinder-live__shadow', '.k-cinder-live__body'];
     let po: PerformanceObserver | null = null;
     try { po = new PerformanceObserver((l) => l.getEntries().forEach((e) => rec.long.push(e.duration))); po.observe({ type: 'longtask' }); } catch { /* not everywhere */ }
-    rec.stop = () => { rec.on = false; w.__afterFrame = null; po?.disconnect(); document.removeEventListener('visibilitychange', onVis); };
+    const hook = (t: number) => sample(t);
+    rec.stop = () => { rec.on = false; w.__afterFrames?.delete(hook); po?.disconnect(); document.removeEventListener('visibilitychange', onVis); };
     // read after each callback of a frame (Cinder's own among them), the last reading of the frame is kept: a frame is read as it was drawn, never a frame late (see AFTER_FRAME)
     const frame = () => { if (rec.on) requestAnimationFrame(frame); };
     const sample = (now: number) => {
@@ -99,7 +89,7 @@ export async function record(page: Page) {
         if (last && last.t === now) rec.f[rec.f.length - 1] = row; else rec.f.push(row);
       }
     };
-    w.__afterFrame = (t) => sample(t);
+    w.__afterFrames!.add(hook);
     requestAnimationFrame(frame);
   }, ANCHOR);
 }
