@@ -16,6 +16,8 @@ const reset = async (request: APIRequestContext) => {
   expect((await request.patch(`${MOCK}/admin/settings`, { data: { limits: SETTINGS.limits, concurrency: 2, review: false } })).ok()).toBe(true);
   // the previews as the mock seeds them (settings.html): Tidemark running, Atelier Tejo idle; both up
   expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'tidemark', idle: false } })).ok()).toBe(true);
+  // the site as the seed has it (an earlier spec may have left it building or stopped: it would have no preview to list), then idle
+  expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'ateliertejo', status: 'LIVE', finished: true } })).ok()).toBe(true);
   expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'ateliertejo', idle: true } })).ok()).toBe(true);
 };
 const settings = async (request: APIRequestContext) => (await request.get(`${MOCK}/admin/settings`)).json();
