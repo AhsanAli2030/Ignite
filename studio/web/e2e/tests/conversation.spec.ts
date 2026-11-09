@@ -60,6 +60,29 @@ test.describe('Kiln conversation components', () => {
     expect(errors).toEqual([]);
   });
 
+  /** The top edge of each box, in the order asked for: the conversation's parts stack top to bottom in the frame's three rows. */
+  const stacked = (page: Page, selectors: string[]) => page.evaluate((sel) => sel.map((q) => document.querySelector(q)!.getBoundingClientRect().top), selectors);
+
+  test('the composer comes after the thread in every frame variant: the gallery without a notice, the gallery with one, and the workspace frame', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await open(page);
+    const convo = '#thread .s-convo';
+    const [thread, composer] = await stacked(page, [`${convo} > .s-thread`, `${convo} > .s-composer`]);
+    expect(thread).toBeLessThan(composer);
+    const box = await page.locator(convo).boundingBox();
+    const bar = await page.locator(`${convo} > .s-composer`).boundingBox();
+    expect(bar!.y + bar!.height).toBeGreaterThan(box!.y + box!.height - 24);   // at the bottom of the section, under the thread, not at its top
+    await page.evaluate((q) => { const n = document.createElement('div'); n.className = 's-note'; n.id = 'order-note'; n.innerHTML = '<div class="k-notice">A notice</div>'; document.querySelector(q)!.prepend(n); }, convo);
+    const [note, thread2, composer2] = await stacked(page, ['#order-note', `${convo} > .s-thread`, `${convo} > .s-composer`]);
+    expect(note).toBeLessThan(thread2);
+    expect(thread2).toBeLessThan(composer2);
+    await page.goto('/p/harbour');   // the real frame: [notices, thread, composer]
+    await expect(page.locator('.s-body > .s-convo > .s-composer')).toBeVisible();
+    const [thread3, composer3] = await stacked(page, ['.s-body > .s-convo > .s-thread', '.s-body > .s-convo > .s-composer']);
+    expect(thread3).toBeLessThan(composer3);
+    expect(errors).toEqual([]);
+  });
+
   test('Send becomes Stop when busy; Enter sends, Shift+Enter adds a line', async ({ page }) => {
     await open(page);
     const t = sec(page, 'thread');

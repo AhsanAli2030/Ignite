@@ -951,7 +951,7 @@ test.describe('a sentence written into the brief that never reached Studio', () 
     await expect(toast(page)).toHaveText('Studio isn’t answering. What you wrote stays here, and goes when it is back.');
     await expect(keeps(page)).toHaveAttribute('data-unsent', '');
     await expect(keeps(page).locator('.k-briefpiece__text')).toHaveText(MINE);   // its words stay in the document
-    await expect(keeps(page)).toHaveAccessibleDescription('Not saved yet. It is sent again when Studio is back.');
+    await expect(keeps(page).locator('.k-briefpiece__text')).toHaveAccessibleDescription('Not saved yet. It is sent again when Studio is back.');   // on the editable text, by aria-describedby, where a screen reader reads it
     await expect(composer(page)).toHaveValue('');   // it is in the document, not given back
     expect(await page.evaluate(() => sessionStorage.getItem('studio.unsent.harbour'))).toBe(JSON.stringify([MINE]));   // and in storage, for a reload
     await shot(page, 'resilience-brief-unsent');
@@ -960,6 +960,27 @@ test.describe('a sentence written into the brief that never reached Studio', () 
     const sent = posted(page);
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await expect.poll(() => sent.length).toBe(1);
+    await expect(keeps(page)).not.toHaveAttribute('data-unsent', '');
+    await page.waitForTimeout(800);
+    expect(sent).toEqual([MINE]);   // exactly once
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('studio.unsent.harbour'))).toBeNull();
+    expect(errorsApartFromTheFailure(errors)).toEqual([]);
+  });
+
+  test('Studio is down and the browser is online (no online event): it goes once when Studio answers again, and not before', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    const errors = consoleErrors(page);
+    await openScreen(page, request, SCREENS.find((x) => x.id === 'brief')!);
+    await failPath(page, EDITS, 'down', ['POST']);
+    await failPath(page, /\/projects\/harbour$/, 'down', ['GET']);   // its reads fail too: Studio is not answering
+    await writeKeeps(page);
+    await expect(keeps(page)).toHaveAttribute('data-unsent', '');
+    const sent = posted(page);
+    await page.waitForTimeout(6000);   // the project is read again meanwhile (a poll, 4 s), fails, and nothing is sent
+    expect(sent).toEqual([]);
+    await expect(keeps(page)).toHaveAttribute('data-unsent', '');
+    await page.unrouteAll({ behavior: 'ignoreErrors' });   // Studio is back: no online event, only its answers
+    await expect.poll(() => sent.length, { timeout: 15_000 }).toBe(1);
     await expect(keeps(page)).not.toHaveAttribute('data-unsent', '');
     await page.waitForTimeout(800);
     expect(sent).toEqual([MINE]);   // exactly once
@@ -1096,6 +1117,8 @@ test.describe('a sentence about old data sits in the flow of its own region', ()
     await expect(note).toHaveText(/The changes couldn’t be refreshed, so what’s shown may be out of date\./, { timeout: 20_000 });
     await page.waitForTimeout(500);
     expect(await covered(page)).toEqual([]);
+    const tops = await page.evaluate(() => ['.s-convo .k-notice', '.s-convo > .s-thread', '.s-convo > .s-composer'].map((q) => document.querySelector(q)!.getBoundingClientRect().top));
+    expect(tops, 'the notice, the thread, the composer, top to bottom').toEqual([...tops].sort((a, b) => a - b));
     await page.getByRole('group', { name: 'Device size' }).getByRole('button', { name: 'Tablet' }).click();   // the bar answers while the sentence is up
     await expect(page.locator('.s-live-frame')).toHaveAttribute('data-device', 'tablet');
     await shot(page, 'resilience-app-thread-stale');
@@ -1132,6 +1155,14 @@ test.describe('a sentence about old data sits in the flow of its own region', ()
     await openScreen(page, request, SCREENS.find((x) => x.id === 'build')!);
     await failPath(page, /\/jobs\/[^/]+\/cancel$/, '404', ['POST']);
     await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect(toast(page)).toHaveText('This run isn’t here any more.');
+  });
+
+  test('the command menu’s Stop on a job that is gone says the same', async ({ page, request }) => {
+    await openScreen(page, request, SCREENS.find((x) => x.id === 'build')!);
+    await failPath(page, /\/jobs\/[^/]+\/cancel$/, '404', ['POST']);
+    await page.keyboard.press('ControlOrMeta+K');
+    await page.getByRole('option', { name: /^Stop/ }).click();
     await expect(toast(page)).toHaveText('This run isn’t here any more.');
   });
 });

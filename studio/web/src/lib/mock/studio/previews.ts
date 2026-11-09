@@ -52,3 +52,12 @@ export function startedAs(upFor: number | undefined, builtEnd: string, seededAt:
   const span = upFor ?? (end <= seededAt ? seededAt - end : undefined);
   return new Date(span === undefined ? end : now - span).toISOString();
 }
+
+/**
+ * A time the seed gave (at or before the seed), moved on by the age of the mock server, so what it reads "ago" ("3d ago", "built 26h ago") is what the seed
+ * said however long the demo has run. A time since the seed is its own. For times a screen only shows: one it compares (a job's end, a message's) must not move.
+ */
+export function seededAs(at: string, seededAt: number, now = Date.now()): string {
+  const t = Date.parse(at);
+  return t <= seededAt ? new Date(t + (now - seededAt)).toISOString() : at;
+}

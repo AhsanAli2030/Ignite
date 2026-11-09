@@ -4,7 +4,7 @@
  */
 import { ASSET_PENDING, applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type SpecCurrent, type SpecVersion, type StoredJobEvent, type VersionJob, type VersionRefusal } from 'studio-shared';
 import { ACCENTS, BRIEFS, TRANSCRIPTS, harbourMid } from './fixtures';
-import { messagesOf, startedAs } from './previews';
+import { messagesOf, seededAs, startedAs } from './previews';
 import { DOCS, buildRun, changeRun, failingRun, harbourChanges, passingRun, scriptLength, specRun, type Scripted } from './job-scripts';
 import { planOf, type Plan } from './spec-model';
 import { specFolder } from './spec';
@@ -408,7 +408,7 @@ export function projectView(p: ProjectRow): Project {
     costUsd: jobs.reduce((n, j) => n + j.costUsd, 0) + 0.08 * (db().messages[p.slug]?.length ?? 0),
     changing: jobs.some((j) => j.kind === 'CHANGE' && activeJob(j)),
     spec: specs[0] ? { jobId: specs[0].id, number: specs[0].number, status: specs[0].status, approvedAt: specs[0].approvedAt ?? null, editing: !!specs[0].prompt } : null,
-    accent: ACCENTS[p.slug] ?? '#7A2E2E', createdAt: p.createdAt, updatedAt: p.updatedAt,
+    accent: ACCENTS[p.slug] ?? '#7A2E2E', createdAt: seededAs(p.createdAt, db().seededAt), updatedAt: seededAs(p.updatedAt, db().seededAt),
     briefReady: !!brief?.approvedAt || (!!brief && brief.coverage >= 85 && !isBlocked(lint_)), briefApproved: !!brief?.approvedAt,
     specApproved: specs.some((j) => !!j.approvedAt) || builds.length > 0,
   };
@@ -480,6 +480,12 @@ export function addMessage(slug: string, m: Omit<Message, 'id' | 'createdAt' | '
   touch(slug);
   return msg;
 }
+
+/** The settings as served: the Builder image's age is the seed's ("built 26h ago"), whatever the age of the mock server. */
+export const settingsView = (): Settings => {
+  const s = db();
+  return { ...s.settings, image: { ...s.settings.image, builtAt: seededAs(s.settings.image.builtAt, s.seededAt) } };
+};
 
 /**
  * The previews that are up, apps and websites alike, the longest up first. A preview that is stopped (asleep) is not listed.

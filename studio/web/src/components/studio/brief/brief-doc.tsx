@@ -18,7 +18,7 @@
  * page, so they don't rebuild it, and nothing is rebuilt while a sentence has focus.
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BRIEF_UNSAVED, INTERVIEW_READ_FAILED, REMOVE_CONFLICT, itemText, type BriefPatch, type InterviewEvent, type LintItem } from 'studio-shared';
 import { toast } from '@/components/kiln/toast';
 import { useKilnWrite } from '@/hooks/use-kiln-write';
@@ -143,6 +143,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
   const pending = useRef<(() => void) | undefined>(undefined);
   const held = useRef<{ text: string; after: string }[]>([]);   // "Ask me about it" while a question is open
   const [said, setSaid] = useState('');
+  const unsentNote = useId();   // the sentence that says what "Not saved yet" means: the unsent text is described by it
   const unsent = useRef<{ text: string; el: HTMLElement }[]>([]);   // sentences that never reached Studio: they stay where they were written, marked, and go when it is back
 
   const build = (data: AnyBrief, n: number, ro = readOnly) => {
@@ -246,13 +247,13 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
   /** A sentence that did not reach Studio: marked as not saved, kept in storage too (a reload brings it back to the composer), sent again by `resend`. */
   const hold = (text: string, el: HTMLElement) => {
     el.dataset.unsent = '';
-    el.setAttribute('aria-description', 'Not saved yet. It is sent again when Studio is back.');
+    el.querySelector('.k-briefpiece__text')?.setAttribute('aria-describedby', unsentNote);
     unsent.current = [...unsent.current.filter((u) => u.el !== el), { text, el }];
     writeList(unsentKey(slug), unsent.current.map((u) => u.text));
   };
   const release = (el: HTMLElement) => {
     delete el.dataset.unsent;
-    el.removeAttribute('aria-description');
+    el.querySelector('.k-briefpiece__text')?.removeAttribute('aria-describedby');
     unsent.current = unsent.current.filter((u) => u.el !== el);
     writeList(unsentKey(slug), unsent.current.map((u) => u.text));
   };
@@ -268,13 +269,21 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
   useEffect(() => {
     const online = () => again.current();
     window.addEventListener('online', online);
+    // Studio can be down while the browser is online (no `online` event comes): a read of it that failed and is answered again is "it is back" too (the same read, so a part that is up is no sign)
+    const failed = new Set<string>();
+    const back = qc.getQueryCache().subscribe((e) => {
+      if (e.type !== 'updated' || e.query.queryKey[0] !== 'studio') return;
+      if (e.action.type === 'error') failed.add(e.query.queryHash);
+      else if (e.action.type === 'success' && failed.delete(e.query.queryHash) && unsent.current.length) again.current();
+    });
     return () => {
       window.removeEventListener('online', online);
+      back();
       for (const u of unsent.current) giving.current?.(u.text);   // the view closes with a sentence unsent: its words go to the composer
       unsent.current = [];
       writeList(unsentKey(slug), []);
     };
-  }, [slug]);
+  }, [slug, qc]);
   /**
    * Saves `patches` when their turn comes. A failure puts the page back to what the server has and says so in one sentence.
    * `list` is the list a removal took an item out of: the server answers 409 when the words are no longer in it.
@@ -388,6 +397,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
         dangerouslySetInnerHTML={inner}
       />
       <p className="k-sr" aria-live="polite">{said}</p>
+      <p className="k-sr" id={unsentNote}>Not saved yet. It is sent again when Studio is back.</p>
     </>
   );
 }

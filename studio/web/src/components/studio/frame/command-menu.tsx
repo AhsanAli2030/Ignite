@@ -57,18 +57,19 @@ function Menu({ onClose }: { onClose: () => void }) {
     onClose();
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
   };
-  const run = (f: () => void) => () => { close(); f(); };
+  /** The menu closes (and unmounts) as it runs, and a mutation's per-call callbacks do not run once its component is gone: the follow-ups ride on the promise. */
+  const run = (f: () => unknown) => () => { close(); void f(); };
   const locks = p ? viewLocks(p) : {};
   const running = jobs?.find((j) => j.status === 'RUNNING' || j.status === 'QUEUED');
-  const fail = (what: string) => (e: Error) => toast.error(actionFailed(e, what));
+  const fail = (what: string, gone?: string) => (e: Error) => toast.error(actionFailed(e, what, gone));
   const actions = [
     p?.status === 'DRAFTING' && p.briefReady && (
-      <Row key="ab" icon="check-circle" label="Approve the brief" end={<Kbds keys={['⌘', '↵']} />} onSelect={run(() => approveBrief.mutate(undefined, { onSuccess: () => setView('plan'), onError: fail('The brief wasn’t approved.') }))} />
+      <Row key="ab" icon="check-circle" label="Approve the brief" end={<Kbds keys={['⌘', '↵']} />} onSelect={run(() => approveBrief.mutateAsync().then(() => setView('plan'), fail('The brief wasn’t approved.')))} />
     ),
     p?.status === 'SPEC_READY' && (
-      <Row key="ap" icon="check-circle" label="Approve the plan and build" end={<Kbds keys={['⌘', '↵']} />} onSelect={run(() => approveSpec.mutate(undefined, { onSuccess: () => setView('build'), onError: fail('The plan wasn’t approved.') }))} />
+      <Row key="ap" icon="check-circle" label="Approve the plan and build" end={<Kbds keys={['⌘', '↵']} />} onSelect={run(() => approveSpec.mutateAsync().then(() => setView('build'), fail('The plan wasn’t approved.')))} />
     ),
-    running && <Row key="stop" icon="stop" label="Stop" end={<Kbds keys={['Esc']} />} onSelect={run(() => jobAction.mutate({ id: running.id, action: 'cancel' }, { onError: fail('Studio couldn’t stop.') }))} />,
+    running && <Row key="stop" icon="stop" label="Stop" end={<Kbds keys={['Esc']} />} onSelect={run(() => jobAction.mutateAsync({ id: running.id, action: 'cancel' }).catch(fail('Studio couldn’t stop.', running.kind === 'CHANGE' ? 'This change isn’t here any more.' : 'This run isn’t here any more.')))} />,
     p?.preview && <Row key="tab" icon="arrow-square-out" label="Open in a new tab" onSelect={run(() => window.open(p.preview!.webUrl, '_blank', 'noopener'))} />,
     <Row key="detail" icon="eye" label={detail === 'technical' ? 'Switch to Simple' : 'Switch to Technical'} end={<Kbds keys={['⇧', '⌘', 'T']} />} onSelect={run(() => setDetail(detail === 'technical' ? 'simple' : 'technical'))} />,
     <Row key="theme" icon={resolvedTheme === 'light' ? 'moon' : 'sun'} label={resolvedTheme === 'light' ? 'Use the dark theme' : 'Use the light theme'} onSelect={run(() => setTheme(resolvedTheme === 'light' ? 'dark' : 'light'))} />,

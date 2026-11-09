@@ -10,7 +10,7 @@ import {
 import type { Container, Job, Message, Project, ProjectStatus } from '../schemas';
 import type { Scripted } from '../job-scripts';
 import { ASSET_STAND_INS, SITES, TEJO_OUTBOX } from './fixtures';
-import { messagesOf, startedAs } from '../previews';
+import { messagesOf, seededAs, startedAs } from '../previews';
 import type { OutboxMessage, SiteBriefVersion, SiteView } from './schemas';
 import { buildRun, changeRun, planRun, TEJO_FOOTER } from './scripts';
 import type { Bag } from '../assets';
@@ -228,7 +228,7 @@ export function siteProjectView(r: Row): Project & { kind: 'SITE' } {
     spec: specs[0] ? { jobId: specs[0].id, number: specs[0].number, status: specs[0].status, approvedAt: specs[0].approvedAt ?? null, editing: !!specs[0].prompt } : null,
     briefReady: briefApproved || (!!brief && siteReady(brief.data)),   // the API's `siteBriefReady`: the Brief page opens at the interview's hand-over, not at the bar to plan
     briefApproved, specApproved: specs.some((j) => !!j.approvedAt) || builds.length > 0,
-    accent: r.accent, createdAt: r.createdAt, updatedAt: r.updatedAt,
+    accent: r.accent, createdAt: seededAs(r.createdAt, sdb().seededAt), updatedAt: seededAs(r.updatedAt, sdb().seededAt),
   };
 }
 

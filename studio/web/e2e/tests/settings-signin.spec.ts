@@ -713,6 +713,10 @@ test.describe('Settings', () => {
     });
   });
 
+  test('the Builder image is 26h old whatever the age of the mock server (the seed’s age, moved on with it)', async ({ request }) => {
+    expect((Date.now() - Date.parse((await settings(request)).image.builtAt)) / H).toBeCloseTo(26, 1);   // within 3 minutes
+  });
+
   test.describe('Running previews', () => {
     const row = (page: Page, name: string) => group(page, 'Running previews').locator('[data-preview]', { hasText: name });
 
