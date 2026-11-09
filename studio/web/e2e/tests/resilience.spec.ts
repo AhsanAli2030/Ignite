@@ -909,17 +909,24 @@ test.describe('the browser and the preview', () => {
 /* ---------- keyboard only ---------- */
 /** Presses Tab through the page and writes down every stop: what it is called, and whether it can be seen (Kiln draws the focus ring, on the control or its field). */
 async function tabStops(page: Page, limit = 150) {
+  // a preview frame that is still loading (its document is `interactive`, not `complete`) lets focus leave it early, after a few of its links: the walk would count a different number of stops from one run to the next
+  await Promise.all(page.frames().filter((f) => f !== page.mainFrame()).map((f) => f.waitForLoadState('load')));
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  const stops: { name: string; shown: boolean }[] = [];
+  const stops: { name: string; shown: boolean; inFrame: boolean }[] = [];
   for (let i = 0; i < limit; i++) {
     await page.keyboard.press('Tab');
     const stop = await page.evaluate(() => {
-      const el = document.activeElement as HTMLElement | null;
-      if (!el || el === document.body) return null;
-      const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-      const labelled = (el.getAttribute('aria-labelledby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent?.trim() ?? '').join(' ').trim();
+      const outer = document.activeElement as HTMLElement | null;
+      if (!outer || outer === document.body) return null;
+      // the page only sees the IFRAME: the stop is the control the frame has focused. A same-origin frame (the mock previews) is read through; from a cross-origin one (the real preview port) `contentDocument` is null and the frame itself, with its title, is the stop.
+      let el = outer;
+      const inner = outer instanceof HTMLIFrameElement ? outer.contentDocument?.activeElement as HTMLElement | null | undefined : null;
+      if (inner && inner !== inner.ownerDocument.body) el = inner;
+      const doc = el.ownerDocument;
+      const r = el.getBoundingClientRect(), cs = doc.defaultView!.getComputedStyle(el);
+      const labelled = (el.getAttribute('aria-labelledby') ?? '').split(' ').map((id) => doc.getElementById(id)?.textContent?.trim() ?? '').join(' ').trim();
       const name = el.getAttribute('aria-label') || labelled || (el as HTMLInputElement).labels?.[0]?.textContent?.trim() || (el.textContent ?? '').trim().slice(0, 60) || el.getAttribute('title') || (el as HTMLInputElement).placeholder || '';   // what a person using a reader hears: never the tag
-      return { name, shown: r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' };
+      return { name, shown: r.width > 0 && r.height > 0 && cs.visibility !== 'hidden', inFrame: el !== outer };
     });
     if (!stop) break;   // focus went back to the browser: the page has been walked round
     stops.push(stop);

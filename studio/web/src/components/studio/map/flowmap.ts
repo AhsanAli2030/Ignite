@@ -250,11 +250,34 @@ export class FlowMapEngine {
       (keeps ? '<div class="s-fm-lane s-fm-lane--keeps" data-lane="keeps"><span class="s-fm-lane__name">' + esc(pick(D.keeps)) + '</span></div>' : '');
     const edges = (D.edges || []).map((e) => '<g class="s-fm-edge' + (e.kind ? ' s-fm-edge--' + e.kind : '') + '" data-edge="' + e.id + '" data-state="solid"><path class="s-fm-line"/><path class="s-fm-head"/></g>').join('');
     board.dataset.stage = M.stage; board.dataset.layout = D.layout || 'lanes';
-    board.innerHTML = lanes + '<svg class="s-fm-edges" aria-hidden="true">' + edges + '</svg>' +
+    const fresh = document.createElement('template');
+    fresh.innerHTML = lanes + '<svg class="s-fm-edges" aria-hidden="true">' + edges + '</svg>' +
       (D.verbs || []).map((v) => '<span class="s-fm-verb" data-verb="' + v.id + '" aria-hidden="true">' + esc(pick(v.t)) + '</span>').join('') +
       D.nodes.filter(this.showsGate).map(this.nodeHTML).join('') + (keeps ? D.records.map(this.recHTML).join('') : '') + (D.notes || []).map(noteHTML).join('');
+    this.reconcile(fresh.content);
     this.setLook(M.look); Object.keys(M.wear).forEach((id) => { const w = M.wear[id]; if (w) this.wear(id, w); });
     this.derive(); if (M.lit) this.light(M.lit, false);   // a redraw keeps the lighting; nothing new to tell
+  }
+  /** The board takes the new markup without replacing a piece it already has: a node or record (`data-key`) keeps its element, and the focus and the hover on it, across a redraw; its attributes and what is inside are drawn again, as a new element's would be. */
+  private reconcile(fresh: DocumentFragment) {
+    const board = this.board, old = new Map<string, HTMLElement>(), kept = new Set<Node>();
+    for (const c of Array.from(board.children) as HTMLElement[]) if (c.dataset.key) old.set(c.dataset.key, c);
+    const next = (Array.from(fresh.children) as HTMLElement[]).map((n) => {
+      const o = n.dataset.key ? old.get(n.dataset.key) : undefined;
+      if (!o || o.tagName !== n.tagName) return n;
+      // the new markup's attributes, in its order, as a drawn-again element would have them; one the element already has in its place is only set if its value changed (so `data-state` shows no change it did not make)
+      const A = Array.from(o.attributes), B = Array.from(n.attributes);
+      let i = 0;
+      while (i < A.length && i < B.length && A[i].name === B[i].name) i++;
+      for (const a of A.slice(i)) o.removeAttribute(a.name);
+      for (const b of B) if (o.getAttribute(b.name) !== b.value) o.setAttribute(b.name, b.value);
+      o.replaceChildren(...Array.from(n.childNodes));
+      kept.add(o);
+      return o;
+    });
+    for (const c of Array.from(board.childNodes)) if (!kept.has(c)) c.remove();   // the pieces that left, and the lanes, edges, verbs (no key): drawn again
+    let at: ChildNode | null = board.firstChild;
+    for (const n of next) if (n === at) at = at.nextSibling; else board.insertBefore(n, at);   // only what is out of its place moves
   }
   /** A part changed in words: the section (or row, or column) i is hot until the piece cools. */
   hot(id: string, i: number) {

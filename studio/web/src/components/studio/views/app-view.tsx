@@ -172,7 +172,7 @@ export default function AppView() {
     let typedAt = 0;
     const editing = (el: Element | null) => !!el?.closest('input, textarea, [contenteditable="true"]');
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as Element | null)?.closest?.('.k-composer')) typedAt = Date.now();
+      if (e.key !== 'Tab' && (e.target as Element | null)?.closest?.('.k-composer')) typedAt = Date.now();   // Tab is a person moving on, not typing: counted, it sent focus back to the composer from a preview reached by keyboard within a second
       if (e.key !== 'Escape' || !comparing.current || editing(e.target as Element | null)) return;
       closeRef.current();
     };
