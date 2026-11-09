@@ -257,7 +257,7 @@ function PersonLook({ b }: { b: Brief }) {
           <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted-foreground">Tables, forms and long reading text use the body face.</p>
         </div>
       </div>
-      <Facts items={[['Density', d.density], ['Corners', d.corners], ['Dark mode', d.darkMode ? 'yes' : 'no']]} />
+      <Facts items={[['Density', d.density], ['Corners', d.corners], ['Dark mode', d.darkMode ? 'yes' : 'no'], ...(d.avoid ? ([['Not like', d.avoid]] as [string, string][]) : [])]} />
       <p className="text-meta text-faint">Font names are what the generated app will use; here they’re shown in Studio’s own faces.</p>
     </div>
   );

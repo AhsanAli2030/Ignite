@@ -1,0 +1,746 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "DailyDraft",
+      "kind": "home",
+      "about": "Public landing: a calm paper-like pitch for keeping daily work notes in one place, with rich formatting, templates, trash safety and manager read access, and a sign-in button"
+    },
+    {
+      "id": "help",
+      "surface": "site",
+      "path": "/help",
+      "title": "How DailyDraft works",
+      "kind": "content",
+      "about": "Plain explanation of daily notes, templates, checklists, versions, the 30-day Trash and what managers can see"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for authors, managers and admins with demo account cards for Sam (author) and Priya (manager)"
+    },
+    {
+      "id": "today",
+      "surface": "workspace",
+      "path": "/app/today",
+      "title": "Today",
+      "roles": "AUTHOR",
+      "kind": "dashboard",
+      "about": "Today's notes (several per day) as cards, a New note button offering blank or any template, pinned notes, recent notes and Trash notes close to deletion"
+    },
+    {
+      "id": "overview",
+      "surface": "workspace",
+      "path": "/app/overview",
+      "title": "Overview",
+      "kind": "dashboard",
+      "about": "KPIs and charts for everyone allowed in: notes this week, notes by category, notes per week trend, notes in Trash, attachments count, latest notes"
+    },
+    {
+      "id": "weekly-summary",
+      "surface": "workspace",
+      "path": "/app/weekly-summary",
+      "title": "Weekly summary",
+      "roles": "AUTHOR",
+      "kind": "dashboard",
+      "about": "The Monday report: notes written per week broken down by category, with a chart, last week's list and week picker"
+    },
+    {
+      "id": "notes",
+      "surface": "workspace",
+      "path": "/app/notes",
+      "title": "All notes",
+      "roles": "AUTHOR|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Browse and search notes by date, category, tag and text; open one; authors see a New note button"
+    },
+    {
+      "id": "pinned-notes",
+      "surface": "workspace",
+      "path": "/app/pinned",
+      "title": "Pinned notes",
+      "roles": "AUTHOR",
+      "kind": "list",
+      "entity": "Note",
+      "about": "The author's pinned notes for quick return, newest first, with unpin"
+    },
+    {
+      "id": "note",
+      "surface": "workspace",
+      "path": "/app/notes/[id]",
+      "title": "Note",
+      "roles": "AUTHOR|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Note",
+      "about": "The note as a document: rich body, tags, category, attachments, move to Trash or restore for authors; read-only for managers with an In Trash marker"
+    },
+    {
+      "id": "note-new",
+      "surface": "workspace",
+      "path": "/app/notes/new",
+      "title": "New note",
+      "roles": "AUTHOR",
+      "kind": "form",
+      "entity": "Note",
+      "about": "Write a new note with title, date, rich text body (tables, checklists, images), category, tags and optional template to start from"
+    },
+    {
+      "id": "note-edit",
+      "surface": "workspace",
+      "path": "/app/notes/[id]/edit",
+      "title": "Edit",
+      "roles": "AUTHOR",
+      "kind": "form",
+      "entity": "Note",
+      "about": "Edit an active note in the rich editor and save a version; unavailable for notes in Trash"
+    },
+    {
+      "id": "team-notes",
+      "surface": "workspace",
+      "path": "/app/review",
+      "title": "Notes to review",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Every note of the author including those in Trash (marked In Trash), newest first, search by date and category, read only"
+    },
+    {
+      "id": "trash",
+      "surface": "workspace",
+      "path": "/app/trash",
+      "title": "Trash",
+      "roles": "AUTHOR|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Notes moved to Trash in the last 30 days with days left; author restores, deletes forever or empties Trash after confirming; manager views only"
+    },
+    {
+      "id": "note-versions",
+      "surface": "workspace",
+      "path": "/app/notes/[id]/versions",
+      "title": "Version history",
+      "roles": "AUTHOR|ADMIN",
+      "kind": "list",
+      "entity": "NoteVersion",
+      "about": "The last 20 saved versions of one note with date and time; open one to preview and roll back"
+    },
+    {
+      "id": "version",
+      "surface": "workspace",
+      "path": "/app/versions/[id]",
+      "title": "Version of",
+      "roles": "AUTHOR|ADMIN",
+      "kind": "record",
+      "entity": "NoteVersion",
+      "about": "Preview an earlier copy of a note and roll back to it (the current text is saved first)"
+    },
+    {
+      "id": "versions",
+      "surface": "workspace",
+      "path": "/app/versions",
+      "title": "All versions",
+      "roles": "AUTHOR|ADMIN",
+      "kind": "list",
+      "entity": "NoteVersion",
+      "about": "Saved versions across all notes, filter by note and date"
+    },
+    {
+      "id": "attachments",
+      "surface": "workspace",
+      "path": "/app/attachments",
+      "title": "Attachments",
+      "roles": "AUTHOR|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Attachment",
+      "about": "Find files attached to notes by name, type and note; managers can open and download only"
+    },
+    {
+      "id": "attachment",
+      "surface": "workspace",
+      "path": "/app/attachments/[id]",
+      "title": "Attachment",
+      "roles": "AUTHOR|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Attachment",
+      "about": "File details, parent note link, download; author can remove"
+    },
+    {
+      "id": "attachment-new",
+      "surface": "workspace",
+      "path": "/app/attachments/new",
+      "title": "Attach a file",
+      "roles": "AUTHOR",
+      "kind": "form",
+      "entity": "Attachment",
+      "about": "Attach a PDF, Word, Excel, PowerPoint or image file (max 10 MB) to a note"
+    },
+    {
+      "id": "templates",
+      "surface": "workspace",
+      "path": "/app/templates",
+      "title": "Templates",
+      "roles": "AUTHOR|ADMIN",
+      "kind": "list",
+      "entity": "NoteTemplate",
+      "about": "Reusable note layouts such as Daily standup and Meeting minutes, with default marker and start-a-note action"
+    },
+    {
+      "id": "template",
+      "surface": "workspace",
+      "path": "/app/templates/[id]",
+      "title": "Template",
+      "roles": "AUTHOR|ADMIN",
+      "kind": "record",
+      "entity": "NoteTemplate",
+      "about": "Layout preview, default category, whether it is the daily default, and start a note from it"
+    },
+    {
+      "id": "template-new",
+      "surface": "workspace",
+      "path": "/app/templates/new",
+      "title": "New template",
+      "roles": "AUTHOR",
+      "kind": "form",
+      "entity": "NoteTemplate",
+      "about": "Create a reusable layout with rich text headings, tables and checklists"
+    },
+    {
+      "id": "template-edit",
+      "surface": "workspace",
+      "path": "/app/templates/[id]/edit",
+      "title": "Edit",
+      "roles": "AUTHOR",
+      "kind": "form",
+      "entity": "NoteTemplate",
+      "about": "Change a template's name, layout, default category and daily default flag"
+    },
+    {
+      "id": "authors",
+      "surface": "workspace",
+      "path": "/app/people",
+      "title": "People",
+      "roles": "ADMIN|MANAGER",
+      "kind": "list",
+      "entity": "Author",
+      "about": "The authors whose notes are kept, with job title and company"
+    },
+    {
+      "id": "author",
+      "surface": "workspace",
+      "path": "/app/people/[id]",
+      "title": "Author",
+      "roles": "ADMIN|MANAGER",
+      "kind": "record",
+      "entity": "Author",
+      "about": "Author profile with their recent notes and templates"
+    },
+    {
+      "id": "notifications",
+      "surface": "workspace",
+      "path": "/app/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Trash warnings three days before deletion and the Monday weekly summary"
+    },
+    {
+      "id": "profile",
+      "surface": "workspace",
+      "path": "/app/profile",
+      "title": "Profile & settings",
+      "kind": "settings",
+      "about": "Name, job title, company, notification and appearance preferences, light or dark mode"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "workspace": {
+      "layout": "console",
+      "access": "AUTHOR|MANAGER|ADMIN",
+      "basePath": "/app",
+      "home": "overview",
+      "menu": "workspace"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in to your notebook",
+          "page": "login",
+          "icon": "NotebookPen"
+        }
+      ],
+      "byRole": {
+        "AUTHOR": [
+          {
+            "label": "Today's notes",
+            "page": "today",
+            "icon": "PenLine"
+          },
+          {
+            "label": "All notes",
+            "page": "notes",
+            "icon": "Notebook"
+          },
+          {
+            "label": "Trash",
+            "page": "trash",
+            "icon": "Trash2"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings2"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Notes to review",
+            "page": "team-notes",
+            "icon": "BookOpenCheck"
+          },
+          {
+            "label": "Attachments",
+            "page": "attachments",
+            "icon": "Paperclip"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings2"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Overview",
+            "page": "overview",
+            "icon": "Gauge"
+          },
+          {
+            "label": "People",
+            "page": "authors",
+            "icon": "Users"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings2"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© DailyDraft",
+    "about": "One calm place for your daily work notes.",
+    "columns": [
+      {
+        "title": "Product",
+        "links": [
+          {
+            "label": "How it works",
+            "page": "help"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "workspace": [
+      {
+        "label": "Write",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "CalendarCheck",
+            "roles": "AUTHOR"
+          },
+          {
+            "label": "Overview",
+            "page": "overview",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "New note",
+            "page": "note-new",
+            "icon": "FilePlus2",
+            "roles": "AUTHOR"
+          },
+          {
+            "label": "Pinned",
+            "page": "pinned-notes",
+            "icon": "Pin",
+            "roles": "AUTHOR"
+          }
+        ]
+      },
+      {
+        "label": "Notes",
+        "items": [
+          {
+            "label": "All notes",
+            "page": "notes",
+            "icon": "Notebook"
+          },
+          {
+            "label": "Notes to review",
+            "page": "team-notes",
+            "icon": "BookOpenCheck",
+            "roles": "MANAGER|ADMIN"
+          },
+          {
+            "label": "Attachments",
+            "page": "attachments",
+            "icon": "Paperclip"
+          },
+          {
+            "label": "Trash",
+            "page": "trash",
+            "icon": "Trash2",
+            "badge": {
+              "entity": "Note",
+              "states": [
+                "TRASHED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Library",
+        "items": [
+          {
+            "label": "Templates",
+            "page": "templates",
+            "icon": "LayoutTemplate",
+            "roles": "AUTHOR|ADMIN"
+          },
+          {
+            "label": "Versions",
+            "page": "versions",
+            "icon": "History",
+            "roles": "AUTHOR|ADMIN"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "weekly-summary",
+            "icon": "ChartColumn",
+            "roles": "AUTHOR"
+          },
+          {
+            "label": "People",
+            "page": "authors",
+            "icon": "Users",
+            "roles": "ADMIN|MANAGER"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings2"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Note": {
+        "name": "Note",
+        "plural": "Notes",
+        "icon": "Notebook"
+      },
+      "Attachment": {
+        "name": "Attachment",
+        "plural": "Attachments",
+        "icon": "Paperclip"
+      },
+      "NoteTemplate": {
+        "name": "Template",
+        "plural": "Templates",
+        "icon": "LayoutTemplate"
+      },
+      "NoteVersion": {
+        "name": "Version",
+        "plural": "Versions",
+        "icon": "History"
+      },
+      "Author": {
+        "name": "Author",
+        "plural": "Authors",
+        "icon": "PenLine"
+      }
+    },
+    "states": {
+      "noteFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "FileText"
+        },
+        "TRASHED": {
+          "text": "In Trash",
+          "tone": "warning",
+          "icon": "Trash2"
+        },
+        "DELETED": {
+          "text": "Deleted for good",
+          "tone": "muted",
+          "icon": "XCircle"
+        }
+      }
+    },
+    "enums": {
+      "Note.category": {
+        "MEETING": {
+          "text": "Meeting",
+          "icon": "Users"
+        },
+        "TASK": {
+          "text": "Task",
+          "icon": "ListChecks"
+        },
+        "IDEA": {
+          "text": "Idea",
+          "icon": "Lightbulb"
+        },
+        "REPORT": {
+          "text": "Report",
+          "icon": "FileBarChart"
+        },
+        "OTHER": {
+          "text": "Other",
+          "icon": "Shapes"
+        }
+      },
+      "Attachment.fileType": {
+        "PDF": {
+          "text": "PDF"
+        },
+        "DOCUMENT": {
+          "text": "Document"
+        },
+        "SPREADSHEET": {
+          "text": "Spreadsheet"
+        },
+        "IMAGE": {
+          "text": "Image"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      }
+    },
+    "fields": {
+      "Note.noteDate": "Date",
+      "Note.body": "Content",
+      "Attachment.sizeKb": "Size (KB)",
+      "NoteTemplate.body": "Layout",
+      "NoteTemplate.isDefault": "Use for new daily note"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "AUTHOR": "today",
+      "MANAGER": "team-notes",
+      "ADMIN": "overview",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Author": {
+      "api": {
+        "list": "ADMIN|AUTHOR|MANAGER",
+        "detail": "ADMIN|AUTHOR|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "jobTitle",
+          "company"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "company"
+        ]
+      },
+      "detail": {
+        "include": {
+          "notes": [
+            "title",
+            "noteDate",
+            "category"
+          ]
+        }
+      }
+    },
+    "NoteTemplate": {
+      "api": {
+        "list": "AUTHOR|ADMIN",
+        "detail": "AUTHOR|ADMIN",
+        "create": "AUTHOR|ADMIN",
+        "update": "AUTHOR|ADMIN",
+        "delete": "AUTHOR|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "description",
+          "category",
+          "isDefault"
+        ],
+        "form": [
+          "author",
+          "name",
+          "description",
+          "body",
+          "category",
+          "isDefault"
+        ],
+        "search": [
+          "name",
+          "description"
+        ]
+      }
+    },
+    "Note": {
+      "api": {
+        "list": "AUTHOR|MANAGER|ADMIN",
+        "detail": "AUTHOR|MANAGER|ADMIN",
+        "create": "AUTHOR|ADMIN",
+        "update": "AUTHOR|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "noteDate",
+          "category",
+          "tags",
+          "pinned",
+          "state"
+        ],
+        "form": [
+          "title",
+          "noteDate",
+          "body",
+          "category",
+          "tags",
+          "pinned",
+          "template"
+        ],
+        "search": [
+          "title",
+          "tags",
+          "body"
+        ],
+        "dateField": "noteDate",
+        "filters": {
+          "dateFrom": {
+            "field": "noteDate",
+            "op": "gte"
+          },
+          "dateTo": {
+            "field": "noteDate",
+            "op": "lte"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "attachments": [
+            "fileName",
+            "fileType",
+            "sizeKb",
+            "file"
+          ]
+        }
+      }
+    },
+    "Attachment": {
+      "api": {
+        "list": "AUTHOR|MANAGER|ADMIN",
+        "detail": "AUTHOR|MANAGER|ADMIN",
+        "create": "AUTHOR|ADMIN",
+        "update": "AUTHOR|ADMIN",
+        "delete": "AUTHOR|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fileName",
+          "note",
+          "fileType",
+          "sizeKb",
+          "uploadedAt"
+        ],
+        "form": [
+          "note",
+          "fileName",
+          "file",
+          "fileType",
+          "sizeKb"
+        ],
+        "search": [
+          "fileName"
+        ],
+        "dateField": "uploadedAt"
+      }
+    },
+    "NoteVersion": {
+      "api": {
+        "list": "AUTHOR|ADMIN",
+        "detail": "AUTHOR|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "note",
+          "versionNumber",
+          "title",
+          "savedAt"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "savedAt",
+        "filters": {
+          "savedFrom": {
+            "field": "savedAt",
+            "op": "gte"
+          },
+          "savedBefore": {
+            "field": "savedAt",
+            "op": "lte"
+          }
+        }
+      }
+    }
+  }
+}

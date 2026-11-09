@@ -37,7 +37,7 @@ import { isPristineChassis, pruneChassis, type PruneResult } from '../app/prune'
 import { ManifestSchema, SeedCatalogSchema, SeedScenariosSchema, SeedUsersSchema, WorkflowFileSchema } from '../app/schema';
 import { TEXTS, textDoc } from '../app/text';
 import { withElementsReference } from '../app/views/elements-doc';
-import { createProjectShell } from './project';
+import { createProjectShell, ensureWebPackages } from './project';
 import { printGenResult } from './gen';
 
 export interface AppOpts {
@@ -246,6 +246,7 @@ export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number
     ownPrismaClient(root, true);
     return 0;
   }
+  await ensureWebPackages(root);
   const pins = applyPins(plan.pins, { apps: root });
   for (const c of pins.changes) console.log(`  pin:    ${c}`);
   if (!ownPrismaClient(root, false)) return 1;

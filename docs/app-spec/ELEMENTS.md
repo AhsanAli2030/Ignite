@@ -44,11 +44,11 @@ before/after screenshots of every page at desktop, phone and dark to show the lo
 
 ## The catalog
 
-45 elements. The simple tier is what a small site writes; the professional tier is what HAVEN (an Airbnb-class stays
+65 elements. The simple tier is what a small site writes; the professional tier is what HAVEN (an Airbnb-class stays
 marketplace, `specs/haven`) uses. Both are complete; nothing in the simple tier is a stub. Rows 25–34 are the page's
 own structure — its heading, the site's header and footer, form fields, cards, facts, status pills, empty states and
 tables — which every app used to rebuild in markup. Rows 35–45 are the **chrome blocks**: the pieces an app composes
-its own header and footer from, in its own markup (FORMAT.md §4.9, "Chrome"), so no two apps' headers need look alike.
+its own header and footer from, in its own markup (FORMAT.md §4.9, "Chrome"), so no two apps' headers need look alike. Rows 46–48 compose any page; rows 49–65 are for public and customer pages only (they come from Studio's website kit, by `bun run app:kit-sync`).
 
 | # | Element | Simple tier | Professional tier | Also fits |
 |---|---|---|---|---|
@@ -96,7 +96,27 @@ its own header and footer from, in its own markup (FORMAT.md §4.9, "Chrome"), s
 | 42 | `footerLinks` | `footer.columns` | titled columns, one row, or a list; `tel:` / `mailto:` lines by role | every footer |
 | 43 | `socialLinks` | `footer.social` as icons | icons with names, or names | public footers |
 | 44 | `smallPrint` | © year and brand | the note and the payment marks, inline or stacked | every footer |
-| 45 | `sideBar` | side navigation beside the page | an icon rail that opens on hover or keyboard focus as an opaque panel, or one that folds to its icons and back; collapsed, the brand, links and account control hide their words instead of being cut off | staff consoles, account areas |
+| 45 | `sideBar` | side navigation beside the page | an icon rail with its names as tooltips and a button that opens it beside the page, or one that starts open and folds to its icons; collapsed, the brand, links and account control hide their words instead of being cut off | staff consoles, account areas |
+| 46 | `band` | a tinted band | canvas, surface, ink or accent, its space and width; everything inside follows | any change of pace on a page |
+| 47 | `figures` | a ruled strip of live numbers | tiles, a line of words, or one lead figure; each from an entity, with a change against the period before | the top of a dashboard or report |
+| 48 | `drawing` | a line in the app's colours | a small mark of plain shapes: a stamp, a seal, a route | a look's signature |
+| 49 | `splitText` | a heading that rises in | by word, character or line | public pages |
+| 50 | `marquee` | a running strip | speed, direction, pause on hover | names, logos, press |
+| 51 | `countUp` | a number that counts up | money or number | public pages |
+| 52 | `imageReveal` | a photo that wipes in | direction and shape | public pages |
+| 53 | `pattern` | dots behind a band | grid or lines, gap, fade | public pages |
+| 54 | `grain` | a fine grain over a band | its strength | public pages |
+| 55 | `gradientField` | slow colour behind a band | its strength | public pages |
+| 56 | `imageCompare` | before and after with a handle | labels, shape, where it starts | repairs, renovations |
+| 57 | `shaderField` | a drawn field in the app's colours | five fields, where the words sit | technical businesses only |
+| 58 | `featureGrid` | what a business offers | eight arrangements, written out or from records | services, how it works |
+| 59 | `ctaBand` | one heading and one button | five arrangements | the end of a public page |
+| 60 | `priceTable` | what things cost | a table, cards or rows, one highlighted | prices, plans, menus |
+| 61 | `compareTable` | things side by side | a column highlighted, Yes and No as marks | plans, models |
+| 62 | `testimonials` | what people say | one large, columns or cards | reviews people really gave |
+| 63 | `teamGrid` | who works there | cards with a picture, or a list | staff, doctors, teachers |
+| 64 | `logoWall` | names a business can point to | a row or a running strip | clients, partners |
+| 65 | `timeline` | things in order | a line, steps, rows, or a sticky picture | how it works, a history |
 
 ## Using an element
 
@@ -225,7 +245,7 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 | [`featureList`](#featurelist) | What a thing has, with icons: its boolean fields that are true (labels from frontend.labels.fields, icons from frontend.labels.icons), the first few and the rest in a "Show all" dialog. | `list` `tiles` | 96 B / 223 B |
 | [`status`](#status) | A workflow state as a pill: the app's words for it (staff's, or the customer's), its tone and icon (frontend.labels.states). | `pill` `dot` `text` | 34 B / 84 B |
 | [`emptyState`](#emptystate) | Nothing here yet: an icon, a heading, a line and a way forward. | `plain` `dashed` `card` | 90 B / 174 B |
-| [`dataTable`](#datatable) | Rows as a table: columns of templates and status pills, a link per row and an empty state; on phones each row stacks into a card. | `lined` `striped` `cards` | 207 B / 465 B |
+| [`dataTable`](#datatable) | Rows as a table: columns of templates and status pills, a link per row and an empty state; on phones each row stacks into a card. | `lined` `striped` `cards` `rows` | 207 B / 465 B |
 | [`siteFooter`](#sitefooter) | The quick default footer, from data: the brand and a line about it, columns of links and lines, the small print and the theme switch. Every app that uses it gets the same footer; an app with its own look composes its footer from the chrome blocks (brand, footerLinks, socialLinks, smallPrint, themeToggle). | `columns` `minimal` `bigBrand` | 19 B / 351 B |
 | [`avatar`](#avatar) | A person or a place: their photo, or initials on a tinted disc, with an optional status badge. | `circle` `rounded` `square` | 49 B / 179 B |
 | [`avatars`](#avatars) | A stack of avatars with "+N" for the rest. | `overlap` `spaced` | 63 B / 119 B |
@@ -251,6 +271,26 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 | [`reviewSummary`](#reviewsummary) | A rating at a glance: the score, the count, category meters with icons, and a "guest favourite" laurel. | `full` `compact` `hero` | 106 B / 326 B |
 | [`thread`](#thread) | A conversation: day separators, grouped bubbles, system events, quick replies, optimistic send with retry, live updates. | `bubbles` `flat` | 144 B / 350 B |
 | [`chart`](#chart) | A number over time: columns, an area or a line by month, week or day, with tooltips and the previous period to compare. | `column` `area` `line` | 96 B / 190 B |
+| [`band`](#band) | A band of the page with its own colours: canvas, surface, ink or accent. Everything inside follows, with the space and width you give it. |  | 75 B / 161 B |
+| [`figures`](#figures) | The numbers a screen leads with, live from the data: a ruled strip, tiles, one line of words, or one lead figure with the rest beside it. | `ruled` `tiles` `inline` `lead` | 67 B / 332 B |
+| [`drawing`](#drawing) | A small picture of plain shapes in the app's own colours: the stamp, seal, route line or bent rule a look is known by. |  | 132 B / 280 B |
+| [`splitText`](#splittext) | A heading whose words rise into place when it scrolls into view. |  | 66 B / 91 B |
+| [`marquee`](#marquee) | A strip that runs across the page without stopping, and pauses under the pointer: names, logos, words. |  | 67 B / 123 B |
+| [`countUp`](#countup) | A number that counts up to its value when it scrolls into view. |  | 44 B / 67 B |
+| [`imageReveal`](#imagereveal) | A photograph that wipes into view as it scrolls in. |  | 91 B / 142 B |
+| [`pattern`](#pattern) | Dots, a grid or lines lying behind what is in its band, in the band's own colours. |  | 16 B / 54 B |
+| [`grain`](#grain) | A fine grain over its band, so a flat colour has some tooth. |  | 14 B / 28 B |
+| [`gradientField`](#gradientfield) | Slow soft colour moving behind its band, from the app's own accent. |  | 22 B / 38 B |
+| [`imageCompare`](#imagecompare) | Two pictures of one thing, with a handle to drag between before and after. |  | 114 B / 224 B |
+| [`shaderField`](#shaderfield) | A field drawn live in the app's colours behind its band. For a technical business only. |  | 41 B / 59 B |
+| [`featureGrid`](#featuregrid) | What a business offers, the steps of something, the reasons to choose it, drawn in one of eight ways. | `columns` `numbered` `rows` `cards` `tiles` `big` `line` `stack` | 90 B / 226 B |
+| [`ctaBand`](#ctaband) | The call to act: one heading and one button, across the page. | `stack` `split` `big` `line` `picture` | 89 B / 166 B |
+| [`priceTable`](#pricetable) | What things cost, as a table, cards or rows. | `table` `cards` `rows` | 79 B / 202 B |
+| [`compareTable`](#comparetable) | Things side by side, down a list of what they do. "Yes" and "No" are drawn as marks. |  | 85 B / 145 B |
+| [`testimonials`](#testimonials) | What people say about the business: one large, in columns, or as cards. | `big` `columns` `cards` | 92 B / 151 B |
+| [`teamGrid`](#teamgrid) | Who works there: cards with a picture, or a list. | `cards` `list` | 70 B / 173 B |
+| [`logoWall`](#logowall) | The names a business can point to, as a row or a running strip. | `row` `marquee` | 43 B / 102 B |
+| [`timeline`](#timeline) | Things in order: a line, numbered steps, rows, or a sticky picture beside them. | `line` `steps` `rows` `sticky` | 65 B / 125 B |
 | [`brand`](#brand) | The app's brand (frontend.brand): its mark and name as a link home — a mark and the name, the mark alone, the name alone in the display face, or stacked. | `inline` `mark` `name` `stacked` | 14 B / 93 B |
 | [`navLinks`](#navlinks) | A row or list of links — written here, or a frontend.menus key (by role, with live badges) — marking the current page. Hidden on phones unless it scrolls or shows: a mobileNav holds them there. | `plain` `underline` `pill` `list` | 64 B / 105 B |
 | [`accountMenu`](#accountmenu) | The account control (frontend.navbar.account): signed in, your role's links and sign out behind a trigger the app chooses — a face, a pill, a name, words, an icon or a button — in a dropdown or a side sheet; signed out, a menu, inline links, one button or nothing. | `face` `pill` `name` `text` `icon` `button` | 20 B / 147 B |
@@ -258,7 +298,7 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 | [`mobileNav`](#mobilenav) | A menu button opening a sheet (or the whole screen) with the brand, the header's links, actions, the account's links and sign out, notes and the theme — on phones, up to tablets, or always. | `sheet` `full` | 18 B / 153 B |
 | [`bell`](#bell) | The notifications bell (frontend.navbar.notifications): the unread count and the latest few, for people signed in. | `icon` | 13 B / 45 B |
 | [`headerBar`](#headerbar) | The header landmark that knows the scroll: sticky, static, over the first section (clear until scrolled), or hiding while scrolling down. Its data-state is top, scrolled or hidden. | `sticky` `static` `overlay` `autoHide` | 46 B / 237 B |
-| [`sideBar`](#sidebar) | Side navigation that can't be drawn wrong: beside the page in its flow (the page and footer are never under it, nothing is offset), sticky at full height from md up, hidden on phones (a mobileNav carries its links there). `rail` shows icons until hovered or focused from the keyboard, then opens as an opaque panel over the page; `toggle` collapses to icons and back with a button; `open` stays open. While collapsed, the blocks inside hide their words instead of being cut off. A chrome's top-level sideBar is placed by the compiler. | `open` `rail` `toggle` | 100 B / 288 B |
+| [`sideBar`](#sidebar) | Side navigation that can't be drawn wrong: beside the page in its flow (the page and footer are never under it, nothing is offset), sticky at full height from md up, hidden on phones (a mobileNav carries its links there). `rail` shows icons with their names as tooltips and opens with a button; `toggle` starts open and folds to icons with the same button; `open` stays open. It always stays beside the page, never over it, and the choice is remembered on the device. While collapsed, the blocks inside hide their words instead of being cut off. A chrome's top-level sideBar is placed by the compiler. | `open` `rail` `toggle` | 100 B / 288 B |
 | [`footerLinks`](#footerlinks) | Columns of links and lines (default frontend.footer.columns): titled columns, one row, or a stacked list. | `columns` `inline` `list` | 20 B / 166 B |
 | [`socialLinks`](#sociallinks) | The social links (frontend.footer.social): icons, icons with names, or names. | `icons` `plain` `text` | 20 B / 37 B |
 | [`smallPrint`](#smallprint) | The small print: © year and brand, the note (frontend.footer.note) and the payment marks (frontend.footer.payments). | `inline` `stacked` | 19 B / 75 B |
@@ -916,7 +956,7 @@ Drawn by `runtime/web/el-table.tsx` (`ElTable`). Best in: every staff list: rese
 | `to` | row link |  | the page a row opens |
 | `empty` | template text |  | the line when there are no rows |
 | `caption` | template text |  | what the table holds (read out, and the heading of the phone layout) |
-| `variant` | `lined` · `striped` · `cards` |  | the preset; the first is the default |
+| `variant` | `lined` · `striped` · `cards` · `rows` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "table": "…" }` |
 | `class` | classes |  | on the root |
 
@@ -2713,19 +2753,22 @@ Drawn by `runtime/web/el-chart.tsx` (`ElChart`). Best in: every dashboard: earni
 
 | Prop | Kind | Required | What it does |
 |---|---|---|---|
-| `source` | data source | yes | the rows |
-| `field` | string | yes | the numeric field summed per period (or "count") |
-| `date` | string | yes | the date field that places each row |
+| `source` | data source |  | the rows |
+| `field` | string |  | the numeric field summed per period or category (or "count") |
+| `date` | string |  | the date field that places each row |
 | `by` | `month` · `week` · `day` |  | month, week or day |
 | `periods` | number |  | how many periods back from now (default 12) |
 | `format` | `money` · `number` |  | money or number |
 | `title` | template text |  | the chart's title (also its accessible name) |
 | `compare` | boolean |  | the total against the previous span |
+| `type` | `bars` · `stackedBars` · `line` · `area` · `donut` · `progressRing` · `gauge` · `radar` · `calendarHeatmap` · `treemap` · `sankey` · `funnel` · `waterfall` · `slope` · `milestoneTrack` · `starRatings` |  | one of the kit's drawings instead of columns, area or line over time: over `date`, or over the categories of `group` |
+| `group` | string |  | with a `type`: the field whose values are the categories (a state, an enum, a relation) |
+| `rows` | rows of words |  | with a `type`: the figures written out, as { label, value } (each drawing says what it reads) |
 | `variant` | `column` · `area` · `line` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "header": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="chart"`, each with `data-part`): `root`, `header`, `title`, `total`, `delta`, `plot`, `bar`, `area`, `axis`, `tooltip`.
+**Parts** (`data-el="chart"`, each with `data-part`): `root`, `header`, `title`, `total`, `delta`, `plot`, `bar`, `area`, `axis`, `tooltip`, `empty`.
 
 **Accessibility:** a figure with a caption; the data is also a visually hidden table; the period the arrow keys are on is announced (polite).
 
@@ -2738,6 +2781,1220 @@ Drawn by `runtime/web/el-chart.tsx` (`ElChart`). Best in: every dashboard: earni
 
 - `el.chart.label`: "Chart"
 - `el.chart.delta`: "{pct} vs the period before"
+
+### `band`
+
+A band of the page with its own colours: canvas, surface, ink or accent. Everything inside follows, with the space and width you give it.
+
+Drawn by `runtime/web/el-band.tsx` (`ElBand`). Best in: a page with a change of pace: a dark band of proof, a quiet band of details, a closing call to act.
+
+**Simple** (75 bytes of manifest):
+
+```json
+{
+  "el": "band",
+  "tone": "surface",
+  "children": [
+    {
+      "el": "h2",
+      "text": "What we do"
+    }
+  ]
+}
+```
+
+**Professional** (161 bytes):
+
+```json
+{
+  "el": "band",
+  "tone": "ink",
+  "pad": "lg",
+  "width": "narrow",
+  "label": "Why people choose us",
+  "children": [
+    {
+      "el": "h2",
+      "class": "text-title",
+      "text": "Why people choose us"
+    }
+  ]
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `tone` | `canvas` · `surface` · `ink` · `accent` |  | its colours |
+| `pad` | `none` · `sm` · `md` · `lg` |  | space above and below (default md) |
+| `width` | `narrow` · `default` · `wide` · `full` |  | how far its content runs (default default); it runs edge to edge only on a page with layout: full |
+| `label` | template text |  | names the band for a screen reader, when it has no heading |
+| `children` | child nodes | yes | what is in the band |
+| `variant` |  |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "inner": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="band"`, each with `data-part`): `root`, `inner`.
+
+**Accessibility:** a section, named when `label` is given; its colours are worked out to read on every tone.
+
+### `figures`
+
+The numbers a screen leads with, live from the data: a ruled strip, tiles, one line of words, or one lead figure with the rest beside it.
+
+Drawn by `runtime/web/el-figures.tsx` (`ElFigures`). Best in: the top of any dashboard or report, without a row of identical cards.
+
+**Simple** (67 bytes of manifest):
+
+```json
+{
+  "el": "figures",
+  "items": [
+    {
+      "label": "Open orders",
+      "entity": "Order"
+    }
+  ]
+}
+```
+
+**Professional** (332 bytes):
+
+```json
+{
+  "el": "figures",
+  "variant": "lead",
+  "items": [
+    {
+      "label": "Takings this month",
+      "entity": "Payment",
+      "metric": "sum.amountCents",
+      "period": "30d",
+      "format": "money",
+      "compare": true
+    },
+    {
+      "label": "Waiting to confirm",
+      "entity": "Order",
+      "state": [
+        "PLACED"
+      ],
+      "to": {
+        "page": "orders"
+      }
+    },
+    {
+      "label": "Out for delivery",
+      "entity": "Order",
+      "state": [
+        "OUT_FOR_DELIVERY"
+      ]
+    }
+  ]
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `items` | list of objects | yes | the figures |
+| `items[].label` | template text | yes | what the number is |
+| `items[].entity` | string |  | live: the entity it counts |
+| `items[].metric` | string |  | total (default), sum.<field>, avg.<field>, by.<field> or by.<field>.<VALUE> |
+| `items[].period` | `today` · `7d` · `30d` · `90d` · `all` |  | only this recent |
+| `items[].state` | strings |  | only records in these states |
+| `items[].compare` | boolean |  | with the change against the period before (needs a period) |
+| `items[].value` | value |  | or a value the page already has, instead of an entity |
+| `items[].format` | `count` · `money` |  | count (default) or money |
+| `items[].hint` | template text |  | a line under it |
+| `items[].to` | page link |  | the page it opens (the whole figure is the link) |
+| `variant` | `ruled` · `tiles` · `inline` · `lead` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "item": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="figures"`, each with `data-part`): `root`, `item`, `label`, `value`, `delta`, `hint`.
+
+**Accessibility:** plain text that a screen reader reads as label and value; a figure with `to` is one link.
+
+**Keyboard:**
+
+- Tab reaches a figure that links; Enter opens it
+
+### `drawing`
+
+A small picture of plain shapes in the app's own colours: the stamp, seal, route line or bent rule a look is known by.
+
+Drawn by `runtime/web/el-drawing.tsx` (`ElDrawing`). Best in: a signature mark in a look: colours are the app's, so it follows light, dark and every tone.
+
+**Simple** (132 bytes of manifest):
+
+```json
+{
+  "el": "drawing",
+  "viewBox": "0 0 120 24",
+  "shapes": [
+    {
+      "kind": "line",
+      "x1": 0,
+      "y1": 12,
+      "x2": 120,
+      "y2": 12,
+      "stroke": "border",
+      "strokeWidth": 1
+    }
+  ]
+}
+```
+
+**Professional** (280 bytes):
+
+```json
+{
+  "el": "drawing",
+  "viewBox": "0 0 96 96",
+  "label": "Stamped as approved",
+  "height": 72,
+  "shapes": [
+    {
+      "kind": "circle",
+      "cx": 48,
+      "cy": 48,
+      "r": 44,
+      "fill": "none",
+      "stroke": "mark",
+      "strokeWidth": 2
+    },
+    {
+      "kind": "path",
+      "d": "M28 50 L43 64 L70 34",
+      "fill": "none",
+      "stroke": "mark",
+      "strokeWidth": 5,
+      "round": true
+    }
+  ]
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `viewBox` | string | yes | its coordinates, "0 0 width height" |
+| `label` | template text |  | what it shows, for a screen reader; left out, it is decoration |
+| `height` | number |  | its height in pixels (default: as wide as its column allows) |
+| `shapes` | list of objects | yes | the shapes, back to front |
+| `shapes[].kind` | `rect` · `circle` · `ellipse` · `line` · `path` · `polyline` · `polygon` · `text` | yes | the shape |
+| `shapes[].x` | number |  | a rect's left, or a text's anchor |
+| `shapes[].y` | number |  | a rect's top, or a text's baseline |
+| `shapes[].width` | number |  | a rect's width |
+| `shapes[].height` | number |  | a rect's height |
+| `shapes[].cx` | number |  | a circle's or ellipse's centre |
+| `shapes[].cy` | number |  | a circle's or ellipse's centre |
+| `shapes[].r` | number |  | a circle's radius |
+| `shapes[].rx` | number |  | a rect's corner, or an ellipse's width radius |
+| `shapes[].ry` | number |  | an ellipse's height radius |
+| `shapes[].x1` | number |  | where a line starts |
+| `shapes[].y1` | number |  | where a line starts |
+| `shapes[].x2` | number |  | where a line ends |
+| `shapes[].y2` | number |  | where a line ends |
+| `shapes[].d` | string |  | a path's data |
+| `shapes[].points` | string |  | a polyline's or polygon's points |
+| `shapes[].text` | template text |  | the words of a text shape |
+| `shapes[].size` | number |  | a text shape's size |
+| `shapes[].anchor` | `start` · `middle` · `end` |  | how a text shape aligns on x |
+| `shapes[].weight` | number |  | a text shape's weight |
+| `shapes[].fill` | `none` · `current` · `foreground` · `muted` · `background` · `surface` · `card` · `border` · `primary` · `primary-foreground` · `mark` |  | a colour of the app |
+| `shapes[].stroke` | `none` · `current` · `foreground` · `muted` · `background` · `surface` · `card` · `border` · `primary` · `primary-foreground` · `mark` |  | a colour of the app |
+| `shapes[].strokeWidth` | number |  | line width |
+| `shapes[].strokeDasharray` | string |  | dash pattern, e.g. "4 3" |
+| `shapes[].opacity` | number |  | 0 to 1 |
+| `shapes[].round` | boolean |  | round the ends and corners of its line |
+| `variant` |  |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "root": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="drawing"`, each with `data-part`): `root`.
+
+**Accessibility:** an image named by `label`, or hidden from screen readers when it has none.
+
+### `splitText`
+
+A heading whose words rise into place when it scrolls into view.
+
+Drawn by `runtime/web/el-motion.tsx` (`ElSplitText`). Best in: the one heading on a public page that deserves an entrance.
+
+**Simple** (66 bytes of manifest):
+
+```json
+{
+  "el": "splitText",
+  "text": "Five chairs. Your name on one of them."
+}
+```
+
+**Professional** (91 bytes):
+
+```json
+{
+  "el": "splitText",
+  "text": "Five chairs. Your name on one of them.",
+  "level": "h1",
+  "by": "line"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `text` | template text | yes | the words; a line break forces a new line |
+| `level` | `h1` · `h2` · `h3` · `p` |  | its tag (default h2) |
+| `by` | `word` · `char` · `line` |  | what rises together (default word) |
+| `variant` |  |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "root": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="splitText"`, each with `data-part`): `root`.
+
+**Accessibility:** read once as whole words; with reduced motion it does not move.
+
+### `marquee`
+
+A strip that runs across the page without stopping, and pauses under the pointer: names, logos, words.
+
+Drawn by `runtime/web/el-motion.tsx` (`ElMarquee`). Best in: clients, places, press mentions on a public page.
+
+**Simple** (67 bytes of manifest):
+
+```json
+{
+  "el": "marquee",
+  "children": [
+    {
+      "el": "span",
+      "text": "Open every day"
+    }
+  ]
+}
+```
+
+**Professional** (123 bytes):
+
+```json
+{
+  "el": "marquee",
+  "speed": 40,
+  "reverse": true,
+  "gap": 48,
+  "children": [
+    {
+      "el": "span",
+      "class": "text-title",
+      "text": "Open every day"
+    }
+  ]
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `speed` | number |  | pixels a second |
+| `reverse` | boolean |  | run left to right |
+| `gap` | number |  | pixels between items |
+| `children` | child nodes | yes | what runs |
+| `variant` |  |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "root": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="marquee"`, each with `data-part`): `root`.
+
+**Accessibility:** its copies are hidden from screen readers; with reduced motion it stands still and can be scrolled.
+
+### `countUp`
+
+A number that counts up to its value when it scrolls into view.
+
+Drawn by `runtime/web/el-motion.tsx` (`ElCountUp`). Best in: a figure on a public page worth pausing on.
+
+**Simple** (44 bytes of manifest):
+
+```json
+{
+  "el": "countUp",
+  "value": "$page.stats.total"
+}
+```
+
+**Professional** (67 bytes):
+
+```json
+{
+  "el": "countUp",
+  "value": "$page.stats.raisedCents",
+  "format": "money"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `value` | value | yes | the figure |
+| `format` | `money` · `number` · `text` |  | money, number, or text as it stands (default text) |
+| `variant` |  |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "root": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="countUp"`, each with `data-part`): `root`.
+
+**Accessibility:** the screen reader gets the final figure.
+
+### `imageReveal`
+
+A photograph that wipes into view as it scrolls in.
+
+Drawn by `runtime/web/el-motion.tsx` (`ElImageReveal`). Best in: the picture a public section is built around.
+
+**Simple** (91 bytes of manifest):
+
+```json
+{
+  "el": "imageReveal",
+  "src": "unsplash:1506744038136-46273834b3fb",
+  "alt": "The valley at dawn"
+}
+```
+
+**Professional** (142 bytes):
+
+```json
+{
+  "el": "imageReveal",
+  "src": "unsplash:1506744038136-46273834b3fb",
+  "alt": "The valley at dawn",
+  "aspect": "16/9",
+  "direction": "left",
+  "priority": true
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `src` | value (string) | yes | unsplash:<id>, a URL, or a field holding one |
+| `alt` | template text |  | the photo in words |
+| `aspect` | string |  | its shape, like 4/3 (the space is held from the first paint) |
+| `direction` | `up` · `down` · `left` · `right` |  | the way the wipe travels |
+| `priority` | boolean |  | load it first: the page's opening picture |
+| `variant` |  |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "root": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="imageReveal"`, each with `data-part`): `root`.
+
+**Accessibility:** a plain image with its alt; with reduced motion it simply shows.
+
+### `pattern`
+
+Dots, a grid or lines lying behind what is in its band, in the band's own colours.
+
+Drawn by `runtime/web/el-effects.tsx` (`ElPattern`). Best in: inside a band on a public page.
+
+**Simple** (16 bytes of manifest):
+
+```json
+{
+  "el": "pattern"
+}
+```
+
+**Professional** (54 bytes):
+
+```json
+{
+  "el": "pattern",
+  "kind": "grid",
+  "gap": 32,
+  "fade": "edges"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `kind` | `dots` · `grid` · `lines` |  | the marks (default dots) |
+| `gap` | number |  | pixels between marks |
+| `fade` | string |  | where it fades out |
+| `variant` |  |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "root": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="pattern"`, each with `data-part`): `root`.
+
+**Accessibility:** decoration, hidden from screen readers.
+
+### `grain`
+
+A fine grain over its band, so a flat colour has some tooth.
+
+Drawn by `runtime/web/el-effects.tsx` (`ElGrain`). Best in: inside a band on a public page.
+
+**Simple** (14 bytes of manifest):
+
+```json
+{
+  "el": "grain"
+}
+```
+
+**Professional** (28 bytes):
+
+```json
+{
+  "el": "grain",
+  "opacity": 0.2
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `opacity` | number |  | 0 to 1 |
+| `variant` |  |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "root": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="grain"`, each with `data-part`): `root`.
+
+**Accessibility:** decoration, hidden from screen readers.
+
+### `gradientField`
+
+Slow soft colour moving behind its band, from the app's own accent.
+
+Drawn by `runtime/web/el-effects.tsx` (`ElGradientField`). Best in: inside a band on a public page.
+
+**Simple** (22 bytes of manifest):
+
+```json
+{
+  "el": "gradientField"
+}
+```
+
+**Professional** (38 bytes):
+
+```json
+{
+  "el": "gradientField",
+  "intensity": 0.4
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `intensity` | number |  | how strongly the colours show, 0 to 1 |
+| `variant` |  |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "root": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="gradientField"`, each with `data-part`): `root`.
+
+**Accessibility:** decoration, hidden from screen readers; still with reduced motion.
+
+### `imageCompare`
+
+Two pictures of one thing, with a handle to drag between before and after.
+
+Drawn by `runtime/web/el-effects.tsx` (`ElImageCompare`). Best in: renovations, repairs, restorations, before and after work.
+
+**Simple** (114 bytes of manifest):
+
+```json
+{
+  "el": "imageCompare",
+  "before": "unsplash:1506744038136-46273834b3fb",
+  "after": "unsplash:1469474968028-56623f02e42e"
+}
+```
+
+**Professional** (224 bytes):
+
+```json
+{
+  "el": "imageCompare",
+  "before": "unsplash:1506744038136-46273834b3fb",
+  "beforeAlt": "Before",
+  "after": "unsplash:1469474968028-56623f02e42e",
+  "afterAlt": "After",
+  "beforeLabel": "Before",
+  "afterLabel": "After",
+  "aspect": "3/2",
+  "start": 40
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `before` | value (string) | yes | the first picture |
+| `beforeAlt` | template text |  | the first picture in words |
+| `after` | value (string) | yes | the second picture |
+| `afterAlt` | template text |  | the second picture in words |
+| `beforeLabel` | template text |  | a label on the first |
+| `afterLabel` | template text |  | a label on the second |
+| `aspect` | string |  | its shape, like 3/2 |
+| `start` | number |  | where the divide starts, 0 to 100 |
+| `variant` |  |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "root": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="imageCompare"`, each with `data-part`): `root`.
+
+**Accessibility:** the handle is a slider: its value is how much of the first picture shows.
+
+**Keyboard:**
+
+- Arrow keys move the divide
+- Home and End go to either end
+
+### `shaderField`
+
+A field drawn live in the app's colours behind its band. For a technical business only.
+
+Drawn by `runtime/web/el-effects.tsx` (`ElShaderField`). Best in: software, data, science and hardware businesses, once on a page.
+
+**Simple** (41 bytes of manifest):
+
+```json
+{
+  "el": "shaderField",
+  "kind": "dot-terrain"
+}
+```
+
+**Professional** (59 bytes):
+
+```json
+{
+  "el": "shaderField",
+  "kind": "contour-lines",
+  "textAt": "left"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `kind` | `dot-terrain` · `contour-lines` · `ridgeline` · `halftone-screen` · `grain-gradient` | yes | the field |
+| `textAt` | `left` · `right` · `center` · `none` |  | where the words over it sit |
+| `seed` | number |  | moves its composition |
+| `variant` |  |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "root": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="shaderField"`, each with `data-part`): `root`.
+
+**Accessibility:** decoration, hidden from screen readers; still with reduced motion or no graphics support.
+
+### `featureGrid`
+
+What a business offers, the steps of something, the reasons to choose it, drawn in one of eight ways.
+
+Drawn by `runtime/web/el-sections.tsx` (`ElFeatureGrid`). Best in: services, features, how it works.
+
+**Simple** (90 bytes of manifest):
+
+```json
+{
+  "el": "featureGrid",
+  "heading": "What we do",
+  "items": [
+    {
+      "title": "Cuts",
+      "text": "Any length"
+    }
+  ]
+}
+```
+
+**Professional** (226 bytes):
+
+```json
+{
+  "el": "featureGrid",
+  "variant": "tiles",
+  "heading": "What we do",
+  "tone": "surface",
+  "columns": 3,
+  "source": {
+    "entity": "Service",
+    "public": true
+  },
+  "as": "s",
+  "item": {
+    "title": "{$s.name}",
+    "text": "{$s.summary}",
+    "price": "{money:$s.priceCents}"
+  }
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `tone` | `canvas` · `surface` · `ink` · `accent` |  | its colours (default canvas) |
+| `level` | `h1` · `h2` |  | h1 on the page's first section (default h2) |
+| `eyebrow` | template text |  | a small label over the heading |
+| `heading` | template text |  | the heading |
+| `body` | template text |  | a line or two under the heading |
+| `note` | template text |  | a closing line after the content |
+| `cta` | object |  | one button |
+| `cta.label` | template text | yes | the button's words |
+| `cta.to` | page link | yes | the page it opens |
+| `head` | `top` · `side` · `center` · `none` |  | where the heading sits |
+| `size` | `lede` · `title` · `display` |  | how large the heading is |
+| `width` | `narrow` · `default` · `wide` |  | how far it runs |
+| `pad` | `sm` · `md` · `lg` |  | space above and below |
+| `frame` | `band` · `panel` |  | a band across the page, or a panel laid on it |
+| `lines` | boolean |  | thin lines between things |
+| `labels` | `none` · `sentence-case` · `pills` · `uppercase-tracked` |  | how small labels are set |
+| `motion` | strings |  | how it moves: reveal, stagger, count-up, tilt, magnetic, image-reveal |
+| `items` | list of objects |  | the things, written out |
+| `items[].title` | template text | yes | its name |
+| `items[].text` | template text |  | a line about it |
+| `items[].price` | template text |  | a price |
+| `items[].photo` | value (string) |  | a picture |
+| `items[].alt` | template text |  | the picture in words |
+| `items[].label` | template text |  | a link's words |
+| `items[].to` | page link |  | the page it opens |
+| `source` | data source |  | or the records to draw them from |
+| `as` | string |  | the name of one row in the row templates (default "p"), e.g. "{$p.title}" |
+| `item` | object |  | with a `source`: what each record shows ($p is the row) |
+| `item.title` | row template | yes | its name |
+| `item.text` | row template |  | a line about it |
+| `item.price` | row template |  | a price |
+| `item.photo` | row value |  | a picture |
+| `item.alt` | row template |  | the picture in words |
+| `item.label` | row template |  | a link's words |
+| `item.to` | row link |  | the page it opens |
+| `columns` | number |  | 2, 3 or 4 |
+| `aspect` | string |  | the shape of its pictures, like 4/3 |
+| `variant` | `columns` · `numbered` · `rows` · `cards` · `tiles` · `big` · `line` · `stack` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "outer": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="featureGrid"`, each with `data-part`): `root`, `outer`, `inner`, `heading`, `eyebrow`, `body`, `item`, `title`, `text`, `figure`.
+
+**Accessibility:** a section with a heading; its items are a list.
+
+### `ctaBand`
+
+The call to act: one heading and one button, across the page.
+
+Drawn by `runtime/web/el-sections.tsx` (`ElCtaBand`). Best in: the end of a public page.
+
+**Simple** (89 bytes of manifest):
+
+```json
+{
+  "el": "ctaBand",
+  "heading": "Book a chair",
+  "cta": {
+    "label": "Book now",
+    "to": {
+      "page": "home"
+    }
+  }
+}
+```
+
+**Professional** (166 bytes):
+
+```json
+{
+  "el": "ctaBand",
+  "variant": "split",
+  "tone": "accent",
+  "heading": "Book a chair",
+  "body": "Cancel free until the day before.",
+  "cta": {
+    "label": "Book now",
+    "to": {
+      "page": "home"
+    }
+  }
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `tone` | `canvas` · `surface` · `ink` · `accent` |  | its colours (default canvas) |
+| `level` | `h1` · `h2` |  | h1 on the page's first section (default h2) |
+| `eyebrow` | template text |  | a small label over the heading |
+| `heading` | template text |  | the heading |
+| `body` | template text |  | a line or two under the heading |
+| `note` | template text |  | a closing line after the content |
+| `cta` | object |  | one button |
+| `cta.label` | template text | yes | the button's words |
+| `cta.to` | page link | yes | the page it opens |
+| `head` | `top` · `side` · `center` · `none` |  | where the heading sits |
+| `size` | `lede` · `title` · `display` |  | how large the heading is |
+| `width` | `narrow` · `default` · `wide` |  | how far it runs |
+| `pad` | `sm` · `md` · `lg` |  | space above and below |
+| `frame` | `band` · `panel` |  | a band across the page, or a panel laid on it |
+| `lines` | boolean |  | thin lines between things |
+| `labels` | `none` · `sentence-case` · `pills` · `uppercase-tracked` |  | how small labels are set |
+| `motion` | strings |  | how it moves: reveal, stagger, count-up, tilt, magnetic, image-reveal |
+| `photo` | value (string) |  | a picture (variant picture) |
+| `alt` | template text |  | the picture in words |
+| `variant` | `stack` · `split` · `big` · `line` · `picture` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "outer": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="ctaBand"`, each with `data-part`): `root`, `outer`, `inner`, `heading`, `eyebrow`, `body`, `item`, `title`, `text`, `figure`.
+
+**Accessibility:** a section with a heading and one link.
+
+### `priceTable`
+
+What things cost, as a table, cards or rows.
+
+Drawn by `runtime/web/el-sections.tsx` (`ElPriceTable`). Best in: prices, plans, menus.
+
+**Simple** (79 bytes of manifest):
+
+```json
+{
+  "el": "priceTable",
+  "heading": "Prices",
+  "items": [
+    {
+      "title": "Cut",
+      "price": "£40"
+    }
+  ]
+}
+```
+
+**Professional** (202 bytes):
+
+```json
+{
+  "el": "priceTable",
+  "variant": "cards",
+  "heading": "Plans",
+  "highlight": 1,
+  "source": {
+    "entity": "Plan",
+    "public": true
+  },
+  "as": "p",
+  "item": {
+    "title": "{$p.name}",
+    "text": "{$p.summary}",
+    "price": "{money:$p.priceCents}"
+  }
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `tone` | `canvas` · `surface` · `ink` · `accent` |  | its colours (default canvas) |
+| `level` | `h1` · `h2` |  | h1 on the page's first section (default h2) |
+| `eyebrow` | template text |  | a small label over the heading |
+| `heading` | template text |  | the heading |
+| `body` | template text |  | a line or two under the heading |
+| `note` | template text |  | a closing line after the content |
+| `cta` | object |  | one button |
+| `cta.label` | template text | yes | the button's words |
+| `cta.to` | page link | yes | the page it opens |
+| `head` | `top` · `side` · `center` · `none` |  | where the heading sits |
+| `size` | `lede` · `title` · `display` |  | how large the heading is |
+| `width` | `narrow` · `default` · `wide` |  | how far it runs |
+| `pad` | `sm` · `md` · `lg` |  | space above and below |
+| `frame` | `band` · `panel` |  | a band across the page, or a panel laid on it |
+| `lines` | boolean |  | thin lines between things |
+| `labels` | `none` · `sentence-case` · `pills` · `uppercase-tracked` |  | how small labels are set |
+| `motion` | strings |  | how it moves: reveal, stagger, count-up, tilt, magnetic, image-reveal |
+| `items` | list of objects |  | the prices, written out |
+| `items[].title` | template text | yes | its name |
+| `items[].text` | template text |  | a line about it |
+| `items[].price` | template text | yes | its price |
+| `items[].label` | template text |  | a link's words |
+| `items[].to` | page link |  | the page it opens |
+| `source` | data source |  | or the records to draw them from |
+| `as` | string |  | the name of one row in the row templates (default "p"), e.g. "{$p.title}" |
+| `item` | object |  | with a `source`: what each record shows ($p is the row) |
+| `item.title` | row template | yes | its name |
+| `item.text` | row template |  | a line about it |
+| `item.price` | row template | yes | its price |
+| `item.label` | row template |  | a link's words |
+| `item.to` | row link |  | the page it opens |
+| `highlight` | number |  | the one to draw attention to, by its place in the list (from 0) |
+| `columns` | strings |  | the headings of the table's three columns |
+| `variant` | `table` · `cards` · `rows` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "outer": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="priceTable"`, each with `data-part`): `root`, `outer`, `inner`, `heading`, `eyebrow`, `body`, `item`, `title`, `text`, `figure`.
+
+**Accessibility:** a real table, or a list.
+
+### `compareTable`
+
+Things side by side, down a list of what they do. "Yes" and "No" are drawn as marks.
+
+Drawn by `runtime/web/el-sections.tsx` (`ElCompareTable`). Best in: plans, models, us against them.
+
+**Simple** (85 bytes of manifest):
+
+```json
+{
+  "el": "compareTable",
+  "columns": [
+    "Basic",
+    "Plus"
+  ],
+  "rows": [
+    [
+      "Free returns",
+      "No",
+      "Yes"
+    ]
+  ]
+}
+```
+
+**Professional** (145 bytes):
+
+```json
+{
+  "el": "compareTable",
+  "heading": "Which one",
+  "columns": [
+    "Basic",
+    "Plus"
+  ],
+  "highlight": 1,
+  "corner": "What you get",
+  "rows": [
+    [
+      "Free returns",
+      "No",
+      "Yes"
+    ]
+  ]
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `tone` | `canvas` · `surface` · `ink` · `accent` |  | its colours (default canvas) |
+| `level` | `h1` · `h2` |  | h1 on the page's first section (default h2) |
+| `eyebrow` | template text |  | a small label over the heading |
+| `heading` | template text |  | the heading |
+| `body` | template text |  | a line or two under the heading |
+| `note` | template text |  | a closing line after the content |
+| `cta` | object |  | one button |
+| `cta.label` | template text | yes | the button's words |
+| `cta.to` | page link | yes | the page it opens |
+| `head` | `top` · `side` · `center` · `none` |  | where the heading sits |
+| `size` | `lede` · `title` · `display` |  | how large the heading is |
+| `width` | `narrow` · `default` · `wide` |  | how far it runs |
+| `pad` | `sm` · `md` · `lg` |  | space above and below |
+| `frame` | `band` · `panel` |  | a band across the page, or a panel laid on it |
+| `lines` | boolean |  | thin lines between things |
+| `labels` | `none` · `sentence-case` · `pills` · `uppercase-tracked` |  | how small labels are set |
+| `motion` | strings |  | how it moves: reveal, stagger, count-up, tilt, magnetic, image-reveal |
+| `columns` | strings | yes | the things compared |
+| `rows` | rows of words | yes | one row a line: its name, then one cell per column |
+| `highlight` | number |  | the column to draw attention to, from 0 |
+| `corner` | template text |  | the words at the top left |
+| `variant` |  |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "outer": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="compareTable"`, each with `data-part`): `root`, `outer`, `inner`, `heading`, `eyebrow`, `body`, `item`, `title`, `text`, `figure`.
+
+**Accessibility:** a real table with row and column headers; the marks have words for screen readers.
+
+### `testimonials`
+
+What people say about the business: one large, in columns, or as cards.
+
+Drawn by `runtime/web/el-sections.tsx` (`ElTestimonials`). Best in: reviews people really gave: never made up.
+
+**Simple** (92 bytes of manifest):
+
+```json
+{
+  "el": "testimonials",
+  "items": [
+    {
+      "title": "They remembered my name.",
+      "text": "Ana, a regular"
+    }
+  ]
+}
+```
+
+**Professional** (151 bytes):
+
+```json
+{
+  "el": "testimonials",
+  "variant": "big",
+  "tone": "ink",
+  "source": {
+    "entity": "Review",
+    "public": true
+  },
+  "as": "r",
+  "item": {
+    "title": "{$r.quote}",
+    "text": "{$r.name}"
+  }
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `tone` | `canvas` · `surface` · `ink` · `accent` |  | its colours (default canvas) |
+| `level` | `h1` · `h2` |  | h1 on the page's first section (default h2) |
+| `eyebrow` | template text |  | a small label over the heading |
+| `heading` | template text |  | the heading |
+| `body` | template text |  | a line or two under the heading |
+| `note` | template text |  | a closing line after the content |
+| `cta` | object |  | one button |
+| `cta.label` | template text | yes | the button's words |
+| `cta.to` | page link | yes | the page it opens |
+| `head` | `top` · `side` · `center` · `none` |  | where the heading sits |
+| `size` | `lede` · `title` · `display` |  | how large the heading is |
+| `width` | `narrow` · `default` · `wide` |  | how far it runs |
+| `pad` | `sm` · `md` · `lg` |  | space above and below |
+| `frame` | `band` · `panel` |  | a band across the page, or a panel laid on it |
+| `lines` | boolean |  | thin lines between things |
+| `labels` | `none` · `sentence-case` · `pills` · `uppercase-tracked` |  | how small labels are set |
+| `motion` | strings |  | how it moves: reveal, stagger, count-up, tilt, magnetic, image-reveal |
+| `items` | list of objects |  | the quotes, written out: title is the words, text who said them |
+| `items[].title` | template text | yes | its name |
+| `items[].text` | template text |  | a line about it |
+| `source` | data source |  | or the records to draw them from |
+| `as` | string |  | the name of one row in the row templates (default "p"), e.g. "{$p.title}" |
+| `item` | object |  | with a `source`: what each record shows ($p is the row) |
+| `item.title` | row template | yes | its name |
+| `item.text` | row template |  | a line about it |
+| `columns` | number |  | 2 or 3 |
+| `variant` | `big` · `columns` · `cards` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "outer": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="testimonials"`, each with `data-part`): `root`, `outer`, `inner`, `heading`, `eyebrow`, `body`, `item`, `title`, `text`, `figure`.
+
+**Accessibility:** each one a figure with a caption.
+
+### `teamGrid`
+
+Who works there: cards with a picture, or a list.
+
+Drawn by `runtime/web/el-sections.tsx` (`ElTeamGrid`). Best in: staff, doctors, teachers, hosts.
+
+**Simple** (70 bytes of manifest):
+
+```json
+{
+  "el": "teamGrid",
+  "items": [
+    {
+      "title": "Noor Ali",
+      "text": "Head stylist"
+    }
+  ]
+}
+```
+
+**Professional** (173 bytes):
+
+```json
+{
+  "el": "teamGrid",
+  "columns": 3,
+  "heading": "The team",
+  "source": {
+    "entity": "Stylist",
+    "public": true
+  },
+  "as": "s",
+  "item": {
+    "title": "{$s.name}",
+    "text": "{$s.role}",
+    "photo": "$s.photoUrl"
+  }
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `tone` | `canvas` · `surface` · `ink` · `accent` |  | its colours (default canvas) |
+| `level` | `h1` · `h2` |  | h1 on the page's first section (default h2) |
+| `eyebrow` | template text |  | a small label over the heading |
+| `heading` | template text |  | the heading |
+| `body` | template text |  | a line or two under the heading |
+| `note` | template text |  | a closing line after the content |
+| `cta` | object |  | one button |
+| `cta.label` | template text | yes | the button's words |
+| `cta.to` | page link | yes | the page it opens |
+| `head` | `top` · `side` · `center` · `none` |  | where the heading sits |
+| `size` | `lede` · `title` · `display` |  | how large the heading is |
+| `width` | `narrow` · `default` · `wide` |  | how far it runs |
+| `pad` | `sm` · `md` · `lg` |  | space above and below |
+| `frame` | `band` · `panel` |  | a band across the page, or a panel laid on it |
+| `lines` | boolean |  | thin lines between things |
+| `labels` | `none` · `sentence-case` · `pills` · `uppercase-tracked` |  | how small labels are set |
+| `motion` | strings |  | how it moves: reveal, stagger, count-up, tilt, magnetic, image-reveal |
+| `items` | list of objects |  | the people, written out |
+| `items[].title` | template text | yes | its name |
+| `items[].text` | template text |  | a line about it |
+| `items[].photo` | value (string) |  | a picture |
+| `items[].alt` | template text |  | the picture in words |
+| `source` | data source |  | or the records to draw them from |
+| `as` | string |  | the name of one row in the row templates (default "p"), e.g. "{$p.title}" |
+| `item` | object |  | with a `source`: what each record shows ($p is the row) |
+| `item.title` | row template | yes | its name |
+| `item.text` | row template |  | a line about it |
+| `item.photo` | row value |  | a picture |
+| `item.alt` | row template |  | the picture in words |
+| `columns` | number |  | 2, 3 or 4 |
+| `variant` | `cards` · `list` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "outer": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="teamGrid"`, each with `data-part`): `root`, `outer`, `inner`, `heading`, `eyebrow`, `body`, `item`, `title`, `text`, `figure`.
+
+**Accessibility:** a list of people; a picture has its person's name.
+
+### `logoWall`
+
+The names a business can point to, as a row or a running strip.
+
+Drawn by `runtime/web/el-sections.tsx` (`ElLogoWall`). Best in: clients, partners, suppliers.
+
+**Simple** (43 bytes of manifest):
+
+```json
+{
+  "el": "logoWall",
+  "names": [
+    "Acme",
+    "Globex"
+  ]
+}
+```
+
+**Professional** (102 bytes):
+
+```json
+{
+  "el": "logoWall",
+  "variant": "marquee",
+  "heading": "Who we work with",
+  "names": [
+    "Acme",
+    "Globex",
+    "Initech"
+  ]
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `tone` | `canvas` · `surface` · `ink` · `accent` |  | its colours (default canvas) |
+| `level` | `h1` · `h2` |  | h1 on the page's first section (default h2) |
+| `eyebrow` | template text |  | a small label over the heading |
+| `heading` | template text |  | the heading |
+| `body` | template text |  | a line or two under the heading |
+| `note` | template text |  | a closing line after the content |
+| `cta` | object |  | one button |
+| `cta.label` | template text | yes | the button's words |
+| `cta.to` | page link | yes | the page it opens |
+| `head` | `top` · `side` · `center` · `none` |  | where the heading sits |
+| `size` | `lede` · `title` · `display` |  | how large the heading is |
+| `width` | `narrow` · `default` · `wide` |  | how far it runs |
+| `pad` | `sm` · `md` · `lg` |  | space above and below |
+| `frame` | `band` · `panel` |  | a band across the page, or a panel laid on it |
+| `lines` | boolean |  | thin lines between things |
+| `labels` | `none` · `sentence-case` · `pills` · `uppercase-tracked` |  | how small labels are set |
+| `motion` | strings |  | how it moves: reveal, stagger, count-up, tilt, magnetic, image-reveal |
+| `names` | strings | yes | the names |
+| `variant` | `row` · `marquee` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "outer": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="logoWall"`, each with `data-part`): `root`, `outer`, `inner`, `heading`, `eyebrow`, `body`, `item`, `title`, `text`, `figure`.
+
+**Accessibility:** a list of names.
+
+### `timeline`
+
+Things in order: a line, numbered steps, rows, or a sticky picture beside them.
+
+Drawn by `runtime/web/el-sections.tsx` (`ElTimeline`). Best in: how it works, a history, what happens next.
+
+**Simple** (65 bytes of manifest):
+
+```json
+{
+  "el": "timeline",
+  "items": [
+    {
+      "title": "Book",
+      "text": "Pick a time"
+    }
+  ]
+}
+```
+
+**Professional** (125 bytes):
+
+```json
+{
+  "el": "timeline",
+  "variant": "steps",
+  "heading": "How it works",
+  "tone": "surface",
+  "items": [
+    {
+      "title": "Book",
+      "text": "Pick a time"
+    }
+  ]
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `tone` | `canvas` · `surface` · `ink` · `accent` |  | its colours (default canvas) |
+| `level` | `h1` · `h2` |  | h1 on the page's first section (default h2) |
+| `eyebrow` | template text |  | a small label over the heading |
+| `heading` | template text |  | the heading |
+| `body` | template text |  | a line or two under the heading |
+| `note` | template text |  | a closing line after the content |
+| `cta` | object |  | one button |
+| `cta.label` | template text | yes | the button's words |
+| `cta.to` | page link | yes | the page it opens |
+| `head` | `top` · `side` · `center` · `none` |  | where the heading sits |
+| `size` | `lede` · `title` · `display` |  | how large the heading is |
+| `width` | `narrow` · `default` · `wide` |  | how far it runs |
+| `pad` | `sm` · `md` · `lg` |  | space above and below |
+| `frame` | `band` · `panel` |  | a band across the page, or a panel laid on it |
+| `lines` | boolean |  | thin lines between things |
+| `labels` | `none` · `sentence-case` · `pills` · `uppercase-tracked` |  | how small labels are set |
+| `motion` | strings |  | how it moves: reveal, stagger, count-up, tilt, magnetic, image-reveal |
+| `items` | list of objects |  | the steps, written out |
+| `items[].title` | template text | yes | its name |
+| `items[].text` | template text |  | a line about it |
+| `items[].media` | value (string) |  | a picture beside it (variant sticky) |
+| `source` | data source |  | or the records to draw them from |
+| `as` | string |  | the name of one row in the row templates (default "p"), e.g. "{$p.title}" |
+| `item` | object |  | with a `source`: what each record shows ($p is the row) |
+| `item.title` | row template | yes | its name |
+| `item.text` | row template |  | a line about it |
+| `item.media` | row value |  | a picture beside it |
+| `variant` | `line` · `steps` · `rows` · `sticky` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "outer": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="timeline"`, each with `data-part`): `root`, `outer`, `inner`, `heading`, `eyebrow`, `body`, `item`, `title`, `text`, `figure`.
+
+**Accessibility:** an ordered list.
 
 ### `brand`
 
@@ -3189,7 +4446,7 @@ Drawn by `runtime/web/el-chrome.tsx` (`ElHeaderBar`). Best in: every composed he
 
 ### `sideBar`
 
-Side navigation that can't be drawn wrong: beside the page in its flow (the page and footer are never under it, nothing is offset), sticky at full height from md up, hidden on phones (a mobileNav carries its links there). `rail` shows icons until hovered or focused from the keyboard, then opens as an opaque panel over the page; `toggle` collapses to icons and back with a button; `open` stays open. While collapsed, the blocks inside hide their words instead of being cut off. A chrome's top-level sideBar is placed by the compiler.
+Side navigation that can't be drawn wrong: beside the page in its flow (the page and footer are never under it, nothing is offset), sticky at full height from md up, hidden on phones (a mobileNav carries its links there). `rail` shows icons with their names as tooltips and opens with a button; `toggle` starts open and folds to icons with the same button; `open` stays open. It always stays beside the page, never over it, and the choice is remembered on the device. While collapsed, the blocks inside hide their words instead of being cut off. A chrome's top-level sideBar is placed by the compiler.
 
 Drawn by `runtime/web/el-chrome.tsx` (`ElSideBar`). Best in: staff consoles, account areas, any area whose navigation runs down the side.
 
@@ -3259,13 +4516,12 @@ Drawn by `runtime/web/el-chrome.tsx` (`ElSideBar`). Best in: staff consoles, acc
 
 **Parts** (`data-el="sideBar"`, each with `data-part`): `root`, `panel`, `toggle`.
 
-**Accessibility:** a labelled complementary landmark; the rail opens on hover and on keyboard focus and closes with Escape; collapsed links keep their names for screen readers and as tooltips.
+**Accessibility:** a labelled complementary landmark; collapsed links keep their names for screen readers and as tooltips; the button says whether it is open.
 
 **Keyboard:**
 
-- Tab into the rail opens it
-- Escape closes it
-- Enter / Space on the toggle collapses or expands it
+- Tab moves through its links and button
+- Enter / Space on the button folds or opens it
 
 **Words** (override any in `frontend.text`; see TEXT.md):
 

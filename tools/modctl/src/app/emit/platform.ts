@@ -53,7 +53,7 @@ export function emitPlatform(): EmitFile[] {
   const webDir = join(RUNTIME, 'web');
   for (const abs of walk(webDir)) {
     const rel = relative(webDir, abs).split(sep).join('/');
-    if (!/\.(ts|tsx)$/.test(rel)) continue;
+    if (!/\.(ts|tsx|js|css)$/.test(rel)) continue;
     files.push(kit(`web/src/appkit/${rel}`, readFileSync(abs, 'utf8')));
   }
   return files;

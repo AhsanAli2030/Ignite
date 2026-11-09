@@ -104,9 +104,9 @@ function Body({ sections, values, set, parts }: { sections: Section[]; values: V
   return (
     <div className="divide-y divide-border">
       {sections.map((s, i) => (
-        <section key={i} {...part('filters', 'section', parts, 'grid gap-4 py-7 first:pt-2')}>
+        <section key={i} aria-label={s.title} {...part('filters', 'section', parts, 'grid gap-4 py-7 first:pt-2')}>
           <div>
-            <h3 {...part('filters', 'title', parts, 'ds-display text-lg font-semibold text-foreground')}>{s.title}</h3>
+            <p {...part('filters', 'title', parts, 'ds-display text-lg font-semibold text-foreground')}>{s.title}</p>
             {s.hint ? <p className="mt-1 text-sm text-muted-foreground">{s.hint}</p> : null}
           </div>
           {s.kind === 'range' ? <RangeSection s={s} values={values} set={set} parts={parts} /> : null}

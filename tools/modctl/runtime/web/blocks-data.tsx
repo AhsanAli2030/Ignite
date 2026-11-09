@@ -26,6 +26,16 @@ import type { BlockSpec, EffectSpec, EntitySpec, PageCtx, TransitionSpec } from 
 import { Avatar, EmptyNote, FieldValue, Icon, ImageBox, Panel, QueryState, Spinner, StateBadge, ToneBadge, useRoles } from './ui';
 import { t, tn } from './text';
 
+/** A row's first cell as a real link: a click on the row reaches neither a keyboard, nor a screen reader, nor "open in a new tab". */
+function RowLink({ href, children }: { href?: string | null; children: React.ReactNode }) {
+  if (!href) return <>{children}</>;
+  return (
+    <Link href={href} onClick={(ev) => ev.stopPropagation()} className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+      {children}
+    </Link>
+  );
+}
+
 export interface BlockProps {
   block: BlockSpec;
   ctx: PageCtx;
@@ -252,7 +262,9 @@ export function EntityTable(o: TableOpts) {
                     <TableRow key={row.id} className={cn('h-14 border-border/60', href && 'cursor-pointer')} onClick={() => href && router.push(href)}>
                       {columns.map((c, ci) => (
                         <TableCell key={c} className={cn('max-w-[280px] truncate', ci === 0 && 'pl-5 font-medium')}>
-                          <FieldValue entity={e} name={c} row={row} audience={o.ctx.audience} />
+                          <RowLink href={ci === 0 ? href : undefined}>
+                            <FieldValue entity={e} name={c} row={row} audience={o.ctx.audience} />
+                          </RowLink>
                         </TableCell>
                       ))}
                       {hasRowMenu && (
@@ -474,14 +486,16 @@ export function RecordBlock({ block, ctx }: BlockProps) {
       description={header?.subtitle ? <FieldValue entity={e} name={header.subtitle} row={row} audience={ctx.audience} /> : undefined}
       icon={header ? SPEC.labels.entities[e.name]?.icon : undefined}
       actions={
-        <>
-          {header?.state && e.workflow && <StateBadge workflow={e.workflow} state={row.state} audience={ctx.audience} />}
-          {canEdit && (
-            <Button size="sm" variant="outline" className="rounded-lg" onClick={() => setEditing(true)}>
-              <Pencil className="mr-1.5 h-3.5 w-3.5" /> {t('common.edit')}
-            </Button>
-          )}
-        </>
+        (header?.state && e.workflow) || canEdit ? (
+          <>
+            {header?.state && e.workflow && <StateBadge workflow={e.workflow} state={row.state} audience={ctx.audience} />}
+            {canEdit && (
+              <Button size="sm" variant="outline" className="rounded-lg" onClick={() => setEditing(true)}>
+                <Pencil className="mr-1.5 h-3.5 w-3.5" /> {t('common.edit')}
+              </Button>
+            )}
+          </>
+        ) : undefined
       }
     >
       {facts.length > 0 && (
@@ -579,7 +593,9 @@ export function RelatedBlock({ block, ctx }: BlockProps) {
                   <TableRow key={row.id} className={cn('h-14 border-border/60 last:border-0', href && 'cursor-pointer')} onClick={() => href && router.push(href)}>
                     {block.columns.map((c: string, ci: number) => (
                       <TableCell key={c} className={cn(ci === 0 && 'pl-5')}>
-                        <FieldValue entity={child} name={c} row={row} audience={ctx.audience} />
+                        <RowLink href={ci === 0 ? href : undefined}>
+                          <FieldValue entity={child} name={c} row={row} audience={ctx.audience} />
+                        </RowLink>
                       </TableCell>
                     ))}
                     {block.rowActions && (
@@ -606,9 +622,11 @@ export function FormBlock({ block, ctx }: BlockProps) {
   return (
     <Panel title={block.title ?? (record ? t('record.edit', { entity: e.label }) : t('record.new', { entity: e.label }))}>
       <EntityForm
+        key={record ? undefined : JSON.stringify(ctx.query)}
         entity={e}
         record={record}
         fields={block.fields}
+        given={record ? undefined : ctx.query}
         onSaved={(row) => {
           if (block.onSuccess?.toast) toast.success(block.onSuccess.toast);
           const href = block.onSuccess?.page ? linkFor({ page: block.onSuccess.page }, row, { params: ctx.params }) : undefined;

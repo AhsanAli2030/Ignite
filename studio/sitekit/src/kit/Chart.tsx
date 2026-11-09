@@ -16,7 +16,7 @@ import { def as waterfall } from './charts/chartory/types/042-waterfall/layout';
 import { def as slope } from './charts/chartory/types/044-slope/layout';
 import { def as milestoneTrack } from './charts/chartory/types/079-milestone-track/layout';
 import { def as starRatings } from './charts/chartory/types/093-star-ratings/layout';
-import { CHART_ADAPTERS, type ChartRow } from './charts/adapters';
+import { CHART_ADAPTERS, legendOf, type ChartRow } from './charts/adapters';
 import { setSiteCorner } from './charts/chartory/core/render';
 import { site } from '@/site/config';
 import './charts/chart.css';
@@ -53,7 +53,7 @@ export function Chart({ type, rows, data, id, legend = true, title, summary, des
   const drawn = rows ? CHART_ADAPTERS[type].adapt(rows) : data;
   const head = rows?.[0] ? Object.keys(rows[0]) : [];
   const told = describe ?? (rows ? { title: title ?? type, summary: summary ?? '', table: { head, rows: rows.map((r) => head.map((k) => r[k] ?? '')) } } : undefined);
-  const common = { def: TYPES[type], data: drawn, id, legend, describe: told };
+  const common = { def: rows ? { ...TYPES[type], legend: legendOf(type, drawn) } : TYPES[type], data: drawn, id, legend, describe: told };
   return (
     <div className={cn('kit-chart', className)}>
       <div className="kit-chart-s">

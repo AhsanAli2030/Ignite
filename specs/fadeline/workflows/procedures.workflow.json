@@ -1,0 +1,30 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookAppointment",
+    "label": "Book an appointment",
+    "roles": "CLIENT|FRONT_DESK",
+    "input": {"client": {"type": "ref", "entity": "Client", "label": "Client (front desk only)"}, "service": {"type": "ref", "entity": "Service", "where": {"active": true}, "required": true, "label": "Service"}, "barber": {"type": "ref", "entity": "Barber", "required": true, "label": "Barber"}, "startsAt": {"type": "datetime", "required": true, "label": "Start"}, "notes": {
+      "type": "text",
+      "max": 1000,
+      "label": "Notes"
+    }},
+    "pre": {"where": [{"test": {"$input.startsAt": {"gt": "$now"}}, "message": "Pick a time in the future."}]},
+    "steps": [
+      {"find": "Service", "id": "$input.service", "as": "svc"},
+      {"assert": {"$svc.active": true}, "message": "That service is not bookable."},
+      {
+        "find": "Appointment",
+        "where": {"barber": "$input.barber", "state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"], "startsAt": {"lt": {"shift": ["$input.startsAt", {"minutes": "$svc.durationMinutes"}]}}, "endsAt": {"gt": "$input.startsAt"}},
+        "as": "clash",
+        "require": false
+      },
+      {"assert": {"$clash.id": {"isNull": true}}, "message": "That slot has just gone. Please pick another time for this barber."},
+      {
+        "create": "Appointment",
+        "data": {"client": {"coalesce": ["$input.client", "$actor.client.id"]}, "barber": "$input.barber", "service": "$input.service", "startsAt": "$input.startsAt", "endsAt": {"shift": ["$input.startsAt", {"minutes": "$svc.durationMinutes"}]}, "price": "$svc.price", "notes": "$input.notes"},
+        "as": "appt"
+      }
+    ],
+    "returns": {"id": "$appt.id", "message": "You're booked. See you then."}
+  }
+]}

@@ -331,9 +331,11 @@ export const BackendSchema = z.strictObject({
     .array(
       z.strictObject({
         role: Screaming,
+        /** The entity a signed-in person of this role is, or "User" when rows point straight at the account. */
         principal: Pascal,
-        userField: Ident,
-        entities: z.array(z.strictObject({ entity: Pascal, via: Ident })).min(1),
+        userField: Ident.optional(),
+        /** `via`: the relation to the principal. `through`: the relation to a row this role owns (an order's line, through its order). */
+        entities: z.array(z.union([z.strictObject({ entity: Pascal, via: Ident }), z.strictObject({ entity: Pascal, through: Ident })])),
       }),
     )
     .optional(),
@@ -784,6 +786,9 @@ function widgetProps(props: Record<string, WidgetProp>, kids: z.ZodType): Record
       case 'record':
         t = z.record(z.string(), z.string());
         break;
+      case 'table':
+        t = z.array(z.union([z.record(z.string(), z.string()), z.array(z.string())]));
+        break;
       case 'icon':
         t = IconName;
         break;
@@ -822,7 +827,7 @@ export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
     children: kids.optional(),
   };
   return z.discriminatedUnion('el', [
-    z.strictObject({ el: z.enum(HTML_TAGS), ...base, id: z.string().regex(/^[a-z][a-z0-9-]*$/).optional(), label: z.string().optional(), for: Ident.optional() }),
+    z.strictObject({ el: z.enum(HTML_TAGS), ...base, id: z.string().regex(/^[a-z][a-z0-9-]*$/).optional(), label: z.string().optional(), for: Ident.optional(), motion: z.enum(['reveal', 'stagger']).optional() }),
     z.strictObject({
       el: z.literal('img'),
       ...base,

@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WIDGETS, type WidgetSpec } from '../../../tools/modctl/src/app/views/widgets.ts';
 
-export type Axis = 'character' | 'navigation' | 'colour' | 'hue' | 'type' | 'shape' | 'density' | 'signIn' | 'header' | 'footer' | 'account' | 'home' | 'rhythm';
+export type Axis = 'character' | 'navigation' | 'colour' | 'hue' | 'type' | 'shape' | 'density' | 'signIn' | 'header' | 'footer' | 'account' | 'home' | 'rhythm' | 'dashboard' | 'list' | 'record' | 'form';
 type V1Axis = 'character' | 'navigation' | 'colour' | 'type' | 'shape' | 'density' | 'signIn';
 
 /** A kit element (and, optionally, its variant and literal props) an option can only be drawn with. */
@@ -63,7 +63,7 @@ const ALL: Record<Axis, readonly Option[]> = {
     o('own-header', 'own top header', 'a top header written as your own chrome view (FORMAT §4.1 "Chrome"), with section links in it'),
     o('storefront', 'storefront category bar', 'a storefront-style header with a category bar for public pages, a console for staff'),
     o('section-tabs', 'header + section tabs', 'a top header with a second row of section tabs (your own chrome view)'),
-    o('icon-rail', 'icon rail', 'staff areas as a sideBar rail — icons down the left that open into their labels on hover or keyboard focus — with a page-title strip on top; everyone else a top header', { needs: [{ el: 'sideBar', variant: 'rail' }] }),
+    o('icon-rail', 'icon rail', 'staff areas as a sideBar rail — icons down the left with their names as tooltips, and a button that opens the labels beside the page — with a page-title strip on top; everyone else a top header', { needs: [{ el: 'sideBar', variant: 'rail' }] }),
   ],
   colour: [
     o('mono-accent', 'monochrome + one accent', 'monochrome with one vivid accent'),
@@ -168,15 +168,45 @@ const ALL: Record<Axis, readonly Option[]> = {
     o('columns', 'column grid', 'a strict column grid with captions in the margin column'),
     o('air', 'air', 'whitespace only, very large gaps'),
   ],
+  dashboard: [
+    o('attention', 'what needs me', 'what needs me now: the work waiting for this person fills the page, oldest first, as rows they can act on from there; the numbers are one line of words above it (`figures`, inline)', { needs: [{ el: 'figures', variant: 'inline' }] }),
+    o('strip', 'figure strip', 'a ruled strip of figures across the top with no boxes (`figures`, ruled), then the day’s work in two unequal columns', { needs: [{ el: 'figures', variant: 'ruled' }] }),
+    o('lead', 'one lead figure', 'the one number that matters most to this business set very large (`figures`, lead), the others small beside it, the work below', { needs: [{ el: 'figures', variant: 'lead' }] }),
+    o('agenda', 'agenda', 'the day as an agenda: today’s records in time order down the page, each row saying what happens next; tomorrow and later in smaller type below'),
+    o('board', 'board', 'a board: one column for each workflow state that matters, the records as short cards in them, each column’s heading carrying its count'),
+    o('digest', 'written digest', 'a written digest: a sentence or two in plain words with the live numbers set in the sentence, then short sections separated by rules; no cards and no tiles', { needs: [{ el: 'figures', variant: 'inline' }] }),
+    o('chart-led', 'chart led', 'one large chart of the thing this business watches (`chart` with the `type` that suits what it counts) as the body of the page, the work waiting in a narrow column beside it', { needs: [{ el: 'chart', props: { type: 'bars' } }] }),
+  ],
+  list: [
+    o('lined', 'lined table', 'a dense table (`dataTable`, lined) under one search field; filters only when the records come in few kinds'),
+    o('rows', 'open rows', 'rows with no box round them (`dataTable`, rows), generous line height, the state as words at the end of the row', { needs: [{ el: 'dataTable', variant: 'rows' }] }),
+    o('cards', 'cards', 'records as cards with the most telling field large (`each` with `card`), for records people know by sight'),
+    o('filter-side', 'filters beside', 'filters in a column beside the results (`filters`), the results narrower and fuller'),
+    o('grouped', 'grouped', 'records grouped under headings by state or by date, each group a short run of rows, its heading carrying its count'),
+  ],
+  record: [
+    o('sheet', 'sheet', 'one sheet: title and status, then the facts as ruled rows, the actions at the end of the sheet, related records below it'),
+    o('side-actions', 'side panel', 'two unequal columns: the record’s own content wide, and a narrow column holding its status, the next action and its key facts'),
+    o('opening-band', 'opening band', 'an opening `band` in a tone with the title, the status and the one or two facts people look for, then the rest on the page in sections', { needs: [{ el: 'band' }] }),
+    o('timeline', 'timeline first', 'the record’s history is the spine of the page: a timeline down the middle, with the actions on the step they belong to'),
+    o('object', 'the object itself', 'the record drawn as the thing it is in this business (a ticket, a receipt, a job card, a dispatch note), using the look’s signature, its actions under it'),
+  ],
+  form: [
+    o('narrow', 'one narrow column', 'one narrow column with no frame round it; the main button at the end, with one sentence on what happens next'),
+    o('beside', 'what happens beside', 'the form in the wider column and, beside it, a narrow note of what happens next and what is needed'),
+    o('sections', 'sections', 'fields grouped in titled sections, each section’s title and one line of help in a column to the left'),
+    o('card', 'a card on a tint', 'one card on a tinted `band`, the form inside it', { needs: [{ el: 'band' }] }),
+  ],
 };
 
 /** The order a seed is drawn in: an axis is checked for clashes against the ones drawn before it. */
-export const DRAW_ORDER: readonly Axis[] = ['character', 'colour', 'hue', 'type', 'shape', 'density', 'navigation', 'signIn', 'header', 'account', 'footer', 'home', 'rhythm'];
+export const DRAW_ORDER: readonly Axis[] = ['character', 'colour', 'hue', 'type', 'shape', 'density', 'navigation', 'signIn', 'header', 'account', 'footer', 'home', 'rhythm', 'dashboard', 'list', 'record', 'form'];
 
 /** How each axis is named in prompts and on the Spec page. */
 export const AXIS_LABEL: Record<Axis, string> = {
   character: 'Character', navigation: 'Navigation', colour: 'Colour', hue: 'Hue', type: 'Type', shape: 'Shape', density: 'Density',
   signIn: 'Sign-in', header: 'Header', footer: 'Footer', account: 'Account control', home: 'Home page', rhythm: 'Section rhythm',
+  dashboard: 'Dashboard', list: 'Lists', record: 'Records', form: 'Forms',
 };
 
 /** Does the generator have what this option asks for? Literal props are checked against their listed values. */
@@ -460,6 +490,10 @@ export function seedPrompt(s: Partial<Record<string, string>>, fromPerson: boole
     line('home', 'Home page opening'),
     line('rhythm', 'Section rhythm'),
     line('signIn', 'Sign-in page'),
+    line('dashboard', 'Dashboards'),
+    line('list', 'Lists'),
+    line('record', 'Record pages'),
+    line('form', 'Forms'),
     'Interpret it for this business: choose the actual colours, fonts, spacing, arrangement and imagery yourself. Never reuse a palette, font pair, header, footer, account control or home composition from another app — this app must not look like any other app Studio has made.',
   ].filter(Boolean).join('\n');
 }

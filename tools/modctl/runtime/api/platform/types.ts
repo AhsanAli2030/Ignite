@@ -65,6 +65,10 @@ export interface ScopeMeta {
   userFk: string;
   /** FK on THIS entity pointing at the principal; 'id' when this IS the principal */
   fk: string;
+  /** The row points straight at the signed-in account: there is no profile row to look up. */
+  user?: boolean;
+  /** Owned through this relation's row, which the same role owns: `fk` is that relation's. */
+  through?: { relation: string; entity: string };
 }
 
 export interface EntityMeta {

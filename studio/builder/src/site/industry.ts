@@ -31,7 +31,8 @@ export function matchKinds(industry: string, oneLiner: string): Kind[] {
 const TECHNICAL = /(?:^|[^\p{L}])(?:software|saas|apps?(?!-)|ai|machine learning|developers?|api|sdk|fintech|crypto|blockchain|data|analytics|cloud|cyber\p{L}*|infosec|robot\p{L}*|hardware|semiconductors?|sensors?|electronics|gaming|video games?|game studio|biotech|life sciences|laboratory|aerospace|satellites?|space tech|quantum|climate tech)(?:$|[^\p{L}])/iu;
 
 /** Does this organisation have a technical subject? A field drawn in code belongs there. A cafe or a shop gets photographs. */
-export const isTechnical = (brief: SiteBrief) => TECHNICAL.test(`${brief.context.industry} ${brief.site.oneLiner}`);
+export const isTechnicalWork = (industry: string, oneLiner: string) => TECHNICAL.test(`${industry} ${oneLiner}`);
+export const isTechnical = (brief: SiteBrief) => isTechnicalWork(brief.context.industry, brief.site.oneLiner);
 
 export const NOT_TECHNICAL = 'ShaderField is only for an organisation with a technical subject (software, AI, data, hardware, science). This one gets photographs, type or a shape in code.';
 
@@ -45,6 +46,14 @@ export function shaderProblems(sections: { id: string; motion: readonly string[]
 
 /** For the checker: what a writer may not write on a site that isn't technical. */
 export const shaderRules = (brief: SiteBrief): DesignRule[] => (isTechnical(brief) ? [] : [{ re: /<ShaderField\b/, why: NOT_TECHNICAL }]);
+
+/** Short notes for an app's interview and look: what a system for this kind of work usually has. */
+export function appIndustryNotes(industry: string, oneLiner: string): string {
+  const found = matchKinds(industry, oneLiner);
+  if (!found.length) return '';
+  const lines = found.map((k) => `- ${k.name}. ${k.needs.length ? `Usually has: ${k.needs.join(', ')}.` : ''}${k.mistakes.length ? ` Usual mistakes: ${k.mistakes.join(', ')}.` : ''}`.trim());
+  return `<industry_notes>\nWhat systems and sites of this kind usually have. Use it to choose what to ask, and what a screen leads with, where it suits this business. These are typical needs and never facts about this business.\n${lines.join('\n')}\n</industry_notes>`;
+}
 
 /** Short notes for a prompt, or nothing when no kind matches. */
 export function industryNotes(brief: SiteBrief): string {

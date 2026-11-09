@@ -110,6 +110,8 @@ export const briefSchema = z.object({
     darkMode: z.boolean().default(true),
     /** The person described the look themselves (it wins over Studio's own design direction at build time). */
     fromPerson: z.boolean().default(false),
+    /** A competitor, or a style they are tired of, in their own words. */
+    avoid: z.string().default(''),
   }),
   demo: z.object({
     personas: z.array(z.object({ name: z.string().min(1), role: key, story: z.string().default('') })).default([]),

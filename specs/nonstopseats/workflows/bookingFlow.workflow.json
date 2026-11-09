@@ -1,0 +1,52 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "label": "Booking",
+  "subject": "Booking",
+  "initial": "CONFIRMED",
+  "states": ["CONFIRMED", "CHECKED_IN", "FLOWN", "CANCELLED"],
+  "final": ["FLOWN", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "checkIn",
+      "label": "Check in",
+      "from": ["CONFIRMED"],
+      "to": "CHECKED_IN",
+      "roles": "TRAVELLER|CHECK_IN_AGENT",
+      "pre": {"where": [
+        {"test": {"$row.flight.departureTime": {"gt": "$now", "lte": {"shift": ["$now", "P1D"]}}}, "message": "Check-in opens 24 hours before departure and closes at departure."},
+        {"test": {"$row.flight.state": "SCHEDULED"}, "message": "This flight is no longer scheduled."}
+      ]},
+      "effects": [{"update": "Passenger", "where": {"booking": "$row.id"}, "set": {"checkedInAt": "$now"}}],
+      "ui": {"successToast": "Checked in."}
+    },
+    {"action": "markFlown", "label": "Mark as flown", "from": ["CHECKED_IN"], "to": "FLOWN", "roles": "CHECK_IN_AGENT|OPERATIONS_MANAGER", "ui": {"successToast": "Marked as flown."}},
+    {
+      "action": "cancel",
+      "label": "Cancel booking",
+      "from": ["CONFIRMED"],
+      "to": "CANCELLED",
+      "roles": "TRAVELLER|RESERVATIONS_AGENT|OPERATIONS_MANAGER",
+      "pre": {"requireNote": "Why is the booking being cancelled?", "where": [
+        {"test": {"$row.flight.state": "SCHEDULED"}, "message": "The flight has already departed or been cancelled."},
+        {"test": {"$row.flight.departureTime": {"gt": {"shift": ["$now", "P1D"]}}}, "message": "Bookings can't be cancelled within 24 hours of departure."}
+      ]},
+      "effects": [{"set": {"cancelReason": "$note"}}, {"use": "releaseBooking"}],
+      "ui": {"confirm": "Cancel this booking? The full fare will be refunded.", "successToast": "Booking cancelled and refunded.", "danger": true, "noteLabel": "Reason"}
+    },
+    {"action": "cancelByFlight", "label": "Cancel (flight cancelled)", "from": ["CONFIRMED", "CHECKED_IN"], "to": "CANCELLED", "roles": "OPERATIONS_MANAGER|system", "effects": [{"set": {"cancelReason": "Flight cancelled"}}, {"use": "releaseBooking"}], "ui": {"danger": true}}
+  ],
+  "fragments": {"releaseBooking": [
+    {"set": {"cancelledAt": "$now"}},
+    {"update": "Passenger", "where": {"booking": "$row.id"}, "set": {"seat": null, "checkedInAt": null}},
+    {"transition": {"workflow": "paymentFlow", "action": "refund", "targets": "$row.payments", "when": ["PAID"]}},
+    {"if": {"$row.customer": {"isNull": false}}, "then": [
+      {"notify": {
+        "to": "$row.customer",
+        "title": "Booking {reference} cancelled and refunded",
+        "body": "Your payment of {money:totalFare} has been refunded in full.",
+        "link": "bookingDetail"
+      }}
+    ]}
+  ]}
+}

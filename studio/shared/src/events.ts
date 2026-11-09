@@ -86,6 +86,9 @@ export type LaneState = 'waiting' | 'working' | 'done' | 'failed';
 /** `run`: the generated app answers on its web and API ports — the last gate; the build is then done. */
 export type GateKey = 'check' | 'seed' | 'run';
 
+/** Where an app's design came from, in words for the Spec and Build pages. */
+export type DesignSource = { kind: 'reused' | 'new'; text: string };
+
 export type JobEvent =
   | { type: 'phase'; phase: PhaseKey; label: string }
   /** `internal`: Claude's own words, for the people running Studio rather than its users. */
@@ -119,7 +122,7 @@ export type JobEvent =
   /** Every page and how people get around them: the screens agent's plan, as checked. */
   | { type: 'spec.screens'; plan: ScreensPlan }
   /** The direction the look is drawn from: the person's own words, or a fresh one, facet by facet. */
-  | { type: 'spec.direction'; summary: string; fromPerson: boolean; facets: { key: string; text: string }[] }
+  | { type: 'spec.direction'; summary: string; fromPerson: boolean; facets: { key: string; text: string }[]; source?: DesignSource }
   | { type: 'spec.roles'; roles: RawRole[] }
   | { type: 'spec.entity'; op: 'put' | 'remove'; model: string; entity?: RawEntity; by: 'schema' | 'workflows' | 'editor' | 'merge' }
   | { type: 'spec.workflow'; op: 'put' | 'remove'; key: string; workflow?: RawWorkflow; by: 'workflows' | 'editor' }
@@ -129,7 +132,7 @@ export type JobEvent =
   | { type: 'spec.check'; ok: boolean; errors: number; warnings: number; round: number }
   | { type: 'lane'; lane: LaneKey; state: LaneState; text?: string }
   /** The look the look agent set: its colours and fonts, and the direction it was drawn from. */
-  | { type: 'spec.look'; design: DesignTokens; direction: string }
+  | { type: 'spec.look'; design: DesignTokens; direction: string; art?: { idea: string; language: string } }
   /* ---- Builds: the look and the pages as they are made, then the real app ---- */
   /** What a build starts from, in its first second: the approved data model's size and the brief's screens. */
   | { type: 'build.plan'; tables: number; workflows: number; people: number; screens: { title: string; roles?: string }[] }

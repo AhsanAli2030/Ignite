@@ -28,10 +28,12 @@ import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
   baseTables, briefSchema, deriveContract, roleName, workflowKey,
-  type Brief, type Contract, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
+  type Brief, type Contract, type DesignSource, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
 } from 'studio-shared';
-import { DesignSchema, EntitySchema, FrontendSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
-import { costStopped, def, doneTool, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
+import { DesignSchema, EntitySchema, FrontendSchema, ViewNodeSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
+import { appIndustryNotes } from './site/industry.ts';
+import { abort, costStopped, def, doneTool, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
+import { ArtSchema, TAILOR_MODEL, designSource, keptAxes, matchAppLook, tailorProblems, type Art, type StoredLook } from './app-library.ts';
 import { authProblem } from './auth.ts';
 import { Checker } from './checker.ts';
 import { readJson } from './context.ts';
@@ -39,9 +41,10 @@ import { drawSeed, seedHistory, seedIdsOf, seedPrompt, seedSummary, type DesignS
 import { emit, log } from './events.ts';
 import { cli, lastJson } from './generator.ts';
 import { designTokens } from './live-pages.ts';
+import { mergeScopes, ownedByOf, ownershipScopes, type RoleScope } from './ownership.ts';
 import { dataPack, designPack, workflowPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
-import { lookIssues, paletteOf, recentHueBands, takenLooks } from './distinct.ts';
+import { contrastProblems, lookIssues, paletteOf, recentHueBands, takenLooks } from './distinct.ts';
 import { checkScreens, readScreens, screensAgent, screensTask, writeScreens, type ScreensCtx } from './screens.ts';
 
 const MODEL = 'claude-sonnet-5-5'; // the user chose Sonnet 5.5 for the Spec stage: fast, structured work
@@ -95,9 +98,12 @@ const spec = {
   /** workflow key → its file name, for files that existed before (edit mode keeps their names) */
   files: new Map<string, string>(),
   needs: [] as Need[],
+  /** Entities whose rows other signed-in people are meant to see: left out of row ownership. */
+  shared: new Set<string>(),
   contract: null as Contract | null,
   /** The app's look (frontend theme, brand and design), once the look agent has set one. */
   look: null as Look | null,
+  art: null as Art | null,
   /** Every page and the way around them, once the screens agent has set a plan that checks. */
   screens: null as ScreensPlan | null,
 };
@@ -110,6 +116,13 @@ const plannedModels = () => new Set([...spec.entities.keys(), ...(spec.contract?
 const openNeeds = () => spec.needs.filter((n) => !spec.entities.get(n.model)?.fields?.[n.field]);
 
 /** An entity the generator would accept, checked now rather than at the end. */
+/** A field a create must supply: no `?`, no default. */
+function mustBeGiven(f: RawField | undefined): boolean {
+  if (f === undefined) return false;
+  if (typeof f === 'string') return !/[?=]/.test(f);
+  return !(f as { optional?: boolean }).optional && (f as { default?: unknown }).default === undefined;
+}
+
 function checkEntity(raw: unknown): { ok: true; entity: RawEntity; warnings: string[] } | { ok: false; why: string } {
   const r = EntitySchema.safeParse(raw);
   if (!r.success) return { ok: false, why: zodWhy(r.error) };
@@ -122,6 +135,10 @@ function checkEntity(raw: unknown): { ok: true; entity: RawEntity; warnings: str
   const hasMachine = [...spec.workflows.values(), ...(spec.contract?.machines ?? [])].some((w) => w.kind === 'stateMachine' && w.subject === e.model);
   if (hasMachine && Object.keys(e.fields).some((f) => /^(status|state)$/i.test(f))) {
     return { ok: false, why: `${e.model} has a workflow, which gives it its state column: drop the status field` };
+  }
+  const unfillable = (e.system ?? []).filter((n) => n !== e.numbering?.field && mustBeGiven(e.fields[n]));
+  if (unfillable.length) {
+    return { ok: false, why: `${unfillable.join(', ')} ${unfillable.length === 1 ? 'is' : 'are'} in "system", so nothing can fill ${unfillable.length === 1 ? 'it' : 'them'} when a row is created and every create would fail. Make ${unfillable.length === 1 ? 'it' : 'them'} optional ("datetime?") or give a default; a value worked out from other fields stays optional and is computed in hooks.afterWrite` };
   }
   const warnings: string[] = [];
   for (const [name, f] of Object.entries(e.fields)) {
@@ -190,6 +207,17 @@ function schemaTools(by: 'schema' | 'editor'): AnyTool[] {
       return reply({ ok: true, entities: spec.entities.size });
     })),
     def(tool(
+      'mark_shared',
+      'Say that other signed-in people are meant to see this entity\'s rows (a community\'s posts, a members\' directory). Without it, a row linked to someone who signs in from outside is private to them.',
+      { model: z.string(), why: z.string() },
+      async ({ model, why }) => {
+        if (!plannedModels().has(model)) return reply(`There is no entity ${model}.`, true);
+        spec.shared.add(model);
+        log(`row ownership: ${model} is shared (${why})`);
+        return reply({ ok: true });
+      },
+    )),
+    def(tool(
       'set_roles',
       'Replace the app roles (besides ADMIN, which always exists): a list of { name (SCREAMING_SNAKE), label, staff, description? }.',
       { roles: z.array(OBJECT) },
@@ -255,14 +283,28 @@ function workflowTools(by: 'workflows' | 'editor'): AnyTool[] {
 /* ---------- the look ---------- */
 
 const LookSchema = z.strictObject({ theme: FrontendSchema.shape.theme, brand: FrontendSchema.shape.brand, design: DesignSchema });
+const LookInput = LookSchema.extend({ art: ArtSchema.optional() });
 let lookDone = false;
 /** What the person chose themselves: their colours and their fonts are never sent back for being like another app's. */
-let lookPerson = { colours: false, fonts: false };
+let lookPerson: { colours: boolean; fonts: boolean; named?: string[] } = { colours: false, fonts: false };
 /** The direction drawn for this app (ids per axis): the checker holds the look to its hue and account control. */
 let lookIds: SeedIds = {};
 /** How many times the look came back too close to another app: after two, it is the person's and passes. */
 let lookalikeRounds = 0;
 const LOOKALIKE_ROUNDS = 2;
+
+const RAW_COLOUR = /\b(?:bg|text|border|from|to|via|ring|fill|stroke|divide|outline|decoration|caret|shadow)-(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}|\[#[0-9a-fA-F]{3,8}\])/;
+
+/** A signature is a kit `drawing`, placed as a named view: what the manifest would refuse is sent back here, in the generator's own words. */
+function signatureProblems(art: Art): string[] {
+  const out: string[] = [];
+  for (const s of art.signature) {
+    const r = ViewNodeSchema.safeParse(s.drawing);
+    if (!r.success) out.push(`art.signature "${s.name}": ${zodWhy(r.error)}`);
+    else if ((s.drawing as { el?: unknown }).el !== 'drawing') out.push(`art.signature "${s.name}": the drawing is a { "el": "drawing", "viewBox": …, "shapes": […] } node`);
+  }
+  return out;
+}
 
 /** What the build needs from the look on top of the generator's own schema, and how it differs from every other app. */
 function lookProblems(slug: string, look: z.infer<typeof LookSchema>): string[] {
@@ -272,6 +314,10 @@ function lookProblems(slug: string, look: z.infer<typeof LookSchema>): string[] 
   if (!d.typography?.heading || !d.typography?.body) out.push('design.typography: both a heading and a body font');
   if (Object.keys(d.elements ?? {}).length < 5) out.push(`design.elements: presets for at least 5 elements (has ${Object.keys(d.elements ?? {}).length})`);
   if (Object.keys(d.styles ?? {}).length < 10) out.push(`design.styles: at least 10 named styles (has ${Object.keys(d.styles ?? {}).length})`);
+  const fixed = RAW_COLOUR.exec(JSON.stringify([d.styles ?? {}, d.elements ?? {}]));
+  if (fixed) out.push(`"${fixed[0]}" in design.styles or design.elements is a fixed colour: use the app's own (bg-background, bg-card, bg-muted, bg-primary, text-foreground, text-muted-foreground, border-border), so it follows dark mode and every tone`);
+  // whether words can be read isn't a matter of taste: it has no limit on rounds
+  out.push(...contrastProblems(d.colors, lookPerson.named ?? []).map((i) => `${i.rule}: ${i.text}`));
   if (out.length || lookalikeRounds >= LOOKALIKE_ROUNDS) return out;
   const issues = lookIssues(ROOT, slug, look, { ids: lookIds, person: lookPerson });
   if (issues.length) {
@@ -297,34 +343,45 @@ function deepMerge(base: unknown, change: unknown): unknown {
   return out;
 }
 
-function lookTools(slug: string, direction: string): AnyTool[] {
+/** The look's signature drawings as named views, so any writer can place one. */
+function signatureViews(existing: unknown): { views?: Record<string, unknown> } {
+  if (!spec.art) return {};
+  return { views: { ...((existing ?? {}) as Record<string, unknown>), ...Object.fromEntries(spec.art.signature.map((s) => [s.name, [s.drawing]])) } };
+}
+
+/** `saved`: a look from the library, for a tailor: it starts there, and is held to changing what makes it this business's own. */
+function lookTools(slug: string, direction: string, saved?: StoredLook): AnyTool[] {
   // the look as it was last set or adjusted, passed or not: a fix adjusts it instead of writing it all again
-  let last: unknown = spec.look ? structuredClone(spec.look) : null;
+  let last: unknown = saved ? structuredClone({ theme: saved.theme, design: saved.design, art: saved.art }) : spec.look ? structuredClone({ ...spec.look, ...(spec.art ? { art: spec.art } : {}) }) : null;
   const accept = (value: unknown) => {
-    const r = LookSchema.safeParse(value);
+    const r = LookInput.safeParse(value);
     if (!r.success) return reply(`Rejected: ${zodWhy(r.error)}. Fix exactly that with adjust_look (only what changes).`, true);
-    const problems = lookProblems(slug, r.data);
+    const { art, ...look } = r.data;
+    // a change to an app designed before the design language existed has none to keep; a new look always says what it means
+    if (!art && !spec.look) return reply('Not yet:\n- art: the idea, the design language, a direction for each page kind and the signature drawings\nAdd it with adjust_look (only what changes).', true);
+    const problems = [...(art ? signatureProblems(art) : []), ...lookProblems(slug, look), ...(saved ? tailorProblems(saved, look, art) : [])];
     if (problems.length) return reply(`Not yet:\n${problems.map((x) => `- ${x}`).join('\n')}\nFix exactly these with adjust_look (only what changes).`, true);
-    spec.look = r.data as Look;
-    const tokens = designTokens(ROOT, r.data.design, r.data.theme);
-    emit({ type: 'spec.look', design: tokens, direction });
+    spec.look = look as Look;
+    if (art) spec.art = art;
+    const tokens = designTokens(ROOT, look.design, look.theme);
+    emit({ type: 'spec.look', design: tokens, direction, ...(art ? { art: { idea: art.idea, language: art.language } } : {}) });
     lane('look', 'working', `${tokens.fonts.headingFamily ?? tokens.fonts.heading ?? 'Fonts'} & ${tokens.fonts.bodyFamily ?? tokens.fonts.body ?? '…'}${tokens.corners ? ` · ${tokens.corners} corners` : ''}`);
     return reply({ ok: true });
   };
   return [
-    def(tool(
+    ...(saved ? [] : [def(tool(
       'set_look',
-      'Set the whole look: the object { theme, brand, design } itself (FORMAT §4 and §4.7). Returns what to fix, or ok.',
+      'Set the whole look: the object { theme, brand, design, art } itself (FORMAT §4 and §4.7). Returns what to fix, or ok.',
       { look: OBJECT },
       async ({ look }) => {
         last = structuredClone(look);
         return accept(last);
       },
-    )),
+    ))]),
     def(tool(
       'adjust_look',
-      'Change part of the look as it was last set: { theme?, brand?, design? } with only the keys that change, merged at every depth (null removes a key). Returns what to fix, or ok.',
-      { theme: OBJECT.optional(), brand: OBJECT.optional(), design: OBJECT.optional() },
+      'Change part of the look as it was last set: { theme?, brand?, design?, art? } with only the keys that change, merged at every depth (null removes a key). Returns what to fix, or ok.',
+      { theme: OBJECT.optional(), brand: OBJECT.optional(), design: OBJECT.optional(), art: OBJECT.optional() },
       async (change) => {
         if (!last) return reply('There is no look yet: set the whole look with set_look first.', true);
         last = deepMerge(last, Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)));
@@ -338,9 +395,9 @@ function lookTools(slug: string, direction: string): AnyTool[] {
  * The look's direction, kept beside the spec: the build reads its sign-in and navigation concept, the Spec page
  * its summary and facets (the person's own words, when they described the look).
  */
-function writeDirection(a: Args, seed: DesignSeed, seedIds: SeedIds, dir: ReturnType<typeof direction>) {
+function writeDirection(a: Args, seed: DesignSeed, seedIds: SeedIds, dir: ReturnType<typeof direction>, source: DesignSource, library?: { id: string; score: number }) {
   mkdirSync(specDir(a), { recursive: true });
-  const look = { v: 2, drawnAt: new Date().toISOString(), seed, seedIds, summary: dir.summary, fromPerson: dir.fromPerson, facets: dir.facets };
+  const look = { v: 2, drawnAt: new Date().toISOString(), seed, seedIds, summary: dir.summary, fromPerson: dir.fromPerson, facets: dir.facets, source, ...(library ? { library } : {}) };
   writeFileSync(path.join(specDir(a), 'look.json'), `${JSON.stringify(look, null, 2)}\n`);
 }
 
@@ -351,7 +408,7 @@ function recordPalette(a: Args, look: z.infer<typeof LookSchema>) {
   if (!was) return;
   const p = paletteOf(look.design);
   const palette = { signal: p.signal?.hex, band: p.signal?.band, canvas: p.canvas, preset: look.theme?.preset, mono: p.mono };
-  writeFileSync(file, `${JSON.stringify({ ...was, palette, distinct: { lookRounds: lookalikeRounds } }, null, 2)}\n`);
+  writeFileSync(file, `${JSON.stringify({ ...was, palette, ...(spec.art ? { art: spec.art } : {}), distinct: { lookRounds: lookalikeRounds } }, null, 2)}\n`);
 }
 
 /** The direction as the Spec page shows it: the person's own words first, or a fresh one, facet by facet. */
@@ -359,7 +416,7 @@ function direction(brief: Brief, seed: DesignSeed, fromPerson: boolean) {
   const words = brief.design.direction?.trim() ?? '';
   const summary = fromPerson ? `the person's own — ${words.slice(0, 120)}` : seedSummary(seed);
   // where the person left things open, the drawn header, account control, footer and home page fill them
-  const open = (['navigation', 'header', 'account', 'footer', 'home', 'signIn'] as const).filter((k) => seed[k]).map((key) => ({ key, text: seed[key]! }));
+  const open = (['navigation', 'header', 'account', 'footer', 'home', 'signIn', 'dashboard', 'list', 'record', 'form'] as const).filter((k) => seed[k]).map((key) => ({ key, text: seed[key]! }));
   const facets = fromPerson ? [{ key: 'yours', text: words }, ...open] : Object.entries(seed).map(([key, text]) => ({ key, text }));
   return { summary, fromPerson, facets };
 }
@@ -470,6 +527,11 @@ function manifestOf(a: Args, brief: Brief) {
   // entities are whole in memory: an edit starts from the ones on disk, presentation keys and all
   const entities = [...spec.entities.values()];
   const currency = /^[A-Z]{3}$/.test(brief.app.currency) ? brief.app.currency : 'USD';
+  // whose rows are whose: worked out from the model every time it's written, so a new entity or link can't slip past it
+  const owners = { roles: spec.roles, entities, workflows: [...spec.workflows.values()], ownedBy: ownedByOf(brief), shared: spec.shared };
+  const scopes = a.mode === 'build'
+    ? ownershipScopes(owners)
+    : mergeScopes(ownershipScopes(owners), prev?.backend?.scopes as RoleScope[] | undefined, ownershipScopes({ ...owners, entities: (prev?.backend?.entities ?? []) as RawEntity[] }), entities, spec.shared);
   return {
     ...(prev ?? {}),
     version: 2,
@@ -483,9 +545,9 @@ function manifestOf(a: Args, brief: Brief) {
       timezone: brief.app.timezone || 'UTC',
       dev: { webPort: a.webPort, apiPort: a.apiPort },
     },
-    backend: { ...(prev?.backend ?? {}), roles: spec.roles, entities },
+    backend: { ...(prev?.backend ?? {}), roles: spec.roles, ...(scopes.length ? { scopes } : {}), entities },
     // the look, chosen here so the build only writes pages (a frontend a build already wrote keeps its pages)
-    ...(spec.look ? { frontend: { ...(prev?.frontend ?? {}), ...spec.look } } : {}),
+    ...(spec.look ? { frontend: { ...(prev?.frontend ?? {}), ...spec.look, ...signatureViews(prev?.frontend?.views) } } : {}),
   };
 }
 
@@ -710,37 +772,61 @@ async function main() {
   const fromPerson = !!brief.design.fromPerson && !!brief.design.direction.trim();
   const pal = brief.design.palette;
   const face = brief.design.typeface;
-  lookPerson = { colours: !!(pal.canvas.trim() || pal.ink.trim() || pal.accent.trim()), fonts: !!(face.heading.trim() || face.body.trim()) };
+  lookPerson = { colours: !!(pal.canvas.trim() || pal.ink.trim() || pal.accent.trim()), fonts: !!(face.heading.trim() || face.body.trim()), named: [pal.canvas, pal.ink, pal.accent].map((c) => c.trim()).filter(Boolean) };
   // a fresh direction, away from what the last apps drew (and, for "Try another look", from this app's own last
   // one); a new look keeps the navigation the screens were planned for
   const prev = a.mode === 'look' ? (readJson(path.join(specDir(a), 'look.json')) as { seedIds?: SeedIds; seed?: Record<string, string> } | null) : null;
   const prevIds: SeedIds = prev?.seedIds ?? (prev?.seed ? seedIdsOf(prev.seed) : {});
+  // the library first: a saved look that suits this app keeps its structure and is made this business's own, for much less than
+  // designing one. "Try another look" always gets a new one
+  const match = a.mode === 'build' ? await matchAppLook(a.slug, brief) : null;
+  const reuse = match?.chosen ?? null;
+  if (match?.considered) log(`app design library: ${reuse ? `reusing ${reuse.look.id} (${reuse.score}/10): ${reuse.why}` : `nothing reached the bar (closest ${match.closest}/10, ${match.considered} considered)`}`);
   const drawn = drawSeed(
     seedHistory(ROOT, a.mode === 'look' ? { includeSelf: a.slug } : { exclude: a.slug }),
     { hueBands: recentHueBands(ROOT, a.slug) },
-    a.mode === 'look' && prevIds.navigation ? { navigation: prevIds.navigation } : {},
+    reuse ? keptAxes(reuse.look) : a.mode === 'look' && prevIds.navigation ? { navigation: prevIds.navigation } : {},
   );
   const designSeed = drawn.seed;
   lookIds = drawn.ids;
   log(`design direction: ${Object.entries(drawn.ids).map(([k, v]) => `${k}=${v}`).join(' ')}`);
   const dir = direction(brief, designSeed, fromPerson);
-  const lookAgent: Agent = {
-    name: 'look agent', model: LOOK_MODEL, effort: 'medium', maxTurns: 12, summarize: true, onDraft, onThinking,
-    system: `${prompt('spec-look.md')}\n\n---\n\n${designPack(ROOT)}`, tools: lookTools(a.slug, dir.summary),
+  const lookAgent = (saved?: StoredLook): Agent => {
+    const agent: Agent = {
+      name: saved ? 'look tailor' : 'look agent', model: saved ? TAILOR_MODEL : LOOK_MODEL, effort: 'medium', maxTurns: 12, summarize: true, onDraft, onThinking,
+      system: `${prompt('spec-look.md')}${saved ? `\n\n${prompt('spec-look-tailor.md')}` : ''}\n\n---\n\n${designPack(ROOT)}`, tools: lookTools(a.slug, dir.summary, saved),
+    };
+    agent.tools.push(doneTool(() => (lookDone = true)));
+    return agent;
   };
-  lookAgent.tools.push(doneTool(() => (lookDone = true)));
   const designLook = () => {
-    writeDirection(a, designSeed, drawn.ids, dir);
-    emit({ type: 'spec.direction', ...dir });
-    lane('look', 'working', `Choosing the look — ${dir.summary.split(' · ')[0]}`);
+    const source = designSource(match, a.mode);
+    writeDirection(a, designSeed, drawn.ids, dir, source, reuse ? { id: reuse.look.id, score: reuse.score } : undefined);
+    emit({ type: 'spec.direction', ...dir, source });
+    lane('look', 'working', reuse ? `Making a saved design its own — ${dir.summary.split(' · ')[0]}` : `Choosing the look — ${dir.summary.split(' · ')[0]}`);
     // the looks other apps already have: a new look avoids them on its first try instead of being sent back
     const taken = takenLooks(ROOT, a.slug);
     const avoid = taken.length
       ? `\n\n## Looks other Studio apps already have\nNever the same font pair${lookPerson.colours ? '' : ', a palette close to one of these (primary, canvas and accent together), the same signal hue family on the same kind of canvas'}, or the theme preset of the two newest:\n${taken.map((t) => `- ${t}`).join('\n')}`
       : '';
-    return run(lookAgent, `${briefText}\n\n${seedPrompt(designSeed, fromPerson, brief.design.direction ?? '')}${avoid}\n\nDesign the look now with set_look, then call done.`, 'look')
+    const notes = appIndustryNotes(brief.context.industry, brief.app.oneLiner);
+    const task = `${briefText}${notes ? `\n\n${notes}` : ''}\n\n${seedPrompt(designSeed, fromPerson, brief.design.direction ?? '')}${avoid}`;
+    const invent = () => run(lookAgent(), `${task}\n\nDesign the look now with set_look, then call done.`, 'look');
+    // a tailor that can't finish costs that attempt, not the app's look: one is designed as if the library had nothing
+    const tailor = (saved: StoredLook) => run(lookAgent(saved), `${task}\n\n<saved_look>\n${JSON.stringify({ theme: saved.theme, design: saved.design, art: saved.art }).replaceAll('</saved_look>', '‹/saved_look>')}\n</saved_look>\n\nMake this look this business's own with adjust_look, then call done.`, 'look-tailor')
+      .catch((e: Error) => { if (abort.signal.aborted) throw e; log(`look tailor: ${e.message}`); })
+      .then(() => {
+        if (spec.look || costStopped() || abort.signal.aborted) return;
+        log('look tailor stopped without a look: designing one instead');
+        const fresh: DesignSource = { kind: 'new', text: 'New design: the saved design could not be adapted to this business.' };
+        writeDirection(a, designSeed, drawn.ids, dir, fresh);
+        emit({ type: 'spec.direction', ...dir, source: fresh });
+        lookalikeRounds = 0;
+        return invent();
+      });
+    return (reuse ? tailor(reuse.look) : invent())
       .then(() => (spec.look ? recordPalette(a, spec.look as z.infer<typeof LookSchema>) : undefined))
-      .then(() => lane('look', spec.look ? 'done' : 'failed', spec.look ? `${dir.summary.split(' · ')[0]} · set${lookDone ? '' : ' (stopped early)'}` : 'No look yet: the build will choose one'))
+      .then(() => lane('look', spec.look ? 'done' : 'failed', spec.look ? `${reuse ? 'From a saved design' : 'New design'} · ${dir.summary.split(' · ')[0]}${lookDone ? '' : ' (stopped early)'}` : 'No look yet: the build will choose one'))
       .catch((e) => { log(`look agent: ${(e as Error).message}`); lane('look', 'failed', 'No look yet: the build will choose one'); });
   };
   // what an edit or a new look starts from, so the Spec page shows the spec as it is

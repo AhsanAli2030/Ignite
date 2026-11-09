@@ -36,6 +36,14 @@ export function part(el: string, name: string, parts: Record<string, string> | u
   };
 }
 
+/**
+ * Does a look draw a box round this part (a border, or a fill that isn't the page's)? A look writes one preset for an element, and
+ * the variants that have no padding of their own need some once they have a box round them.
+ */
+export function framedBy(classes: string | undefined): boolean {
+  return !!classes && /(^|\s)(border(\s|$)|bg-(card|muted|secondary|accent|popover|primary))/.test(classes);
+}
+
 /** A filled colour of the theme, and the text colour that reads on it. */
 const ON: Record<string, string> = {
   primary: 'primary-foreground',

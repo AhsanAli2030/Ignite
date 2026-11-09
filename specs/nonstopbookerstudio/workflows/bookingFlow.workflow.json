@@ -1,0 +1,34 @@
+{"kind": "stateMachine", "name": "bookingFlow", "subject": "Booking", "initial": "CONFIRMED", "states": ["CONFIRMED", "CHECKED_IN", "FLOWN", "CANCELLED"], "final": ["FLOWN", "CANCELLED"], "transitions": [
+  {
+    "action": "checkIn",
+    "label": "Check in",
+    "from": ["CONFIRMED"],
+    "to": "CHECKED_IN",
+    "roles": "TRAVELLER|CHECK_IN_AGENT",
+    "pre": {"where": [
+      {
+        "test": {"$row.flight.departureTime": {"gt": "$now", "lte": {"shift": ["$now", "PT48H"]}}},
+        "message": "Check-in opens 48 hours before departure and closes at departure."
+      }
+    ]},
+    "effects": [{"update": "Passenger", "where": {"booking": "$row.id"}, "set": {"checkedInAt": "$now"}}]
+  },
+  {"action": "markFlown", "label": "Mark as flown", "from": ["CHECKED_IN"], "to": "FLOWN", "roles": "CHECK_IN_AGENT|OPERATIONS_MANAGER"},
+  {
+    "action": "cancel",
+    "label": "Cancel booking",
+    "from": ["CONFIRMED"],
+    "to": "CANCELLED",
+    "roles": "TRAVELLER|RESERVATIONS_AGENT|OPERATIONS_MANAGER",
+    "pre": {"requireNote": "Why are you cancelling?", "where": [
+      {"test": {"$row.flight.departureTime": {"gt": {"shift": ["$now", "P1D"]}}}, "message": "Bookings can't be cancelled within 24 hours of departure."}
+    ]},
+    "effects": [
+      {"transition": {"workflow": "paymentFlow", "action": "refund", "targets": "$row.payments", "when": ["PAID"]}}
+    ],
+    "ui": {"confirm": "Cancel this booking? The full amount will be refunded.", "danger": true}
+  },
+  {"action": "cancelByFlight", "label": "Cancel (flight cancelled)", "from": ["CONFIRMED", "CHECKED_IN"], "to": "CANCELLED", "roles": "OPERATIONS_MANAGER|system", "effects": [
+    {"transition": {"workflow": "paymentFlow", "action": "refund", "targets": "$row.payments", "when": ["PAID"]}}
+  ]}
+]}

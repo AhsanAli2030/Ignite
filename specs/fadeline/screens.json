@@ -1,0 +1,975 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Fade & Co",
+      "kind": "home",
+      "about": "Barbershop front door: hero with book-now button, featured services with prices, the barbers, opening hours and address"
+    },
+    {
+      "id": "services",
+      "surface": "site",
+      "path": "/services",
+      "title": "Services & prices",
+      "kind": "list",
+      "entity": "Service",
+      "about": "Public menu of bookable services grouped by category with duration and price, each with a book button",
+      "lead": "Every cut, beard trim and hot shave we offer",
+      "empty": "No services are listed right now. Please call the shop to book."
+    },
+    {
+      "id": "service-detail",
+      "surface": "site",
+      "path": "/services/[id]",
+      "title": "Service",
+      "kind": "record",
+      "entity": "Service",
+      "about": "One service: what is included, duration, price, which barbers do it, and a book button"
+    },
+    {
+      "id": "barbers",
+      "surface": "site",
+      "path": "/barbers",
+      "title": "Our barbers",
+      "kind": "list",
+      "entity": "Barber",
+      "about": "Meet the barbers: photo, specialties and working days, with book-with-this-barber button",
+      "lead": "The people behind the chair",
+      "empty": "Our barbers will be listed here soon."
+    },
+    {
+      "id": "barber-profile",
+      "surface": "site",
+      "path": "/barbers/[id]",
+      "title": "Barber",
+      "kind": "record",
+      "entity": "Barber",
+      "about": "One barber: photo, specialties, working days and book button"
+    },
+    {
+      "id": "visit",
+      "surface": "site",
+      "path": "/visit",
+      "title": "Find us",
+      "kind": "content",
+      "about": "Address, map placeholder, opening hours, phone number and cancellation policy (free up to 24 hours before, pay at the desk)"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for clients and staff with demo account cards"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Clients register with name, phone and email to book and manage appointments"
+    },
+    {
+      "id": "client-home",
+      "surface": "account",
+      "path": "/account",
+      "title": "My appointments",
+      "roles": "CLIENT",
+      "kind": "dashboard",
+      "about": "Next upcoming appointment card with reschedule and cancel (hidden inside 24 hours, with phone note), upcoming list, past visits each with a book-again button",
+      "custom": true
+    },
+    {
+      "id": "account-book",
+      "surface": "account",
+      "path": "/account/book",
+      "title": "Book an appointment",
+      "roles": "CLIENT",
+      "kind": "form",
+      "about": "Step-by-step: pick service, barber (only those whose specialties fit), then an open time slot; if the slot just went, say so and show nearest free times. Pay at the desk note",
+      "custom": true
+    },
+    {
+      "id": "account-appointments",
+      "surface": "account",
+      "path": "/account/appointments",
+      "title": "All appointments",
+      "roles": "CLIENT",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The client's own appointments, filter by state, upcoming first",
+      "lead": "Every visit you have booked with us",
+      "empty": "You have not booked yet. Book your first appointment."
+    },
+    {
+      "id": "account-appointment",
+      "surface": "account",
+      "path": "/account/appointments/[id]",
+      "title": "Appointment",
+      "roles": "CLIENT",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with state timeline, cancel with a reason and reschedule buttons when more than 24 hours ahead"
+    },
+    {
+      "id": "account-reschedule",
+      "surface": "account",
+      "path": "/account/appointments/[id]/reschedule",
+      "title": "Reschedule",
+      "roles": "CLIENT",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Choose a new free slot with the same or another barber for a booked appointment",
+      "custom": true
+    },
+    {
+      "id": "account-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "My details",
+      "roles": "CLIENT",
+      "kind": "settings",
+      "entity": "Client",
+      "about": "Edit name, phone, email and usual cut notes",
+      "lead": "How we reach you and what you usually have done"
+    },
+    {
+      "id": "account-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Messages from the shop",
+      "roles": "CLIENT",
+      "kind": "inbox",
+      "about": "Notifications such as the desk moving or cancelling a booking for you"
+    },
+    {
+      "id": "today-board",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "dashboard",
+      "about": "Day board with a column per barber, check-in, start, no-show and move-to-another-barber actions, late arrival and overrun alerts, KPIs for the day",
+      "custom": true
+    },
+    {
+      "id": "my-schedule",
+      "surface": "desk",
+      "path": "/desk/my-schedule",
+      "title": "My schedule",
+      "roles": "BARBER",
+      "kind": "dashboard",
+      "about": "The barber's own day and week calendar, next client with notes, start and complete buttons, overrun warning",
+      "custom": true
+    },
+    {
+      "id": "desk-book",
+      "surface": "desk",
+      "path": "/desk/book",
+      "title": "Book for a client",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "about": "Find or add a client, pick service, barber and open slot, for phone bookings",
+      "custom": true
+    },
+    {
+      "id": "appointments",
+      "surface": "desk",
+      "path": "/desk/appointments",
+      "title": "Appointments",
+      "roles": "BARBER|FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Search and filter all appointments by date, barber, state and client",
+      "lead": "Every booking in the diary",
+      "empty": "No appointments match. Clear the filters or book one."
+    },
+    {
+      "id": "appointment",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]",
+      "title": "Appointment",
+      "roles": "BARBER|FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment: client notes, state timeline and every allowed move including reschedule, reassign and no-show, and a paid-at-desk tick"
+    },
+    {
+      "id": "appointment-edit",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]/edit",
+      "title": "Edit appointment",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Edit notes and paid flag of an appointment",
+      "lead": "Notes and payment for this visit"
+    },
+    {
+      "id": "clients",
+      "surface": "desk",
+      "path": "/desk/clients",
+      "title": "Clients",
+      "roles": "BARBER|FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Client",
+      "about": "Search clients by name or phone, see no-show count",
+      "lead": "Everyone who has booked with us",
+      "empty": "No clients yet. They appear when someone books or you add one."
+    },
+    {
+      "id": "client-record",
+      "surface": "desk",
+      "path": "/desk/clients/[id]",
+      "title": "Client",
+      "roles": "BARBER|FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Client",
+      "about": "Client details, usual cut notes, no-shows and appointment history"
+    },
+    {
+      "id": "client-new",
+      "surface": "desk",
+      "path": "/desk/clients/new",
+      "title": "Add client",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Client",
+      "about": "Add a walk-in or phone client",
+      "lead": "Name, phone and anything we should remember"
+    },
+    {
+      "id": "client-edit",
+      "surface": "desk",
+      "path": "/desk/clients/[id]/edit",
+      "title": "Edit client",
+      "roles": "BARBER|FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Client",
+      "about": "Update contact details and cut notes",
+      "lead": "Keep the usual cut and skin notes current"
+    },
+    {
+      "id": "services-admin",
+      "surface": "desk",
+      "path": "/desk/services",
+      "title": "Services",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Service",
+      "about": "Manage services, durations, prices and whether bookable",
+      "lead": "The menu clients can book",
+      "empty": "No services yet. Add the first one."
+    },
+    {
+      "id": "service-new",
+      "surface": "desk",
+      "path": "/desk/services/new",
+      "title": "Add service",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Service",
+      "about": "Create a service with category, duration and price",
+      "lead": "What can clients book, for how long and how much"
+    },
+    {
+      "id": "service-edit",
+      "surface": "desk",
+      "path": "/desk/services/[id]",
+      "title": "Edit service",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Service",
+      "about": "Edit or retire a service",
+      "lead": "Change price, length or hide it from booking"
+    },
+    {
+      "id": "barbers-admin",
+      "surface": "desk",
+      "path": "/desk/barbers",
+      "title": "Barbers",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Barber",
+      "about": "Barbers with specialties and working days",
+      "lead": "Who is in the shop and when",
+      "empty": "No barbers yet. Add the first one."
+    },
+    {
+      "id": "barber-record",
+      "surface": "desk",
+      "path": "/desk/barbers/[id]",
+      "title": "Barber",
+      "roles": "BARBER|FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Barber",
+      "about": "Barber details, upcoming appointments and time off"
+    },
+    {
+      "id": "barber-new",
+      "surface": "desk",
+      "path": "/desk/barbers/new",
+      "title": "Add barber",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Barber",
+      "about": "Add a barber with specialties, working days and photo",
+      "lead": "Add someone who takes bookings"
+    },
+    {
+      "id": "barber-edit",
+      "surface": "desk",
+      "path": "/desk/barbers/[id]/edit",
+      "title": "Edit barber",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Barber",
+      "about": "Edit working days, specialties and photo",
+      "lead": "Keep hours and skills up to date"
+    },
+    {
+      "id": "time-off",
+      "surface": "desk",
+      "path": "/desk/time-off",
+      "title": "Time off",
+      "roles": "BARBER|FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "BarberTimeOff",
+      "about": "Barber holidays and sick days that close their slots",
+      "lead": "When barbers are away",
+      "empty": "No time off booked."
+    },
+    {
+      "id": "time-off-new",
+      "surface": "desk",
+      "path": "/desk/time-off/new",
+      "title": "Add time off",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "BarberTimeOff",
+      "about": "Record a barber's days off or sick leave",
+      "lead": "Pick the barber and the dates they are away"
+    },
+    {
+      "id": "reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Weekly summary",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "dashboard",
+      "about": "Bookings per barber, no-shows, cancellations, revenue by service for completed appointments, with charts"
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Alerts",
+      "roles": "BARBER|FRONT_DESK|ADMIN",
+      "kind": "inbox",
+      "about": "Late arrivals and overrunning appointments needing attention"
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Settings",
+      "roles": "BARBER|FRONT_DESK|ADMIN",
+      "kind": "settings",
+      "about": "Own account name, password and notification preferences",
+      "lead": "Your sign-in and alert preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CLIENT",
+      "basePath": "/account",
+      "home": "client-home",
+      "menu": "account"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "BARBER|FRONT_DESK|ADMIN",
+      "basePath": "/desk",
+      "home": "today-board",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Services & prices",
+        "page": "services"
+      },
+      {
+        "label": "Barbers",
+        "page": "barbers"
+      },
+      {
+        "label": "Find us",
+        "page": "visit"
+      }
+    ],
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Scissors"
+        },
+        {
+          "label": "Join Fade & Co",
+          "page": "register",
+          "icon": "BadgePlus"
+        }
+      ],
+      "byRole": {
+        "CLIENT": [
+          {
+            "label": "My appointments",
+            "page": "client-home",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Book a chair",
+            "page": "account-book",
+            "icon": "Armchair"
+          },
+          {
+            "label": "My details",
+            "page": "account-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "BARBER": [
+          {
+            "label": "My schedule",
+            "page": "my-schedule",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "Users"
+          }
+        ],
+        "FRONT_DESK": [
+          {
+            "label": "Today's board",
+            "page": "today-board",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Book for a client",
+            "page": "desk-book",
+            "icon": "PhoneCall"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Today's board",
+            "page": "today-board",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "reports",
+            "icon": "ChartColumn"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Fade & Co",
+    "about": "Skin fades, classic cuts, beards and hot shaves. Pay at the desk after your appointment.",
+    "columns": [
+      {
+        "title": "Shop",
+        "links": [
+          {
+            "label": "Services & prices",
+            "page": "services"
+          },
+          {
+            "label": "Our barbers",
+            "page": "barbers"
+          },
+          {
+            "label": "Find us",
+            "page": "visit"
+          }
+        ]
+      },
+      {
+        "title": "Account",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Join",
+            "page": "register"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Your visits",
+        "items": [
+          {
+            "label": "My appointments",
+            "page": "client-home",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Book a chair",
+            "page": "account-book",
+            "icon": "Armchair"
+          },
+          {
+            "label": "All appointments",
+            "page": "account-appointments",
+            "icon": "History"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "My details",
+            "page": "account-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Messages",
+            "page": "account-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Shop floor",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today-board",
+            "icon": "ClipboardList",
+            "roles": "FRONT_DESK|ADMIN",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "CHECKED_IN"
+              ]
+            }
+          },
+          {
+            "label": "My schedule",
+            "page": "my-schedule",
+            "icon": "CalendarDays",
+            "roles": "BARBER"
+          },
+          {
+            "label": "Book for a client",
+            "page": "desk-book",
+            "icon": "PhoneCall",
+            "roles": "FRONT_DESK|ADMIN"
+          },
+          {
+            "label": "Appointments",
+            "page": "appointments",
+            "icon": "Calendar",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Alerts",
+            "page": "desk-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "Users"
+          },
+          {
+            "label": "Barbers",
+            "page": "barbers-admin",
+            "icon": "Scissors",
+            "roles": "FRONT_DESK|ADMIN"
+          },
+          {
+            "label": "Time off",
+            "page": "time-off",
+            "icon": "PlaneTakeoff"
+          }
+        ]
+      },
+      {
+        "label": "Menu & numbers",
+        "items": [
+          {
+            "label": "Services",
+            "page": "services-admin",
+            "icon": "SprayCan",
+            "roles": "FRONT_DESK|ADMIN"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "reports",
+            "icon": "ChartColumn",
+            "roles": "FRONT_DESK|ADMIN"
+          },
+          {
+            "label": "Settings",
+            "page": "desk-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Service": {
+        "name": "Service",
+        "plural": "Services",
+        "icon": "SprayCan"
+      },
+      "Barber": {
+        "name": "Barber",
+        "plural": "Barbers",
+        "icon": "Scissors"
+      },
+      "Client": {
+        "name": "Client",
+        "plural": "Clients",
+        "icon": "Users"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      },
+      "BarberTimeOff": {
+        "name": "Time off",
+        "plural": "Time off",
+        "icon": "PlaneTakeoff"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "customerText": "Booked in",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "customerText": "Waiting for your barber",
+          "icon": "UserCheck"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "warning",
+          "customerText": "In the chair",
+          "icon": "Scissors"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "customerText": "Done",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "CircleX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "customerText": "Missed",
+          "icon": "UserX"
+        }
+      }
+    },
+    "enums": {
+      "Service.category": {
+        "SKIN_FADE": {
+          "text": "Skin fade"
+        },
+        "CLASSIC_CUT": {
+          "text": "Classic cut"
+        },
+        "BEARD": {
+          "text": "Beard"
+        },
+        "HOT_SHAVES": {
+          "text": "Hot shaves"
+        }
+      },
+      "Barber.specialties": {
+        "SKIN_FADES": {
+          "text": "Skin fades"
+        },
+        "CLASSIC_CUTS": {
+          "text": "Classic cuts"
+        },
+        "BEARDS": {
+          "text": "Beards"
+        },
+        "HOT_SHAVES": {
+          "text": "Hot shaves"
+        }
+      }
+    },
+    "fields": {
+      "Appointment.paid": "Paid at desk",
+      "Appointment.startsAt": "Starts",
+      "Appointment.endsAt": "Ends",
+      "Service.durationMinutes": "Duration (minutes)",
+      "Client.noShowCount": "No-shows"
+    },
+    "formats": {
+      "Barber.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "circle"
+        }
+      },
+      "Client.name": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "CLIENT": "client-home",
+      "BARBER": "my-schedule",
+      "FRONT_DESK": "today-board",
+      "ADMIN": "today-board",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Service": {
+      "api": {
+        "list": "CLIENT|BARBER|FRONT_DESK|ADMIN",
+        "detail": "CLIENT|BARBER|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "category",
+          "durationMinutes",
+          "price",
+          "active"
+        ],
+        "form": [
+          "name",
+          "category",
+          "description",
+          "durationMinutes",
+          "price",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "category",
+          "description",
+          "durationMinutes",
+          "price"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Barber": {
+      "api": {
+        "list": "CLIENT|BARBER|FRONT_DESK|ADMIN",
+        "detail": "CLIENT|BARBER|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "specialties",
+          "workingDays",
+          "active"
+        ],
+        "form": [
+          "name",
+          "specialties",
+          "workingDays",
+          "photo",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "specialties",
+          "workingDays",
+          "photo"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "client",
+            "service",
+            "state"
+          ]
+        }
+      }
+    },
+    "Client": {
+      "api": {
+        "list": "BARBER|FRONT_DESK|ADMIN",
+        "detail": "CLIENT|BARBER|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "CLIENT|BARBER|FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "name",
+          "phone",
+          "email",
+          "noShowCount"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "email",
+          "notes"
+        ],
+        "search": [
+          "name",
+          "phone",
+          "code"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "barber",
+            "service",
+            "state"
+          ]
+        }
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "CLIENT|BARBER|FRONT_DESK|ADMIN",
+        "detail": "CLIENT|BARBER|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "startsAt",
+          "client",
+          "barber",
+          "service",
+          "price",
+          "state"
+        ],
+        "form": [
+          "client",
+          "barber",
+          "service",
+          "startsAt",
+          "notes",
+          "paid"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startsAt"
+      }
+    },
+    "BarberTimeOff": {
+      "api": {
+        "list": "BARBER|FRONT_DESK|ADMIN",
+        "detail": "BARBER|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN",
+        "delete": "FRONT_DESK|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "barber",
+          "startsOn",
+          "endsOn",
+          "reason"
+        ],
+        "form": [
+          "barber",
+          "startsOn",
+          "endsOn",
+          "reason"
+        ],
+        "dateField": "startsOn"
+      }
+    }
+  }
+}

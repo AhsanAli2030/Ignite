@@ -211,10 +211,12 @@ function metaFor(model: AppModel, e: EntityModel, d: Diagnostics): string {
     fields.push(`    ${f.name}: { ${bits.join(', ')} },`);
   }
   const scopes = [...e.scopes.values()].map((s) => {
+    const through = s.through ? `, through: { relation: ${q(s.through.relation)}, entity: ${q(s.through.entity)} }` : '';
+    if (s.principal === 'User') return `    ${s.role}: { principal: 'user', userFk: 'id', fk: ${q(s.fk)}, user: true${through} },`;
     const p = model.entity.get(s.principal)!;
     const sc = model.scopes?.find((x) => x.role === s.role);
     const userFk = p.field.get(sc?.userField ?? 'user')?.fk ?? 'userId';
-    return `    ${s.role}: { principal: ${q(p.delegate)}, userFk: ${q(userFk)}, fk: ${q(s.fk)} },`;
+    return `    ${s.role}: { principal: ${q(p.delegate)}, userFk: ${q(userFk)}, fk: ${q(s.fk)}${through} },`;
   });
   const listRel = e.ui.list.filter((n) => e.field.get(n)?.type === 'relation');
   const sortable = new Set<string>(['createdAt', 'updatedAt']);
@@ -295,7 +297,8 @@ function metaFor(model: AppModel, e: EntityModel, d: Diagnostics): string {
   const rowScope = (where: string) => scopeOf(model, d, where, { row: { ty: { k: 'row', entity: e.name }, js: 'ctx.row' } });
   const invByOp: Record<string, string[]> = { create: [], update: [], delete: [] };
   for (const [i, inv] of e.invariants.entries()) {
-    const sc = rowScope(`${e.where}/invariants/${i}`);
+    // an invariant says how values must relate: a value that isn't there yet can't break it
+    const sc = { ...rowScope(`${e.where}/invariants/${i}`), nullsPass: true };
     const stmt = `if (!(${compilePredicate(inv.test, sc)})) rt.fail(${inv.status ?? 409}, ${q(inv.message)});`;
     for (const op of inv.on ?? ['create', 'update']) invByOp[op].push(stmt);
   }

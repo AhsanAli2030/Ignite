@@ -1,0 +1,21 @@
+{"kind": "stateMachine", "name": "flightFlow", "subject": "Flight", "initial": "SCHEDULED", "states": ["SCHEDULED", "DEPARTED", "CANCELLED"], "final": ["DEPARTED", "CANCELLED"], "transitions": [
+  {"action": "depart", "label": "Mark departed", "from": ["SCHEDULED"], "to": "DEPARTED", "roles": "OPERATIONS_MANAGER|CHECK_IN_AGENT", "ui": {"confirm": "Mark this flight as departed?", "successToast": "Flight departed."}},
+  {
+    "action": "cancelFlight",
+    "label": "Cancel flight",
+    "from": ["SCHEDULED"],
+    "to": "CANCELLED",
+    "roles": "OPERATIONS_MANAGER",
+    "pre": {"requireNote": "Why is the flight cancelled?"},
+    "effects": [
+      {"set": {"cancelReason": "$note"}},
+      {"transition": {
+        "workflow": "bookingFlow",
+        "action": "cancelByFlight",
+        "targets": "$row.bookings",
+        "when": ["CONFIRMED", "CHECKED_IN"]
+      }}
+    ],
+    "ui": {"confirm": "Cancel this flight? Every booking will be cancelled and fully refunded.", "successToast": "Flight cancelled; bookings refunded.", "danger": true, "noteLabel": "Reason"}
+  }
+]}

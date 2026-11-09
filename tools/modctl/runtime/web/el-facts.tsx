@@ -8,7 +8,7 @@
 import * as React from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { part, type ElBase, type IconComp } from './el-kit';
+import { framedBy, part, type ElBase, type IconComp } from './el-kit';
 import { tn } from './text';
 
 type Parts = Record<string, string> | undefined;
@@ -39,14 +39,16 @@ export function ElFacts({ items = [], variant = 'list', parts, className }: ElBa
     );
   }
   const tiles = variant === 'tiles';
+  // a look's frame on an item, written for tiles, on a list whose rows have no padding of their own
+  const framed = !tiles && framedBy(parts?.item);
   return (
-    <dl {...part('facts', 'root', parts, cn(tiles ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3' : 'grid divide-y divide-border', className))}>
+    <dl {...part('facts', 'root', parts, cn(tiles ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3' : framed ? 'grid gap-2' : 'grid divide-y divide-border', className))}>
       {shown.map((f, i) => {
         const Icon = f.icon;
         return (
           <div
             key={`${f.label ?? ''}-${i}`}
-            {...part('facts', 'item', parts, tiles ? 'flex items-start gap-3 rounded-xl border border-border bg-card p-4' : 'flex items-start gap-3 py-3 first:pt-0 last:pb-0')}
+            {...part('facts', 'item', parts, tiles ? 'flex min-w-0 items-start gap-3 rounded-xl border border-border bg-card p-4' : framed ? 'flex min-w-0 items-start gap-3 rounded-lg p-3' : 'flex min-w-0 items-start gap-3 py-3 first:pt-0 last:pb-0')}
           >
             {Icon ? (
               <span {...part('facts', 'icon', parts, 'mt-0.5 shrink-0 text-muted-foreground')}>
@@ -55,7 +57,7 @@ export function ElFacts({ items = [], variant = 'list', parts, className }: ElBa
             ) : null}
             <div className={cn('grid min-w-0 flex-1 gap-0.5', !tiles && 'sm:flex sm:items-baseline sm:justify-between sm:gap-6')}>
               {f.label ? <dt {...part('facts', 'label', parts, cn('text-sm', tiles ? 'text-muted-foreground' : 'text-foreground'))}>{f.label}</dt> : null}
-              <dd {...part('facts', 'value', parts, cn('text-sm', tiles ? 'font-semibold text-foreground' : 'text-muted-foreground sm:text-end'))}>{f.value}</dd>
+              <dd {...part('facts', 'value', parts, cn('min-w-0 text-sm [overflow-wrap:anywhere]', tiles ? 'font-semibold text-foreground' : 'text-muted-foreground sm:text-end'))}>{f.value}</dd>
               {f.hint ? <dd {...part('facts', 'hint', parts, 'text-xs text-muted-foreground sm:basis-full')}>{f.hint}</dd> : null}
             </div>
           </div>

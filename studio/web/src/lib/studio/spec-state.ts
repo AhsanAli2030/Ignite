@@ -22,11 +22,11 @@ export type SpecState = {
   wfOrder: string[];
   lanes: Record<LaneKey, Lane>;
   /** The look the look agent set (or the spec on disk has), and the direction it was drawn from. */
-  look: { design: DesignTokens; direction: string } | null;
+  look: { design: DesignTokens; direction: string; art?: { idea: string; language: string } } | null;
   /** "Try another look": the look the spec had before, shown until the new one is set. */
   previousLook: DesignTokens | null;
   /** The direction the look is drawn from, facet by facet (the person's own words first). */
-  direction: { summary: string; fromPerson: boolean; facets: { key: string; text: string }[] } | null;
+  direction: { summary: string; fromPerson: boolean; facets: { key: string; text: string }[]; source?: { kind: 'reused' | 'new'; text: string } } | null;
   /** Every page and the way around them, as the screens agent planned them. */
   screens: ScreensPlan | null;
   seed: { counts: Record<string, number>; rows: number; users: number; demo: DemoUser[]; skipped: Record<string, string>; final: boolean } | null;
@@ -137,7 +137,7 @@ export function foldSpec(events: StoredJobEvent[]): SpecState {
         s.touched[`workflow:${e.key}`] = at;
         break;
       case 'spec.look':
-        s.look = { design: e.design, direction: e.direction };
+        s.look = { design: e.design, direction: e.direction, art: e.art };
         s.previousLook = null;
         s.touched.look = Date.parse(e.at) || 0;
         break;
@@ -155,7 +155,7 @@ export function foldSpec(events: StoredJobEvent[]): SpecState {
         s.screens = e.plan;
         s.touched.screens = at;
         break;
-      case 'spec.direction': s.direction = { summary: e.summary, fromPerson: e.fromPerson, facets: e.facets }; break;
+      case 'spec.direction': s.direction = { summary: e.summary, fromPerson: e.fromPerson, facets: e.facets, source: e.source }; break;
       case 'lane': s.lanes[e.lane] = { state: e.state, text: e.text }; break;
       case 'usage': s.usage = { turns: e.turns, costUsd: e.costUsd, pending: e.pending }; break;
       case 'error': s.error = e.message; break;

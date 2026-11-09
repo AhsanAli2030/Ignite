@@ -73,6 +73,11 @@ function rel(days: number, time?: string) {
   return `now${d >= 0 ? '+' : '-'}${Math.abs(d)}d${time ? `@${time}` : ''}`;
 }
 const clock = (r: Rand) => `${String(r.int(8, 18)).padStart(2, '0')}:${r.pick(['00', '15', '30', '45'])}`;
+const later = (at: string, minutes: number) => {
+  const [h, m] = at.split(':').map(Number);
+  const t = h * 60 + m + minutes;
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+};
 
 function personLike(e: EntityModel) {
   const n = words(e.name);
@@ -213,6 +218,8 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
       const who: Person = owner ? { first: owner.firstName, last: owner.lastName } : { first: r.pick(L.FIRST_NAMES), last: r.pick(L.LAST_NAMES) };
       const offset = r.int(-30, 45); // shared by start/end-like dates so an end follows its start
       const span = r.int(1, 7);
+      const startClock = clock(r);
+      const lasts = r.pick([30, 45, 60, 90]); // a start and end at moments (an appointment) are minutes apart
       // a lookup row is a short proper name ("Aspen"); a product reads "Classic Shoe"; anything else "Riverside Studio"
       const thing = lookup ? r.pick(L.PLACE_WORDS) : productish ? `${r.pick(L.ADJECTIVES)} ${Label}` : `${r.pick(L.PLACE_WORDS)} ${Label}`;
 
@@ -235,13 +242,15 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
           if (f.optional && !r.chance(0.85)) continue;
           const t = model.entity.get(f.target!)!;
           const tk = naturalKey(t) ?? 'id';
-          row[f.name] = f.unique ? parent[i % parent.length][tk] : parent[(i + r.int(0, parent.length - 1)) % parent.length][tk];
+          // people only see their own rows, and the first of them is the demo login: about a third go to them, so their area isn't empty
+          const theirs = i % 3 === 0 && [...e.scopes.values()].some((s) => s.via === f.name);
+          row[f.name] = f.unique ? parent[i % parent.length][tk] : theirs ? parent[0][tk] : parent[(i + r.int(0, parent.length - 1)) % parent.length][tk];
           continue;
         }
         // optional fields: mostly filled; a field with a default is sometimes left to it
         if (f.optional && !r.chance(0.8)) continue;
         if (f.default !== undefined && r.chance(0.5)) continue;
-        const v = value(f, { r, i, who, person, thing, Label, model, e, offset, span, owner });
+        const v = value(f, { r, i, who, person, thing, Label, model, e, offset, span, startClock, lasts, owner });
         if (v !== undefined) row[f.name] = unique(f, v, i);
       }
       // derived after the rest: a slug from the row's own name or title
@@ -305,8 +314,11 @@ function spread(states: string[], initial: string, final: string[]) {
 
 type Ctx = {
   r: Rand; i: number; who: Person; person: boolean; thing: string; Label: string;
-  model: AppModel; e: EntityModel; offset: number; span: number; owner?: SeedUser;
+  model: AppModel; e: EntityModel; offset: number; span: number; startClock: string; lasts: number; owner?: SeedUser;
 };
+
+const START_MOMENT = /^starts?(at|time)?$/;
+const END_MOMENT = /^ends?(at|time)?$/;
 
 function value(f: FieldModel, c: Ctx): unknown {
   const { r, i, who } = c;
@@ -348,6 +360,9 @@ function value(f: FieldModel, c: Ctx): unknown {
     case 'datetime': {
       const time = f.type === 'datetime' ? clock(r) : undefined;
       if (has(n, 'birth', 'dob')) return rel(-(18 + r.int(0, 60)) * 365 - r.int(0, 300));
+      const moments = f.type === 'datetime' && c.e.fields.some((x) => x.type === 'datetime' && START_MOMENT.test(x.name.toLowerCase())) && c.e.fields.some((x) => x.type === 'datetime' && END_MOMENT.test(x.name.toLowerCase()));
+      if (moments && START_MOMENT.test(n)) return rel(c.offset, c.startClock);
+      if (moments && END_MOMENT.test(n)) return rel(c.offset, later(c.startClock, c.lasts));
       if (has(n, 'end', 'until', 'checkout', 'departure', 'finish', 'return')) return rel(c.offset + c.span, time);
       if (has(n, 'start', 'begin', 'checkin', 'arrival', 'scheduled', 'appointment', 'event', 'booking', 'slot')) return rel(c.offset, time);
       if (has(n, 'due', 'deadline', 'expire', 'expiry', 'renew', 'next', 'review')) return rel(r.chance(0.7) ? r.int(1, 45) : -r.int(1, 20), time);

@@ -47,6 +47,8 @@ export interface Scope {
   vars: Map<string, Binding>;
   /** JS for the Prisma transaction client. */
   tx: string;
+  /** An ordering (gt, gte, lt, lte) with nothing on one side holds: for invariants, which relate values only once they exist. */
+  nullsPass?: boolean;
 }
 
 export const SCALAR = (t: ScalarType | 'enum' | 'id', extra: Partial<Extract<Ty, { k: 'scalar' }>> = {}): Ty => ({
@@ -560,7 +562,7 @@ export function compilePredicate(p: Predicate, scope: Scope, where = scope.where
       const L = isTime ? `rt.ms(${lhs.js})` : lhs.js;
       const R = isTime ? `rt.ms(${rhs.js})` : rhs.js;
       const sym = { eq: '===', ne: '!==', gt: '>', gte: '>=', lt: '<', lte: '<=' }[op];
-      parts.push(`(${L} ${sym} ${R})`);
+      parts.push(scope.nullsPass && op !== 'eq' && op !== 'ne' ? `(${L} == null || ${R} == null || ${L} ${sym} ${R})` : `(${L} ${sym} ${R})`);
     }
   }
   return parts.length ? parts.join(' && ') : 'true';

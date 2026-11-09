@@ -100,6 +100,8 @@ interface Scope {
   interactive: boolean;
   /** inside a table row group / row (content model) */
   table?: 'group' | 'row';
+  /** the direct children of a node with `motion: "stagger"`: each is one of its items */
+  staggerItem?: boolean;
   page?: PageSpec;
   /** fragments being expanded (cycle check) */
   using: string[];
@@ -118,7 +120,14 @@ const PAGE_SHELL = {
  */
 const ACCENT_TOKEN = /^((?:[a-z0-9-]+:)*)(bg|text|border|ring|outline|fill|stroke|from|via|to|decoration|divide|caret|placeholder|shadow)-accent(\/\d+)?$/;
 const ACCENT_COLOR = new Set(['bg', 'fill', 'stroke', 'from', 'via', 'to']); // utilities whose value is only ever a colour
+/** `text-display`, `text-title` and `text-lede`: the type that follows the screen (design.css), by name in a view. */
+const TYPE_SIZE = /(?:^|\s|:)text-(?:display|title|lede)(?:\s|$)/;
+const TYPE_FEEL: Record<'display' | 'title' | 'lede', [string, string]> = { display: ['1.02', '-0.025em'], title: ['1.12', '-0.015em'], lede: ['1.45', ''] };
 function brandAccent(classes: string): string {
+  if (TYPE_SIZE.test(classes)) classes = classes.replace(/(^|\s)((?:[a-z0-9-]+:)*)text-(display|title|lede)(?=\s|$)/g, (_m, gap: string, v: string, size: 'display' | 'title' | 'lede') => {
+    const [lead, track] = TYPE_FEEL[size];
+    return `${gap}${v}text-[length:var(--type-${size})] ${v}leading-[${lead}]${track ? ` ${v}tracking-[${track}]` : ''}`;
+  });
   if (!classes.includes('accent')) return classes;
   return classes
     .split(/(\s+)/)
@@ -134,6 +143,10 @@ const RESERVED_ROOTS = ['page', 'params', 'query', 'user', 'form', 'wizard', 'au
 const PHRASING = new Set(['span', 'strong', 'em', 'small', 's', 'time', 'code', 'br', 'label']);
 const INLINE_PARENT = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'span', 'label', 'strong', 'em', 'small', 's', 'time', 'code', 'summary']);
 const VOID = new Set(['hr', 'br']);
+/** What can move as a whole: blocks, never a table's parts, inline text or a form's controls. */
+const MOTION_TAGS = new Set(['section', 'div', 'article', 'aside', 'header', 'footer', 'nav', 'main', 'figure', 'ul', 'ol', 'li', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'dl']);
+/** For public and customer pages only: a working screen doesn't perform. */
+const PUBLIC_ONLY = new Set(['splitText', 'marquee', 'countUp', 'imageReveal', 'pattern', 'grain', 'gradientField', 'imageCompare', 'shaderField', 'featureGrid', 'ctaBand', 'priceTable', 'compareTable', 'testimonials', 'teamGrid', 'logoWall', 'timeline']);
 const SCALAR_KINDS: Record<string, InputInfo['kind']> = { string: 'string', text: 'text', int: 'int', money: 'money', boolean: 'boolean', date: 'date', datetime: 'datetime', enum: 'enum' };
 
 const q = (s: string) => JSON.stringify(s);
@@ -688,8 +701,10 @@ class Compiler {
     const lines = build(inner);
     if (!tests.length) return lines;
     const test = tests.join(' && ');
+    // nothing to show comes from a node the compiler has already reported
+    if (!lines.length) return [];
     if (lines.length === 1) return [`{${test} ? ${unbrace(lines[0])} : null}`];
-    return [`{${test} ? (`, ...indent(lines), ') : null}'];
+    return [`{${test} ? (`, ...indent(oneNode(lines)), ') : null}'];
   }
 
   use(f: ViewFile, n: Extract<ViewNode, { el: 'use' }>, scope: Scope, where: string): string[] {
@@ -783,11 +798,18 @@ class Compiler {
   html(f: ViewFile, n: Extract<ViewNode, { el: string }> & { el: string; id?: string; label?: string; for?: string }, scope: Scope, where: string): string[] {
     const tag = n.el;
     this.contentModel(tag, scope, where);
+    const motion = (n as { motion?: 'reveal' | 'stagger' }).motion;
     const inner: Scope = {
       ...scope,
       inline: scope.inline || INLINE_PARENT.has(tag),
       table: tag === 'thead' || tag === 'tbody' ? 'group' : tag === 'tr' ? 'row' : tag === 'td' || tag === 'th' ? undefined : scope.table,
+      staggerItem: motion === 'stagger',
     };
+    if (motion) {
+      if (!MOTION_TAGS.has(tag)) this.d.error(`${where}/motion`, `\`motion\` goes on a block (a section, a div, a list, a heading), not a <${tag}>`);
+      if (scope.inline) this.d.error(`${where}/motion`, '`motion` can\'t be used inside text or a link');
+      if (this.inConsole(scope)) this.d.error(`${where}/motion`, '`motion` is for public and customer pages: a working screen doesn\'t perform');
+    }
     const attrs: string[] = [];
     // markup drawn from a shared fragment says which fragment drew it
     if (scope.using.length) attrs.push(`data-view=${q(scope.using.at(-1)!)}`);
@@ -803,7 +825,20 @@ class Compiler {
       if (n.text !== undefined || n.children?.length) this.d.error(where, `<${tag}> takes no content`);
       return [`<${tag}${spaced(attrs)} />`];
     }
+    // the node itself becomes the moving one: no wrapper, so the layout around it stays as written
+    const mover = motion === 'reveal' ? 'ElReveal' : motion === 'stagger' ? 'ElStagger' : scope.staggerItem ? 'ElStaggerItem' : null;
+    if (mover) {
+      if (!f.els.has('motion')) f.els.set('motion', new Set());
+      f.els.get('motion')!.add(mover);
+      return wrap(mover, [`as=${q(tag)}`, ...attrs], this.content(f, n, inner, where));
+    }
     return wrap(tag, attrs, this.content(f, n, inner, where));
+  }
+
+  /** Is this node on a page of a staff area? */
+  inConsole(scope: Scope): boolean {
+    const surface = scope.page ? this.model.frontend.surfaces[scope.page.surface] : undefined;
+    return surface?.layout === 'console';
   }
 
   contentModel(tag: string, scope: Scope, where: string): void {
@@ -1128,7 +1163,7 @@ class Compiler {
         }),
       };
     }
-    const inlineOk = ['avatar', 'avatars', 'rating', 'countdown', 'brand', 'themeToggle', 'bell', 'accountMenu'].includes(n.el);
+    const inlineOk = ['avatar', 'avatars', 'rating', 'countdown', 'brand', 'themeToggle', 'bell', 'accountMenu', 'countUp'].includes(n.el);
     if (scope.inline && !inlineOk) this.d.error(where, `a ${n.el} can't sit inside text`);
     if (scope.interactive && !['avatar', 'avatars', 'rating', 'countdown', 'meter'].includes(n.el)) this.d.error(where, `a ${n.el} inside a link or a button`);
     if (spec.form === 'required' && !scope.form) this.d.error(where, `a ${n.el} sits in a form or wizard (its values are the form's inputs)`);
@@ -1202,6 +1237,11 @@ class Compiler {
     attrs.push(...this.className(f, node.class as string | undefined, n.classIf, scope, where));
     if (!f.els.has(spec.module)) f.els.set(spec.module, new Set());
     f.els.get(spec.module)!.add(spec.component);
+    if (scope.staggerItem) {
+      if (!f.els.has('motion')) f.els.set('motion', new Set());
+      f.els.get('motion')!.add('ElStaggerItem');
+      return wrap('ElStaggerItem', ['as="div"'], wrap(spec.component, attrs, children));
+    }
     return wrap(spec.component, attrs, children);
   }
 
@@ -1272,6 +1312,8 @@ class Compiler {
         f.kitTypes.add('ViewRow');
         return `($${a}: ViewRow) => ${body}`;
       }
+      case 'table':
+        return JSON.stringify(raw);
       case 'items': {
         if (!Array.isArray(raw)) return '[]';
         const rows = raw.map((item, i) => this.widgetObject(ctx, k.of, item as Record<string, unknown>, `${w}/${i}`));
@@ -1328,6 +1370,7 @@ class Compiler {
   /** What a widget's generic props can't say: the rows and fields it binds must exist and fit. */
   widgetChecks(ctx: WidgetCtx, node: Record<string, unknown>): void {
     const { where } = ctx;
+    if (PUBLIC_ONLY.has(ctx.el) && this.inConsole(ctx.scope)) this.d.error(where, `a ${ctx.el} is for public and customer pages: a working screen doesn't perform`);
     const entityOf = (name: unknown, w: string) => {
       const e = this.model.entity.get(String(name));
       if (!e) this.d.error(w, `unknown entity "${String(name)}"${suggest(String(name), this.model.entity.keys())}`);
@@ -1460,8 +1503,51 @@ class Compiler {
       }
       case 'chart': {
         const e = srcEntity('source');
-        if (node.field !== 'count') fieldOf(e, node.field, `${where}/field`, ['int', 'money']);
-        fieldOf(e, node.date, `${where}/date`, ['date', 'datetime']);
+        if (node.type === undefined) {
+          for (const need of ['source', 'field', 'date']) if (node[need] === undefined) this.d.error(where, `a chart with no \`type\` needs "${need}"`);
+          if (node.group !== undefined || node.rows !== undefined) this.d.error(where, '`group` and `rows` go with a `type`');
+        } else if (node.rows === undefined) {
+          if (node.source === undefined) this.d.error(where, 'a chart with a `type` draws `rows`, or a `source` with a `group` or a `date`');
+          else if (node.group === undefined && node.date === undefined) this.d.error(where, 'a chart with a `type` over a `source` names the `group` that makes its categories or the `date` that places its rows');
+        }
+        if (node.field !== undefined && node.field !== 'count') fieldOf(e, node.field, `${where}/field`, ['int', 'money']);
+        if (node.date !== undefined) fieldOf(e, node.date, `${where}/date`, ['date', 'datetime']);
+        if (node.group !== undefined && node.group !== 'state') fieldOf(e, node.group, `${where}/group`);
+        break;
+      }
+      case 'featureGrid':
+      case 'priceTable':
+      case 'testimonials':
+      case 'teamGrid':
+      case 'timeline': {
+        if ((node.items === undefined) === (node.source === undefined)) this.d.error(where, `a ${ctx.el} lists its \`items\` or draws them from a \`source\`, not both`);
+        if (node.source !== undefined && node.item === undefined) this.d.error(where, 'with a `source`, `item` says what each record shows');
+        break;
+      }
+      case 'figures': {
+        for (const [i, it] of ((node.items as Record<string, unknown>[] | undefined) ?? []).entries()) {
+          const w = `${where}/items/${i}`;
+          if ((it.entity === undefined) === (it.value === undefined)) this.d.error(w, 'a figure reads an `entity` or shows a `value`');
+          if (it.entity === undefined) continue;
+          const e = entityOf(it.entity, `${w}/entity`);
+          const metric = String(it.metric ?? 'total');
+          const m = /^(?:total|(sum|avg)\.(\w+)|by\.(\w+)(?:\.(\w+))?)$/.exec(metric);
+          if (!m) this.d.error(`${w}/metric`, `"${metric}" isn't a metric: total, sum.<field>, avg.<field>, by.<field> or by.<field>.<VALUE>`);
+          else if (m[2]) fieldOf(e, m[2], `${w}/metric`, ['int', 'money']);
+          else if (m[3] && m[3] !== 'state') fieldOf(e, m[3], `${w}/metric`);
+          if (it.compare && (it.period === undefined || it.period === 'all')) this.d.error(`${w}/compare`, 'comparing needs a `period` other than all');
+        }
+        break;
+      }
+      case 'drawing': {
+        if (typeof node.viewBox === 'string' && !/^-?[\d.]+[ ,]+-?[\d.]+[ ,]+[\d.]+[ ,]+[\d.]+$/.test(node.viewBox)) this.d.error(`${where}/viewBox`, 'a viewBox is four numbers: "0 0 width height"');
+        const NEEDS: Record<string, string[]> = { rect: ['x', 'y', 'width', 'height'], circle: ['cx', 'cy', 'r'], ellipse: ['cx', 'cy', 'rx', 'ry'], line: ['x1', 'y1', 'x2', 'y2'], path: ['d'], polyline: ['points'], polygon: ['points'], text: ['x', 'y', 'text'] };
+        for (const [i, it] of ((node.shapes as Record<string, unknown>[] | undefined) ?? []).entries()) {
+          const w = `${where}/shapes/${i}`;
+          for (const need of NEEDS[String(it.kind)] ?? []) if (it[need] === undefined) this.d.error(w, `a ${String(it.kind)} needs "${need}"`);
+          if (typeof it.d === 'string' && !/^[MmLlHhVvCcSsQqTtAaZz\d\s,.\-]+$/.test(it.d)) this.d.error(`${w}/d`, 'a path holds only path commands and numbers');
+          if (typeof it.points === 'string' && !/^[\d\s,.\-]+$/.test(it.points)) this.d.error(`${w}/points`, 'points are numbers');
+        }
         break;
       }
       case 'combobox': {
@@ -1626,13 +1712,15 @@ class Compiler {
     f.kit.add('useViewList');
     const hooks = [`const list = useViewList(${src.obj});`];
     const early: string[] = [];
+    // in a table, a message about the rows has to be a row: a <div> can't stand there
+    const message = (el: string) => (group ? `<${tag}><tr><td colSpan={99}>${el}</td></tr></${tag}>` : scope.table === 'group' ? `<tr><td colSpan={99}>${el}</td></tr>` : scope.table === 'row' ? `<td>${el}</td>` : el);
     if (n.loading?.length) early.push('if (list.loading) return (', ...indent(fragment(slot(n.loading, `${where}/loading`))), ');');
     else {
       f.kit.add('ListLoading');
-      early.push('if (list.loading) return <ListLoading />;');
+      early.push(`if (list.loading) return ${message('<ListLoading />')};`);
     }
     f.kit.add('ListProblem');
-    early.push('if (list.error) return <ListProblem error={list.error} />;');
+    early.push(`if (list.error) return ${message('<ListProblem error={list.error} />')};`);
     if (n.empty?.length) early.push('if (list.rows.length === 0) return (', ...indent(fragment(slot(n.empty, `${where}/empty`))), ');');
     else early.push('if (list.rows.length === 0) return null;');
     return [this.component(f, n.name ?? `${n.as}List`, scope, hooks, early, body)];
@@ -2807,6 +2895,15 @@ function spaced(attrs: string[]): string {
 }
 
 /** `<tag …>` with its child lines (one line when the content is a single short line). */
+/** Lines that are one JSX element stay as they are; an expression (a list with an empty state) or several siblings need a fragment to sit in a conditional. */
+function oneNode(lines: string[]): string[] {
+  const depth = (l: string) => l.length - l.trimStart().length;
+  const opens = /^<([A-Za-z][\w.]*)/.exec(lines[0].trimStart());
+  const closes = opens && lines.at(-1)!.trimStart() === `</${opens[1]}>`;
+  const siblings = lines.slice(1, -1).some((l) => depth(l) === depth(lines[0]));
+  return closes && !siblings ? lines : ['<>', ...indent(lines), '</>'];
+}
+
 function wrap(tag: string, attrs: string[], kids: string[]): string[] {
   const open = `<${tag}${spaced(attrs)}`;
   if (!kids.length) return [`${open} />`];

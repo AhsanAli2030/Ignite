@@ -1,0 +1,6 @@
+{"kind": "stateMachine", "name": "vehicleFlow", "label": "Vehicle", "subject": "Vehicle", "initial": "AVAILABLE", "states": ["AVAILABLE", "RESERVED", "SOLD", "WITHDRAWN"], "final": ["SOLD", "WITHDRAWN"], "transitions": [
+  {"action": "reserve", "label": "Reserve", "from": ["AVAILABLE"], "to": "RESERVED", "roles": "SALES_EXECUTIVE|MANAGER|system"},
+  {"action": "release", "label": "Release", "from": ["RESERVED"], "to": "AVAILABLE", "roles": "SALES_EXECUTIVE|MANAGER|system"},
+  {"action": "markSold", "label": "Mark sold", "from": ["RESERVED", "AVAILABLE"], "to": "SOLD", "roles": "MANAGER|system", "ui": {"confirm": "Mark this car as sold?"}},
+  {"action": "withdraw", "label": "Withdraw", "from": ["AVAILABLE"], "to": "WITHDRAWN", "roles": "MANAGER", "ui": {"confirm": "Withdraw this car from stock?", "danger": true}}
+]}

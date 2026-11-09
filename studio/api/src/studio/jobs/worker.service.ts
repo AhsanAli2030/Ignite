@@ -447,19 +447,23 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     const lines: string[] = [];
     try {
       const pw = playwrightEntry();
-      const crawl = spawnGroup('bun', [CRAWL, run.slug, `--web=http://localhost:${run.webPort}`, `--api=http://localhost:${run.apiPort}`], {
-        cwd: path.join(REPO, 'tools', 'modctl'),
-        env: { ...process.env, ...(pw ? { EDGE_PLAYWRIGHT: pw } : {}) },
-        log: path.join(jobDir(run.id), 'qa.log'),
-        onLine: (l) => lines.push(l.replace(ANSI, '')),
-      });
-      const code = await crawl.done;
+      let code = 0;
+      // as a visitor sees it on a desktop, then on a phone, then in dark mode
+      for (const extra of [[], ['--mobile'], ['--dark']]) {
+        const crawl = spawnGroup('bun', [CRAWL, run.slug, `--web=http://localhost:${run.webPort}`, `--api=http://localhost:${run.apiPort}`, ...extra], {
+          cwd: path.join(REPO, 'tools', 'modctl'),
+          env: { ...process.env, ...(pw ? { EDGE_PLAYWRIGHT: pw } : {}) },
+          log: path.join(jobDir(run.id), 'qa.log'),
+          onLine: (l) => lines.push(l.replace(ANSI, '')),
+        });
+        code = (await crawl.done) || code;
+      }
       // "  ✗ <who> <page> <what>" (! for a warning), then "✓|✗ crawl <app>: N page visits, …"
       const issues = lines
         .map((l) => /^\s+([✗!])\s+(\S+)\s+(\S+)\s+(.+)$/.exec(l))
         .filter((m): m is RegExpExecArray => !!m)
         .map((m) => ({ level: m[1] === '✗' ? 'error' : 'warn', who: m[2], page: m[3], what: m[4].trim() }));
-      const visits = Number(/(\d+) page visits/.exec(lines.find((l) => / page visits, /.test(l)) ?? '')?.[1] ?? 0);
+      const visits = lines.filter((l) => / page visits, /.test(l)).reduce((n, l) => n + Number(/(\d+) page visits/.exec(l)?.[1] ?? 0), 0);
       writeFileSync(file, JSON.stringify({ status: visits || !code ? 'done' : 'failed', visits, issues, seconds: Math.round((Date.now() - started) / 1000) }));
     } catch (e) {
       writeFileSync(file, JSON.stringify({ status: 'failed', error: (e as Error).message.slice(0, 300) }));

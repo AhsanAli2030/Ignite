@@ -191,6 +191,8 @@ the spec describes and contain no app's names, routes or wording.
 | Data | `table`, `crud`, `cards`, `record`, `related`, `form`, `kpi`, `chart`, `stats`, `queue`, `diagram`, `erd`, `staffUsers` |
 | Workflow | `workflowActions`, `timeline`, `procedureForm`, `notifications` |
 
+**From Studio's website kit (`runtime/web/site/`).** Charts, sections, motion and effects are copied from `studio/sitekit` by `bun run app:kit-sync` (`--check` reports drift), never edited here: the script follows each piece's imports and rewrites the names the two kits use differently (`text-muted` becomes `text-muted-foreground`, `bg-accent` becomes `bg-primary`, and so on), so old and new projects both work without new theme names. `kit.css` holds the four tones on the shadcn variables, `site-config.ts` stands in for a website's `site.ts`, `chart-kit.tsx` loads each chart's drawing when a page first needs it, and `el-sections.tsx`, `el-motion.tsx`, `el-effects.tsx` are the kit elements over them. `app:gen` adds the `motion` package to a project that lacks it.
+
 ### 4.2 API runtime — `tools/modctl/runtime/api/platform/` → `api/src/platform/`
 
 | File | Role |

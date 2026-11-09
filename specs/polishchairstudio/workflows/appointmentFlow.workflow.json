@@ -1,0 +1,129 @@
+{"kind": "stateMachine", "name": "appointmentFlow", "label": "Appointment", "subject": "Appointment", "initial": "BOOKED", "states": ["BOOKED", "CHECKED_IN", "IN_PROGRESS", "COMPLETED", "CANCELLED", "NO_SHOW"], "final": ["COMPLETED", "CANCELLED", "NO_SHOW"], "transitions": [
+  {"action": "checkIn", "label": "Check in", "from": ["BOOKED"], "to": "CHECKED_IN", "roles": "FRONT_DESK", "ui": {"successToast": "Client checked in."}},
+  {"action": "start", "label": "Start", "from": ["CHECKED_IN"], "to": "IN_PROGRESS", "roles": "TECHNICIAN|FRONT_DESK"},
+  {"action": "complete", "label": "Complete", "from": ["IN_PROGRESS"], "to": "COMPLETED", "roles": "TECHNICIAN|FRONT_DESK", "effects": [{"set": {"price": {"coalesce": ["$row.price", "$row.service.price"]}}}]},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["BOOKED"],
+    "to": "CANCELLED",
+    "roles": "CLIENT|FRONT_DESK",
+    "pre": {"requireNote": "Why is it being cancelled?", "where": [
+      {
+        "test": {"any": [{"$actor.role": "FRONT_DESK"}, {"$row.startsAt": {"gt": {"shift": ["$now", "PT24H"]}}}]},
+        "message": "Inside 24 hours you can't cancel online. Please phone the nail bar."
+      }
+    ]},
+    "effects": [
+      {"if": {"$actor.role": "FRONT_DESK"}, "then": [
+        {"notify": {
+          "to": "$row.client.user",
+          "title": "Your appointment on {datetime:startsAt} was cancelled by the nail bar",
+          "body": "{$note}"
+        }}
+      ]}
+    ],
+    "ui": {"confirm": "Cancel this appointment?", "danger": true}
+  },
+  {
+    "action": "markNoShow",
+    "label": "Mark no-show",
+    "from": ["BOOKED"],
+    "to": "NO_SHOW",
+    "roles": "FRONT_DESK",
+    "pre": {"requireNote": "Note that the client was phoned first", "where": [
+      {"test": {"$now": {"gte": {"shift": ["$row.startsAt", "PT15M"]}}}, "message": "A no-show can only be marked 15 minutes after the start time."}
+    ]},
+    "effects": [
+      {"find": "Client", "id": "$row.client", "as": "cl", "require": true},
+      {"set": {"noShowCount": {"add": [{"coalesce": ["$cl.noShowCount", 0]}, 1]}}, "on": "$cl"}
+    ],
+    "ui": {"danger": true}
+  },
+  {
+    "action": "reschedule",
+    "label": "Reschedule",
+    "from": ["BOOKED"],
+    "to": "BOOKED",
+    "roles": "CLIENT|FRONT_DESK",
+    "input": {"startsAt": {"type": "datetime", "required": true, "label": "New start"}},
+    "pre": {
+      "where": [
+        {
+          "test": {"any": [{"$actor.role": "FRONT_DESK"}, {"$row.startsAt": {"gt": {"shift": ["$now", "PT24H"]}}}]},
+          "message": "Inside 24 hours you can't reschedule online. Please phone the nail bar."
+        },
+        {"test": {"$input.startsAt": {"gt": "$now"}}, "message": "Pick a time in the future."}
+      ],
+      "notExists": [
+        {
+          "entity": "Appointment",
+          "where": {"technician": "$row.technician", "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"], "startsAt": {"lt": {"shift": ["$input.startsAt", {"minutes": "$row.service.durationMinutes"}]}}, "endsAt": {
+            "gt": "$input.startsAt"
+          }},
+          "message": "That slot just went. Pick another time."
+        }
+      ]
+    },
+    "effects": [
+      {"set": {
+        "startsAt": "$input.startsAt",
+        "endsAt": {"shift": ["$input.startsAt", {"minutes": "$row.service.durationMinutes"}]},
+        "lateAlertedAt": null
+      }},
+      {"if": {"$actor.role": "FRONT_DESK"}, "then": [
+        {"notify": {"to": "$row.client.user", "title": "Your appointment was moved to {datetime:startsAt}"}}
+      ]}
+    ]
+  },
+  {
+    "action": "reassign",
+    "label": "Move to another technician",
+    "from": ["BOOKED"],
+    "to": "BOOKED",
+    "roles": "FRONT_DESK",
+    "input": {"technician": {"type": "ref", "entity": "Technician", "required": true, "label": "New technician"}},
+    "pre": {"requireNote": "Why is it being moved?", "notExists": [
+      {
+        "entity": "Appointment",
+        "where": {"technician": "$input.technician", "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+        "message": "That technician is not free for the whole slot."
+      }
+    ]},
+    "effects": [
+      {"set": {"technician": "$input.technician"}},
+      {"notify": {
+        "to": "$row.client.user",
+        "title": "Your appointment on {datetime:startsAt} has a new technician",
+        "body": "{$note}"
+      }}
+    ]
+  },
+  {
+    "action": "alertLate",
+    "label": "Late alert",
+    "from": ["BOOKED"],
+    "to": "BOOKED",
+    "roles": "system",
+    "effects": [
+      {"set": {"lateAlertedAt": "$now"}},
+      {"notify": {"to": {"roles": ["FRONT_DESK"]}, "title": "Client not checked in: {datetime:startsAt}"}}
+    ],
+    "timeout": {"after": "PT15M", "since": "startsAt", "where": {"lateAlertedAt": {"isNull": true}}}
+  },
+  {
+    "action": "alertOverrun",
+    "label": "Overrun alert",
+    "from": ["IN_PROGRESS"],
+    "to": "IN_PROGRESS",
+    "roles": "system",
+    "effects": [
+      {"set": {"overrunAlertedAt": "$now"}},
+      {"notify": {
+        "to": {"roles": ["FRONT_DESK"]},
+        "title": "Appointment overrunning (was due to end {datetime:endsAt})"
+      }}
+    ],
+    "timeout": {"after": "PT0M", "since": "endsAt", "where": {"overrunAlertedAt": {"isNull": true}}}
+  }
+]}

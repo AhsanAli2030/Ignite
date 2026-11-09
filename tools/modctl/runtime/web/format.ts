@@ -88,8 +88,14 @@ export function fieldLabel(f: FieldSpec | undefined, name: string): string {
 export function recordLabel(row: any, labelFields: string[] = []): string {
   if (!row) return '';
   if (row._label) return String(row._label);
-  const text = labelFields.map((f) => row[f]).filter((v) => v !== null && v !== undefined && v !== '').join(' ');
+  const text = labelFields.map((f) => row[f]).filter((v) => v !== null && v !== undefined && v !== '').map(labelPart).join(' ');
   return text || String(row.name ?? row.title ?? row.email ?? row.id ?? '');
+}
+
+/** A date in a record's name reads as a date. Midnight UTC is how a date with no time is stored. */
+function labelPart(v: unknown): unknown {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(v)) return v;
+  return v.includes('T00:00:00') ? formatDate(v) : formatDateTime(v);
 }
 
 /**

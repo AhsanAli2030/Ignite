@@ -70,6 +70,35 @@ let THREAD = '';
 
 const CHECKS: Check[] = [
   {
+    el: 'imageCompare',
+    async run(p) {
+      await open(p, '/sections');
+      const range = p.locator('[data-el="imageCompare"] input[type="range"]').first();
+      await range.scrollIntoViewIfNeeded();
+      await range.focus();
+      const at = async () => Number(await range.inputValue());
+      const before = await at();
+      await p.keyboard.press('ArrowRight');
+      await until(p, async () => (await at()) > before, 'ArrowRight moves the divide');
+      await p.keyboard.press('Home');
+      await until(p, async () => (await at()) === 0, 'Home goes to the start');
+      await p.keyboard.press('End');
+      await until(p, async () => (await at()) === 100, 'End goes to the end');
+    },
+  },
+  {
+    el: 'figures',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio/design');
+      const link = p.locator('a[data-el="figures"][data-part="item"]').first();
+      await link.focus();
+      must(await focused(link), 'a figure that links can be reached');
+      await p.keyboard.press('Enter');
+      await until(p, async () => p.url().includes('/studio/charts'), 'Enter opens it', 15_000);
+    },
+  },
+  {
     el: 'rating',
     as: MEMBER,
     async run(p) {
@@ -647,13 +676,28 @@ const CHECKS: Check[] = [
     async run(p) {
       await open(p, '/studio');
       const root = p.locator('[data-el="sideBar"][data-part="root"]');
+      await p.evaluate(() => localStorage.removeItem('sideBar:studio'));
+      await open(p, '/studio');
       must((await attr(root, 'data-state')) === 'collapsed', 'the rail starts collapsed to its icons');
-      await p.locator('[data-el="sideBar"] a').first().focus();
-      await until(p, async () => (await attr(root, 'data-state')) === 'open', 'keyboard focus opens the rail');
+      const page = async () => (await p.locator('main').boundingBox())!;
+      const before = await page();
+      const link = p.locator('[data-el="sideBar"] a').first();
+      await link.focus();
+      await link.hover();
+      await p.waitForTimeout(300);
+      must((await attr(root, 'data-state')) === 'collapsed', 'hovering and focusing a link leave it as it is');
+      must((await page()).x === before.x, 'and the page has not moved');
       await p.keyboard.press('Tab');
       await until(p, () => focusIn(p, '[data-el="sideBar"]'), 'Tab moves through the rail');
-      await p.keyboard.press('Escape');
-      await until(p, async () => (await attr(root, 'data-state')) === 'collapsed', 'Escape folds it again');
+      const button = p.locator('[data-el="sideBar"][data-part="toggle"]');
+      await button.focus();
+      must((await attr(button, 'aria-expanded')) === 'false', 'its button says it is folded');
+      await p.keyboard.press('Enter');
+      await until(p, async () => (await attr(root, 'data-state')) === 'open', 'Enter on the button opens it');
+      await until(p, async () => (await page()).x > before.x, 'beside the page: the page moves over, nothing lies on it');
+      await p.keyboard.press('Enter');
+      await until(p, async () => (await attr(root, 'data-state')) === 'collapsed', 'Enter folds it again');
+      await p.evaluate(() => localStorage.removeItem('sideBar:studio'));
     },
   },
   {
@@ -797,6 +841,8 @@ try {
     console.log('\nTab through every page');
     const pages: { path: string; as?: Who }[] = [
       { path: '/' },
+      { path: '/sections' },
+      { path: '/studio/design', as: STUDIO },
       { path: '/display' },
       { path: '/navigation' },
       { path: '/chrome' },

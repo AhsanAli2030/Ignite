@@ -30,6 +30,7 @@ function kindOf(p: Prop): string {
   if (k.k === 'value') return `value${k.ty && k.ty !== 'any' ? ` (${k.ty})` : ''}`;
   if (k.k === 'input') return `form input${k.kinds ? ` (${k.kinds.join(', ')})` : ''}`;
   if (k.k === 'items') return 'list of objects';
+  if (k.k === 'table') return 'rows of words';
   if (k.k === 'object') return 'object';
   return KIND[k.k] ?? k.k;
 }

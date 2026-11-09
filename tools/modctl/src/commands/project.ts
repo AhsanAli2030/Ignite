@@ -29,6 +29,19 @@ const NAME_RE = /^[a-z][a-z0-9-]*$/;
 
 /** Dirs/files never copied into a project: dependencies, build output, and
  *  the real app's own env (projects get freshly written env files). */
+/** What the app kit needs beyond the base project: the pieces from Studio's kit animate with it. */
+export const WEB_PACKAGES: Record<string, string> = { motion: '^12.23.0' };
+
+/** A project made before the kit needed these gets them when it is next generated. */
+export async function ensureWebPackages(root: string): Promise<void> {
+  const file = join(root, 'web', 'package.json');
+  const deps = (JSON.parse(readFileSync(file, 'utf8')) as { dependencies?: Record<string, string> }).dependencies ?? {};
+  if (Object.keys(WEB_PACKAGES).every((p) => deps[p])) return;
+  patchJson(file, (json) => { Object.assign((json.dependencies ??= {}) as Record<string, string>, WEB_PACKAGES); });
+  console.log('  deps:    bun install (the kit needs a package this project lacks) …');
+  await execa('bun', ['install'], { cwd: REPO, stdio: 'inherit' });
+}
+
 const COPY_EXCLUDE = new Set(['node_modules', '.next', 'dist', '.turbo', '.env', '.env.local']);
 
 function patchJson(path: string, patch: (json: Record<string, unknown>) => void): void {
@@ -127,6 +140,7 @@ export async function createProjectShell(
 
   // ── 4. Identity: unique workspace names + per-project web port ─────────────
   patchJson(join(root, 'web', 'package.json'), (json) => {
+    Object.assign((json.dependencies ??= {}) as Record<string, string>, WEB_PACKAGES);
     json.name = `${name}-web`;
     (json.scripts as Record<string, string>).dev = `next dev -p ${opts.webPort}`;
   });

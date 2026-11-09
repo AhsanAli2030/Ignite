@@ -1,0 +1,70 @@
+{"kind": "stateMachine", "name": "reservationFlow", "label": "Reservation", "subject": "Reservation", "initial": "PENDING_DEPOSIT", "states": ["PENDING_DEPOSIT", "HELD", "CONVERTED", "EXPIRED", "CANCELLED"], "final": ["CONVERTED", "EXPIRED", "CANCELLED"], "transitions": [
+  {
+    "action": "confirmDeposit",
+    "label": "Confirm deposit",
+    "from": ["PENDING_DEPOSIT"],
+    "to": "HELD",
+    "roles": "SALES_EXECUTIVE|MANAGER",
+    "pre": {"notExists": [
+      {"entity": "Reservation", "where": {"vehicle": "$row.vehicle", "state": ["HELD"]}, "message": "This car already has a held reservation."}
+    ]},
+    "effects": [
+      {"set": {"paidAt": "$now", "holdUntil": {"shift": ["$now", "P14D"]}}},
+      {"transition": {
+        "workflow": "vehicleFlow",
+        "action": "reserve",
+        "target": "$row.vehicle",
+        "when": ["AVAILABLE"],
+        "require": true
+      }},
+      {"if": {"$row.customerUser": {"isNull": false}}, "then": [
+        {"notify": {"to": "$row.customerUser", "title": "Your deposit is confirmed: the car is held for 14 days"}}
+      ]}
+    ],
+    "ui": {"successToast": "Deposit confirmed. Car held for 14 days."}
+  },
+  {"action": "convert", "label": "Complete sale", "from": ["HELD"], "to": "CONVERTED", "roles": "SALES_EXECUTIVE|MANAGER", "effects": [{"transition": {"workflow": "vehicleFlow", "action": "markSold", "target": "$row.vehicle", "when": ["RESERVED"]}}], "ui": {
+    "confirm": "Complete the sale?",
+    "successToast": "Sale completed."
+  }},
+  {
+    "action": "expire",
+    "label": "Expire",
+    "from": ["HELD"],
+    "to": "EXPIRED",
+    "roles": "MANAGER|system",
+    "effects": [
+      {"transition": {"workflow": "vehicleFlow", "action": "release", "target": "$row.vehicle", "when": ["RESERVED"]}},
+      {"if": {"$row.customerUser": {"isNull": false}}, "then": [
+        {"notify": {"to": "$row.customerUser", "title": "Your reservation has expired"}}
+      ]}
+    ],
+    "timeout": {"after": "PT0S", "since": "holdUntil"},
+    "ui": {"confirm": "Expire this reservation?", "danger": true}
+  },
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["PENDING_DEPOSIT", "HELD"],
+    "to": "CANCELLED",
+    "roles": "MANAGER",
+    "pre": {"requireNote": "Why is this reservation being cancelled?"},
+    "effects": [
+      {"if": {"$row.paidAt": {"isNull": false}}, "then": [
+        {"set": {"refundDue": true}},
+        {"transition": {
+          "workflow": "vehicleFlow",
+          "action": "release",
+          "target": "$row.vehicle",
+          "when": ["RESERVED"]
+        }},
+        {"notify": {
+          "to": {"roles": ["MANAGER"]},
+          "title": "Refund due: {customerName} reservation cancelled",
+          "body": "{$note}"
+        }}
+      ]}
+    ],
+    "ui": {"confirm": "Cancel this reservation?", "danger": true, "noteLabel": "Cancelled because"}
+  }
+]}

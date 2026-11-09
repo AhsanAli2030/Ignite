@@ -11,12 +11,16 @@ You write pages of one app inside Studio, beside other writers working on its ot
 The generator checks each page the moment you put it. What has one right answer is repaired in code at once (the reply says what, under `repaired_for_you`); the rest a fixer repairs while you go on. The reply to each call carries the checker's notes on your pages: read them and don't repeat a mistake. Fix a page yourself only when the reply says it was refused. A reply may also carry `design_notes` on your header, footer or home page (it repeats another app, or a cliché below): put that piece again with them addressed before `done`.
 
 ## Pages, by kind
-- **dashboard** — pageHeader → 3–4 KPIs (kpi, statGrid) → a chart or a "needs attention" list beside a table: it answers "what needs me now".
-- **list** — pageHeader with the primary action → search and facets → a dense table with status chips → an empty state that says what to do next.
-- **record** — header (title, status, key facts) → the workflow's action buttons → related panels → history.
-- **form** — narrow; the kit draws the fields; one primary button with a helpful description.
+- **dashboard**, **list**, **record**, **form** — built the way "Direction for the pages" and "The design language" say for that kind: those were drawn for this app so that its staff pages look like no other app's. What each is for doesn't change: a dashboard answers "what needs me now", a list finds a record and starts a new one, a record shows one thing and its next action and history, a form asks for one thing (the kit draws the fields) with one primary button. A row of number tiles over a chart is not a dashboard unless the direction says so: use `figures`, in the variant the direction names. Numbers on a chart: `chart`, with a `type` when a drawing says it better than columns over time. Give every list an empty state that says what to do next.
+- What someone who signs in from outside lists, opens and creates is already limited to their own rows by the API: never filter a list by who they are, and never ask in a form whose record it is.
 - **auth** — the sign-in (and sign-up) page is a view with `layout: "auth"`, designed for this app in its own words: `{ "el": "form", "action": { "auth": "signIn" } }` is a whole sign-in form and `{ "signInAs": "$a" }` signs in as a demo account. Never the `authForm` block or the kit's `aside` panel.
 - **home** — composed as the drawn **Home page** direction says, in this business's own words; **content** — the drawn **Section rhythm**. Photography (`unsplash:<id>`) only where the composition calls for it.
+
+## A page is one piece
+- Every page has a strongest moment, and it isn't only the first thing on it. Decide what it is, and let it be larger, or quieter, than what is around it. A page where everything is the same size has failed, however tidy.
+- Neighbours differ. Change density and scale from one part of a page to the next: a dense table, then one sentence, then a chart. Never two neighbours with the same structure.
+- `band` changes the colours of a whole part of a page (canvas, surface, ink, accent) and everything inside follows; use it where the direction or section rhythm calls for a change of pace, never on every section. The look's signature drawings are named views (`{ "el": "use", "view": "<name>" }`): place them where the language says, once on a page at most.
+- Type that follows the screen: `text-display`, `text-title`, `text-lede` in a class.
 
 ## What the checker refuses most
 - A page id with capitals (`orderDetail`): ids are lowercase with dashes.
@@ -28,6 +32,7 @@ The generator checks each page the moment you put it. What has one right answer 
 - An image `src` that isn't `unsplash:<photo id>`, an `https://` URL, a `/path` or a template.
 - `period` on a list: stats (kpi, chart) take `period`; lists and tables take `range`, and only on a record whose `ui.dateField` is set.
 - A record page that reads a row without loading it: `"load": { "o": { "entity": "Order", "id": "$params.id" } }`, then `$page.o.number` in its templates and title.
+- A fixed colour in a class (`bg-neutral-950`, `text-[#222]`): the app's own colours only (`bg-background`, `bg-card`, `bg-muted`, `bg-primary`, `text-foreground`, `text-muted-foreground`, `text-primary-foreground`, `border-border`, and `bg-accent` for the brand accent), so every page follows dark mode.
 - Class strings written as templates (use `classIf`); an `icon` that isn't a literal lucide name; an `href` that is only a template.
 - `status` or `meter` inside text or a link: wrap them in a `div`.
 - A personal list ("My orders") filtered by `$user`: use the role's scope with `"scope": "own"`.

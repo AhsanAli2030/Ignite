@@ -88,9 +88,14 @@ export interface InverseModel {
 export interface ScopeBinding {
   role: string;
   principal: string; // principal model (e.g. Customer)
-  via: string; // relation field on this entity pointing at the principal ('' for the principal itself)
+  via: string; // relation field on this entity pointing at the principal ('' for the principal itself, or a row owned `through` another)
   fk: string; // FK column on this entity ('id' for the principal itself)
+  /** Owned through this relation's row, which the same role owns: an order's line, through its order. */
+  through?: { relation: string; entity: string };
 }
+
+/** A role's row ownership, once read: never a straight-to-the-account one (those live only on their entities). */
+export type RoleScope = NonNullable<ManifestSpec['backend']['scopes']>[number] & { userField: string };
 
 export interface EntityModel {
   name: string;
@@ -206,7 +211,7 @@ export interface AppModel {
   roles: RoleModel[];
   role: Set<string>;
   groups: Map<string, string[]>;
-  scopes: ManifestSpec['backend']['scopes'];
+  scopes: RoleScope[] | undefined;
   settings: Map<string, SettingModel>;
   entities: EntityModel[];
   entity: Map<string, EntityModel>;
@@ -684,28 +689,45 @@ function normalize(
     if (scopedRoles.has(s.role)) d.error(`${where}/role`, `role ${s.role} has a second scope; a role has one principal`);
     scopedRoles.add(s.role);
     if (!role.has(s.role)) d.error(where, `unknown role "${s.role}"`);
-    const principal = entity.get(s.principal);
-    if (!principal) {
-      d.error(where, `unknown principal "${s.principal}"`);
-      continue;
+    // "User": the rows point straight at the signed-in account, so there is no profile row to look up
+    const toAccount = s.principal === 'User';
+    if (!toAccount) {
+      const principal = entity.get(s.principal);
+      if (!principal) {
+        d.error(where, `unknown principal "${s.principal}"`);
+        continue;
+      }
+      const uf = s.userField ? principal.field.get(s.userField) : undefined;
+      if (!uf || uf.type !== 'relation' || !uf.external) d.error(where, `${s.principal}.${s.userField ?? '(userField)'} must be a relation to User`);
+      principal.scopes.set(s.role, { role: s.role, principal: s.principal, via: '', fk: 'id' });
     }
-    const uf = principal.field.get(s.userField);
-    if (!uf || uf.type !== 'relation' || !uf.external) d.error(where, `${s.principal}.${s.userField} must be a relation to User`);
-    principal.scopes.set(s.role, { role: s.role, principal: s.principal, via: '', fk: 'id' });
     for (const [ei, ent] of s.entities.entries()) {
       const e = entity.get(ent.entity);
       if (!e) {
         d.error(`${where}/entities/${ei}`, `unknown entity "${ent.entity}"`);
         continue;
       }
+      const bound = e.scopes.get(s.role);
+      if (bound) d.error(`${where}/entities/${ei}`, `${ent.entity} is already scoped for ${s.role} via "${bound.via || bound.through?.relation}"; a role owns a row through one relation`);
+      if ('through' in ent) {
+        const rel = e.field.get(ent.through);
+        const parent = rel?.type === 'relation' && !rel.external ? entity.get(rel.target!) : undefined;
+        if (!rel || !parent) {
+          d.error(`${where}/entities/${ei}`, `${ent.entity}.${ent.through} must be a relation to a record this role owns`);
+          continue;
+        }
+        if (!parent.scopes.has(s.role)) {
+          d.error(`${where}/entities/${ei}`, `${ent.entity} is owned through ${parent.name}, which ${s.role} doesn't own yet: put ${parent.name} earlier in this scope`);
+          continue;
+        }
+        e.scopes.set(s.role, { role: s.role, principal: s.principal, via: '', fk: rel.fk!, through: { relation: ent.through, entity: parent.name } });
+        continue;
+      }
       const via = e.field.get(ent.via);
-      if (!via || via.type !== 'relation' || via.target !== s.principal) {
+      if (!via || via.type !== 'relation' || (toAccount ? !via.external : via.external || via.target !== s.principal)) {
         d.error(`${where}/entities/${ei}`, `${ent.entity}.${ent.via} must be a relation to ${s.principal}`);
         continue;
       }
-      if (via.optional) d.error(`${where}/entities/${ei}`, `${ent.entity}.${ent.via} must not be optional (owner)`);
-      const bound = e.scopes.get(s.role);
-      if (bound) d.error(`${where}/entities/${ei}`, `${ent.entity} is already scoped for ${s.role} via "${bound.via}"; a role owns a row through one relation`);
       e.scopes.set(s.role, { role: s.role, principal: s.principal, via: ent.via, fk: via.fk! });
     }
   }
@@ -919,7 +941,7 @@ function normalize(
     roles,
     role,
     groups,
-    scopes: be.scopes,
+    scopes: be.scopes?.filter((s) => s.principal !== 'User').map((s) => ({ ...s, userField: s.userField ?? 'user' })),
     settings,
     entities,
     entity,

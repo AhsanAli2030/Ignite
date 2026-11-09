@@ -312,6 +312,8 @@ function SpecStage({ slug }: { slug: string }) {
       {view === 'screens' && <ScreensView screens={state.screens} draft={live.screens} live={state.live} working={state.live && state.lanes.screens.state === 'working'} />}
       {view === 'look' && (
         <SpecLook
+          source={model.data?.designSource}
+          shared={model.data?.sharedLibrary}
           state={state}
           appName={p?.name ?? ''}
           busy={running || !state.order.length}

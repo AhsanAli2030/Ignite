@@ -53,8 +53,10 @@ function checkFields(model: AppModel, d: Diagnostics): void {
     // Access lists that a scoped role can use must be scoped.
     for (const op of ['list', 'detail', 'update', 'delete'] as const) {
       for (const r of e.api[op]) {
-        const scoped = (model.scopes ?? []).some((s) => s.role === r);
-        if (scoped && !e.scopes.has(r)) d.warn(`${e.where}/api/${op}`, `${r} has a scope but ${e.name} isn't in it — ${r} would see every ${e.name}`);
+        const scope = (model.scopes ?? []).find((s) => s.role === r);
+        // a shared catalogue has no owner to be scoped to: only what links to the person, or to something they own, is theirs
+        const theirs = !!scope && e.fields.some((f) => f.type === 'relation' && !f.external && (f.target === scope.principal || !!model.entity.get(f.target!)?.scopes.has(r)));
+        if (theirs && !e.scopes.has(r)) d.warn(`${e.where}/api/${op}`, `${r} has a scope but ${e.name} isn't in it — ${r} would see every ${e.name}`);
       }
     }
   }

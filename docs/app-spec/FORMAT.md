@@ -170,7 +170,11 @@ under `roles`. `staff: true` marks back-office roles, which can sign in to the c
 |---|---|
 | `principal` | The entity that represents a signed-in person of that role. Here, `Customer`. |
 | `userField` | Its relation to the chassis `User`. Here, `Customer.user`. |
-| `entities[].via` | The relation from each scoped entity to the principal. |
+| `entities[].via` | The relation from each scoped entity to the principal. It may be optional (a guest's order has no owner, and only staff see it). |
+| `entities[].through` | Instead of `via`: the relation to a row this role already owns, for the parts of it (`{ "entity": "OrderLine", "through": "order" }`). The parent must come earlier in the list. |
+
+`"principal": "User"` (no `userField`) is for rows that point straight at the signed-in account, with no
+profile entity (`{ "entity": "Note", "via": "author" }`, where `Note.author` is a relation to `User`).
 
 What the generated API enforces for the scoped role:
 
@@ -178,7 +182,8 @@ What the generated API enforces for the scoped role:
 - **Detail reads** of another person's row return **404**, not 403. This avoids revealing that the
   record exists.
 - **Creates** fill the owner relation automatically. The client never sends it, and generated forms
-  hide that field for the scoped role.
+  hide that field for the scoped role. A row owned `through` a parent names that parent, which must be
+  the person's own (404 otherwise).
 - **Updates** can never move a row to another owner.
 
 In expressions, `$actor.customer` is the signed-in person's principal row (see §7).
@@ -737,6 +742,10 @@ The shape of the section — every value below is a choice, written as its alter
 - `productDetail` takes `addLabel` / `buyLabel` (e.g. "Add to bag"), and the `cart` block's `title` is
   its heading.
 
+#### Tones, type and marks
+
+Every design gets what a band of a page needs, worked out when the app is generated: `--mark` and `--mark-text` (the accent sure to read: 3:1 as a drawn mark, 4.5:1 as words), four **tones** (`canvas`, `surface`, `ink`, `accent`; the `band` element, or `data-tone` on anything), and a fluid type scale (`text-display`, `text-title`, `text-lede` in a class). Inside a tone everything follows with no further classes. Status colours are moved until they read on their own tints.
+
 ### 4.8 Text
 
 Every word the UI shows that is not data has a key: button labels, empty states, toasts, form hints,
@@ -768,6 +777,8 @@ their placeholders are listed in [TEXT.md](TEXT.md); editors complete them from 
   title are resolved at generation time from the same table.
 
 ### 4.9 Views
+
+On a block of a public or customer page, `"motion": "reveal"` makes the node enter as it scrolls into view, and `"motion": "stagger"` its children, one after another. The node itself becomes the moving one, so the layout stays as written. Refused on a table's parts, inside text and in staff areas (a working screen doesn't perform).
 
 A page can write its own markup instead of picking blocks. Its `view` is a tree of elements styled
 with Tailwind classes, and the generator **compiles** it into the app's own React code: one file per
@@ -974,7 +985,7 @@ app's, and no two apps need share it:
 |---|---|---|
 | `headerBar` | the header landmark: sticky, static, over the first section, or hiding while scrolling down | — |
 | `brand` | the mark and the name as a link home: inline, mark, name or stacked | `brand` |
-| `sideBar` | side navigation beside the page, in its flow: always open, an icon rail that opens on hover or keyboard focus as an opaque panel, or one that folds to its icons; collapsed, the blocks in it hide their words instead of being cut off; hidden on phones | its children (`brand`, a `navLinks` list, the account control …) |
+| `sideBar` | side navigation beside the page, in its flow: always open, an icon rail with its names as tooltips and a button that opens it beside the page, or one that folds to its icons; collapsed, the blocks in it hide their words instead of being cut off; hidden on phones | its children (`brand`, a `navLinks` list, the account control …) |
 | `navLinks` | a row or list of links, the current page marked; hidden, scrolling or shown on phones | its `links`, or a `menus` key (badges) |
 | `mobileNav` | a menu button opening a sheet or the whole screen: the links, actions, the account, notes, the theme | the header's `navLinks` (when it has none of its own), `navbar.account` |
 | `accountMenu` | the account control: a face, a pill, a name, words, an icon or a button, opening a dropdown or a sheet; signed out a menu, links, a button or nothing | `navbar.account` |
@@ -1294,7 +1305,7 @@ the caller's database transaction.
 | `update` | `{ "update": "Model", "where": <entity predicate>, "set": { … } }` | Bulk update. |
 | `adjust` | `{ "adjust": "Model", "id": expr, "field": "stockOnHand", "by": expr, "min": 0, "max": expr?, "message": "…", "as": "alias"? }` | Guarded atomic increment or decrement. If the result would leave `[min, max]`, nothing is written and 409 is returned. `$alias.before` / `$alias.after` hold the values. |
 | `create` | `{ "create": "Model", "data": { … }, "as": "alias"? }` | Create a row. Numbering is applied. A workflow subject starts in its initial state with a history entry. |
-| `find` | `{ "find": "Model", "id"?: expr, "where"?: <entity predicate>, "orderBy"?: "field:desc", "as": "alias", "require"?: true, "message"?: "…" }` | Load one row into an alias. With `require`, a missing row is a 404. |
+| `find` | `{ "find": "Model", "id"?: expr, "where"?: <entity predicate>, "orderBy"?: "field:desc", "as": "alias", "require"?: false, "message"?: "…" }` | Load one row into an alias. A missing row stops with a 409 and `message`, unless `"require": false` or a later step tests the alias with `isNull` (then it is simply empty). |
 | `each` | `{ "each": "$row.lines" \| "$input.lines", "as": "line", "do": [ … ] }` | Loop over a child list or a `lines` input. Capped at 200 items. |
 | `if` | `{ "if": <predicate>, "then": [ … ], "else": [ … ] }` | Branch. |
 | `transition` | `{ "transition": { "workflow": "paymentFlow", "action": "refund", "target": "$payment.id" \| "targets": "$row.payments", "when": ["CAPTURED"], "where"?: …, "note"?: "…", "input"?: { … }, "require"?: true } }` | Fire another workflow's action on related rows in the **same transaction**. It runs that action's full pipeline: pre, effects and history, with `cause` set. `when` skips rows in other states. `require` makes a skip an error. |

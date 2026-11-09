@@ -1,0 +1,253 @@
+/**
+ * Routine pages written by code instead of a model: the staff area's lists, records and forms, a profile, an inbox. They are the
+ * same in every business but for what the plan already says (the record, its list columns and form fields, its workflow), and a
+ * writer paid to think about them costs more than everything else on the page. Each follows the structure drawn for this app
+ * (the seed's list, record and form axes) and takes its look from the app's presets and tones.
+ *
+ * What a recipe can't say comes back null and goes to a writer: anything marked `custom` in the plan, a customer's own page, an
+ * area's first page (its writer also draws the area's header and footer), the "object" record direction.
+ *
+ *   bun studio/builder/src/recipes.ts --self-test [slug ...]    every axis on real plans, through the generator's check
+ */
+import { mkdtempSync, readdirSync, existsSync, readFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { ScreenPage, ScreensPlan } from 'studio-shared';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- manifest JSON
+type Json = any;
+
+export type Axes = { list?: string; record?: string; form?: string };
+export type RecipeFlow = { name: string; subject: string; states: string[]; final?: string[] };
+export type RecipeInput = { plan: ScreensPlan; manifest: Json; flows: RecipeFlow[]; axes: Axes };
+
+const humanize = (s: string) => s.replace(/_/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().replace(/^./, (c) => c.toUpperCase());
+const param = (p: ScreenPage) => /\[([A-Za-z][A-Za-z0-9]*)\]/.exec(p.path)?.[1];
+/** How many ids a page's address needs: a link from a recipe can only give one, its own row's. */
+const params = (p: ScreenPage) => (p.path.match(/\[/g) ?? []).length;
+const isEdit = (p: ScreenPage) => params(p) === 1 && p.path.endsWith('/edit');
+const rolesOf = (s: unknown) => (typeof s === 'string' ? s.split('|').map((r) => r.trim()).filter(Boolean) : []);
+const base = (p: ScreenPage) => ({ id: p.id, surface: p.surface, path: p.path, title: p.title, ...(p.roles ? { roles: p.roles } : {}) });
+const kindOf = (def: unknown): string => {
+  if (typeof def === 'string') return /^[a-z]+/.exec(def)?.[0] ?? 'string';
+  const d = (def ?? {}) as { relation?: string; values?: unknown; type?: string };
+  return d.relation ? 'relation' : d.values ? 'enum' : (d.type ?? 'string');
+};
+
+const block = (b: Record<string, unknown>) => ({ el: 'block', block: b });
+/** Things one under another: a page's own nodes have no gap between them. */
+const stack = (children: Json[]) => ({ el: 'div', class: 'grid min-w-0 gap-8', children });
+const split = (main: Json[], side: Json[], cols = 'lg:grid-cols-[minmax(0,1fr)_20rem]') => ({ el: 'div', class: `grid gap-10 ${cols}`, children: [{ el: 'div', class: 'grid min-w-0 content-start gap-10', children: main }, { el: 'div', class: 'grid min-w-0 content-start gap-8', children: side }] });
+
+function context(p: ScreenPage, i: RecipeInput) {
+  const e = (i.manifest?.backend?.entities ?? []).find((x: { model: string }) => x.model === p.entity);
+  const flow = i.flows.find((f) => f.subject === p.entity);
+  const same = (kind: string) => i.plan.pages.filter((x) => x.surface === p.surface && x.entity === p.entity && x.kind === kind && x.id !== p.id);
+  const labels = i.manifest?.frontend?.labels ?? {};
+  const labelOf = (f: string) => labels.fields?.[`${p.entity}.${f}`] ?? humanize(f);
+  const stateWord = (s: string) => (flow && labels.states?.[flow.name]?.[s]?.text) ?? humanize(s);
+  const noun = String(labels.entities?.[p.entity ?? '']?.singular ?? humanize(p.entity ?? '')).toLowerCase();
+  const nouns = String(labels.entities?.[p.entity ?? '']?.plural ?? `${noun}s`).toLowerCase();
+  return {
+    e,
+    flow,
+    labelOf,
+    stateWord,
+    noun,
+    nouns,
+    list: same('list').find((x) => !params(x)),
+    record: same('record').find((x) => params(x) === 1),
+    create: same('form').find((x) => !params(x)),
+    edit: same('form').find(isEdit),
+  };
+}
+type Ctx = ReturnType<typeof context>;
+
+/** The row's columns, in the app's words: at most five, money and dates formatted, the state as a pill. */
+function columns(c: Ctx, as: string) {
+  const listed: string[] = c.e.ui?.list ?? Object.keys(c.e.fields ?? {});
+  // a link to a user account can't be read in a view: the kit's table block leaves it out too
+  const shown = listed.filter((f) => f !== 'state' && f !== 'id' && (c.e.fields?.[f] as { relation?: string } | undefined)?.relation !== 'User').slice(0, c.flow ? 4 : 5);
+  const out: Record<string, unknown>[] = shown.map((f, n) => {
+    const kind = kindOf(c.e.fields?.[f]);
+    const at = `$${as}.${f}`;
+    const value = kind === 'money' ? `{money:${at}}` : kind === 'date' || kind === 'datetime' ? `{date:${at}}` : `{${at}}`;
+    return { label: c.labelOf(f), value, ...(n > 1 ? { hide: 'sm' } : {}), ...(kind === 'money' ? { align: 'end' } : {}) };
+  });
+  if (c.flow) out.push({ label: 'Status', status: `$${as}.state`, align: 'end' });
+  return out;
+}
+
+const sortOf = (c: Ctx) => {
+  const by = c.e.ui?.dateField as string | undefined;
+  return by ? `${by}:desc` : undefined;
+};
+const rowTo = (c: Ctx, as: string) => (c.record ? { to: { page: c.record.id, params: { [param(c.record) ?? 'id']: `$${as}.${param(c.record) ?? 'id'}` } } } : {});
+const enums = (c: Ctx) => Object.entries(c.e.fields ?? {}).filter(([, d]) => kindOf(d) === 'enum').map(([f]) => f).slice(0, 2);
+const open = (c: Ctx) => (c.flow ? c.flow.states.filter((s) => !(c.flow!.final ?? []).includes(s)) : []);
+const tabs = (c: Ctx) => (c.flow && c.flow.states.length > 1 && c.flow.states.length <= 7 ? [{ label: 'All' }, ...c.flow.states.map((s) => ({ label: c.stateWord(s), state: [s] }))] : undefined);
+
+function heading(p: ScreenPage, c: Ctx) {
+  return {
+    el: 'pageHeader',
+    ...(p.lead ? { lead: p.lead } : {}),
+    ...(c.create ? { actions: [{ label: `New ${c.noun}`, to: c.create.id, icon: 'Plus' }] } : {}),
+  };
+}
+
+function search(p: ScreenPage, c: Ctx) {
+  return {
+    el: 'form',
+    action: { query: p.id },
+    initial: { q: '$query.q' },
+    class: 'flex max-w-md gap-2',
+    children: [
+      { el: 'input', name: 'q', type: 'text', label: `Search ${c.nouns}`, placeholder: `Search ${c.nouns}` },
+      { el: 'button', action: 'submit', class: 'inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted', text: 'Search' },
+    ],
+  };
+}
+
+function listRecipe(p: ScreenPage, c: Ctx, axis: string | undefined) {
+  const empty = p.empty ? { empty: p.empty } : {};
+  const sort = sortOf(c);
+  const searchable = (c.e.ui?.search ?? []).length > 0;
+  const table = (extra: Record<string, unknown>) =>
+    block({ type: 'table', entity: p.entity, search: searchable, ...(sort ? { sort } : {}), ...(c.record ? { rowLink: { page: c.record.id } } : {}), ...empty, ...extra });
+  const rows = (source: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ el: 'dataTable', variant: 'rows', source: { entity: p.entity, ...(sort ? { sort } : {}), limit: 50, ...source }, as: 'r', columns: columns(c, 'r'), ...rowTo(c, 'r'), caption: p.title, ...empty, ...extra });
+  const head = heading(p, c);
+  if (axis === 'rows') {
+    return { ...base(p), layout: 'wide', ...(searchable ? { query: { q: 'string' } } : {}), view: [head, stack([...(searchable ? [search(p, c)] : []), rows(searchable ? { query: { q: '$query.q' } } : {})])] };
+  }
+  if (axis === 'grouped' && open(c).length > 1) {
+    const groups = open(c).slice(0, 4).map((s) => ({ el: 'section', class: 'grid gap-3', children: [{ el: 'h2', class: 'text-lede font-medium text-foreground', text: c.stateWord(s) }, rows({ filter: { state: [s] }, limit: 20 }, { caption: c.stateWord(s) })] }));
+    return { ...base(p), layout: 'wide', view: [head, { el: 'div', class: 'grid gap-10', children: groups }] };
+  }
+  if (axis === 'cards') {
+    const listed: string[] = c.e.ui?.list ?? [];
+    const title = listed.find((f) => kindOf(c.e.fields?.[f]) === 'string') ?? c.e.label?.[0];
+    if (title) {
+      const image = Object.keys(c.e.fields ?? {}).find((f) => /(image|photo|cover|picture)(url)?$/i.test(f));
+      return { ...base(p), layout: 'wide', view: [head, block({ type: 'cards', entity: p.entity, titleField: title, fields: listed.filter((f) => f !== title && f !== 'state').slice(0, 3), ...(image ? { image } : {}), ...(c.record ? { rowLink: { page: c.record.id } } : {}), ...(sort ? { sort } : {}) })] };
+    }
+  }
+  const facets = enums(c);
+  const asTabs = axis === 'filter-side' && facets.length ? {} : (tabs(c) ? { tabs: tabs(c) } : {});
+  return { ...base(p), layout: 'wide', view: [head, table({ ...asTabs, ...(facets.length ? { facets } : {}) })] };
+}
+
+function formRecipe(p: ScreenPage, c: Ctx, axis: string | undefined) {
+  const id = param(p);
+  const fields: string[] = (c.e.ui?.form ?? []).filter((f: string) => !(c.e.system ?? []).includes(f));
+  const back = c.list ? { back: { to: c.list.id, label: c.list.title } } : {};
+  const load = id ? { load: { r: { entity: p.entity, by: { [id]: `$param.${id}` } } } } : {};
+  const done = c.list ? { onSuccess: { page: c.list.id } } : {};
+  const form = block({ type: 'form', entity: p.entity, mode: id ? 'edit' : 'create', ...(id ? { record: 'r' } : {}), ...(fields.length ? { fields } : {}), ...done });
+  const head = { el: 'pageHeader', ...back, ...(p.lead ? { lead: p.lead } : {}) };
+  if (axis === 'beside' || axis === 'sections') return { ...base(p), layout: 'wide', ...load, view: [head, { el: 'div', class: 'grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]', children: [{ el: 'p', class: 'text-sm text-muted-foreground', text: p.lead ?? `The details of this ${c.noun}.` }, { el: 'div', class: 'min-w-0', children: [form] }] }] };
+  if (axis === 'card') return { ...base(p), layout: 'narrow', ...load, view: [{ el: 'band', tone: 'surface', pad: 'sm', width: 'narrow', class: 'rounded-xl', children: [head, form] }] };
+  return { ...base(p), layout: 'narrow', ...load, view: [head, form] };
+}
+
+function recordRecipe(p: ScreenPage, c: Ctx, axis: string | undefined) {
+  const id = param(p);
+  if (!id || axis === 'object') return null;
+  const titleField = c.e.label?.[0] ?? 'id';
+  const head = {
+    el: 'pageHeader',
+    ...(c.list ? { back: { to: c.list.id, label: c.list.title } } : {}),
+    title: `{$page.r.${titleField}}`,
+    ...(p.lead ? { lead: p.lead } : {}),
+    ...(c.edit ? { actions: [{ label: 'Edit', to: { page: c.edit.id, params: { [param(c.edit) ?? 'id']: `$page.r.${param(c.edit) ?? 'id'}` } }, icon: 'Pencil', variant: 'outline' }] } : {}),
+    ...(c.flow ? { children: [{ el: 'status', value: '$page.r.state', size: 'md' }] } : {}),
+  };
+  const moves = c.flow ? [block({ type: 'workflowActions', record: 'r', workflow: c.flow.name })] : [];
+  const history = c.flow ? [block({ type: 'timeline', record: 'r', workflow: c.flow.name, title: 'History' })] : [];
+  const details = block({ type: 'record', record: 'r' });
+  const related = Object.entries((c.e.detail?.include ?? {}) as Record<string, string[]>).filter(([, cols]) => Array.isArray(cols) && cols.length).map(([name, cols]) => block({ type: 'related', record: 'r', include: name, columns: cols, title: humanize(name) }));
+  const load = { load: { r: { entity: p.entity, by: { [id]: `$param.${id}` } } } };
+  if (axis === 'side-actions') return { ...base(p), layout: 'wide', ...load, view: [head, split([details, ...related], [...moves, ...history])] };
+  if (axis === 'opening-band') return { ...base(p), layout: 'wide', ...load, view: [{ el: 'band', tone: 'surface', pad: 'sm', class: 'mb-8 rounded-xl', children: [head, ...moves] }, stack([details, ...related, ...history])] };
+  if (axis === 'timeline' && c.flow) return { ...base(p), layout: 'wide', ...load, view: [head, stack([...moves, split([...history, ...related], [details], 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]')])] };
+  return { ...base(p), layout: 'wide', ...load, view: [head, stack([...moves, details, ...related, ...history])] };
+}
+
+/** The page written by code, or null when a writer should do it. */
+export function recipeFor(p: ScreenPage, i: RecipeInput): Json | null {
+  if (p.custom) return null;
+  if (p.kind === 'inbox') return { ...base(p), layout: 'narrow', view: [{ el: 'pageHeader', ...(p.lead ? { lead: p.lead } : {}) }, block({ type: 'notifications', limit: 30 })] };
+  const area = i.plan.surfaces[p.surface] as { layout?: string; home?: string } | undefined;
+  if (!area || area.home === p.id || !p.entity) return null;
+  const c = context(p, i);
+  if (!c.e) return null;
+  if (p.kind === 'settings') {
+    const own = Object.values(c.e.fields ?? {}).some((d) => (d as { relation?: string; unique?: boolean })?.relation === 'User' && (d as { unique?: boolean }).unique);
+    if (!own) return null;
+    // `me/<entity>` answers only someone who has that profile: everyone allowed on this page must be one of them
+    const seers = rolesOf(p.roles ?? (area as { access?: string }).access);
+    const scopes: { role: string; principal: string }[] = i.manifest?.backend?.scopes ?? [];
+    const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const profile = plain(p.entity);
+    const hasOne = (r: string) => scopes.some((s) => s.role === r && s.principal === p.entity) || [plain(r), `${plain(r)}profile`].includes(profile);
+    if (!seers.length || !seers.every(hasOne)) return null;
+    const fields: string[] = (c.e.ui?.form ?? []).filter((f: string) => !(c.e.system ?? []).includes(f) && kindOf(c.e.fields?.[f]) !== 'relation');
+    return { ...base(p), layout: 'narrow', load: { me: { principal: p.entity } }, view: [{ el: 'pageHeader', ...(p.lead ? { lead: p.lead } : {}) }, block({ type: 'form', entity: p.entity, mode: 'edit', record: 'me', ...(fields.length ? { fields } : {}) })] };
+  }
+  // a customer's own lists and records are what they judge the business by, and need its own scope: a writer's
+  if (area.layout !== 'console') return null;
+  if (p.kind === 'list') {
+    // a list inside a record needs its parent, and a list some of the page's people can't load needs thinking about
+    const seers = rolesOf(p.roles ?? (area as { access?: string }).access);
+    const allowed = rolesOf(c.e.api?.list);
+    if (params(p) || !seers.length || seers.some((r) => !allowed.includes(r))) return null;
+    return listRecipe(p, c, i.axes.list);
+  }
+  // an address with an id that doesn't end in /edit is a step (move, check in, reschedule), not the record's own form
+  if (p.kind === 'form') return !params(p) || isEdit(p) ? formRecipe(p, c, i.axes.form) : null;
+  if (p.kind === 'record') return params(p) === 1 ? recordRecipe(p, c, i.axes.record) : null;
+  return null;
+}
+
+/* ---------- proof ---------- */
+
+async function selfTest(slugs: string[]) {
+  const { Checker } = await import('./checker.ts');
+  const { specOnDisk } = await import('./context.ts');
+  const { planManifest } = await import('./screens.ts');
+  const root = process.cwd();
+  const AXES = { list: ['lined', 'rows', 'cards', 'filter-side', 'grouped'], record: ['sheet', 'side-actions', 'opening-band', 'timeline'], form: ['narrow', 'beside', 'sections', 'card'] };
+  const all = slugs.length ? slugs : readdirSync(path.join(root, 'specs')).filter((s) => existsSync(path.join(root, 'specs', s, 'screens.json')));
+  let bad = 0;
+  let pages = 0;
+  for (const slug of all) {
+    const spec = specOnDisk(root, slug);
+    if (!spec.manifest) continue;
+    const plan = JSON.parse(readFileSync(path.join(root, 'specs', slug, 'screens.json'), 'utf8')) as ScreensPlan & { plan?: ScreensPlan };
+    const pl = plan.pages ? plan : plan.plan!;
+    const flows = Object.values(spec.files as Record<string, RecipeFlow>).filter((f) => f?.subject && Array.isArray(f.states));
+    for (let n = 0; n < 5; n++) {
+      const axes = { list: AXES.list[n % 5], record: AXES.record[n % 4], form: AXES.form[n % 4] };
+      // a plan that was never built has no pages yet: the plan's own stubs stand in for them
+      const m = spec.manifest.frontend?.pages?.length ? structuredClone(spec.manifest) : planManifest(structuredClone(spec.manifest), pl, spec.users);
+      const made = new Map<string, Json>();
+      for (const p of pl.pages) {
+        const r = recipeFor(p, { plan: pl, manifest: m, flows, axes });
+        if (r) made.set(p.id, r);
+      }
+      m.frontend.pages = m.frontend.pages.map((x: { id: string }) => made.get(x.id) ?? x);
+      const checker = new Checker(root, slug, mkdtempSync(path.join(os.tmpdir(), 'recipes-')));
+      const v = checker.check(m);
+      const wrong = v.errors.filter((e) => [...made.keys()].some((id) => e.where.includes(`/pages/${id}`)));
+      pages += made.size;
+      if (wrong.length || !v.ran) {
+        bad++;
+        console.log(`BAD ${slug} ${JSON.stringify(axes)}: ${v.ran ? '' : 'the generator could not read it; '}${wrong.slice(0, 4).map((e) => `${e.where.split('#').pop()}: ${e.message}`).join(' | ')}`);
+      }
+    }
+    console.log(`ok  ${slug}`);
+  }
+  console.log(bad ? `${bad} combinations failed` : `all passed: ${pages} pages written over ${all.length} plans`);
+  process.exit(bad ? 1 : 0);
+}
+
+if (import.meta.main && process.argv.includes('--self-test')) await selfTest(process.argv.slice(process.argv.indexOf('--self-test') + 1));

@@ -1,0 +1,1086 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Still Point Physio",
+      "kind": "home",
+      "about": "Public front door: what the clinic treats, the physiotherapists, popular services with prices, and a clear Book an appointment button",
+      "custom": true
+    },
+    {
+      "id": "services",
+      "surface": "site",
+      "path": "/services",
+      "title": "Treatments and prices",
+      "kind": "list",
+      "entity": "Service",
+      "about": "Every bookable service grouped by category with duration and price; filter by category and book one",
+      "lead": "Everything we treat, how long it takes and what it costs",
+      "empty": "No treatments are listed right now. Please phone the clinic to book."
+    },
+    {
+      "id": "service",
+      "surface": "site",
+      "path": "/services/[id]",
+      "title": "Treatment",
+      "kind": "record",
+      "entity": "Service",
+      "about": "One service: description, duration, price, which physiotherapists offer it, and a Book this button",
+      "lead": "What to expect from this treatment"
+    },
+    {
+      "id": "team",
+      "surface": "site",
+      "path": "/team",
+      "title": "Our physiotherapists",
+      "kind": "list",
+      "entity": "Physiotherapist",
+      "about": "Photos, specialties and working days of each physiotherapist, with a link to their profile",
+      "lead": "The people who will look after you",
+      "empty": "Our team page is being updated. Please phone the clinic."
+    },
+    {
+      "id": "physio-profile",
+      "surface": "site",
+      "path": "/team/[id]",
+      "title": "Physiotherapist",
+      "kind": "record",
+      "entity": "Physiotherapist",
+      "about": "One physiotherapist: photo, specialty, working days and a button to book with them",
+      "lead": "Specialty, working days and how to book"
+    },
+    {
+      "id": "contact",
+      "surface": "site",
+      "path": "/contact",
+      "title": "Visit and cancellation policy",
+      "kind": "content",
+      "about": "Clinic address, opening hours, phone number, the 24-hour cancellation and reschedule rule, and that payment is at the desk after your appointment"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password, with one-click demo accounts for client, physiotherapist and front desk"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "New clients register with name, phone, email and password to start booking"
+    },
+    {
+      "id": "client-home",
+      "surface": "client",
+      "path": "/my",
+      "title": "My appointments",
+      "roles": "CLIENT",
+      "kind": "dashboard",
+      "about": "Next upcoming appointment prominent with reschedule and cancel (hidden inside 24 hours, with the clinic phone shown instead), upcoming and past lists, and a Book again button on each past visit",
+      "custom": true
+    },
+    {
+      "id": "book",
+      "surface": "client",
+      "path": "/my/book",
+      "title": "Book an appointment",
+      "roles": "CLIENT",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Step-by-step: choose service, then a physiotherapist whose specialty fits the category, then an open time slot. If the slot just went, say so and show the nearest free times",
+      "lead": "Pick a treatment, a physiotherapist and a time",
+      "custom": true
+    },
+    {
+      "id": "my-appointments",
+      "surface": "client",
+      "path": "/my/appointments",
+      "title": "All my appointments",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Every appointment of the signed-in client, newest first, filter by state, open one",
+      "lead": "Your upcoming and past visits",
+      "empty": "You have no appointments yet. Book your first one."
+    },
+    {
+      "id": "my-appointment",
+      "surface": "client",
+      "path": "/my/appointments/[id]",
+      "title": "Appointment",
+      "roles": "CLIENT",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with service, physiotherapist, time, price and status timeline; reschedule and cancel (with a reason) only when more than 24 hours away",
+      "lead": "Details of your visit and what you can change"
+    },
+    {
+      "id": "my-reschedule",
+      "surface": "client",
+      "path": "/my/appointments/[id]/reschedule",
+      "title": "Reschedule",
+      "roles": "CLIENT",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Pick a new free slot with the same or another physiotherapist; unavailable inside 24 hours",
+      "lead": "Choose a new time for this visit",
+      "custom": true
+    },
+    {
+      "id": "my-profile",
+      "surface": "client",
+      "path": "/my/profile",
+      "title": "My details",
+      "roles": "CLIENT",
+      "kind": "settings",
+      "entity": "Client",
+      "about": "Edit own name, phone and email",
+      "lead": "How the clinic reaches you"
+    },
+    {
+      "id": "client-inbox",
+      "surface": "client",
+      "path": "/my/notifications",
+      "title": "Messages from the clinic",
+      "roles": "CLIENT",
+      "kind": "inbox",
+      "about": "Notifications such as the front desk moving or cancelling a booking for you"
+    },
+    {
+      "id": "today-board",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "dashboard",
+      "about": "Today's appointments for all physiotherapists in columns by time with check-in, start, complete and no-show actions; late arrivals and overruns highlighted; KPIs for booked, checked in and in progress",
+      "custom": true
+    },
+    {
+      "id": "desk-book",
+      "surface": "desk",
+      "path": "/desk/book",
+      "title": "Book for a client",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Find or pick a client, then service, physiotherapist and open slot; used for phone bookings",
+      "lead": "Book a visit while the client is on the phone",
+      "custom": true
+    },
+    {
+      "id": "desk-appointments",
+      "surface": "desk",
+      "path": "/desk/appointments",
+      "title": "Appointments",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "All appointments: search by client or reference, filter by state, physiotherapist and date",
+      "lead": "Every booking in the diary",
+      "empty": "No appointments match. Book one for a client."
+    },
+    {
+      "id": "desk-appointment",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]",
+      "title": "Appointment",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with all moves: check in, start, complete, cancel, no-show, reschedule, move to another physiotherapist, and tick paid at desk",
+      "lead": "Run this visit from booking to payment"
+    },
+    {
+      "id": "desk-clients",
+      "surface": "desk",
+      "path": "/desk/clients",
+      "title": "Clients",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Client",
+      "about": "Client list with phone, email and no-show count; search by name or phone",
+      "lead": "Everyone who books with the clinic",
+      "empty": "No clients yet. Add one when someone phones."
+    },
+    {
+      "id": "desk-client",
+      "surface": "desk",
+      "path": "/desk/clients/[id]",
+      "title": "Client",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Client",
+      "about": "Client details, notes and their appointment history",
+      "lead": "Contact details, notes and visits"
+    },
+    {
+      "id": "desk-client-new",
+      "surface": "desk",
+      "path": "/desk/clients/new",
+      "title": "New client",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Client",
+      "about": "Add a client who phoned or walked in",
+      "lead": "Name and phone are enough to start"
+    },
+    {
+      "id": "desk-services",
+      "surface": "desk",
+      "path": "/desk/services",
+      "title": "Services",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Service",
+      "about": "Manage services with category, duration, price and bookable switch",
+      "lead": "What clients can book",
+      "empty": "No services yet. Add the first one."
+    },
+    {
+      "id": "desk-service",
+      "surface": "desk",
+      "path": "/desk/services/[id]",
+      "title": "Service",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Service",
+      "about": "One service with editable details and recent appointments",
+      "lead": "Duration, price and who books it"
+    },
+    {
+      "id": "desk-service-new",
+      "surface": "desk",
+      "path": "/desk/services/new",
+      "title": "New service",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Service",
+      "about": "Create a service",
+      "lead": "Set name, category, length and price"
+    },
+    {
+      "id": "desk-physios",
+      "surface": "desk",
+      "path": "/desk/physiotherapists",
+      "title": "Physiotherapists",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Physiotherapist",
+      "about": "The team with specialty, working days and active state",
+      "lead": "Who takes bookings",
+      "empty": "No physiotherapists yet. Add the first one."
+    },
+    {
+      "id": "desk-physio",
+      "surface": "desk",
+      "path": "/desk/physiotherapists/[id]",
+      "title": "Physiotherapist",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Physiotherapist",
+      "about": "One physiotherapist with details, time off and upcoming appointments",
+      "lead": "Working days, time off and upcoming visits"
+    },
+    {
+      "id": "desk-physio-new",
+      "surface": "desk",
+      "path": "/desk/physiotherapists/new",
+      "title": "New physiotherapist",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Physiotherapist",
+      "about": "Add a physiotherapist",
+      "lead": "Specialty and working days decide who clients can book"
+    },
+    {
+      "id": "desk-time-off",
+      "surface": "desk",
+      "path": "/desk/time-off",
+      "title": "Time off",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "TimeOff",
+      "about": "Sickness, holiday and training for each physiotherapist",
+      "lead": "When physiotherapists are away",
+      "empty": "No time off booked. Record sickness or holiday here."
+    },
+    {
+      "id": "desk-time-off-new",
+      "surface": "desk",
+      "path": "/desk/time-off/new",
+      "title": "Record time off",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "TimeOff",
+      "about": "Record time off for a physiotherapist so slots close",
+      "lead": "Then move any booked clients to someone free"
+    },
+    {
+      "id": "desk-reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Weekly clinic summary",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "dashboard",
+      "about": "Bookings per physiotherapist, no-shows, cancellations and revenue by service from completed appointments, with charts and week picker",
+      "custom": true
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Alerts",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "inbox",
+      "about": "Late arrivals and overrunning appointments needing attention"
+    },
+    {
+      "id": "my-schedule",
+      "surface": "practice",
+      "path": "/schedule",
+      "title": "My schedule",
+      "roles": "PHYSIOTHERAPIST",
+      "kind": "dashboard",
+      "about": "Own day and week calendar of appointments with start and complete actions and client notes at hand",
+      "custom": true
+    },
+    {
+      "id": "physio-appointments",
+      "surface": "practice",
+      "path": "/schedule/appointments",
+      "title": "Appointments",
+      "roles": "PHYSIOTHERAPIST",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Own appointments, search and filter by state and date",
+      "lead": "Your appointments, past and to come",
+      "empty": "Nothing on your list yet."
+    },
+    {
+      "id": "physio-appointment",
+      "surface": "practice",
+      "path": "/schedule/appointments/[id]",
+      "title": "Appointment",
+      "roles": "PHYSIOTHERAPIST",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with client, service, notes and start and complete moves",
+      "lead": "Treat, then complete the visit"
+    },
+    {
+      "id": "physio-client",
+      "surface": "practice",
+      "path": "/schedule/clients/[id]",
+      "title": "Client",
+      "roles": "PHYSIOTHERAPIST",
+      "kind": "record",
+      "entity": "Client",
+      "about": "Client conditions, treatment notes and visit history",
+      "lead": "Background before the session"
+    },
+    {
+      "id": "physio-profile-settings",
+      "surface": "practice",
+      "path": "/schedule/profile",
+      "title": "My profile",
+      "roles": "PHYSIOTHERAPIST",
+      "kind": "settings",
+      "entity": "Physiotherapist",
+      "about": "Edit own photo and specialty shown to clients",
+      "lead": "What clients see about you"
+    },
+    {
+      "id": "physio-inbox",
+      "surface": "practice",
+      "path": "/schedule/notifications",
+      "title": "Messages",
+      "roles": "PHYSIOTHERAPIST",
+      "kind": "inbox",
+      "about": "Notifications about bookings moved to or from you"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "client": {
+      "layout": "account",
+      "access": "CLIENT",
+      "basePath": "/my",
+      "home": "client-home",
+      "menu": "client"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "FRONT_DESK|ADMIN",
+      "basePath": "/desk",
+      "home": "today-board",
+      "menu": "desk"
+    },
+    "practice": {
+      "layout": "console",
+      "access": "PHYSIOTHERAPIST",
+      "basePath": "/schedule",
+      "home": "my-schedule",
+      "menu": "practice"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Treatments",
+        "page": "services"
+      },
+      {
+        "label": "Our team",
+        "page": "team"
+      },
+      {
+        "label": "Visit us",
+        "page": "contact"
+      }
+    ],
+    "notifications": {
+      "roles": "CLIENT|PHYSIOTHERAPIST|FRONT_DESK|ADMIN",
+      "page": "client-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login"
+        },
+        {
+          "label": "Join the clinic",
+          "page": "join",
+          "icon": "HeartPulse"
+        }
+      ],
+      "byRole": {
+        "CLIENT": [
+          {
+            "label": "My appointments",
+            "page": "client-home",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Book a visit",
+            "page": "book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "ClipboardList"
+          }
+        ],
+        "PHYSIOTHERAPIST": [
+          {
+            "label": "My day",
+            "page": "my-schedule",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "My appointments",
+            "page": "physio-appointments",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "My profile",
+            "page": "physio-profile-settings",
+            "icon": "IdCard"
+          }
+        ],
+        "FRONT_DESK": [
+          {
+            "label": "Today's board",
+            "page": "today-board",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "Book for a client",
+            "page": "desk-book",
+            "icon": "PhoneCall"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "desk-reports",
+            "icon": "ChartColumn"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Today's board",
+            "page": "today-board",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "desk-reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Services",
+            "page": "desk-services",
+            "icon": "Tags"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Still Point Physio",
+    "about": "Friendly physiotherapy with online booking. Pay at the front desk after your visit.",
+    "columns": [
+      {
+        "title": "Clinic",
+        "links": [
+          {
+            "label": "Treatments",
+            "page": "services"
+          },
+          {
+            "label": "Our team",
+            "page": "team"
+          },
+          {
+            "label": "Visit and cancellations",
+            "page": "contact"
+          }
+        ]
+      },
+      {
+        "title": "Patients",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Join the clinic",
+            "page": "join"
+          }
+        ]
+      }
+    ],
+    "trust": [
+      {
+        "icon": "CalendarCheck",
+        "title": "Book online",
+        "text": "Pick your own time"
+      },
+      {
+        "icon": "Clock",
+        "title": "Free cancelling",
+        "text": "Up to 24 hours before"
+      },
+      {
+        "icon": "Wallet",
+        "title": "Pay at the desk",
+        "text": "No deposits online"
+      }
+    ]
+  },
+  "menus": {
+    "client": [
+      {
+        "label": "Visits",
+        "items": [
+          {
+            "label": "My appointments",
+            "page": "client-home",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Book a visit",
+            "page": "book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "History",
+            "page": "my-appointments",
+            "icon": "History"
+          }
+        ]
+      },
+      {
+        "label": "Me",
+        "items": [
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Clinic messages",
+            "page": "client-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Front desk",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today-board",
+            "icon": "ClipboardCheck",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "CHECKED_IN"
+              ]
+            }
+          },
+          {
+            "label": "Book for a client",
+            "page": "desk-book",
+            "icon": "PhoneCall"
+          },
+          {
+            "label": "Appointments",
+            "page": "desk-appointments",
+            "icon": "CalendarDays",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Alerts",
+            "page": "desk-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Clinic",
+        "items": [
+          {
+            "label": "Clients",
+            "page": "desk-clients",
+            "icon": "Users"
+          },
+          {
+            "label": "Physiotherapists",
+            "page": "desk-physios",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "Time off",
+            "page": "desk-time-off",
+            "icon": "Plane"
+          },
+          {
+            "label": "Services",
+            "page": "desk-services",
+            "icon": "Tags"
+          }
+        ]
+      },
+      {
+        "label": "Insight",
+        "items": [
+          {
+            "label": "Weekly summary",
+            "page": "desk-reports",
+            "icon": "ChartColumn"
+          }
+        ]
+      }
+    ],
+    "practice": [
+      {
+        "label": "My work",
+        "items": [
+          {
+            "label": "My schedule",
+            "page": "my-schedule",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Appointments",
+            "page": "physio-appointments",
+            "icon": "ListChecks",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "CHECKED_IN"
+              ]
+            }
+          },
+          {
+            "label": "Messages",
+            "page": "physio-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My profile",
+            "page": "physio-profile-settings",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Service": {
+        "name": "Service",
+        "plural": "Services",
+        "icon": "Tags"
+      },
+      "Physiotherapist": {
+        "name": "Physiotherapist",
+        "plural": "Physiotherapists",
+        "icon": "Stethoscope"
+      },
+      "Client": {
+        "name": "Client",
+        "plural": "Clients",
+        "icon": "User"
+      },
+      "TimeOff": {
+        "name": "Time off",
+        "plural": "Time off",
+        "icon": "Plane"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarClock"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "customerText": "Booked in",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "customerText": "You're checked in",
+          "icon": "UserCheck"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "warning",
+          "customerText": "In your session",
+          "icon": "Activity"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "customerText": "Completed",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "CalendarX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "customerText": "Missed",
+          "icon": "UserX"
+        }
+      }
+    },
+    "enums": {
+      "Service.category": {
+        "SPORTS_INJURY": {
+          "text": "Sports injury"
+        },
+        "BACK_AND_NECK": {
+          "text": "Back and neck"
+        },
+        "POST_SURGERY": {
+          "text": "Post-surgery"
+        },
+        "MASSAGE": {
+          "text": "Massage"
+        }
+      },
+      "Physiotherapist.specialties": {
+        "SPORTS_INJURIES": {
+          "text": "Sports injuries"
+        },
+        "BACK_AND_NECK": {
+          "text": "Back and neck"
+        },
+        "POST_SURGERY": {
+          "text": "Post-surgery"
+        },
+        "MASSAGE": {
+          "text": "Massage"
+        }
+      },
+      "TimeOff.reason": {
+        "SICK": {
+          "text": "Off sick"
+        },
+        "HOLIDAY": {
+          "text": "Holiday"
+        },
+        "TRAINING": {
+          "text": "Training"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      }
+    },
+    "fields": {
+      "Service.durationMinutes": "Duration (minutes)",
+      "Appointment.paid": "Paid at desk",
+      "Physiotherapist.workingDays": "Working days",
+      "Client.noShowCount": "No-shows"
+    },
+    "formats": {
+      "Physiotherapist.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "circle"
+        }
+      },
+      "Appointment.client": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "CLIENT": "client-home",
+      "PHYSIOTHERAPIST": "my-schedule",
+      "FRONT_DESK": "today-board",
+      "ADMIN": "today-board",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Service": {
+      "api": {
+        "list": "CLIENT|PHYSIOTHERAPIST|FRONT_DESK|ADMIN",
+        "detail": "CLIENT|PHYSIOTHERAPIST|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "category",
+          "durationMinutes",
+          "price",
+          "active"
+        ],
+        "form": [
+          "name",
+          "category",
+          "description",
+          "durationMinutes",
+          "price",
+          "active"
+        ],
+        "search": [
+          "name",
+          "description"
+        ],
+        "public": [
+          "name",
+          "category",
+          "description",
+          "durationMinutes",
+          "price",
+          "active"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "physiotherapist"
+          ]
+        }
+      }
+    },
+    "Physiotherapist": {
+      "api": {
+        "list": "CLIENT|PHYSIOTHERAPIST|FRONT_DESK|ADMIN",
+        "detail": "CLIENT|PHYSIOTHERAPIST|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "PHYSIOTHERAPIST|FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "specialties",
+          "workingDays",
+          "active"
+        ],
+        "form": [
+          "name",
+          "specialties",
+          "workingDays",
+          "photo",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "specialties",
+          "workingDays",
+          "photo",
+          "active"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "client",
+            "service"
+          ]
+        }
+      }
+    },
+    "Client": {
+      "api": {
+        "list": "PHYSIOTHERAPIST|FRONT_DESK|ADMIN",
+        "detail": "CLIENT|PHYSIOTHERAPIST|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "CLIENT|FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone",
+          "email",
+          "noShowCount"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "email",
+          "notes"
+        ],
+        "search": [
+          "name",
+          "phone",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "service",
+            "physiotherapist"
+          ]
+        }
+      }
+    },
+    "TimeOff": {
+      "api": {
+        "list": "PHYSIOTHERAPIST|FRONT_DESK|ADMIN",
+        "detail": "PHYSIOTHERAPIST|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN",
+        "delete": "FRONT_DESK|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "physiotherapist",
+          "startsOn",
+          "endsOn",
+          "reason"
+        ],
+        "form": [
+          "physiotherapist",
+          "startsOn",
+          "endsOn",
+          "reason",
+          "note"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "startsOn"
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "CLIENT|PHYSIOTHERAPIST|FRONT_DESK|ADMIN",
+        "detail": "CLIENT|PHYSIOTHERAPIST|FRONT_DESK|ADMIN",
+        "create": "CLIENT|FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "startsAt",
+          "client",
+          "physiotherapist",
+          "service",
+          "price",
+          "paid"
+        ],
+        "form": [
+          "client",
+          "physiotherapist",
+          "service",
+          "startsAt",
+          "notes",
+          "paid"
+        ],
+        "search": [
+          "reference",
+          "notes"
+        ],
+        "dateField": "startsAt"
+      }
+    }
+  }
+}

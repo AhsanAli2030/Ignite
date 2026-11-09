@@ -85,7 +85,7 @@ export const IDEA_NAME = 'IdeaMark';
 
 /* ---------- where it lives ---------- */
 
-const mainRoot = () => ROOT.split(`${path.sep}.claude${path.sep}worktrees${path.sep}`)[0];
+export const mainRoot = () => ROOT.split(`${path.sep}.claude${path.sep}worktrees${path.sep}`)[0];
 const libDir = (root: string) => path.join(root, 'studio', 'design-library', 'systems');
 /** Written here, always: untracked files in a replica's tree would block its merge and removal. */
 export const writeDir = () => libDir(mainRoot());
@@ -169,8 +169,8 @@ export function candidates(): { all: Candidate[]; skipped: { dir: string; proble
 /* ---------- the shortlist ---------- */
 
 const STOP = new Set('a an the and or but of to in on for with at by from is are be it this that you your do does should would can will what who how when which there their they them we our i me my any as if so not no yes site website page pages new one more most very also into out about'.split(' '));
-const words = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w));
-const stem = (w: string) => w.replace(/(?:ing|ers|er|es|s|ed|ly)$/, '');
+export const words = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w));
+export const stem = (w: string) => w.replace(/(?:ing|ers|er|es|s|ed|ly)$/, '');
 
 const TYPE_WORDS: Record<string, string> = {
   business: 'business services professional clinic office practice company local',

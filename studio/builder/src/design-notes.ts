@@ -23,7 +23,8 @@ const ROUNDS = 2;
 const DONE_REFUSALS = 2;
 const PARTS = 'accountMenu' in WIDGETS;
 
-export type LookFile = { v?: number; seedIds?: SeedIds; seed?: Record<string, string>; fromPerson?: boolean } | null;
+export type LookArt = { idea: string; language: string; pages: { dashboard: string; list: string; record: string; form: string }; signature: { name: string; use: string }[] };
+export type LookFile = { v?: number; seedIds?: SeedIds; seed?: Record<string, string>; fromPerson?: boolean; art?: LookArt } | null;
 
 export class DesignNotes {
   readonly on: boolean;
@@ -73,11 +74,12 @@ export class DesignNotes {
     return this.note(writer, `chrome:${surface}`, issues);
   }
 
-  /** H1 for the home page (against other apps' home pages) and H2 (the house clichés) for it and the public content pages. */
-  page(writer: string, page: Json, isHome: boolean, views: Json): string[] {
+  /** H1 for the home page and a staff dashboard (against other apps' own) and H2 (the house clichés) for it and the public content pages. */
+  page(writer: string, page: Json, isHome: boolean, views: Json, isDashboard = false): string[] {
     if (!this.on || !page?.view) return [];
     const issues: Issue[] = [];
     if (isHome) issues.push(...structureIssues({ home: homeTokens(page.view, views) }, this.others));
+    if (isDashboard) issues.push(...structureIssues({ dashboard: homeTokens(page.view, views) }, this.others));
     issues.push(...cliches(page.view, views).map((text) => ({ rule: 'H2', text: `${text} — say it in this business's own words and shape` })));
     return this.note(writer, `page:${page.id}`, issues);
   }
@@ -122,7 +124,7 @@ export function recordStructure(specDir: string, manifest: Json, given: Record<s
     return;
   }
   const s = structureOf(manifest);
-  const fingerprint = s ? { surface: s.surface, header: s.header, footer: s.footer, account: s.account, home: s.home } : undefined;
+  const fingerprint = s ? { surface: s.surface, header: s.header, footer: s.footer, account: s.account, home: s.home, dashboard: s.dashboard } : undefined;
   const distinct = { ...((was.distinct as Record<string, unknown>) ?? {}), designNotes: given };
   writeFileSync(file, `${JSON.stringify({ ...was, ...(fingerprint ? { fingerprint } : {}), distinct }, null, 2)}\n`);
 }

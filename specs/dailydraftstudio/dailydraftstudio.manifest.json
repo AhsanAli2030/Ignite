@@ -1,0 +1,1689 @@
+{
+  "version": 2,
+  "app": {"name": "dailydraftstudio", "title": "DailyDraft", "description": "website where i can manage my notes of company work by daily , this not taker will ber very good and have multiple efficent like in ms word", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5326, "apiPort": 5327}},
+  "backend": {
+    "roles": [
+      {"name": "AUTHOR", "label": "Author", "staff": true, "description": "Writes, formats and organises their own daily notes"},
+      {"name": "MANAGER", "label": "Manager", "staff": true, "description": "Reads all of the author's notes; cannot edit or delete them"}
+    ],
+    "entities": [
+      {
+        "model": "Author",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique", "jobTitle": "string?", "company": "string?"},
+        "api": {"list": "ADMIN|AUTHOR|MANAGER", "detail": "ADMIN|AUTHOR|MANAGER"},
+        "ui": {"list": ["fullName", "email", "jobTitle", "company"], "search": ["fullName", "email", "company"]},
+        "detail": {"include": {"notes": ["title", "noteDate", "category"]}}
+      },
+      {
+        "model": "NoteTemplate",
+        "label": ["name"],
+        "fields": {"author": {"relation": "Author", "onDelete": "Cascade", "inverse": "templates"}, "name": "string", "description": "string?", "body": "text", "category": {"values": ["MEETING", "TASK", "IDEA", "REPORT", "OTHER"], "optional": true}, "isDefault": "boolean=false"},
+        "api": {"list": "AUTHOR|ADMIN", "detail": "AUTHOR|ADMIN", "create": "AUTHOR|ADMIN", "update": "AUTHOR|ADMIN", "delete": "AUTHOR|ADMIN"},
+        "ui": {"list": ["name", "description", "category", "isDefault"], "form": ["author", "name", "description", "body", "category", "isDefault"], "search": ["name", "description"]}
+      },
+      {
+        "model": "Note",
+        "label": ["reference", "title"],
+        "fields": {
+          "reference": "string!unique",
+          "author": {"relation": "Author", "onDelete": "SetNull", "optional": true, "inverse": "notes"},
+          "title": "string",
+          "noteDate": "date",
+          "body": "text",
+          "category": {"values": ["MEETING", "TASK", "IDEA", "REPORT", "OTHER"], "optional": true},
+          "tags": "string?",
+          "pinned": "boolean=false",
+          "template": {"relation": "NoteTemplate", "onDelete": "SetNull", "optional": true, "inverse": "notes"},
+          "trashedAt": "datetime?",
+          "deletedAt": "datetime?",
+          "versionCount": "int=0"
+        },
+        "system": ["reference", "author", "trashedAt", "deletedAt", "versionCount"],
+        "numbering": {"field": "reference", "prefix": "NOTE-", "pad": 5, "start": 1},
+        "api": {"list": "AUTHOR|MANAGER|ADMIN", "detail": "AUTHOR|MANAGER|ADMIN", "create": "AUTHOR|ADMIN", "update": "AUTHOR|ADMIN"},
+        "detail": {"include": {"attachments": ["fileName", "fileType", "sizeKb", "file"]}},
+        "ui": {"list": ["title", "noteDate", "category", "tags", "pinned", "state"], "form": ["title", "noteDate", "body", "category", "tags", "pinned", "template"], "search": ["title", "tags", "body"], "dateField": "noteDate", "filters": {
+          "dateFrom": {"field": "noteDate", "op": "gte"},
+          "dateTo": {"field": "noteDate", "op": "lte"}
+        }}
+      },
+      {
+        "model": "Attachment",
+        "label": ["fileName"],
+        "fields": {
+          "author": {"relation": "Author", "onDelete": "SetNull", "optional": true, "inverse": "attachments"},
+          "note": {"relation": "Note", "onDelete": "Cascade", "inverse": "attachments"},
+          "fileName": "string",
+          "file": "string",
+          "fileType": {"values": ["PDF", "DOCUMENT", "SPREADSHEET", "IMAGE", "OTHER"], "optional": true},
+          "sizeKb": "int?",
+          "uploadedAt": "datetime=now"
+        },
+        "system": ["author", "uploadedAt"],
+        "api": {"list": "AUTHOR|MANAGER|ADMIN", "detail": "AUTHOR|MANAGER|ADMIN", "create": "AUTHOR|ADMIN", "update": "AUTHOR|ADMIN", "delete": "AUTHOR|ADMIN"},
+        "invariants": [{"test": {"$row.sizeKb": {"lte": 10240}}, "message": "An attachment can be at most 10 MB"}],
+        "ui": {"list": ["fileName", "note", "fileType", "sizeKb", "uploadedAt"], "form": ["note", "fileName", "file", "fileType", "sizeKb"], "search": ["fileName"], "dateField": "uploadedAt"}
+      },
+      {
+        "model": "NoteVersion",
+        "label": ["note", "versionNumber"],
+        "fields": {"author": {"relation": "Author", "onDelete": "Restrict", "inverse": "versions"}, "note": {"relation": "Note", "onDelete": "Cascade", "inverse": "versions"}, "versionNumber": "int", "title": "string", "body": "text", "savedAt": "datetime=now"},
+        "system": ["author", "versionNumber", "title", "body", "savedAt"],
+        "unique": [["note", "versionNumber"]],
+        "api": {"list": "AUTHOR|ADMIN", "detail": "AUTHOR|ADMIN"},
+        "ui": {"list": ["note", "versionNumber", "title", "savedAt"], "search": ["title"], "dateField": "savedAt", "filters": {
+          "savedFrom": {"field": "savedAt", "op": "gte"},
+          "savedBefore": {"field": "savedAt", "op": "lte"}
+        }}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "bold-tech", "font": "chivo", "mode": "light", "radius": "md"},
+    "brand": {"name": "DailyDraft", "tagline": "A clean sheet for every working day", "logoIcon": "NotebookPen"},
+    "design": {
+      "colors": {"background": "#E6EAEF", "foreground": "#1C2531", "primary": "#EB6E0E", "primaryForeground": "#131A22", "card": "#FFFFFF", "muted": "#DCE2E9", "mutedForeground": "#4F5B69", "accent": "#C95A05", "border": "#C9D2DC", "dark": {
+        "background": "#171D25",
+        "foreground": "#E7ECF2",
+        "primary": "#F58A33",
+        "primaryForeground": "#171D25",
+        "card": "#212A35",
+        "muted": "#2A3441",
+        "mutedForeground": "#A9B5C3",
+        "accent": "#F7963F",
+        "border": "#384554"
+      }},
+      "typography": {"heading": "chivo", "body": "chivo", "headingWeight": 500, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "standard"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "soft"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "styles": {"deskCanvas": "bg-background space-y-10 lg:space-y-14", "docSheet": "bg-card text-foreground border border-border rounded-md shadow-sm px-6 py-8 sm:px-12 sm:py-12 lg:px-16", "rulerEdge": "dd-ruler block h-2 w-full text-border", "noteHeadline": "text-title font-medium tracking-tight text-foreground", "marginDate": "font-mono text-xs tabular-nums text-muted-foreground", "dayDivider": "flex items-baseline justify-between gap-4 border-b border-border pb-2", "todayLine": "flex items-center gap-4 border-b border-border py-4 last:border-b-0 hover:bg-muted transition-colors", "noteStack": "grid gap-5 sm:grid-cols-2 xl:grid-cols-3", "looseSheet": "bg-card border border-border rounded-md flex min-h-44 flex-col gap-3 p-6 hover:border-accent transition-colors", "sheetTitleLarge": "text-xl font-medium leading-snug tracking-tight text-foreground", "pinMark": "text-accent", "tagSlip": "ds-shape inline-flex items-center rounded-full bg-muted px-2.5 py-0.5 font-mono text-xs text-muted-foreground", "daysLeftInTrash": "font-mono text-2xl tabular-nums text-[color:var(--mark-text)]", "trashedSheet": "bg-muted text-foreground border border-dashed border-border rounded-md flex min-h-44 flex-col gap-3 p-6", "writingColumn": "max-w-[68ch] text-base leading-7 text-foreground", "ribbonPill": "sticky top-3 z-10 flex flex-wrap items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 shadow-sm", "ruledFact": "flex items-baseline justify-between gap-6 border-b border-border py-3 text-sm", "endOfSheet": "mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-6", "formWithMarginNote": "grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]", "marginNote": "space-y-3 border-l-2 border-accent py-1 pl-5 text-sm text-muted-foreground", "titleStrip": "flex items-center justify-between gap-4 border-b border-border bg-card px-6 py-3", "versionLine": "grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-4 border-b border-border py-3 text-sm", "attachmentSlip": "flex items-center gap-4 border-b border-border py-3 last:border-b-0", "splitMasthead": "grid grid-cols-[1fr_auto_1fr] items-center gap-6 px-6 py-4 lg:px-10", "findANote": "mx-auto w-full max-w-2xl space-y-4 py-12 lg:py-20", "invertedColophon": "grid gap-12 px-6 py-20 md:grid-cols-2 lg:px-12 lg:py-28", "signInDesk": "relative grid min-h-screen place-items-center bg-cover bg-center p-6", "signInSheet": "w-full max-w-md rounded-lg border border-border bg-card p-8 shadow-lg", "findControl": "h-10 rounded-md border border-border bg-card px-3 text-sm text-foreground", "findRow": "flex flex-wrap items-center gap-2", "pileFinder": "flex flex-col gap-3 sm:flex-row sm:items-center", "sheetButton": "inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted transition-colors", "plainSheet": "bg-card text-foreground border border-border rounded-md p-6 sm:p-8", "quietButton": "ds-shape inline-flex h-10 items-center gap-2 rounded-md border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-muted transition-colors", "findBar": "flex flex-wrap items-end gap-3 border-b border-border pb-5", "deskPanel": "bg-card text-foreground border border-border rounded-md p-6 sm:p-8", "inkButton": "inline-flex items-center gap-2 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition-opacity hover:opacity-90", "newNoteButton": "ds-shape inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-foreground dark:text-background hover:opacity-90 transition-opacity", "sheetAction": "ds-shape inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-sm text-foreground hover:bg-muted transition-colors", "draftButton": "inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90", "sheetLink": "inline-flex items-center gap-1.5 text-sm font-medium text-foreground underline-offset-4 hover:underline", "sheetBody": "text-sm leading-6 text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-title font-medium tracking-tight text-foreground",
+          "eyebrow": "font-mono text-xs tabular-nums text-muted-foreground",
+          "lead": "text-base text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-mono text-xs text-muted-foreground",
+          "optional": "font-mono text-xs text-muted-foreground",
+          "control": "bg-card border-border rounded-md text-foreground",
+          "hint": "text-xs text-muted-foreground",
+          "error": "text-xs text-destructive"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border rounded-md shadow-none hover:border-accent transition-colors",
+          "title": "text-xl font-medium tracking-tight text-foreground",
+          "subtitle": "text-sm text-muted-foreground",
+          "meta": "font-mono text-xs tabular-nums text-muted-foreground"
+        }},
+        "facts": {"variant": "list", "parts": {
+          "item": "border-b border-border",
+          "label": "font-mono text-xs text-muted-foreground",
+          "value": "text-sm text-foreground"
+        }},
+        "status": {"variant": "dot", "parts": {"text": "font-mono text-xs"}},
+        "emptyState": {"variant": "plain", "parts": {
+          "title": "text-lg font-medium text-foreground",
+          "text": "text-sm text-muted-foreground",
+          "icon": "text-muted-foreground"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "root": "bg-card border border-border rounded-md",
+          "head": "font-mono text-xs text-muted-foreground",
+          "row": "border-border hover:bg-muted transition-colors",
+          "cell": "text-sm tabular-nums",
+          "empty": "text-sm text-muted-foreground"
+        }},
+        "siteFooter": {"variant": "columns", "parts": {"title": "font-mono text-xs", "note": "font-mono text-xs"}},
+        "tabs": {"variant": "underline", "parts": {
+          "tab": "font-mono text-xs text-muted-foreground",
+          "count": "font-mono text-xs tabular-nums text-muted-foreground"
+        }},
+        "dialog": {"variant": "modal", "parts": {
+          "content": "bg-card border border-border",
+          "title": "text-xl font-medium tracking-tight",
+          "description": "text-sm text-muted-foreground"
+        }},
+        "pagination": {"variant": "simple", "parts": {"summary": "font-mono text-xs tabular-nums text-muted-foreground"}},
+        "filters": {"variant": "inline", "parts": {
+          "chip": "font-mono text-xs",
+          "title": "font-mono text-xs text-muted-foreground"
+        }},
+        "figures": {"variant": "inline", "parts": {
+          "label": "text-sm text-muted-foreground",
+          "value": "font-mono text-sm font-medium tabular-nums text-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {
+          "wordmark": "font-medium tracking-tight text-foreground",
+          "mark": "text-accent",
+          "tagline": "font-mono text-xs text-muted-foreground"
+        }},
+        "navLinks": {"variant": "plain", "parts": {
+          "link": "text-sm text-muted-foreground hover:text-foreground transition-colors",
+          "icon": "text-muted-foreground",
+          "badge": "font-mono text-xs tabular-nums"
+        }},
+        "accountMenu": {
+          "variant": "text",
+          "parts": {"label": "text-sm text-foreground", "item": "text-sm text-foreground", "signOut": "text-sm text-muted-foreground hover:text-foreground"},
+          "panel": "sheet",
+          "signedOut": "links"
+        },
+        "themeToggle": {"variant": "icon"},
+        "mobileNav": {"variant": "sheet", "parts": {
+          "link": "text-lg text-foreground",
+          "account": "text-base font-medium text-foreground",
+          "foot": "font-mono text-xs text-muted-foreground",
+          "note": "font-mono text-xs text-muted-foreground"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background text-foreground"}},
+        "sideBar": {"variant": "rail", "parts": {"root": "bg-card text-foreground", "panel": "bg-card text-foreground"}}
+      },
+      "page": {"wide": "mx-auto w-full max-w-6xl px-6 py-8 lg:px-10 lg:py-10", "narrow": "mx-auto w-full max-w-3xl px-6 py-8 lg:py-10"},
+      "customCss": [".dd-ruler{background-image:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 12px),repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 60px);background-size:100% 4px,100% 8px;background-repeat:no-repeat;background-position:left bottom;}"]
+    },
+    "auth": {"signInPage": "login", "landing": {"AUTHOR": "today", "MANAGER": "team-notes", "ADMIN": "overview", "*": "home"}, "demoAccounts": [
+      {"label": "Grace Bennett · Admin", "email": "gracebennett@dailydraftstudio.dev", "password": "demo1234"},
+      {"label": "Sam Carter · Author", "email": "samcarter@dailydraftstudio.dev", "password": "demo1234"},
+      {"label": "Priya Nair · Manager", "email": "priyanair@dailydraftstudio.dev", "password": "demo1234"}
+    ]},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "class": "bg-card border-b border-border", "children": [
+            {"el": "div", "class": "@splitMasthead gap-3 sm:gap-6", "children": [
+              {"el": "div", "class": "flex items-center gap-5", "children": [
+                {"el": "mobileNav", "show": "always", "side": "left", "theme": true, "account": true},
+                {"el": "navLinks", "label": "Pages", "links": [
+                  {"label": "How it works", "to": "help"},
+                  {"label": "Today", "to": "today", "roles": "AUTHOR"},
+                  {"label": "All notes", "to": "notes", "when": "signedIn"}
+                ]}
+              ]},
+              {"el": "brand"},
+              {"el": "div", "class": "flex items-center justify-end gap-4", "children": [
+                {"el": "a", "when": "signedOut", "to": "login", "class": "@sheetLink", "text": "Sign in"},
+                {"el": "a", "when": "signedOut", "to": "note-new", "class": "@draftButton hidden sm:inline-flex", "text": "Write today's note"},
+                {"el": "a", "roles": "AUTHOR", "to": "note-new", "class": "@draftButton hidden sm:inline-flex", "text": "New note"},
+                {"el": "a", "roles": "MANAGER", "to": "team-notes", "class": "@draftButton hidden sm:inline-flex", "text": "Notes to review"},
+                {"el": "a", "roles": "ADMIN", "to": "overview", "class": "@draftButton hidden sm:inline-flex", "text": "Overview"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "children": [
+            {"el": "band", "tone": "ink", "pad": "none", "width": "full", "children": [
+              {"el": "div", "class": "@invertedColophon min-h-96", "children": [
+                {"el": "div", "class": "flex flex-col justify-between gap-10", "children": [
+                  {"el": "div", "class": "max-w-md space-y-4", "children": [
+                    {"el": "brand", "variant": "name"},
+                    {"el": "p", "class": "text-lede", "text": "A notebook for your working day: a dated page for every note, with the headings, tables and tick boxes you know from Word."}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap items-center gap-6", "children": [
+                    {"el": "smallPrint", "note": "Only the author can change a note."},
+                    {"el": "themeToggle", "variant": "text"}
+                  ]}
+                ]},
+                {"el": "footerLinks", "variant": "columns", "columns": [
+                  {"title": "Find out more", "lines": [
+                    {"label": "Home", "to": "home"},
+                    {"label": "How DailyDraft works", "to": "help"},
+                    {"label": "Sign in", "to": "login", "when": "signedOut"}
+                  ]},
+                  {"title": "Your notebook", "lines": [
+                    {"label": "All notes", "to": "notes"},
+                    {"label": "Attachments", "to": "attachments"},
+                    {"label": "Trash", "to": "trash"},
+                    {"label": "Profile and settings", "to": "profile"}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "workspace": {"layout": "console", "access": "AUTHOR|MANAGER|ADMIN", "basePath": "/app", "home": "overview", "menu": "workspace", "chrome": {
+        "class": "bg-background",
+        "header": [
+          {"el": "sideBar", "variant": "rail", "label": "Notebook", "children": [
+            {"el": "brand", "home": "overview"},
+            {"el": "navLinks", "variant": "list", "menu": "workspace", "label": "Notebook", "class": "flex-1"},
+            {"el": "div", "class": "flex flex-col gap-2 border-t border-border pt-3", "children": [
+              {"el": "accountMenu", "variant": "icon", "icon": "PenLine", "panel": "sheet", "side": "left", "theme": true}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "@titleStrip", "children": [
+              {"el": "div", "class": "flex min-w-0 items-center gap-3", "children": [
+                {"el": "div", "class": "md:hidden", "children": [{"el": "mobileNav", "menu": "workspace", "theme": true}]},
+                {"el": "div", "class": "md:hidden", "children": [{"el": "brand", "variant": "name", "home": "overview"}]},
+                {"el": "p", "class": "@marginDate hidden truncate md:block", "text": "{$user.firstName}'s notebook"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "themeToggle"}]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3 lg:px-10", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Notes in Trash go for good after 30 days.", "class": "@marginDate"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in to your notebook", "page": "login", "icon": "NotebookPen"}],
+      "byRole": {
+        "AUTHOR": [
+          {"label": "Today's notes", "page": "today", "icon": "PenLine"},
+          {"label": "All notes", "page": "notes", "icon": "Notebook"},
+          {"label": "Trash", "page": "trash", "icon": "Trash2"},
+          {"label": "Profile", "page": "profile", "icon": "Settings2"}
+        ],
+        "MANAGER": [
+          {"label": "Notes to review", "page": "team-notes", "icon": "BookOpenCheck"},
+          {"label": "Attachments", "page": "attachments", "icon": "Paperclip"},
+          {"label": "Profile", "page": "profile", "icon": "Settings2"}
+        ],
+        "ADMIN": [
+          {"label": "Overview", "page": "overview", "icon": "Gauge"},
+          {"label": "People", "page": "authors", "icon": "Users"},
+          {"label": "Profile", "page": "profile", "icon": "Settings2"}
+        ]
+      }
+    }},
+    "footer": {"note": "© DailyDraft", "about": "One calm place for your daily work notes.", "columns": [
+      {"title": "Product", "links": [{"label": "How it works", "page": "help"}, {"label": "Sign in", "page": "login"}]}
+    ]},
+    "menus": {"workspace": [
+      {"label": "Write", "items": [
+        {"label": "Today", "page": "today", "icon": "CalendarCheck", "roles": "AUTHOR"},
+        {"label": "Overview", "page": "overview", "icon": "LayoutGrid"},
+        {"label": "New note", "page": "note-new", "icon": "FilePlus2", "roles": "AUTHOR"},
+        {"label": "Pinned", "page": "pinned-notes", "icon": "Pin", "roles": "AUTHOR"}
+      ]},
+      {"label": "Notes", "items": [
+        {"label": "All notes", "page": "notes", "icon": "Notebook"},
+        {"label": "Notes to review", "page": "team-notes", "icon": "BookOpenCheck", "roles": "MANAGER|ADMIN"},
+        {"label": "Attachments", "page": "attachments", "icon": "Paperclip"},
+        {"label": "Trash", "page": "trash", "icon": "Trash2", "badge": {"entity": "Note", "states": ["TRASHED"]}}
+      ]},
+      {"label": "Library", "items": [
+        {"label": "Templates", "page": "templates", "icon": "LayoutTemplate", "roles": "AUTHOR|ADMIN"},
+        {"label": "Versions", "page": "versions", "icon": "History", "roles": "AUTHOR|ADMIN"},
+        {"label": "Weekly summary", "page": "weekly-summary", "icon": "ChartColumn", "roles": "AUTHOR"},
+        {"label": "People", "page": "authors", "icon": "Users", "roles": "ADMIN|MANAGER"}
+      ]},
+      {"label": "You", "items": [
+        {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"},
+        {"label": "Profile", "page": "profile", "icon": "Settings2"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Note": {"name": "Note", "plural": "Notes", "icon": "Notebook"}, "Attachment": {"name": "Attachment", "plural": "Attachments", "icon": "Paperclip"}, "NoteTemplate": {"name": "Template", "plural": "Templates", "icon": "LayoutTemplate"}, "NoteVersion": {"name": "Version", "plural": "Versions", "icon": "History"}, "Author": {"name": "Author", "plural": "Authors", "icon": "PenLine"}},
+      "states": {"noteFlow": {
+        "ACTIVE": {"text": "Active", "tone": "success", "icon": "FileText"},
+        "TRASHED": {"text": "In Trash", "tone": "warning", "icon": "Trash2"},
+        "DELETED": {"text": "Deleted for good", "tone": "muted", "icon": "XCircle"}
+      }},
+      "enums": {
+        "Note.category": {"MEETING": {"text": "Meeting", "icon": "Users"}, "TASK": {"text": "Task", "icon": "ListChecks"}, "IDEA": {"text": "Idea", "icon": "Lightbulb"}, "REPORT": {"text": "Report", "icon": "FileBarChart"}, "OTHER": {"text": "Other", "icon": "Shapes"}},
+        "Attachment.fileType": {"PDF": {"text": "PDF"}, "DOCUMENT": {"text": "Document"}, "SPREADSHEET": {"text": "Spreadsheet"}, "IMAGE": {"text": "Image"}, "OTHER": {"text": "Other"}}
+      },
+      "fields": {"Note.noteDate": "Date", "Note.body": "Content", "Attachment.sizeKb": "Size (KB)", "NoteTemplate.body": "Layout", "NoteTemplate.isDefault": "Use for new daily note"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "DailyDraft", "layout": "wide", "view": [
+        {"el": "div", "class": "@deskCanvas", "children": [
+          {"el": "section", "class": "mx-auto w-full max-w-4xl space-y-5", "children": [
+            {"el": "h1", "class": "@noteHeadline", "text": "What happened at work today?"},
+            {"el": "div", "class": "@docSheet overflow-hidden p-0 sm:p-0 lg:p-0", "children": [
+              {"el": "div", "class": "@rulerEdge"},
+              {"el": "div", "class": "space-y-8 px-6 py-8 sm:px-12 sm:py-10 lg:px-16", "children": [
+                {"el": "div", "class": "@ribbonPill static w-fit", "label": "Formatting ribbon: headings, bold, italic, lists, checklists, tables, links and images", "children": [
+                  {"el": "icon", "icon": "Heading1", "class": "m-1 size-4 text-muted-foreground"},
+                  {"el": "icon", "icon": "Bold", "class": "m-1 size-4 text-muted-foreground"},
+                  {"el": "icon", "icon": "Italic", "class": "m-1 size-4 text-muted-foreground"},
+                  {"el": "icon", "icon": "List", "class": "m-1 size-4 text-muted-foreground"},
+                  {"el": "icon", "icon": "ListChecks", "class": "m-1 size-4 text-muted-foreground"},
+                  {"el": "icon", "icon": "Table2", "class": "m-1 size-4 text-muted-foreground"},
+                  {"el": "icon", "icon": "Link", "class": "m-1 size-4 text-muted-foreground"},
+                  {"el": "icon", "icon": "Image", "class": "m-1 size-4 text-muted-foreground"}
+                ]},
+                {"el": "div", "class": "space-y-2", "children": [
+                  {"el": "p", "class": "@marginDate", "text": "{weekday:$now} {date:$now}"},
+                  {"el": "p", "class": "text-display font-medium tracking-tight text-muted-foreground", "text": "Untitled note"}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@marginDate pb-2", "text": "Start it from"},
+                  {"el": "div", "class": "border-t border-border", "children": [
+                    {"el": "a", "to": "note-new", "class": "@todayLine px-2", "children": [
+                      {"el": "icon", "icon": "FilePlus2", "class": "size-5 shrink-0 text-muted-foreground"},
+                      {"el": "span", "class": "min-w-0 flex-1", "children": [
+                        {"el": "strong", "class": "block font-medium text-foreground", "text": "A blank page"},
+                        {"el": "span", "class": "@sheetBody block", "text": "A title, a date and room to write."}
+                      ]},
+                      {"el": "icon", "icon": "ArrowRight", "class": "size-4 shrink-0 text-muted-foreground"}
+                    ]},
+                    {"el": "a", "to": "note-new", "class": "@todayLine px-2", "children": [
+                      {"el": "icon", "icon": "ClipboardList", "class": "size-5 shrink-0 text-muted-foreground"},
+                      {"el": "span", "class": "min-w-0 flex-1", "children": [
+                        {"el": "strong", "class": "block font-medium text-foreground", "text": "Daily standup"},
+                        {"el": "span", "class": "@sheetBody block", "text": "What got done yesterday, what's on today, anything in the way."}
+                      ]},
+                      {"el": "icon", "icon": "ArrowRight", "class": "size-4 shrink-0 text-muted-foreground"}
+                    ]},
+                    {"el": "a", "to": "note-new", "class": "@todayLine px-2", "children": [
+                      {"el": "icon", "icon": "Users", "class": "size-5 shrink-0 text-muted-foreground"},
+                      {"el": "span", "class": "min-w-0 flex-1", "children": [
+                        {"el": "strong", "class": "block font-medium text-foreground", "text": "Meeting minutes"},
+                        {"el": "span", "class": "@sheetBody block", "text": "Who came, what was decided and who picks up the next step."}
+                      ]},
+                      {"el": "icon", "icon": "ArrowRight", "class": "size-4 shrink-0 text-muted-foreground"}
+                    ]},
+                    {"el": "a", "to": "template-new", "class": "@todayLine px-2", "children": [
+                      {"el": "icon", "icon": "LayoutTemplate", "class": "size-5 shrink-0 text-muted-foreground"},
+                      {"el": "span", "class": "min-w-0 flex-1", "children": [
+                        {"el": "strong", "class": "block font-medium text-foreground", "text": "A layout of your own"},
+                        {"el": "span", "class": "@sheetBody block", "text": "Set out the headings and tables once, then reuse them every day."}
+                      ]},
+                      {"el": "icon", "icon": "ArrowRight", "class": "size-4 shrink-0 text-muted-foreground"}
+                    ]}
+                  ]}
+                ]},
+                {"el": "div", "class": "@endOfSheet", "children": [
+                  {"el": "a", "when": "signedOut", "to": "login", "class": "@draftButton", "text": "Sign in to your notebook"},
+                  {"el": "p", "when": "signedOut", "class": "@marginDate", "text": "Sam's demo notebook is one click away on the sign-in page."},
+                  {"el": "a", "when": "signedIn", "to": "overview", "class": "@draftButton", "text": "Back to my notebook"}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "label": "What a DailyDraft notebook can do", "class": "@noteStack", "children": [
+            {"el": "article", "class": "@looseSheet sm:col-span-2", "children": [
+              {"el": "p", "class": "@marginDate", "text": "09:10"},
+              {"el": "h2", "class": "@sheetTitleLarge", "text": "Format a note the way you would in Word"},
+              {"el": "p", "class": "@sheetBody max-w-prose", "text": "Headings, bold, links, lists and pasted images, plus proper tables and checklists with boxes you can tick."},
+              {"el": "div", "class": "grid gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", "children": [
+                {"el": "table", "class": "w-full border border-border text-left text-sm", "children": [
+                  {"el": "thead", "class": "bg-muted", "children": [
+                    {"el": "tr", "children": [
+                      {"el": "th", "class": "border border-border px-3 py-1.5 font-medium", "text": "Action"},
+                      {"el": "th", "class": "border border-border px-3 py-1.5 font-medium", "text": "Owner"},
+                      {"el": "th", "class": "border border-border px-3 py-1.5 font-medium", "text": "Due"}
+                    ]}
+                  ]},
+                  {"el": "tbody", "children": [
+                    {"el": "tr", "children": [
+                      {"el": "td", "class": "border border-border px-3 py-1.5", "text": "Fix invoice export"},
+                      {"el": "td", "class": "border border-border px-3 py-1.5", "text": "Sam"},
+                      {"el": "td", "class": "border border-border px-3 py-1.5 font-mono text-xs tabular-nums", "text": "Thu"}
+                    ]},
+                    {"el": "tr", "children": [
+                      {"el": "td", "class": "border border-border px-3 py-1.5", "text": "Send June rota"},
+                      {"el": "td", "class": "border border-border px-3 py-1.5", "text": "Dana"},
+                      {"el": "td", "class": "border border-border px-3 py-1.5 font-mono text-xs tabular-nums", "text": "Fri"}
+                    ]}
+                  ]}
+                ]},
+                {"el": "ul", "class": "space-y-2 text-sm", "children": [
+                  {"el": "li", "class": "flex items-center gap-2", "children": [
+                    {"el": "icon", "icon": "SquareCheck", "class": "size-4 shrink-0 text-muted-foreground"},
+                    {"el": "s", "class": "text-muted-foreground", "text": "Reply to finance"}
+                  ]},
+                  {"el": "li", "class": "flex items-center gap-2", "children": [
+                    {"el": "icon", "icon": "SquareCheck", "class": "size-4 shrink-0 text-muted-foreground"},
+                    {"el": "s", "class": "text-muted-foreground", "text": "Update the client deck"}
+                  ]},
+                  {"el": "li", "class": "flex items-center gap-2", "children": [
+                    {"el": "icon", "icon": "Square", "class": "size-4 shrink-0 text-muted-foreground"},
+                    "Book a room for the review"
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "mt-auto flex flex-wrap gap-2", "children": [
+                {"el": "span", "class": "@tagSlip", "text": "Meeting"},
+                {"el": "span", "class": "@tagSlip", "text": "invoices"}
+              ]}
+            ]},
+            {"el": "article", "class": "@looseSheet", "children": [
+              {"el": "p", "class": "@marginDate", "text": "11:30"},
+              {"el": "h2", "class": "@sheetTitleLarge", "text": "Skip the blank page when the shape is always the same"},
+              {"el": "p", "class": "@sheetBody", "text": "A template fills in the headings, so you only write the answers. Pick one as the default for each new day."},
+              {"el": "div", "class": "mt-auto flex flex-wrap gap-2", "children": [
+                {"el": "span", "class": "@tagSlip", "text": "Daily standup"},
+                {"el": "span", "class": "@tagSlip", "text": "Meeting minutes"}
+              ]}
+            ]},
+            {"el": "article", "class": "@trashedSheet", "children": [
+              {"el": "p", "class": "@daysLeftInTrash", "text": "30 days"},
+              {"el": "h2", "class": "@sheetTitleLarge", "text": "to change your mind about a deleted note"},
+              {"el": "p", "class": "@sheetBody", "text": "Notes wait in Trash with their attachments. You get a reminder three days before one goes for good."},
+              {"el": "div", "class": "mt-auto flex flex-wrap gap-2", "children": [{"el": "span", "class": "@tagSlip", "text": "In Trash"}]}
+            ]},
+            {"el": "article", "class": "@looseSheet", "children": [
+              {"el": "p", "class": "@marginDate", "text": "16:42"},
+              {"el": "h2", "class": "@sheetTitleLarge", "text": "Go back to how it read this morning"},
+              {"el": "p", "class": "@sheetBody", "text": "Each note keeps its last 20 versions. Rolling back saves the current text first, so you can undo that too."},
+              {"el": "div", "class": "mt-auto", "children": [
+                {"el": "div", "class": "@versionLine", "children": [
+                  {"el": "span", "class": "@marginDate", "text": "v12"},
+                  {"el": "span", "class": "truncate", "text": "Added the Q3 numbers"},
+                  {"el": "span", "class": "@marginDate", "text": "16:42"}
+                ]},
+                {"el": "div", "class": "@versionLine border-b-0", "children": [
+                  {"el": "span", "class": "@marginDate", "text": "v11"},
+                  {"el": "span", "class": "truncate", "text": "First draft"},
+                  {"el": "span", "class": "@marginDate", "text": "09:58"}
+                ]}
+              ]}
+            ]},
+            {"el": "article", "class": "@looseSheet", "children": [
+              {"el": "p", "class": "@marginDate", "text": "17:05"},
+              {"el": "h2", "class": "@sheetTitleLarge", "text": "Your manager reads. Only you write."},
+              {"el": "p", "class": "@sheetBody", "text": "Managers can read every note and download its attachments. They can't add to a note, change it or delete it."},
+              {"el": "div", "class": "mt-auto flex flex-wrap gap-2", "children": [{"el": "span", "class": "@tagSlip", "text": "Read only"}]}
+            ]}
+          ]},
+          {"el": "section", "class": "max-w-3xl space-y-4 px-6 pb-6", "children": [
+            {"el": "p", "class": "text-lede text-foreground", "text": "Weeks of notes get long, so any one of them can be found again by its date, category, tag or a word you remember writing."},
+            {"el": "a", "to": "help", "class": "@sheetLink", "children": [
+              "Read how DailyDraft works",
+              {"el": "icon", "icon": "ArrowRight", "class": "size-4"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "help", "surface": "site", "path": "/help", "title": "How DailyDraft works", "layout": "wide", "view": [
+        {"el": "div", "class": "@deskCanvas", "children": [
+          {"el": "pageHeader", "lead": "A short guide for anyone keeping a daily record of their work, and for the manager who reads it."},
+          {"el": "section", "class": "@docSheet overflow-hidden p-0 sm:p-0 lg:p-0", "children": [
+            {"el": "div", "class": "@rulerEdge"},
+            {"el": "div", "class": "space-y-8 px-6 py-8 sm:px-12 sm:py-12 lg:px-16", "children": [
+              {"el": "div", "class": "@writingColumn space-y-4", "children": [
+                {"el": "h2", "class": "@noteHeadline", "text": "A note is one sheet with a date on it"},
+                {"el": "p", "text": "Open Today and start a note. Write as many as the day needs: the morning standup, the client call, the idea you had over lunch. Each one has its own title and date, so nothing runs together."},
+                {"el": "p", "text": "The page behaves like a word processor. Use headings, bold, italics, lists and links, build a table, or paste in an image. It's all still there when you open the note next month."}
+              ]},
+              {"el": "facts", "class": "max-w-[68ch]", "items": [
+                {"label": "Title", "value": "What the note is about"},
+                {"label": "Date", "value": "The working day it belongs to"},
+                {"label": "Category", "value": "Meeting, Task, Idea, Report or Other"},
+                {"label": "Tags", "value": "Keywords, separated by commas, to search by"},
+                {"label": "Pinned", "value": "Keeps it on your Pinned page for quick return"},
+                {"label": "Attachments", "value": "PDF, Word, Excel, PowerPoint or images, up to 10 MB each"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "label": "Templates, checklists and versions", "class": "@noteStack", "children": [
+            {"el": "article", "class": "@looseSheet", "children": [
+              {"el": "p", "class": "@marginDate", "text": "Templates"},
+              {"el": "h2", "class": "@sheetTitleLarge", "text": "Lay a note out once, reuse it daily"},
+              {"el": "p", "class": "@sheetBody", "text": "Daily standup or Meeting minutes can hold headings, tables and checklists. When you start a note, choose a template or a blank page. Mark one as the default and each new daily note starts from it."}
+            ]},
+            {"el": "article", "class": "@looseSheet", "children": [
+              {"el": "p", "class": "@marginDate", "text": "Checklists"},
+              {"el": "h2", "class": "@sheetTitleLarge", "text": "Tick things off inside the note"},
+              {"el": "p", "class": "@sheetBody", "text": "A checklist sits in the text with everything else, so a task stays beside the discussion that produced it."},
+              {"el": "ul", "class": "mt-auto space-y-2 text-sm", "children": [
+                {"el": "li", "class": "flex items-center gap-2", "children": [
+                  {"el": "icon", "icon": "SquareCheck", "class": "size-4 shrink-0 text-muted-foreground"},
+                  {"el": "s", "class": "text-muted-foreground", "text": "Send minutes to the team"}
+                ]},
+                {"el": "li", "class": "flex items-center gap-2", "children": [
+                  {"el": "icon", "icon": "Square", "class": "size-4 shrink-0 text-muted-foreground"},
+                  "Chase the supplier quote"
+                ]}
+              ]}
+            ]},
+            {"el": "article", "class": "@looseSheet sm:col-span-2 xl:col-span-1", "children": [
+              {"el": "p", "class": "@marginDate", "text": "Versions"},
+              {"el": "h2", "class": "@sheetTitleLarge", "text": "Twenty earlier copies of every note"},
+              {"el": "p", "class": "@sheetBody", "text": "Open Version history to read an earlier copy and roll back to it. The current text is saved as a new version first, so a rollback can be undone. When a 21st version is saved, the oldest one is dropped."}
+            ]}
+          ]},
+          {"el": "section", "class": "@trashedSheet grid gap-8 p-8 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-16 lg:p-12", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@daysLeftInTrash text-display leading-none", "text": "30"},
+              {"el": "p", "class": "@marginDate pt-2", "text": "days in Trash"}
+            ]},
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "@noteHeadline", "text": "Deleting a note doesn't delete it straight away"},
+              {"el": "ol", "class": "max-w-[68ch]", "children": [
+                {"el": "li", "class": "@ruledFact justify-start", "children": [
+                  {"el": "span", "class": "@marginDate w-14 shrink-0", "text": "Day 0"},
+                  "You move a note to Trash. Anyone allowed to see it can still read it, but nobody can change it."
+                ]},
+                {"el": "li", "class": "@ruledFact justify-start", "children": [
+                  {"el": "span", "class": "@marginDate w-14 shrink-0", "text": "Day 27"},
+                  "You get a reminder that it's three days from being deleted."
+                ]},
+                {"el": "li", "class": "@ruledFact justify-start border-b-0", "children": [
+                  {"el": "span", "class": "@marginDate w-14 shrink-0", "text": "Day 30"},
+                  "The note, its attachments and its versions are deleted for good, for everyone."
+                ]}
+              ]},
+              {"el": "p", "class": "@sheetBody max-w-[68ch]", "text": "Restore a note at any point before then. If you move it to Trash again, the 30 days start over. Empty Trash deletes everything in it at once, and asks you to confirm first."}
+            ]}
+          ]},
+          {"el": "section", "class": "grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "@noteHeadline", "text": "What your manager can see"},
+              {"el": "p", "class": "@sheetBody", "text": "A manager has a Notes to review page with every note, newest first. Notes in Trash are marked so they can tell."}
+            ]},
+            {"el": "div", "class": "rounded-md border border-border bg-card px-6 py-2", "children": [
+              {"el": "facts", "items": [
+                {"label": "Read every note, including those in Trash", "value": "Yes"},
+                {"label": "Open and download attachments", "value": "Yes"},
+                {"label": "Write, edit or delete a note", "value": "No"},
+                {"label": "Add or remove attachments", "value": "No"},
+                {"label": "Restore a note or empty Trash", "value": "No"},
+                {"label": "Read or roll back earlier versions", "value": "No"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "mx-auto w-full max-w-3xl space-y-4 pb-6", "children": [
+            {"el": "h2", "class": "@noteHeadline", "text": "Questions that come up"},
+            {"el": "accordion", "items": [
+              {"title": "Can I write more than one note a day?", "children": [
+                {"el": "p", "class": "@sheetBody", "text": "Yes, as many as you like. Today lists them all, and each keeps its own title and date."}
+              ]},
+              {"title": "Can I edit a note that's in Trash?", "children": [
+                {"el": "p", "class": "@sheetBody", "text": "No. Restore it first. Rolling back to an earlier version has to wait until then too."}
+              ]},
+              {"title": "What arrives on Monday morning?", "children": [
+                {"el": "p", "class": "@sheetBody", "text": "A summary of the notes you wrote last week, counted by category. The Weekly summary page keeps earlier weeks."}
+              ]},
+              {"title": "Can anyone else change my notes?", "children": [
+                {"el": "p", "class": "@sheetBody", "text": "No. Only the author who owns a note can edit it or delete it."}
+              ]}
+            ]},
+            {"el": "a", "when": "signedOut", "to": "login", "class": "@draftButton", "text": "Sign in to your notebook"}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "@signInDesk", "children": [
+          {"el": "img", "src": "unsplash:1517842645767-c639042777db", "alt": "An open notebook and pen on a desk", "eager": true, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "@signInSheet relative space-y-6", "children": [
+            {"el": "brand"},
+            {"el": "div", "class": "space-y-1", "children": [
+              {"el": "h1", "class": "@noteHeadline", "text": "Open your notebook"},
+              {"el": "p", "class": "@sheetBody", "text": "Your notes are where you left them."}
+            ]},
+            {"el": "form", "class": "space-y-4", "action": {"auth": "signIn"}, "children": [
+              {"el": "field", "name": "email", "label": "Work email", "autoComplete": "email"},
+              {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@draftButton w-full", "text": "Open my notebook", "pendingText": "Opening…"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@marginDate border-b border-border pb-2", "text": "Or look inside a demo notebook"},
+              {"el": "each", "source": "$auth.demoAccounts", "as": "d", "children": [
+                {"el": "button", "action": {"signInAs": "$d"}, "class": "@todayLine w-full px-2 text-left", "children": [
+                  {"el": "span", "class": "min-w-0 flex-1", "children": [
+                    {"el": "strong", "class": "block text-sm font-medium text-foreground", "text": "{$d.label}"},
+                    {"el": "span", "class": "@sheetBody block", "text": "{$d.description}"}
+                  ]},
+                  {"el": "icon", "icon": "ArrowRight", "class": "size-4 shrink-0 text-muted-foreground"}
+                ]}
+              ]}
+            ]},
+            {"el": "a", "to": "help", "class": "@sheetLink", "text": "How DailyDraft works"}
+          ]}
+        ]}
+      ]},
+      {"id": "today", "surface": "workspace", "path": "/app/today", "title": "Today", "roles": "AUTHOR", "layout": "wide", "class": "@deskCanvas", "view": [
+        {"el": "pageHeader", "title": "Today", "lead": "Every note dated today, earliest first.", "children": [
+          {"el": "menu", "label": "New note", "class": "@newNoteButton text-foreground font-semibold", "trigger": [{"el": "icon", "icon": "FilePlus2"}, "New note"], "panel": {
+            "class": "w-72 p-2",
+            "children": [
+              {"el": "a", "to": "note-new", "class": "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-muted", "children": [{"el": "icon", "icon": "File"}, "Blank note"]},
+              {"el": "hr", "class": "my-2 border-border"},
+              {"el": "p", "class": "@marginDate px-3 pb-1", "text": "Start from a template"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "max-h-72 overflow-y-auto",
+                "source": {"entity": "NoteTemplate", "sort": "name:asc", "limit": 30},
+                "as": "t",
+                "empty": [
+                  {"el": "a", "to": "template-new", "class": "block px-3 py-2 text-sm text-muted-foreground hover:bg-muted", "text": "No templates yet. Make your first one."}
+                ],
+                "children": [
+                  {"el": "a", "to": {"page": "template", "params": {"id": "$t.id"}}, "class": "flex items-center justify-between gap-3 rounded-md px-3 py-2 text-sm text-foreground hover:bg-muted", "children": [
+                    {"el": "span", "class": "truncate", "text": "{$t.name}"},
+                    {"el": "span", "class": "@marginDate shrink-0", "when": {"$t.isDefault": true}, "text": "daily default"}
+                  ]}
+                ]
+              }
+            ]
+          }}
+        ]},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "notes today", "entity": "Note", "state": ["ACTIVE"], "period": "today"},
+          {"label": "pinned", "entity": "Note", "state": ["ACTIVE"], "metric": "by.pinned.true", "to": {"page": "pinned-notes"}},
+          {"label": "in Trash", "entity": "Note", "state": ["TRASHED"], "to": {"page": "trash"}}
+        ]},
+        {"el": "section", "class": "@docSheet", "label": "Today's notes", "children": [
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Note", "filter": {"state": ["ACTIVE"]}, "range": {"days": 1}, "sort": "createdAt:asc", "limit": 50},
+            "as": "n",
+            "empty": [
+              {"el": "div", "class": "flex flex-col items-center gap-2 py-8", "children": [
+                {"el": "emptyState", "title": "Nothing written today yet", "text": "This sheet fills up as you go. Start with a blank note or one of your templates.", "action": {"label": "Start a blank note", "to": "note-new"}}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@todayLine", "children": [
+                {"el": "time", "class": "@marginDate w-12 shrink-0", "text": "{time:$n.createdAt}"},
+                {"el": "a", "to": {"page": "note", "params": {"id": "$n.id"}}, "class": "min-w-0 flex-1 truncate text-lg font-medium tracking-tight text-foreground hover:underline", "text": "{$n.title}"},
+                {"el": "icon", "icon": "Pin", "class": "@pinMark size-4 shrink-0", "label": "Pinned", "when": {"$n.pinned": true}},
+                {"el": "span", "class": "@tagSlip hidden shrink-0 sm:inline-flex", "when": {"$n.category": {"isNull": false}}, "text": "{$n.category}"},
+                {"el": "a", "to": {"page": "note-edit", "params": {"id": "$n.id"}}, "class": "shrink-0 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground", "text": "Continue"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "section", "class": "space-y-6", "label": "Recent notes", "children": [
+            {"el": "h2", "class": "text-base font-medium text-foreground", "text": "Recent notes"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "space-y-6",
+              "as": "d",
+              "groupBy": {"day": "noteDate"},
+              "source": {"entity": "Note", "filter": {"state": ["ACTIVE"]}, "sort": "noteDate:desc", "limit": 14},
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Your earlier notes will line up here by day once you have written a few."}
+              ],
+              "children": [
+                {"el": "div", "class": "@dayDivider", "children": [
+                  {"el": "span", "class": "text-sm text-foreground", "text": "{weekday:$d.date}"},
+                  {"el": "time", "class": "@marginDate", "text": "{date:$d.date}"}
+                ]},
+                {"el": "each", "tag": "ul", "class": "mt-2 space-y-1", "source": "$d.items", "as": "n", "children": [
+                  {"el": "li", "class": "flex items-baseline justify-between gap-4", "children": [
+                    {"el": "a", "to": {"page": "note", "params": {"id": "$n.id"}}, "class": "min-w-0 truncate text-sm text-muted-foreground hover:text-foreground", "text": "{$n.title}"},
+                    {"el": "span", "class": "@marginDate shrink-0", "when": {"$n.category": {"isNull": false}}, "text": "{$n.category}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "space-y-10", "children": [
+            {"el": "section", "class": "space-y-3", "label": "Pinned notes", "children": [
+              {"el": "div", "class": "@dayDivider", "children": [
+                {"el": "h2", "class": "text-base font-medium text-foreground", "text": "Pinned"},
+                {"el": "a", "to": "pinned-notes", "class": "@marginDate hover:text-foreground", "text": "See all"}
+              ]},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "space-y-2",
+                "source": {"entity": "Note", "filter": {"state": ["ACTIVE"], "where": {"pinned": true}}, "sort": "noteDate:desc", "limit": 5},
+                "as": "n",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Pin a note you keep coming back to and it will wait here."}
+                ],
+                "children": [
+                  {"el": "li", "class": "flex items-center gap-2", "children": [
+                    {"el": "icon", "icon": "Pin", "class": "@pinMark size-3.5 shrink-0"},
+                    {"el": "a", "to": {"page": "note", "params": {"id": "$n.id"}}, "class": "min-w-0 truncate text-sm text-foreground hover:underline", "text": "{$n.title}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "space-y-3", "label": "Closest to deletion", "children": [
+              {"el": "h2", "class": "text-base font-medium text-foreground", "text": "Leaving Trash first"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "space-y-3",
+                "source": {"entity": "Note", "filter": {"state": ["TRASHED"]}, "sort": "trashedAt:asc", "limit": 3},
+                "as": "n",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Trash is empty, so nothing is about to be deleted."}
+                ],
+                "children": [
+                  {"el": "a", "to": {"page": "note", "params": {"id": "$n.id"}}, "class": "@trashedSheet min-h-0 p-4", "children": [
+                    {"el": "span", "class": "text-sm font-medium text-foreground", "text": "{$n.title}"},
+                    {"el": "span", "class": "@daysLeftInTrash text-sm", "text": "Trashed {relative:$n.trashedAt}"}
+                  ]}
+                ]
+              },
+              {"el": "p", "class": "@marginDate", "text": "Each goes for good 30 days after it was trashed."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "overview", "surface": "workspace", "path": "/app/overview", "title": "Overview", "layout": "wide", "class": "@deskCanvas", "view": [
+        {"el": "pageHeader", "title": "Overview", "lead": "What is about to be lost comes first. How the writing is going comes after."},
+        {"el": "figures", "variant": "inline", "parts": {"value": "text-foreground"}, "items": [
+          {"label": "notes dated this week", "entity": "Note", "state": ["ACTIVE", "TRASHED"], "period": "7d", "compare": true},
+          {"label": "in Trash", "entity": "Note", "state": ["TRASHED"], "to": {"page": "trash"}},
+          {"label": "files attached", "entity": "Attachment", "to": {"page": "attachments"}}
+        ]},
+        {"el": "section", "class": "@docSheet", "children": [
+          {"el": "div", "class": "@dayDivider", "children": [
+            {"el": "h2", "class": "@noteHeadline", "text": "Waiting in Trash"},
+            {"el": "a", "to": "trash", "class": "@marginDate hover:text-foreground", "text": "Oldest first"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "as": "n",
+            "source": {"entity": "Note", "filter": {"state": ["TRASHED"]}, "sort": "trashedAt:asc", "limit": 20},
+            "empty": [
+              {"el": "div", "class": "py-10", "children": [
+                {"el": "emptyState", "title": "Nothing is waiting in Trash", "text": "Every note is safe. A note moved to Trash shows here until its 30 days run out."}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@todayLine", "children": [
+                {"el": "a", "to": {"page": "note", "params": {"id": "$n.id"}}, "class": "min-w-0 flex-1", "children": [
+                  {"el": "span", "class": "block truncate font-medium text-foreground", "text": "{$n.title}"},
+                  {"el": "span", "class": "@marginDate block", "text": "Moved to Trash {relative:$n.trashedAt}, deleted 30 days after"}
+                ]},
+                {"el": "span", "class": "@tagSlip hidden sm:inline-flex", "when": {"$n.category": {"isNull": false}}, "text": "{$n.category}"},
+                {"el": "button", "class": "@quietButton", "roles": "AUTHOR", "action": {"transition": "noteFlow.restore", "record": "$n"}, "text": "Restore", "pendingText": "Restoring…"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "div", "class": "@deskPanel", "children": [
+            {"el": "chart", "variant": "area", "parts": {"axis": "text-foreground"}, "source": {"entity": "Note", "filter": {"state": ["ACTIVE", "TRASHED"]}, "limit": 100}, "field": "count", "date": "noteDate", "by": "week", "periods": 12, "title": "Notes per week", "compare": true}
+          ]},
+          {"el": "div", "class": "@deskPanel", "children": [
+            {"el": "chart", "type": "bars", "parts": {"axis": "text-foreground"}, "source": {"entity": "Note", "filter": {"state": ["ACTIVE"]}, "limit": 100}, "field": "count", "group": "category", "title": "Notes by category"}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-3xl", "children": [
+          {"el": "div", "class": "@dayDivider", "children": [
+            {"el": "h2", "class": "font-medium text-foreground", "text": "Latest notes"},
+            {"el": "a", "to": "notes", "class": "@marginDate hover:text-foreground", "text": "All notes"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "as": "n",
+            "source": {"entity": "Note", "filter": {"state": ["ACTIVE"]}, "sort": "noteDate:desc", "limit": 8},
+            "empty": [
+              {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "No notes yet. The first one written will appear here."}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "note", "params": {"id": "$n.id"}}, "class": "@ruledFact hover:text-foreground", "children": [
+                {"el": "span", "class": "min-w-0 truncate text-foreground", "text": "{$n.title}"},
+                {"el": "span", "class": "@marginDate shrink-0", "text": "{date:$n.noteDate}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "weekly-summary", "surface": "workspace", "path": "/app/weekly-summary", "title": "Weekly summary", "roles": "AUTHOR", "layout": "wide", "class": "@deskCanvas", "query": {"week": "date"}, "view": [
+        {"el": "pageHeader", "title": "Weekly summary", "lead": "The Monday report: how much you wrote each week, and what kind of writing it was."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "notes in the last 7 days", "entity": "Note", "state": ["ACTIVE", "TRASHED"], "period": "7d", "compare": true},
+          {"label": "meetings", "entity": "Note", "metric": "by.category.MEETING", "state": ["ACTIVE", "TRASHED"], "period": "7d"},
+          {"label": "tasks", "entity": "Note", "metric": "by.category.TASK", "state": ["ACTIVE", "TRASHED"], "period": "7d"},
+          {"label": "ideas", "entity": "Note", "metric": "by.category.IDEA", "state": ["ACTIVE", "TRASHED"], "period": "7d"},
+          {"label": "reports", "entity": "Note", "metric": "by.category.REPORT", "state": ["ACTIVE", "TRASHED"], "period": "7d"}
+        ]},
+        {"el": "section", "class": "@docSheet", "children": [
+          {"el": "chart", "type": "stackedBars", "source": {"entity": "Note", "filter": {"state": ["ACTIVE", "TRASHED"]}, "limit": 100}, "field": "count", "date": "noteDate", "by": "week", "periods": 10, "group": "category", "title": "Notes written per week, by category"}
+        ]},
+        {"el": "section", "class": "mx-auto w-full max-w-3xl space-y-8", "children": [
+          {"el": "form", "class": "flex flex-wrap items-end justify-between gap-4", "action": {"query": "weekly-summary"}, "initial": {"week": "$query.week"}, "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@sheetTitleLarge", "when": {"$query.week": {"isNull": true}}, "text": "The latest writing, day by day"},
+              {"el": "h2", "class": "@sheetTitleLarge", "when": {"$query.week": {"isNull": false}}, "text": "The week from {date:$query.week}"}
+            ]},
+            {"el": "div", "class": "flex items-end gap-3", "children": [
+              {"el": "field", "name": "week", "label": "Week starting"},
+              {"el": "button", "class": "@quietButton", "action": "submit", "text": "Show week"}
+            ]}
+          ]},
+          {"el": "div", "when": {"$query.week": {"isNull": false}}, "children": [
+            {
+              "el": "each",
+              "class": "space-y-8",
+              "as": "d",
+              "groupBy": {"day": "noteDate"},
+              "source": {"entity": "Note", "filter": {"state": ["ACTIVE", "TRASHED"]}, "range": {"days": 7, "from": "$query.week"}, "sort": "noteDate:asc", "limit": 100},
+              "empty": [
+                {"el": "emptyState", "title": "Nothing was written that week", "text": "Pick another week starting date, or start today's note.", "action": {"label": "New note", "to": "note-new"}}
+              ],
+              "children": [{"el": "use", "view": "workspaceSummaryDay", "with": {"d": "$d"}}]
+            }
+          ]},
+          {"el": "div", "when": {"$query.week": {"isNull": true}}, "children": [
+            {
+              "el": "each",
+              "class": "space-y-8",
+              "as": "d",
+              "groupBy": {"day": "noteDate"},
+              "source": {"entity": "Note", "filter": {"state": ["ACTIVE", "TRASHED"]}, "sort": "noteDate:desc", "limit": 15},
+              "empty": [
+                {"el": "emptyState", "title": "No notes to report on yet", "text": "Write your first note and Monday's report will have something to say.", "action": {"label": "New note", "to": "note-new"}}
+              ],
+              "children": [{"el": "use", "view": "workspaceSummaryDay", "with": {"d": "$d"}}]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "notes", "surface": "workspace", "path": "/app/notes", "title": "All notes", "roles": "AUTHOR|MANAGER|ADMIN", "layout": "wide", "class": "@deskCanvas", "query": {"q": "string", "category": {"of": "Note.category"}, "dateFrom": "date", "dateTo": "date"}, "view": [
+        {"el": "pageHeader", "lead": "Every working day, newest first. Search a word, a tag or a date.", "children": [
+          {"el": "a", "roles": "AUTHOR", "to": "note-new", "class": "inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-primary-foreground", "children": [{"el": "icon", "icon": "FilePlus2"}, "New note"]}
+        ]},
+        {"el": "form", "class": "@findRow", "action": {"query": "notes"}, "initial": {"q": "$query.q", "category": "$query.category", "dateFrom": "$query.dateFrom", "dateTo": "$query.dateTo"}, "children": [
+          {"el": "input", "name": "q", "type": "text", "label": "Search notes", "placeholder": "Title, tag or text", "class": "@findControl min-w-56 flex-1"},
+          {"el": "input", "name": "dateFrom", "type": "date", "label": "From", "class": "@findControl"},
+          {"el": "input", "name": "dateTo", "type": "date", "label": "To", "class": "@findControl"},
+          {"el": "input", "name": "category", "type": "select", "label": "Category", "class": "@findControl"},
+          {"el": "button", "action": "submit", "class": "@findControl font-medium hover:bg-muted", "text": "Find"}
+        ]},
+        {
+          "el": "each",
+          "as": "n",
+          "tag": "div",
+          "class": "@noteStack",
+          "source": {"entity": "Note", "filter": {"state": ["ACTIVE"]}, "sort": "noteDate:desc", "limit": 100, "query": {
+            "q": "$query.q",
+            "category": "$query.category",
+            "dateFrom": "$query.dateFrom",
+            "dateTo": "$query.dateTo"
+          }},
+          "empty": [
+            {"el": "div", "class": "col-span-full py-10", "children": [
+              {"el": "icon", "icon": "NotebookPen", "class": "size-8 text-muted-foreground"},
+              {"el": "emptyState", "title": "No notes match that search", "text": "Try fewer words or a wider date range, or clear the search to see every note.", "action": {"label": "Show every note", "to": "notes"}}
+            ]}
+          ],
+          "children": [
+            {
+              "el": "card",
+              "title": "{$n.title}",
+              "meta": "{date:$n.noteDate}",
+              "to": {"page": "note", "params": {"id": "$n.id"}},
+              "parts": {"root": "@looseSheet", "body": "flex flex-col gap-3 p-0", "meta": "@marginDate order-first", "title": "@sheetTitleLarge", "footer": "mt-auto"},
+              "children": [
+                {"el": "div", "class": "flex flex-wrap items-center gap-2", "children": [
+                  {"el": "icon", "icon": "Pin", "label": "Pinned", "class": "@pinMark size-4", "when": {"$n.pinned": true}},
+                  {"el": "span", "class": "@tagSlip", "text": "{$n.category}", "when": {"$n.category": {"isNull": false}}},
+                  {"el": "span", "class": "@tagSlip", "text": "{$n.tags}", "when": {"$n.tags": {"isNull": false}}}
+                ]}
+              ]
+            }
+          ]
+        }
+      ]},
+      {"id": "pinned-notes", "surface": "workspace", "path": "/app/pinned", "title": "Pinned notes", "roles": "AUTHOR", "layout": "wide", "class": "@deskCanvas", "view": [
+        {"el": "pageHeader", "title": "Pinned notes", "lead": "The notes you keep coming back to, newest first.", "actions": [{"label": "New note", "to": "note-new", "icon": "FilePlus2"}]},
+        {
+          "el": "each",
+          "source": {"entity": "Note", "filter": {"state": ["ACTIVE"], "where": {"pinned": true}}, "sort": "noteDate:desc", "limit": 60},
+          "as": "n",
+          "class": "@noteStack",
+          "empty": [
+            {"el": "div", "class": "mx-auto max-w-md py-12 text-center", "children": [
+              {"el": "emptyState", "icon": "Pin", "title": "Nothing is pinned yet", "text": "Open a note you return to often and switch on Pinned when you edit it.", "action": {"label": "Go to all notes", "to": "notes"}}
+            ]}
+          ],
+          "children": [
+            {"el": "article", "class": "@looseSheet", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                {"el": "time", "class": "@marginDate", "text": "{date:$n.noteDate}"},
+                {"el": "icon", "icon": "Pin", "class": "@pinMark size-4", "label": "Pinned"}
+              ]},
+              {"el": "h2", "class": "@sheetTitleLarge", "children": [
+                {"el": "a", "to": {"page": "note", "params": {"id": "$n.id"}}, "class": "hover:underline", "text": "{$n.title}"}
+              ]},
+              {"el": "div", "class": "flex flex-wrap gap-1.5", "children": [
+                {"el": "span", "class": "@tagSlip", "when": {"$n.category": {"isNull": false}}, "text": "{$n.category}"},
+                {"el": "span", "class": "@tagSlip", "when": {"$n.tags": {"isNull": false}}, "text": "{$n.tags}"}
+              ]},
+              {"el": "div", "class": "mt-auto border-t border-border pt-3", "children": [
+                {"el": "a", "to": {"page": "note-edit", "params": {"id": "$n.id"}}, "class": "inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "PinOff", "class": "size-3.5"}, "Open to unpin"]}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "note", "surface": "workspace", "path": "/app/notes/[id]", "title": "{$page.n.title}", "roles": "AUTHOR|MANAGER|ADMIN", "layout": "wide", "class": "@deskCanvas", "load": {"n": {"entity": "Note", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "notes", "class": "@marginDate inline-flex items-center gap-2 hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft", "class": "size-3.5"}, "All notes"]},
+        {"el": "article", "class": "@docSheet", "children": [
+          {"el": "div", "class": "-mx-6 -mt-8 mb-8 sm:-mx-12 sm:-mt-12 sm:mb-12 lg:-mx-16", "children": [{"el": "div", "class": "@rulerEdge"}]},
+          {"el": "div", "class": "mb-8 border-l-2 border-accent py-1 pl-5 text-sm text-muted-foreground", "when": {"$page.n.state": "TRASHED"}, "text": "This note went to Trash {relative:$page.n.trashedAt}. It stays read-only here and goes for good 30 days after it was trashed."},
+          {"el": "header", "class": "space-y-3", "children": [
+            {"el": "p", "class": "@marginDate", "text": "{date:$page.n.noteDate} {$page.n.reference}"},
+            {"el": "div", "class": "flex flex-wrap items-start justify-between gap-4", "children": [
+              {"el": "div", "class": "flex min-w-0 items-start gap-3", "children": [
+                {"el": "icon", "icon": "Pin", "class": "@pinMark mt-2 size-5 shrink-0", "label": "Pinned", "when": {"$page.n.pinned": true}},
+                {"el": "h1", "class": "@noteHeadline", "text": "{$page.n.title}"}
+              ]},
+              {"el": "div", "class": "shrink-0 pt-2", "children": [{"el": "status", "value": "$page.n.state"}]}
+            ]}
+          ]},
+          {"el": "div", "class": "@ribbonPill mt-8", "roles": "AUTHOR", "when": {"$page.n.state": "ACTIVE"}, "children": [
+            {"el": "a", "to": {"page": "note-edit", "params": {"id": "$page.n.id"}}, "class": "inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm text-foreground hover:bg-muted", "children": [
+              {"el": "icon", "icon": "Heading2", "class": "size-4"},
+              {"el": "icon", "icon": "Bold", "class": "size-4"},
+              {"el": "icon", "icon": "Italic", "class": "size-4"},
+              {"el": "icon", "icon": "List", "class": "size-4"},
+              {"el": "icon", "icon": "Table", "class": "size-4"},
+              {"el": "icon", "icon": "ListChecks", "class": "size-4"},
+              "Edit and format"
+            ]},
+            {"el": "button", "class": "rounded-full px-3 py-1 text-sm text-muted-foreground hover:bg-muted hover:text-foreground", "action": {"procedure": "saveVersion", "record": "$page.n"}, "text": "Save a version", "pendingText": "Saving…"},
+            {"el": "a", "to": "attachment-new", "class": "rounded-full px-3 py-1 text-sm text-muted-foreground hover:bg-muted hover:text-foreground", "text": "Attach a file"}
+          ]},
+          {"el": "div", "class": "@writingColumn mt-8 whitespace-pre-wrap", "text": "{$page.n.body}"},
+          {"el": "div", "class": "mt-12", "children": [
+            {"el": "facts", "record": "$page.n", "fields": ["noteDate", "category", "tags", "template"], "variant": "list", "parts": {"item": "@ruledFact", "label": "@marginDate"}}
+          ]},
+          {"el": "footer", "class": "@endOfSheet", "children": [
+            {"el": "a", "to": {"page": "note-versions", "params": {"id": "$page.n.id"}}, "class": "@sheetAction", "roles": "AUTHOR|ADMIN", "children": [{"el": "icon", "icon": "History", "class": "size-4"}, "Version history"]},
+            {"el": "button", "class": "@sheetAction", "when": {"$page.n.state": "ACTIVE"}, "action": {"transition": "noteFlow.moveToTrash", "record": "$page.n"}, "text": "Move to Trash", "pendingText": "Moving…"},
+            {"el": "button", "class": "@sheetAction", "when": {"$page.n.state": "TRASHED"}, "action": {"transition": "noteFlow.restore", "record": "$page.n"}, "text": "Restore", "pendingText": "Restoring…"},
+            {"el": "button", "class": "@sheetAction", "when": {"$page.n.state": "TRASHED"}, "action": {"transition": "noteFlow.deleteForever", "record": "$page.n"}, "onDone": {"to": "trash"}, "text": "Delete forever", "pendingText": "Deleting…"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-2", "children": [
+          {"el": "section", "class": "space-y-3", "label": "Attachments", "children": [
+            {"el": "div", "class": "@dayDivider", "children": [
+              {"el": "h2", "class": "text-base font-medium text-foreground", "text": "Attachments"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Attachment", "filter": {"where": {"note": "$page.n"}}, "sort": "uploadedAt:desc", "limit": 20},
+              "as": "a",
+              "empty": [
+                {"el": "p", "class": "py-3 text-sm text-muted-foreground", "text": "No files on this note. PDFs, Office files and images can be attached from the ribbon above."}
+              ],
+              "children": [
+                {"el": "div", "class": "@attachmentSlip", "children": [
+                  {"el": "icon", "icon": "Paperclip", "class": "size-4 shrink-0 text-muted-foreground"},
+                  {"el": "a", "to": {"page": "attachment", "params": {"id": "$a.id"}}, "class": "min-w-0 flex-1 truncate text-sm text-foreground hover:underline", "text": "{$a.fileName}"},
+                  {"el": "span", "class": "@marginDate shrink-0", "when": {"$a.sizeKb": {"isNull": false}}, "text": "{$a.sizeKb} KB"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "space-y-3", "label": "Earlier versions", "roles": "AUTHOR|ADMIN", "children": [
+            {"el": "div", "class": "@dayDivider", "children": [
+              {"el": "h2", "class": "text-base font-medium text-foreground", "text": "Earlier versions"},
+              {"el": "a", "to": {"page": "note-versions", "params": {"id": "$page.n.id"}}, "class": "@marginDate hover:text-foreground", "text": "All versions"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "NoteVersion", "filter": {"where": {"note": "$page.n"}}, "sort": "versionNumber:desc", "limit": 5},
+              "as": "v",
+              "empty": [
+                {"el": "p", "class": "py-3 text-sm text-muted-foreground", "text": "No versions saved yet. Save one before a big rewrite and you can always come back."}
+              ],
+              "children": [
+                {"el": "div", "class": "@versionLine", "children": [
+                  {"el": "span", "class": "@marginDate", "text": "v{$v.versionNumber}"},
+                  {"el": "a", "to": {"page": "version", "params": {"id": "$v.id"}}, "class": "min-w-0 truncate text-foreground hover:underline", "text": "{$v.title}"},
+                  {"el": "time", "class": "@marginDate", "text": "{datetime:$v.savedAt}"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "note-new", "surface": "workspace", "path": "/app/notes/new", "title": "New note", "roles": "AUTHOR", "layout": "wide", "class": "@deskCanvas", "view": [
+        {"el": "pageHeader", "back": {"to": "notes", "label": "All notes"}, "title": "New note", "lead": "One sheet for one piece of the day. Write as many as the day needs."},
+        {"el": "div", "class": "@formWithMarginNote", "children": [
+          {"el": "div", "class": "@docSheet", "children": [
+            {"el": "div", "class": "@rulerEdge"},
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Note",
+              "mode": "create",
+              "fields": ["title", "noteDate", "template", "body", "category", "tags", "pinned"],
+              "onSuccess": {"page": "note", "toast": "Note saved"}
+            }}
+          ]},
+          {"el": "aside", "class": "@marginNote", "children": [
+            {"el": "h2", "class": "text-sm font-medium text-foreground", "text": "What happens next"},
+            {"el": "p", "text": "Saving opens the note as a finished sheet, where you can keep editing, pin it or move it to Trash."},
+            {"el": "p", "text": "Title, date and content are all a note needs. Several notes can share a date."},
+            {"el": "p", "text": "Template records which layout this note started from."},
+            {"el": "p", "text": "Once it is saved, you can attach PDF, Word, Excel, PowerPoint or image files of up to 10 MB."},
+            {"el": "p", "text": "The last 20 saved versions are kept, so you can roll back to any of them."},
+            {"el": "p", "text": "Your manager can read this note but can never change it."}
+          ]}
+        ]}
+      ]},
+      {"id": "note-edit", "surface": "workspace", "path": "/app/notes/[id]/edit", "title": "Edit {$page.n.title}", "roles": "AUTHOR", "layout": "wide", "class": "@deskCanvas", "load": {"n": {"entity": "Note", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "Edit note", "lead": "{$page.n.title}", "back": {
+          "to": {"page": "note", "params": {"id": "$page.n.id"}},
+          "label": "Back to the note"
+        }},
+        {"el": "div", "class": "@formWithMarginNote", "when": {"$page.n.state": "ACTIVE"}, "children": [
+          {"el": "div", "class": "@docSheet", "children": [
+            {"el": "div", "class": "@rulerEdge"},
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Note",
+              "mode": "edit",
+              "record": "n",
+              "fields": ["title", "noteDate", "body", "category", "tags", "pinned"],
+              "onSuccess": {"page": "note", "toast": "Note saved"}
+            }}
+          ]},
+          {"el": "aside", "class": "@marginNote", "children": [
+            {"el": "p", "class": "font-medium text-foreground", "text": "Before you change it"},
+            {"el": "p", "text": "Save a version first if you may want today's wording back. A note keeps its last 20 versions, and the oldest drops off when a 21st is saved."},
+            {"el": "button", "class": "@sheetButton", "action": {"procedure": "saveVersion", "record": "$page.n"}, "text": "Save a version", "pendingText": "Saving…"},
+            {"el": "p", "text": "Files can be PDF, Word, Excel, PowerPoint or images, up to 10 MB each."},
+            {"el": "a", "class": "underline inline-block min-h-6 py-1", "to": "attachment-new", "text": "Attach a file"},
+            {"el": "p", "children": [
+              {"el": "a", "class": "underline inline-block min-h-6 py-1", "to": {"page": "note-versions", "params": {"id": "$page.n.id"}}, "text": "See earlier versions"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "@trashedSheet max-w-2xl", "when": {"$page.n.state": ["TRASHED", "DELETED"]}, "children": [
+          {"el": "h2", "class": "@sheetTitleLarge", "text": "This note can't be edited while it's in Trash"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Restore it first, then come back here to carry on writing."},
+          {"el": "div", "class": "mt-auto", "children": [{"el": "a", "class": "@sheetButton", "to": "trash", "text": "Go to Trash"}]}
+        ]}
+      ]},
+      {"id": "team-notes", "surface": "workspace", "path": "/app/review", "title": "Notes to review", "roles": "MANAGER|ADMIN", "layout": "wide", "class": "@deskCanvas", "query": {"q": "string", "category": {"of": "Note.category"}, "from": "date", "to": "date"}, "view": [
+        {"el": "pageHeader", "lead": "Everything your team has written, newest first. Read only: notes in Trash stay readable until they are deleted for good."},
+        {"el": "form", "class": "@findRow", "action": {"query": "team-notes"}, "initial": {"q": "$query.q", "category": "$query.category", "from": "$query.from", "to": "$query.to"}, "children": [
+          {"el": "input", "name": "q", "type": "text", "label": "Search notes", "placeholder": "Title, tag or text", "class": "@findControl min-w-56 flex-1"},
+          {"el": "input", "name": "from", "type": "date", "label": "From", "class": "@findControl"},
+          {"el": "input", "name": "to", "type": "date", "label": "To", "class": "@findControl"},
+          {"el": "input", "name": "category", "type": "select", "label": "Category", "class": "@findControl"},
+          {"el": "button", "action": "submit", "class": "@findControl font-medium hover:bg-muted", "text": "Find"}
+        ]},
+        {
+          "el": "each",
+          "as": "n",
+          "tag": "div",
+          "class": "@noteStack",
+          "source": {"entity": "Note", "filter": {"state": ["ACTIVE", "TRASHED"]}, "sort": "noteDate:desc", "limit": 100, "query": {
+            "q": "$query.q",
+            "category": "$query.category",
+            "dateFrom": "$query.from",
+            "dateTo": "$query.to"
+          }},
+          "empty": [
+            {"el": "div", "class": "col-span-full py-10", "children": [
+              {"el": "emptyState", "icon": "BookOpenCheck", "title": "No notes match that search", "text": "Try fewer words or a wider date range, or clear the search to see every note.", "action": {"label": "Show every note", "to": "team-notes"}}
+            ]}
+          ],
+          "children": [
+            {
+              "el": "card",
+              "title": "{$n.title}",
+              "subtitle": "{$n.author}",
+              "meta": "{date:$n.noteDate}",
+              "to": {"page": "note", "params": {"id": "$n.id"}},
+              "classIf": [{"when": {"$n.state": "TRASHED"}, "class": "@trashedSheet"}],
+              "parts": {"root": "@looseSheet", "body": "flex flex-col gap-3 p-0", "meta": "@marginDate order-first", "title": "@sheetTitleLarge", "subtitle": "text-sm text-muted-foreground", "footer": "mt-auto"},
+              "children": [
+                {"el": "div", "class": "flex flex-wrap items-center gap-2", "children": [
+                  {"el": "div", "when": {"$n.state": "TRASHED"}, "children": [{"el": "status", "value": "$n.state", "size": "sm"}]},
+                  {"el": "span", "class": "@tagSlip", "text": "{$n.category}", "when": {"$n.category": {"isNull": false}}},
+                  {"el": "span", "class": "@tagSlip", "text": "{$n.tags}", "when": {"$n.tags": {"isNull": false}}}
+                ]}
+              ]
+            }
+          ]
+        }
+      ]},
+      {"id": "trash", "surface": "workspace", "path": "/app/trash", "title": "Trash", "roles": "AUTHOR|MANAGER|ADMIN", "layout": "wide", "class": "@deskCanvas", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "title": "Trash", "lead": "A note stays here for 30 days after it was moved, then it is deleted for good with its attachments.", "children": [
+          {"el": "each", "roles": "AUTHOR", "source": {"entity": "Note", "filter": {"state": ["TRASHED"]}, "sort": "trashedAt:asc", "limit": 1}, "as": "first", "children": [
+            {"el": "button", "class": "@sheetButton", "action": {"transition": "noteFlow.emptyTrash", "record": "$first"}, "text": "Empty Trash", "pendingText": "Emptying…"}
+          ]}
+        ]},
+        {"el": "form", "class": "@pileFinder", "action": {"query": "trash"}, "initial": {"q": "$query.q"}, "children": [
+          {"el": "input", "name": "q", "type": "text", "label": "Search Trash", "placeholder": "Search by title, tag or text"},
+          {"el": "button", "class": "@sheetButton", "action": "submit", "text": "Search"}
+        ]},
+        {
+          "el": "each",
+          "class": "@noteStack",
+          "source": {"entity": "Note", "filter": {"state": ["TRASHED"]}, "query": {"q": "$query.q"}, "sort": "trashedAt:asc", "limit": 60},
+          "as": "n",
+          "empty": [
+            {"el": "emptyState", "title": "Trash is empty", "text": "Notes you delete wait here for 30 days. Nothing is waiting now.", "action": {"label": "Back to all notes", "to": "notes"}}
+          ],
+          "children": [
+            {"el": "article", "class": "@trashedSheet", "children": [
+              {"el": "p", "class": "@daysLeftInTrash", "text": "{relative:$n.trashedAt}"},
+              {"el": "p", "class": "@marginDate", "text": "Moved to Trash on {date:$n.trashedAt}. Deleted for good 30 days later."},
+              {"el": "a", "class": "@sheetTitleLarge hover:underline", "to": {"page": "note", "params": {"id": "$n.id"}}, "text": "{$n.title}"},
+              {"el": "p", "class": "@marginDate", "text": "Written {date:$n.noteDate}"},
+              {"el": "div", "class": "mt-auto flex flex-wrap items-center gap-2 pt-2", "children": [
+                {"el": "button", "class": "@sheetButton", "action": {"transition": "noteFlow.restore", "record": "$n"}, "text": "Restore", "pendingText": "Restoring…"},
+                {"el": "button", "class": "@sheetButton", "action": {"transition": "noteFlow.deleteForever", "record": "$n"}, "text": "Delete forever", "pendingText": "Deleting…"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "note-versions", "surface": "workspace", "path": "/app/notes/[id]/versions", "title": "Version history", "roles": "AUTHOR|ADMIN", "layout": "narrow", "class": "@deskCanvas", "load": {"n": {"entity": "Note", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": {"page": "note", "params": {"id": "$page.n.id"}}, "label": "Back to the note"}, "title": "{$page.n.title}", "lead": "The last 20 saves are kept. Rolling back saves the current text first, so a rollback can be undone too.", "parts": {"title": "break-words min-w-0"}, "children": [
+          {"el": "button", "roles": "AUTHOR", "when": {"$page.n.state": "ACTIVE"}, "action": {"procedure": "saveVersion", "record": "$page.n"}, "class": "@findControl font-medium hover:bg-muted", "text": "Save a version", "pendingText": "Saving…"}
+        ]},
+        {"el": "p", "class": "@marginNote", "when": {"$page.n.state": "TRASHED"}, "text": "This note is in Trash. You can look through its versions, and roll back once it is restored."},
+        {"el": "div", "class": "rounded-md border border-border bg-card px-6 py-2", "children": [
+          {
+            "el": "each",
+            "as": "v",
+            "source": {"entity": "NoteVersion", "filter": {"where": {"note": "$page.n"}}, "sort": "savedAt:desc", "limit": 20},
+            "empty": [
+              {"el": "emptyState", "icon": "History", "title": "No versions saved yet", "text": "Save a version before a big edit and it will wait here for you."}
+            ],
+            "children": [
+              {"el": "a", "class": "@versionLine last:border-b-0 hover:bg-muted transition-colors", "to": {"page": "version", "params": {"id": "$v.id"}}, "children": [
+                {"el": "span", "class": "@marginDate", "text": "v{$v.versionNumber}"},
+                {"el": "span", "class": "min-w-0 break-words font-medium", "text": "{$v.title}"},
+                {"el": "time", "class": "@marginDate", "text": "{datetime:$v.savedAt}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "version", "surface": "workspace", "path": "/app/versions/[id]", "title": "Version {$page.v.versionNumber} of {$page.v.title}", "roles": "AUTHOR|ADMIN", "layout": "wide", "class": "@deskCanvas", "load": {"v": {"entity": "NoteVersion", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "article", "class": "@docSheet", "children": [
+          {"el": "div", "class": "@rulerEdge mb-8"},
+          {
+            "el": "pageHeader",
+            "back": {"to": {"page": "note-versions", "params": {"id": "$page.v.note.id"}}, "label": "Version history"},
+            "eyebrow": "Earlier copy, version {$page.v.versionNumber}",
+            "title": "{$page.v.title}",
+            "lead": "As it stood on {datetime:$page.v.savedAt}.",
+            "parts": {"title": "@noteHeadline min-w-0 break-words text-balance", "eyebrow": "@marginDate break-words"},
+            "class": "min-w-0"
+          },
+          {"el": "div", "class": "@writingColumn mt-8 whitespace-pre-wrap", "text": "{$page.v.body}"},
+          {
+            "el": "facts",
+            "class": "mt-10",
+            "items": [
+              {"label": "Version", "value": "{$page.v.versionNumber}"},
+              {"label": "Saved at", "value": "{datetime:$page.v.savedAt}"},
+              {"label": "Note", "value": "{$page.v.note}"},
+              {"label": "Written by", "value": "{$page.v.author}"}
+            ],
+            "parts": {"item": "@ruledFact", "label": "@marginDate"}
+          },
+          {"el": "form", "class": "@endOfSheet", "action": {"procedure": "rollbackToVersion", "record": "$page.v.note"}, "initial": {"version": "$page.v.id"}, "onDone": {"to": {"page": "note", "params": {"id": "$page.v.note.id"}}}, "children": [
+            {"el": "button", "class": "@inkButton", "action": "submit", "text": "Roll back to this version", "pendingText": "Rolling back…"},
+            {"el": "a", "class": "@quietButton", "to": {"page": "note", "params": {"id": "$page.v.note.id"}}, "text": "Open the note as it is now"},
+            {"el": "p", "class": "w-full text-sm text-muted-foreground", "text": "The current text is saved as a new version first, so a rollback can be undone. A note in Trash has to be restored before it can roll back."},
+            {"el": "error"}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto w-full max-w-3xl", "children": [
+          {"el": "div", "class": "@dayDivider", "children": [
+            {"el": "h2", "class": "font-medium text-foreground", "text": "Other versions of this note"},
+            {"el": "span", "class": "@marginDate", "text": "Last 20 kept"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "as": "x",
+            "source": {"entity": "NoteVersion", "filter": {"where": {"note": "$page.v.note.id"}}, "sort": "versionNumber:desc", "limit": 20},
+            "empty": [
+              {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "This is the only saved version. Saving the note again adds another here."}
+            ],
+            "children": [
+              {"el": "div", "class": "@versionLine", "classIf": [{"when": {"$x.id": {"eq": "$page.v.id"}}, "class": "bg-muted"}], "children": [
+                {"el": "span", "class": "@marginDate pl-2", "text": "v{$x.versionNumber}"},
+                {"el": "a", "class": "min-w-0 truncate text-foreground hover:underline", "to": {"page": "version", "params": {"id": "$x.id"}}, "text": "{$x.title}"},
+                {"el": "span", "class": "@marginDate pr-2", "text": "{datetime:$x.savedAt}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "versions", "surface": "workspace", "path": "/app/versions", "title": "All versions", "roles": "AUTHOR|ADMIN", "layout": "wide", "class": "@deskCanvas", "query": {"q": "string", "savedFrom": "date", "savedBefore": "date"}, "view": [
+        {"el": "pageHeader", "title": "All versions", "lead": "Every saved copy of your notes, by the day it was saved. Each note keeps its last 20."},
+        {"el": "form", "action": {"query": "versions"}, "initial": {"q": "$query.q", "savedFrom": "$query.savedFrom", "savedBefore": "$query.savedBefore"}, "class": "flex flex-wrap items-end gap-4", "children": [
+          {"el": "div", "class": "min-w-64 flex-1", "children": [
+            {"el": "combobox", "name": "q", "source": {"entity": "NoteVersion", "limit": 100}, "field": "title", "icon": "Notebook", "placeholder": "Which note?"}
+          ]},
+          {"el": "field", "name": "savedFrom", "label": "Saved from"},
+          {"el": "field", "name": "savedBefore", "label": "Saved before"},
+          {"el": "button", "action": "submit", "class": "@quietButton", "text": "Find versions", "pendingText": "Finding…"},
+          {"el": "a", "to": "versions", "class": "h-10 content-center text-sm text-muted-foreground hover:text-foreground", "text": "Clear"}
+        ]},
+        {"el": "div", "class": "@plainSheet", "children": [
+          {
+            "el": "each",
+            "as": "day",
+            "groupBy": {"day": "savedAt"},
+            "class": "space-y-8",
+            "source": {"entity": "NoteVersion", "sort": "savedAt:desc", "limit": 100, "query": {
+              "q": "$query.q",
+              "savedFrom": "$query.savedFrom",
+              "savedBefore": "$query.savedBefore"
+            }},
+            "empty": [
+              {"el": "div", "class": "mx-auto max-w-md py-10 text-center", "children": [
+                {"el": "emptyState", "icon": "History", "title": "No saved versions here", "text": "Clear the search, or save a version from any note you are editing.", "action": {"label": "Go to all notes", "to": "notes"}}
+              ]}
+            ],
+            "children": [
+              {"el": "section", "children": [
+                {"el": "div", "class": "@dayDivider", "children": [
+                  {"el": "h2", "class": "text-base font-medium text-foreground", "text": "{date:$day.date}"},
+                  {"el": "span", "class": "@marginDate", "text": "{weekday:$day.date}"}
+                ]},
+                {"el": "each", "source": "$day.items", "as": "v", "tag": "div", "children": [
+                  {"el": "a", "to": {"page": "version", "params": {"id": "$v.id"}}, "class": "@versionLine hover:bg-muted transition-colors", "children": [
+                    {"el": "span", "class": "@marginDate", "text": "v{$v.versionNumber}"},
+                    {"el": "span", "class": "min-w-0", "children": [
+                      {"el": "strong", "class": "block truncate font-medium text-foreground", "text": "{$v.title}"},
+                      {"el": "span", "class": "block whitespace-normal break-words text-xs text-muted-foreground", "text": "From {$v.note}"}
+                    ]},
+                    {"el": "time", "class": "@marginDate", "text": "{time:$v.savedAt}"}
+                  ]}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "attachments", "surface": "workspace", "path": "/app/attachments", "title": "Attachments", "roles": "AUTHOR|MANAGER|ADMIN", "layout": "wide", "class": "@deskCanvas", "query": {"q": "string", "fileType": {"of": "Attachment.fileType"}}, "view": [
+        {"el": "pageHeader", "lead": "Every file kept with a note, latest first. Open one to see its note and download it.", "children": [
+          {"el": "a", "roles": "AUTHOR", "to": "attachment-new", "class": "@quietButton", "children": [{"el": "icon", "icon": "Paperclip"}, "Attach a file"]}
+        ]},
+        {"el": "form", "class": "@findRow", "action": {"query": "attachments"}, "initial": {"q": "$query.q", "fileType": "$query.fileType"}, "children": [
+          {"el": "input", "name": "q", "type": "text", "label": "Search files", "placeholder": "File name", "class": "@findControl min-w-56 flex-1"},
+          {"el": "input", "name": "fileType", "type": "select", "label": "Type", "class": "@findControl"},
+          {"el": "button", "action": "submit", "class": "@findControl font-medium hover:bg-muted", "text": "Find"}
+        ]},
+        {
+          "el": "each",
+          "as": "a",
+          "tag": "div",
+          "class": "@noteStack",
+          "source": {"entity": "Attachment", "sort": "uploadedAt:desc", "limit": 100, "query": {"q": "$query.q", "fileType": "$query.fileType"}},
+          "empty": [
+            {"el": "div", "class": "col-span-full py-10", "children": [
+              {"el": "emptyState", "icon": "Paperclip", "title": "No files match that search", "text": "Try part of the file name or another type. Files are added from the note they belong to.", "action": {"label": "Show every file", "to": "attachments"}}
+            ]}
+          ],
+          "children": [
+            {
+              "el": "card",
+              "title": "{$a.fileName}",
+              "subtitle": "On {$a.note}",
+              "meta": "{date:$a.uploadedAt}",
+              "to": {"page": "attachment", "params": {"id": "$a.id"}},
+              "parts": {"root": "@looseSheet", "body": "flex flex-col gap-3 p-0", "meta": "@marginDate order-first", "title": "@sheetTitleLarge break-words", "subtitle": "text-sm text-muted-foreground", "footer": "mt-auto"},
+              "children": [
+                {"el": "div", "class": "flex flex-wrap items-center gap-2", "children": [
+                  {"el": "span", "class": "@tagSlip", "text": "{$a.fileType}", "when": {"$a.fileType": {"isNull": false}}},
+                  {"el": "span", "class": "@tagSlip", "text": "{number:$a.sizeKb} KB", "when": {"$a.sizeKb": {"isNull": false}}}
+                ]}
+              ]
+            }
+          ]
+        }
+      ]},
+      {"id": "attachment", "surface": "workspace", "path": "/app/attachments/[id]", "title": "{$page.att.fileName}", "roles": "AUTHOR|MANAGER|ADMIN", "layout": "narrow", "class": "@deskCanvas", "load": {"att": {"entity": "Attachment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "attachments", "class": "@marginDate inline-flex items-center gap-2 hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft", "class": "size-3.5"}, "All attachments"]},
+        {"el": "article", "class": "@docSheet", "children": [
+          {"el": "header", "class": "space-y-3", "children": [
+            {"el": "p", "class": "@marginDate", "text": "Uploaded {datetime:$page.att.uploadedAt}"},
+            {"el": "h1", "class": "@noteHeadline break-words", "text": "{$page.att.fileName}"}
+          ]},
+          {"el": "div", "class": "mt-10", "children": [
+            {"el": "facts", "record": "$page.att", "fields": ["note", "fileType", "sizeKb", "author", "file"], "variant": "list", "parts": {"item": "@ruledFact", "label": "@marginDate"}}
+          ]},
+          {"el": "footer", "class": "@endOfSheet", "children": [
+            {"el": "a", "to": {"page": "note", "params": {"id": "$page.att.note.id"}}, "class": "@sheetAction", "children": [{"el": "icon", "icon": "FileText", "class": "size-4"}, "Go to the note"]}
+          ]}
+        ]},
+        {"el": "section", "class": "space-y-3", "label": "Files on this note", "roles": "AUTHOR|ADMIN", "children": [
+          {"el": "h2", "class": "text-base font-medium text-foreground", "text": "Files on this note"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Remove a file here if it no longer belongs with the note. Removing it cannot be undone."},
+          {"el": "block", "block": {
+            "type": "cards",
+            "entity": "Attachment",
+            "titleField": "fileName",
+            "fields": ["fileType", "sizeKb"],
+            "filter": {"where": {"note": "$page.att.note.id"}},
+            "remove": true,
+            "rowLink": {"page": "attachment"},
+            "empty": "This note has no other files."
+          }}
+        ]}
+      ]},
+      {"id": "attachment-new", "surface": "workspace", "path": "/app/attachments/new", "title": "Attach a file", "roles": "AUTHOR", "layout": "wide", "class": "@deskCanvas", "view": [
+        {"el": "pageHeader", "back": {"to": "attachments", "label": "All attachments"}, "title": "Attach a file", "lead": "Keep the agenda, the spreadsheet or the signed PDF with the note it belongs to."},
+        {"el": "div", "class": "@formWithMarginNote", "children": [
+          {"el": "div", "class": "@docSheet", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Attachment",
+              "mode": "create",
+              "fields": ["note", "fileName", "file", "fileType", "sizeKb"],
+              "onSuccess": {"page": "attachments", "toast": "File attached"}
+            }}
+          ]},
+          {"el": "aside", "class": "@marginNote", "children": [
+            {"el": "h2", "class": "text-sm font-medium text-foreground", "text": "What is needed"},
+            {"el": "p", "text": "PDF, Word, Excel, PowerPoint or an image (PNG, JPG or GIF), up to 10 MB."},
+            {"el": "h2", "class": "pt-3 text-sm font-medium text-foreground", "text": "What happens next"},
+            {"el": "p", "text": "The file appears under its note and in Attachments. Your manager can open and download it, but cannot remove it."},
+            {"el": "p", "text": "If the note goes to Trash, the file stays with it. Both are deleted for good 30 days later."}
+          ]}
+        ]}
+      ]},
+      {"id": "templates", "surface": "workspace", "path": "/app/templates", "title": "Templates", "roles": "AUTHOR|ADMIN", "layout": "wide", "class": "@deskCanvas", "query": {"q": "string", "category": {"of": "NoteTemplate.category"}}, "view": [
+        {"el": "pageHeader", "title": "Templates", "lead": "Layouts you write once and start a note from on any working day.", "children": [
+          {"el": "a", "class": "@sheetButton", "roles": "AUTHOR", "to": "template-new", "children": [{"el": "icon", "icon": "LayoutTemplate"}, "New template"]}
+        ]},
+        {"el": "form", "class": "@pileFinder", "action": {"query": "templates"}, "initial": {"q": "$query.q", "category": "$query.category"}, "children": [
+          {"el": "input", "name": "q", "type": "text", "label": "Search templates", "placeholder": "Daily standup, minutes, handover"},
+          {"el": "input", "name": "category", "type": "select", "label": "Category"},
+          {"el": "button", "class": "@sheetButton", "action": "submit", "text": "Find"}
+        ]},
+        {
+          "el": "each",
+          "class": "@noteStack",
+          "source": {"entity": "NoteTemplate", "query": {"q": "$query.q", "category": "$query.category"}, "sort": "name:asc", "limit": 60},
+          "as": "t",
+          "empty": [
+            {"el": "emptyState", "icon": "LayoutTemplate", "title": "No templates here", "text": "Write your first layout, or clear the search to see them all.", "action": {"label": "Write a template", "to": "template-new"}}
+          ],
+          "children": [
+            {"el": "a", "class": "@looseSheet", "to": {"page": "template", "params": {"id": "$t.id"}}, "children": [
+              {"el": "span", "class": "@marginDate", "when": {"$t.isDefault": true}, "text": "Starts each new daily note"},
+              {"el": "span", "class": "@sheetTitleLarge", "text": "{$t.name}"},
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$t.description}"},
+              {"el": "span", "class": "mt-auto flex items-center justify-between gap-3 pt-2", "children": [
+                {"el": "span", "class": "@tagSlip", "when": {"$t.category": {"isNull": false}}, "text": "{$t.category}"},
+                {"el": "span", "class": "ml-auto text-sm font-medium text-foreground", "text": "Start a note"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "template", "surface": "workspace", "path": "/app/templates/[id]", "title": "{$page.t.name}", "roles": "AUTHOR|ADMIN", "layout": "wide", "class": "@deskCanvas", "load": {"t": {"entity": "NoteTemplate", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "article", "class": "@docSheet", "children": [
+          {"el": "div", "class": "@rulerEdge mb-8"},
+          {"el": "pageHeader", "back": {"to": "templates", "label": "Templates"}, "title": "{$page.t.name}", "lead": "{$page.t.description}", "parts": {"title": "@noteHeadline"}, "children": [
+            {"el": "span", "class": "@tagSlip", "when": {"$page.t.isDefault": true}, "text": "Opens each new daily note"}
+          ]},
+          {"el": "div", "class": "@writingColumn mt-8 whitespace-pre-wrap", "text": "{$page.t.body}"},
+          {"el": "facts", "class": "mt-10", "record": "$page.t", "fields": ["category", "isDefault"], "parts": {"item": "@ruledFact", "label": "@marginDate"}},
+          {"el": "div", "class": "@endOfSheet", "children": [
+            {"el": "a", "class": "@inkButton", "roles": "AUTHOR", "to": "note-new", "children": [{"el": "icon", "icon": "FilePlus2"}, "Start a note"]},
+            {"el": "a", "class": "@quietButton", "roles": "AUTHOR", "to": {"page": "template-edit", "params": {"id": "$page.t.id"}}, "text": "Edit this layout"},
+            {"el": "p", "class": "w-full text-sm text-muted-foreground", "roles": "AUTHOR", "text": "On the new note, choose {$page.t.name} under Template."}
+          ]}
+        ]},
+        {"el": "section", "children": [
+          {"el": "div", "class": "@dayDivider mb-5", "children": [
+            {"el": "h2", "class": "font-medium text-foreground", "text": "Notes started from this layout"},
+            {"el": "span", "class": "@marginDate", "text": "Newest first"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "@noteStack",
+            "as": "n",
+            "source": {"entity": "Note", "filter": {"state": ["ACTIVE"], "where": {"template": "$page.t.id"}}, "sort": "noteDate:desc", "limit": 6},
+            "empty": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "No note has started from this layout yet. Start one and it will show here."}
+            ],
+            "children": [
+              {"el": "a", "class": "@looseSheet", "to": {"page": "note", "params": {"id": "$n.id"}}, "children": [
+                {"el": "span", "class": "@marginDate", "text": "{date:$n.noteDate}"},
+                {"el": "span", "class": "@sheetTitleLarge", "text": "{$n.title}"},
+                {"el": "span", "class": "mt-auto flex flex-wrap gap-2", "when": {"$n.category": {"isNull": false}}, "children": [{"el": "span", "class": "@tagSlip", "text": "{$n.category}"}]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "template-new", "surface": "workspace", "path": "/app/templates/new", "title": "New template", "roles": "AUTHOR", "layout": "wide", "class": "@deskCanvas", "view": [
+        {"el": "pageHeader", "title": "New template", "back": {"to": "templates", "label": "All templates"}},
+        {"el": "div", "class": "@formWithMarginNote", "children": [
+          {"el": "div", "class": "@docSheet", "children": [
+            {"el": "div", "class": "@rulerEdge mb-6"},
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "NoteTemplate",
+              "mode": "create",
+              "fields": ["name", "description", "body", "category", "isDefault", "author"],
+              "onSuccess": {"page": "templates", "toast": "Template saved"}
+            }}
+          ]},
+          {"el": "aside", "class": "@marginNote", "children": [
+            {"el": "p", "class": "font-medium text-foreground", "text": "What happens next"},
+            {"el": "p", "text": "The layout pre-fills any note you start from this template. Notes already written don't change."},
+            {"el": "p", "text": "Turn on Use for new daily note to have it ready each morning."},
+            {"el": "p", "text": "Notes started from it can carry PDF, Word, Excel, PowerPoint or image files up to 10 MB, and keep their last 20 versions."}
+          ]}
+        ]}
+      ]},
+      {"id": "template-edit", "surface": "workspace", "path": "/app/templates/[id]/edit", "title": "Edit {$page.t.name}", "roles": "AUTHOR", "layout": "wide", "class": "@deskCanvas", "load": {"t": {"entity": "NoteTemplate", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "template", "params": {"id": "$page.t.id"}}, "label": "Back to {$page.t.name}"},
+          "title": "Edit {$page.t.name}"
+        },
+        {"el": "div", "class": "@formWithMarginNote", "children": [
+          {"el": "div", "class": "@docSheet", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "NoteTemplate",
+              "mode": "edit",
+              "record": "t",
+              "fields": ["name", "description", "body", "category", "isDefault"],
+              "onSuccess": {"page": "templates", "toast": "Template saved"}
+            }}
+          ]},
+          {"el": "aside", "class": "@marginNote", "children": [
+            {"el": "p", "class": "font-medium text-foreground", "text": "What happens next"},
+            {"el": "p", "text": "Your changes pre-fill the notes you start from this layout from now on. Notes you have already written keep their words."},
+            {"el": "p", "when": {"$page.t.isDefault": true}, "text": "This layout currently opens every new daily note."},
+            {"el": "p", "text": "A note can carry PDF, Word, Excel, PowerPoint or image files, up to 10 MB each."},
+            {"el": "p", "text": "Each note keeps its last 20 versions."}
+          ]}
+        ]}
+      ]},
+      {"id": "authors", "surface": "workspace", "path": "/app/people", "title": "People", "roles": "ADMIN|MANAGER", "layout": "wide", "class": "@deskCanvas", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "The people whose daily notes are kept here."},
+        {"el": "form", "class": "@findRow max-w-xl", "action": {"query": "authors"}, "initial": {"q": "$query.q"}, "children": [
+          {"el": "input", "name": "q", "type": "text", "label": "Search people", "placeholder": "Name, email or company", "class": "@findControl min-w-56 flex-1"},
+          {"el": "button", "action": "submit", "class": "@findControl font-medium hover:bg-muted", "text": "Find"}
+        ]},
+        {
+          "el": "each",
+          "as": "a",
+          "tag": "div",
+          "class": "@noteStack",
+          "source": {"entity": "Author", "sort": "fullName:asc", "limit": 100, "query": {"q": "$query.q"}},
+          "empty": [
+            {"el": "emptyState", "icon": "Users", "title": "Nobody by that name", "text": "Check the spelling or search by company instead.", "action": {"label": "Show everyone", "to": "authors"}, "class": "col-span-full"}
+          ],
+          "children": [
+            {
+              "el": "card",
+              "title": "{$a.fullName}",
+              "subtitle": "{$a.jobTitle}",
+              "meta": "{$a.company}",
+              "to": {"page": "author", "params": {"id": "$a.id"}},
+              "parts": {"root": "@looseSheet", "body": "flex flex-col gap-1 p-0", "meta": "@marginDate order-first", "title": "@sheetTitleLarge", "subtitle": "text-sm text-muted-foreground", "footer": "mt-auto"},
+              "children": [{"el": "span", "class": "@marginDate", "text": "{$a.email}"}]
+            }
+          ]
+        }
+      ]},
+      {"id": "author", "surface": "workspace", "path": "/app/people/[id]", "title": "{$page.a.fullName}", "roles": "ADMIN|MANAGER", "layout": "wide", "class": "@deskCanvas", "load": {"a": {"entity": "Author", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "authors", "class": "@marginDate inline-flex items-center gap-2 hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft", "class": "size-3.5"}, "All people"]},
+        {"el": "article", "class": "@docSheet max-w-3xl", "children": [
+          {"el": "header", "class": "flex items-center gap-5", "children": [
+            {"el": "avatar", "name": "{$page.a.fullName}", "size": "lg"},
+            {"el": "div", "class": "min-w-0", "children": [
+              {"el": "h1", "class": "@noteHeadline", "text": "{$page.a.fullName}"},
+              {"el": "p", "class": "@marginDate mt-1 truncate", "text": "{$page.a.email}"}
+            ]}
+          ]},
+          {"el": "div", "class": "mt-10", "children": [
+            {"el": "facts", "record": "$page.a", "fields": ["jobTitle", "company"], "variant": "list", "parts": {"item": "@ruledFact", "label": "@marginDate"}}
+          ]},
+          {"el": "footer", "class": "@endOfSheet", "children": [
+            {"el": "a", "to": "notes", "class": "@sheetAction", "children": [{"el": "icon", "icon": "Notebook", "class": "size-4"}, "Search all notes"]}
+          ]}
+        ]},
+        {"el": "section", "class": "space-y-5", "label": "Recent notes", "children": [
+          {"el": "div", "class": "@dayDivider", "children": [
+            {"el": "h2", "class": "text-base font-medium text-foreground", "text": "Recent notes"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "@noteStack",
+            "source": {"entity": "Note", "filter": {"where": {"author": "$page.a"}}, "sort": "noteDate:desc", "limit": 6},
+            "as": "n",
+            "empty": [
+              {"el": "emptyState", "icon": "Notebook", "title": "No notes from this author yet", "text": "Their notes will appear here as soon as they write one.", "action": {"label": "Back to people", "to": "authors"}}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "note", "params": {"id": "$n.id"}}, "class": "@looseSheet", "classIf": [{"when": {"$n.state": "TRASHED"}, "class": "border-dashed bg-muted"}], "children": [
+                {"el": "time", "class": "@marginDate", "text": "{date:$n.noteDate}"},
+                {"el": "span", "class": "@sheetTitleLarge", "text": "{$n.title}"},
+                {"el": "span", "class": "mt-auto flex flex-wrap items-center gap-2", "children": [
+                  {"el": "span", "class": "@tagSlip", "when": {"$n.state": "TRASHED"}, "text": "In Trash"},
+                  {"el": "span", "class": "@tagSlip", "when": {"$n.category": {"isNull": false}}, "text": "{$n.category}"},
+                  {"el": "span", "class": "@tagSlip", "when": {"$n.tags": {"isNull": false}}, "text": "{$n.tags}"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "space-y-3", "label": "Templates", "roles": "ADMIN", "children": [
+          {"el": "div", "class": "@dayDivider", "children": [
+            {"el": "h2", "class": "text-base font-medium text-foreground", "text": "Templates"},
+            {"el": "a", "to": "templates", "class": "@marginDate hover:text-foreground", "text": "All templates"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "NoteTemplate", "filter": {"where": {"author": "$page.a"}}, "sort": "name:asc", "limit": 10},
+            "as": "t",
+            "empty": [
+              {"el": "p", "class": "py-3 text-sm text-muted-foreground", "text": "This author has not saved any templates. New ones are added from Templates."}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "template", "params": {"id": "$t.id"}}, "class": "@ruledFact hover:bg-muted", "children": [
+                {"el": "span", "class": "text-foreground", "text": "{$t.name}"},
+                {"el": "span", "class": "@marginDate", "when": {"$t.isDefault": true}, "text": "daily default"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "notifications", "surface": "workspace", "path": "/app/notifications", "title": "Notifications", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What DailyDraft has to tell you, latest first."},
+        {"el": "div", "class": "@formWithMarginNote", "children": [
+          {"el": "div", "class": "min-w-0", "children": [{"el": "block", "block": {"type": "notifications"}}]},
+          {"el": "aside", "class": "@marginNote", "children": [
+            {"el": "p", "text": "A Trash warning comes three days before a note is deleted for good. Restore it in time and it stays."},
+            {"el": "p", "text": "Every Monday morning, a summary of last week's notes by category."},
+            {"el": "p", "children": [{"el": "a", "to": "trash", "class": "underline", "text": "Open Trash"}]},
+            {"el": "p", "roles": "AUTHOR", "children": [
+              {"el": "a", "to": "weekly-summary", "class": "underline", "text": "See the weekly summary"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "profile", "surface": "workspace", "path": "/app/profile", "title": "Profile & settings", "layout": "narrow", "class": "@deskCanvas", "load": {"me": {"principal": "Author"}}, "view": [
+        {"el": "pageHeader", "title": "Profile & settings", "parts": {
+          "title": "text-foreground",
+          "eyebrow": "text-foreground",
+          "lead": "text-foreground"
+        }},
+        {"el": "section", "class": "@plainSheet", "children": [
+          {"el": "p", "class": "@noteHeadline", "text": "{$user.fullName}"},
+          {"el": "div", "class": "mt-6 border-t border-border", "children": [
+            {"el": "div", "class": "@ruledFact", "children": [
+              {"el": "span", "class": "@marginDate", "text": "Email"},
+              {"el": "span", "text": "{$user.email}"}
+            ]},
+            {"el": "div", "class": "@ruledFact", "roles": "AUTHOR", "when": {"$page.me.jobTitle": {"isNull": false}}, "children": [
+              {"el": "span", "class": "@marginDate", "text": "Job title"},
+              {"el": "span", "text": "{$page.me.jobTitle}"}
+            ]},
+            {"el": "div", "class": "@ruledFact", "roles": "AUTHOR", "when": {"$page.me.company": {"isNull": false}}, "children": [
+              {"el": "span", "class": "@marginDate", "text": "Company"},
+              {"el": "span", "text": "{$page.me.company}"}
+            ]}
+          ]},
+          {"el": "p", "class": "mt-4 text-sm text-muted-foreground", "text": "To change these details, ask whoever runs your DailyDraft account."}
+        ]},
+        {"el": "section", "class": "flex flex-wrap items-center justify-between gap-4", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-base font-medium text-foreground", "text": "Appearance"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "White paper on a slate desk, or the same desk after dark."}
+          ]},
+          {"el": "themeToggle", "variant": "segmented", "parts": {"option": "text-foreground"}}
+        ]},
+        {"el": "section", "class": "space-y-3", "children": [
+          {"el": "h2", "class": "text-base font-medium text-foreground", "text": "What we tell you"},
+          {"el": "p", "class": "@writingColumn", "roles": "AUTHOR", "text": "You hear from us twice: three days before a note in Trash is deleted for good, and every Monday morning with a summary of last week's notes by category."},
+          {"el": "p", "class": "@writingColumn", "roles": "MANAGER|ADMIN", "text": "Trash warnings and the Monday summary go to the author who wrote the notes, so nothing is sent to you."},
+          {"el": "a", "to": "notifications", "class": "inline-block text-sm text-foreground underline underline-offset-4", "text": "Read your notifications"}
+        ]},
+        {"el": "div", "class": "border-t border-border pt-6", "children": [
+          {"el": "button", "action": "signOut", "class": "@quietButton", "text": "Sign out"}
+        ]}
+      ]}
+    ],
+    "views": {"workspaceSummaryDay": {
+      "params": {"d": {}},
+      "children": [
+        {"el": "section", "class": "space-y-1", "children": [
+          {"el": "div", "class": "@dayDivider", "children": [
+            {"el": "h3", "class": "font-medium text-foreground", "text": "{weekday:$d.date}"},
+            {"el": "span", "class": "@marginDate", "text": "{date:$d.date}"}
+          ]},
+          {"el": "each", "source": "$d.items", "as": "n", "tag": "div", "children": [
+            {"el": "div", "class": "@todayLine", "children": [
+              {"el": "a", "to": {"page": "note", "params": {"id": "$n.id"}}, "class": "min-w-0 flex-1 truncate text-foreground", "text": "{$n.title}"},
+              {"el": "span", "class": "@tagSlip", "when": {"$n.category": {"isNull": false}}, "text": "{$n.category}"},
+              {"el": "div", "when": {"$n.state": "TRASHED"}, "children": [{"el": "status", "value": "$n.state", "size": "sm"}]}
+            ]}
+          ]}
+        ]}
+      ]
+    }},
+    "notFound": [
+      {"el": "div", "class": "mx-auto w-full max-w-3xl px-6 py-16 lg:py-24", "children": [
+        {"el": "div", "class": "@docSheet space-y-5", "children": [
+          {"el": "h1", "class": "@noteHeadline", "text": "Nothing was ever written on this page."},
+          {"el": "p", "class": "@writingColumn", "text": "The link may be old, or the address may have a typing slip in it. Notes you have deleted for good can't be opened either."},
+          {"el": "div", "class": "@endOfSheet", "children": [
+            {"el": "a", "to": "home", "class": "text-foreground underline underline-offset-4 font-medium", "text": "Back to the first page"},
+            {"el": "a", "to": "help", "class": "text-muted-foreground underline underline-offset-4", "text": "How DailyDraft works"}
+          ]}
+        ]}
+      ]}
+    ]
+  }
+}

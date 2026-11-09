@@ -155,6 +155,49 @@ function kitDefault(el: string, key: string): string | undefined {
   return p?.kind.k === 'lit' ? p.kind.values?.[0] : undefined;
 }
 
+/** A colour's relative luminance; null when it isn't #rgb or #rrggbb. */
+function lum(hex: unknown): number | null {
+  if (typeof hex !== 'string' || !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)) return null;
+  const h = hex.length === 4 ? hex.replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3') : hex;
+  const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+const ratio = (a: unknown, b: unknown) => {
+  const [x, y] = [lum(a), lum(b)];
+  return x === null || y === null ? null : (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+
+/**
+ * L10: the pairs that must read, in light and in dark, measured rather than asked for. What the person named themselves
+ * stays: a pair is only sent back when one of its colours is Studio's own choice.
+ */
+export function contrastProblems(colors: Json, named: readonly string[] = []): Issue[] {
+  if (!colors) return [];
+  const mine = new Set(named.map((c) => c.toLowerCase()));
+  const out: Issue[] = [];
+  const check = (mode: string, c: Json) => {
+    const card = c.card ?? c.background;
+    const pairs: [string, unknown, unknown, number][] = [
+      ['foreground on background', c.foreground, c.background, 4.5],
+      ['foreground on card', c.foreground, card, 4.5],
+      ['mutedForeground on background', c.mutedForeground, c.background, 4.5],
+      ['mutedForeground on card', c.mutedForeground, card, 4.5],
+      ['primaryForeground on primary', c.primaryForeground, c.primary, 4.5],
+    ];
+    for (const [what, fg, bg, need] of pairs) {
+      const r = ratio(fg, bg);
+      if (r === null || r >= need) continue;
+      if (typeof fg === 'string' && typeof bg === 'string' && mine.has(fg.toLowerCase()) && mine.has(bg.toLowerCase())) continue;
+      out.push({ rule: 'L10', text: `design.colors${mode}: ${what} is ${r.toFixed(2)}:1 (${String(fg)} on ${String(bg)}) and has to reach ${need}:1` });
+    }
+  };
+  const { dark, ...light } = colors;
+  check('', light);
+  if (dark) check('.dark', dark);
+  return out;
+}
+
 /**
  * What makes a look (not yet on disk: `{ theme, brand, design }`) too close to the apps before it, each with the
  * other app and its values so the next try can move away. `ids`: the seed it was drawn with. `person`: what the
@@ -502,7 +545,7 @@ export function cliches(pageView: unknown, views?: Views): string[] {
 
 /* ---------- structure of an app ---------- */
 
-export type Structure = { surface: string; header: string; footer: string; account: string; home: string[]; homePage: string | null };
+export type Structure = { surface: string; header: string; footer: string; account: string; home: string[]; homePage: string | null; dashboard: string[] };
 
 /** The public surface's header, footer and account signatures and its home page's tokens (no public surface: the first customer area). */
 export function structureOf(manifest: Json): Structure | null {
@@ -519,6 +562,9 @@ export function structureOf(manifest: Json): Structure | null {
   const header = nodesOf(s?.chrome?.header);
   const footer = nodesOf(s?.chrome?.footer);
   const page = (fe.pages ?? []).find((p: Json) => p?.id === s?.home);
+  // the first staff area's opening page: where two consoles look alike
+  const console_ = surfaces.find(([, a]) => a?.layout === 'console')?.[1];
+  const staffHome = console_ ? (fe.pages ?? []).find((p: Json) => p?.id === console_.home) : undefined;
   return {
     surface: name,
     header: header.length ? chromeSig(header, els, views) || 'markup' : kit,
@@ -526,6 +572,7 @@ export function structureOf(manifest: Json): Structure | null {
     account: header.length ? accountSig(header, els, views) : kit,
     home: page?.view ? homeTokens(page.view, views) : page ? ['kit'] : [],
     homePage: page?.id ?? null,
+    dashboard: staffHome?.view ? homeTokens(staffHome.view, views) : [],
   };
 }
 
@@ -553,12 +600,13 @@ export function otherStructures(root: string, slug: string, n = 12): OtherStruct
  * The build's checks on the public chrome and home page: C1/C2 the same header/footer signature as another app,
  * C3 an account control other than the one drawn (with the chrome blocks only), H1 a home page composed like another's.
  */
-export function structureIssues(own: { header?: string; footer?: string; account?: string; home?: string[] }, others: OtherStructure[], drawnAccountProps?: Record<string, string>): Issue[] {
+export function structureIssues(own: { header?: string; footer?: string; account?: string; home?: string[]; dashboard?: string[] }, others: OtherStructure[], drawnAccountProps?: Record<string, string>): Issue[] {
   const out: Issue[] = [];
   for (const o of others) {
     const s = o.structure;
     if (own.header && own.header === s.header) out.push({ rule: 'C1', text: `${o.slug} has the same header (${s.header}${o.labels.header ? `, its "${o.labels.header}" header` : ''}): arrange this app's header differently` });
     if (own.footer && own.footer === s.footer) out.push({ rule: 'C2', text: `${o.slug} has the same footer (${s.footer}${o.labels.footer ? `, its "${o.labels.footer}" footer` : ''}): arrange this app's footer differently` });
+    if (own.dashboard?.length && s.dashboard?.length && homeSimilar(own.dashboard, s.dashboard)) out.push({ rule: 'H3', text: `${o.slug}'s dashboard is built the same way (${s.dashboard.join(' / ')} against ${own.dashboard.join(' / ')}): build this one as its own direction says, around what this business watches` });
     if (own.home?.length && homeSimilar(own.home, s.home)) out.push({ rule: 'H1', text: `${o.slug}'s home page is composed the same way (${s.home.join(' / ')} against ${own.home.join(' / ')}): open and order the home page differently` });
   }
   if (PARTS && drawnAccountProps && own.account && !accountMatches(own.account, drawnAccountProps)) {

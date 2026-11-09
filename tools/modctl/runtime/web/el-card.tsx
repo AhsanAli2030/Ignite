@@ -9,7 +9,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { StarIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { money, number, numOf, part, type ElBase } from './el-kit';
+import { framedBy, money, number, numOf, part, type ElBase } from './el-kit';
 import { ElStatus } from './el-status';
 import { imageSet, imageUrl } from './image';
 import { t, tn } from './text';
@@ -144,7 +144,7 @@ export function ElCard({
     </div>
   );
   const body = (
-    <div {...part('card', 'body', parts, cn('grid min-w-0 content-start gap-0.5', onPhoto ? 'relative z-0 mt-auto p-5 text-white' : horizontal ? 'py-1' : 'pt-3'))}>
+    <div {...part('card', 'body', parts, cn('grid min-w-0 content-start gap-0.5', onPhoto ? 'relative z-0 mt-auto p-5 text-white' : framedBy(parts?.root) ? 'p-4' : horizontal ? 'py-1' : 'pt-3'))}>
       <div className="flex items-start justify-between gap-3">
         <h3 {...part('card', 'title', parts, cn('min-w-0 font-semibold leading-snug', onPhoto ? 'text-lg text-white' : 'text-[15px] text-foreground', variant === 'compact' ? 'truncate' : 'line-clamp-2'))}>{heading}</h3>
         {hasRating && !onPhoto ? <Rating value={rating} scale={ratingScale} count={ratingCount} parts={parts} /> : null}

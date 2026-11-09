@@ -1,0 +1,520 @@
+/**
+ * The design library for apps: how a finished app is organised and finished, saved after a clean build and reused when it rates
+ * 7/10 or more for a new one. The rule is the websites': the structure is kept (navigation, density, how dashboards, lists, records
+ * and forms are laid out, the element presets, the named styles), and the colours, the type and the central idea are remade, so
+ * two apps from one look are never mistaken for each other.
+ *
+ * studio/design-library/apps/<id>/look.json. Code filters first, a strict judge (Haiku) rates what is left, and a tailor (Sonnet)
+ * makes a match its own through the same tools and checks as a new look. After a clean build a librarian (Sonnet) takes the client
+ * out and code checks that it did. Anything that goes wrong here means "no match" or "not saved": an app always gets made.
+ *
+ *   bun studio/builder/src/app-library.ts --check             the rules, with no model and nothing written to the library
+ *   bun studio/builder/src/app-library.ts --list              what is here
+ *   bun studio/builder/src/app-library.ts --match <brief>     what a saved brief would be offered, and how it rates
+ */
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { tool } from '@anthropic-ai/claude-agent-sdk';
+import { z } from 'zod';
+import { briefSchema, type Brief, type DesignSource } from 'studio-shared';
+import { DesignSchema, FrontendSchema, ViewNodeSchema } from '../../../tools/modctl/src/app/schema.ts';
+import { abort, def, reply, run, type Agent } from './agent.ts';
+import { optionOf, type Axis, type SeedIds } from './design-seed.ts';
+import { log } from './events.ts';
+import { supportedFonts } from './fonts.ts';
+import { ROOT, dataBlock } from './site/common.ts';
+import { libraryOn, matchBar, reuseCap } from './site/library-match.ts';
+import { findLeaks, flat, mainRoot, makeId, stem, words } from './site/library.ts';
+
+const JUDGE_MODEL = 'claude-haiku-5-5';
+const LIBRARIAN_MODEL = 'claude-sonnet-5-5';
+export const TAILOR_MODEL = 'claude-sonnet-5-5';
+/** A look just used, or the app it came from, is not offered to the next two apps: two in a row would feel alike. */
+const LAST = 2;
+/** How many of this machine's latest apps are looked at when counting how often a look has been used. */
+const WINDOW = 8;
+/** A new look must differ from every saved one on at least this many structure axes, or the library fills with one idea. */
+const MIN_NEW = 3;
+/** The most a finished build waits for the librarian, which started with the writers and is nearly always done. */
+export const LIBRARY_WAIT_MS = 45_000;
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const prompt = (name: string) => readFileSync(path.join(HERE, '..', 'prompt', name), 'utf8').replace(/^<!--.*?-->\n/, '');
+const read = <T>(file: string): T | null => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch { return null; } };
+
+/* ---------- the shape ---------- */
+
+/** What the design means: the part no palette holds, written so that every page writer can follow it (look.json, `art`). */
+export const ArtSchema = z.strictObject({
+  idea: z.string().min(20),
+  language: z.string().min(120),
+  pages: z.strictObject({ dashboard: z.string().min(20), list: z.string().min(20), record: z.string().min(20), form: z.string().min(20) }),
+  signature: z.array(z.strictObject({ name: z.string().regex(/^[a-z][a-zA-Z0-9]*$/), use: z.string().min(10), drawing: z.record(z.string(), z.unknown()) })).min(1).max(2),
+});
+export type Art = z.infer<typeof ArtSchema>;
+
+export const storedLookSchema = z.object({
+  v: z.literal(1),
+  id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  status: z.enum(['proven', 'seed']).default('proven'),
+  /** A hash of the app it came from: never a slug or a name. */
+  origin: z.string().min(1),
+  createdAt: z.string(),
+  card: z.object({
+    name: z.string().min(2).max(40), summary: z.string().min(10), suits: z.string().min(3),
+    avoid: z.string().default(''), mood: z.string().default(''), surface: z.enum(['light', 'dark', 'mixed']).default('light'),
+    /** Words a shortlist may also match on. */
+    aliases: z.array(z.string()).default([]),
+  }),
+  seedIds: z.record(z.string(), z.string()),
+  theme: FrontendSchema.shape.theme,
+  design: DesignSchema,
+  art: ArtSchema,
+});
+export type StoredLook = z.infer<typeof storedLookSchema>;
+export type AppLook = StoredLook & { dir: string };
+
+/** What a reused look keeps. Colour, hue and type are drawn afresh, so the new app doesn't wear the old one's face. */
+export const KEPT: Axis[] = ['character', 'navigation', 'shape', 'density', 'signIn', 'header', 'footer', 'account', 'home', 'rhythm', 'dashboard', 'list', 'record', 'form'];
+const NEEDED: Axis[] = ['navigation', 'dashboard', 'list', 'record', 'form'];
+export const keptAxes = (l: { seedIds: Record<string, string> }): SeedIds => Object.fromEntries(KEPT.filter((a) => optionOf(a, l.seedIds[a])).map((a) => [a, l.seedIds[a]]));
+const differing = (a: Record<string, string | undefined>, b: Record<string, string | undefined>) => KEPT.filter((k) => a[k] !== b[k]).length;
+
+/** Everything wrong with one raw entry; no `look` means it can't be used. */
+export function validateLook(raw: unknown, fonts: Set<string>): { look?: StoredLook; problems: string[] } {
+  const parsed = storedLookSchema.safeParse(raw);
+  if (!parsed.success) return { problems: parsed.error.issues.slice(0, 4).map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`) };
+  const l = parsed.data;
+  const out: string[] = [];
+  const missing = NEEDED.filter((a) => !optionOf(a, l.seedIds[a]));
+  if (missing.length) out.push(`the structure needs a known value for: ${missing.join(', ')}`);
+  const font = (l.theme as { font?: string } | undefined)?.font;
+  if (font && fonts.size && !fonts.has(font)) out.push(`no such font: ${font}`);
+  if (Object.keys(l.design.elements ?? {}).length < 5) out.push('at least 5 element presets');
+  if (Object.keys(l.design.styles ?? {}).length < 10) out.push('at least 10 named styles');
+  for (const s of l.art.signature) {
+    if ((s.drawing as { el?: unknown }).el !== 'drawing' || !ViewNodeSchema.safeParse(s.drawing).success) out.push(`signature ${s.name} isn't a kit drawing`);
+  }
+  return out.length ? { problems: out } : { look: l, problems: [] };
+}
+
+/* ---------- where it lives ---------- */
+
+const appsDir = (root: string) => path.join(root, 'studio', 'design-library', 'apps');
+/** Written here, always: untracked files in a replica's tree would block its merge and removal. */
+export const writeDir = () => appsDir(mainRoot());
+export const readDirs = () => [...new Set([appsDir(mainRoot()), appsDir(ROOT)])].filter((d) => existsSync(d));
+export const originOf = (slug: string) => createHash('sha1').update(`studio-app:${slug}`).digest('hex').slice(0, 12);
+
+/** Every saved look that can be used, and why the others can't (reported, never thrown). */
+export function loadLooks(dirs = readDirs()): { looks: AppLook[]; skipped: { dir: string; problems: string[] }[] } {
+  const fonts = new Set(supportedFonts(ROOT));
+  const seen = new Map<string, AppLook>();
+  const skipped: { dir: string; problems: string[] }[] = [];
+  for (const root of dirs) {
+    for (const entry of readdirSync(root, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.includes('.tmp-')) continue;
+      const dir = path.join(root, entry.name);
+      try {
+        const v = validateLook(JSON.parse(readFileSync(path.join(dir, 'look.json'), 'utf8')), fonts);
+        if (!v.look) { skipped.push({ dir, problems: v.problems }); continue; }
+        if (v.look.id !== entry.name) { skipped.push({ dir, problems: [`the folder is ${entry.name} but the id is ${v.look.id}`] }); continue; }
+        if (!seen.has(v.look.id)) seen.set(v.look.id, { ...v.look, dir });
+      } catch (e) {
+        skipped.push({ dir, problems: [(e as Error).message.slice(0, 160)] });
+      }
+    }
+  }
+  return { looks: [...seen.values()], skipped };
+}
+
+/** Written whole or not at all: a temporary folder, then one rename. The id has been through the schema: it can't leave the library. */
+export function writeLook(look: StoredLook, root = writeDir()): string {
+  const id = storedLookSchema.parse(look).id;
+  const dir = path.join(root, id);
+  const tmp = `${dir}.tmp-${process.pid}`;
+  rmSync(tmp, { recursive: true, force: true });
+  mkdirSync(tmp, { recursive: true });
+  writeFileSync(path.join(tmp, 'look.json'), `${JSON.stringify(look, null, 2)}\n`);
+  rmSync(dir, { recursive: true, force: true });
+  renameSync(tmp, dir);
+  return dir;
+}
+
+/* ---------- what can be offered ---------- */
+
+export type Recent = { slug: string; at: number; library?: string };
+type LookOnDisk = { drawnAt?: string; seedIds?: Record<string, string>; art?: Art; library?: { id: string; score: number } };
+
+/** This machine's other apps, newest first: when each look was drawn, and which saved look it reused. */
+export function recentApps(root: string, slug: string): Recent[] {
+  const dir = path.join(root, 'specs');
+  if (!existsSync(dir)) return [];
+  const out: Recent[] = [];
+  for (const s of readdirSync(dir)) {
+    if (s === slug) continue;
+    const look = read<LookOnDisk>(path.join(dir, s, 'look.json'));
+    if (!look) continue;
+    const at = Date.parse(look.drawnAt ?? '');
+    out.push({ slug: s, at: Number.isFinite(at) ? at : 0, ...(look.library ? { library: look.library.id } : {}) });
+  }
+  return out.sort((a, b) => b.at - a.at || a.slug.localeCompare(b.slug));
+}
+
+/** What may be offered to an app: never its own, never what the last two apps wore, and nothing already used `cap` times lately (where it came from counts). */
+export function offerable<T extends StoredLook>(looks: T[], recent: Recent[], own: string, cap = reuseCap()): T[] {
+  const wore = (l: T, r: Recent) => r.library === l.id || originOf(r.slug) === l.origin;
+  return looks.filter((l) => l.origin !== own && !recent.slice(0, LAST).some((r) => wore(l, r)) && recent.slice(0, WINDOW).filter((r) => wore(l, r)).length < cap);
+}
+
+const briefStems = (b: Brief) => new Set(words([b.context.industry, b.app.oneLiner, b.app.audience, ...b.roles.map((r) => r.label), ...b.records.map((r) => r.label)].join(' ')).map(stem));
+
+/** Keyword-ranked, at most twelve: the judge reads no more than that. */
+function shortlist<T extends StoredLook>(list: T[], b: Brief, size = 12): T[] {
+  const stems = briefStems(b);
+  const said = (t: string) => new Set(words(t).map(stem));
+  const score = (l: T) => {
+    let n = 0;
+    for (const w of said(`${l.card.name} ${l.card.summary} ${l.card.suits} ${l.card.mood} ${l.card.aliases.join(' ')}`)) if (stems.has(w)) n++;
+    for (const w of said(l.card.avoid)) if (stems.has(w)) n -= 2;
+    return n;
+  };
+  return [...list].sort((x, y) => score(y) - score(x)).slice(0, size);
+}
+
+/* ---------- the judge ---------- */
+
+const AREA: Partial<Record<Axis, string>> = { navigation: 'staff areas only', header: 'public and customer areas only', footer: 'public and customer areas only', home: 'the public home page', signIn: 'the sign-in page', dashboard: 'staff and customer dashboards', list: 'staff lists', record: 'staff record pages', form: 'staff forms' };
+const structureText = (ids: Record<string, string>) => KEPT.map((a) => { const o = optionOf(a, ids[a]); return o ? `${a}${AREA[a] ? ` (${AREA[a]})` : ''}: ${o.text}` : ''; }).filter(Boolean).join('\n');
+const cardText = (l: StoredLook) => `<look id="${l.id}">\n${dataBlock('card', `${l.card.name}. ${l.art.idea}\nSuits: ${l.card.suits}${l.card.avoid ? `\nAvoid for: ${l.card.avoid}` : ''}${l.card.mood ? `\nMood: ${l.card.mood}` : ''}\nStructure:\n${structureText(l.seedIds)}`)}\n</look>`;
+
+async function rate(list: AppLook[], brief: Brief): Promise<Map<string, { score: number; why: string }>> {
+  const out = new Map<string, { score: number; why: string }>();
+  const submit = def(tool('rate', 'Your ratings: every look id, a score from 0 to 10, and one short reason.', { ratings: z.array(z.object({ id: z.string(), score: z.number(), why: z.string() })) }, async ({ ratings }) => {
+    for (const r of ratings) if (list.some((l) => l.id === r.id)) out.set(r.id, { score: Math.max(0, Math.min(10, Math.round(r.score))), why: r.why.trim().slice(0, 240) });
+    const missing = list.filter((l) => !out.has(l.id)).map((l) => l.id);
+    return missing.length ? reply(`Not complete: rate ${missing.join(', ')} too.`, true) : reply('ok — finished; stop here.');
+  }));
+  const agent: Agent = { name: 'look judge', model: JUDGE_MODEL, effort: 'low', maxTurns: 4, system: prompt('app-look-match.md'), tools: [submit] };
+  const who = {
+    name: brief.app.name, what: brief.app.oneLiner, audience: brief.app.audience, industry: brief.context.industry, scale: brief.context.scale,
+    people: brief.roles.map((r) => `${r.label}${r.staff ? ' (staff)' : ''}`), records: brief.records.map((r) => r.label), density: brief.design.density,
+    ...(brief.design.avoid ? { looksToAvoid: brief.design.avoid } : {}),
+    ...(brief.design.fromPerson && brief.design.direction.trim() ? { lookInThePersonsWords: brief.design.direction } : {}),
+  };
+  const text = `${dataBlock('business', JSON.stringify(who))}\n\n<looks>\n${list.map(cardText).join('\n')}\n</looks>\n\nRate every look.`;
+  try {
+    await run(agent, text, 'look-match');
+  } catch (e) {
+    if (abort.signal.aborted) throw e;
+    log(`look judge: ${(e as Error).message}`);
+  }
+  return out;
+}
+
+export type AppMatch = { look: AppLook; score: number; why: string };
+export type AppMatchResult = {
+  chosen: AppMatch | null;
+  /** The best score any look got, or -1 when nothing could be rated. */
+  closest: number;
+  rated: { id: string; name: string; score: number; why: string }[];
+  /** How many looks the filters left. */
+  considered: number;
+};
+
+/** Looks for a saved look worth reusing. Never throws except for a stopped run. */
+export async function matchAppLook(slug: string, brief: Brief, opts: { at?: number; skipRecent?: boolean } = {}): Promise<AppMatchResult> {
+  const none: AppMatchResult = { chosen: null, closest: -1, rated: [], considered: 0 };
+  try {
+    if (!libraryOn()) return none;
+    const { looks, skipped } = loadLooks();
+    for (const s of skipped) log(`app design library: skipped ${s.dir}: ${s.problems.join('; ')}`);
+    const recent = opts.skipRecent ? [] : recentApps(ROOT, slug);
+    const list = offerable(looks, recent, originOf(slug));
+    if (!list.length) return none;
+    const short = shortlist(list, brief);
+    const scores = await rate(short, brief);
+    if (!scores.size) return { ...none, considered: list.length };
+    const rated = short.filter((l) => scores.has(l.id)).map((l) => ({ id: l.id, name: l.card.name, ...scores.get(l.id)! }));
+    const uses = (l: AppLook) => recent.filter((r) => r.library === l.id).length;
+    const fits = short.filter((l) => (scores.get(l.id)?.score ?? -1) >= (opts.at ?? matchBar())).sort((a, b) => scores.get(b.id)!.score - scores.get(a.id)!.score || uses(a) - uses(b));
+    const top = fits[0];
+    return { chosen: top ? { look: top, score: scores.get(top.id)!.score, why: scores.get(top.id)!.why } : null, closest: Math.max(...rated.map((r) => r.score)), rated, considered: list.length };
+  } catch (e) {
+    if (abort.signal.aborted) throw e;
+    log(`app design library: ${(e as Error).message}`);
+    return none;
+  }
+}
+
+/* ---------- the tailor ---------- */
+
+const firstSentence = (t: string) => t.trim().split(/(?<=[.!?])\s/)[0] ?? '';
+type Colours = { primary?: string; background?: string };
+
+/** What a tailor has left as it was saved. The colours, the type and the idea are what make an app this business's own. */
+export function tailorProblems(saved: StoredLook, look: { design: { colors?: unknown; typography?: unknown } }, art: Art | undefined): string[] {
+  const out: string[] = [];
+  const was = (saved.design.colors ?? {}) as Colours;
+  const now = (look.design.colors ?? {}) as Colours;
+  if (now.primary === was.primary && now.background === was.background) out.push('design.colors: this is still the saved palette. Make it from this business\'s own world, light and dark');
+  const type = (x: unknown) => { const t = (x ?? {}) as { heading?: string; body?: string }; return `${t.heading}+${t.body}`; };
+  if (type(look.design.typography) === type(saved.design.typography)) out.push('design.typography: this is still the saved pair. Choose the heading and body fonts the drawn type asks for');
+  if (!art) return [...out, 'art: this business needs its own idea, language, page directions and signature'];
+  if (art.idea === saved.art.idea) out.push('art.idea: still the saved look\'s. Find the one visual idea only this business could have');
+  if (firstSentence(art.language) === firstSentence(saved.art.language)) out.push('art.language: its first sentence is the idea, and it hasn\'t changed');
+  for (const k of ['dashboard', 'list', 'record', 'form'] as const) if (art.pages[k] === saved.art.pages[k]) out.push(`art.pages.${k}: still the saved words. Say it in this business's terms`);
+  const drew = (a: Art) => JSON.stringify(a.signature.map((s) => s.drawing));
+  if (drew(art) === drew(saved.art)) out.push('art.signature: still the saved drawings. Draw this business\'s idea');
+  return out;
+}
+
+/* ---------- the librarian ---------- */
+
+const NAME_STOP = new Set(['the', 'and', 'for', 'with', 'from', 'this', 'that']);
+
+/** What would identify the client: the name and its words, the slug, the tagline and the demo people. */
+export function appLeakTerms(b: Brief, slug: string, brand?: { name?: string; tagline?: string }): { phrases: string[]; digits: string[] } {
+  const industry = new Set(words(b.context.industry));
+  const phrases = new Set<string>();
+  const add = (t: string | undefined, min = 4) => { const f = flat(t ?? '').trim(); if (f.length >= min) phrases.add(f); };
+  add(b.app.name); add(slug); add(b.app.slug); add(brand?.name); add(brand?.tagline);
+  for (const name of [b.app.name, brand?.name ?? '']) for (const w of words(name)) if (w.length >= 4 && !NAME_STOP.has(w) && !industry.has(w)) add(w);
+  for (const p of b.demo.personas) { add(p.name); for (const w of words(p.name)) if (w.length >= 4) add(w); }
+  return { phrases: [...phrases], digits: [] };
+}
+
+type Look = { theme: unknown; design: Record<string, unknown>; art: Art };
+
+/**
+ * The librarian's swaps, on whole words only, so a swap for "ice" can never reach `price` in a class list. Style names are keys, and
+ * are swapped too; their `@name` uses are ordinary text. What it can't find it says, so a swap is never quietly lost.
+ */
+export function applySwaps(look: Look, swaps: { from: string; to: string }[]): { look: Look; problems: string[] } {
+  const rules = swaps.map((r) => ({ ...r, re: new RegExp(`(?<![\\w-])${r.from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'g'), hit: false }));
+  const swap = (text: string) => { let t = text; for (const r of rules) { const next = t.replace(r.re, r.to); if (next !== t) { r.hit = true; t = next; } } return t; };
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return swap(v);
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+    return v;
+  };
+  const design = walk(look.design) as Record<string, unknown>;
+  if (design.styles && typeof design.styles === 'object') design.styles = Object.fromEntries(Object.entries(design.styles).map(([k, x]) => [swap(k), x]));
+  const out: Look = { theme: walk(look.theme), design, art: walk(look.art) as Art };
+  return { look: out, problems: rules.filter((r) => !r.hit).map((r) => `"${r.from}" isn't in the look as a whole word: swaps need the exact text`) };
+}
+
+/** Every text of a saved look, by where it is, for the leak check. `piece` marks code, where a run of numbers isn't a phone number. */
+function textsOf(l: StoredLook): Record<string, string> {
+  const d = l.design as { styles?: unknown; elements?: unknown; customCss?: unknown };
+  return {
+    name: l.card.name, summary: l.card.summary, suits: l.card.suits, avoid: l.card.avoid, mood: l.card.mood, aliases: l.card.aliases.join(' '),
+    idea: l.art.idea, language: l.art.language, ...Object.fromEntries(Object.entries(l.art.pages).map(([k, v]) => [`direction ${k}`, v])),
+    ...Object.fromEntries(l.art.signature.flatMap((s, i) => [[`use ${i}`, `${s.name} ${s.use}`], [`piece signature ${i}`, JSON.stringify(s.drawing)]])),
+    'piece design': JSON.stringify({ styles: d.styles, elements: d.elements, customCss: d.customCss }),
+  };
+}
+
+/** Why this app's look won't be saved, or null. Checked before any money is spent and again at the end. */
+export function whyNotSaved(slug: string, brief: Brief, file: LookOnDisk | null): string | null {
+  if (!libraryOn()) return 'the design library is off';
+  if (!file?.art || !file.seedIds) return 'it has no design language to save';
+  if (file.library) return 'it reuses a look that is already in the library';
+  const { looks } = loadLooks();
+  if (looks.some((l) => l.origin === originOf(slug))) return 'this app is already in the library';
+  if (looks.some((l) => differing(l.seedIds, file.seedIds!) < MIN_NEW)) return 'too close to a look already in the library';
+  return null;
+}
+
+const said = {
+  name: z.string().min(2).max(40), idea: z.string().min(10), summary: z.string().min(10),
+  suits: z.string().min(3), avoid: z.string(), mood: z.string(), surface: z.enum(['light', 'dark', 'mixed']),
+  aliases: z.array(z.string()).max(12),
+  languageOpening: z.string().min(10),
+  replacements: z.array(z.object({ from: z.string().min(2), to: z.string() })).max(150),
+};
+type Said = { [K in keyof typeof said]: z.infer<(typeof said)[K]> };
+
+/** Takes the client out of a finished app's look. Never throws except for a stopped run: null when there is nothing to save or it can't be made clean. */
+export async function prepareAppLook(slug: string, brief: Brief): Promise<StoredLook | null> {
+  const dir = path.join(ROOT, 'specs', slug);
+  const file = read<LookOnDisk>(path.join(dir, 'look.json'));
+  const reason = whyNotSaved(slug, brief, file);
+  if (reason) { log(`app design library: not saved: ${reason}`); return null; }
+  const fe = read<{ frontend?: { theme?: unknown; design?: Record<string, unknown>; brand?: { name?: string; tagline?: string } } }>(path.join(dir, `${slug}.manifest.json`))?.frontend;
+  if (!fe?.design || !fe.theme) { log('app design library: not saved: the app has no complete look'); return null; }
+  const terms = appLeakTerms(brief, slug, fe.brand);
+  const original: Look = { theme: fe.theme, design: fe.design, art: file!.art! };
+  const fonts = new Set(supportedFonts(ROOT));
+  let result: StoredLook | null = null;
+
+  const submit = def(tool('generalise', 'The look with the client taken out: its name and card, and the swaps.', said, async (s: Said) => {
+    const done = applySwaps(original, s.replacements);
+    const problems = [...done.problems];
+    if (!problems.length) {
+      const rest = done.look.art.language.trim().split(/(?<=[.!?])\s/).slice(1).join(' ');
+      const stored = {
+        v: 1 as const, id: makeId(s.name, originOf(slug)), status: 'proven' as const, origin: originOf(slug), createdAt: new Date().toISOString().slice(0, 10),
+        card: { name: s.name, summary: s.summary, suits: s.suits, avoid: s.avoid, mood: s.mood, surface: s.surface, aliases: s.aliases },
+        seedIds: keptAxes({ seedIds: file!.seedIds! }) as Record<string, string>,
+        theme: done.look.theme, design: done.look.design,
+        art: { ...done.look.art, idea: s.idea, language: `${s.languageOpening.trim()}${rest ? ` ${rest}` : ''}` },
+      };
+      const valid = validateLook(stored, fonts);
+      if (!valid.look) problems.push(...valid.problems);
+      else {
+        problems.push(...findLeaks(textsOf(valid.look), terms).slice(0, 8));
+        if (!problems.length) result = valid.look;
+      }
+    }
+    return problems.length ? reply(`Not saved: ${problems.slice(0, 8).join('; ')}. Fix exactly these, then call generalise again.`, true) : reply('ok — finished; stop here.');
+  }));
+
+  const agent: Agent = { name: 'look librarian', model: LIBRARIAN_MODEL, effort: 'low', maxTurns: 6, system: prompt('app-look-generalise.md'), tools: [submit] };
+  const text = `<look>\n${JSON.stringify(original, null, 1).replaceAll('</look>', '‹/look>')}\n</look>\n\n${dataBlock('client_terms', terms.phrases.join('\n'))}\n\nTake the client out: call generalise.`;
+  try {
+    await run(agent, text, 'look-librarian');
+    if (!result) await run(agent, 'You stopped before generalise succeeded. Call it now, fixing what was refused.', 'look-librarian-2');
+  } catch (e) {
+    if (abort.signal.aborted) throw e;
+    log(`app design library: the librarian stopped: ${(e as Error).message}`);
+  }
+  return result;
+}
+
+/** Writes what `prepareAppLook` made, if nothing changed in the meantime. Returns what happened, for the log. */
+/** The end of a build: the look joins the library or doesn't, and the app's look.json remembers which, in words the Studio pages show. */
+export function settleAppLook(slug: string, brief: Brief, prepared: StoredLook | null, clean: boolean): { saved: boolean; text: string } {
+  const file = path.join(ROOT, 'specs', slug, 'look.json');
+  const look = read<LookOnDisk>(file);
+  const not = (why: string) => ({ saved: false, text: `Not saved to the shared library: ${why}.` });
+  const reason = clean ? whyNotSaved(slug, brief, look) : 'the build left something out';
+  let out = reason ? not(reason) : prepared ? null : not('the details of this business could not be taken out of it');
+  if (!out) {
+    writeLook(prepared!);
+    out = { saved: true, text: `Saved to the shared library as “${prepared!.card.name}”.` };
+  }
+  if (look) writeFileSync(file, `${JSON.stringify({ ...look, sharedLibrary: out }, null, 2)}\n`);
+  return out;
+}
+
+/** Why this app's design is reused or new, for the Studio pages. */
+export function designSource(match: AppMatchResult | null, mode: 'build' | 'edit' | 'look'): DesignSource {
+  const chosen = match?.chosen;
+  if (chosen) return { kind: 'reused', text: `Reusing the saved design “${chosen.look.card.name}” (${chosen.score}/10 for this business). Its structure stays; the colours, fonts and main idea are made new.` };
+  const text = mode === 'look' ? 'you asked for another look'
+    : !libraryOn() ? 'the shared library is switched off'
+    : !match?.considered ? 'no saved design is available for this app yet'
+    : match.closest < 0 ? 'the saved designs could not be rated'
+    : `the closest of ${match.considered} saved designs scored ${match.closest}/10, and reuse needs ${matchBar()}`;
+  return { kind: 'new', text: `New design: ${text}.` };
+}
+
+/* ---------- commands ---------- */
+
+function selfCheck() {
+  const fonts = new Set(supportedFonts(ROOT));
+  const failed: string[] = [];
+  const ok = (name: string, cond: boolean) => { if (!cond) failed.push(name); };
+  const palette = { background: '#ffffff', foreground: '#111111', card: '#ffffff', muted: '#eeeeee', mutedForeground: '#555555', primary: '#123456', primaryForeground: '#ffffff', accent: '#0a7a55', border: '#dddddd' };
+  const sample = (over: Record<string, unknown> = {}) => ({
+    v: 1, id: 'desk-ledger-ab12', status: 'proven', origin: originOf('someapp'), createdAt: '2026-11-09',
+    card: { name: 'Desk ledger', summary: 'A dense staff desk of ruled rows.', suits: 'service desks' },
+    seedIds: { navigation: 'icon-rail', dashboard: 'chart-led', list: 'rows', record: 'side-actions', form: 'card', colour: 'bw-neon' },
+    theme: { preset: 'graphite', font: [...fonts][0], mode: 'light', radius: 'lg' },
+    design: {
+      colors: { ...palette, dark: { ...palette, background: '#111111', foreground: '#ffffff' } }, typography: { heading: 'public-sans', body: 'public-sans' },
+      elements: { pageHeader: {}, dataTable: {}, card: {}, emptyState: {}, tabs: {} },
+      styles: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`shelfRow${i}`, 'p-1'])),
+    },
+    art: {
+      idea: 'A ledger of ruled rows that reads like the day\'s work.',
+      language: 'One ruled ledger carries the whole app. Headings sit flush left over a hairline. Small text is set in upper case with space. Numbers line up on the right. Nothing is boxed twice, and nothing floats.',
+      pages: { dashboard: 'What needs doing now comes first, largest.', list: 'Ruled rows, one per record, newest first.', record: 'The record on the left, its next step on the right.', form: 'One column of fields under a plain heading.' },
+      signature: [{ name: 'ruledMark', use: 'At the head of every page, small.', drawing: { el: 'drawing', viewBox: '0 0 96 96', shapes: [{ kind: 'line', x1: 0, y1: 48, x2: 96, y2: 48, stroke: 'current' }] } }],
+    },
+    ...over,
+  });
+  const valid = validateLook(sample(), fonts);
+  ok(`a sound look is taken (${valid.problems.join('; ')})`, !!valid.look);
+  ok('a bad id is refused', !validateLook(sample({ id: 'Bad Id' }), fonts).look);
+  ok('an id that climbs out of the library is refused', !validateLook(sample({ id: '../x' }), fonts).look);
+  ok('an unknown structure is refused', !validateLook(sample({ seedIds: { navigation: 'nope' } }), fonts).look);
+  ok('too few styles are refused', !validateLook(sample({ design: { ...sample().design, styles: { a: 'p-1' } } }), fonts).look);
+  const art = sample().art;
+  ok('a signature that is not a drawing is refused', !validateLook(sample({ art: { ...art, signature: [{ ...art.signature[0], drawing: { el: 'div' } }] } }), fonts).look);
+
+  const look = valid.look!;
+  const kept = keptAxes(look);
+  ok('colour is not kept', !('colour' in kept) && !('hue' in kept) && !('type' in kept));
+  ok('structure is kept', kept.list === 'rows' && kept.navigation === 'icon-rail');
+
+  const a = (id: string, origin: string): StoredLook => ({ ...look, id, origin });
+  const own = originOf('mine');
+  const recent = (xs: Partial<Recent>[]) => xs.map((x, i) => ({ slug: `app${i}`, at: 100 - i, ...x }));
+  ok('its own look is never offered', offerable([a('x', own)], [], own, 2).length === 0);
+  ok('a look nobody wore is offered', offerable([a('x', 'other')], [], own, 2).length === 1);
+  ok('the last app\'s look is not offered', offerable([a('x', 'other')], recent([{ library: 'x' }]), own, 2).length === 0);
+  ok('the app before that counts too', offerable([a('x', 'other')], recent([{}, { library: 'x' }]), own, 2).length === 0);
+  ok('the app it came from counts as wearing it', offerable([a('x', originOf('app0'))], recent([{}]), own, 2).length === 0);
+  ok('used once, further back, it is offered', offerable([a('x', 'other')], recent([{}, {}, { library: 'x' }]), own, 2).length === 1);
+  ok('the cap holds', offerable([a('x', 'other')], recent([{}, {}, { library: 'x' }, { library: 'x' }]), own, 2).length === 0);
+  ok('past the window it rests no longer', offerable([a('x', 'other')], recent([...Array.from({ length: 8 }, () => ({})), { library: 'x' }, { library: 'x' }]), own, 2).length === 1);
+
+  const brief = briefSchema.parse({ app: { name: 'Frost Peak', slug: 'frostpeak', oneLiner: 'Sells fridges.' }, context: { industry: 'appliance retail' }, demo: { personas: [{ name: 'Ines Okafor', role: 'admin' }] }, design: {} });
+  const saveable: LookOnDisk = { art: { idea: 'x' } as unknown as Art, seedIds: { character: 'swiss' } };
+  ok('a look the person described is saved like any other', whyNotSaved('nosuchapp', { ...brief, design: { ...brief.design, fromPerson: true, direction: 'Dark and calm', palette: { canvas: '', ink: '', accent: '#ff0000' } } }, saveable) === null);
+  const terms = appLeakTerms(brief, 'frostpeak', { name: 'Frost Peak', tagline: 'Cold things, kept cold' });
+  ok('the name leaks', findLeaks({ language: 'The Frost Peak ledger.' }, terms).length > 0);
+  ok('a word of the name leaks from a style name', findLeaks({ 'piece design': '{"frostBand":"p-1"}' }, terms).length > 0);
+  ok('a demo person leaks', findLeaks({ language: 'Ines signs for it.' }, terms).length > 0);
+  ok('design words are clean', findLeaks({ language: 'Ruled rows and a hairline.' }, terms).length === 0);
+  ok('path data is not a phone number', findLeaks({ 'piece signature 0': '{"d":"M1 9 H38 M66 35 H100 L116 35 L132 9"}' }, terms).length === 0);
+
+  const before: Look = { theme: look.theme, design: { ...look.design, styles: { fridgeRow: 'p-1 price-tag', other: 'p-2' }, elements: { card: { class: '@fridgeRow' } } }, art: { ...look.art, idea: 'Every fridge has a ruled row of its own.' } };
+  const swapped = applySwaps(before, [{ from: 'fridgeRow', to: 'itemRow' }, { from: 'fridge', to: 'item' }]);
+  ok('a style name is swapped', 'itemRow' in (swapped.look.design.styles as object) && !('fridgeRow' in (swapped.look.design.styles as object)));
+  ok('its uses are swapped', JSON.stringify(swapped.look.design.elements).includes('@itemRow'));
+  ok('prose is swapped', swapped.look.art.idea === 'Every item has a ruled row of its own.');
+  ok('swaps are whole words', applySwaps(before, [{ from: 'ice', to: 'x' }]).problems.length === 1 && JSON.stringify(applySwaps(before, [{ from: 'ice', to: 'x' }]).look.design).includes('price-tag'));
+
+  const same = tailorProblems(look, look, look.art);
+  ok('an untouched look is sent back on every count', same.length >= 8);
+  const remade: Art = { idea: 'A van route drawn across the morning.', language: 'A route line runs through the app. Headings sit flush left over a hairline.', pages: { dashboard: 'Vans out now first.', list: 'One row per van.', record: 'The van, then its stops.', form: 'One column.' }, signature: [{ ...look.art.signature[0], drawing: { el: 'drawing', viewBox: '0 0 96 96', shapes: [] } }] };
+  ok('a remade look passes', tailorProblems(look, { design: { colors: { primary: '#884400', background: '#f7f7f7' }, typography: { heading: 'inter', body: 'inter' } } }, remade).length === 0);
+
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'app-library-'));
+  const dir = writeLook(look, tmp);
+  const back = loadLooks([tmp]);
+  ok('a written look reads back', back.looks.length === 1 && back.looks[0].id === look.id && back.skipped.length === 0);
+  ok('it is written whole', existsSync(path.join(dir, 'look.json')) && !readdirSync(tmp).some((n) => n.includes('.tmp-')));
+  writeFileSync(path.join(dir, 'look.json'), '{ "not": "a look" }');
+  const broken = loadLooks([tmp]);
+  ok('a bad entry is skipped, never thrown', broken.looks.length === 0 && broken.skipped.length === 1);
+  rmSync(tmp, { recursive: true, force: true });
+
+  console.log(failed.length ? `${failed.length} failed:\n- ${failed.join('\n- ')}` : 'all passed');
+  process.exit(failed.length ? 1 : 0);
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (args.includes('--check')) selfCheck();
+  else if (args.includes('--list')) {
+    const { looks, skipped } = loadLooks();
+    for (const l of looks) console.log(`${l.id}  ${l.card.name}\n  suits: ${l.card.suits}\n  ${l.card.summary}`);
+    for (const s of skipped) console.log(`skipped ${s.dir}: ${s.problems.join('; ')}`);
+    console.log(`${looks.length} look${looks.length === 1 ? '' : 's'}`);
+  } else if (args.includes('--match')) {
+    const file = args[args.indexOf('--match') + 1];
+    const brief = briefSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+    const m = await matchAppLook('(dry run)', brief, { skipRecent: true });
+    for (const r of [...m.rated].sort((a, b) => b.score - a.score)) console.log(`${r.score}/10  ${r.id}: ${r.why}`);
+    console.log(m.chosen ? `would reuse ${m.chosen.look.id}` : `nothing reaches the bar of ${matchBar()} (${m.considered} considered)`);
+    process.exit(0);
+  } else console.log('usage: app-library.ts --check | --list | --match <brief.json>');
+}

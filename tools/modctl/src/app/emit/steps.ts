@@ -241,7 +241,9 @@ export { hasCharge };
 export function compileSteps(steps: Step[], scope: Scope, out: Out, env: StepEnv, where: string): Scope {
   let sc = scope;
   for (const [i, step] of steps.entries()) {
-    sc = compileStep(step, sc, out, env, `${where}/${i}`);
+    // a lookup that a later step tests for being empty can't be required to find anything: "no clash" is the good outcome
+    const open = 'find' in step && step.require === undefined && !!step.as && JSON.stringify(steps.slice(i + 1)).includes(`"$${step.as}":{"isNull"`);
+    sc = compileStep(open ? { ...step, require: false } : step, sc, out, env, `${where}/${i}`);
   }
   return sc;
 }

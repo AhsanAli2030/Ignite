@@ -72,9 +72,29 @@ function readPieces(arg: { root: string; piece: string }): RawPiece[] {
   const faces = [html.getPropertyValue('--font-heading-face'), html.getPropertyValue('--font-body-face')].map(faceOf);
   const skipped = (el: Element) => !!el.closest('[data-fit-skip],title,desc,script,style,noscript,defs,clipPath,mask,linearGradient');
   const opacityOf = (el: Element) => { let o = 1; for (let a: Element | null = el; a; a = a.parentElement) o *= parseFloat(getComputedStyle(a).opacity || '1'); return o; };
-  const srOnly = (el: Element) => { for (let a: Element | null = el; a; a = a.parentElement) { const s = getComputedStyle(a); if (s.clip === 'rect(0px, 0px, 0px, 0px)' || (s.position === 'absolute' && a.getBoundingClientRect().width <= 1)) return true; } return false; };
-  // the later slides of a carousel: there, but not to be seen until someone scrolls to them
-  const scrolledAway = (el: Element, r: DOMRect) => { for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) { const o = getComputedStyle(a).overflowX; if (o === 'visible') continue; const b = a.getBoundingClientRect(); if (r.left >= b.right - 1 || r.right <= b.left + 1) return true; } return false; };
+  // Tailwind 3 hid a line with `clip`, Tailwind 4 with `clip-path`, and a table can't be narrower than its words
+  const srOnly = (el: Element) => { for (let a: Element | null = el; a; a = a.parentElement) { const s = getComputedStyle(a); if (s.clip === 'rect(0px, 0px, 0px, 0px)' || s.clipPath === 'inset(50%)' || (s.position === 'absolute' && a.getBoundingClientRect().width <= 1)) return true; } return false; };
+  // the later slides of a carousel and the answer of a closed question: there, but not to be seen until someone opens them
+  const scrolledAway = (el: Element, r: DOMRect) => {
+    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      const b = a.getBoundingClientRect();
+      if (s.overflowX !== 'visible' && (r.left >= b.right - 1 || r.right <= b.left + 1)) return true;
+      if (s.overflowY !== 'visible' && (r.top >= b.bottom - 1 || r.bottom <= b.top + 1)) return true;
+    }
+    return false;
+  };
+  const showing = (el: Element, rects: DOMRect[]) => {
+    let [x0, y0, x1, y1] = [-Infinity, -Infinity, Infinity, Infinity];
+    for (let a: Element | null = el; a && a !== document.body; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+      const b = a.getBoundingClientRect();
+      if (s.overflowX !== 'visible') { x0 = Math.max(x0, b.left); x1 = Math.min(x1, b.right); }
+      if (s.overflowY !== 'visible') { y0 = Math.max(y0, b.top); y1 = Math.min(y1, b.bottom); }
+    }
+    return rects.map((r) => new DOMRect(Math.max(r.left, x0), Math.max(r.top, y0), Math.max(0, Math.min(r.right, x1) - Math.max(r.left, x0)), Math.max(0, Math.min(r.bottom, y1) - Math.max(r.top, y0))));
+  };
   const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
   const rgba = (c: string): Rgba => {
     canvas.clearRect(0, 0, 1, 1);
@@ -106,7 +126,8 @@ function readPieces(arg: { root: string; piece: string }): RawPiece[] {
       const st = getComputedStyle(el);
       const range = document.createRange();
       range.selectNodeContents(n);
-      const rects = [...range.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5);
+      // only what shows: words cut off by a box (a truncated cell) reach no further than the box does
+      const rects = showing(el, [...range.getClientRects()]).filter((r) => r.width > 0.5 && r.height > 0.5);
       if (!rects.length || st.visibility === 'hidden' || srOnly(el) || scrolledAway(el, rects[0])) continue;
       out.words += t.split(/\s+/).length;
       const svg = el.closest('svg') as SVGSVGElement | null;
@@ -426,8 +447,8 @@ async function scrollThrough(page: Page) {
 /* ---------- one section of a real site: what Inspector.fit runs ---------- */
 
 /** One rendered section (its `data-section`), photographed and measured as it stands on its own site. */
-export async function measureSection(page: Page, pixels: Pixels, id: string): Promise<{ raw: RawPiece[]; misfits: Misfit[]; missing?: boolean }> {
-  const target = page.locator(`[data-section="${id}"] > *`).first();
+export async function measureSection(page: Page, pixels: Pixels, id: string, self = false): Promise<{ raw: RawPiece[]; misfits: Misfit[]; missing?: boolean }> {
+  const target = page.locator(self ? `[data-section="${id}"]` : `[data-section="${id}"] > *`).first();
   // a page that didn't render says nothing about the block: the final visit deals with the page
   if (!(await target.count())) return { raw: [], misfits: [], missing: true };
   await target.evaluate((el) => {

@@ -55,6 +55,8 @@ export function AppBoot() {
     // A manifest palette is compiled into design.css; the preset would only paint under it first.
     st.setColorTheme((SPEC.design.palette ? 'default' : SPEC.theme.preset) as never);
     const root = document.documentElement;
+    // the kit's entrance pieces hold back only once the page is live: before that, or if it never is, everything shows
+    root.setAttribute('data-hydrated', '');
     if (getComputedStyle(root).getPropertyValue('--font-app').trim()) {
       // 'design-system' makes the preset provider use var(--font-primary); point that at the loaded font.
       root.style.setProperty('--font-primary', 'var(--font-app)');

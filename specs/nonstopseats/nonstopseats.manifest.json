@@ -1,0 +1,2513 @@
+{
+  "version": 2,
+  "app": {"name": "nonstopseats", "title": "SkyFare", "description": "Direct flight booking for a single airline", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5322, "apiPort": 5323}},
+  "backend": {
+    "roles": [
+      {"name": "TRAVELLER", "label": "Traveller", "staff": false, "description": "Searches flights, books, pays, manages and cancels own trips, checks in online"},
+      {"name": "RESERVATIONS_AGENT", "label": "Reservations agent", "staff": true, "description": "Creates, changes and cancels bookings for customers by phone"},
+      {"name": "CHECK_IN_AGENT", "label": "Check-in agent", "staff": true, "description": "Checks in passengers at the airport and assigns seats"},
+      {"name": "OPERATIONS_MANAGER", "label": "Operations manager", "staff": true, "description": "Creates flights, sets fares and capacity, oversees bookings and revenue"}
+    ],
+    "entities": [
+      {
+        "model": "Traveller",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique", "phone": "string?"},
+        "api": {"list": "ADMIN|RESERVATIONS_AGENT|OPERATIONS_MANAGER", "detail": "TRAVELLER|ADMIN|RESERVATIONS_AGENT|OPERATIONS_MANAGER", "update": "TRAVELLER|ADMIN"},
+        "ui": {"list": ["fullName", "email", "phone"], "form": ["fullName", "email", "phone"], "search": ["fullName", "email"]}
+      },
+      {
+        "model": "Flight",
+        "label": ["flightNumber", "origin", "destination"],
+        "fields": {"flightNumber": "string", "origin": "string", "destination": "string", "departureTime": "datetime", "arrivalTime": "datetime", "aircraft": "string?", "capacity": "int", "baseFare": "money", "seatsBooked": "int=0", "departedAt": "datetime?", "cancelledAt": "datetime?", "cancelReason": "text?"},
+        "system": ["seatsBooked", "departedAt", "cancelledAt", "cancelReason"],
+        "unique": [["flightNumber", "departureTime"]],
+        "api": {"list": "TRAVELLER|ADMIN|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER", "detail": "TRAVELLER|ADMIN|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER", "create": "ADMIN|OPERATIONS_MANAGER", "update": "ADMIN|OPERATIONS_MANAGER"},
+        "invariants": [
+          {"test": {"$row.capacity": {"gte": 1}}, "message": "Capacity must be at least 1"},
+          {"test": {"$row.baseFare": {"gte": 0}}, "message": "Fare can't be negative"}
+        ],
+        "ui": {
+          "list": ["flightNumber", "origin", "destination", "departureTime", "baseFare", "capacity", "seatsBooked"],
+          "form": ["flightNumber", "origin", "destination", "departureTime", "arrivalTime", "aircraft", "capacity", "baseFare"],
+          "search": ["flightNumber", "origin", "destination"],
+          "dateField": "departureTime",
+          "public": ["flightNumber", "origin", "destination", "departureTime", "arrivalTime", "aircraft", "capacity", "baseFare", "seatsBooked"],
+          "filters": {"origin": {"field": "origin", "op": "eq"}, "destination": {"field": "destination", "op": "eq"}, "departFrom": {"field": "departureTime", "op": "gte"}, "departTo": {"field": "departureTime", "op": "lte"}, "maxFare": {"field": "baseFare", "op": "lte"}}
+        },
+        "publicWhere": {"state": ["SCHEDULED"]}
+      },
+      {
+        "model": "Booking",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "flight": {"relation": "Flight", "onDelete": "Restrict", "inverse": "bookings"},
+          "traveller": {"relation": "Traveller", "onDelete": "SetNull", "optional": true, "inverse": "bookings"},
+          "customer": {"relation": "User", "onDelete": "SetNull", "optional": true},
+          "contactName": "string",
+          "contactEmail": "string",
+          "contactPhone": "string?",
+          "channel": {"values": ["WEB", "PHONE"], "default": "WEB"},
+          "totalFare": "money=0",
+          "bookedAt": "datetime=now",
+          "checkedInAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "cancelReason": "string?"
+        },
+        "system": ["reference", "totalFare", "bookedAt", "checkedInAt", "cancelledAt", "cancelReason"],
+        "numbering": {"field": "reference", "prefix": "SF", "pad": 4, "start": 1001},
+        "api": {"list": "TRAVELLER|ADMIN|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER", "detail": "TRAVELLER|ADMIN|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER", "create": "TRAVELLER|ADMIN|RESERVATIONS_AGENT"},
+        "detail": {"include": {
+          "passengers": ["fullName", "seat", "checkedInAt"],
+          "payments": ["amount", "method", "paidAt", "state"]
+        }},
+        "ui": {"list": ["reference", "flight", "contactName", "channel", "totalFare", "bookedAt"], "form": ["flight", "contactName", "contactEmail", "contactPhone", "channel"], "search": ["reference", "contactName", "contactEmail"], "dateField": "bookedAt"}
+      },
+      {
+        "model": "Passenger",
+        "label": ["fullName"],
+        "fields": {
+          "booking": {"relation": "Booking", "onDelete": "Restrict", "inverse": "passengers"},
+          "flight": {"relation": "Flight", "onDelete": "SetNull", "optional": true, "inverse": "passengers"},
+          "fullName": "string",
+          "dateOfBirth": "date",
+          "passportNumber": "string?",
+          "seat": "string?",
+          "checkedInAt": "datetime?"
+        },
+        "system": ["flight"],
+        "unique": [["flight", "seat"]],
+        "api": {"list": "TRAVELLER|ADMIN|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER", "detail": "TRAVELLER|ADMIN|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER", "create": "TRAVELLER|ADMIN|RESERVATIONS_AGENT", "update": "CHECK_IN_AGENT|ADMIN"},
+        "ui": {"list": ["fullName", "booking", "flight", "seat", "checkedInAt"], "form": ["booking", "fullName", "dateOfBirth", "passportNumber", "seat"], "search": ["fullName", "seat"], "dateField": "checkedInAt"}
+      },
+      {
+        "model": "Payment",
+        "label": ["amount", "paidAt"],
+        "fields": {"booking": {"relation": "Booking", "onDelete": "Restrict", "inverse": "payments"}, "amount": "money", "method": {"values": ["CARD", "CASH_AT_DESK"], "default": "CARD"}, "paidAt": "datetime=now", "refundedAt": "datetime?"},
+        "system": ["paidAt", "refundedAt"],
+        "api": {"list": "ADMIN|OPERATIONS_MANAGER", "detail": "TRAVELLER|ADMIN|RESERVATIONS_AGENT|OPERATIONS_MANAGER", "create": "TRAVELLER|ADMIN|RESERVATIONS_AGENT"},
+        "invariants": [{"test": {"$row.amount": {"gte": 0}}, "message": "Amount can't be negative"}],
+        "ui": {"list": ["booking", "amount", "method", "paidAt", "refundedAt"], "form": ["booking", "amount", "method"], "search": [], "dateField": "paidAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "mulish", "mode": "dark", "radius": "lg"},
+    "brand": {"name": "SkyFare", "tagline": "Direct from the airline, in minutes.", "logoIcon": "PlaneTakeoff"},
+    "design": {
+      "colors": {"background": "#161B26", "foreground": "#F1F3F7", "primary": "#FF4A2E", "primaryForeground": "#140806", "card": "#1F2533", "muted": "#272E3D", "mutedForeground": "#AEB6C6", "accent": "#FF6B4F", "border": "#363F52", "dark": {
+        "background": "#0C0F16",
+        "foreground": "#F4F5F8",
+        "primary": "#FF4F33",
+        "primaryForeground": "#140806",
+        "card": "#151A24",
+        "muted": "#1D2330",
+        "mutedForeground": "#A6AEBE",
+        "accent": "#FF7057",
+        "border": "#2C3444"
+      }},
+      "typography": {"heading": "mulish", "body": "mulish", "headingWeight": 500, "headingCase": "normal", "headingTracking": "tight", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "none"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"hairlineBar": "grid h-14 grid-cols-[1fr_auto] items-center gap-6 border-b border-border bg-transparent px-4 md:grid-cols-[1fr_auto_1fr] md:px-8", "skyFrame": "relative isolate min-h-[88vh] w-full overflow-hidden bg-background", "skyPhoto": "absolute inset-0 -z-20 h-full w-full object-cover", "skyScrim": "absolute inset-0 -z-10 bg-gradient-to-t from-background via-background/40 to-background/60", "cornerCaption": "absolute bottom-6 left-4 right-4 max-w-md rounded-lg border border-border bg-background/90 p-6 md:bottom-12 md:left-10 md:right-auto", "longHaulGap": "mt-24 md:mt-40", "boardingPass": "sf-notched grid rounded-lg bg-card md:grid-cols-[1fr_auto_16rem]", "passBody": "flex flex-col gap-6 p-6 md:p-8", "passStub": "flex flex-col justify-between gap-4 p-6", "tearLine": "border-t border-dashed border-border md:border-l md:border-t-0", "stubLabel": "text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground", "stubValue": "text-base font-semibold tabular-nums text-foreground", "iataPair": "flex items-center gap-4 text-5xl font-light tracking-tight text-foreground md:text-7xl", "bookingReference": "font-semibold uppercase tracking-[0.28em] tabular-nums text-accent", "fareFigure": "text-2xl font-semibold tabular-nums tracking-tight text-foreground", "seatChip": "inline-flex min-w-11 items-center justify-center rounded-md border border-border px-2 py-1 text-sm font-semibold tabular-nums text-foreground", "seatChipTaken": "@seatChip bg-primary text-primary-foreground border-primary", "departureRow": "grid grid-cols-[auto_1fr_auto] items-center gap-4 border-b border-border py-3 tabular-nums hover:bg-muted md:grid-cols-[6rem_1fr_8rem_8rem_auto]", "loadFactorLead": "text-[clamp(5rem,14vw,11rem)] font-light leading-none tracking-tight tabular-nums text-foreground", "historySpine": "relative mx-auto max-w-4xl before:absolute before:inset-y-0 before:left-4 before:w-px before:bg-border md:before:left-1/2", "historyStep": "relative grid grid-cols-1 gap-3 py-6 pl-10 md:grid-cols-2 md:gap-16 md:pl-0", "historyBeacon": "absolute left-4 top-7 size-3 -translate-x-1/2 rounded-full border border-foreground bg-background md:left-1/2", "historyBeaconLive": "@historyBeacon sf-beacon border-primary bg-primary", "historyActions": "mt-3 flex flex-wrap items-center gap-3", "nightBand": "bg-muted px-4 py-12 md:py-20", "formPass": "mx-auto w-full max-w-2xl rounded-lg border border-border bg-card p-6 md:p-10", "reachAPerson": "grid gap-8 px-4 py-16 md:grid-cols-3 md:px-8 md:py-24", "reachLine": "text-2xl font-light tracking-tight text-foreground md:text-4xl", "towerStrip": "flex items-center justify-between gap-4 border-t border-border px-4 py-2 text-xs tabular-nums text-muted-foreground md:px-8", "signInSplit": "grid min-h-screen md:grid-cols-[1.2fr_1fr]", "signInSky": "relative isolate hidden overflow-hidden bg-background p-10 md:grid md:grid-cols-3 md:content-center md:gap-8", "signInForm": "flex items-center justify-center bg-background px-4 py-12 md:px-12", "referenceFirstCell": "[&_tbody_td:first-child]:font-semibold [&_tbody_td:first-child]:uppercase [&_tbody_td:first-child]:tracking-[0.28em] [&_tbody_td:first-child]:text-accent [&_td]:tabular-nums", "listSearchRow": "flex flex-wrap items-center gap-3 border-b border-border pb-4", "listSearchForm": "flex min-w-64 flex-1 items-center gap-2", "deskSearch": "flex max-w-xl items-center gap-3", "opsHeading": "text-lg font-medium tracking-tight text-foreground md:text-xl", "beaconPill": "inline-flex items-center justify-center gap-2 rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90", "quietPill": "inline-flex items-center justify-center gap-2 rounded-full border border-border px-5 py-2 text-sm font-semibold text-foreground hover:bg-muted", "pillAction": "inline-flex items-center justify-center rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90", "pillQuiet": "inline-flex items-center justify-center rounded-full border border-border px-5 py-2 text-sm font-medium text-foreground hover:bg-muted", "passFacts": "grid grid-cols-2 gap-6 md:grid-cols-4", "passFactItem": "border-0 bg-transparent p-0 shadow-none", "routeSmall": "@iataPair text-4xl md:text-5xl", "quietLink": "inline-flex items-center gap-2 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline", "siteGutter": "mx-auto w-full max-w-7xl px-4 md:px-8", "collageTile": "flex min-h-32 items-center justify-center rounded-lg border border-border bg-background/90 p-6 text-foreground", "passTitle": "text-title ds-display text-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "eyebrow": "text-[0.7rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground",
+          "title": "font-medium tracking-tight text-foreground",
+          "lead": "text-muted-foreground",
+          "emphasis": "text-accent"
+        }},
+        "siteHeader": {"variant": "bar", "parts": {
+          "link": "text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground hover:text-foreground",
+          "wordmark": "font-semibold tracking-tight text-foreground",
+          "mark": "text-primary"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground",
+          "control": "bg-background border-border text-foreground",
+          "hint": "text-xs text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border",
+          "title": "font-medium tracking-tight text-foreground",
+          "subtitle": "text-muted-foreground",
+          "meta": "text-xs text-muted-foreground tabular-nums",
+          "price": "font-semibold tabular-nums text-foreground"
+        }},
+        "status": {"variant": "dot", "parts": {"text": "text-xs font-semibold uppercase tracking-[0.12em]"}},
+        "emptyState": {"variant": "dashed", "parts": {
+          "root": "border-border text-foreground",
+          "icon": "text-accent",
+          "title": "font-medium tracking-tight text-foreground",
+          "text": "text-muted-foreground"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground border-b border-border",
+          "row": "border-b border-border hover:bg-muted",
+          "cell": "text-sm text-foreground tabular-nums",
+          "empty": "text-muted-foreground"
+        }},
+        "siteFooter": {"variant": "minimal", "parts": {
+          "wordmark": "font-semibold tracking-tight text-foreground",
+          "note": "text-xs text-muted-foreground",
+          "mark": "text-primary"
+        }},
+        "tabs": {"variant": "underline", "parts": {
+          "tab": "text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground data-[state=active]:text-foreground",
+          "count": "tabular-nums text-accent"
+        }},
+        "dialog": {"variant": "modal", "parts": {
+          "content": "bg-card border border-border text-foreground",
+          "title": "font-medium tracking-tight text-foreground",
+          "description": "text-muted-foreground"
+        }},
+        "steps": {"variant": "vertical", "parts": {"label": "text-sm text-foreground", "connector": "bg-border"}},
+        "pagination": {"variant": "simple", "parts": {"summary": "text-xs tabular-nums text-muted-foreground"}},
+        "priceSummary": {"variant": "receipt", "parts": {
+          "label": "text-sm text-muted-foreground",
+          "amount": "tabular-nums text-foreground",
+          "total": "font-semibold tabular-nums text-foreground border-t border-dashed border-border"
+        }},
+        "figures": {"variant": "lead", "parts": {
+          "label": "text-[0.7rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground",
+          "value": "font-light tracking-tight tabular-nums text-foreground",
+          "hint": "text-xs text-muted-foreground",
+          "delta": "text-xs tabular-nums text-accent"
+        }},
+        "brand": {"variant": "inline", "parts": {
+          "mark": "text-primary",
+          "wordmark": "font-semibold tracking-tight text-foreground",
+          "tagline": "text-xs text-muted-foreground"
+        }},
+        "navLinks": {"variant": "plain", "parts": {
+          "link": "text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground hover:text-foreground",
+          "badge": "bg-primary text-primary-foreground tabular-nums"
+        }},
+        "accountMenu": {
+          "variant": "name",
+          "parts": {"label": "text-xs font-semibold text-foreground", "chevron": "text-muted-foreground", "panel": "bg-card border border-border text-foreground", "who": "text-xs text-muted-foreground", "item": "text-sm text-foreground hover:bg-muted", "signOut": "text-sm text-accent hover:bg-muted"},
+          "face": "none",
+          "panel": "dropdown",
+          "signedOut": "button"
+        },
+        "themeToggle": {"variant": "icon", "parts": {"icon": "text-muted-foreground"}},
+        "mobileNav": {"variant": "sheet", "parts": {
+          "panel": "bg-card text-foreground",
+          "link": "text-base font-medium text-foreground",
+          "badge": "bg-primary text-primary-foreground tabular-nums",
+          "note": "text-xs text-muted-foreground",
+          "signOut": "text-accent"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "border-b border-border text-foreground"}},
+        "sideBar": {"variant": "open", "parts": {
+          "root": "bg-card text-foreground border-r border-border",
+          "panel": "bg-card text-foreground",
+          "toggle": "text-muted-foreground hover:text-foreground"
+        }}
+      },
+      "page": {"wide": "mx-auto w-full max-w-7xl px-4 py-8 md:px-8", "narrow": "mx-auto w-full max-w-3xl px-4 py-10 md:px-6"},
+      "customCss": ["@layer components { .sf-notched { -webkit-mask-image: radial-gradient(circle 9px at 0 50%, transparent 97%, #000), radial-gradient(circle 9px at 100% 50%, transparent 97%, #000); mask-image: radial-gradient(circle 9px at 0 50%, transparent 97%, #000), radial-gradient(circle 9px at 100% 50%, transparent 97%, #000); -webkit-mask-composite: source-in; mask-composite: intersect; } }", "@keyframes sf-beacon { 0%, 100% { box-shadow: 0 0 0 0 var(--ds-accent); } 60% { box-shadow: 0 0 0 7px transparent; } }", ".sf-beacon { animation: sf-beacon 2.4s ease-out infinite; }", "@media (prefers-reduced-motion: reduce) { .sf-beacon { animation: none; } }"]
+    },
+    "auth": {
+      "signInPage": "login",
+      "registerPage": "register",
+      "landing": {"TRAVELLER": "trips-home", "RESERVATIONS_AGENT": "bookings", "CHECK_IN_AGENT": "checkin-desk", "OPERATIONS_MANAGER": "ops-dashboard", "ADMIN": "ops-dashboard", "*": "home"},
+      "demoAccounts": [
+        {"label": "Ines Khan · Admin", "email": "ineskhan@nonstopseats.dev", "password": "demo1234"},
+        {"label": "Amira Khan · Traveller", "email": "amirakhan@nonstopseats.dev", "password": "demo1234"},
+        {"label": "Daniel Osei · Reservations agent", "email": "danielosei@nonstopseats.dev", "password": "demo1234"},
+        {"label": "Priya Nair · Check-in agent", "email": "priyanair@nonstopseats.dev", "password": "demo1234"},
+        {"label": "Marcus Webb · Operations manager", "email": "marcuswebb@nonstopseats.dev", "password": "demo1234"}
+      ]
+    },
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-transparent shadow-none", "children": [
+            {"el": "div", "class": "@hairlineBar", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [{"el": "mobileNav", "label": "Menu"}, {"el": "brand"}]},
+              {"el": "navLinks", "variant": "plain", "label": "Main", "class": "text-xs", "links": [
+                {"label": "Find flights", "to": "search"},
+                {"label": "Help", "to": "help"},
+                {"label": "Your trips", "to": "trips-home", "roles": "TRAVELLER"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-end", "children": [
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@longHaulGap border-t border-border", "children": [
+            {"el": "div", "class": "@siteGutter pt-16 md:pt-24", "children": [
+              {"el": "p", "class": "@stubLabel text-xs", "text": "Reach a person"},
+              {"el": "a", "href": "tel:+18005550142", "class": "text-display ds-display mt-4 block text-foreground", "text": "+1 800 555 0142"}
+            ]},
+            {"el": "div", "class": "@reachAPerson mx-auto max-w-7xl", "children": [
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "p", "class": "@stubLabel text-xs", "text": "Phones open"},
+                {"el": "p", "class": "@reachLine", "text": "06:00 to 23:00"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Every day. Have your six-character booking reference ready."}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "p", "class": "@stubLabel text-xs", "text": "Write to the desk"},
+                {"el": "a", "href": "mailto:desk@skyfare.com", "class": "@reachLine break-words", "text": "desk@skyfare.com"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "We answer within one working day."}
+              ]},
+              {"el": "div", "class": "flex flex-col items-start gap-3", "children": [
+                {"el": "brand", "variant": "inline", "tagline": true},
+                {"el": "a", "to": "help", "class": "@quietLink", "children": [
+                  "Who to ask about what",
+                  {"el": "icon", "icon": "ArrowRight", "class": "size-4"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "@towerStrip mx-auto max-w-7xl", "children": [{"el": "smallPrint"}]}
+          ]}
+        ]
+      }},
+      "trips": {"layout": "account", "access": "TRAVELLER", "basePath": "/trips", "home": "trips-home", "menu": "trips", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "@hairlineBar", "children": [
+              {"el": "div", "class": "flex min-w-0 items-center gap-3", "children": [
+                {"el": "mobileNav", "menu": "trips", "label": "Your trips menu", "parts": {"label": "sr-only"}},
+                {"el": "brand", "parts": {"wordmark": "whitespace-nowrap"}}
+              ]},
+              {"el": "navLinks", "menu": "trips", "variant": "plain", "label": "Your trips", "parts": {"link": "text-xs"}},
+              {"el": "div", "class": "flex items-center justify-end gap-2 md:gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@longHaulGap border-t border-border", "children": [
+            {"el": "div", "class": "@reachAPerson", "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "p", "class": "@stubLabel text-xs", "text": "Talk to reservations"},
+                {"el": "a", "class": "@reachLine", "href": "tel:+442079460142", "text": "+44 20 7946 0142"}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "p", "class": "@stubLabel text-xs", "text": "Write to us"},
+                {"el": "a", "class": "@reachLine break-words", "href": "mailto:reservations@skyfare.example", "text": "reservations@skyfare.example"}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "p", "class": "@stubLabel text-xs", "text": "Phones answered"},
+                {"el": "p", "class": "@reachLine", "text": "05:00 to 23:00 UTC, every day"},
+                {"el": "a", "class": "text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground", "to": "help", "text": "How to reach a person, and what to have ready"}
+              ]}
+            ]},
+            {"el": "div", "class": "@towerStrip", "children": [
+              {"el": "smallPrint", "variant": "inline"},
+              {"el": "a", "class": "hover:text-foreground", "to": "search", "text": "Find another flight"}
+            ]}
+          ]}
+        ]
+      }},
+      "ops": {"layout": "console", "access": "ADMIN|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER", "basePath": "/ops", "home": "ops-dashboard", "menu": "ops", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "open", "label": "SkyFare operations", "class": "border-r border-border", "children": [
+            {"el": "div", "class": "flex h-14 items-center border-b border-border px-4", "children": [{"el": "brand", "label": "Operations", "home": "ops-dashboard"}]},
+            {"el": "navLinks", "variant": "list", "menu": "ops", "label": "Operations menu", "class": "flex-1 overflow-y-auto px-2 py-4"},
+            {"el": "div", "class": "mt-auto border-t border-border p-3", "children": [
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "align": "start", "signedOut": "button"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background md:hidden", "children": [
+            {"el": "div", "class": "@hairlineBar gap-2", "children": [
+              {"el": "div", "class": "flex min-w-0 items-center gap-2", "children": [
+                {"el": "mobileNav", "menu": "ops", "account": false, "label": "Menu", "class": "shrink-0"},
+                {"el": "brand", "label": "Operations", "home": "ops-dashboard", "class": "min-w-0 shrink-0", "parts": {
+                  "link": "gap-1.5 whitespace-nowrap",
+                  "wordmark": "whitespace-nowrap",
+                  "label": "whitespace-nowrap text-xs"
+                }}
+              ]},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button", "class": "shrink-0"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@towerStrip", "children": [
+            {"el": "smallPrint", "note": "Operations console"},
+            {"el": "span", "class": "hidden sm:inline", "text": "Cancellations close 24 hours before departure"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "Find flights", "page": "search"}, {"label": "Help", "page": "help"}], "notifications": {"roles": "TRAVELLER", "page": "trip-notifications"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "login", "icon": "Plane"},
+        {"label": "Join SkyFare", "page": "register", "icon": "Ticket"}
+      ],
+      "byRole": {
+        "TRAVELLER": [
+          {"label": "My trips", "page": "my-trips", "icon": "Luggage"},
+          {"label": "Receipts", "page": "trip-payments", "icon": "Receipt"},
+          {"label": "Profile", "page": "profile", "icon": "IdCard"}
+        ],
+        "RESERVATIONS_AGENT": [
+          {"label": "Bookings", "page": "bookings", "icon": "Headset"},
+          {"label": "New phone booking", "page": "booking-new", "icon": "PhoneCall"}
+        ],
+        "CHECK_IN_AGENT": [
+          {"label": "Check-in desk", "page": "checkin-desk", "icon": "ScanLine"},
+          {"label": "Manifest", "page": "passengers", "icon": "ClipboardList"}
+        ],
+        "OPERATIONS_MANAGER": [
+          {"label": "Operations", "page": "ops-dashboard", "icon": "RadioTower"},
+          {"label": "Flights", "page": "flights", "icon": "PlaneTakeoff"}
+        ],
+        "ADMIN": [
+          {"label": "Operations", "page": "ops-dashboard", "icon": "Gauge"},
+          {"label": "Payments", "page": "payments", "icon": "Wallet"}
+        ]
+      }
+    }},
+    "footer": {
+      "note": "© SkyFare",
+      "about": "Fly direct and skip the middleman. Book, pay and check in with one airline.",
+      "columns": [
+        {"title": "Travel", "links": [
+          {"label": "Find flights", "page": "search"},
+          {"label": "Help and policies", "page": "help"}
+        ]},
+        {"title": "Account", "links": [{"label": "Sign in", "page": "login"}, {"label": "Join", "page": "register"}]}
+      ],
+      "trust": [
+        {"icon": "ShieldCheck", "title": "Pay securely", "text": "Card payment in full at booking"},
+        {"icon": "Undo2", "title": "Full refund", "text": "Cancel up to 24 hours before departure"}
+      ]
+    },
+    "menus": {
+      "trips": [
+        {"label": "Travel", "items": [
+          {"label": "Your trips", "page": "trips-home", "icon": "Compass"},
+          {"label": "My trips", "page": "my-trips", "icon": "Luggage"},
+          {"label": "Receipts", "page": "trip-payments", "icon": "Receipt"}
+        ]},
+        {"label": "Account", "items": [
+          {"label": "Notifications", "page": "trip-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "profile", "icon": "IdCard"}
+        ]}
+      ],
+      "ops": [
+        {"label": "Overview", "items": [
+          {"label": "Dashboard", "page": "ops-dashboard", "icon": "Gauge", "roles": "ADMIN|OPERATIONS_MANAGER"},
+          {"label": "Reservations overview", "page": "agent-dashboard", "icon": "Headset", "roles": "RESERVATIONS_AGENT"},
+          {"label": "Check-in desk", "page": "checkin-desk", "icon": "ScanLine", "roles": "CHECK_IN_AGENT"},
+          {"label": "Reports", "page": "ops-reports", "icon": "ChartColumn", "roles": "ADMIN|OPERATIONS_MANAGER"}
+        ]},
+        {"label": "Sales", "items": [
+          {"label": "Bookings", "page": "bookings", "icon": "Ticket", "badge": {"entity": "Booking", "states": ["CONFIRMED"]}},
+          {"label": "New phone booking", "page": "booking-new", "icon": "PhoneCall", "roles": "ADMIN|RESERVATIONS_AGENT"},
+          {"label": "Payments", "page": "payments", "icon": "Wallet", "roles": "ADMIN|OPERATIONS_MANAGER"},
+          {"label": "Travellers", "page": "travellers", "icon": "Users", "roles": "ADMIN|RESERVATIONS_AGENT|OPERATIONS_MANAGER"}
+        ]},
+        {"label": "Flight operations", "items": [
+          {"label": "Flights", "page": "flights", "icon": "PlaneTakeoff", "badge": {"entity": "Flight", "states": ["SCHEDULED"]}},
+          {"label": "New flight", "page": "flight-new", "icon": "CirclePlus", "roles": "ADMIN|OPERATIONS_MANAGER"},
+          {"label": "Passenger manifest", "page": "passengers", "icon": "ClipboardList", "roles": "ADMIN|CHECK_IN_AGENT|OPERATIONS_MANAGER"}
+        ]},
+        {"label": "You", "items": [
+          {"label": "Notifications", "page": "ops-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "ops-settings", "icon": "SlidersHorizontal"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Traveller": {"name": "Traveller", "plural": "Travellers", "icon": "Users"}, "Flight": {"name": "Flight", "plural": "Flights", "icon": "PlaneTakeoff"}, "Booking": {"name": "Booking", "plural": "Bookings", "icon": "Ticket"}, "Passenger": {"name": "Passenger", "plural": "Passengers", "icon": "UserCheck"}, "Payment": {"name": "Payment", "plural": "Payments", "icon": "Wallet"}},
+      "states": {
+        "paymentFlow": {"PAID": {"text": "Paid", "tone": "success", "icon": "BadgeCheck"}, "REFUNDED": {"text": "Refunded", "tone": "muted", "icon": "Undo2"}},
+        "flightFlow": {"SCHEDULED": {"text": "Scheduled", "tone": "info", "icon": "CalendarClock"}, "DEPARTED": {"text": "Departed", "tone": "muted", "icon": "PlaneTakeoff"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}},
+        "bookingFlow": {"CONFIRMED": {"text": "Confirmed", "tone": "info", "customerText": "You're booked", "icon": "CircleCheck"}, "CHECKED_IN": {"text": "Checked in", "tone": "success", "customerText": "Checked in", "icon": "ScanLine"}, "FLOWN": {"text": "Flown", "tone": "muted", "customerText": "Completed trip", "icon": "Plane"}, "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "CircleX"
+        }}
+      },
+      "enums": {"Booking.channel": {"WEB": {"text": "Website", "icon": "Globe"}, "PHONE": {"text": "Phone", "icon": "Phone"}}, "Payment.method": {
+        "CARD": {"text": "Card", "icon": "CreditCard"},
+        "CASH_AT_DESK": {"text": "Cash at desk", "icon": "Banknote"}
+      }},
+      "fields": {"Flight.baseFare": "Base fare", "Flight.seatsBooked": "Seats booked", "Booking.totalFare": "Total fare", "Passenger.fullName": "Full name (as on passport)"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "SkyFare", "layout": "full", "view": [
+        {"el": "section", "class": "@skyFrame", "children": [
+          {"el": "img", "src": "unsplash:1436491865332-7a61a109cc05", "alt": "An airliner high overhead against the sky", "eager": true, "width": 2400, "class": "@skyPhoto"},
+          {"el": "div", "class": "@skyScrim"},
+          {"el": "div", "class": "@cornerCaption flex flex-col gap-5", "children": [
+            {"el": "h1", "class": "@passTitle", "text": "Every seat we fly, sold by us."},
+            {"el": "form", "action": {"query": "search"}, "class": "grid grid-cols-2 gap-3", "children": [
+              {"el": "div", "class": "flex flex-col gap-1", "children": [
+                {"el": "label", "for": "origin", "class": "@stubLabel", "text": "From"},
+                {"el": "combobox", "name": "origin", "source": {"entity": "Flight", "public": true, "limit": 100}, "field": "origin", "placeholder": "Airport"}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-1", "children": [
+                {"el": "label", "for": "destination", "class": "@stubLabel", "text": "To"},
+                {"el": "combobox", "name": "destination", "source": {"entity": "Flight", "public": true, "limit": 100}, "field": "destination", "placeholder": "Airport"}
+              ]},
+              {"el": "field", "name": "departFrom", "label": "On or after", "class": "col-span-2 sm:col-span-1"},
+              {"el": "div", "class": "col-span-2 flex items-end sm:col-span-1", "children": [
+                {"el": "button", "action": "submit", "class": "@beaconPill w-full", "text": "Find flights"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@siteGutter @longHaulGap", "motion": "reveal", "children": [
+          {"el": "div", "class": "mb-8 flex flex-wrap items-end justify-between gap-4", "children": [
+            {"el": "h2", "class": "@passTitle", "text": "The next departures"},
+            {"el": "a", "to": "search", "class": "@quietLink", "children": ["See every flight", {"el": "icon", "icon": "ArrowRight", "class": "size-4"}]}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "border-t border-border",
+            "source": {"entity": "Flight", "public": true, "sort": "departureTime:asc", "limit": 5, "range": {"days": 180}},
+            "as": "f",
+            "empty": [
+              {"el": "emptyState", "icon": "PlaneTakeoff", "title": "Nothing on sale this week", "text": "New departures go on sale regularly. Call us if you need to travel soon.", "action": {"label": "How to reach us", "to": "help"}}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "flight", "params": {"id": "$f.id"}}, "class": "@departureRow py-5", "children": [
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$f.flightNumber}"},
+                {"el": "span", "class": "flex flex-col gap-1", "children": [
+                  {"el": "span", "class": "flex flex-wrap items-center gap-3 text-3xl font-light tracking-tight text-foreground md:text-5xl", "children": [
+                    "{$f.origin}",
+                    {"el": "icon", "icon": "ArrowRight", "class": "size-5 text-muted-foreground"},
+                    "{$f.destination}"
+                  ]},
+                  {"el": "span", "class": "text-sm text-muted-foreground md:hidden", "text": "{date:$f.departureTime}, {time:$f.departureTime}"}
+                ]},
+                {"el": "span", "class": "hidden text-sm text-foreground md:block", "text": "{date:$f.departureTime}"},
+                {"el": "span", "class": "hidden text-sm text-foreground md:block", "text": "{time:$f.departureTime}"},
+                {"el": "span", "class": "flex flex-col items-end", "children": [
+                  {"el": "span", "class": "@stubLabel", "text": "From"},
+                  {"el": "span", "class": "@fareFigure", "text": "{money:$f.baseFare}"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@siteGutter @longHaulGap grid gap-12 md:grid-cols-12", "motion": "reveal", "children": [
+          {"el": "h2", "class": "text-display ds-display text-foreground md:col-span-7", "text": "We don't resell seats. We fly them."},
+          {"el": "div", "class": "md:col-span-5", "children": [
+            {
+              "el": "facts",
+              "variant": "list",
+              "parts": {"root": "divide-y divide-border", "item": "py-5", "label": "@stubLabel", "value": "mt-1 text-base text-foreground"},
+              "items": [
+                {"label": "The price", "value": "The base fare times the number of passengers. The figure you see is the figure you pay."},
+                {"label": "The refund", "value": "Cancel more than 24 hours before departure and the whole fare goes back on your card."},
+                {"label": "The seat", "value": "Choose it when you check in online. Once it's yours, nobody else on that flight can have it."}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "when": "signedOut", "class": "@skyFrame @longHaulGap min-h-[70vh]", "children": [
+          {"el": "img", "src": "unsplash:1500835556837-99ac94a94552", "alt": "A wing seen through a cabin window above the clouds", "width": 2400, "class": "@skyPhoto"},
+          {"el": "div", "class": "@skyScrim"},
+          {"el": "div", "class": "@cornerCaption flex flex-col items-start gap-4 md:left-auto md:right-10", "children": [
+            {"el": "h2", "class": "@passTitle", "text": "Join before you book"},
+            {"el": "p", "class": "text-muted-foreground", "text": "An account takes a minute. It's where you pay, check in and find your receipts afterwards."},
+            {"el": "a", "to": "register", "class": "@beaconPill", "text": "Join SkyFare"}
+          ]}
+        ]}
+      ]},
+      {"id": "search", "surface": "site", "path": "/flights", "title": "Find flights", "layout": "wide", "query": {"origin": "string", "destination": "string", "departFrom": "date"}, "view": [
+        {
+          "el": "h1",
+          "class": "@passTitle mb-8",
+          "when": {"any": [{"$query.origin": {"isNull": true}}, {"$query.destination": {"isNull": true}}]},
+          "text": "Every flight on sale"
+        },
+        {"el": "div", "class": "mb-10 flex flex-col gap-3", "when": {"all": [{"$query.origin": {"isNull": false}}, {"$query.destination": {"isNull": false}}]}, "children": [
+          {"el": "h1", "class": "@stubLabel", "text": "Flights from {$query.origin} to {$query.destination}"},
+          {"el": "div", "class": "@iataPair", "children": [
+            {"el": "span", "text": "{$query.origin}"},
+            {"el": "div", "class": "min-w-0 flex-1", "children": [{"el": "use", "view": "routeArc"}]},
+            {"el": "span", "text": "{$query.destination}"}
+          ]}
+        ]},
+        {"el": "form", "action": {"query": "search"}, "initial": {"origin": "$query.origin", "destination": "$query.destination", "departFrom": "$query.departFrom"}, "class": "grid items-end gap-4 border-b border-border pb-6 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto]", "children": [
+          {"el": "div", "class": "flex flex-col gap-1", "children": [
+            {"el": "label", "for": "origin", "class": "@stubLabel", "text": "From"},
+            {"el": "combobox", "name": "origin", "source": {"entity": "Flight", "public": true, "limit": 100}, "field": "origin", "placeholder": "Any airport"}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-1", "children": [
+            {"el": "label", "for": "destination", "class": "@stubLabel", "text": "To"},
+            {"el": "combobox", "name": "destination", "source": {"entity": "Flight", "public": true, "limit": 100}, "field": "destination", "placeholder": "Any airport"}
+          ]},
+          {"el": "field", "name": "departFrom", "label": "On or after"},
+          {"el": "button", "action": "submit", "class": "@beaconPill", "text": "Search"}
+        ]},
+        {
+          "el": "each",
+          "as": "day",
+          "groupBy": {"day": "departureTime"},
+          "source": {"entity": "Flight", "public": true, "sort": "departureTime:asc", "limit": 100, "range": {"days": 365}, "query": {
+            "origin": "$query.origin",
+            "destination": "$query.destination",
+            "departFrom": "$query.departFrom"
+          }},
+          "empty": [
+            {"el": "div", "class": "mx-auto mt-16 flex max-w-md flex-col items-center gap-6", "children": [
+              {"el": "div", "class": "w-40", "children": [{"el": "use", "view": "passStub"}]},
+              {"el": "emptyState", "icon": "PlaneTakeoff", "title": "Nothing leaving on that route", "text": "Try a later date, or clear the airports to see everything we fly.", "action": {"label": "See every flight", "to": "search"}}
+            ]}
+          ],
+          "children": [
+            {"el": "section", "class": "mt-12", "children": [
+              {"el": "h2", "class": "@stubLabel text-xs mb-2", "text": "{weekday:$day.date}, {date:$day.date}"},
+              {"el": "each", "tag": "div", "class": "border-t border-border", "source": "$day.items", "as": "f", "children": [
+                {"el": "a", "to": {"page": "flight", "params": {"id": "$f.id"}}, "class": "@departureRow py-5", "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "span", "class": "@stubValue text-xl", "text": "{time:$f.departureTime}"},
+                    {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$f.flightNumber}"}
+                  ]},
+                  {"el": "span", "class": "flex flex-col gap-1", "children": [
+                    {"el": "span", "class": "flex flex-wrap items-center gap-3 text-3xl font-light tracking-tight text-foreground", "children": [
+                      "{$f.origin}",
+                      {"el": "icon", "icon": "ArrowRight", "class": "size-4 text-muted-foreground"},
+                      "{$f.destination}"
+                    ]},
+                    {"el": "span", "class": "text-xs text-muted-foreground md:hidden", "text": "Arrives {time:$f.arrivalTime}. {$f.seatsBooked} of {$f.capacity} seats taken"}
+                  ]},
+                  {"el": "span", "class": "hidden flex-col md:flex", "children": [
+                    {"el": "span", "class": "@stubLabel", "text": "Arrives"},
+                    {"el": "span", "class": "@stubValue", "text": "{time:$f.arrivalTime}"}
+                  ]},
+                  {"el": "span", "class": "hidden flex-col md:flex", "children": [
+                    {"el": "span", "class": "@stubLabel text-xs", "text": "Seats taken"},
+                    {"el": "span", "class": "@stubValue", "text": "{$f.seatsBooked} of {$f.capacity}"}
+                  ]},
+                  {"el": "span", "class": "flex flex-col items-end", "children": [
+                    {"el": "span", "class": "@stubLabel", "text": "Fare"},
+                    {"el": "span", "class": "@fareFigure", "text": "{money:$f.baseFare}"}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "flight", "surface": "site", "path": "/flights/[id]", "title": "Flight {$page.flight.flightNumber}", "layout": "wide", "load": {"flight": {"entity": "Flight", "by": {"id": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "search", "class": "@quietLink mb-6", "children": [{"el": "icon", "icon": "ArrowLeft", "class": "size-4"}, "All flights"]},
+        {"el": "article", "class": "@boardingPass", "children": [
+          {"el": "div", "class": "@passBody", "children": [
+            {"el": "h1", "class": "@stubLabel text-xs", "text": "Flight {$page.flight.flightNumber}, {$page.flight.origin} to {$page.flight.destination}"},
+            {"el": "div", "class": "@iataPair", "children": [
+              {"el": "span", "text": "{$page.flight.origin}"},
+              {"el": "div", "class": "min-w-0 flex-1", "children": [{"el": "use", "view": "routeArc"}]},
+              {"el": "span", "text": "{$page.flight.destination}"}
+            ]},
+            {
+              "el": "facts",
+              "variant": "list",
+              "parts": {"root": "grid grid-cols-2 gap-6 md:grid-cols-3", "label": "@stubLabel text-xs", "value": "@stubValue mt-1"},
+              "items": [
+                {"label": "Departs", "value": "{date:$page.flight.departureTime}, {time:$page.flight.departureTime}"},
+                {"label": "Arrives", "value": "{date:$page.flight.arrivalTime}, {time:$page.flight.arrivalTime}"},
+                {"label": "Aircraft", "value": "{$page.flight.aircraft}"}
+              ]
+            }
+          ]},
+          {"el": "div", "class": "@tearLine"},
+          {"el": "aside", "class": "@passStub", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@stubLabel text-xs", "text": "Fare per passenger"},
+              {"el": "p", "class": "@fareFigure mt-1", "text": "{money:$page.flight.baseFare}"}
+            ]},
+            {"el": "meter", "value": "$page.flight.seatsBooked", "max": "$page.flight.capacity", "label": "Seats taken", "format": "number", "tone": "neutral", "size": "sm"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-20 md:mt-32", "children": [
+          {"el": "h2", "class": "@passTitle mx-auto mb-8 max-w-4xl", "text": "From this page to the runway"},
+          {"el": "div", "class": "@historySpine", "children": [
+            {"el": "div", "class": "@historyStep", "children": [
+              {"el": "span", "class": "@historyBeaconLive"},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "p", "class": "@stubLabel text-xs", "text": "Now"},
+                {"el": "h3", "class": "mt-1 text-xl font-medium text-foreground", "text": "Book and pay"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-muted-foreground", "text": "You pay in full when you book, at {money:$page.flight.baseFare} for each passenger. We don't hold seats, so yours is confirmed the moment the card clears."},
+                {"el": "div", "class": "@historyActions", "when": {"$page.flight.seatsBooked": {"lt": "$page.flight.capacity"}}, "children": [
+                  {"el": "a", "when": "signedOut", "to": {"page": "book", "params": {"id": "$page.flight.id"}}, "class": "@beaconPill", "text": "Book this flight"},
+                  {"el": "a", "roles": "TRAVELLER", "to": {"page": "book", "params": {"id": "$page.flight.id"}}, "class": "@beaconPill", "text": "Book this flight"},
+                  {"el": "a", "roles": "ADMIN|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER", "to": {"page": "flight-detail", "params": {"id": "$page.flight.id"}}, "class": "@quietLink", "text": "Open in operations"}
+                ]},
+                {"el": "p", "class": "mt-3 font-medium text-foreground", "when": {"$page.flight.seatsBooked": {"gte": "$page.flight.capacity"}}, "text": "This flight is full. Try another departure on the same route."}
+              ]}
+            ]},
+            {"el": "div", "class": "@historyStep", "children": [
+              {"el": "span", "class": "@historyBeacon"},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "p", "class": "@stubLabel text-xs", "text": "Until 24 hours before"},
+                {"el": "h3", "class": "mt-1 text-xl font-medium text-foreground", "text": "Free to cancel"}
+              ]},
+              {"el": "p", "class": "text-muted-foreground", "text": "Cancel from your booking and the whole fare is refunded. Inside 24 hours a booking can't be cancelled or refunded."}
+            ]},
+            {"el": "div", "class": "@historyStep", "children": [
+              {"el": "span", "class": "@historyBeacon"},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "p", "class": "@stubLabel text-xs", "text": "Before departure"},
+                {"el": "h3", "class": "mt-1 text-xl font-medium text-foreground", "text": "Check in online"}
+              ]},
+              {"el": "p", "class": "text-muted-foreground", "text": "When the window opens, a Check in button appears on your booking. Confirm each passport and pick your seats."}
+            ]},
+            {"el": "div", "class": "@historyStep", "children": [
+              {"el": "span", "class": "@historyBeacon"},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "p", "class": "@stubLabel text-xs", "text": "{date:$page.flight.departureTime}"},
+                {"el": "h3", "class": "mt-1 text-xl font-medium text-foreground", "text": "Leaves {$page.flight.origin} at {time:$page.flight.departureTime}"}
+              ]},
+              {"el": "p", "class": "text-muted-foreground", "text": "Flight {$page.flight.flightNumber}. If we ever cancel it, every booking is refunded in full and we email you."}
+            ]},
+            {"el": "div", "class": "@historyStep", "children": [
+              {"el": "span", "class": "@historyBeacon"},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "p", "class": "@stubLabel text-xs", "text": "{date:$page.flight.arrivalTime}"},
+                {"el": "h3", "class": "mt-1 text-xl font-medium text-foreground", "text": "Lands at {$page.flight.destination} at {time:$page.flight.arrivalTime}"}
+              ]},
+              {"el": "p", "class": "text-muted-foreground", "text": "Your receipt stays on your account afterwards."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "help", "surface": "site", "path": "/help", "title": "Help and policies", "layout": "wide", "view": [
+        {"el": "section", "class": "max-w-4xl pt-8 md:pt-16", "children": [
+          {"el": "h1", "class": "text-display ds-display text-foreground", "text": "What to know before you fly"},
+          {"el": "p", "class": "mt-6 max-w-2xl text-lede text-muted-foreground", "text": "The rules below are the same whether you book on this site or over the phone."}
+        ]},
+        {"el": "section", "class": "@longHaulGap grid gap-10 md:grid-cols-[auto_1fr] md:gap-20", "children": [
+          {"el": "p", "class": "@loadFactorLead", "text": "24"},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@passTitle", "text": "Hours before departure: the cancellation line"},
+            {
+              "el": "facts",
+              "variant": "list",
+              "class": "mt-8",
+              "parts": {"root": "divide-y divide-border border-t border-border", "item": "py-5", "label": "@stubLabel", "value": "mt-1 text-base text-foreground"},
+              "items": [
+                {"label": "More than 24 hours before", "value": "Cancel from your booking and the full amount goes back to your card."},
+                {"label": "Inside 24 hours", "value": "A booking can't be cancelled and there is no refund. The Cancel button is no longer offered."},
+                {"label": "If we cancel the flight", "value": "Every confirmed or checked-in booking is cancelled and refunded in full, whatever the hour, and we email you."}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@longHaulGap max-w-4xl", "children": [
+          {"el": "h2", "class": "@stubLabel", "text": "Check-in"},
+          {"el": "p", "class": "@reachLine mt-4", "text": "Online check-in runs inside a window before departure. When it opens, a Check in button appears on your booking."},
+          {"el": "p", "class": "mt-6 max-w-2xl text-muted-foreground", "text": "You'll confirm each passenger's details and passport number, then choose seats. Check-in agents at the airport can do the same for you at the desk."}
+        ]},
+        {"el": "section", "class": "@longHaulGap", "children": [
+          {"el": "h2", "class": "@passTitle mb-8", "text": "Baggage"},
+          {
+            "el": "facts",
+            "variant": "tiles",
+            "parts": {"root": "grid gap-8 sm:grid-cols-3", "label": "@stubLabel", "value": "mt-2 text-title font-light tabular-nums text-foreground", "hint": "mt-2 text-sm text-muted-foreground"},
+            "items": [
+              {"label": "Cabin bag", "value": "10 kg", "hint": "One bag that fits the overhead locker."},
+              {"label": "Checked bag", "value": "23 kg", "hint": "One bag, included in every fare."},
+              {"label": "Personal item", "value": "1", "hint": "A handbag or laptop case under the seat in front."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@longHaulGap max-w-3xl", "children": [
+          {"el": "h2", "class": "@passTitle mb-6", "text": "Changing your plans"},
+          {"el": "accordion", "type": "single", "variant": "plain", "defaultOpen": 0, "items": [
+            {"title": "Can I move my booking to another flight?", "children": [
+              {"el": "p", "class": "text-muted-foreground", "text": "Bookings can't be edited or moved. A change is a cancellation and a new booking, under the same 24-hour rule."}
+            ]},
+            {"title": "Can I add someone to my booking?", "children": [
+              {"el": "p", "class": "text-muted-foreground", "text": "Adding a passenger means making a new booking for them on the same flight, if seats remain."}
+            ]},
+            {"title": "Will my seats be held while I decide?", "children": [
+              {"el": "p", "class": "text-muted-foreground", "text": "No. A booking exists only once payment has gone through, and we don't hold seats before that."}
+            ]},
+            {"title": "Where do I find my receipt?", "children": [
+              {"el": "p", "class": "text-muted-foreground", "text": "Payments and refunds are listed under Receipts in your account."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@longHaulGap max-w-3xl", "children": [
+          {"el": "h2", "class": "@stubLabel text-xs", "text": "Talk to someone"},
+          {"el": "p", "class": "@reachLine mt-4", "text": "An agent can cancel a booking and make you a new one on the same call."},
+          {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-6", "children": [
+            {"el": "a", "href": "tel:+18005550142", "class": "@beaconPill", "children": [{"el": "icon", "icon": "PhoneCall", "class": "size-4"}, "Call +1 800 555 0142"]},
+            {"el": "a", "href": "mailto:desk@skyfare.com", "class": "@quietLink", "text": "desk@skyfare.com"}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "@signInSplit", "children": [
+          {"el": "use", "view": "siteSkyCollage"},
+          {"el": "main", "class": "@signInForm", "children": [
+            {"el": "div", "class": "flex w-full max-w-sm flex-col gap-8", "children": [
+              {"el": "a", "to": "home", "class": "inline-flex items-center gap-2 font-semibold text-foreground", "children": [{"el": "icon", "icon": "PlaneTakeoff", "class": "size-5"}, "SkyFare"]},
+              {"el": "div", "children": [
+                {"el": "h1", "class": "@passTitle", "text": "Show your pass"},
+                {"el": "p", "class": "mt-2 text-muted-foreground", "text": "Sign in to book, check in and see your trips."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "flex flex-col gap-4", "children": [
+                {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@beaconPill w-full", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "First time with us? ",
+                {"el": "a", "to": "register", "class": "text-foreground underline underline-offset-4", "text": "Join SkyFare"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@stubLabel mb-2 text-xs", "text": "Try it as someone else"},
+                {"el": "each", "tag": "div", "class": "border-t border-border", "source": "$auth.demoAccounts", "as": "d", "children": [
+                  {"el": "button", "action": {"signInAs": "$d"}, "class": "flex w-full items-center justify-between gap-4 border-b border-border py-3 text-left hover:bg-muted", "children": [
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "span", "class": "text-sm font-semibold text-foreground", "text": "{$d.label}"},
+                      {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$d.description}"}
+                    ]},
+                    {"el": "icon", "icon": "ArrowRight", "class": "size-4 shrink-0 text-muted-foreground"}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "register", "surface": "site", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "@signInSplit", "children": [
+          {"el": "use", "view": "siteSkyCollage"},
+          {"el": "main", "class": "@signInForm", "children": [
+            {"el": "div", "class": "flex w-full max-w-sm flex-col gap-8", "children": [
+              {"el": "a", "to": "home", "class": "inline-flex items-center gap-2 font-semibold text-foreground", "children": [{"el": "icon", "icon": "PlaneTakeoff", "class": "size-5"}, "SkyFare"]},
+              {"el": "div", "children": [
+                {"el": "h1", "class": "@passTitle", "text": "Get your name on the manifest"},
+                {"el": "p", "class": "mt-2 text-muted-foreground", "text": "You'll need an account to pay, check in and keep your receipts."}
+              ]},
+              {"el": "a", "to": "login", "class": "inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 font-semibold text-primary-foreground", "text": "Join SkyFare"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "Already flying with us? ",
+                {"el": "a", "to": "login", "class": "text-foreground underline underline-offset-4", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "trips-home", "surface": "trips", "path": "/trips", "title": "Your trips", "roles": "TRAVELLER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What is coming up, and everything you have booked with us.", "actions": [
+          {"label": "Find a flight", "to": "search", "variant": "outline", "icon": "PlaneTakeoff"}
+        ]},
+        {"el": "figures", "variant": "lead", "class": "mt-8", "items": [
+          {"label": "Trips booked with SkyFare", "entity": "Booking", "state": ["CONFIRMED", "CHECKED_IN", "FLOWN"], "to": {"page": "my-trips"}},
+          {"label": "Still to fly", "entity": "Booking", "state": ["CONFIRMED", "CHECKED_IN"]},
+          {"label": "Spent on fares", "entity": "Booking", "metric": "sum.totalFare", "state": ["CONFIRMED", "CHECKED_IN", "FLOWN"], "format": "money", "to": {"page": "trip-payments"}}
+        ]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "mt-16",
+          "as": "b",
+          "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "CHECKED_IN"]}, "sort": "bookedAt:asc", "limit": 1},
+          "empty": [
+            {"el": "use", "view": "passStub"},
+            {"el": "emptyState", "icon": "Luggage", "title": "No flights on the way", "text": "Search our routes and your next boarding pass will wait for you here.", "action": {"label": "Find a flight", "to": "search"}}
+          ],
+          "children": [
+            {"el": "article", "class": "@boardingPass", "children": [
+              {"el": "div", "class": "@passBody", "children": [
+                {"el": "p", "class": "@stubLabel text-xs", "text": "Coming up"},
+                {"el": "div", "class": "@iataPair", "children": [
+                  {"el": "span", "text": "{$b.flight.origin}"},
+                  {"el": "use", "view": "routeArc"},
+                  {"el": "span", "text": "{$b.flight.destination}"}
+                ]},
+                {"el": "dl", "class": "grid grid-cols-2 gap-4 md:grid-cols-3", "children": [
+                  {"el": "div", "children": [
+                    {"el": "dt", "class": "@stubLabel text-xs", "text": "Flight"},
+                    {"el": "dd", "class": "@stubValue", "text": "{$b.flight.flightNumber}"}
+                  ]},
+                  {"el": "div", "children": [
+                    {"el": "dt", "class": "@stubLabel text-xs", "text": "Total fare"},
+                    {"el": "dd", "class": "@stubValue", "text": "{money:$b.totalFare}"}
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "@tearLine"},
+              {"el": "div", "class": "@passStub", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@stubLabel text-xs", "text": "Booking reference"},
+                  {"el": "a", "class": "@bookingReference text-foreground", "to": {"page": "trip", "params": {"id": "$b.id"}}, "text": "{$b.reference}"}
+                ]},
+                {"el": "div", "children": [{"el": "status", "value": "$b.state", "audience": "customer"}]},
+                {"el": "div", "class": "flex flex-col gap-2", "when": {"$b.state": "CONFIRMED"}, "children": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Check in online once the window opens, and pick your seats."},
+                  {"el": "a", "class": "@beaconPill", "to": {"page": "trip-check-in", "params": {"id": "$b.id"}}, "text": "Check in"}
+                ]},
+                {"el": "a", "class": "@quietPill", "when": {"$b.state": "CHECKED_IN"}, "to": {"page": "trip", "params": {"id": "$b.id"}}, "text": "See your seats"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "text-title", "text": "Upcoming"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4 border-t border-border",
+            "as": "b",
+            "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "CHECKED_IN"]}, "sort": "bookedAt:asc", "limit": 20},
+            "empty": [
+              {"el": "p", "class": "py-4 text-muted-foreground", "text": "Nothing else booked. Your next trip will be listed here once you have paid for it."}
+            ],
+            "children": [
+              {"el": "div", "class": "@departureRow", "children": [
+                {"el": "a", "class": "@bookingReference text-sm text-foreground", "to": {"page": "trip", "params": {"id": "$b.id"}}, "text": "{$b.reference}"},
+                {"el": "span", "class": "font-semibold", "text": "{$b.flight.origin} to {$b.flight.destination}"},
+                {"el": "span", "class": "hidden text-sm text-muted-foreground md:block", "text": "{$b.flight.flightNumber}"},
+                {"el": "span", "class": "hidden text-right text-sm md:block", "text": "{money:$b.totalFare}"},
+                {"el": "div", "children": [{"el": "status", "value": "$b.state", "audience": "customer"}]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+            {"el": "h2", "class": "text-title", "text": "Recently"},
+            {"el": "a", "class": "text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground", "to": "my-trips", "text": "All my trips"}
+          ]},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "as": "b",
+            "caption": "Trips you have flown or cancelled",
+            "source": {"entity": "Booking", "filter": {"state": ["FLOWN", "CANCELLED"]}, "sort": "bookedAt:desc", "limit": 5},
+            "columns": [
+              {"label": "Reference", "value": "{$b.reference}"},
+              {"label": "Route", "value": "{$b.flight.origin} to {$b.flight.destination}"},
+              {"label": "Booked", "value": "{date:$b.bookedAt}", "hide": "sm"},
+              {"label": "Fare", "value": "{money:$b.totalFare}", "align": "end"},
+              {"label": "Status", "status": "$b.state"}
+            ],
+            "to": {"page": "trip", "params": {"id": "$b.id"}},
+            "empty": "Flights you have taken or cancelled will be kept here."
+          }
+        ]}
+      ]},
+      {"id": "book", "surface": "trips", "path": "/trips/book/[id]", "title": "Book this flight", "roles": "TRAVELLER", "layout": "wide", "load": {"f": {"entity": "Flight", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "children": [
+          {"el": "div", "class": "@formPass", "children": [
+            {"el": "a", "class": "text-sm text-muted-foreground hover:text-foreground", "to": {"page": "flight", "params": {"id": "$page.f.id"}}, "text": "Back to this flight"},
+            {"el": "h1", "class": "sr-only", "text": "Book this flight"},
+            {"el": "div", "class": "mt-6 flex flex-col gap-4", "children": [
+              {"el": "div", "class": "@iataPair", "children": [
+                {"el": "span", "text": "{$page.f.origin}"},
+                {"el": "use", "view": "routeArc"},
+                {"el": "span", "text": "{$page.f.destination}"}
+              ]},
+              {"el": "dl", "class": "grid grid-cols-2 gap-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@stubLabel", "text": "Flight"},
+                  {"el": "dd", "class": "@stubValue", "text": "{$page.f.flightNumber}"}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@stubLabel", "text": "Departs"},
+                  {"el": "dd", "class": "@stubValue", "text": "{datetime:$page.f.departureTime}"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "mt-8", "when": {"$page.f.state": "SCHEDULED"}, "children": [
+              {"el": "p", "class": "mb-4 text-sm text-muted-foreground", "text": "Choose flight {$page.f.flightNumber} below, then tell us who to contact about this trip. Choose Website for how you booked."},
+              {"el": "block", "block": {
+                "type": "form",
+                "entity": "Booking",
+                "mode": "create",
+                "fields": ["flight", "contactName", "contactEmail", "contactPhone", "channel"],
+                "onSuccess": {"page": "my-trips", "toast": "Booking saved. You will find it under My trips."}
+              }}
+            ]},
+            {"el": "div", "class": "mt-8", "when": {"$page.f.state": ["DEPARTED", "CANCELLED"]}, "children": [
+              {"el": "emptyState", "icon": "Ban", "title": "This flight is no longer on sale", "text": "Search our other departures on the same route.", "action": {"label": "Find a flight", "to": "search"}}
+            ]},
+            {"el": "div", "class": "@tearLine mt-8 flex items-end justify-between gap-6 pt-6 md:border-l-0 md:border-t", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@stubLabel", "text": "Fare per passenger"},
+                {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "Your total is this fare multiplied by the number of passengers, paid in full."}
+              ]},
+              {"el": "p", "class": "@fareFigure shrink-0", "text": "{money:$page.f.baseFare}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-trips", "surface": "trips", "path": "/trips/bookings", "title": "My trips", "roles": "TRAVELLER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every booking you have made with us, by reference.", "actions": [{"label": "Find a flight", "to": "search", "icon": "PlaneTakeoff"}]},
+        {"el": "form", "class": "mt-6 flex max-w-xl items-center gap-3", "action": {"query": "my-trips"}, "initial": {"q": "$query.q"}, "children": [
+          {"el": "input", "name": "q", "type": "text", "label": "Search my trips", "placeholder": "Booking reference or contact name", "class": "w-full rounded-full border border-border bg-card px-5 py-2 text-sm text-foreground"},
+          {"el": "button", "class": "@quietPill", "action": "submit", "text": "Search"}
+        ]},
+        {"el": "tabs", "class": "mt-8", "param": "tab", "tabs": [
+          {"id": "upcoming", "label": "Upcoming", "count": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "CHECKED_IN"]}}, "children": [
+            {
+              "el": "dataTable",
+              "as": "b",
+              "caption": "Upcoming trips",
+              "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "CHECKED_IN"]}, "query": {"q": "$query.q"}, "sort": "bookedAt:desc", "limit": 50},
+              "columns": [
+                {"label": "Reference", "value": "{$b.reference}"},
+                {"label": "Route", "value": "{$b.flight.origin} to {$b.flight.destination}"},
+                {"label": "Flight", "value": "{$b.flight.flightNumber}", "hide": "sm"},
+                {"label": "Booked", "value": "{date:$b.bookedAt}", "hide": "md"},
+                {"label": "Fare", "value": "{money:$b.totalFare}", "align": "end"},
+                {"label": "Status", "status": "$b.state"}
+              ],
+              "to": {"page": "trip", "params": {"id": "$b.id"}},
+              "empty": "Nothing booked ahead. Use Find a flight to plan your next trip."
+            }
+          ]},
+          {"id": "flown", "label": "Flown", "count": {"entity": "Booking", "filter": {"state": ["FLOWN"]}}, "children": [
+            {
+              "el": "dataTable",
+              "as": "b",
+              "caption": "Trips you have flown",
+              "source": {"entity": "Booking", "filter": {"state": ["FLOWN"]}, "query": {"q": "$query.q"}, "sort": "bookedAt:desc", "limit": 50},
+              "columns": [
+                {"label": "Reference", "value": "{$b.reference}"},
+                {"label": "Route", "value": "{$b.flight.origin} to {$b.flight.destination}"},
+                {"label": "Flight", "value": "{$b.flight.flightNumber}", "hide": "sm"},
+                {"label": "Booked", "value": "{date:$b.bookedAt}", "hide": "md"},
+                {"label": "Fare", "value": "{money:$b.totalFare}", "align": "end"},
+                {"label": "Status", "status": "$b.state"}
+              ],
+              "to": {"page": "trip", "params": {"id": "$b.id"}},
+              "empty": "No flights taken yet. They will be kept here after you land."
+            }
+          ]},
+          {"id": "cancelled", "label": "Cancelled", "count": {"entity": "Booking", "filter": {"state": ["CANCELLED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "as": "b",
+              "caption": "Cancelled bookings",
+              "source": {"entity": "Booking", "filter": {"state": ["CANCELLED"]}, "query": {"q": "$query.q"}, "sort": "bookedAt:desc", "limit": 50},
+              "columns": [
+                {"label": "Reference", "value": "{$b.reference}"},
+                {"label": "Route", "value": "{$b.flight.origin} to {$b.flight.destination}"},
+                {"label": "Flight", "value": "{$b.flight.flightNumber}", "hide": "sm"},
+                {"label": "Booked", "value": "{date:$b.bookedAt}", "hide": "md"},
+                {"label": "Fare", "value": "{money:$b.totalFare}", "align": "end"},
+                {"label": "Status", "status": "$b.state"}
+              ],
+              "to": {"page": "trip", "params": {"id": "$b.id"}},
+              "empty": "No cancelled bookings. Any you cancel, and their refunds, will show here."
+            }
+          ]}
+        ]}
+      ]},
+      {
+        "id": "trip",
+        "surface": "trips",
+        "path": "/trips/bookings/[id]",
+        "title": "Booking {$page.b.reference}",
+        "roles": "TRAVELLER",
+        "layout": "wide",
+        "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}}, "f": {"entity": "Flight", "by": {"id": "$page.b.flight"}}},
+        "view": [
+          {"el": "a", "class": "text-sm text-muted-foreground hover:text-foreground", "to": "my-trips", "text": "Back to my trips"},
+          {"el": "article", "class": "@boardingPass mt-4", "children": [
+            {"el": "div", "class": "@passBody", "children": [
+              {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4", "children": [
+                {"el": "h1", "class": "@bookingReference text-title", "text": "{$page.b.reference}"},
+                {"el": "div", "children": [
+                  {"el": "status", "value": "$page.b.state", "audience": "customer", "size": "lg"}
+                ]}
+              ]},
+              {"el": "div", "class": "@iataPair", "children": [
+                {"el": "span", "text": "{$page.b.flight.origin}"},
+                {"el": "use", "view": "routeArc"},
+                {"el": "span", "text": "{$page.b.flight.destination}"}
+              ]},
+              {"el": "dl", "class": "grid grid-cols-2 gap-4 md:grid-cols-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@stubLabel", "text": "Flight"},
+                  {"el": "dd", "class": "@stubValue", "text": "{$page.b.flight.flightNumber}"}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@stubLabel", "text": "Departs"},
+                  {"el": "dd", "class": "@stubValue", "text": "{datetime:$page.f.departureTime}"}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@stubLabel", "text": "Arrives"},
+                  {"el": "dd", "class": "@stubValue", "text": "{datetime:$page.f.arrivalTime}"}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@stubLabel", "text": "Total fare"},
+                  {"el": "dd", "class": "@fareFigure", "text": "{money:$page.b.totalFare}"}
+                ]}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Booked for {$page.b.contactName}, {$page.b.contactEmail}"}
+            ]},
+            {"el": "div", "class": "@tearLine"},
+            {"el": "div", "class": "@passStub", "children": [
+              {"el": "p", "class": "@stubLabel", "text": "Passengers and seats"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "flex flex-col gap-3",
+                "source": "$page.b.passengers",
+                "as": "p",
+                "children": [
+                  {"el": "li", "class": "flex items-center justify-between gap-3", "children": [
+                    {"el": "span", "class": "text-sm font-semibold", "text": "{$p.fullName}"},
+                    {"el": "span", "class": "@seatChip", "when": {"$p.seat": {"isNull": false}}, "text": "{$p.seat}"},
+                    {"el": "span", "class": "text-xs text-muted-foreground", "when": {"$p.seat": {"isNull": true}}, "text": "No seat yet"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No passengers are named on this booking yet."}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "section", "class": "@historySpine mt-16", "label": "The story of this booking", "children": [
+            {"el": "div", "class": "@historyStep", "children": [
+              {"el": "div", "class": "@historyBeacon"},
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-lg font-semibold", "text": "Booked and paid"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "{datetime:$page.b.bookedAt}, {money:$page.b.totalFare} in full"},
+                {"el": "div", "class": "@historyActions", "when": {"$page.b.state": "CONFIRMED"}, "children": [
+                  {"el": "button", "class": "@quietPill", "action": {"transition": "bookingFlow.cancel", "record": "$page.b"}, "text": "Cancel this booking", "pendingText": "Cancelling…"}
+                ]},
+                {"el": "p", "class": "mt-2 text-xs text-muted-foreground", "when": {"$page.b.state": "CONFIRMED"}, "text": "You can cancel for a full refund until 24 hours before departure. After that, the booking can no longer be cancelled."}
+              ]},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "flex flex-col gap-3",
+                "source": "$page.b.payments",
+                "as": "pay",
+                "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-3 border-b border-border pb-3", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "@stubLabel", "text": "{$pay.method}"},
+                      {"el": "p", "class": "@stubValue", "text": "{money:$pay.amount}"},
+                      {"el": "p", "class": "text-xs text-muted-foreground", "text": "{datetime:$pay.paidAt}"}
+                    ]},
+                    {"el": "div", "children": [{"el": "status", "value": "$pay.state", "variant": "pill", "size": "sm"}]}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No payment on this booking yet. Your receipts are kept under Receipts."}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "@historyStep", "when": {"$page.b.state": ["CONFIRMED", "CHECKED_IN", "FLOWN"]}, "children": [
+              {"el": "div", "class": "@historyBeacon", "classIf": [{"when": {"$page.b.state": "CONFIRMED"}, "class": "@historyBeaconLive"}]},
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-lg font-semibold", "text": "Check-in open"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Confirm each passenger's passport details and choose seats once the window before departure opens."}
+              ]},
+              {"el": "div", "class": "@historyActions", "when": {"$page.b.state": "CONFIRMED"}, "children": [
+                {"el": "a", "class": "@beaconPill", "to": {"page": "trip-check-in", "params": {"id": "$page.b.id"}}, "text": "Check in"},
+                {"el": "countdown", "to": "$page.f.departureTime", "prefix": "Departs in", "variant": "text", "warnBelow": 1440, "doneText": "Departure time has passed"}
+              ]}
+            ]},
+            {"el": "div", "class": "@historyStep", "when": {"$page.b.state": ["CONFIRMED", "CHECKED_IN", "FLOWN"]}, "children": [
+              {"el": "div", "class": "@historyBeacon", "classIf": [{"when": {"$page.b.state": "CHECKED_IN"}, "class": "@historyBeaconLive"}]},
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-lg font-semibold", "text": "Checked in"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.b.checkedInAt": {"isNull": false}}, "text": "{datetime:$page.b.checkedInAt}"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.b.checkedInAt": {"isNull": true}}, "text": "Not yet. Your seats show on the pass above once you have checked in."}
+              ]},
+              {"el": "div"}
+            ]},
+            {"el": "div", "class": "@historyStep", "when": {"$page.b.state": ["CONFIRMED", "CHECKED_IN", "FLOWN"]}, "children": [
+              {"el": "div", "class": "@historyBeacon", "classIf": [{"when": {"$page.b.state": "FLOWN"}, "class": "@historyBeaconLive"}]},
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-lg font-semibold", "text": "Flown"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.b.state": "FLOWN"}, "text": "Thank you for flying with SkyFare."},
+                {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.b.state": ["CONFIRMED", "CHECKED_IN"]}, "text": "Scheduled to leave {datetime:$page.f.departureTime}"}
+              ]},
+              {"el": "div"}
+            ]},
+            {"el": "div", "class": "@historyStep", "when": {"$page.b.state": "CANCELLED"}, "children": [
+              {"el": "div", "class": "@historyBeaconLive"},
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-lg font-semibold", "text": "Cancelled and refunded"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.b.cancelledAt": {"isNull": false}}, "text": "{datetime:$page.b.cancelledAt}"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.b.cancelReason": {"isNull": false}}, "text": "{$page.b.cancelReason}"}
+              ]},
+              {"el": "div", "class": "@historyActions", "children": [
+                {"el": "a", "class": "@quietPill", "to": "search", "text": "Book another flight"}
+              ]}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "trip-check-in", "surface": "trips", "path": "/trips/bookings/[id]/check-in", "title": "Online check-in", "roles": "TRAVELLER", "layout": "wide", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "label": "Online check-in", "children": [
+          {"el": "div", "class": "@formPass flex flex-col gap-8", "children": [
+            {
+              "el": "pageHeader",
+              "back": {"to": {"page": "trip", "params": {"id": "$page.b.id"}}, "label": "Back to this booking"},
+              "title": "Check in for flight {$page.b.flight}",
+              "lead": "Read each name as it appears on the passport. These are the people who will board."
+            },
+            {"el": "div", "children": [
+              {"el": "p", "class": "@stubLabel", "text": "Booking reference"},
+              {"el": "p", "class": "@bookingReference text-2xl", "text": "{$page.b.reference}"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "divide-y divide-border border-y border-border",
+              "source": {"entity": "Passenger", "filter": {"where": {"booking": "$page.b"}}, "sort": "fullName:asc", "limit": 20},
+              "as": "p",
+              "empty": [
+                {"el": "emptyState", "icon": "UserCheck", "title": "No passengers on this booking", "text": "Call reservations and quote your reference so an agent can look into it."}
+              ],
+              "children": [
+                {"el": "div", "class": "grid grid-cols-2 gap-x-6 gap-y-4 py-6 md:grid-cols-[1fr_8rem_8rem_auto]", "children": [
+                  {"el": "div", "class": "col-span-2 md:col-span-1", "children": [
+                    {"el": "p", "class": "@stubLabel", "text": "Name on passport"},
+                    {"el": "p", "class": "text-xl font-medium text-foreground", "text": "{$p.fullName}"}
+                  ]},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@stubLabel", "text": "Date of birth"},
+                    {"el": "p", "class": "@stubValue", "text": "{date:$p.dateOfBirth}"}
+                  ]},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@stubLabel", "text": "Passport"},
+                    {"el": "p", "class": "@stubValue", "when": {"$p.passportNumber": {"isNull": false}}, "text": "{$p.passportNumber}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$p.passportNumber": {"isNull": true}}, "text": "Show it at the desk"}
+                  ]},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@stubLabel", "text": "Seat"},
+                    {"el": "span", "class": "@seatChip", "when": {"$p.seat": {"isNull": false}}, "text": "{$p.seat}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$p.seat": {"isNull": true}}, "text": "Given at the desk"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "A name, passport or seat looks wrong? Our check-in agents can correct it at the airport desk before you board."},
+            {"el": "div", "class": "flex flex-col gap-4 border-t border-dashed border-border pt-6 md:flex-row md:items-center md:justify-between", "when": {"$page.b.state": "CONFIRMED"}, "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "The button works once the check-in window for your flight is open."},
+              {"el": "button", "action": {"transition": "bookingFlow.checkIn", "record": "$page.b"}, "unavailable": "disable", "text": "Check in everyone", "pendingText": "Checking in…", "onDone": {"to": {"page": "trip", "params": {"id": "$page.b.id"}}}}
+            ]},
+            {"el": "div", "class": "border-t border-dashed border-border pt-6", "when": {"$page.b.state": "CHECKED_IN"}, "children": [
+              {"el": "p", "class": "@reachLine", "text": "You're checked in."},
+              {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "Have your passport ready at the gate."}
+            ]},
+            {"el": "div", "class": "border-t border-dashed border-border pt-6", "when": {"$page.b.state": ["FLOWN", "CANCELLED"]}, "children": [
+              {"el": "p", "class": "text-muted-foreground", "text": "Check-in is closed for this booking."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "trip-payments", "surface": "trips", "path": "/trips/payments", "title": "Receipts", "roles": "TRAVELLER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "title": "Receipts", "lead": "What you paid for each booking, and what came back."},
+        {"el": "form", "class": "mb-6 flex max-w-md items-end gap-3", "action": {"query": "trip-payments"}, "initial": {"q": "$query.q"}, "children": [
+          {"el": "input", "name": "q", "type": "text", "label": "Search receipts", "placeholder": "Booking reference"},
+          {"el": "button", "action": "submit", "class": "shrink-0", "text": "Search"}
+        ]},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "paid", "label": "Paid", "children": [
+            {
+              "el": "dataTable",
+              "caption": "Paid bookings",
+              "as": "r",
+              "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "CHECKED_IN", "FLOWN"]}, "query": {"q": "$query.q"}, "sort": "bookedAt:desc", "limit": 50},
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Flight", "value": "{$r.flight}"},
+                {"label": "Paid on", "value": "{date:$r.bookedAt}", "hide": "sm"},
+                {"label": "Trip status", "status": "$r.state", "hide": "sm"},
+                {"label": "Amount", "value": "{money:$r.totalFare}", "align": "end"}
+              ],
+              "to": {"page": "trip", "params": {"id": "$r.id"}},
+              "empty": "No payments found. Your receipt appears here as soon as you book a flight."
+            }
+          ]},
+          {"id": "refunded", "label": "Refunded", "children": [
+            {
+              "el": "dataTable",
+              "caption": "Refunded bookings",
+              "as": "r",
+              "source": {"entity": "Booking", "filter": {"state": ["CANCELLED"]}, "query": {"q": "$query.q"}, "sort": "cancelledAt:desc", "limit": 50},
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Flight", "value": "{$r.flight}"},
+                {"label": "Refunded on", "value": "{date:$r.cancelledAt}", "hide": "sm"},
+                {"label": "Refunded", "value": "{money:$r.totalFare}", "align": "end"}
+              ],
+              "to": {"page": "trip", "params": {"id": "$r.id"}},
+              "empty": "No refunds found. If you cancel more than 24 hours before departure, the full fare shows here."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "trip-notifications", "surface": "trips", "path": "/trips/notifications", "title": "Notifications", "roles": "TRAVELLER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Notifications", "lead": "Booking confirmations, refunds and word of any cancelled flight."},
+        {"el": "block", "block": {"type": "notifications", "limit": 50}}
+      ]},
+      {"id": "profile", "surface": "trips", "path": "/trips/profile", "title": "Profile", "roles": "TRAVELLER", "layout": "wide", "load": {"me": {"principal": "Traveller"}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "label": "Your details", "children": [
+          {"el": "div", "class": "@formPass flex flex-col gap-6", "children": [
+            {"el": "pageHeader", "title": "Your details", "lead": "Confirmations, refunds and flight changes reach you here. Use your name as it appears on your passport."},
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Traveller",
+              "mode": "edit",
+              "record": "me",
+              "fields": ["fullName", "email", "phone"],
+              "onSuccess": {"page": "profile", "toast": "Your details are saved."}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "ops-dashboard", "surface": "ops", "path": "/ops", "title": "Operations dashboard", "roles": "ADMIN|OPERATIONS_MANAGER", "layout": "wide", "view": [
+        {"el": "div", "class": "@boardingPass", "children": [
+          {"el": "div", "class": "@passBody", "children": [
+            {"el": "h1", "class": "@opsHeading", "text": "Operations"},
+            {"el": "figures", "variant": "lead", "items": [
+              {"label": "Seats sold on flights still to depart", "entity": "Flight", "state": ["SCHEDULED"], "metric": "sum.seatsBooked", "hint": "Set against the seats on offer beside it, this is the load factor.", "to": "flights"},
+              {"label": "Seats on offer", "entity": "Flight", "state": ["SCHEDULED"], "metric": "sum.capacity"},
+              {"label": "Revenue, last 7 days", "entity": "Payment", "state": ["PAID"], "metric": "sum.amount", "period": "7d", "format": "money", "compare": true, "to": "payments"},
+              {"label": "Bookings, last 7 days", "entity": "Booking", "period": "7d", "compare": true, "to": "bookings"}
+            ]}
+          ]},
+          {"el": "div", "class": "@tearLine"},
+          {"el": "div", "class": "@passStub", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@stubLabel text-xs", "text": "Next departure"},
+              {
+                "el": "each",
+                "as": "n",
+                "source": {"entity": "Flight", "filter": {"state": ["SCHEDULED"]}, "range": {"days": 30}, "sort": "departureTime:asc", "limit": 1},
+                "empty": [
+                  {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "No departures on the schedule."}
+                ],
+                "children": [
+                  {"el": "a", "to": {"page": "flight-detail", "params": {"id": "$n.id"}}, "class": "mt-2 block text-3xl font-light tracking-tight text-foreground hover:underline", "text": "{$n.origin} → {$n.destination}"},
+                  {"el": "p", "class": "@stubValue mt-1", "text": "{$n.flightNumber}, {time:$n.departureTime}"},
+                  {"el": "countdown", "to": "$n.departureTime", "prefix": "Leaves in", "doneText": "Due out now", "class": "mt-1 text-sm text-muted-foreground"}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "flex flex-col gap-2", "children": [
+              {"el": "a", "to": "flight-new", "class": "@pillAction", "text": "New flight"},
+              {"el": "a", "to": "ops-reports", "class": "@pillQuiet", "text": "Reports"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 border-b border-border pb-3", "children": [
+            {"el": "h2", "class": "@opsHeading", "text": "Next three days, emptiest first"},
+            {"el": "a", "to": "flights", "class": "text-sm text-muted-foreground hover:text-foreground", "text": "All flights"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "as": "f",
+            "source": {"entity": "Flight", "filter": {"state": ["SCHEDULED"]}, "range": {"days": 3}, "sort": "seatsBooked:asc", "limit": 20},
+            "empty": [
+              {"el": "emptyState", "icon": "PlaneTakeoff", "title": "Nothing departs in the next three days", "text": "Put a flight on sale so there is something to fill.", "action": {"label": "New flight", "to": "flight-new"}, "class": "mt-6"}
+            ],
+            "children": [
+              {"el": "div", "class": "@departureRow", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@stubValue", "text": "{time:$f.departureTime}"},
+                  {"el": "p", "class": "@stubLabel", "text": "{weekday:$f.departureTime}"}
+                ]},
+                {"el": "a", "to": {"page": "flight-detail", "params": {"id": "$f.id"}}, "class": "text-xl font-light tracking-tight text-foreground hover:underline md:text-2xl", "text": "{$f.origin} → {$f.destination}"},
+                {"el": "span", "class": "hidden text-sm text-muted-foreground md:block", "text": "{$f.flightNumber}"},
+                {"el": "div", "class": "hidden md:block", "children": [
+                  {"el": "meter", "value": "$f.seatsBooked", "max": "$f.capacity", "format": "hidden", "tone": "neutral", "size": "sm"}
+                ]},
+                {"el": "p", "class": "@stubValue whitespace-nowrap text-right text-sm", "text": "{$f.seatsBooked} of {$f.capacity} sold"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "mt-14 grid gap-10 lg:grid-cols-[2fr_1fr]", "children": [
+          {"el": "chart", "source": {"entity": "Payment", "filter": {"state": ["PAID"]}, "limit": 100}, "field": "amount", "date": "paidAt", "by": "day", "periods": 14, "variant": "area", "format": "money", "title": "Revenue per day", "compare": true},
+          {
+            "el": "chart",
+            "type": "bars",
+            "source": {"entity": "Flight", "filter": {"state": ["SCHEDULED"]}, "sort": "departureTime:asc", "limit": 12},
+            "field": "seatsBooked",
+            "group": "flightNumber",
+            "format": "number",
+            "title": "Seats sold per flight"
+          }
+        ]}
+      ]},
+      {"id": "agent-dashboard", "surface": "ops", "path": "/ops/desk-overview", "title": "Reservations overview", "roles": "RESERVATIONS_AGENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Reservations overview", "lead": "Who has called today, what is leaving soon, and what has just been given up.", "actions": [{"label": "New phone booking", "to": "booking-new", "icon": "PhoneCall"}]},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Phone bookings today", "entity": "Booking", "metric": "by.channel.PHONE", "period": "today", "compare": true, "to": {"page": "bookings"}},
+          {"label": "Website bookings today", "entity": "Booking", "metric": "by.channel.WEB", "period": "today"},
+          {"label": "Confirmed, yet to check in", "entity": "Booking", "state": ["CONFIRMED"]},
+          {"label": "Cancelled", "hint": "Of those booked in the last 7 days", "entity": "Booking", "state": ["CANCELLED"], "period": "7d"}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "@stubLabel text-xs mb-3", "text": "Today's phone bookings"},
+          {
+            "el": "dataTable",
+            "variant": "lined",
+            "as": "b",
+            "source": {"entity": "Booking", "filter": {"where": {"channel": "PHONE"}}, "range": {"days": 1}, "sort": "bookedAt:desc", "limit": 30},
+            "columns": [
+              {"label": "Reference", "value": "{$b.reference}"},
+              {"label": "Flight", "value": "{$b.flight}"},
+              {"label": "Caller", "value": "{$b.contactName}"},
+              {"label": "Phone", "value": "{$b.contactPhone}", "hide": "md"},
+              {"label": "Booked", "value": "{time:$b.bookedAt}", "hide": "sm"},
+              {"label": "Total fare", "value": "{money:$b.totalFare}", "align": "end"},
+              {"label": "Status", "status": "$b.state"}
+            ],
+            "to": {"page": "booking-detail", "params": {"id": "$b.id"}},
+            "empty": "No phone bookings yet today. When the next caller is ready, start a new phone booking.",
+            "caption": "Today's phone bookings",
+            "parts": {"card": "text-xs"}
+          }
+        ]},
+        {"el": "div", "class": "mt-16 grid gap-12 lg:grid-cols-[2fr_1fr]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@stubLabel text-xs mb-3", "text": "Leaving in the next 7 days"},
+            {"el": "use", "view": "opsFlightLineHead"},
+            {
+              "el": "each",
+              "tag": "div",
+              "as": "f",
+              "source": {"entity": "Flight", "filter": {"state": ["SCHEDULED"]}, "range": {"days": 7}, "sort": "departureTime:asc", "limit": 10},
+              "empty": [
+                {"el": "emptyState", "icon": "PlaneTakeoff", "title": "Nothing leaves in the next 7 days", "text": "Later departures are on the flights list.", "action": {"label": "See all flights", "to": "flights"}}
+              ],
+              "children": [{"el": "use", "view": "opsFlightLine", "with": {"f": "$f"}}]
+            }
+          ]},
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "@stubLabel text-xs mb-3", "text": "Just cancelled"},
+            {
+              "el": "each",
+              "tag": "div",
+              "as": "c",
+              "source": {"entity": "Booking", "filter": {"state": ["CANCELLED"]}, "sort": "cancelledAt:desc", "limit": 6},
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "No cancellations to look back on. Any you make will be listed here."}
+              ],
+              "children": [
+                {"el": "a", "class": "block border-b border-border py-3 hover:bg-muted", "to": {"page": "booking-detail", "params": {"id": "$c.id"}}, "children": [
+                  {"el": "span", "class": "@bookingReference block text-sm", "text": "{$c.reference}"},
+                  {"el": "span", "class": "block text-sm text-foreground", "text": "{$c.contactName}"},
+                  {"el": "span", "class": "block text-xs text-muted-foreground", "text": "{relative:$c.cancelledAt}"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "checkin-desk", "surface": "ops", "path": "/ops/check-in", "title": "Check-in desk", "roles": "CHECK_IN_AGENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Check-in desk", "lead": "Earliest departure first. Check in each booking, then mark the flight departed when the doors close."},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Passengers flying today", "entity": "Flight", "metric": "sum.seatsBooked", "period": "today", "state": ["SCHEDULED", "DEPARTED"], "hint": "Seats booked on today's departures"},
+          {"label": "Checked in today", "entity": "Passenger", "period": "today"},
+          {"label": "Departures still to go", "entity": "Flight", "period": "today", "state": ["SCHEDULED"]}
+        ]},
+        {
+          "el": "each",
+          "as": "f",
+          "class": "mt-16 flex flex-col gap-20",
+          "source": {"entity": "Flight", "filter": {"state": ["SCHEDULED"]}, "range": {"days": 1}, "sort": "departureTime:asc", "limit": 20},
+          "empty": [
+            {"el": "use", "view": "passStub"},
+            {"el": "emptyState", "icon": "PlaneTakeoff", "title": "No departures left today", "text": "Tomorrow's flights appear here at midnight. Passengers from earlier flights are in the manifest.", "action": {"label": "Open the manifest", "to": "passengers"}}
+          ],
+          "children": [
+            {"el": "section", "label": "Departure {$f.flightNumber}", "children": [
+              {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6 border-b border-border pb-4", "children": [
+                {"el": "div", "class": "flex flex-col gap-2", "children": [
+                  {"el": "a", "class": "@stubLabel hover:text-foreground", "to": {"page": "flight-detail", "params": {"id": "$f.id"}}, "text": "Flight {$f.flightNumber}"},
+                  {"el": "div", "class": "@routeSmall", "children": [
+                    {"el": "span", "text": "{$f.origin}"},
+                    {"el": "icon", "icon": "ArrowRight", "class": "size-6 text-muted-foreground"},
+                    {"el": "span", "text": "{$f.destination}"}
+                  ]}
+                ]},
+                {"el": "div", "class": "flex flex-wrap items-end gap-8", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@stubLabel", "text": "Departs"},
+                    {"el": "p", "class": "@stubValue", "text": "{time:$f.departureTime}"}
+                  ]},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@stubLabel", "text": "Waiting"},
+                    {"el": "stat", "class": "@stubValue", "source": {
+                      "entity": "Booking",
+                      "filter": {"state": ["CONFIRMED"], "where": {"flight": "$f"}}
+                    }}
+                  ]},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@stubLabel", "text": "Checked in"},
+                    {"el": "stat", "class": "@stubValue", "source": {
+                      "entity": "Booking",
+                      "filter": {"state": ["CHECKED_IN"], "where": {"flight": "$f"}}
+                    }}
+                  ]},
+                  {"el": "button", "class": "@pillQuiet", "action": {"transition": "flightFlow.depart", "record": "$f"}, "text": "Mark departed", "pendingText": "Marking…"}
+                ]}
+              ]},
+              {
+                "el": "each",
+                "as": "b",
+                "class": "flex flex-col",
+                "live": 30,
+                "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED"], "where": {"flight": "$f"}}, "sort": "bookedAt:asc", "limit": 100},
+                "empty": [
+                  {"el": "p", "class": "py-6 text-sm text-muted-foreground", "text": "Nobody is waiting on this flight. Mark it departed when the doors close."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@departureRow", "children": [
+                    {"el": "a", "class": "@bookingReference text-sm", "to": {"page": "booking-detail", "params": {"id": "$b.id"}}, "text": "{$b.reference}"},
+                    {"el": "each", "as": "p", "class": "flex flex-wrap gap-x-5 gap-y-2", "source": {"entity": "Passenger", "filter": {"where": {"booking": "$b"}}, "limit": 20}, "children": [
+                      {"el": "a", "class": "inline-flex items-center gap-2 text-sm text-foreground hover:text-accent", "to": {"page": "seat-assign", "params": {"id": "$p.id"}}, "children": [
+                        {"el": "span", "text": "{$p.fullName}"},
+                        {"el": "span", "class": "@seatChip", "when": {"$p.seat": {"isNull": false}}, "text": "{$p.seat}"},
+                        {"el": "span", "class": "text-xs text-muted-foreground", "when": {"$p.seat": {"isNull": true}}, "text": "Assign seat"}
+                      ]}
+                    ]},
+                    {"el": "p", "class": "hidden truncate text-sm text-muted-foreground md:block", "text": "{$b.contactName}"},
+                    {"el": "p", "class": "hidden text-sm text-muted-foreground md:block", "text": "{$b.channel}"},
+                    {"el": "button", "class": "@pillAction", "action": {"transition": "bookingFlow.checkIn", "record": "$b"}, "text": "Check in", "pendingText": "Checking in…"}
+                  ]}
+                ]
+              },
+              {"el": "details", "class": "mt-4", "children": [
+                {"el": "summary", "class": "cursor-pointer py-2 text-sm text-muted-foreground hover:text-foreground", "text": "Already checked in"},
+                {
+                  "el": "each",
+                  "as": "c",
+                  "class": "flex flex-col",
+                  "source": {"entity": "Booking", "filter": {"state": ["CHECKED_IN"], "where": {"flight": "$f"}}, "sort": "checkedInAt:desc", "limit": 100},
+                  "empty": [
+                    {"el": "p", "class": "py-3 text-sm text-muted-foreground", "text": "No one has checked in for this flight yet."}
+                  ],
+                  "children": [
+                    {"el": "a", "class": "flex items-center justify-between gap-6 border-b border-border py-2 text-sm tabular-nums hover:bg-muted", "to": {"page": "booking-detail", "params": {"id": "$c.id"}}, "children": [
+                      {"el": "span", "class": "@bookingReference text-xs", "text": "{$c.reference}"},
+                      {"el": "span", "class": "flex-1 truncate text-foreground", "text": "{$c.contactName}"},
+                      {"el": "span", "class": "text-muted-foreground", "text": "{time:$c.checkedInAt}"}
+                    ]}
+                  ]
+                }
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "flights", "surface": "ops", "path": "/ops/flights", "title": "Flights", "roles": "ADMIN|RESERVATIONS_AGENT|OPERATIONS_MANAGER|CHECK_IN_AGENT", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "title": "Flights", "children": [
+          {"el": "a", "class": "@pillAction", "roles": "ADMIN|OPERATIONS_MANAGER", "to": "flight-new", "children": [{"el": "icon", "icon": "CirclePlus", "class": "size-4"}, "New flight"]}
+        ]},
+        {"el": "form", "class": "mb-8 flex max-w-xl items-end gap-3", "action": {"query": "flights"}, "initial": {"q": "$query.q"}, "children": [
+          {"el": "field", "name": "q", "label": "Find a flight", "placeholder": "Flight number or airport code", "class": "flex-1"},
+          {"el": "button", "class": "@pillQuiet", "action": "submit", "text": "Search"}
+        ]},
+        {"el": "tabs", "param": "status", "tabs": [
+          {"id": "scheduled", "label": "Scheduled", "count": {"entity": "Flight", "filter": {"state": ["SCHEDULED"]}, "query": {"q": "$query.q"}}, "children": [
+            {"el": "use", "view": "opsFlightRows", "with": {
+              "state": "SCHEDULED",
+              "sort": "departureTime:asc",
+              "empty": "No scheduled flights match. Check the Departed and Cancelled tabs, or clear the search."
+            }}
+          ]},
+          {"id": "departed", "label": "Departed", "count": {"entity": "Flight", "filter": {"state": ["DEPARTED"]}, "query": {"q": "$query.q"}}, "children": [
+            {"el": "use", "view": "opsFlightRows", "with": {
+              "state": "DEPARTED",
+              "sort": "departureTime:desc",
+              "empty": "No departed flights match. Flights land here once they are marked departed."
+            }}
+          ]},
+          {"id": "cancelled", "label": "Cancelled", "count": {"entity": "Flight", "filter": {"state": ["CANCELLED"]}, "query": {"q": "$query.q"}}, "children": [
+            {"el": "use", "view": "opsFlightRows", "with": {
+              "state": "CANCELLED",
+              "sort": "departureTime:desc",
+              "empty": "No cancelled flights match. Try the Scheduled tab, or clear the search."
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "flight-new", "surface": "ops", "path": "/ops/flights/new", "title": "New flight", "roles": "ADMIN|OPERATIONS_MANAGER", "view": [
+        {"el": "band", "tone": "surface", "pad": "none", "width": "wide", "class": "@nightBand", "children": [
+          {"el": "div", "class": "@formPass", "children": [
+            {"el": "pageHeader", "size": "sm", "title": "New flight", "lead": "Start with the route and departure, then the seats and the base fare.", "back": {"to": "flights", "label": "All flights"}},
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Flight",
+              "mode": "create",
+              "fields": ["origin", "destination", "departureTime", "arrivalTime", "flightNumber", "aircraft", "capacity", "baseFare"],
+              "onSuccess": {"page": "flights", "toast": "Flight added to the schedule."}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "flight-edit", "surface": "ops", "path": "/ops/flights/[id]/edit", "title": "Edit flight {$page.f.flightNumber}", "roles": "ADMIN|OPERATIONS_MANAGER", "layout": "wide", "load": {"f": {"entity": "Flight", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "flight-detail", "params": {"id": "$page.f.id"}}, "label": "Back to flight {$page.f.flightNumber}"},
+          "title": "Edit flight {$page.f.flightNumber}",
+          "size": "sm"
+        },
+        {"el": "band", "tone": "surface", "pad": "none", "class": "@nightBand rounded-lg", "children": [
+          {"el": "div", "class": "@formPass [&_button[type=submit]]:bg-foreground [&_button[type=submit]]:text-background [&_button[type=submit]]:hover:bg-foreground/90", "children": [
+            {"el": "div", "class": "@routeSmall mb-3", "children": [
+              {"el": "span", "text": "{$page.f.origin}"},
+              {"el": "use", "view": "routeArc"},
+              {"el": "span", "text": "{$page.f.destination}"}
+            ]},
+            {"el": "p", "class": "mb-8 text-sm text-muted-foreground", "text": "Travellers already booked keep the fare they paid. A new fare applies to new bookings only."},
+            {"el": "block", "when": {"$page.f.state": "SCHEDULED"}, "block": {
+              "type": "form",
+              "entity": "Flight",
+              "mode": "edit",
+              "record": "f",
+              "fields": ["departureTime", "arrivalTime", "aircraft", "capacity", "baseFare"],
+              "onSuccess": {"page": "flights", "toast": "Flight saved."}
+            }},
+            {"el": "emptyState", "when": {"$page.f.state": ["DEPARTED", "CANCELLED"]}, "icon": "Lock", "title": "This flight can no longer be changed", "text": "Only scheduled flights can be edited. Open the flight to see what happened to it.", "action": {
+              "label": "Open the flight",
+              "to": {"page": "flight-detail", "params": {"id": "$page.f.id"}}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "flight-detail", "surface": "ops", "path": "/ops/flights/[id]", "title": "Flight {$page.f.flightNumber}", "roles": "ADMIN|RESERVATIONS_AGENT|OPERATIONS_MANAGER|CHECK_IN_AGENT", "layout": "wide", "load": {"f": {"entity": "Flight", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "flights", "label": "All flights"}, "title": "Flight {$page.f.flightNumber}", "size": "sm", "children": [{"el": "div", "children": [{"el": "status", "value": "$page.f.state"}]}]},
+        {"el": "div", "class": "@boardingPass", "children": [
+          {"el": "div", "class": "@passBody", "children": [
+            {"el": "div", "class": "@iataPair", "children": [
+              {"el": "span", "text": "{$page.f.origin}"},
+              {"el": "use", "view": "routeArc"},
+              {"el": "span", "text": "{$page.f.destination}"}
+            ]},
+            {"el": "facts", "variant": "tiles", "class": "@passFacts", "parts": {"item": "@passFactItem", "label": "@stubLabel", "value": "@stubValue"}, "items": [
+              {"label": "Departs", "value": "{datetime:$page.f.departureTime}"},
+              {"label": "Arrives", "value": "{datetime:$page.f.arrivalTime}"},
+              {"label": "Aircraft", "value": "{$page.f.aircraft}"},
+              {"label": "Base fare", "value": "{money:$page.f.baseFare}"}
+            ]}
+          ]},
+          {"el": "div", "class": "@tearLine"},
+          {"el": "div", "class": "@passStub", "children": [
+            {"el": "meter", "value": "$page.f.seatsBooked", "max": "$page.f.capacity", "label": "{$page.f.seatsBooked} of {plural:$page.f.capacity|# seat|# seats} booked", "format": "hidden", "tone": "neutral"},
+            {"el": "div", "class": "flex justify-between gap-4", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@stubLabel", "text": "Waiting"},
+                {"el": "stat", "class": "@stubValue", "source": {
+                  "entity": "Booking",
+                  "filter": {"state": ["CONFIRMED"], "where": {"flight": "$page.f"}}
+                }}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@stubLabel text-xs", "text": "Checked in"},
+                {"el": "stat", "class": "@stubValue", "source": {
+                  "entity": "Booking",
+                  "filter": {"state": ["CHECKED_IN"], "where": {"flight": "$page.f"}}
+                }}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "label": "History of this flight", "children": [
+          {"el": "div", "class": "@historySpine", "children": [
+            {"el": "div", "class": "@historyStep", "children": [
+              {"el": "span", "class": "@historyBeacon"},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "p", "class": "@stubLabel text-xs", "text": "On sale"},
+                {"el": "p", "class": "@stubValue", "text": "{money:$page.f.baseFare} a seat"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "{plural:$page.f.capacity|# seat|# seats} on this departure."},
+                {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "roles": "OPERATIONS_MANAGER", "when": {"$page.f.state": "SCHEDULED"}, "text": "Cancelling refunds every booking on it and emails each traveller, however close departure is."},
+                {"el": "div", "class": "@historyActions", "when": {"$page.f.state": "SCHEDULED"}, "children": [
+                  {"el": "a", "class": "@pillQuiet", "roles": "ADMIN|OPERATIONS_MANAGER", "to": {"page": "flight-edit", "params": {"id": "$page.f.id"}}, "text": "Edit flight"},
+                  {"el": "button", "class": "@pillQuiet", "action": {"transition": "flightFlow.cancelFlight", "record": "$page.f"}, "text": "Cancel flight", "pendingText": "Cancelling…"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "@historyStep", "when": {"$page.f.state": "SCHEDULED"}, "children": [
+              {"el": "span", "class": "@historyBeaconLive"},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "p", "class": "@stubLabel", "text": "Departure"},
+                {"el": "p", "class": "@stubValue", "text": "{datetime:$page.f.departureTime}"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Mark it departed once the doors are closed."},
+                {"el": "div", "class": "@historyActions", "children": [
+                  {"el": "button", "class": "@pillAction", "action": {"transition": "flightFlow.depart", "record": "$page.f"}, "text": "Mark departed", "pendingText": "Marking…"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "@historyStep", "when": {"$page.f.state": "DEPARTED"}, "children": [
+              {"el": "span", "class": "@historyBeaconLive"},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "p", "class": "@stubLabel", "text": "Departed"},
+                {"el": "p", "class": "@stubValue", "text": "{datetime:$page.f.departedAt}"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "This flight has left. Bookings on it can be marked as flown."}
+              ]}
+            ]},
+            {"el": "div", "class": "@historyStep", "when": {"$page.f.state": "CANCELLED"}, "children": [
+              {"el": "span", "class": "@historyBeaconLive"},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "p", "class": "@stubLabel", "text": "Cancelled"},
+                {"el": "p", "class": "@stubValue", "text": "{datetime:$page.f.cancelledAt}"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$page.f.cancelReason}"},
+                {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "Every booking on it was cancelled and refunded in full."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "label": "Who is on this flight", "children": [
+          {"el": "tabs", "param": "list", "tabs": [
+            {"id": "manifest", "label": "Manifest", "icon": "ClipboardList", "count": {"entity": "Passenger", "filter": {"where": {"flight": "$page.f"}}}, "children": [
+              {
+                "el": "dataTable",
+                "roles": "ADMIN|CHECK_IN_AGENT|OPERATIONS_MANAGER",
+                "caption": "Manifest",
+                "as": "m",
+                "source": {"entity": "Passenger", "filter": {"where": {"flight": "$page.f"}}, "sort": "seat:asc", "limit": 100},
+                "columns": [
+                  {"label": "Seat", "value": "{$m.seat}"},
+                  {"label": "Passenger", "value": "{$m.fullName}"},
+                  {"label": "Booking", "value": "{$m.booking}"},
+                  {"label": "Checked in", "value": "{datetime:$m.checkedInAt}", "hide": "sm"}
+                ],
+                "to": {"page": "passenger-detail", "params": {"id": "$m.id"}},
+                "empty": "Nobody is booked on this flight yet. Passengers appear here as bookings come in."
+              },
+              {
+                "el": "dataTable",
+                "roles": "RESERVATIONS_AGENT",
+                "caption": "Manifest",
+                "as": "m",
+                "source": {"entity": "Passenger", "filter": {"where": {"flight": "$page.f"}}, "sort": "seat:asc", "limit": 100},
+                "columns": [
+                  {"label": "Seat", "value": "{$m.seat}"},
+                  {"label": "Passenger", "value": "{$m.fullName}"},
+                  {"label": "Booking", "value": "{$m.booking}"},
+                  {"label": "Checked in", "value": "{datetime:$m.checkedInAt}", "hide": "sm"}
+                ],
+                "empty": "Nobody is booked on this flight yet. Passengers appear here as bookings come in."
+              }
+            ]},
+            {"id": "bookings", "label": "Bookings", "icon": "Ticket", "count": {"entity": "Booking", "filter": {"where": {"flight": "$page.f"}}}, "children": [
+              {
+                "el": "dataTable",
+                "caption": "Bookings on this flight",
+                "as": "b",
+                "source": {"entity": "Booking", "filter": {"where": {"flight": "$page.f"}}, "sort": "bookedAt:desc", "limit": 100},
+                "columns": [
+                  {"label": "Reference", "value": "{$b.reference}"},
+                  {"label": "Contact", "value": "{$b.contactName}"},
+                  {"label": "Booked via", "value": "{$b.channel}", "hide": "sm"},
+                  {"label": "Total fare", "value": "{money:$b.totalFare}", "align": "end"},
+                  {"label": "Status", "status": "$b.state"}
+                ],
+                "to": {"page": "booking-detail", "params": {"id": "$b.id"}},
+                "empty": "No bookings on this flight yet. Take one by phone from New phone booking."
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "bookings", "surface": "ops", "path": "/ops/bookings", "title": "Bookings", "roles": "ADMIN|RESERVATIONS_AGENT|OPERATIONS_MANAGER|CHECK_IN_AGENT", "layout": "wide", "query": {"q": "string", "channel": {"of": "Booking.channel"}}, "view": [
+        {"el": "pageHeader", "lead": "Search by the six-character reference, or the name or email the caller gives you.", "children": [
+          {"el": "a", "roles": "ADMIN|RESERVATIONS_AGENT", "to": "booking-new", "class": "inline-flex h-10 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground", "children": [{"el": "icon", "icon": "PhoneCall"}, "New phone booking"]}
+        ]},
+        {"el": "div", "class": "@listSearchRow", "children": [
+          {"el": "form", "class": "@listSearchForm", "action": {"query": "bookings"}, "initial": {"q": "$query.q"}, "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search bookings", "placeholder": "Reference, contact name or email"},
+            {"el": "button", "action": "submit", "text": "Search"}
+          ]},
+          {"el": "filters", "page": "bookings", "trigger": "Booked via", "sections": [{"kind": "choice", "title": "Booked via", "param": "channel"}]}
+        ]},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "all", "label": "All", "children": [
+            {
+              "el": "dataTable",
+              "class": "@referenceFirstCell",
+              "parts": {"cell": "first:text-foreground"},
+              "caption": "Bookings",
+              "as": "b",
+              "source": {"entity": "Booking", "query": {"q": "$query.q", "channel": "$query.channel"}, "sort": "bookedAt:desc", "limit": 100},
+              "columns": [
+                {"label": "Reference", "value": "{$b.reference}"},
+                {"label": "Flight", "value": "{$b.flight}"},
+                {"label": "Contact", "value": "{$b.contactName}"},
+                {"label": "Email", "value": "{$b.contactEmail}", "hide": "lg"},
+                {"label": "Via", "value": "{$b.channel}", "hide": "md"},
+                {"label": "Booked", "value": "{datetime:$b.bookedAt}", "hide": "md"},
+                {"label": "Total fare", "value": "{money:$b.totalFare}", "align": "end"},
+                {"label": "Status", "status": "$b.state"}
+              ],
+              "to": {"page": "booking-detail", "params": {"id": "$b.id"}},
+              "empty": "No bookings match that search. Check the reference with the caller, or try their surname."
+            }
+          ]},
+          {"id": "confirmed", "label": "Confirmed", "children": [{"el": "use", "view": "opsBookingsInState", "with": {"state": "CONFIRMED"}}]},
+          {"id": "checked-in", "label": "Checked in", "children": [{"el": "use", "view": "opsBookingsInState", "with": {"state": "CHECKED_IN"}}]},
+          {"id": "flown", "label": "Flown", "children": [{"el": "use", "view": "opsBookingsInState", "with": {"state": "FLOWN"}}]},
+          {"id": "cancelled", "label": "Cancelled", "children": [{"el": "use", "view": "opsBookingsInState", "with": {"state": "CANCELLED"}}]}
+        ]}
+      ]},
+      {"id": "booking-new", "surface": "ops", "path": "/ops/bookings/new", "title": "New phone booking", "roles": "ADMIN|RESERVATIONS_AGENT", "layout": "wide", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "children": [
+          {"el": "div", "class": "@formPass", "children": [
+            {"el": "pageHeader", "back": {"to": "bookings", "label": "All bookings"}, "title": "New phone booking", "lead": "Pick the caller's flight, then take down who to reach about it."},
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Booking",
+              "mode": "create",
+              "fields": ["flight", "contactName", "contactEmail", "contactPhone", "channel"],
+              "onSuccess": {"page": "bookings", "toast": "Booking saved. Open it to add passengers and take payment."}
+            }},
+            {"el": "div", "class": "@tearLine mt-8 flex items-end justify-between gap-6 pt-6 md:border-l-0 md:border-t", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@stubLabel", "text": "Total fare"},
+                {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "The flight's base fare for each passenger, worked out when the booking is saved."}
+              ]},
+              {"el": "p", "class": "@fareFigure shrink-0", "text": "Fare × passengers"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "booking-detail",
+        "surface": "ops",
+        "path": "/ops/bookings/[id]",
+        "title": "Booking {$page.b.reference}",
+        "roles": "ADMIN|RESERVATIONS_AGENT|OPERATIONS_MANAGER|CHECK_IN_AGENT",
+        "layout": "wide",
+        "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}}, "flight": {"entity": "Flight", "by": {"id": "$page.b.flight"}}},
+        "view": [
+          {"el": "div", "class": "@boardingPass", "children": [
+            {"el": "div", "class": "@passBody", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+                {"el": "a", "to": "bookings", "class": "text-sm text-muted-foreground hover:text-foreground", "text": "All bookings"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.b.state"}]}
+              ]},
+              {"el": "h1", "class": "@bookingReference text-2xl md:text-3xl", "text": "{$page.b.reference}"},
+              {"el": "div", "class": "@iataPair", "children": [
+                {"el": "span", "text": "{$page.flight.origin}"},
+                {"el": "use", "view": "routeArc"},
+                {"el": "span", "text": "{$page.flight.destination}"}
+              ]},
+              {"el": "facts", "class": "grid grid-cols-2 gap-6 md:grid-cols-4", "parts": {"label": "@stubLabel", "value": "@stubValue"}, "items": [
+                {"label": "Flight", "value": "{$page.flight.flightNumber}"},
+                {"label": "Departs", "value": "{datetime:$page.flight.departureTime}"},
+                {"label": "Arrives", "value": "{datetime:$page.flight.arrivalTime}"},
+                {"label": "Booked via", "value": "{$page.b.channel}"},
+                {"label": "Contact", "value": "{$page.b.contactName}", "hint": "{$page.b.contactEmail}"}
+              ]},
+              {"el": "p", "when": {"$page.b.contactPhone": {"isNull": false}}, "class": "@stubValue", "text": "Phone {$page.b.contactPhone}"}
+            ]},
+            {"el": "div", "class": "@tearLine"},
+            {"el": "div", "class": "@passStub", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@stubLabel", "text": "Passengers and seats"},
+                {"el": "each", "tag": "ul", "class": "mt-3 flex flex-col gap-3", "source": "$page.b.passengers", "as": "p", "empty": [{"el": "p", "class": "mt-3 text-sm text-muted-foreground", "text": "No passengers on this booking."}], "children": [
+                  {"el": "li", "class": "flex items-center justify-between gap-3", "children": [
+                    {"el": "a", "roles": "ADMIN|CHECK_IN_AGENT|OPERATIONS_MANAGER", "to": {"page": "passenger-detail", "params": {"id": "$p.id"}}, "class": "text-sm text-foreground hover:underline", "text": "{$p.fullName}"},
+                    {"el": "span", "roles": "RESERVATIONS_AGENT", "class": "text-sm text-foreground", "text": "{$p.fullName}"},
+                    {"el": "span", "when": {"$p.seat": {"isNull": false}}, "class": "@seatChip", "text": "{$p.seat}"},
+                    {"el": "span", "when": {"$p.seat": {"isNull": true}}, "class": "@stubLabel", "text": "No seat"}
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "border-t border-dashed border-border pt-4", "children": [
+                {"el": "p", "class": "@stubLabel", "text": "Total fare"},
+                {"el": "p", "class": "@fareFigure", "text": "{money:$page.b.totalFare}"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "@historySpine mt-14", "children": [
+            {"el": "div", "class": "@historyStep", "children": [
+              {"el": "div", "class": "@historyBeacon"},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "h2", "class": "@opsHeading", "text": "Booked and paid"},
+                {"el": "p", "class": "mt-1 text-sm tabular-nums text-muted-foreground", "text": "{datetime:$page.b.bookedAt}"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "each", "tag": "div", "class": "flex flex-col gap-2", "source": "$page.b.payments", "as": "pay", "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "No payment on record."}], "children": [
+                  {"el": "div", "class": "flex items-center gap-3", "children": [
+                    {"el": "a", "roles": "ADMIN|RESERVATIONS_AGENT|OPERATIONS_MANAGER", "to": {"page": "payment-detail", "params": {"id": "$pay.id"}}, "class": "@stubValue hover:underline", "text": "{money:$pay.amount}, {$pay.method}"},
+                    {"el": "span", "roles": "CHECK_IN_AGENT", "class": "@stubValue", "text": "{money:$pay.amount}, {$pay.method}"},
+                    {"el": "status", "value": "$pay.state"}
+                  ]}
+                ]},
+                {"el": "div", "class": "@historyActions", "children": [
+                  {"el": "button", "when": {"$page.b.state": "CONFIRMED"}, "action": {"transition": "bookingFlow.cancel", "record": "$page.b"}, "class": "@pillQuiet", "text": "Cancel booking", "pendingText": "Cancelling…"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "when": {"$page.b.state": {"nin": ["CANCELLED"]}}, "class": "@historyStep", "children": [
+              {"el": "div", "class": "@historyBeacon", "classIf": [{"when": {"$page.b.state": "CONFIRMED"}, "class": "@historyBeaconLive"}]},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "h2", "class": "@opsHeading", "text": "Check-in open"},
+                {"el": "p", "class": "mt-1 text-sm tabular-nums text-muted-foreground", "text": "For the departure at {datetime:$page.flight.departureTime}"}
+              ]},
+              {"el": "div", "class": "@historyActions", "children": [
+                {"el": "button", "when": {"$page.b.state": "CONFIRMED"}, "action": {"transition": "bookingFlow.checkIn", "record": "$page.b"}, "class": "@pillAction", "text": "Check in", "pendingText": "Checking in…"}
+              ]}
+            ]},
+            {"el": "div", "when": {"$page.b.state": {"nin": ["CANCELLED"]}}, "class": "@historyStep", "children": [
+              {"el": "div", "class": "@historyBeacon", "classIf": [{"when": {"$page.b.state": "CHECKED_IN"}, "class": "@historyBeaconLive"}]},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "h2", "class": "@opsHeading", "text": "Checked in"},
+                {"el": "p", "when": {"$page.b.checkedInAt": {"isNull": false}}, "class": "mt-1 text-sm tabular-nums text-muted-foreground", "text": "{datetime:$page.b.checkedInAt}"},
+                {"el": "p", "when": {"$page.b.checkedInAt": {"isNull": true}}, "class": "mt-1 text-sm text-muted-foreground", "text": "Not yet"}
+              ]},
+              {"el": "div", "class": "@historyActions", "children": [
+                {"el": "button", "when": {"$page.b.state": "CHECKED_IN"}, "action": {"transition": "bookingFlow.markFlown", "record": "$page.b"}, "class": "@pillAction", "text": "Mark flown", "pendingText": "Saving…"}
+              ]}
+            ]},
+            {"el": "div", "when": {"$page.b.state": {"nin": ["CANCELLED"]}}, "class": "@historyStep", "children": [
+              {"el": "div", "class": "@historyBeacon", "classIf": [{"when": {"$page.b.state": "FLOWN"}, "class": "@historyBeaconLive"}]},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "h2", "class": "@opsHeading", "text": "Flown"},
+                {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "Arrives {datetime:$page.flight.arrivalTime}"}
+              ]}
+            ]},
+            {"el": "div", "when": {"$page.b.state": "CANCELLED"}, "class": "@historyStep", "children": [
+              {"el": "div", "class": "@historyBeaconLive"},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "h2", "class": "@opsHeading", "text": "Cancelled and refunded"},
+                {"el": "p", "when": {"$page.b.cancelledAt": {"isNull": false}}, "class": "mt-1 text-sm tabular-nums text-muted-foreground", "text": "{datetime:$page.b.cancelledAt}"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "when": {"$page.b.cancelReason": {"isNull": false}}, "class": "text-sm text-foreground", "text": "{$page.b.cancelReason}"},
+                {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "The payment was refunded and the seats released."}
+              ]}
+            ]}
+          ]},
+          {"el": "accordion", "class": "mx-auto mt-10 max-w-4xl", "variant": "plain", "items": [
+            {"title": "Full log", "icon": "ScrollText", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "b",
+                "workflow": "bookingFlow",
+                "showNotes": true
+              }}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "passengers", "surface": "ops", "path": "/ops/passengers", "title": "Passengers", "roles": "ADMIN|CHECK_IN_AGENT|OPERATIONS_MANAGER", "layout": "wide", "query": {"q": "string", "flight": "string"}, "view": [
+        {"el": "pageHeader", "title": "Passenger manifest", "lead": "Everyone on a booking, with their seat and when they checked in."},
+        {"el": "form", "action": {"query": "passengers"}, "class": "@deskSearch", "initial": {"q": "$query.q"}, "children": [
+          {"el": "input", "name": "q", "type": "text", "label": "Search passengers", "placeholder": "Passenger name or seat"},
+          {"el": "button", "action": "submit", "text": "Search"}
+        ]},
+        {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border pb-4 text-sm", "children": [
+          {"el": "span", "class": "@stubLabel", "text": "Flight"},
+          {
+            "el": "a",
+            "to": {"page": "passengers", "query": {"q": "$query.q"}},
+            "exact": true,
+            "class": "text-muted-foreground hover:text-foreground",
+            "classIf": [{"when": {"$query.flight": {"isNull": true}}, "class": "font-semibold text-foreground"}],
+            "text": "All flights"
+          },
+          {"el": "each", "source": {"entity": "Flight", "sort": "departureTime:asc", "range": {"days": 14}, "limit": 12}, "as": "f", "children": [
+            {"el": "a", "to": {"page": "passengers", "query": {"flight": "$f.id", "q": "$query.q"}}, "class": "tabular-nums text-muted-foreground hover:text-foreground", "classIf": [{"when": {"$query.flight": "$f.id"}, "class": "font-semibold text-foreground"}], "text": "{$f.flightNumber} {$f.origin}–{$f.destination}"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-2", "when": {"$query.flight": {"isNull": true}}, "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "Passenger", "sort": "fullName:asc", "limit": 100, "query": {"q": "$query.q"}},
+            "as": "p",
+            "caption": "All passengers",
+            "columns": [
+              {"label": "Passenger", "value": "{$p.fullName}"},
+              {"label": "Flight", "value": "{$p.flight}"},
+              {"label": "Booking", "value": "{$p.booking}", "hide": "sm"},
+              {"label": "Seat", "value": "{$p.seat}", "align": "end"},
+              {"label": "Checked in", "value": "{datetime:$p.checkedInAt}", "align": "end", "hide": "md"}
+            ],
+            "to": {"page": "passenger-detail", "params": {"id": "$p.id"}},
+            "empty": "No passengers match that search. Clear it, or pick another flight."
+          }
+        ]},
+        {"el": "div", "class": "mt-2", "when": {"$query.flight": {"isNull": false}}, "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "Passenger", "filter": {"where": {"flight": "$query.flight"}}, "sort": "seat:asc", "limit": 100, "query": {"q": "$query.q"}},
+            "as": "p",
+            "caption": "Passengers on this flight",
+            "columns": [
+              {"label": "Seat", "value": "{$p.seat}"},
+              {"label": "Passenger", "value": "{$p.fullName}"},
+              {"label": "Booking", "value": "{$p.booking}", "hide": "sm"},
+              {"label": "Checked in", "value": "{datetime:$p.checkedInAt}", "align": "end", "hide": "md"}
+            ],
+            "to": {"page": "passenger-detail", "params": {"id": "$p.id"}},
+            "empty": "Nobody is booked on this flight yet. Choose another flight above."
+          }
+        ]}
+      ]},
+      {"id": "passenger-detail", "surface": "ops", "path": "/ops/passengers/[id]", "title": "{$page.p.fullName}", "roles": "ADMIN|CHECK_IN_AGENT|OPERATIONS_MANAGER", "layout": "wide", "load": {"p": {"entity": "Passenger", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "passengers", "label": "Passenger manifest"}, "title": "{$page.p.fullName}", "size": "sm"},
+        {"el": "div", "class": "@boardingPass", "children": [
+          {"el": "div", "class": "@passBody", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@stubLabel", "text": "Flight"},
+              {"el": "p", "class": "@iataPair", "when": {"$page.p.flight": {"isNull": false}}, "text": "{$page.p.flight}"},
+              {"el": "p", "class": "@stubValue", "when": {"$page.p.flight": {"isNull": true}}, "text": "Not linked to a flight yet"}
+            ]},
+            {"el": "facts", "variant": "tiles", "class": "@passFacts", "parts": {"item": "@passFactItem", "label": "@stubLabel", "value": "@stubValue"}, "items": [
+              {"label": "Booking", "value": "{$page.p.booking}"},
+              {"label": "Date of birth", "value": "{date:$page.p.dateOfBirth}"},
+              {"label": "Passport", "value": "{$page.p.passportNumber}"}
+            ]}
+          ]},
+          {"el": "div", "class": "@tearLine"},
+          {"el": "div", "class": "@passStub", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@stubLabel", "text": "Seat"},
+              {"el": "p", "class": "text-6xl font-light tabular-nums tracking-tight text-foreground", "when": {"$page.p.seat": {"isNull": false}}, "text": "{$page.p.seat}"},
+              {"el": "p", "class": "@stubValue", "when": {"$page.p.seat": {"isNull": true}}, "text": "Not assigned"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@stubLabel text-xs", "text": "Checked in"},
+              {"el": "p", "class": "@stubValue", "when": {"$page.p.checkedInAt": {"isNull": false}}, "text": "{datetime:$page.p.checkedInAt}"},
+              {"el": "p", "class": "@stubValue", "when": {"$page.p.checkedInAt": {"isNull": true}}, "text": "Not yet"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "label": "This passenger's journey", "children": [
+          {"el": "div", "class": "@historySpine", "children": [
+            {"el": "div", "class": "@historyStep", "children": [
+              {"el": "span", "class": "@historyBeacon"},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "p", "class": "@stubLabel", "text": "Booked"},
+                {"el": "p", "class": "@bookingReference", "text": "{$page.p.booking}"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Named on this booking, as written on their passport."},
+                {"el": "div", "class": "@historyActions", "children": [
+                  {"el": "a", "class": "@pillQuiet", "to": {"page": "booking-detail", "params": {"id": "$page.p.booking.id"}}, "text": "Open booking"},
+                  {"el": "a", "class": "@pillQuiet", "when": {"$page.p.flight": {"isNull": false}}, "to": {"page": "flight-detail", "params": {"id": "$page.p.flight.id"}}, "text": "Open flight"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "@historyStep", "children": [
+              {"el": "span", "class": "@historyBeaconLive", "when": {"$page.p.seat": {"isNull": true}}},
+              {"el": "span", "class": "@historyBeacon", "when": {"$page.p.seat": {"isNull": false}}},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "p", "class": "@stubLabel", "text": "Seat"},
+                {"el": "p", "class": "@stubValue", "when": {"$page.p.seat": {"isNull": false}}, "text": "{$page.p.seat}"},
+                {"el": "p", "class": "@stubValue", "when": {"$page.p.seat": {"isNull": true}}, "text": "None yet"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.p.seat": {"isNull": true}}, "text": "Give them a seat before the flight closes."},
+                {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.p.seat": {"isNull": false}}, "text": "Seats can be changed until the flight leaves, if another one is free."},
+                {"el": "div", "class": "@historyActions", "children": [
+                  {"el": "a", "class": "@pillAction", "roles": "ADMIN|CHECK_IN_AGENT", "when": {"$page.p.seat": {"isNull": true}}, "to": {"page": "seat-assign", "params": {"id": "$page.p.id"}}, "text": "Assign seat"},
+                  {"el": "a", "class": "@pillQuiet", "roles": "ADMIN|CHECK_IN_AGENT", "when": {"$page.p.seat": {"isNull": false}}, "to": {"page": "seat-assign", "params": {"id": "$page.p.id"}}, "text": "Change seat"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "@historyStep", "children": [
+              {"el": "span", "class": "@historyBeaconLive", "when": {
+                "any": [{"$page.p.seat": {"isNull": false}}, {"$page.p.checkedInAt": {"isNull": false}}]
+              }},
+              {"el": "span", "class": "@historyBeacon", "when": {"$page.p.seat": {"isNull": true}, "$page.p.checkedInAt": {"isNull": true}}},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "p", "class": "@stubLabel", "text": "Check-in"},
+                {"el": "p", "class": "@stubValue", "when": {"$page.p.checkedInAt": {"isNull": false}}, "text": "{datetime:$page.p.checkedInAt}"},
+                {"el": "p", "class": "@stubValue", "when": {"$page.p.checkedInAt": {"isNull": true}}, "text": "Waiting"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.p.checkedInAt": {"isNull": true}}, "text": "Check-in is done on the booking, for everyone on it together."},
+                {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.p.checkedInAt": {"isNull": false}}, "text": "Checked in and ready to board."},
+                {"el": "div", "class": "@historyActions", "when": {"$page.p.checkedInAt": {"isNull": true}, "$page.p.seat": {"isNull": false}}, "children": [
+                  {"el": "a", "class": "@pillAction", "roles": "ADMIN|CHECK_IN_AGENT", "to": {"page": "booking-detail", "params": {"id": "$page.p.booking.id"}}, "text": "Check in on the booking"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "seat-assign", "surface": "ops", "path": "/ops/passengers/[id]/seat", "title": "Assign seat", "roles": "ADMIN|CHECK_IN_AGENT", "layout": "wide", "load": {"p": {"entity": "Passenger", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "children": [
+          {"el": "div", "class": "@formPass", "children": [
+            {
+              "el": "pageHeader",
+              "back": {"to": {"page": "passenger-detail", "params": {"id": "$page.p.id"}}, "label": "Back to passenger"},
+              "title": "{$page.p.fullName}",
+              "lead": "Flight {$page.p.flight}. A seat can only go to one passenger on a flight."
+            },
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Passenger",
+              "mode": "edit",
+              "record": "p",
+              "fields": ["seat"],
+              "onSuccess": {"page": "passengers", "toast": "Seat saved."}
+            }},
+            {"el": "div", "class": "@tearLine mt-8 pt-6 md:border-l-0 md:border-t", "children": [
+              {"el": "p", "class": "@stubLabel", "text": "Seats taken on this flight"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "mt-3 flex flex-wrap gap-2",
+                "source": {"entity": "Passenger", "filter": {"where": {"flight": "$page.p.flight"}}, "sort": "seat:asc", "limit": 100},
+                "as": "t",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No seats are taken yet, so any seat on the aircraft is free."}
+                ],
+                "children": [
+                  {"el": "span", "class": "@seatChipTaken", "when": {"$t.seat": {"isNull": false}}, "text": "{$t.seat}"}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "payments", "surface": "ops", "path": "/ops/payments", "title": "Payments", "roles": "ADMIN|OPERATIONS_MANAGER", "layout": "wide", "query": {"method": {"of": "Payment.method"}}, "view": [
+        {"el": "pageHeader", "lead": "Every fare taken and every refund sent, newest first."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "taken in the last 30 days", "entity": "Payment", "metric": "sum.amount", "state": ["PAID"], "period": "30d", "format": "money"},
+          {"label": "refunded in the last 30 days", "entity": "Payment", "metric": "sum.amount", "state": ["REFUNDED"], "period": "30d", "format": "money"}
+        ]},
+        {"el": "div", "class": "@listSearchRow mt-8", "children": [
+          {"el": "filters", "page": "payments", "trigger": "Method", "sections": [{"kind": "choice", "title": "Method", "param": "method"}]}
+        ]},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "all", "label": "All", "children": [
+            {
+              "el": "dataTable",
+              "class": "@referenceFirstCell",
+              "caption": "Payments",
+              "as": "pay",
+              "source": {"entity": "Payment", "query": {"method": "$query.method"}, "sort": "paidAt:desc", "limit": 100},
+              "columns": [
+                {"label": "Booking", "value": "{$pay.booking}"},
+                {"label": "Method", "value": "{$pay.method}"},
+                {"label": "Paid", "value": "{datetime:$pay.paidAt}", "hide": "sm"},
+                {"label": "Refunded", "value": "{datetime:$pay.refundedAt}", "hide": "md"},
+                {"label": "Amount", "value": "{money:$pay.amount}", "align": "end"},
+                {"label": "Status", "status": "$pay.state"}
+              ],
+              "to": {"page": "payment-detail", "params": {"id": "$pay.id"}},
+              "empty": "No payments yet. They appear here as soon as a booking is paid for."
+            }
+          ]},
+          {"id": "paid", "label": "Paid", "children": [{"el": "use", "view": "opsPaymentsInState", "with": {"state": "PAID"}}]},
+          {"id": "refunded", "label": "Refunded", "children": [{"el": "use", "view": "opsPaymentsInState", "with": {"state": "REFUNDED"}}]}
+        ]}
+      ]},
+      {"id": "payment-detail", "surface": "ops", "path": "/ops/payments/[id]", "title": "Payment {$page.p.booking}", "roles": "ADMIN|RESERVATIONS_AGENT|OPERATIONS_MANAGER", "layout": "wide", "load": {"p": {"entity": "Payment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "size": "sm", "title": "Payment", "back": {
+          "to": {"page": "booking-detail", "params": {"id": "$page.p.booking.id"}},
+          "label": "Back to the booking"
+        }},
+        {"el": "div", "class": "@boardingPass mt-4", "children": [
+          {"el": "div", "class": "@passBody", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@stubLabel text-xs", "text": "Booking reference"},
+              {"el": "p", "class": "@bookingReference text-title", "text": "{$page.p.booking}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@stubLabel", "text": "Amount"},
+              {"el": "p", "class": "text-display font-light tabular-nums tracking-tight text-foreground", "text": "{money:$page.p.amount}"}
+            ]},
+            {
+              "el": "facts",
+              "variant": "inline",
+              "items": [
+                {"label": "Method", "value": "{$page.p.method}"},
+                {"label": "Taken", "value": "{datetime:$page.p.paidAt}"}
+              ],
+              "parts": {"label": "@stubLabel", "value": "@stubValue"}
+            }
+          ]},
+          {"el": "div", "class": "@tearLine"},
+          {"el": "div", "class": "@passStub", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@stubLabel text-xs mb-3", "text": "Travellers paid for"},
+              {"el": "each", "tag": "ul", "class": "flex flex-col gap-2", "as": "t", "source": {"entity": "Passenger", "filter": {"where": {"booking": "$page.p.booking"}}, "limit": 20}, "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "No travellers on this booking."}], "children": [
+                {"el": "li", "class": "flex items-center justify-between gap-3 text-sm", "children": [
+                  {"el": "span", "class": "min-w-0 truncate", "text": "{$t.fullName}"},
+                  {"el": "span", "class": "@seatChip", "when": {"$t.seat": {"isNull": false}}, "text": "{$t.seat}"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "children": [{"el": "status", "value": "$page.p.state"}]}
+          ]}
+        ]},
+        {"el": "div", "class": "@historySpine mt-16", "children": [
+          {"el": "div", "class": "@historyStep", "children": [
+            {"el": "div", "class": "@historyBeacon", "classIf": [{"when": {"$page.p.state": "PAID"}, "class": "@historyBeaconLive"}]},
+            {"el": "div", "class": "md:text-end", "children": [
+              {"el": "h2", "class": "text-lg font-medium tracking-tight", "text": "Payment taken"},
+              {"el": "p", "class": "text-sm tabular-nums text-muted-foreground", "text": "{datetime:$page.p.paidAt}"}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "{money:$page.p.amount} by {$page.p.method}, in full, at the moment of booking."}
+          ]},
+          {"el": "div", "class": "@historyStep", "children": [
+            {"el": "div", "class": "@historyBeacon", "classIf": [{"when": {"$page.p.state": "REFUNDED"}, "class": "@historyBeaconLive"}]},
+            {"el": "div", "class": "md:text-end", "children": [
+              {"el": "h2", "class": "text-lg font-medium tracking-tight", "text": "Refund"},
+              {"el": "p", "class": "text-sm tabular-nums text-muted-foreground", "when": {"$page.p.refundedAt": {"isNull": false}}, "text": "{datetime:$page.p.refundedAt}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.p.state": "REFUNDED"}, "text": "{money:$page.p.amount} went back by {$page.p.method}. Nothing more is owed on this payment."},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.p.state": "PAID"}, "text": "Not refunded. Cancelling the booking more than 24 hours before departure refunds it in full by itself."},
+              {"el": "div", "class": "@historyActions", "when": {"$page.p.state": "PAID"}, "children": [
+                {"el": "button", "action": {"transition": "paymentFlow.refund", "record": "$page.p"}, "text": "Refund {money:$page.p.amount}", "pendingText": "Refunding…"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "travellers", "surface": "ops", "path": "/ops/travellers", "title": "Travellers", "roles": "ADMIN|RESERVATIONS_AGENT|OPERATIONS_MANAGER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "title": "Travellers", "lead": "Everyone registered with SkyFare, and how to reach them."},
+        {"el": "form", "action": {"query": "travellers"}, "class": "@deskSearch mb-6", "initial": {"q": "$query.q"}, "children": [
+          {"el": "input", "name": "q", "type": "text", "label": "Search travellers", "placeholder": "Name or email"},
+          {"el": "button", "action": "submit", "text": "Search"}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Traveller", "sort": "fullName:asc", "limit": 100, "query": {"q": "$query.q"}},
+          "as": "t",
+          "caption": "Registered travellers",
+          "columns": [
+            {"label": "Name", "value": "{$t.fullName}"},
+            {"label": "Email", "value": "{$t.email}"},
+            {"label": "Phone", "value": "{$t.phone}", "align": "end", "hide": "sm"}
+          ],
+          "to": {"page": "traveller-detail", "params": {"id": "$t.id"}},
+          "empty": "No traveller matches that search. Try part of a name or the full email address."
+        }
+      ]},
+      {"id": "traveller-detail", "surface": "ops", "path": "/ops/travellers/[id]", "title": "{$page.t.fullName}", "roles": "ADMIN|RESERVATIONS_AGENT|OPERATIONS_MANAGER", "layout": "wide", "load": {"t": {"entity": "Traveller", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "div", "class": "@boardingPass", "children": [
+          {"el": "div", "class": "@passBody", "children": [
+            {"el": "a", "to": "travellers", "class": "text-sm text-muted-foreground hover:text-foreground", "text": "All travellers"},
+            {"el": "h1", "class": "text-display font-light tracking-tight text-foreground", "text": "{$page.t.fullName}"},
+            {"el": "facts", "class": "grid grid-cols-1 gap-6 sm:grid-cols-2", "parts": {"label": "@stubLabel", "value": "@stubValue"}, "items": [
+              {"label": "Email", "value": "{$page.t.email}"},
+              {"label": "Phone", "value": "{$page.t.phone}"}
+            ]}
+          ]},
+          {"el": "div", "class": "@tearLine"},
+          {"el": "div", "class": "@passStub", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@stubLabel", "text": "Bookings"},
+              {"el": "p", "class": "@fareFigure", "children": [
+                {"el": "stat", "source": {"entity": "Booking", "filter": {"where": {"traveller": "$page.t"}}}}
+              ]}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@stubLabel text-xs", "text": "Fares booked"},
+              {"el": "p", "class": "@stubValue", "children": [
+                {
+                  "el": "stat",
+                  "source": {"entity": "Booking", "filter": {
+                    "state": ["CONFIRMED", "CHECKED_IN", "FLOWN"],
+                    "where": {"traveller": "$page.t"}
+                  }},
+                  "metric": "sum.totalFare"
+                }
+              ]}
+            ]},
+            {"el": "a", "roles": "ADMIN|RESERVATIONS_AGENT", "to": "booking-new", "class": "@pillAction", "text": "New phone booking"}
+          ]}
+        ]},
+        {"el": "h2", "class": "@opsHeading mx-auto mt-14 max-w-4xl", "text": "Booking history"},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "@historySpine mt-4",
+          "as": "b",
+          "source": {"entity": "Booking", "filter": {"where": {"traveller": "$page.t"}}, "sort": "bookedAt:desc", "limit": 50},
+          "empty": [
+            {"el": "div", "class": "mx-auto mt-8 flex max-w-md flex-col items-center gap-4", "children": [
+              {"el": "use", "view": "passStub"},
+              {"el": "emptyState", "icon": "Ticket", "title": "No bookings yet", "text": "When this traveller books online or by phone, each trip appears here.", "action": {"label": "All bookings", "to": "bookings"}}
+            ]}
+          ],
+          "children": [
+            {"el": "div", "class": "@historyStep", "children": [
+              {"el": "div", "class": "@historyBeacon", "classIf": [
+                {"when": {"$b.state": ["CONFIRMED", "CHECKED_IN"]}, "class": "@historyBeaconLive"}
+              ]},
+              {"el": "div", "class": "md:text-right", "children": [
+                {"el": "a", "to": {"page": "booking-detail", "params": {"id": "$b.id"}}, "class": "@bookingReference hover:underline", "text": "{$b.reference}"},
+                {"el": "p", "class": "mt-1 text-sm tabular-nums text-muted-foreground", "text": "Booked {datetime:$b.bookedAt}"}
+              ]},
+              {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+                {"el": "span", "class": "@stubValue", "text": "Flight {$b.flight}"},
+                {"el": "span", "class": "@stubValue", "text": "{money:$b.totalFare}"},
+                {"el": "div", "children": [{"el": "status", "value": "$b.state"}]}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "ops-reports", "surface": "ops", "path": "/ops/reports", "title": "Reports", "roles": "ADMIN|OPERATIONS_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Reports", "lead": "How the past week sold and flew, and which departures still need filling."},
+        {"el": "figures", "variant": "lead", "parts": {"label": "text-xs", "hint": "text-xs"}, "items": [
+          {"label": "Revenue, last 7 days", "entity": "Payment", "metric": "sum.amount", "state": ["PAID"], "period": "7d", "format": "money", "compare": true, "to": {"page": "payments"}},
+          {"label": "Bookings, last 7 days", "entity": "Booking", "period": "7d", "compare": true, "to": {"page": "bookings"}},
+          {"label": "Seats sold", "hint": "On flights of the last 7 days", "entity": "Flight", "metric": "sum.seatsBooked", "period": "7d"},
+          {"label": "Seats offered", "hint": "On flights of the last 7 days", "entity": "Flight", "metric": "sum.capacity", "period": "7d"}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "text-title font-medium tracking-tight", "text": "Under-filled flights"},
+          {"el": "p", "class": "mb-6 mt-1 text-sm text-muted-foreground", "text": "Scheduled departures in the next 14 days, emptiest first. Any flight loading below 50% is under-filled."},
+          {"el": "use", "view": "opsFlightLineHead"},
+          {
+            "el": "each",
+            "tag": "div",
+            "as": "f",
+            "source": {"entity": "Flight", "filter": {"state": ["SCHEDULED"]}, "range": {"days": 14}, "sort": "seatsBooked:asc", "limit": 12},
+            "empty": [
+              {"el": "emptyState", "icon": "PlaneTakeoff", "title": "Nothing scheduled in the next 14 days", "text": "Add a flight to put seats on sale.", "action": {"label": "New flight", "to": "flight-new"}}
+            ],
+            "children": [{"el": "use", "view": "opsFlightLine", "with": {"f": "$f"}}]
+          }
+        ]},
+        {"el": "section", "class": "@longHaulGap", "children": [
+          {
+            "el": "chart",
+            "type": "bars",
+            "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "CHECKED_IN", "FLOWN"]}, "limit": 100},
+            "field": "totalFare",
+            "group": "flight",
+            "format": "money",
+            "title": "Fares held per flight, on bookings not cancelled"
+          }
+        ]},
+        {"el": "section", "class": "@longHaulGap", "children": [
+          {"el": "h2", "class": "@stubLabel mb-3 text-xs", "text": "Weekly performance, latest departures first"},
+          {"el": "use", "view": "opsFlightLineHead"},
+          {
+            "el": "each",
+            "tag": "div",
+            "as": "f",
+            "source": {"entity": "Flight", "filter": {"state": ["DEPARTED"]}, "sort": "departureTime:desc", "limit": 20},
+            "empty": [
+              {"el": "p", "class": "py-6 text-sm text-muted-foreground", "text": "No flights have departed yet. Mark a flight departed and its load will be reported here."}
+            ],
+            "children": [{"el": "use", "view": "opsFlightLine", "with": {"f": "$f"}}]
+          }
+        ]}
+      ]},
+      {"id": "ops-notifications", "surface": "ops", "path": "/ops/notifications", "title": "Notifications", "roles": "ADMIN|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "lead": "Flights departing soon that are under half full, and notices from the system."},
+        {"el": "block", "block": {"type": "notifications"}}
+      ]},
+      {"id": "ops-settings", "surface": "ops", "path": "/ops/settings", "title": "Settings", "roles": "ADMIN|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "lead": "How the console looks on this device, and what SkyFare sends you."},
+        {"el": "section", "class": "flex flex-wrap items-center justify-between gap-6 border-b border-border py-10", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-medium tracking-tight", "text": "Display"},
+            {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "The cabin stays dark by default. A bright check-in hall may call for Light."}
+          ]},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "section", "class": "border-b border-border py-10", "children": [
+          {"el": "h2", "class": "text-title font-medium tracking-tight", "text": "What reaches you"},
+          {"el": "div", "class": "mt-6", "roles": "ADMIN|OPERATIONS_MANAGER", "children": [
+            {"el": "p", "class": "@stubLabel text-xs", "text": "Every day"},
+            {"el": "p", "class": "@stubValue mt-1", "text": "Flights departing soon that are under 50% full"},
+            {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "This alert is part of your role and can't be turned off."}
+          ]},
+          {"el": "div", "class": "mt-6", "roles": "RESERVATIONS_AGENT|CHECK_IN_AGENT", "children": [
+            {"el": "p", "class": "@stubLabel text-xs", "text": "Scheduled alerts"},
+            {"el": "p", "class": "@stubValue mt-1", "text": "None for your role"},
+            {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "Confirmations, refunds and flight cancellations go to the traveller's contact email."}
+          ]},
+          {"el": "a", "to": "ops-notifications", "class": "mt-8 inline-flex items-center gap-2 text-sm font-semibold underline underline-offset-4", "children": ["Open notifications", {"el": "icon", "icon": "ArrowRight"}]}
+        ]},
+        {"el": "section", "class": "flex flex-wrap items-end justify-between gap-6 py-10", "children": [
+          {"el": "facts", "items": [
+            {"label": "Signed in as", "value": "{$user.fullName}"},
+            {"label": "Email", "value": "{$user.email}"}
+          ]},
+          {"el": "button", "action": "signOut", "text": "Sign out"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "opsBookingsInState": {"params": {"state": {}}, "children": [
+        {
+          "el": "dataTable",
+          "class": "@referenceFirstCell",
+          "caption": "Bookings",
+          "as": "b",
+          "source": {"entity": "Booking", "filter": {"state": ["{@state}"]}, "query": {"q": "$query.q", "channel": "$query.channel"}, "sort": "bookedAt:desc", "limit": 100},
+          "columns": [
+            {"label": "Reference", "value": "{$b.reference}"},
+            {"label": "Flight", "value": "{$b.flight}"},
+            {"label": "Contact", "value": "{$b.contactName}"},
+            {"label": "Email", "value": "{$b.contactEmail}", "hide": "lg"},
+            {"label": "Via", "value": "{$b.channel}", "hide": "md"},
+            {"label": "Booked", "value": "{datetime:$b.bookedAt}", "hide": "md"},
+            {"label": "Total fare", "value": "{money:$b.totalFare}", "align": "end"},
+            {"label": "Status", "status": "$b.state"}
+          ],
+          "to": {"page": "booking-detail", "params": {"id": "$b.id"}},
+          "empty": "No bookings at this stage match. Check the reference with the caller, or look under All."
+        }
+      ]},
+      "opsPaymentsInState": {"params": {"state": {}}, "children": [
+        {
+          "el": "dataTable",
+          "class": "@referenceFirstCell",
+          "caption": "Payments",
+          "as": "pay",
+          "source": {"entity": "Payment", "filter": {"state": ["{@state}"]}, "query": {"method": "$query.method"}, "sort": "paidAt:desc", "limit": 100},
+          "columns": [
+            {"label": "Booking", "value": "{$pay.booking}"},
+            {"label": "Method", "value": "{$pay.method}"},
+            {"label": "Paid", "value": "{datetime:$pay.paidAt}", "hide": "sm"},
+            {"label": "Refunded", "value": "{datetime:$pay.refundedAt}", "hide": "md"},
+            {"label": "Amount", "value": "{money:$pay.amount}", "align": "end"},
+            {"label": "Status", "status": "$pay.state"}
+          ],
+          "to": {"page": "payment-detail", "params": {"id": "$pay.id"}},
+          "empty": "No payments at this stage. Clear the method filter, or look under All."
+        }
+      ]},
+      "opsFlightLine": {"params": {"f": {}}, "children": [
+        {"el": "div", "class": "@departureRow", "children": [
+          {"el": "div", "children": [
+            {"el": "span", "class": "block font-semibold", "text": "{time:$f.departureTime}"},
+            {"el": "span", "class": "block text-xs text-muted-foreground", "text": "{weekday:$f.departureTime}"}
+          ]},
+          {"el": "a", "to": {"page": "flight-detail", "params": {"id": "$f.id"}}, "class": "min-w-0", "children": [
+            {"el": "span", "class": "flex items-center gap-2 font-semibold", "children": [
+              "{$f.origin}",
+              {"el": "icon", "icon": "ArrowRight", "class": "size-3.5 text-muted-foreground"},
+              "{$f.destination}"
+            ]},
+            {"el": "span", "class": "block text-xs text-muted-foreground", "text": "{$f.flightNumber}"}
+          ]},
+          {"el": "span", "class": "hidden text-end md:block", "text": "{money:$f.baseFare}"},
+          {"el": "div", "class": "hidden md:block", "children": [
+            {"el": "meter", "value": "$f.seatsBooked", "max": "$f.capacity", "format": "percent", "size": "sm"}
+          ]},
+          {"el": "span", "class": "text-end text-sm", "text": "{$f.seatsBooked} of {$f.capacity}"}
+        ]}
+      ]},
+      "opsFlightLineHead": [
+        {"el": "div", "class": "@departureRow hidden hover:bg-transparent md:grid", "children": [
+          {"el": "span", "class": "@stubLabel", "text": "Departs"},
+          {"el": "span", "class": "@stubLabel", "text": "Flight"},
+          {"el": "span", "class": "@stubLabel text-end", "text": "Base fare"},
+          {"el": "span", "class": "@stubLabel", "text": "Load"},
+          {"el": "span", "class": "@stubLabel text-end", "text": "Seats sold"}
+        ]}
+      ],
+      "routeArc": [
+        {"el": "drawing", "viewBox": "0 0 120 32", "height": 32, "label": "On the way to the destination", "class": "shrink-0", "shapes": [
+          {"kind": "path", "d": "M6 26 Q60 -10 114 26", "fill": "none", "stroke": "border", "strokeWidth": 2, "strokeDasharray": "4 4", "round": true},
+          {"kind": "circle", "cx": 6, "cy": 26, "r": 3, "fill": "none", "stroke": "foreground", "strokeWidth": 1.5},
+          {"kind": "circle", "cx": 114, "cy": 26, "r": 4, "fill": "mark"}
+        ]}
+      ],
+      "passStub": [
+        {"el": "drawing", "viewBox": "0 0 120 72", "height": 72, "shapes": [
+          {"kind": "rect", "x": 2, "y": 2, "width": 116, "height": 68, "rx": 8, "fill": "none", "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 84, "y1": 4, "x2": 84, "y2": 68, "stroke": "border", "strokeWidth": 2, "strokeDasharray": "4 4"},
+          {"kind": "line", "x1": 16, "y1": 26, "x2": 66, "y2": 26, "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 16, "y1": 42, "x2": 50, "y2": 42, "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "circle", "cx": 101, "cy": 36, "r": 5, "fill": "mark"}
+        ]}
+      ],
+      "opsFlightRows": {"params": {"state": {}, "sort": {}, "empty": {}}, "children": [
+        {
+          "el": "dataTable",
+          "variant": "lined",
+          "caption": "Flights",
+          "as": "f",
+          "source": {"entity": "Flight", "filter": {"state": ["{@state}"]}, "query": {"q": "$query.q"}, "sort": "{@sort}", "limit": 100},
+          "columns": [
+            {"label": "Route", "value": "{$f.origin} → {$f.destination}"},
+            {"label": "Flight", "value": "{$f.flightNumber}"},
+            {"label": "Departure", "value": "{datetime:$f.departureTime}"},
+            {"label": "Aircraft", "value": "{$f.aircraft}", "hide": "lg"},
+            {"label": "Base fare", "value": "{money:$f.baseFare}", "align": "end"},
+            {"label": "Booked of seats", "value": "{$f.seatsBooked} of {$f.capacity}", "align": "end"},
+            {"label": "Status", "status": "$f.state", "hide": "sm"}
+          ],
+          "to": {"page": "flight-detail", "params": {"id": "$f.id"}},
+          "empty": "{@empty}"
+        }
+      ]},
+      "siteSkyCollage": [
+        {"el": "aside", "class": "@signInSky", "children": [
+          {"el": "img", "src": "unsplash:1419242902214-272b3f66ee7a", "alt": "", "eager": true, "width": 1600, "class": "@skyPhoto"},
+          {"el": "div", "class": "@skyScrim"},
+          {"el": "div", "class": "@collageTile col-span-2", "children": [
+            {"el": "div", "class": "w-full max-w-xs", "children": [{"el": "use", "view": "passStub"}]}
+          ]},
+          {"el": "div", "class": "@collageTile", "children": [{"el": "icon", "icon": "PlaneTakeoff", "class": "size-10"}]},
+          {"el": "div", "class": "@collageTile", "children": [
+            {"el": "div", "class": "grid grid-cols-2 gap-2", "children": [
+              {"el": "span", "class": "@seatChip", "text": "14A"},
+              {"el": "span", "class": "@seatChipTaken", "text": "14B"},
+              {"el": "span", "class": "@seatChip", "text": "15A"},
+              {"el": "span", "class": "@seatChip", "text": "15B"}
+            ]}
+          ]},
+          {"el": "div", "class": "@collageTile col-span-2 flex-col gap-2", "children": [
+            {"el": "span", "class": "@stubLabel", "text": "Booking reference"},
+            {"el": "span", "class": "@bookingReference text-3xl", "text": "SKYFAR"}
+          ]},
+          {"el": "div", "class": "@collageTile col-span-2 justify-around", "children": [
+            {"el": "icon", "icon": "Luggage", "class": "size-8"},
+            {"el": "icon", "icon": "Ticket", "class": "size-8"},
+            {"el": "icon", "icon": "ScanLine", "class": "size-8"}
+          ]},
+          {"el": "div", "class": "@collageTile", "children": [
+            {"el": "drawing", "viewBox": "0 0 60 88", "height": 80, "shapes": [
+              {"kind": "rect", "x": 4, "y": 4, "width": 52, "height": 80, "rx": 24, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+              {"kind": "rect", "x": 14, "y": 14, "width": 32, "height": 60, "rx": 16, "fill": "muted"},
+              {"kind": "circle", "cx": 38, "cy": 28, "r": 3, "fill": "mark"}
+            ]}
+          ]}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "@siteGutter py-24 md:py-40", "children": [
+        {"el": "div", "class": "mb-10 w-40", "children": [{"el": "use", "view": "passStub"}]},
+        {"el": "h1", "class": "@passTitle max-w-2xl", "text": "That gate isn't on our map."},
+        {"el": "p", "class": "mt-4 max-w-xl text-lede text-muted-foreground", "text": "The page may have moved, or the link lost a letter on the way here."},
+        {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-6", "children": [
+          {"el": "a", "to": "search", "class": "@beaconPill", "text": "Find a flight"},
+          {"el": "a", "to": "help", "class": "@quietLink", "text": "Ask for help"}
+        ]}
+      ]}
+    ]
+  }
+}

@@ -3,12 +3,15 @@
 /**
  * Kit element `chart`: a number over time — columns, an area or a line, by month, week or day — with the span's total,
  * the change against the span before it, a tooltip that follows the pointer and the arrow keys, and the same data as a
- * visually hidden table for screen readers.
+ * visually hidden table for screen readers. With a `type`, one of the kit's 16 drawings instead (chart-kit.tsx), over categories
+ * or over time.
  */
 import * as React from 'react';
 import { TrendingDownIcon, TrendingUpIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { money, number, numOf, part, type ElBase } from './el-kit';
+import { enumLabel, recordLabel, stateLabel } from './format';
+import { SPEC } from './spec';
 import { t } from './text';
 import { locale, useViewList, type ViewQuery, type ViewRow } from './view-hooks';
 
@@ -29,7 +32,93 @@ function step(d: Date, by: By, n: number): Date {
 const labelOf = (d: Date, by: By) =>
   d.toLocaleDateString(locale(), by === 'month' ? { month: 'short' } : { month: 'short', day: 'numeric' });
 
-export function ElChart({
+type ChartProps = ElBase & {
+  source?: ViewQuery;
+  field?: string;
+  date?: string;
+  by?: By;
+  periods?: number;
+  format?: 'money' | 'number';
+  title?: string;
+  compare?: boolean;
+  /** one of the kit's 16 drawings; left out, the columns, area or line over time */
+  type?: string;
+  /** with a `type`: the field whose values make the categories */
+  group?: string;
+  /** with a `type`: figures written out, instead of a source */
+  rows?: Record<string, string>[];
+  workflow?: string;
+};
+
+const ChartKit = React.lazy(() => import('./chart-kit'));
+
+/** How a figure is handed to a drawing, which reads "$1,200" and writes it back that way: always in one locale, whatever the app's. */
+function figure(n: number, format?: string): string {
+  if (format !== 'money') return new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(n);
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: SPEC.app.currency, maximumFractionDigits: 0 }).format(n / 100);
+}
+
+/** One row of the data as its name on a chart: a state in the app's words, an enum's label, a related record's. */
+function categoryOf(row: ViewRow, source: ViewQuery, group: string, workflow?: string): string {
+  const raw = row[group];
+  if (raw === null || raw === undefined || raw === '') return '';
+  if (group === 'state') return stateLabel(workflow, String(raw), 'staff').text;
+  if (typeof raw === 'object') return recordLabel(raw, []);
+  return enumLabel(source.entity, group, String(raw)).text;
+}
+
+function KitChart({ type, source, field = 'count', date, group, by = 'month', periods = 12, rows, format, title, workflow, parts, className }: ChartProps & { type: string }) {
+  const list = useViewList(source && !rows ? { ...source, limit: Math.max(source.limit ?? 100, 100) } : null);
+  const table = React.useMemo(() => {
+    if (rows) return rows;
+    const amount = (r: ViewRow) => (field === 'count' ? 1 : numOf(r[field]));
+    if (group && source) {
+      const totals = new Map<string, number>();
+      for (const r of list.rows as ViewRow[]) {
+        const name = categoryOf(r, source, group, workflow);
+        if (name) totals.set(name, (totals.get(name) ?? 0) + amount(r));
+      }
+      return [...totals].sort((a, b) => b[1] - a[1]).map(([label, n]) => ({ label, value: figure(n, format) }));
+    }
+    if (!date) return [];
+    const now = startOf(new Date(), by);
+    const first = step(now, by, -(periods - 1));
+    const b = Array.from({ length: periods }, (_, i) => ({ at: step(first, by, i), value: 0 }));
+    for (const r of list.rows as ViewRow[]) {
+      const d = r[date] ? new Date(r[date] as string) : null;
+      if (!d || Number.isNaN(d.getTime())) continue;
+      const i = b.findIndex((x) => x.at.getTime() === startOf(d, by).getTime());
+      if (i >= 0) b[i].value += amount(r);
+    }
+    return b.map((x) => ({ label: type === 'calendarHeatmap' ? x.at.toISOString().slice(0, 10) : labelOf(x.at, by), value: figure(x.value, format) }));
+  }, [rows, list.rows, group, source, field, date, by, periods, format, workflow, type]);
+  const [fit, setFit] = React.useState<Record<string, string>[] | null>(null);
+  React.useEffect(() => {
+    let on = true;
+    void import('./chart-kit').then((m) => on && setFit(m.fitRows(type, table)));
+    return () => { on = false; };
+  }, [type, table]);
+  return (
+    <figure {...part('chart', 'root', parts, cn('grid min-w-0 gap-3', className), list.loading ? 'loading' : undefined)}>
+      {title ? <figcaption {...part('chart', 'title', parts, 'text-sm font-medium text-muted-foreground')}>{title}</figcaption> : null}
+      {list.loading ? (
+        <div aria-hidden className="h-44 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />
+      ) : fit === null ? (
+        <p {...part('chart', 'empty', parts, 'py-8 text-center text-sm text-muted-foreground')}>{t('el.table.empty')}</p>
+      ) : (
+        <React.Suspense fallback={<div aria-hidden className="h-44 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />}>
+          <ChartKit type={type} rows={fit} title={title} />
+        </React.Suspense>
+      )}
+    </figure>
+  );
+}
+
+export function ElChart(props: ChartProps) {
+  return props.type ? <KitChart {...props} type={props.type} /> : <TimeChart {...props} source={props.source!} field={props.field!} date={props.date!} />;
+}
+
+function TimeChart({
   source,
   field,
   date,
@@ -41,7 +130,7 @@ export function ElChart({
   variant = 'column',
   parts,
   className,
-}: ElBase & { source: ViewQuery; field: string; date: string; by?: By; periods?: number; format?: 'money' | 'number'; title?: string; compare?: boolean }) {
+}: ChartProps & { source: ViewQuery; field: string; date: string }) {
   const list = useViewList({ ...source, limit: Math.max(source.limit ?? 100, 100) });
   // measured from the box (never from the drawing), so the chart always fits its column
   const [w, setW] = React.useState(0);

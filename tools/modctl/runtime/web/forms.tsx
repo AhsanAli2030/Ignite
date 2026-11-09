@@ -42,6 +42,7 @@ export function EntityForm({
   onSaved,
   onCancel,
   submitLabel,
+  given,
 }: {
   entity: EntitySpec;
   record?: any;
@@ -49,12 +50,14 @@ export function EntityForm({
   onSaved?: (row: any) => void;
   onCancel?: () => void;
   submitLabel?: string;
+  /** What the page already knows, by field (its query string): what someone chose on the way here isn't asked for twice. */
+  given?: Record<string, string>;
 }) {
   const qc = useQueryClient();
   const roles = useRoles();
   const controls = React.useMemo(() => entityControls(entity, fields, roles), [entity, fields, roles]);
   const [values, setValues] = React.useState<Record<string, any>>(() =>
-    Object.fromEntries(controls.map((c) => [c.name, record ? (record[c.name] ?? null) : initialValue(c)])),
+    Object.fromEntries(controls.map((c) => [c.name, record ? (record[c.name] ?? null) : (given?.[c.name] ?? given?.[c.name.replace(/Id$/, '')] ?? initialValue(c))])),
   );
   const [problem, setProblem] = React.useState<string>();
   const [busy, setBusy] = React.useState(false);

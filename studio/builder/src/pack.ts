@@ -275,10 +275,50 @@ function minifyJson(text: string): string {
  * words (every element guarantees those), nor the developer sections: why the kit exists, where it is used, how to
  * add an element, what every element guarantees.
  */
-function elementsForPages(root: string): string {
+const SECTIONS = /^### `(featureGrid|ctaBand|priceTable|compareTable|testimonials|teamGrid|logoWall|timeline)`/;
+const SECTION_ROW = /^\| `(tone|level|eyebrow|heading|body|note|cta(?:\.\w+)?|head|size|width|pad|frame|lines|labels|motion)` \|.*\n/gm;
+/** The same fifteen props on every section are said once, on the first, instead of eight times. */
+let sectionPropsSaid = false;
+function sharedSectionProps(part: string): string {
+  if (!SECTIONS.test(part)) return part;
+  if (!sectionPropsSaid) { sectionPropsSaid = true; return `${part}\n\nEvery section (featureGrid, ctaBand, priceTable, compareTable, testimonials, teamGrid, logoWall, timeline) takes the props in rows tone to motion above.\n\n`; }
+  return part.replace(SECTION_ROW, '');
+}
+
+/**
+ * Which kit elements an app can use at all, from its records and areas. The rest keep their line in the catalog and lose their
+ * full reference: nobody writing pages for a salon needs the map's. One rule per element that depends on something; anything
+ * not named here is always there.
+ */
+export function usableElements(manifest: { backend?: { entities?: unknown[]; capabilities?: Record<string, unknown> }; frontend?: { surfaces?: Record<string, { layout?: string }> } } | null | undefined): (el: string) => boolean {
+  const entities = (manifest?.backend?.entities ?? []) as { name?: string; fields?: Record<string, unknown> }[];
+  const fields = new Set(entities.flatMap((e) => Object.keys(e.fields ?? {}).map((f) => f.toLowerCase())));
+  const types = JSON.stringify(entities.map((e) => e.fields));
+  const has = (re: RegExp) => [...fields].some((f) => re.test(f));
+  const areas = Object.values(manifest?.frontend?.surfaces ?? {});
+  const outward = areas.some((s) => s.layout !== 'console');
+  const stays = !!manifest?.backend?.capabilities?.stays || entities.some((e) => /^(stay|booking|reservation)$/i.test(e.name ?? ''));
+  const when: Record<string, boolean> = {
+    map: has(/^(lat|latitude|lng|longitude)$/),
+    calendar: /"date|datetime/.test(types),
+    searchBar: stays || outward,
+    thread: entities.some((e) => /message|thread|note|conversation|comment/i.test(e.name ?? '')),
+    priceSummary: stays || has(/total|price|amount/),
+    reviewSummary: has(/rating/),
+    rating: has(/rating/),
+    gallery: entities.some((e) => /photo|image|gallery|media/i.test(e.name ?? '')) || has(/(image|photo|cover)(url)?s?$/),
+    countdown: /"date|datetime/.test(types),
+  };
+  for (const el of ['splitText', 'marquee', 'countUp', 'imageReveal', 'pattern', 'grain', 'gradientField', 'imageCompare', 'shaderField', 'featureGrid', 'ctaBand', 'priceTable', 'compareTable', 'testimonials', 'teamGrid', 'logoWall', 'timeline']) when[el] = outward;
+  return (el) => when[el] !== false;
+}
+
+function elementsForPages(root: string, usable: (el: string) => boolean = () => true): string {
+  sectionPropsSaid = false;
   const text = maskDesign(read(root, 'docs/app-spec/ELEMENTS.md'))
     .split(/(?=^## )/m)
     .filter((s) => !/^## (Why elements exist|Where the elements are used|Adding an element|What every element guarantees)\b/.test(s))
+    .map((s) => (s.startsWith('## Reference') ? s.split(/(?=^### `)/m).filter((part) => { const name = /^### `(\w+)`/.exec(part)?.[1]; return !name || usable(name); }).map(sharedSectionProps).join('') : s))
     .join('');
   // the one-node default header and footer look the same in every app: a Studio app composes its own from the
   // chrome blocks, so the writers never see them offered
@@ -307,7 +347,7 @@ function elementsForPages(root: string): string {
  * examples of structure, every JSON example on one line. Example looks are masked and classes removed: the app's
  * own look comes with its context.
  */
-export function pagesPack(root: string): string {
+export function pagesPack(root: string, usable?: (el: string) => boolean): string {
   const m = json(root, 'specs/haven/haven.manifest.json');
   const fe = m?.frontend ?? {};
   return scrub(minifyJson([
@@ -320,7 +360,7 @@ export function pagesPack(root: string): string {
     '## docs/app-spec/FORMAT.md §7 (expressions, predicates and templates)',
     formatPart(root, 7, 8),
     '## docs/app-spec/ELEMENTS.md (the kit elements and their props)',
-    elementsForPages(root),
+    elementsForPages(root, usable),
     '## Examples of the mechanisms (structure only — classes, words, icons and photos are placeholders). There is deliberately no example of a home page, a sign-in layout, or a header and footer: those are designed for each app from its direction, never copied. Every arrangement, word and composition in this app is its own.',
     block('example → frontend.views.<card> (a fragment with params)', pretty(neutral(fe.views?.listingCard)), 'json'),
     examplePages(root, [

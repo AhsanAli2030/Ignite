@@ -1,6 +1,6 @@
 # Studio design library
 
-Reusable website designs, shared through git. Spec: `docs/superpowers/specs/2026-11-05-studio-design-library-design.md`.
+Reusable designs, shared through git: websites in `systems/` and apps in `apps/` (the last section). Spec for websites: `docs/superpowers/specs/2026-11-05-studio-design-library-design.md`.
 
 When a website's Plan starts, Studio rates the designs here against what the person said in the interview. A design that rates
 7/10 or more (8 for a `seed`) is reused: a Sonnet "tailor" makes its colours, type and central idea the organisation's own.
@@ -33,3 +33,10 @@ ten built-in families be reused as they are (they are otherwise only the invento
 ## Sharing
 Studio writes new designs into the main checkout's folder, uncommitted. Review them, then `designs:publish`, push the branch and merge:
 other machines get the designs on their next pull. A replica Studio reads the main checkout's designs too.
+
+## Apps
+`apps/<id>/look.json` holds how a finished app is organised and finished: its structure axes, element presets, named styles and design language, with the client taken out. Studio's Spec stage rates the looks against the brief (`studio/builder/src/app-library.ts`). One that rates 7/10 or more is reused: a Sonnet tailor keeps the structure and remakes the colours, the type and the central idea for the new business. Below that, the look agent designs a new one, and a clean build saves it here.
+
+`bun run designs:import-app-looks --from <design-systems dir>` turns brand design documents into `seed` looks, once (`--limit n`, `--only a,b`, `--max-cost usd`, `--at-once n`). The model reads only their structure, never a colour or typeface; the stored palette and fonts are a neutral placeholder that every reuse remakes, and code refuses brand names and hex values.
+
+A look the person described is saved like any other, and can be reused: the judge reads their words, and the new app still gets its own colours, fonts and idea (their own, if they named them). Nothing is reused on "Try another look". A look isn't offered to the two apps after one that wore it, or once it has been used twice among a machine's last 8 apps. The settings above apply. `bun studio/builder/src/app-library.ts --list` shows what is here, and `--match <brief.json>` is a dry run.

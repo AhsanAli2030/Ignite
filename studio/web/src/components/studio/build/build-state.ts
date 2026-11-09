@@ -48,6 +48,9 @@ export type BuildState = {
   plan: Of<'build.plan'> | null;
   design: DesignTokens | null;
   direction: string | null;
+  /** Whether the design was reused or made new, and whether it joined the shared library: the build's own words. */
+  source: string | null;
+  shared: string | null;
   pages: BuildPage[];
   /** The page being built now (the latest one touched). */
   current: string | null;
@@ -77,7 +80,7 @@ export function foldBuild(events: StoredJobEvent[]): BuildState {
     else feed.push({ text, at, tone });
   };
   const s: BuildState = {
-    plan: null, design: null, direction: null, pages: [], current: null, stage: 'look', agents: [], running: false, usage: null,
+    plan: null, design: null, direction: null, source: null, shared: null, pages: [], current: null, stage: 'look', agents: [], running: false, usage: null,
     activity: null, activitySince: 0, feed, done: null, error: null, started: events.length > 0,
   };
   let phase = '';
@@ -134,9 +137,17 @@ export function foldBuild(events: StoredJobEvent[]): BuildState {
         break;
       }
       case 'note':
+        if (!e.internal && e.text.startsWith('Design source:')) {
+          s.source = e.text.replace(/^Design source:\s*/, '');
+          say(s.source, at);
+        }
+        if (!e.internal && e.text.startsWith('Shared library:')) {
+          s.shared = e.text.replace(/^Shared library:\s*/, '');
+          say(s.shared, at, s.shared.startsWith('Saved') ? 'ok' : undefined);
+        }
         if (!e.internal && e.text.startsWith('Design direction:')) {
           s.direction = e.text.replace(/^Design direction:\s*/, '');
-          say(s.direction.startsWith("the person's own") ? 'Following the look you described' : 'Picked a fresh design direction', at);
+          if (!s.source) say(s.direction.startsWith("the person's own") ? 'Following the look you described' : 'Picked a fresh design direction', at);
         }
         break;
       case 'activity':

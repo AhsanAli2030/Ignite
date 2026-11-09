@@ -22,6 +22,7 @@ import { expandRoles, humanize, kebab, ownRecordKey, parseDuration, rolesOf, typ
 import type { BlockSpec, FlowSpec, InputField, PageSpec, Step } from '../schema';
 import { checkText, textFor } from '../text';
 import { compileViews, type ViewOutput } from '../views/compile';
+import { markTokens, mixColours, over, readableColour, TEXT_RATIO } from './colour';
 import { enumName } from './prisma';
 import { relationName } from './prisma';
 
@@ -554,6 +555,11 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
         for (const [field, src] of Object.entries(l.by)) {
           if (field !== 'id' && !(e.field.get(field)?.unique)) d.error(`${pw}/load/${alias}`, `load by "${field}" needs a unique field (or id)`);
           if (src.startsWith('$param.') && !pathParams(p.path).includes(src.slice(7))) d.error(`${pw}/load/${alias}`, `"${src}" is not a param of ${p.path}`);
+          if (src.startsWith('$page.')) {
+            const from = src.split('.')[1];
+            if (from === alias || !(from in (p.load ?? {}))) d.error(`${pw}/load/${alias}`, `"${src}" reads a record this page doesn't load first (it loads ${Object.keys(p.load ?? {}).filter((k) => k !== alias).join(', ') || 'nothing else'})`);
+            else if ('by' in (p.load![from] as object) && String(Object.values((p.load![from] as { by: Record<string, string> }).by)[0]).startsWith('$page.')) d.error(`${pw}/load/${alias}`, `"${src}" reads "${from}", which reads another load itself: one step only`);
+          } else if (src.startsWith('$') && !/^\$(param|params|query)\./.test(src)) d.error(`${pw}/load/${alias}`, `"${src}": a load reads $param.<name>, $query.<name> or $page.<another load>.<field>`);
           if (l.source === 'public' && !e.ui.public.length) d.error(`${pw}/load/${alias}`, `${e.name} has no public fields`);
         }
       }
@@ -987,8 +993,43 @@ function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+/** The template's status colours and how strong their tints are (apps/web globals.css). Tested against it in colour-parity.ts. */
+export const STATUS_COLOURS: Record<'light' | 'dark', Record<'success' | 'danger' | 'info' | 'warning', [string, number]>> = {
+  light: { success: ['#059669', 0.09], danger: ['#dc2626', 0.08], info: ['#2563eb', 0.09], warning: ['#d97706', 0.1] },
+  dark: { success: ['#34d399', 0.12], danger: ['#f87171', 0.12], info: ['#60a5fa', 0.14], warning: ['#fbbf24', 0.14] },
+};
+
+/**
+ * What a band of the page needs that a palette doesn't say outright. `--base-*` keep the design's colours while a tone swaps the
+ * working ones; the marks are the accent made sure to read; a status colour is words on its own tint, and is moved until it is.
+ */
+function toneVars(p: Palette, mode: 'light' | 'dark'): Record<string, string> {
+  const { foreground: fg, background: bg } = p;
+  const mix = (pct: number) => mixColours(fg, bg, pct);
+  const card = p.card ?? bg;
+  const onPrimary = p.primaryForeground ?? (luminance(p.primary) < 0.4 ? '#ffffff' : '#000000');
+  const surface = p.muted ?? mix(6);
+  const muted = p.mutedForeground ?? mix(62);
+  const rule = p.border ?? mix(14);
+  const vars: Record<string, string> = {
+    'base-canvas': bg,
+    'base-surface': surface,
+    'base-card': card,
+    'base-ink': fg,
+    'base-muted': muted,
+    'base-accent': p.primary,
+    'base-accent-ink': onPrimary,
+    'base-rule': rule,
+    ...Object.fromEntries(Object.entries(markTokens({ canvas: bg, surface, ink: fg, muted, accent: p.primary, accentInk: onPrimary, rule }, [card])).map(([k, v]) => [k.slice(2), v])),
+  };
+  for (const [tone, [colour, tint]] of Object.entries(STATUS_COLOURS[mode])) {
+    vars[tone] = readableColour(colour, fg, [over(colour, tint, card), over(colour, tint, bg)], TEXT_RATIO);
+  }
+  return vars;
+}
+
 /** A palette as the chassis' CSS variables; unset tones are mixed from foreground and background. */
-function paletteVars(p: Palette): string {
+function paletteVars(p: Palette, mode: 'light' | 'dark'): string {
   const { foreground: fg, background: bg } = p;
   const mix = (pct: number) => `color-mix(in oklab, ${fg} ${pct}%, ${bg})`;
   const card = p.card ?? bg;
@@ -1034,6 +1075,7 @@ function paletteVars(p: Palette): string {
     'chart-3': mix(45),
     'chart-4': `color-mix(in oklab, ${p.accent ?? p.primary} 55%, ${bg})`,
     'chart-5': mix(25),
+    ...toneVars(p, mode),
   };
   // !important: a theme preset sets its colours as inline styles on <html>.
   return Object.entries(vars)
@@ -1051,6 +1093,12 @@ function appFonts(model: AppModel): { body?: FontDef; heading?: FontDef; sameFon
   return { body, heading, sameFont: !!headKey && headKey === bodyKey };
 }
 
+/** Type that follows the screen: `text-display`, `text-title` and `text-lede` in a view, and the kit's own sections. */
+const TYPE_SCALE = {
+  calm: { display: 'clamp(2.25rem, 4vw + 1rem, 3.75rem)', title: 'clamp(1.625rem, 2vw + 1rem, 2.25rem)', lede: 'clamp(1.0625rem, 0.4vw + 1rem, 1.25rem)' },
+  large: { display: 'clamp(2.75rem, 1.4rem + 4.8vw, 6rem)', title: 'clamp(2rem, 1.3rem + 2.2vw, 3.25rem)', lede: 'clamp(1.125rem, 0.5vw + 1rem, 1.375rem)' },
+} as const;
+
 /**
  * The manifest's design, compiled to the app's stylesheet. It is unlayered, so it wins over the kit's
  * Tailwind utilities (which live in @layer utilities). The kit marks what the design styles with
@@ -1062,9 +1110,9 @@ function designCss(model: AppModel): string {
   const out: string[] = [`/* GENERATED by codecraft from ${model.manifestFile}#/frontend/design. Do not edit: change the manifest and run app:gen. */`];
   if (ds.colors) {
     const { dark, ...light } = ds.colors;
-    out.push(`:root:not(.dark) {\n${paletteVars(light)}\n}`);
+    out.push(`:root:not(.dark) {\n${paletteVars(light, 'light')}\n}`);
     // .dark anywhere (not only <html>), so a dark footer or sidebar takes the brand's dark palette.
-    if (dark) out.push(`.dark {\n${paletteVars(dark)}\n}`);
+    if (dark) out.push(`.dark {\n${paletteVars(dark, 'dark')}\n}`);
   }
   const t = ds.typography ?? {};
   const { heading, sameFont } = appFonts(model);
@@ -1075,6 +1123,7 @@ function designCss(model: AppModel): string {
   if (t.headingTracking) display.push(`letter-spacing: ${{ tight: '-0.02em', normal: '0', wide: '0.06em' }[t.headingTracking]};`);
   if (t.headingCase === 'upper') display.push('text-transform: uppercase;');
   if (display.length) out.push(`.ds-display {\n  ${display.join('\n  ')}\n}`);
+  out.push(`:root {\n${Object.entries(TYPE_SCALE[t.scale === 'large' ? 'large' : 'calm']).map(([k, v]) => `  --type-${k}: ${v};`).join('\n')}\n}`);
   if (t.scale === 'large') {
     out.push(
       '.ds-hero { font-size: clamp(2.75rem, 1.4rem + 4.8vw, 6rem); line-height: 1.02; }',
@@ -1099,7 +1148,7 @@ function designCss(model: AppModel): string {
       '[class*="rounded"]:not(.rounded-full), .ds-pill, .ds-shape, [data-slot="tabs-list"], [data-slot="tabs-trigger"] { border-radius: 0; }',
     );
   }
-  if (sh.buttons) out.push(`:root [data-slot="button"] { border-radius: ${{ square: '0', rounded: 'var(--radius)', pill: '9999px' }[sh.buttons]}; }`);
+  if (sh.buttons) out.push(`:root [data-slot="button"] { border-radius: ${{ square: '0', rounded: 'var(--radius)', pill: '9999px' }[sh.buttons]}; }`, `:root { --radius-button-value: ${{ square: '0px', rounded: 'var(--radius)', pill: '9999px' }[sh.buttons]}; }`);
   if (sh.shadows === 'none') {
     out.push(
       ':root { --shadow-sm: none !important; --shadow-lift: none !important; }',
@@ -1132,6 +1181,8 @@ ${imports.length ? `import { ${imports.join(', ')} } from 'next/font/google';\n`
 import { Toaster } from '@/components/ui/sonner';
 import { AppBoot, AppQueryProvider, AppThemeProvider, StudioBridge } from '@/appkit';
 import './globals.css';
+import '@/appkit/kit.css';
+import '@/appkit/site/kit-classes.css';
 import '@/app-gen/design.css';
 ${fontDecl}
 export const metadata: Metadata = {

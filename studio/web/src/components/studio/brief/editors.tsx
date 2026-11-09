@@ -216,6 +216,7 @@ export function DesignEdit({ d, set }: P) {
   return (
     <div className="space-y-5">
       <Field label="Direction"><Textarea rows={2} className="bg-card" value={g.direction} onChange={(e) => set((x) => { x.design.direction = e.target.value; })} placeholder="Calm and focused: light canvas, one confident accent…" /></Field>
+      <Field label="What it must not look like (optional)" hint="A competitor, or a style you are tired of. Studio keeps away from it."><Textarea rows={2} className="bg-card" value={g.avoid} onChange={(e) => set((x) => { x.design.avoid = e.target.value; })} /></Field>
       <div className="grid gap-4 sm:grid-cols-3">
         <Colour label="Canvas" value={g.palette.canvas} onChange={(v) => set((x) => { x.design.palette.canvas = v; })} />
         <Colour label="Ink" value={g.palette.ink} onChange={(v) => set((x) => { x.design.palette.ink = v; })} />

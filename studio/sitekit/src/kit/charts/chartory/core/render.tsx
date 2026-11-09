@@ -15,7 +15,8 @@ const onMark = (tok: string) => {
   // in sRGB, because that is how a browser lays a see-through mark over its ground
   const mark = +op < 1 ? `color-mix(in srgb, ${base} ${Math.round(+op * 100)}%, var(--chart-ground))` : base;
   // black under a luminance of 0.179 is what the contrast formula itself says: below it white reads better, above it black
-  const pick = "clamp(0, (0.179 - (0.2126 * pow(r, 2.2) + 0.7152 * pow(g, 2.2) + 0.0722 * pow(b, 2.2))) * 9999, 1)";
+  const lin = (c: string) => `pow((${c} + 0.055) / 1.055, 2.4)`;
+  const pick = `clamp(0, (0.179 - (0.2126 * ${lin("r")} + 0.7152 * ${lin("g")} + 0.0722 * ${lin("b")})) * 9999, 1)`;
   return `color(from ${mark} srgb ${pick} ${pick} ${pick})`;
 };
 export const cssVar = (tok: string) => (tok.startsWith("on/") ? onMark(tok) : tok.startsWith("signal:") ? `var(--signal-${tok.slice(7).replace(/[/\s.]+/g, "-").toLowerCase()})` : `var(--chartory-${tok.replace(/[/\s.]+/g, "-").toLowerCase()})`);

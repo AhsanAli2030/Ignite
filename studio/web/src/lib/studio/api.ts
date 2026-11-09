@@ -113,6 +113,10 @@ export type SpecModelView = {
   look?: DesignTokens | null;
   /** The direction the look was drawn from (specs/<slug>/look.json), when the Spec stage chose it. */
   lookDirection?: string | null;
+  /** Whether the design was reused from the shared library or made new, and why. */
+  designSource?: { kind: 'reused' | 'new'; text: string } | null;
+  /** Whether a finished build added it to the shared library. */
+  sharedLibrary?: { saved: boolean; text: string } | null;
   /** The same, facet by facet (the person's own words first, when they described the look). */
   direction?: { summary: string; fromPerson: boolean; facets: { key: string; text: string }[] } | null;
   /** Every page and the way around them, as the screens agent planned them (specs/<slug>/screens.json). */

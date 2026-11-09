@@ -108,6 +108,12 @@ function resolveRef(v: string, params: Record<string, string>, query: Record<str
   return v;
 }
 
+/** The path a load reads from another load's record, when it does. */
+function chained(l: LoadSpec): string | undefined {
+  const src = Object.values(l.by ?? {})[0];
+  return typeof src === 'string' && src.startsWith('$page.') ? src.slice('$page.'.length) : undefined;
+}
+
 async function loadOne(l: LoadSpec, params: Record<string, string>, query: Record<string, string>) {
   if (l.principal) {
     const me = await api.me(kebab(l.principal));
@@ -132,8 +138,11 @@ async function loadOne(l: LoadSpec, params: Record<string, string>, query: Recor
 export function usePageLoads(page: PageSpec, params: Record<string, string>, query: Record<string, string>, viewer?: { user: { id: string } | null | undefined }) {
   const loads = Object.entries(page.load ?? {});
   const follows = (l: LoadSpec) => !!viewer && !!l.principal;
+  // a load that reads another's record (`$page.booking.flight.id`) waits for it
+  const first = loads.filter(([, l]) => !chained(l));
+  const then = loads.filter(([, l]) => chained(l));
   const results = useQueries({
-    queries: loads.map(([alias, l]) => ({
+    queries: first.map(([alias, l]) => ({
       queryKey: follows(l) ? ['load', page.id, alias, params, viewer!.user?.id ?? null] : ['load', page.id, alias, params],
       queryFn: () => loadOne(l, params, query),
       enabled: !follows(l) || !!viewer!.user,
@@ -141,9 +150,23 @@ export function usePageLoads(page: PageSpec, params: Record<string, string>, que
     })),
   });
   const records: Record<string, any> = {};
-  loads.forEach(([alias, l], i) => (records[alias] = follows(l) && viewer!.user === null ? null : results[i]?.data));
+  first.forEach(([alias, l], i) => (records[alias] = follows(l) && viewer!.user === null ? null : results[i]?.data));
+  const followed = useQueries({
+    queries: then.map(([alias, l]) => {
+      const value = chained(l)!.split('.').reduce<any>((o, k) => o?.[k], records);
+      const field = Object.keys(l.by ?? {})[0];
+      return {
+        queryKey: ['load', page.id, alias, params, value ?? null],
+        queryFn: () => loadOne({ ...l, by: { [field]: String(value) } }, params, query),
+        enabled: value !== undefined && value !== null,
+        retry: false,
+      };
+    }),
+  });
+  then.forEach(([alias], i) => (records[alias] = followed[i]?.data));
   const sessionPending = loads.some(([, l]) => follows(l)) && viewer!.user === undefined;
-  return { records, loading: sessionPending || results.some((r) => r.isLoading), failed: results.find((r) => r.error)?.error };
+  const all = [...results, ...followed];
+  return { records, loading: sessionPending || all.some((r) => r.isLoading), failed: all.find((r) => r.error)?.error };
 }
 
 /** One kit block, as an app view embeds it. */

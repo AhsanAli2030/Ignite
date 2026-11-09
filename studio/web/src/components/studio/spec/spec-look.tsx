@@ -14,7 +14,7 @@ import { Dots, Eyebrow } from '@/components/studio/primitives';
 import type { SpecState } from '@/lib/studio/spec-state';
 import { cn } from '@/lib/utils';
 
-const FACET: Record<string, string> = { yours: 'In your words', character: 'Character', navigation: 'Navigation', colour: 'Colour', type: 'Type', shape: 'Shape', density: 'Density', signIn: 'Sign-in' };
+const FACET: Record<string, string> = { yours: 'In your words', character: 'Character', navigation: 'Navigation', colour: 'Colour', type: 'Type', shape: 'Shape', density: 'Density', signIn: 'Sign-in', dashboard: 'Dashboard', list: 'Lists', record: 'Records', form: 'Forms' };
 const face = (family?: string) => (family ? `"${family}"` : undefined);
 
 /** A colour still being chosen: a shimmer, until the look agent writes it. */
@@ -70,18 +70,22 @@ function Deciding({ state, draft, thinking, appName }: { state: SpecState; draft
   );
 }
 
-export function SpecLook({ state, appName, busy, asking, onAnother, draft, thinking, onDisk }: {
+export function SpecLook({ state, appName, busy, asking, onAnother, draft, thinking, onDisk, source, shared }: {
   state: SpecState; appName: string; busy: boolean; asking: boolean; onAnother: () => void;
   /** The look as the agent writes it (live), and its reasoning. */
   draft: DesignTokens | null; thinking: string | null;
   /** The look on disk, for a run that never touched it (an edit). */
   onDisk: DesignTokens | null;
+  /** On disk: where the design came from, and whether a finished build added it to the shared library. */
+  source?: { kind: 'reused' | 'new'; text: string } | null;
+  shared?: { saved: boolean; text: string } | null;
 }) {
   const working = state.live && state.lanes.look.state === 'working';
   // a look set in this run is new; one from the snapshot is the spec's earlier look
   const fresh = !!state.touched.look;
   const look = (fresh || !working) ? state.look?.design ?? onDisk : null;
   const facets = state.direction?.facets ?? state.look?.direction.split(' · ').map((text) => ({ key: '', text })) ?? [];
+  const origin = state.direction?.source ?? source;
   return (
     <section aria-labelledby="look-h" className="space-y-6 rounded-lg border border-border bg-card p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -90,6 +94,18 @@ export function SpecLook({ state, appName, busy, asking, onAnother, draft, think
           <p className="text-[0.9375rem] leading-relaxed text-muted-foreground">
             Designed here, beside the data model, so the build starts on the pages at once. Approving the spec approves the look.
           </p>
+          {origin && (
+            <dl className="space-y-1.5 rounded-md border border-border px-3.5 py-2.5 text-[0.875rem] leading-relaxed">
+              <div><dt className="text-[0.75rem] font-medium text-faint">Design</dt><dd className="text-foreground">{origin.text}</dd></div>
+              <div><dt className="text-[0.75rem] font-medium text-faint">Shared library</dt><dd className="text-muted-foreground">{shared?.text ?? (origin.kind === 'reused' ? 'Not added again: it comes from the library.' : 'Decided when the build finishes.')}</dd></div>
+            </dl>
+          )}
+          {state.look?.art && (
+            <dl className="space-y-2.5 pt-1 text-[0.9375rem] leading-relaxed">
+              <div><dt className="text-[0.75rem] font-medium text-faint">The idea</dt><dd className="text-foreground">{state.look.art.idea}</dd></div>
+              <div><dt className="text-[0.75rem] font-medium text-faint">Design language</dt><dd className="text-muted-foreground">{state.look.art.language}</dd></div>
+            </dl>
+          )}
           {!!facets.length && (
             <ul className="flex flex-wrap gap-1.5" aria-label="Design direction">
               {facets.map((f, i) => (
@@ -109,7 +125,7 @@ export function SpecLook({ state, appName, busy, asking, onAnother, draft, think
           <LookView
             look={look}
             appName={appName}
-            caption={working ? 'Still refining' : 'Designed by the look agent'}
+            caption={working ? 'Still refining' : origin?.kind === 'reused' ? 'Made from a saved design' : 'Designed by the look agent'}
             note="To change it, ask below in your own words (“warmer colours”, “a rounder feel”), or try another look."
           />
         </div>

@@ -1635,6 +1635,304 @@
             {"el": "chart", "source": {"entity": "Earning", "limit": 100}, "field": "count", "date": "at", "by": "month", "periods": 12, "variant": "line", "title": "Payouts per month"}
           ]}
         ]}
+      ]},
+      {"id": "design", "surface": "studio", "path": "/studio/design", "title": "Design", "view": [
+        {"el": "header", "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+          {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+          {"el": "h1", "text": "Bands, figures, drawings", "class": "text-display ds-display font-semibold text-foreground"},
+          {"el": "p", "text": "The pieces a look composes a page from, in every tone.", "class": "text-lede max-w-2xl text-muted-foreground"}
+        ]},
+        {"el": "div", "class": "mx-auto grid w-full max-w-6xl gap-10 px-4 pb-16 sm:px-6", "children": [
+          {"el": "section", "children": [
+            {"el": "header", "class": "grid gap-1 pb-4", "children": [
+              {"el": "h2", "text": "Tones", "class": "ds-display text-2xl font-semibold text-foreground"},
+              {"el": "p", "text": "The same content on each of the four tones.", "class": "text-sm text-muted-foreground"}
+            ]},
+            {"el": "div", "class": "grid gap-4 md:grid-cols-2", "children": [
+              {"el": "band", "tone": "canvas", "pad": "sm", "class": "rounded-3xl", "children": [
+                {"el": "div", "class": "grid gap-3", "children": [
+                  {"el": "h3", "text": "A canvas band", "class": "text-title"},
+                  {"el": "p", "text": "Words, rules, buttons and charts follow the band with no classes of their own.", "class": "text-lede text-muted-foreground"},
+                  {"el": "figures", "items": [
+                    {"label": "Paid out", "entity": "Earning", "metric": "sum.amountCents", "format": "money"},
+                    {"label": "Payouts", "entity": "Earning"}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                    {"el": "a", "to": {"page": "charts"}, "class": "inline-flex items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground", "text": "Open charts"},
+                    {"el": "a", "to": {"page": "charts"}, "class": "inline-flex items-center rounded-md border border-border px-4 py-2 text-sm text-foreground", "text": "A quiet one"}
+                  ]},
+                  {"el": "chart", "type": "bars", "title": "Nights by month", "rows": [
+                    {"label": "Jan", "value": "12"},
+                    {"label": "Feb", "value": "19"},
+                    {"label": "Mar", "value": "8"},
+                    {"label": "Apr", "value": "24"}
+                  ]}
+                ]}
+              ]},
+              {"el": "band", "tone": "surface", "pad": "sm", "class": "rounded-3xl", "children": [
+                {"el": "div", "class": "grid gap-3", "children": [
+                  {"el": "h3", "text": "A surface band", "class": "text-title"},
+                  {"el": "p", "text": "Words, rules, buttons and charts follow the band with no classes of their own.", "class": "text-lede text-muted-foreground"},
+                  {"el": "figures", "items": [
+                    {"label": "Paid out", "entity": "Earning", "metric": "sum.amountCents", "format": "money"},
+                    {"label": "Payouts", "entity": "Earning"}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                    {"el": "a", "to": {"page": "charts"}, "class": "inline-flex items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground", "text": "Open charts"},
+                    {"el": "a", "to": {"page": "charts"}, "class": "inline-flex items-center rounded-md border border-border px-4 py-2 text-sm text-foreground", "text": "A quiet one"}
+                  ]},
+                  {"el": "chart", "type": "bars", "title": "Nights by month", "rows": [
+                    {"label": "Jan", "value": "12"},
+                    {"label": "Feb", "value": "19"},
+                    {"label": "Mar", "value": "8"},
+                    {"label": "Apr", "value": "24"}
+                  ]}
+                ]}
+              ]},
+              {"el": "band", "tone": "ink", "pad": "sm", "class": "rounded-3xl", "children": [
+                {"el": "div", "class": "grid gap-3", "children": [
+                  {"el": "h3", "text": "A ink band", "class": "text-title"},
+                  {"el": "p", "text": "Words, rules, buttons and charts follow the band with no classes of their own.", "class": "text-lede text-muted-foreground"},
+                  {"el": "figures", "items": [
+                    {"label": "Paid out", "entity": "Earning", "metric": "sum.amountCents", "format": "money"},
+                    {"label": "Payouts", "entity": "Earning"}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                    {"el": "a", "to": {"page": "charts"}, "class": "inline-flex items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground", "text": "Open charts"},
+                    {"el": "a", "to": {"page": "charts"}, "class": "inline-flex items-center rounded-md border border-border px-4 py-2 text-sm text-foreground", "text": "A quiet one"}
+                  ]},
+                  {"el": "chart", "type": "bars", "title": "Nights by month", "rows": [
+                    {"label": "Jan", "value": "12"},
+                    {"label": "Feb", "value": "19"},
+                    {"label": "Mar", "value": "8"},
+                    {"label": "Apr", "value": "24"}
+                  ]}
+                ]}
+              ]},
+              {"el": "band", "tone": "accent", "pad": "sm", "class": "rounded-3xl", "children": [
+                {"el": "div", "class": "grid gap-3", "children": [
+                  {"el": "h3", "text": "A accent band", "class": "text-title"},
+                  {"el": "p", "text": "Words, rules, buttons and charts follow the band with no classes of their own.", "class": "text-lede text-muted-foreground"},
+                  {"el": "figures", "items": [
+                    {"label": "Paid out", "entity": "Earning", "metric": "sum.amountCents", "format": "money"},
+                    {"label": "Payouts", "entity": "Earning"}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                    {"el": "a", "to": {"page": "charts"}, "class": "inline-flex items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground", "text": "Open charts"},
+                    {"el": "a", "to": {"page": "charts"}, "class": "inline-flex items-center rounded-md border border-border px-4 py-2 text-sm text-foreground", "text": "A quiet one"}
+                  ]},
+                  {"el": "chart", "type": "bars", "title": "Nights by month", "rows": [
+                    {"label": "Jan", "value": "12"},
+                    {"label": "Feb", "value": "19"},
+                    {"label": "Mar", "value": "8"},
+                    {"label": "Apr", "value": "24"}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "children": [
+            {"el": "header", "class": "grid gap-1 pb-4", "children": [
+              {"el": "h2", "text": "Figures", "class": "ds-display text-2xl font-semibold text-foreground"},
+              {"el": "p", "text": "A ruled strip, tiles, a line of words and a lead figure.", "class": "text-sm text-muted-foreground"}
+            ]},
+            {"el": "div", "class": "grid gap-6", "children": [
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "figures", "items": [
+                  {"label": "Paid out", "entity": "Earning", "metric": "sum.amountCents", "format": "money", "hint": "All time"},
+                  {"label": "Payouts", "entity": "Earning", "to": {"page": "charts"}},
+                  {"label": "Places", "value": 12}
+                ]}
+              ]},
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "figures", "variant": "tiles", "items": [
+                  {"label": "Paid out", "entity": "Earning", "metric": "sum.amountCents", "format": "money", "period": "30d", "compare": true},
+                  {"label": "Payouts", "entity": "Earning", "period": "30d", "compare": true},
+                  {"label": "Average", "entity": "Earning", "metric": "avg.amountCents", "format": "money"},
+                  {"label": "Open", "entity": "Earning", "to": {"page": "charts"}}
+                ]}
+              ]},
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "figures", "variant": "inline", "items": [
+                  {"label": "payouts", "entity": "Earning"},
+                  {"label": "paid out", "entity": "Earning", "metric": "sum.amountCents", "format": "money"},
+                  {"label": "places", "value": 12}
+                ]}
+              ]},
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "figures", "variant": "lead", "items": [
+                  {"label": "Paid out in the last 30 days", "entity": "Earning", "metric": "sum.amountCents", "format": "money", "period": "30d", "compare": true},
+                  {"label": "Payouts", "entity": "Earning"},
+                  {"label": "Average", "entity": "Earning", "metric": "avg.amountCents", "format": "money"},
+                  {"label": "Places", "value": 12}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "children": [
+            {"el": "header", "class": "grid gap-1 pb-4", "children": [
+              {"el": "h2", "text": "Drawings", "class": "ds-display text-2xl font-semibold text-foreground"},
+              {"el": "p", "text": "Plain shapes in the colours of the look.", "class": "text-sm text-muted-foreground"}
+            ]},
+            {"el": "div", "class": "grid gap-6 sm:grid-cols-2", "children": [
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "drawing", "viewBox": "0 0 240 24", "shapes": [
+                  {"kind": "line", "x1": 0, "y1": 12, "x2": 240, "y2": 12, "stroke": "border", "strokeWidth": 1},
+                  {"kind": "circle", "cx": 120, "cy": 12, "r": 5, "fill": "mark"}
+                ]}
+              ]},
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "drawing", "viewBox": "0 0 96 96", "label": "Stamped as approved", "height": 96, "shapes": [
+                  {"kind": "circle", "cx": 48, "cy": 48, "r": 44, "fill": "none", "stroke": "mark", "strokeWidth": 2},
+                  {"kind": "path", "d": "M28 50 L43 64 L70 34", "fill": "none", "stroke": "mark", "strokeWidth": 5, "round": true}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "children": [
+            {"el": "header", "class": "grid gap-1 pb-4", "children": [
+              {"el": "h2", "text": "Charts", "class": "ds-display text-2xl font-semibold text-foreground"},
+              {"el": "p", "text": "The kit's drawings: over the data, or from figures written out.", "class": "text-sm text-muted-foreground"}
+            ]},
+            {"el": "div", "class": "@tiers", "children": [
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "chart", "type": "donut", "title": "Places by kind", "source": {"entity": "Place", "public": true, "limit": 100}, "group": "kind"}
+              ]},
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "chart", "type": "bars", "title": "Earned by month", "source": {"entity": "Earning", "limit": 100}, "field": "amountCents", "date": "at", "by": "month", "periods": 6, "format": "money"}
+              ]},
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "chart", "type": "area", "title": "Payouts by month", "source": {"entity": "Earning", "limit": 100}, "field": "count", "date": "at", "by": "month", "periods": 12}
+              ]},
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "chart", "type": "funnel", "title": "From visit to stay", "rows": [
+                  {"label": "Visited", "value": "1,200"},
+                  {"label": "Saved", "value": "420"},
+                  {"label": "Asked", "value": "140"},
+                  {"label": "Stayed", "value": "64"}
+                ]}
+              ]},
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "chart", "type": "gauge", "title": "Nights filled", "rows": [{"label": "Filled", "value": "72", "of": "100"}]}
+              ]},
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "chart", "type": "treemap", "title": "Earned by city", "rows": [
+                  {"label": "Lisbon", "value": "420"},
+                  {"label": "Porto", "value": "260"},
+                  {"label": "Faro", "value": "180"},
+                  {"label": "Braga", "value": "90"}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "children": [
+            {"el": "header", "class": "grid gap-1 pb-4", "children": [
+              {"el": "h2", "text": "Rows", "class": "ds-display text-2xl font-semibold text-foreground"},
+              {"el": "p", "text": "A table with no box round it.", "class": "text-sm text-muted-foreground"}
+            ]},
+            {"el": "dataTable", "variant": "rows", "source": {"entity": "Earning", "limit": 5, "sort": "at:desc"}, "as": "e", "caption": "Latest earnings", "columns": [
+              {"label": "Label", "value": "{$e.label}"},
+              {"label": "When", "value": "{date:$e.at}"},
+              {"label": "Amount", "value": "{money:$e.amountCents}", "align": "end"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sections", "surface": "site", "path": "/sections", "title": "Sections", "view": [
+        {"el": "section", "motion": "reveal", "class": "mx-auto grid w-full max-w-6xl gap-4 px-4 pt-14 sm:px-6", "children": [
+          {"el": "splitText", "level": "h1", "text": "Sections that take any look", "class": "text-display ds-display font-semibold"},
+          {"el": "p", "class": "text-lede max-w-2xl text-muted-foreground", "text": "What a public page is made of, each drawn in the app's own colours."}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "relative mt-10 overflow-hidden", "children": [
+          {"el": "pattern", "kind": "dots"},
+          {"el": "div", "class": "relative grid gap-6 md:grid-cols-2", "children": [
+            {"el": "div", "class": "grid content-center gap-2", "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nights stayed so far"},
+              {"el": "p", "class": "text-title font-semibold", "children": [{"el": "countUp", "value": 2400, "format": "number"}]}
+            ]},
+            {"el": "imageReveal", "src": "unsplash:1469474968028-56623f02e42e", "alt": "Hills under cloud", "aspect": "16/9"}
+          ]}
+        ]},
+        {"el": "band", "tone": "ink", "pad": "sm", "class": "relative overflow-hidden", "children": [
+          {"el": "grain", "opacity": 0.2},
+          {"el": "gradientField", "intensity": 0.5},
+          {"el": "marquee", "children": [
+            {"el": "span", "class": "text-title px-6", "text": "Lisbon"},
+            {"el": "span", "class": "text-title px-6", "text": "Porto"},
+            {"el": "span", "class": "text-title px-6", "text": "Faro"}
+          ]}
+        ]},
+        {"el": "featureGrid", "heading": "Why stay with us", "eyebrow": "What you get", "items": [
+          {"title": "Quiet rooms", "text": "Thick walls and shutters that close properly."},
+          {"title": "Early check-in", "text": "Your room is ready when you are, most days."},
+          {"title": "Local hosts", "text": "People who live a walk away and answer the phone."}
+        ]},
+        {"el": "featureGrid", "variant": "tiles", "tone": "surface", "heading": "Tiles", "columns": 3, "items": [
+          {"title": "Quiet rooms", "text": "Thick walls and shutters that close properly."},
+          {"title": "Early check-in", "text": "Your room is ready when you are, most days."},
+          {"title": "Local hosts", "text": "People who live a walk away and answer the phone."},
+          {"title": "Quiet rooms", "text": "Thick walls and shutters that close properly."},
+          {"title": "Early check-in", "text": "Your room is ready when you are, most days."},
+          {"title": "Local hosts", "text": "People who live a walk away and answer the phone."}
+        ]},
+        {
+          "el": "featureGrid",
+          "variant": "numbered",
+          "heading": "Numbered",
+          "items": [
+            {"title": "Quiet rooms", "text": "Thick walls and shutters that close properly."},
+            {"title": "Early check-in", "text": "Your room is ready when you are, most days."},
+            {"title": "Local hosts", "text": "People who live a walk away and answer the phone."}
+          ],
+          "motion": ["stagger"]
+        },
+        {"el": "priceTable", "heading": "What it costs", "items": [
+          {"title": "Cabin", "text": "Sleeps two", "price": "£120"},
+          {"title": "Loft", "text": "Sleeps four", "price": "£180"},
+          {"title": "Villa", "text": "Sleeps eight", "price": "£340"}
+        ]},
+        {"el": "priceTable", "variant": "cards", "tone": "surface", "heading": "In cards", "highlight": 1, "items": [
+          {"title": "Cabin", "text": "Sleeps two", "price": "£120", "label": "Book", "to": {"page": "home"}},
+          {"title": "Loft", "text": "Sleeps four", "price": "£180", "label": "Book", "to": {"page": "home"}},
+          {"title": "Villa", "text": "Sleeps eight", "price": "£340", "label": "Book", "to": {"page": "home"}}
+        ]},
+        {"el": "compareTable", "heading": "Which place", "corner": "What it has", "columns": ["Cabin", "Loft", "Villa"], "highlight": 1, "rows": [
+          ["A fireplace", "Yes", "No", "Yes"],
+          ["A garden", "No", "No", "Yes"],
+          ["Sleeps six", "No", "Yes", "Yes"]
+        ]},
+        {"el": "testimonials", "variant": "big", "tone": "ink", "items": [
+          {"title": "They remembered how we take our coffee.", "text": "Ana, stayed twice"}
+        ]},
+        {"el": "testimonials", "variant": "cards", "heading": "What people say", "columns": 2, "items": [
+          {"title": "They remembered how we take our coffee.", "text": "Ana, stayed twice"},
+          {"title": "The quietest week we have had in years.", "text": "Tomás and Bea"}
+        ]},
+        {"el": "teamGrid", "heading": "The people", "columns": 3, "items": [
+          {"title": "Noor Ali", "text": "Hosts the coast", "photo": "unsplash:1506744038136-46273834b3fb", "alt": "A valley at dawn"},
+          {"title": "Ava Lind", "text": "Hosts the hills", "photo": "unsplash:1469474968028-56623f02e42e", "alt": "Hills under cloud"},
+          {"title": "Sam Reyes", "text": "Looks after the keys", "photo": "unsplash:1501785888041-af3ef285b470", "alt": "A lake in the mountains"}
+        ]},
+        {"el": "logoWall", "heading": "Where you have read about us", "names": ["The Traveller", "Slow Weekends", "Coast and Hill"]},
+        {"el": "timeline", "variant": "steps", "tone": "surface", "heading": "How it works", "items": [
+          {"title": "Choose a place", "text": "By the week or for a weekend."},
+          {"title": "Hold it", "text": "A small deposit keeps it for you."},
+          {"title": "Arrive", "text": "We leave the key where you can find it."}
+        ]},
+        {"el": "timeline", "variant": "rows", "heading": "In rows", "items": [
+          {"title": "Choose a place", "text": "By the week or for a weekend."},
+          {"title": "Hold it", "text": "A small deposit keeps it for you."},
+          {"title": "Arrive", "text": "We leave the key where you can find it."}
+        ]},
+        {"el": "section", "class": "mx-auto grid w-full max-w-5xl gap-4 px-4 py-14 sm:px-6", "children": [
+          {"el": "imageCompare", "before": "unsplash:1506744038136-46273834b3fb", "beforeAlt": "Before", "after": "unsplash:1469474968028-56623f02e42e", "afterAlt": "After", "beforeLabel": "Before", "afterLabel": "After", "aspect": "16/9"}
+        ]},
+        {"el": "ul", "motion": "stagger", "class": "mx-auto grid w-full max-w-5xl gap-3 px-4 pb-14 sm:grid-cols-3 sm:px-6", "children": [
+          {"el": "li", "class": "rounded-lg border border-border p-4", "text": "One"},
+          {"el": "li", "class": "rounded-lg border border-border p-4", "text": "Two"},
+          {"el": "li", "class": "rounded-lg border border-border p-4", "text": "Three"}
+        ]},
+        {"el": "ctaBand", "variant": "split", "tone": "accent", "heading": "Hold a place for the summer", "body": "A small deposit, returned if your plans change.", "cta": {"label": "See the places", "to": {"page": "places"}}}
       ]}
     ],
     "labels": {

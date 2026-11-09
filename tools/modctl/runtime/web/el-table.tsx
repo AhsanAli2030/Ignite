@@ -57,12 +57,14 @@ export function ElTable({
   }
   const striped = variant === 'striped';
   const cards = variant === 'cards';
+  // no box at all: rows with a rule between them, on a phone as well
+  const plain = variant === 'rows';
   return (
     <div {...part('dataTable', 'root', parts, cn('w-full', className))}>
       {/* phones (and the cards variant): one card per row */}
-      <ul className={cn('grid gap-3', !cards && 'sm:hidden')} aria-label={caption}>
+      <ul className={cn('grid', plain ? 'divide-y divide-border' : 'gap-3', !cards && 'sm:hidden')} aria-label={caption}>
         {list.rows.map((r) => (
-          <li key={String(r.id)} {...part('dataTable', 'card', parts, 'relative grid gap-2 rounded-xl border border-border bg-card p-4')}>
+          <li key={String(r.id)} {...part('dataTable', 'card', parts, plain ? 'relative grid gap-1.5 py-3' : 'relative grid gap-2 rounded-xl border border-border bg-card p-4')}>
             {columns.map((c, i) => (
               <div key={c.label} className="flex items-baseline justify-between gap-4 text-sm">
                 <span className="text-muted-foreground">{c.label}</span>
@@ -81,10 +83,10 @@ export function ElTable({
         ))}
       </ul>
       {cards ? null : (
-        <div className="hidden overflow-x-auto rounded-xl border border-border sm:block">
+        <div className={cn('hidden overflow-x-auto sm:block', !plain && 'rounded-xl border border-border')}>
           <table {...part('dataTable', 'table', parts, 'w-full border-collapse text-sm')}>
             {caption ? <caption className="sr-only">{caption}</caption> : null}
-            <thead {...part('dataTable', 'head', parts, 'bg-muted/50 text-start')}>
+            <thead {...part('dataTable', 'head', parts, cn('text-start', !plain && 'bg-muted/50'))}>
               <tr>
                 {columns.map((c) => (
                   <th key={c.label} scope="col" className={cn('px-4 py-3 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground', c.align === 'end' ? 'text-end' : 'text-start', c.hide && HIDE[c.hide])}>

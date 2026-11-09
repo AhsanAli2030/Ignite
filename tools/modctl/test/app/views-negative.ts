@@ -440,6 +440,97 @@ const cases: Case[] = [
     where: at('home', '/src'),
     message: /an image src is unsplash:<photo id>, an https:\/\/ URL, a \/path, or a template/,
   },
+  {
+    name: 'a guarded node that compiles to nothing is reported, and stops nothing else',
+    mutate: (d) => add(d, 'home', { el: 'use', view: 'noSuchFragment', when: 'signedIn' }),
+    where: at('home', '/view'),
+    message: /unknown view fragment/,
+  },
+  {
+    name: 'a load that reads a record the page does not load',
+    mutate: (d) => { page(d, 'desk-session').load.other = { entity: 'Coach', by: { id: '$page.nothing.coach.id' } }; },
+    where: /volt\.manifest\.json#\/frontend\/pages\/desk-session\/load\/other/,
+    message: /doesn't load first/,
+  },
+  {
+    name: 'a load that reads something no load can',
+    mutate: (d) => { page(d, 'desk-session').load.other = { entity: 'Coach', by: { id: '$user.id' } }; },
+    where: /volt\.manifest\.json#\/frontend\/pages\/desk-session\/load\/other/,
+    message: /a load reads/,
+  },
+  // ── the elements that came from Studio's kit ─────────────────────────────────
+  {
+    name: 'a figure that reads nothing',
+    mutate: (d) => add(d, 'desk-today', { el: 'figures', items: [{ label: 'Open' }] }),
+    where: at('desk-today', '/items/0'),
+    message: /reads an `entity` or shows a `value`/,
+  },
+  {
+    name: "a figure's metric that doesn't exist",
+    mutate: (d) => add(d, 'desk-today', { el: 'figures', items: [{ label: 'Open', entity: 'Session', metric: 'most.popular' }] }),
+    where: at('desk-today', '/items/0/metric'),
+    message: /isn't a metric/,
+  },
+  {
+    name: 'comparing a figure with no period',
+    mutate: (d) => add(d, 'desk-today', { el: 'figures', items: [{ label: 'Open', entity: 'Session', compare: true }] }),
+    where: at('desk-today', '/items/0/compare'),
+    message: /needs a `period`/,
+  },
+  {
+    name: 'a drawn chart with nothing to draw',
+    mutate: (d) => add(d, 'desk-today', { el: 'chart', type: 'donut' }),
+    where: at('desk-today'),
+    message: /draws `rows`, or a `source`/,
+  },
+  {
+    name: 'a chart with no type and no date',
+    mutate: (d) => add(d, 'desk-today', { el: 'chart', source: { entity: 'Session' }, field: 'count' }),
+    where: at('desk-today'),
+    message: /needs "date"/,
+  },
+  {
+    name: 'a drawing whose path holds something else',
+    mutate: (d) => add(d, 'desk-today', { el: 'drawing', viewBox: '0 0 10 10', shapes: [{ kind: 'path', d: 'url(#x)' }] }),
+    where: at('desk-today', '/shapes/0/d'),
+    message: /only path commands/,
+  },
+  {
+    name: 'a drawing in a colour that is not the app\'s',
+    mutate: (d) => add(d, 'desk-today', { el: 'drawing', viewBox: '0 0 10 10', shapes: [{ kind: 'circle', cx: 5, cy: 5, r: 4, fill: '#ff0000' }] }),
+    where: /volt\.manifest\.json#\/frontend\/pages\/\d+\/view\/\d+\/shapes\/0\/fill/,
+    message: /Invalid/,
+  },
+  {
+    name: 'motion on a staff page',
+    mutate: (d) => add(d, 'desk-today', { el: 'section', motion: 'reveal', text: 'Hello' }),
+    where: at('desk-today', '/motion'),
+    message: /public and customer pages/,
+  },
+  {
+    name: 'motion on a table cell',
+    mutate: (d) => add(d, 'home', { el: 'table', children: [{ el: 'tbody', children: [{ el: 'tr', motion: 'reveal', children: [{ el: 'td', text: 'x' }] }] }] }),
+    where: at('home', '/children/0/children/0/motion'),
+    message: /goes on a block/,
+  },
+  {
+    name: 'a section on a staff page',
+    mutate: (d) => add(d, 'desk-today', { el: 'ctaBand', heading: 'Join', cta: { label: 'Go', to: { page: 'home' } } }),
+    where: at('desk-today'),
+    message: /public and customer pages/,
+  },
+  {
+    name: 'a section with both items and a source',
+    mutate: (d) => add(d, 'home', { el: 'featureGrid', items: [{ title: 'A' }], source: { entity: 'ClassType', public: true }, as: 'c', item: { title: '{$c.name}' } }),
+    where: at('home'),
+    message: /lists its `items` or draws them/,
+  },
+  {
+    name: 'a section over a source with no item',
+    mutate: (d) => add(d, 'home', { el: 'testimonials', source: { entity: 'ClassType', public: true } }),
+    where: at('home'),
+    message: /says what each record shows/,
+  },
 ];
 
 /** Valid trees that must stay clean — and, where `expect` is given, compile as intended. */

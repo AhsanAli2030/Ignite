@@ -247,11 +247,17 @@ function PageBadge({ page, writer }: { page: BuildPage; writer?: string }) {
 
 const SWATCHES: [string, string][] = [['background', 'Canvas'], ['card', 'Card'], ['primary', 'Accent'], ['foreground', 'Ink'], ['muted', 'Muted'], ['border', 'Lines']];
 
-function LookPanel({ design, direction }: { design: DesignTokens | null; direction: string | null }) {
+function LookPanel({ design, direction, source, shared }: { design: DesignTokens | null; direction: string | null; source: string | null; shared: string | null }) {
   useGoogleFonts([design?.fonts.headingFamily, design?.fonts.bodyFamily]);
   return (
     <section aria-labelledby="look-h" className="space-y-4">
       <Eyebrow><span id="look-h">The look</span></Eyebrow>
+      {source && (
+        <dl className="space-y-1.5 text-meta">
+          <div><dt className="text-[0.6875rem] text-faint">Design</dt><dd className="text-foreground">{source}</dd></div>
+          <div><dt className="text-[0.6875rem] text-faint">Shared library</dt><dd className="text-muted-foreground">{shared ?? 'Decided when the build finishes.'}</dd></div>
+        </dl>
+      )}
       {!design ? (
         <div className="space-y-3">
           <div className="flex gap-2">{[0, 1, 2, 3, 4].map((i) => <span key={i} className="size-9 rounded-md bg-muted motion-safe:animate-pulse" style={{ animationDelay: `${i * 120}ms` }} />)}</div>
@@ -549,7 +555,7 @@ export function BuildStage({
         </div>
 
         <aside className="space-y-8 xl:sticky xl:top-24 xl:self-start">
-          <LookPanel design={s.design} direction={s.direction} />
+          <LookPanel design={s.design} direction={s.direction} source={s.source} shared={s.shared} />
           <Activity s={s} />
         </aside>
       </div>

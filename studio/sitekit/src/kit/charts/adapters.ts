@@ -263,3 +263,14 @@ export function chartProblem(type: string, rows: ChartRow[] | undefined): string
     return `its rows should be ${a.shape.rows}: ${(e as Error).message}`;
   }
 }
+
+/** What a chart's legend says for real figures. A type's own legend holds its sample's words, so a chart from a table never shows it. */
+export function legendOf(type: keyof typeof CHART_ADAPTERS, drawn: any): [string, string][] | null {
+  if (type === 'stackedBars') return drawn.stacks.map((s: { tok: string; name: string }) => [s.tok, s.name]);
+  if (type === 'radar') return drawn.series.map((s: { tok: string; name: string }) => [s.tok, s.name]);
+  if (type === 'treemap') {
+    const named = drawn.groups.filter((g: { name: string }) => g.name.trim());
+    return named.length > 1 ? named.map((g: { tok: string; name: string }) => [g.tok, g.name]) : null;
+  }
+  return null;
+}

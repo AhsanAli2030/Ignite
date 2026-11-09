@@ -1,0 +1,47 @@
+{
+  "kind": "stateMachine",
+  "name": "noteFlow",
+  "label": "Note",
+  "subject": "Note",
+  "initial": "ACTIVE",
+  "states": ["ACTIVE", "TRASHED", "DELETED"],
+  "final": ["DELETED"],
+  "transitions": [
+    {"action": "moveToTrash", "label": "Move to Trash", "from": "ACTIVE", "to": "TRASHED", "roles": "AUTHOR", "effects": [{"set": {"trashedAt": "$now"}}], "ui": {
+      "confirm": "Move this note to Trash? It is deleted for good after 30 days.",
+      "successToast": "Moved to Trash."
+    }},
+    {"action": "restore", "label": "Restore", "from": "TRASHED", "to": "ACTIVE", "roles": "AUTHOR", "effects": [{"set": {"trashedAt": null}}], "ui": {"successToast": "Note restored."}},
+    {"action": "deleteForever", "label": "Delete forever", "from": "TRASHED", "to": "DELETED", "roles": "AUTHOR", "ui": {
+      "confirm": "Delete this note for good? This cannot be undone.",
+      "successToast": "Deleted for good.",
+      "danger": true
+    }},
+    {"action": "autoDelete", "label": "Delete for good (automatic)", "from": "TRASHED", "to": "DELETED", "roles": "system", "timeout": {"after": "P30D", "since": "trashedAt"}},
+    {"action": "emptyTrash", "label": "Empty Trash", "from": "TRASHED", "to": "DELETED", "roles": "AUTHOR", "ui": {
+      "confirm": "Delete every note in Trash for good? This cannot be undone.",
+      "successToast": "Deleted for good.",
+      "danger": true
+    }}
+  ],
+  "procedures": [
+    {
+      "name": "saveVersion",
+      "label": "Save a version",
+      "subject": "Note",
+      "roles": "AUTHOR",
+      "when": ["ACTIVE"],
+      "steps": [
+        {"create": "NoteVersion", "data": {
+          "note": "$row.id",
+          "versionNumber": {"add": ["$row.versionCount", 1]},
+          "title": "$row.title",
+          "body": "$row.body",
+          "savedAt": "$now"
+        }},
+        {"set": {"versionCount": {"add": ["$row.versionCount", 1]}}}
+      ],
+      "returns": {"message": "Version saved."}
+    }
+  ]
+}

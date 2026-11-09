@@ -57,6 +57,33 @@ bun studio/builder/src/spec-run.ts --job <id> --slug <slug> --brief <file> --dir
 bun studio/builder/src/pages-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir> --web-port <n> --api-port <n> [--max-cost 12] [--mode change --feedback <file>] [--mode layout] [--layout fix|audit|off]
 ```
 
+### Rendered checks and polish (`src/app-quality.ts`, `polishApp` in `pages-run.ts`)
+
+The website's rendered checks and pixel measures, over the running app: every page a person can reach, signed in per role, desktop and phone. Generated apps carry no section markers, so each part of a page is tagged while it is measured. After the app is live, one round of fixers repairs what a page's writer can reach and what breaks a page or stops it being read (overlap, clipped, squeezed, mid-word, contrast, off the screen edge). The finer points, and anything inside a kit element, are reported for the kit. In the build's round, staff pages are measured at desktop width only. The round is undone if a page breaks or findings rise, never fails a build, and writes `<job>/quality.json`. `STUDIO_QUALITY=off` skips it.
+
+- `bun studio/builder/src/app-quality.ts --self-test`: planted faults and a clean page.
+- `bun studio/builder/src/app-quality.ts --app <slug> --web <port> --api <port> [--only a,b] [--shots dir] [--css file]`: a running app; changes nothing. `--css` tries a fix to the kit without generating.
+- `bun run app:fit` (`src/app-fit.ts`): the gallery (`specs/elements`, running on :4400) under every real look, light and dark, desktop and phone. It proves itself on planted misfits first.
+
+### Who owns which rows (`src/ownership.ts`)
+
+Worked out from the data model every time the manifest is written, as `backend.scopes` (FORMAT §3.1): someone who signs in from outside only gets rows linked to them, or to something they own (an order's lines). A record the brief marks `ownedBy` a staff role is private to that role too, on its profile or straight on the account. The schema agent calls `mark_shared` for rows other signed-in people are meant to see. An edit keeps a scope already written and adds only entities that are new.
+
+- `bun studio/builder/src/ownership.ts --self-test`: planted models, then every spec through the generator's check.
+- `bun studio/builder/src/ownership.ts <slug> [--apply]`: who would own what in an app already built. It doesn't touch the database; run `app:gen` afterwards.
+
+### Routine pages from recipes (`src/recipes.ts`)
+
+The staff area's plain lists, records and forms, a profile and every inbox are written by code from the plan, before any writer starts, in the structure drawn for the app (the seed's list, record and form axes) and with the words the screens agent wrote (`lead`, `empty`). Each goes through the same checks as a writer's page, and one that fails goes to a writer. A recipe stays out of anything marked `custom` in the plan, an area's first page, a customer's own lists and records, a list inside a record, a step such as "move" or "check in", and the `object` record direction. `STUDIO_RECIPES=off` sends every page to a writer.
+
+- `bun studio/builder/src/recipes.ts --self-test [slug ...]`: every structure on every real plan, through the generator's check.
+
+### The design library for apps (`src/app-library.ts`)
+
+Before the look agent starts, saved looks (`studio/design-library/apps/`) are filtered in code and rated by a Haiku judge. One that rates 7/10 or more keeps its structure, and a Sonnet tailor remakes its colours, type and central idea through `adjust_look`, under the same checks as a new look. Otherwise the look agent designs one, as before. After a clean build a Sonnet librarian takes the client out of the look, and code checks that it did. See `studio/design-library/README.md` for what is offered and when.
+
+- `bun studio/builder/src/app-library.ts --check`: the rules, with no model. `--list`: what is saved. `--match <brief.json>`: a dry run.
+
 ### The app while it is built (`src/build-shots.ts`, `appLive` in `pages-run.ts`)
 
 As soon as pages are ready the page writers generate the app with them (a placeholder for the rest), ask the worker to

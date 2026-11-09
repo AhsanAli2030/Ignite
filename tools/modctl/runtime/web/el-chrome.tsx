@@ -792,28 +792,25 @@ export function ElHeaderBar({ children, variant = 'sticky', parts, className }: 
 /**
  * Side navigation that can't be drawn wrong: in the page's flow beside it (the compiler places it; the page and footer
  * are never under it and nothing is offset), sticky at full height from md up, hidden on phones (a mobileNav carries
- * its links there). `rail`: icons only until hovered or focused from the keyboard, then an opaque panel over the page
- * with the words; `toggle`: a button collapses it to icons and back, remembered on this device; `open`: always open.
- * While collapsed, the blocks inside read useSideBar() and hide their words instead of being cut off.
+ * its links there). `open`: always open. `toggle`: open, and a button collapses it to icons. `rail`: icons with their names
+ * as tooltips, and the same button opens it. Either way it stays beside the page: it never lies over what someone is reading,
+ * and the choice is remembered on this device. While collapsed, the blocks inside read useSideBar() and hide their words.
  */
 export function ElSideBar({ v, children, label, side = 'left', variant = 'open', parts, className }: ElBase & { children?: React.ReactNode; label?: string; side?: 'left' | 'right' }) {
   const rail = variant === 'rail';
-  const toggle = variant === 'toggle';
+  const foldable = rail || variant === 'toggle';
   const key = `sideBar:${v.surface}`;
-  const root = React.useRef<HTMLElement>(null);
-  const [hover, setHover] = React.useState(false);
-  const [focus, setFocus] = React.useState(false);
-  const [folded, setFolded] = React.useState(false);
+  const [folded, setFolded] = React.useState(rail);
   React.useEffect(() => {
-    if (!toggle) return;
+    if (!foldable) return;
     try {
-      setFolded(localStorage.getItem(key) === 'collapsed');
+      const saved = localStorage.getItem(key);
+      if (saved) setFolded(saved === 'collapsed');
     } catch {
-      /* private mode: open */
+      /* private mode: as drawn */
     }
-  }, [toggle, key]);
-  const open = rail ? hover || focus : !folded;
-  const collapsed = (rail || toggle) && !open;
+  }, [foldable, key]);
+  const collapsed = foldable && folded;
   const ctx = React.useMemo(() => ({ collapsed }), [collapsed]);
   const end = side === 'right';
   const flip = () => {
@@ -827,57 +824,33 @@ export function ElSideBar({ v, children, label, side = 'left', variant = 'open',
   };
   return (
     <aside
-      ref={root}
       aria-label={label ?? t('el.chrome.sideBar')}
-      onPointerEnter={rail ? (e) => e.pointerType !== 'touch' && setHover(true) : undefined}
-      onPointerLeave={rail ? () => setHover(false) : undefined}
-      onFocusCapture={rail ? () => setFocus(true) : undefined}
-      onBlurCapture={rail ? (e) => !root.current?.contains(e.relatedTarget as Node | null) && setFocus(false) : undefined}
-      onKeyDown={
-        rail
-          ? (e) => {
-              if (e.key !== 'Escape') return;
-              setHover(false);
-              setFocus(false);
-            }
-          : undefined
-      }
       {...part(
         'sideBar',
         'root',
         parts,
         cn(
           'relative z-30 hidden shrink-0 md:sticky md:top-0 md:flex md:h-svh md:self-start',
-          rail || collapsed ? 'md:w-[4.5rem]' : 'md:w-64',
-          toggle && 'transition-[width] duration-200 motion-reduce:transition-none',
+          collapsed ? 'md:w-[4.5rem]' : 'md:w-64',
+          foldable && 'transition-[width] duration-200 motion-reduce:transition-none',
           end && 'md:order-last',
           className,
         ),
         collapsed ? 'collapsed' : 'open',
       )}
     >
-      <div
-        {...part(
-          'sideBar',
-          'panel',
-          parts,
-          cn(
-            'flex h-full w-full flex-col gap-4 overflow-y-auto overflow-x-hidden border-border bg-background px-3 py-5',
-            end ? 'border-s' : 'border-e',
-            rail && open && cn('absolute inset-y-0 z-40 w-60 shadow-xl', end ? 'end-0' : 'start-0'),
-          ),
-        )}
-      >
+      <div {...part('sideBar', 'panel', parts, cn('flex h-full w-full flex-col gap-4 overflow-y-auto overflow-x-hidden border-border bg-background px-3 py-5', end ? 'border-s' : 'border-e'))}>
         <SideBarContext.Provider value={ctx}>{children}</SideBarContext.Provider>
-        {toggle ? (
+        {foldable ? (
           <button
             type="button"
             onClick={flip}
-            aria-expanded={open}
-            aria-label={t(open ? 'el.chrome.collapse' : 'el.chrome.expand')}
+            aria-expanded={!collapsed}
+            aria-label={t(collapsed ? 'el.chrome.expand' : 'el.chrome.collapse')}
+            title={t(collapsed ? 'el.chrome.expand' : 'el.chrome.collapse')}
             {...part('sideBar', 'toggle', parts, cn('mt-auto inline-flex size-10 shrink-0 items-center justify-center self-start rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground', RING))}
           >
-            {open ? <PanelLeftCloseIcon aria-hidden className="size-[18px]" /> : <PanelLeftOpenIcon aria-hidden className="size-[18px]" />}
+            {collapsed ? <PanelLeftOpenIcon aria-hidden className="size-[18px]" /> : <PanelLeftCloseIcon aria-hidden className="size-[18px]" />}
           </button>
         ) : null}
       </div>

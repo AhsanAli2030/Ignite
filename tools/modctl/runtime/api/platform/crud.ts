@@ -50,8 +50,17 @@ export class CrudService {
     const text = fields
       .map((f) => obj[f])
       .filter((v) => v !== null && v !== undefined && v !== '')
+      .map((v) => (v instanceof Date ? this.dateInLabel(v) : v))
       .join(' ');
     return text || String(obj.email ?? obj.id ?? '');
+  }
+
+  /** A date in a record's name reads as a date. Midnight UTC is how a date with no time is stored. */
+  private dateInLabel(d: Date): string {
+    const dateOnly = d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0;
+    return dateOnly
+      ? d.toLocaleDateString(this.registry.locale, { dateStyle: 'medium', timeZone: 'UTC' })
+      : d.toLocaleString(this.registry.locale, { dateStyle: 'medium', timeStyle: 'short' });
   }
 
   relationInclude(meta: EntityMeta): Record<string, unknown> {
@@ -301,7 +310,7 @@ export class CrudService {
     // stamped inside the transaction below — so it isn't required from the client.
     const scoped = this.scope.isScoped(meta, actor) ? meta.scopes[actor.role] : undefined;
     const input: Record<string, unknown> = { ...((body ?? {}) as Record<string, unknown>) };
-    if (scoped && scoped.fk !== 'id') input[scoped.fk] = 'owner';
+    if (scoped && scoped.fk !== 'id' && !scoped.through) input[scoped.fk] = 'owner';
     const parsed = meta.createSchema.safeParse(input);
     if (!parsed.success) throw new BadRequestException({ message: zodMessage(parsed.error), statusCode: 400 });
     const data: Record<string, unknown> = { ...(parsed.data as Record<string, unknown>) };
@@ -310,6 +319,7 @@ export class CrudService {
       this.prisma.$transaction(async (tx) => {
         const owner = await this.scope.ownerFor(tx, meta, actor);
         if (owner) data[owner.fk] = owner.id;
+        await this.scope.assertOwnParent(tx, meta, data, actor);
         if (meta.numbering) data[meta.numbering.field] = await this.rt.number(tx, meta.name);
         if (meta.audit) {
           data.createdById = actor.system ? null : actor.id;
@@ -319,8 +329,9 @@ export class CrudService {
         const row = await this.db(tx, meta).create({ data });
         await this.rt.created(tx, actor, meta.name, row.id);
         const c = this.ctx(tx, actor, row);
-        await meta.invariants?.create?.(c);
+        // a hook can fill in what the row is judged on (an end time from a duration): the invariants read the finished row
         await meta.hooks?.afterWrite?.(c);
+        await meta.invariants?.create?.(c);
         const fresh = await this.db(tx, meta).findUnique({ where: { id: row.id }, include: this.relationInclude(meta) });
         return this.decorate(meta, fresh);
       }, TX_OPTS),
@@ -345,8 +356,8 @@ export class CrudService {
         if (meta.audit) data.updatedById = actor.system ? null : actor.id;
         const row = await this.db(tx, meta).update({ where: { id }, data });
         const c = this.ctx(tx, actor, row);
-        await meta.invariants?.update?.(c);
         await meta.hooks?.afterWrite?.(c);
+        await meta.invariants?.update?.(c);
         const fresh = await this.db(tx, meta).findUnique({ where: { id }, include: this.relationInclude(meta) });
         return this.decorate(meta, fresh);
       }, TX_OPTS),

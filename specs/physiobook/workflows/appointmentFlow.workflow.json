@@ -1,0 +1,205 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment",
+  "subject": "Appointment",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "CHECKED_IN", "IN_PROGRESS", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {"action": "checkIn", "label": "Check in", "from": ["BOOKED"], "to": "CHECKED_IN", "roles": "FRONT_DESK"},
+    {"action": "start", "label": "Start", "from": ["CHECKED_IN"], "to": "IN_PROGRESS", "roles": "PHYSIOTHERAPIST|FRONT_DESK"},
+    {"action": "complete", "label": "Complete", "from": ["IN_PROGRESS"], "to": "COMPLETED", "roles": "PHYSIOTHERAPIST|FRONT_DESK"},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["BOOKED"],
+      "to": "CANCELLED",
+      "roles": "CLIENT|FRONT_DESK",
+      "pre": {"requireNote": "Why is it being cancelled?", "where": [
+        {
+          "test": {"any": [{"$actor.role": {"ne": "CLIENT"}}, {"$row.startsAt": {"gt": {"shift": ["$now", "PT24H"]}}}]},
+          "message": "Within 24 hours of the start, please phone the clinic to cancel."
+        }
+      ]},
+      "effects": [
+        {"if": {"$actor.role": "FRONT_DESK"}, "then": [
+          {"notify": {
+            "to": "$row.client.user",
+            "title": "The clinic cancelled your appointment on {date:startsAt}",
+            "body": "{$note}"
+          }}
+        ]}
+      ],
+      "ui": {"confirm": "Cancel this appointment?", "danger": true}
+    },
+    {
+      "action": "markNoShow",
+      "label": "Mark no-show",
+      "from": ["BOOKED"],
+      "to": "NO_SHOW",
+      "roles": "FRONT_DESK",
+      "pre": {"requireNote": "Note that you phoned the client", "where": [
+        {"test": {"$now": {"gte": {"shift": ["$row.startsAt", "PT15M"]}}}, "message": "A no-show can be marked only 15 minutes after the start time."}
+      ]},
+      "effects": [
+        {"find": "Client", "id": "$row.client", "as": "c"},
+        {"set": {"noShowCount": {"add": [{"coalesce": ["$c.noShowCount", 0]}, 1]}}, "on": "$c"}
+      ],
+      "ui": {"danger": true}
+    },
+    {
+      "action": "reschedule",
+      "label": "Reschedule",
+      "from": ["BOOKED"],
+      "to": "BOOKED",
+      "roles": "CLIENT|FRONT_DESK",
+      "input": {"newStartsAt": {"type": "datetime", "required": true, "label": "New start"}, "newPhysiotherapist": {
+        "type": "ref",
+        "entity": "Physiotherapist",
+        "label": "Physiotherapist (leave for the same)"
+      }},
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$actor.role": {"ne": "CLIENT"}}, {"$row.startsAt": {"gt": {"shift": ["$now", "PT24H"]}}}]},
+          "message": "Within 24 hours of the start, please phone the clinic to reschedule."
+        },
+        {"test": {"$input.newStartsAt": {"gt": "$now"}}, "message": "Pick a time in the future."}
+      ]},
+      "effects": [
+        {
+          "find": "Appointment",
+          "where": {"physiotherapist": {"coalesce": ["$input.newPhysiotherapist", "$row.physiotherapist"]}, "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"], "startsAt": {"lt": {"shift": ["$input.newStartsAt", {"minutes": "$row.service.durationMinutes"}]}}, "endsAt": {
+            "gt": "$input.newStartsAt"
+          }},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That slot has just gone. Please pick another time."},
+        {"set": {
+          "physiotherapist": {"coalesce": ["$input.newPhysiotherapist", "$row.physiotherapist"]},
+          "startsAt": "$input.newStartsAt",
+          "endsAt": {"shift": ["$input.newStartsAt", {"minutes": "$row.service.durationMinutes"}]},
+          "lateAlerted": false
+        }},
+        {"if": {"$actor.role": "FRONT_DESK"}, "then": [
+          {"notify": {"to": "$row.client.user", "title": "The clinic moved your appointment to {date:startsAt}"}}
+        ]}
+      ]
+    },
+    {
+      "action": "reassign",
+      "label": "Move to another physiotherapist",
+      "from": ["BOOKED"],
+      "to": "BOOKED",
+      "roles": "FRONT_DESK",
+      "input": {"newPhysiotherapist": {
+        "type": "ref",
+        "entity": "Physiotherapist",
+        "required": true,
+        "label": "New physiotherapist"
+      }},
+      "pre": {"requireNote": "Why is it being moved?"},
+      "effects": [
+        {
+          "find": "Appointment",
+          "where": {"physiotherapist": "$input.newPhysiotherapist", "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That physiotherapist is not free for the whole slot."},
+        {"set": {"physiotherapist": "$input.newPhysiotherapist"}},
+        {"notify": {
+          "to": "$row.client.user",
+          "title": "Your appointment on {date:startsAt} has moved to another physiotherapist",
+          "body": "{$note}"
+        }}
+      ]
+    },
+    {
+      "action": "flagLate",
+      "label": "Flag late arrival",
+      "from": ["BOOKED"],
+      "to": "BOOKED",
+      "roles": "system",
+      "effects": [
+        {"set": {"lateAlerted": true}},
+        {"notify": {
+          "to": {"roles": ["FRONT_DESK"]},
+          "title": "Client not checked in for the appointment at {datetime:startsAt}"
+        }}
+      ],
+      "timeout": {"after": "PT15M", "since": "startsAt", "where": {"lateAlerted": false}}
+    },
+    {
+      "action": "flagOverrun",
+      "label": "Flag overrun",
+      "from": ["IN_PROGRESS"],
+      "to": "IN_PROGRESS",
+      "roles": "system",
+      "effects": [
+        {"set": {"overrunAlerted": true}},
+        {"notify": {
+          "to": {"roles": ["FRONT_DESK"]},
+          "title": "Appointment due to end at {datetime:endsAt} is overrunning"
+        }}
+      ],
+      "timeout": {"after": "PT1M", "since": "endsAt", "where": {"overrunAlerted": false}}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "book",
+      "label": "Book an appointment",
+      "roles": "CLIENT|FRONT_DESK",
+      "input": {"client": {"type": "ref", "entity": "Client", "label": "Client"}, "service": {"type": "ref", "entity": "Service", "where": {"active": true}, "required": true, "label": "Service"}, "physiotherapist": {"type": "ref", "entity": "Physiotherapist", "required": true, "label": "Physiotherapist"}, "startsAt": {"type": "datetime", "required": true, "label": "Start"}, "notes": {
+        "type": "text",
+        "label": "Notes"
+      }},
+      "pre": {"where": [
+        {"test": {"$input.startsAt": {"gt": "$now"}}, "message": "Pick a time in the future."},
+        {
+          "test": {"any": [
+            {"$actor.role": "FRONT_DESK", "$input.client": {"isNull": false}},
+            {"$actor.role": "CLIENT"}
+          ]},
+          "message": "Choose the client."
+        }
+      ]},
+      "steps": [
+        {"find": "Service", "id": "$input.service", "as": "svc"},
+        {"find": "Physiotherapist", "id": "$input.physiotherapist", "as": "pt"},
+        {
+          "assert": {"any": [
+            {"$svc.category": "SPORTS_INJURY", "$pt.specialties": "SPORTS_INJURIES"},
+            {"$svc.category": "BACK_AND_NECK", "$pt.specialties": "BACK_AND_NECK"},
+            {"$svc.category": "POST_SURGERY", "$pt.specialties": "POST_SURGERY"},
+            {"$svc.category": "MASSAGE", "$pt.specialties": "MASSAGE"}
+          ]},
+          "message": "That physiotherapist does not treat this kind of service."
+        },
+        {
+          "find": "Appointment",
+          "where": {"physiotherapist": "$input.physiotherapist", "state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"], "startsAt": {"lt": {"shift": ["$input.startsAt", {"minutes": "$svc.durationMinutes"}]}}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That slot has just gone. Please pick another time."},
+        {
+          "create": "Appointment",
+          "data": {
+            "client": {"if": {"$actor.role": "CLIENT"}, "then": "$actor.client.id", "else": "$input.client"},
+            "physiotherapist": "$input.physiotherapist",
+            "service": "$input.service",
+            "startsAt": "$input.startsAt",
+            "endsAt": {"shift": ["$input.startsAt", {"minutes": "$svc.durationMinutes"}]},
+            "price": "$svc.price",
+            "notes": "$input.notes"
+          },
+          "as": "appt"
+        }
+      ],
+      "returns": {"id": "$appt.id", "message": "Appointment booked."}
+    }
+  ]
+}

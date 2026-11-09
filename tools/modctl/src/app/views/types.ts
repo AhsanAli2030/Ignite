@@ -28,6 +28,8 @@ export interface ViewBase {
   class?: string;
   /** Classes added while a condition holds. */
   classIf?: ClassIf[];
+  /** On a block of a public or customer page: it enters as it scrolls into view (`stagger`: its children, one after another). */
+  motion?: 'reveal' | 'stagger';
   /** Render only while this holds. */
   when?: ViewCond;
   /** Render only for these roles (a role expression). */

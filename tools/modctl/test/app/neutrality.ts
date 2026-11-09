@@ -35,6 +35,8 @@ const patterns = [...terms].map((t) => ({ t, re: ORDINARY_WORDS.has(t.toLowerCas
 
 let hits = 0;
 for (const abs of walk(RUNTIME)) {
+  // copied from Studio's kit by app:kit-sync: not written for these apps, and its comments name its own sources
+  if (abs.includes('/runtime/web/site/')) continue;
   const rel = relative(REPO, abs);
   readFileSync(abs, 'utf8')
     .split('\n')

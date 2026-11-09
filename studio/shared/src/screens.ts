@@ -19,6 +19,12 @@ export type ScreenPage = {
   /** The record a list or record page is about. */
   entity?: string;
   about: string;
+  /** One short line a person reads under the page's title, in the business's own words. */
+  lead?: string;
+  /** What a list says when it has nothing, and what to do next. */
+  empty?: string;
+  /** Not a plain list, record or form (a desk with several jobs, a board, a step-by-step flow): a writer designs it. */
+  custom?: boolean;
 };
 
 export type ScreensPlan = {

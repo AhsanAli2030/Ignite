@@ -46,8 +46,12 @@ import { catalogCounts, compactEntities, compactWorkflows, readJson, roleWords, 
 import { emit, log } from './events.ts';
 import { cli } from './generator.ts';
 import { designTokens, pageTitle } from './live-pages.ts';
-import { pagesPack } from './pack.ts';
+import { pagesPack, usableElements } from './pack.ts';
+import { isTechnicalWork } from './site/industry.ts';
+import { recipeFor, type RecipeFlow } from './recipes.ts';
+import { LIBRARY_WAIT_MS, settleAppLook, prepareAppLook, type StoredLook } from './app-library.ts';
 import { partialJson } from './partial-json.ts';
+import { measureApp, qualityOn, type AppFinding } from './app-quality.ts';
 import { quality } from './quality.ts';
 import { adminAccess, planManifest, readScreens, screensAgent, screensFromManifest, screensTask, writeScreens } from './screens.ts';
 
@@ -58,6 +62,11 @@ const FIXER = 'claude-sonnet-5-5'; // and Sonnet 5.5 at medium effort for the ch
 const CHANGE_MODEL = 'claude-sonnet-5-5'; // and for the Preview's changes (medium effort): speed matters there
 const WRITERS = 8; // at once: most apps' pages in one wave, about three pages a writer
 const FIXERS = 3;
+/** The polish round's fixers, all told, and one of them: well under the watchdog that stops a silent build. */
+const POLISH_FIX_MS = 4 * 60_000;
+/** What a fixer is paid to mend: a page visibly broken or hard to read. The finer points are reported, for the kit to take up. */
+const POLISHED = new Set(['overlap', 'clipped', 'squeezed', 'mid-word', 'contrast', 'screen-edge']);
+const POLISH_PIECE_MS = 100_000;
 /** The pages people judge an app by: written at medium effort; the routine ones (lists, forms, settings) at low. */
 const CAREFUL = new Set(['home', 'dashboard', 'record']);
 const prompt = (name: string) => readFileSync(path.join(HERE, '..', 'prompt', name), 'utf8').replace(/^<!--.*?-->\n/, '');
@@ -134,6 +143,12 @@ let progressAt: { dir: string; job: string; slug: string } | null = null;
 let whole: Checker | null = null;
 /** Pages and areas the build put back as simpler working versions (fallback.ts), flagged on the Build page. */
 const simplified = new Map<string, { id: string; title: string; path?: string; kind: 'page' | 'chrome' }>();
+/** The librarian's work on this app's look: started beside the writers, and used only if the build ends clean. */
+let savingLook: Promise<StoredLook | null> = Promise.resolve(null);
+/** Whether the finished app's pages were read and every one of them opened: only then can its look go in the library. */
+let everyPageOpened = false;
+/** The names of the look's signature drawings: views made in the Spec stage, not by a writer. */
+let signatureNames = new Set<string>();
 /** The writers' prompt, for a fresh rewrite of a piece out of fixes. */
 let writerPrompt = '';
 /** Pieces written afresh after running out of fixes (ladder): one fixer more each, then a simpler version. */
@@ -169,8 +184,10 @@ function designNotesOf(w: Writer, kind: 'page' | 'chrome', name: string): string
   const p = pageOf(name);
   const area = p ? plan.surfaces[p.surface] : undefined;
   const isHome = name === openingPage();
-  if (!isHome && !(p?.kind === 'content' && area?.access === 'public')) return [];
-  return designNotes.page(w.id, piece.json, isHome, fe.views);
+  // a staff area's opening dashboard is where two consoles look alike
+  const isDashboard = p?.kind === 'dashboard' && area?.layout === 'console' && area.home === name;
+  if (!isHome && !isDashboard && !(p?.kind === 'content' && area?.access === 'public')) return [];
+  return designNotes.page(w.id, piece.json, isHome, fe.views, isDashboard);
 }
 
 /** A piece in words, for the lanes, the writers' notes and the stop message. */
@@ -231,8 +248,10 @@ function assemble(): Manifest {
   const m = planManifest(base, plan, users(), undefined);
   m.frontend.pages = m.frontend.pages.map((stub: unknown, i: number) => pages[i] ?? stub);
   m.backend.entities = (m.backend.entities as RawEntity[]).map(patched);
+  // the look's signature drawings are there from the start: writers place them, and a page using one is not a mistake
+  const signatures = Object.fromEntries(Object.entries((fe.views ?? {}) as Record<string, unknown>).filter(([n]) => signatureNames.has(n)));
   const views = [...pieces.values()].filter((p) => p.kind === 'view');
-  if (views.length) m.frontend.views = Object.fromEntries(views.map((v) => [v.name, v.json]));
+  if (views.length || Object.keys(signatures).length) m.frontend.views = { ...signatures, ...Object.fromEntries(views.map((v) => [v.name, v.json])) };
   for (const c of [...pieces.values()].filter((p) => p.kind === 'chrome')) {
     m.frontend.surfaces = { ...m.frontend.surfaces, [c.name]: { ...m.frontend.surfaces[c.name], chrome: c.json } };
   }
@@ -319,7 +338,18 @@ function keyOf(o: Owner): string | null {
 }
 
 /** The builder's own rules for a piece, beyond the generator's: checked with them, the moment the piece lands. */
+/** The stock palette and written-out colours: a page in them doesn't follow the app's look, its dark mode or its tones. */
+const RAW_COLOUR = /\b(?:bg|text|border|from|to|via|ring|fill|stroke|divide|outline|decoration|accent|caret|shadow)-(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}|\[#[0-9a-fA-F]{3,8}\])/;
+
 function rules(p: Piece): string[] {
+  // only what this build wrote: a change to an older app isn't sent back for colours it already had
+  if (!changing) {
+    const hit = RAW_COLOUR.exec(JSON.stringify(p.json ?? null));
+    if (hit) return [`${p.kind === 'page' ? 'pages' : p.kind}/${p.name}: "${hit[0]}" is a fixed colour: use the app's own (bg-background, bg-card, bg-muted, bg-primary, text-foreground, text-muted-foreground, text-primary-foreground, border-border, bg-accent for the brand accent), so it follows dark mode`];
+  }
+  if (!changing && !isTechnicalWork(brief.context.industry, brief.app.oneLiner) && /"el":\s*"shaderField"/.test(JSON.stringify(p.json ?? null))) {
+    return [`${p.kind === 'page' ? 'pages' : p.kind}/${p.name}: a shaderField is only for a business with a technical subject (software, data, science, hardware). This one gets photographs, type or a drawing`];
+  }
   if (p.kind === 'page' && p.name === plan.auth.signInPage && !JSON.stringify(p.json).replace(/\s/g, '').includes('"auth":"signIn"')) {
     return [`pages/${p.name}: the sign-in page must be a view (layout "auth") with { "el": "form", "action": { "auth": "signIn" } }`];
   }
@@ -765,7 +795,7 @@ function fixerLane() {
 }
 
 /** One short session on one piece: Sonnet twice, then Opus once (a change: Sonnet every time), all at medium effort. */
-async function fixPiece(p: Piece) {
+async function fixPiece(p: Piece, polish?: string[]) {
   const model = changing || p.attempts <= 2 ? FIXER : WRITER;
   const first = p.attempts <= 1 ? fixSmall : null;
   const by = `fixer:${p.attempts}`;
@@ -802,14 +832,17 @@ async function fixPiece(p: Piece) {
     endAfter: (tool, said) => tool === 'put_fixed' && said.startsWith('ok — the checker accepts it'),
   };
   const what = p.kind === 'page' ? `the page "${p.name}"` : p.kind === 'view' ? `the view fragment "${p.name}"` : p.kind === 'chrome' ? `the header and footer of the "${p.name}" area` : 'the 404 page (a list of view nodes)';
+  const problems = polish ?? p.errors;
   await run(agent, [
-    `Fix ${what}. The checker's errors:`,
-    p.errors.map((x) => `- ${x}`).join('\n'),
+    polish
+      ? `Polish ${what}. It works: these are what a reader notices on the running app. Fix them with classes, an element's \`parts\` or a heading's tag only, and never change its words, data, links, layout order or design:`
+      : `Fix ${what}. The checker's errors:`,
+    problems.map((x) => `- ${x}`).join('\n'),
     `${what[0].toUpperCase()}${what.slice(1)} as it is now:`,
     `\`\`\`json\n${JSON.stringify(p.json)}\n\`\`\``,
-    ...(first ? [`The reference of the kit elements this piece uses:\n\n${elementDocs(first.small, p.json, p.errors, rootOf(p.kind))}`] : []),
+    ...(first ? [`The reference of the kit elements this piece uses:\n\n${elementDocs(first.small, p.json, problems, rootOf(p.kind))}`] : []),
     'Put it back fixed with put_fixed, then call done.',
-  ].join('\n\n'), `fix-${p.key}-${p.attempts}`);
+  ].join('\n\n'), `${polish ? 'polish' : 'fix'}-${p.key}-${p.attempts}`);
 }
 
 /* ---------- the app while it is built: each ready page photographed as it really is ---------- */
@@ -960,10 +993,157 @@ async function appLiveFinish(m: Manifest) {
   await appLive.photos?.close().catch(() => undefined);
 }
 
+/* ---------- what a reader would notice: measured on the running app, one polish round ---------- */
+
+/** Every page of the app as the checks reach it. */
+const qualityPages = (m: Manifest) => (m.frontend.pages as { id: string }[]).flatMap((x) => shotPageOf(m, x.id) ?? []);
+
+/** The app on disk as the pieces now stand, generated, and answering again. */
+async function regenerate(a: Args): Promise<boolean> {
+  const m = assemble();
+  const file = path.join(ROOT, 'specs', a.slug, `${a.slug}.manifest.json`);
+  writeFileSync(file, `${JSON.stringify(m, null, 2)}\n`);
+  await cli(['app:fmt', a.slug]);
+  keepSimplified(a, file);
+  const gen = await cli(['app:gen', a.slug]);
+  if (gen.code !== 0) {
+    log(`polish: the generator refused it: ${genWhy(gen)}`);
+    return false;
+  }
+  return waitUp(a.webPort, a.apiPort, 120_000);
+}
+
+/**
+ * The rendered checks on the running app, and one round of small fixes for what a writer can change. It can't fail the
+ * build and leaves no gap: if the fixes break anything, or leave more than they found, the pieces go back to how they were.
+ */
+async function polishApp(a: Args, m: Manifest) {
+  if (!qualityOn() || !appLive.up || costStopped() || abort.signal.aborted) return;
+  emit({ type: 'activity', text: 'Reading every page as a visitor would' });
+  const pages = qualityPages(m);
+  const roles = rolesFor(m);
+  const phoneFor = (p: { surface: string }) => (m.frontend.surfaces[p.surface] as { layout?: string } | undefined)?.layout !== 'console';
+  const first = await measureApp({ webPort: a.webPort, apiPort: a.apiPort, users: seeded, pages, rolesFor: roles, phoneFor });
+  everyPageOpened = !first.failed.length;
+  const count = (x: AppFinding[]) => { const o: Record<string, number> = {}; for (const f of x) o[f.rule] = (o[f.rule] ?? 0) + 1; return o; };
+  const report = { found: first.findings.length, left: first.findings.length, byRule: count(first.findings), kit: first.findings.filter((f) => f.kit).map((f) => `${f.kit}: ${f.what}`), polished: false, undone: false, pages: first.visited.length, notReached: first.skipped, failed: first.failed };
+  const save = () => writeFileSync(path.join(a.dir, 'quality.json'), JSON.stringify(report, null, 2));
+  save();
+  const mine = first.findings.filter((f) => !f.kit && POLISHED.has(f.rule));
+  const byPiece = new Map<string, string[]>();
+  for (const f of mine) {
+    const key = f.where === 'chrome' ? pieceKey('chrome', f.surface) : pieceKey('page', f.page);
+    if (pieces.has(key)) byPiece.set(key, [...(byPiece.get(key) ?? []), f.what]);
+  }
+  if (!byPiece.size || costStopped()) {
+    emit({ type: 'note', text: first.findings.length ? `Read every page: ${first.findings.length} small thing${first.findings.length === 1 ? '' : 's'} noted, none that breaks a page` : 'Read every page: nothing a visitor would trip on' });
+    return;
+  }
+  const n = [...byPiece.values()].reduce((s, x) => s + x.length, 0);
+  emit({ type: 'note', text: `Polishing what a visitor would notice: ${n} thing${n === 1 ? '' : 's'} on ${byPiece.size} piece${byPiece.size === 1 ? '' : 's'}` });
+  const before = new Map([...pieces].map(([k, v]) => [k, structuredClone(v)] as const));
+  const undo = async (why: string) => {
+    log(`polish undone: ${why}`);
+    pieces.clear();
+    for (const [k, v] of before) pieces.set(k, v);
+    report.undone = true;
+    report.left = first.findings.length;
+    emit({ type: 'note', text: 'The polish broke something, so it was undone' });
+    if (!(await regenerate(a))) log('polish: the app could not be generated again after undoing');
+  };
+  const todo = [...byPiece.entries()];
+  const fixers = Promise.all(Array.from({ length: FIXERS }, async () => {
+    for (let job = todo.shift(); job && !costStopped() && !abort.signal.aborted; job = todo.shift()) {
+      const [key, problems] = job;
+      const p = pieces.get(key);
+      if (!p) continue;
+      p.attempts = 1;
+      p.fixing = true;
+      // one call that never comes back costs that piece its polish, not the whole round its time
+      await Promise.race([
+        fixPiece(p, problems).catch((e: Error) => log(`polish ${key}: ${e.message}`)),
+        new Promise((done) => setTimeout(done, POLISH_PIECE_MS)),
+      ]);
+      const cur = pieces.get(key);
+      if (cur) cur.fixing = false;
+    }
+  }));
+  // a fixer whose call never comes back must not hold up a finished app, or look like the model has gone away
+  let late = false;
+  await Promise.race([fixers, new Promise<void>((done) => setTimeout(() => { late = true; done(); }, POLISH_FIX_MS))]);
+  if (late) {
+    log(`polish: fixers still out after ${POLISH_FIX_MS / 60_000} minutes; going on with what they finished`);
+    todo.length = 0;
+    for (const p of pieces.values()) p.fixing = false;
+  }
+  report.polished = true;
+  const verdict = checkAll();
+  if (verdict.errors.length || !verdict.ran) { await undo(`the checker refuses it: ${verdict.errors[0]?.message ?? 'no verdict'}`); save(); return; }
+  if (!(await regenerate(a))) { await undo('the app would not generate'); save(); return; }
+  const touched = new Set(mine.map((f) => f.page));
+  const after = await measureApp({ webPort: a.webPort, apiPort: a.apiPort, users: seeded, pages, rolesFor: roles, only: touched, phoneFor });
+  const was = first.findings.filter((f) => touched.has(f.page)).length;
+  const newlyBroken = after.failed.filter((f) => !first.failed.some((x) => x.page === f.page));
+  log(`polish: ${was} before on the pages touched, ${after.findings.length} after`);
+  if (newlyBroken.length || after.findings.length > was) {
+    await undo(newlyBroken.length ? `${newlyBroken[0].page}: ${newlyBroken[0].why}` : `it left ${after.findings.length} where there were ${was}`);
+    save();
+    return;
+  }
+  report.left = first.findings.length - was + after.findings.length;
+  report.byRule = count(first.findings);
+  save();
+  emit({ type: 'note', text: `Polished: ${report.found - report.left} of ${report.found} fixed` });
+}
+
 /* ---------- never stopping: what the end of a build resolves ---------- */
 
 /** A piece that still fails (and no fixer is on): out of fixes, or with errors after its last one. */
 const stuck = () => [...pieces.values()].filter((p) => !p.fixing && (p.state === 'failed' || p.errors.length > 0 || p.zod.length > 0));
+
+/**
+ * The routine pages, built from the plan with no model (recipes.ts) before any writer starts. Whatever doesn't pass the check
+ * is taken back out, so a writer does it as if no recipe had been tried. STUDIO_RECIPES=off skips them.
+ */
+function putRecipes(spec: ReturnType<typeof specOnDisk>, look: LookFile): number {
+  if ((process.env.STUDIO_RECIPES ?? 'on').toLowerCase() === 'off') return 0;
+  const flows = (Object.values(spec.files) as RecipeFlow[]).filter((f) => f?.subject && Array.isArray(f.states));
+  const axes = { list: look?.seedIds?.list, record: look?.seedIds?.record, form: look?.seedIds?.form };
+  const manifest = assemble();
+  const made: string[] = [];
+  for (const pg of plan.pages) {
+    const key = pieceKey('page', pg.id);
+    if (pieces.has(key)) continue;
+    const page = recipeFor(pg, { plan, manifest, flows, axes });
+    if (!page) continue;
+    const a = acceptPage(page, 'recipe', (id) => id === pg.id);
+    if (!a.ok || a.piece.zod.length) {
+      log(`recipe ${pg.id}: ${a.ok ? a.piece.zod[0] : a.why}`);
+      pieces.delete(key);
+      continue;
+    }
+    made.push(key);
+  }
+  if (!made.length) return 0;
+  const v = checker.check(assemble());
+  // the generator couldn't read the app at all: no list of errors can say which page did it, so the writers do them all
+  if (!v.ran) {
+    log(`recipes: the generator could not read the app (${v.errors[0]?.message ?? 'no verdict'}); writers take every page`);
+    for (const key of made) pieces.delete(key);
+    checkAll();
+    return 0;
+  }
+  const failing = new Set(v.errors.map((e) => keyOf(e.owner)));
+  let kept = 0;
+  for (const key of made) {
+    if (failing.has(key)) {
+      log(`recipe ${key}: ${v.errors.find((e) => keyOf(e.owner) === key)?.message}; a writer takes it`);
+      pieces.delete(key);
+    } else kept++;
+  }
+  checkAll();
+  return kept;
+}
 
 /** A simpler working version of a page (fallback.ts), the first that passes the check; false when none does. */
 function putFallbackPage(pg: ScreenPage): boolean {
@@ -1318,6 +1498,10 @@ function directionText(look: (LookFile & { seed?: Record<string, string> | null 
     line('Home page', seed.home),
     line('Section rhythm', seed.rhythm),
     line('Sign-in page', seed.signIn),
+    line('Dashboards', seed.dashboard),
+    line('Lists', seed.list),
+    line('Record pages', seed.record),
+    line('Forms', seed.form),
     words ? '' : line('Character', seed.character),
   ].filter(Boolean).join('\n');
 }
@@ -1330,6 +1514,19 @@ function takenStructures(): string {
     '## Chrome and home pages other Studio apps already have — never the same arrangement',
     ...others.map((o) => `- ${o.slug}: header ${o.labels.header ?? o.structure.header} · account ${o.labels.account ?? o.structure.account} · footer ${o.labels.footer ?? o.structure.footer} · home ${o.labels.home ?? o.structure.home.join(' / ')}`),
   ].join('\n');
+}
+
+/** What the look agent decided the design means: every writer holds to it, so pages written at once read as one app. */
+function artText(look: LookFile): string {
+  const art = look?.art;
+  if (!art) return '';
+  return [
+    '## The design language (every page follows it)',
+    `The idea: ${art.idea}`,
+    art.language,
+    `In this app:\n- A dashboard: ${art.pages.dashboard}\n- A list: ${art.pages.list}\n- A record: ${art.pages.record}\n- A form: ${art.pages.form}`,
+    `Signature drawings, placed with { "el": "use", "view": "<name>" }:\n${art.signature.map((s) => `- ${s.name}: ${s.use}`).join('\n')}`,
+  ].join('\n\n');
 }
 
 function appContext(spec: ReturnType<typeof specOnDisk>, look: (LookFile & { seed?: Record<string, string> | null }) | null): string {
@@ -1349,6 +1546,7 @@ function appContext(spec: ReturnType<typeof specOnDisk>, look: (LookFile & { see
     `## The look (approved: use it, never change it)\nTheme: ${JSON.stringify(manifest.frontend?.theme)} · brand: ${JSON.stringify(manifest.frontend?.brand)}\nNamed styles (use as "@name" in any class): ${JSON.stringify(d.styles ?? {})}\nElement presets (design.elements, by element → variant): ${JSON.stringify(presets)}${d.page ? `\nPage widths (design.page): ${JSON.stringify(d.page)}` : ''}`,
     `## Demo data (in the database already)\nSign-ins, one per role: ${spec.users.filter((u, i) => spec.users.findIndex((x) => x.role === u.role) === i).map((u) => `${u.role}: ${u.firstName} ${u.lastName} ${u.email}`).join(' · ')}\nRows: ${catalogCounts(spec.catalog)}`,
     seed ? directionText(look) : '',
+    artText(look),
     takenStructures(),
   ].filter(Boolean).join('\n\n');
 }
@@ -2003,7 +2201,7 @@ async function change(a: Args) {
   let system = existsSync(saved) ? readFileSync(saved, 'utf8') : '';
   if (!system) {
     const look = readJson(path.join(spec.dir, 'look.json')) as { seed?: Record<string, string>; fromPerson?: boolean } | null;
-    system = `${prompt('build-pages.md')}\n\n---\n\n${pagesPack(ROOT)}\n\n---\n\n${appContext(spec, look)}`;
+    system = `${prompt('build-pages.md')}\n\n---\n\n${pagesPack(ROOT, usableElements(spec.manifest))}\n\n---\n\n${appContext(spec, look)}`;
     mkdirSync(path.dirname(saved), { recursive: true });
     writeFileSync(saved, system);
   }
@@ -2120,6 +2318,9 @@ async function main() {
 
   emit({ type: 'phase', phase: 'manifest', label: 'Writing the pages' });
   const direction = look?.fromPerson && brief.design.direction ? `the person's own — ${brief.design.direction.slice(0, 120)}` : look?.summary || 'chosen in the Spec stage';
+  signatureNames = new Set((look as { art?: { signature?: { name: string }[] } } | null)?.art?.signature?.map((s) => s.name) ?? []);
+  const source = (look as { source?: { text?: string } } | null)?.source?.text;
+  if (source) emit({ type: 'note', text: `Design source: ${source}` });
   emit({ type: 'note', text: `Design direction: ${direction}` });
   emit({ type: 'build.design', design: designTokens(ROOT, manifest.frontend.design, manifest.frontend.theme) });
   const label = (k: string) => brief.roles.find((r) => r.key === k)?.label ?? k;
@@ -2144,7 +2345,7 @@ async function main() {
 
   // one prompt for every writer, and one for every fixer: each is cached once and read by the rest
   const context = appContext(spec, look);
-  const pack = pagesPack(ROOT);
+  const pack = pagesPack(ROOT, usableElements(spec.manifest));
   const writerSystem = `${prompt('build-pages.md')}\n\n---\n\n${pack}\n\n---\n\n${context}`;
   setFixPrompts(`${pack}\n\n---\n\n${context}`);
   log(`writer prompt: ${writerSystem.length.toLocaleString()} characters`);
@@ -2168,6 +2369,10 @@ async function main() {
     checkAll();
     emit({ type: 'note', text: restored ? `Continuing — ${restored} of ${plan.pages.length} pages already written and checked` : 'Nothing could be kept from the stopped build: writing every page' });
   }
+  const written = putRecipes(spec, look);
+  if (written) emit({ type: 'note', text: `${written} routine page${written === 1 ? '' : 's'} built straight from the plan` });
+  // beside the writers, so it never delays the app: the look only goes in the library if the build ends clean
+  savingLook = prepareAppLook(a.slug, brief).catch((e: Error) => { log(`app design library: ${e.message}`); return null; });
   const todo: ScreensPlan = { ...plan, pages: plan.pages.filter((p) => !pieces.has(pieceKey('page', p.id))) };
   const writers = groupsOf(todo);
   // an area whose header and footer came back keeps them; one whose pages all came back but not its chrome gets a
@@ -2264,6 +2469,7 @@ async function assembleAndGenerate(a: Args, round = 1): Promise<void> {
   emit({ type: 'gate', gate: 'seed', ok: true, errors: 0, warnings: 0, detail: exists ? 'generated · demo data loaded in the Spec stage' : 'created with its demo data' });
   // the pages not photographed yet get their picture, then the browser closes
   await appLiveFinish(m);
+  await polishApp(a, m).catch((e: Error) => log(`polish: ${e.message}`));
   // the plan follows the app: what the writers added to the records' keys, in the words of the plan
   const now = screensFromManifest(readJson(file), plan);
   if (now) writeScreens(ROOT, a.slug, now);
@@ -2271,6 +2477,10 @@ async function assembleAndGenerate(a: Args, round = 1): Promise<void> {
   if (progressAt) keepProgress();
   const q = quality(ROOT, a.slug, brief, { frozen: true, look: true });
   emit({ type: 'note', text: `Quality: ${q.summary}${q.ok ? ' — meets the bar' : ` — ${q.missing.slice(0, 2).join('; ')}`}` });
+  const prepared = await Promise.race([savingLook, new Promise<null>((done) => setTimeout(() => done(null), LIBRARY_WAIT_MS))]);
+  const shared = settleAppLook(a.slug, brief, prepared, everyPageOpened && !simplified.size);
+  log(`app design library: ${shared.text}`);
+  emit({ type: 'note', text: `Shared library: ${shared.text}` });
   process.exit(0);
 }
 

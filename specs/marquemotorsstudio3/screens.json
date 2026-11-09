@@ -1,0 +1,1193 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Marque Motors",
+      "kind": "home",
+      "about": "Full-bleed car photography hero, search by make/condition/price, featured available cars, the two showrooms, and how test drives and deposit reservations work",
+      "custom": true
+    },
+    {
+      "id": "stock",
+      "surface": "site",
+      "path": "/cars",
+      "title": "Our cars",
+      "kind": "list",
+      "entity": "Vehicle",
+      "about": "Public stock browser with filters for make, new or pre-owned, price range, fuel type and showroom, search by model, cards with photo, price and state",
+      "lead": "New and pre-owned luxury cars across both showrooms",
+      "empty": "No cars match these filters; clear them or ask us about a car we can source",
+      "custom": true
+    },
+    {
+      "id": "vehicle",
+      "surface": "site",
+      "path": "/cars/[id]",
+      "title": "Car details",
+      "kind": "record",
+      "entity": "Vehicle",
+      "about": "Photo gallery, specs, price, showroom and description for one car, with Book a test drive, Reserve with deposit and Ask a question buttons",
+      "custom": true
+    },
+    {
+      "id": "showrooms",
+      "surface": "site",
+      "path": "/showrooms",
+      "title": "Our showrooms",
+      "kind": "list",
+      "entity": "Showroom",
+      "about": "The two showrooms with address, phone and opening hours, linking to each one's stock",
+      "lead": "Visit us at either of our two showrooms",
+      "empty": "Showroom details are coming soon"
+    },
+    {
+      "id": "showroom",
+      "surface": "site",
+      "path": "/showrooms/[id]",
+      "title": "Showroom",
+      "kind": "record",
+      "entity": "Showroom",
+      "about": "One showroom with address, phone, opening hours and the cars currently available there",
+      "lead": "Address, hours and the cars on the floor"
+    },
+    {
+      "id": "contact",
+      "surface": "site",
+      "path": "/contact",
+      "title": "Ask a question",
+      "kind": "form",
+      "entity": "Enquiry",
+      "about": "Enquiry form with name, email, phone, message and optional car taken from the query string",
+      "lead": "Tell us what you are looking for and a sales executive will reply"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for customers and staff, with demo account cards"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customer registration so buyers can track test drives and reservations"
+    },
+    {
+      "id": "account-home",
+      "surface": "account",
+      "path": "/account",
+      "title": "Your garage",
+      "roles": "CUSTOMER",
+      "kind": "dashboard",
+      "about": "Next test drive, reservations with days left on hold, quick links to browse cars, and recent notifications",
+      "custom": true
+    },
+    {
+      "id": "my-bookings",
+      "surface": "account",
+      "path": "/account/bookings",
+      "title": "My test drives and reservations",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "TestDrive",
+      "about": "Two sections: test drives and reservations, each with status badge, car, date, and a cancel button where allowed",
+      "lead": "Everything you have booked or reserved, with status",
+      "empty": "Nothing booked yet; browse our cars to book a test drive",
+      "custom": true
+    },
+    {
+      "id": "my-test-drive",
+      "surface": "account",
+      "path": "/account/test-drives/[id]",
+      "title": "Test drive",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "TestDrive",
+      "about": "One test drive with car, date, status timeline and cancel action",
+      "lead": "Your booking and where it stands"
+    },
+    {
+      "id": "my-reservation",
+      "surface": "account",
+      "path": "/account/reservations/[id]",
+      "title": "Reservation",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Reservation",
+      "about": "One reservation with car, deposit, hold-until date, status timeline and refund note",
+      "lead": "Your deposit and how long the car is held"
+    },
+    {
+      "id": "book-test-drive",
+      "surface": "account",
+      "path": "/account/cars/[id]/test-drive",
+      "title": "Book a test drive",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "TestDrive",
+      "about": "Test drive form prefilled with the car and customer details, date and time, notes",
+      "lead": "Choose a date and time to drive this car"
+    },
+    {
+      "id": "reserve-car",
+      "surface": "account",
+      "path": "/account/cars/[id]/reserve",
+      "title": "Reserve with deposit",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Reservation",
+      "about": "Reservation form with car summary, contact details, deposit amount and terms of the 14-day hold",
+      "lead": "Hold this car for 14 days; the deposit is fully refundable"
+    },
+    {
+      "id": "account-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Confirmations and hold-expiry reminders for the customer"
+    },
+    {
+      "id": "profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Profile",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "Customer",
+      "about": "Edit name, email and phone",
+      "lead": "Your contact details for bookings"
+    },
+    {
+      "id": "sales-dashboard",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Sales desk",
+      "roles": "SALES_EXECUTIVE|ADMIN",
+      "kind": "dashboard",
+      "about": "New enquiries, today's test drives, reservations awaiting deposit confirmation and holds expiring soon, with KPIs",
+      "custom": true
+    },
+    {
+      "id": "manager-dashboard",
+      "surface": "desk",
+      "path": "/desk/overview",
+      "title": "Showroom overview",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Stock by state and showroom chart, enquiries this week, test drives booked, deposits held and refunds to process",
+      "custom": true
+    },
+    {
+      "id": "enquiries",
+      "surface": "desk",
+      "path": "/desk/enquiries",
+      "title": "Enquiries",
+      "roles": "SALES_EXECUTIVE|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Enquiry",
+      "about": "All enquiries newest first with name, email, phone, message and the car asked about; search",
+      "lead": "Every question from visitors, newest first",
+      "empty": "No enquiries yet; they appear here when visitors use Ask a question"
+    },
+    {
+      "id": "enquiry",
+      "surface": "desk",
+      "path": "/desk/enquiries/[id]",
+      "title": "Enquiry",
+      "roles": "SALES_EXECUTIVE|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Enquiry",
+      "about": "One enquiry with contact details, message, and linked car",
+      "lead": "The full message and the car it concerns"
+    },
+    {
+      "id": "test-drive-calendar",
+      "surface": "desk",
+      "path": "/desk/test-drives/calendar",
+      "title": "Test drive calendar",
+      "roles": "SALES_EXECUTIVE|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "TestDrive",
+      "about": "Calendar of test drives by day, clashes on the same car highlighted; confirm, complete, no-show or cancel in place",
+      "lead": "Test drives by day with clashes on the same car highlighted",
+      "empty": "No test drives scheduled",
+      "custom": true
+    },
+    {
+      "id": "test-drives",
+      "surface": "desk",
+      "path": "/desk/test-drives",
+      "title": "Test drives",
+      "roles": "SALES_EXECUTIVE|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "TestDrive",
+      "about": "Table of test drives with state filter, car, customer, date; search by reference or name",
+      "lead": "All test drive requests and their state",
+      "empty": "No test drives booked yet"
+    },
+    {
+      "id": "test-drive",
+      "surface": "desk",
+      "path": "/desk/test-drives/[id]",
+      "title": "Test drive",
+      "roles": "SALES_EXECUTIVE|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "TestDrive",
+      "about": "One test drive with workflow actions, timeline, customer contact and notes",
+      "lead": "Customer, car, slot and available moves"
+    },
+    {
+      "id": "reservation-board",
+      "surface": "desk",
+      "path": "/desk/reservations/board",
+      "title": "Reservations board",
+      "roles": "SALES_EXECUTIVE|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Reservation",
+      "about": "Board of reservations in columns: pending deposit, held, sold, expired, cancelled, with move actions on each card",
+      "lead": "Reservations by state, from pending deposit to sold",
+      "empty": "No reservations yet",
+      "custom": true
+    },
+    {
+      "id": "reservations",
+      "surface": "desk",
+      "path": "/desk/reservations",
+      "title": "Reservations",
+      "roles": "SALES_EXECUTIVE|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Reservation",
+      "about": "Table of reservations with state filter, car, customer, deposit, hold date and refund flag",
+      "lead": "Every car held or being held for a buyer",
+      "empty": "No reservations yet"
+    },
+    {
+      "id": "reservation",
+      "surface": "desk",
+      "path": "/desk/reservations/[id]",
+      "title": "Reservation",
+      "roles": "SALES_EXECUTIVE|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Reservation",
+      "about": "One reservation with workflow actions (confirm deposit, complete sale, expire, cancel with note), timeline and customer contact",
+      "lead": "Deposit, hold and the moves available"
+    },
+    {
+      "id": "stock-management",
+      "surface": "desk",
+      "path": "/desk/stock",
+      "title": "Stock",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Vehicle",
+      "about": "Stock table with state, showroom, condition and price filters; add, open, withdraw or mark sold",
+      "lead": "Every car on the books across both showrooms",
+      "empty": "No cars in stock; add the first one"
+    },
+    {
+      "id": "stock-detail",
+      "surface": "desk",
+      "path": "/desk/stock/[id]",
+      "title": "Car",
+      "roles": "SALES_EXECUTIVE|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Vehicle",
+      "about": "One car with photos, specs, workflow actions, and related test drives, reservations and enquiries",
+      "lead": "Specs, state and everything booked against this car"
+    },
+    {
+      "id": "stock-new",
+      "surface": "desk",
+      "path": "/desk/stock/new",
+      "title": "Add a car",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Vehicle",
+      "about": "Create form for a car: make, model, year, condition, price, mileage, specs, VIN, photo, showroom",
+      "lead": "Enter the car's details and price"
+    },
+    {
+      "id": "stock-edit",
+      "surface": "desk",
+      "path": "/desk/stock/[id]/edit",
+      "title": "Edit car",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Vehicle",
+      "about": "Edit form for one car",
+      "lead": "Change price, specs or description"
+    },
+    {
+      "id": "desk-showrooms",
+      "surface": "desk",
+      "path": "/desk/showrooms",
+      "title": "Showrooms",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Showroom",
+      "about": "Showrooms with address, phone and opening hours",
+      "lead": "The two showrooms and how to reach them",
+      "empty": "No showrooms yet; add one"
+    },
+    {
+      "id": "showroom-new",
+      "surface": "desk",
+      "path": "/desk/showrooms/new",
+      "title": "Add a showroom",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Showroom",
+      "about": "Create a showroom",
+      "lead": "Address, phone and opening hours"
+    },
+    {
+      "id": "showroom-edit",
+      "surface": "desk",
+      "path": "/desk/showrooms/[id]/edit",
+      "title": "Edit showroom",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Showroom",
+      "about": "Edit a showroom",
+      "lead": "Update contact details and hours"
+    },
+    {
+      "id": "customers",
+      "surface": "desk",
+      "path": "/desk/customers",
+      "title": "Customers",
+      "roles": "SALES_EXECUTIVE|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Customer",
+      "about": "Registered customers with name, email, phone; search",
+      "lead": "Registered buyers",
+      "empty": "No customers have registered yet"
+    },
+    {
+      "id": "customer",
+      "surface": "desk",
+      "path": "/desk/customers/[id]",
+      "title": "Customer",
+      "roles": "SALES_EXECUTIVE|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Customer",
+      "about": "One customer with contact details and their test drives and reservations",
+      "lead": "Contact details and history"
+    },
+    {
+      "id": "reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Reports",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Weekly showroom summary per showroom and the enquiry-to-sale funnel with conversion rate at each step",
+      "custom": true
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "SALES_EXECUTIVE|MANAGER|ADMIN",
+      "kind": "inbox",
+      "about": "New enquiries, test drive requests, deposits paid and refunds due"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "account-home",
+      "menu": "account"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "SALES_EXECUTIVE|MANAGER|ADMIN",
+      "basePath": "/desk",
+      "home": "sales-dashboard",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "All cars",
+        "page": "stock"
+      },
+      {
+        "label": "Showrooms",
+        "page": "showrooms"
+      },
+      {
+        "label": "Contact",
+        "page": "contact"
+      }
+    ],
+    "search": {
+      "page": "stock",
+      "param": "q",
+      "placeholder": "Search make or model"
+    },
+    "notifications": {
+      "roles": "CUSTOMER|SALES_EXECUTIVE|MANAGER|ADMIN",
+      "page": "desk-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in to book",
+          "page": "login",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "Your garage",
+            "page": "account-home",
+            "icon": "Car"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Notifications",
+            "page": "account-inbox",
+            "icon": "Bell"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ],
+        "SALES_EXECUTIVE": [
+          {
+            "label": "Sales desk",
+            "page": "sales-dashboard",
+            "icon": "Handshake"
+          },
+          {
+            "label": "Drive calendar",
+            "page": "test-drive-calendar",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Reservations",
+            "page": "reservation-board",
+            "icon": "KanbanSquare"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Showroom overview",
+            "page": "manager-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Stock",
+            "page": "stock-management",
+            "icon": "Warehouse"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartLine"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Sales desk",
+            "page": "sales-dashboard",
+            "icon": "Handshake"
+          },
+          {
+            "label": "Showroom overview",
+            "page": "manager-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Stock",
+            "page": "stock-management",
+            "icon": "Warehouse"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Marque Motors",
+    "about": "New and pre-owned luxury cars, two showrooms, one standard of service.",
+    "columns": [
+      {
+        "title": "Buy",
+        "links": [
+          {
+            "label": "Our cars",
+            "page": "stock"
+          },
+          {
+            "label": "Ask a question",
+            "page": "contact"
+          }
+        ]
+      },
+      {
+        "title": "Visit",
+        "links": [
+          {
+            "label": "Showrooms",
+            "page": "showrooms"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ],
+    "trust": [
+      {
+        "icon": "ShieldCheck",
+        "title": "Refundable deposit",
+        "text": "Cancel any time before the sale completes"
+      },
+      {
+        "icon": "Clock",
+        "title": "14-day hold",
+        "text": "We keep your car aside for two weeks"
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "My garage",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "account-home",
+            "icon": "Car"
+          },
+          {
+            "label": "Bookings",
+            "page": "my-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Notifications",
+            "page": "account-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Sales desk",
+            "page": "sales-dashboard",
+            "icon": "Handshake",
+            "roles": "SALES_EXECUTIVE|ADMIN"
+          },
+          {
+            "label": "Overview",
+            "page": "manager-dashboard",
+            "icon": "Gauge",
+            "roles": "MANAGER|ADMIN"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Selling",
+        "items": [
+          {
+            "label": "Enquiries",
+            "page": "enquiries",
+            "icon": "MessageSquareText"
+          },
+          {
+            "label": "Drive calendar",
+            "page": "test-drive-calendar",
+            "icon": "CalendarClock",
+            "badge": {
+              "entity": "TestDrive",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Test drives",
+            "page": "test-drives",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Reservation board",
+            "page": "reservation-board",
+            "icon": "KanbanSquare",
+            "badge": {
+              "entity": "Reservation",
+              "states": [
+                "PENDING_DEPOSIT"
+              ]
+            }
+          },
+          {
+            "label": "Reservations",
+            "page": "reservations",
+            "icon": "ReceiptText"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Showroom",
+        "items": [
+          {
+            "label": "Stock",
+            "page": "stock-management",
+            "icon": "Warehouse",
+            "roles": "MANAGER|ADMIN"
+          },
+          {
+            "label": "Showrooms",
+            "page": "desk-showrooms",
+            "icon": "Building2",
+            "roles": "MANAGER|ADMIN"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartLine",
+            "roles": "MANAGER|ADMIN"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Showroom": {
+        "name": "Showroom",
+        "plural": "Showrooms",
+        "icon": "Building2"
+      },
+      "Customer": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "Vehicle": {
+        "name": "Car",
+        "plural": "Cars",
+        "icon": "Car"
+      },
+      "VehicleImage": {
+        "name": "Photo",
+        "plural": "Photos",
+        "icon": "Image"
+      },
+      "Enquiry": {
+        "name": "Enquiry",
+        "plural": "Enquiries",
+        "icon": "MessageSquareText"
+      },
+      "TestDrive": {
+        "name": "Test drive",
+        "plural": "Test drives",
+        "icon": "Gauge"
+      },
+      "Reservation": {
+        "name": "Reservation",
+        "plural": "Reservations",
+        "icon": "ReceiptText"
+      }
+    },
+    "states": {
+      "vehicleFlow": {
+        "AVAILABLE": {
+          "text": "Available",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "RESERVED": {
+          "text": "Reserved",
+          "tone": "warning",
+          "icon": "Lock"
+        },
+        "SOLD": {
+          "text": "Sold",
+          "tone": "muted",
+          "icon": "BadgeCheck"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "neutral",
+          "icon": "Ban"
+        }
+      },
+      "testDriveFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "info",
+          "customerText": "Awaiting confirmation",
+          "icon": "Hourglass"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "customerText": "You're booked in",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "muted",
+          "icon": "Flag"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "neutral",
+          "icon": "XCircle"
+        }
+      },
+      "reservationFlow": {
+        "PENDING_DEPOSIT": {
+          "text": "Pending deposit",
+          "tone": "warning",
+          "customerText": "Awaiting your deposit",
+          "icon": "Banknote"
+        },
+        "HELD": {
+          "text": "Held",
+          "tone": "success",
+          "customerText": "Car held for you",
+          "icon": "Lock"
+        },
+        "CONVERTED": {
+          "text": "Sold",
+          "tone": "primary",
+          "customerText": "Purchase complete",
+          "icon": "BadgeCheck"
+        },
+        "EXPIRED": {
+          "text": "Expired",
+          "tone": "muted",
+          "customerText": "Hold ended",
+          "icon": "TimerOff"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "neutral",
+          "customerText": "Cancelled",
+          "icon": "XCircle"
+        }
+      }
+    },
+    "enums": {
+      "Vehicle.condition": {
+        "NEW": {
+          "text": "New"
+        },
+        "PRE_OWNED": {
+          "text": "Pre-owned"
+        }
+      },
+      "Vehicle.fuelType": {
+        "PETROL": {
+          "text": "Petrol",
+          "icon": "Fuel"
+        },
+        "DIESEL": {
+          "text": "Diesel",
+          "icon": "Fuel"
+        },
+        "HYBRID": {
+          "text": "Hybrid",
+          "icon": "Leaf"
+        },
+        "ELECTRIC": {
+          "text": "Electric",
+          "icon": "Zap"
+        }
+      },
+      "Vehicle.transmission": {
+        "AUTOMATIC": {
+          "text": "Automatic"
+        },
+        "MANUAL": {
+          "text": "Manual"
+        }
+      }
+    },
+    "fields": {
+      "Vehicle.vin": "VIN",
+      "Reservation.depositAmount": "Deposit",
+      "Reservation.holdUntil": "Held until",
+      "TestDrive.scheduledAt": "Date and time"
+    },
+    "formats": {
+      "Vehicle.photo": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      },
+      "VehicleImage.image": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "CUSTOMER": "account-home",
+      "SALES_EXECUTIVE": "sales-dashboard",
+      "MANAGER": "manager-dashboard",
+      "ADMIN": "manager-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Showroom": {
+      "api": {
+        "list": "ADMIN|SALES_EXECUTIVE|MANAGER|CUSTOMER",
+        "detail": "ADMIN|SALES_EXECUTIVE|MANAGER|CUSTOMER",
+        "create": "ADMIN|MANAGER",
+        "update": "ADMIN|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "address",
+          "phone",
+          "openingHours"
+        ],
+        "form": [
+          "name",
+          "address",
+          "phone",
+          "openingHours"
+        ],
+        "search": [
+          "name",
+          "address"
+        ],
+        "public": [
+          "name",
+          "address",
+          "phone",
+          "openingHours"
+        ]
+      }
+    },
+    "Customer": {
+      "api": {
+        "list": "ADMIN|SALES_EXECUTIVE|MANAGER",
+        "detail": "ADMIN|SALES_EXECUTIVE|MANAGER|CUSTOMER",
+        "update": "ADMIN|MANAGER|CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "testDrives": [
+            "reference",
+            "vehicle",
+            "scheduledAt",
+            "state"
+          ],
+          "reservations": [
+            "reference",
+            "vehicle",
+            "depositAmount",
+            "state"
+          ]
+        }
+      }
+    },
+    "Vehicle": {
+      "api": {
+        "list": "ADMIN|SALES_EXECUTIVE|MANAGER|CUSTOMER",
+        "detail": "ADMIN|SALES_EXECUTIVE|MANAGER|CUSTOMER",
+        "create": "ADMIN|MANAGER",
+        "update": "ADMIN|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "stockCode",
+          "make",
+          "model",
+          "year",
+          "condition",
+          "price",
+          "showroom",
+          "state"
+        ],
+        "form": [
+          "make",
+          "model",
+          "year",
+          "condition",
+          "price",
+          "mileage",
+          "colour",
+          "fuelType",
+          "transmission",
+          "vin",
+          "description",
+          "photo",
+          "showroom"
+        ],
+        "search": [
+          "make",
+          "model",
+          "stockCode"
+        ],
+        "public": [
+          "make",
+          "model",
+          "year",
+          "condition",
+          "price",
+          "mileage",
+          "colour",
+          "fuelType",
+          "transmission",
+          "description",
+          "photo",
+          "showroom",
+          "state"
+        ],
+        "filters": {
+          "make": {
+            "field": "make",
+            "op": "eq"
+          },
+          "minPrice": {
+            "field": "price",
+            "op": "gte"
+          },
+          "maxPrice": {
+            "field": "price",
+            "op": "lte"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "AVAILABLE",
+          "RESERVED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "images": [
+            "image",
+            "caption",
+            "sortOrder"
+          ],
+          "testDrives": [
+            "reference",
+            "customerName",
+            "scheduledAt",
+            "state"
+          ],
+          "reservations": [
+            "reference",
+            "customerName",
+            "depositAmount",
+            "state"
+          ],
+          "enquiries": [
+            "reference",
+            "name",
+            "message"
+          ]
+        }
+      }
+    },
+    "VehicleImage": {
+      "api": {
+        "list": "ADMIN|SALES_EXECUTIVE|MANAGER|CUSTOMER",
+        "detail": "ADMIN|SALES_EXECUTIVE|MANAGER|CUSTOMER",
+        "create": "ADMIN|MANAGER",
+        "update": "ADMIN|MANAGER",
+        "delete": "ADMIN|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "image",
+          "caption",
+          "sortOrder"
+        ],
+        "form": [
+          "vehicle",
+          "image",
+          "caption",
+          "sortOrder"
+        ],
+        "public": [
+          "vehicle",
+          "image",
+          "caption",
+          "sortOrder"
+        ]
+      },
+      "publicWhere": {}
+    },
+    "Enquiry": {
+      "api": {
+        "list": "ADMIN|SALES_EXECUTIVE|MANAGER",
+        "detail": "ADMIN|SALES_EXECUTIVE|MANAGER",
+        "create": "ADMIN|SALES_EXECUTIVE|MANAGER|CUSTOMER",
+        "update": "ADMIN|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "name",
+          "email",
+          "phone",
+          "vehicle",
+          "message",
+          "createdAt"
+        ],
+        "form": [
+          "name",
+          "email",
+          "phone",
+          "message",
+          "vehicle"
+        ],
+        "search": [
+          "name",
+          "email",
+          "reference"
+        ]
+      }
+    },
+    "TestDrive": {
+      "api": {
+        "list": "ADMIN|SALES_EXECUTIVE|MANAGER|CUSTOMER",
+        "detail": "ADMIN|SALES_EXECUTIVE|MANAGER|CUSTOMER",
+        "create": "ADMIN|SALES_EXECUTIVE|MANAGER|CUSTOMER",
+        "update": "ADMIN|SALES_EXECUTIVE|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "vehicle",
+          "customerName",
+          "scheduledAt",
+          "state"
+        ],
+        "form": [
+          "vehicle",
+          "customerName",
+          "email",
+          "phone",
+          "scheduledAt",
+          "notes"
+        ],
+        "search": [
+          "reference",
+          "customerName",
+          "email"
+        ],
+        "dateField": "scheduledAt"
+      }
+    },
+    "Reservation": {
+      "api": {
+        "list": "ADMIN|SALES_EXECUTIVE|MANAGER|CUSTOMER",
+        "detail": "ADMIN|SALES_EXECUTIVE|MANAGER|CUSTOMER",
+        "create": "ADMIN|SALES_EXECUTIVE|MANAGER|CUSTOMER",
+        "update": "ADMIN|SALES_EXECUTIVE|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "vehicle",
+          "customerName",
+          "depositAmount",
+          "holdUntil",
+          "state"
+        ],
+        "form": [
+          "vehicle",
+          "customerName",
+          "email",
+          "phone",
+          "depositAmount"
+        ],
+        "search": [
+          "reference",
+          "customerName",
+          "email"
+        ]
+      }
+    }
+  }
+}

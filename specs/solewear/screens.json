@@ -1,0 +1,190 @@
+{
+  "pages": [
+    {"id": "home", "surface": "site", "path": "/", "title": "Sole Canvas", "kind": "home", "about": "Gallery-style landing: large hero, category tiles (Sneakers, Boots, Sandals, Loafers, Heels), featured published shoes with big photos, delivery promise (free over $100)"},
+    {"id": "shop", "surface": "site", "path": "/shoes", "title": "Shop", "kind": "list", "entity": "Product", "about": "Published shoes as a airy photo grid; filter by category and colour, search by name, sort by price"},
+    {"id": "product", "surface": "site", "path": "/shoes/[slug]", "title": "Shoe", "kind": "record", "entity": "Product", "about": "Large photos, price, description, colour, EU size picker showing sizes at zero as sold out, add to basket"},
+    {"id": "basket", "surface": "site", "path": "/basket", "title": "Your basket", "kind": "content", "about": "Review basket lines, change quantity, remove, see items subtotal and delivery fee (free over $100, else $8), continue to checkout"},
+    {"id": "about", "surface": "site", "path": "/about", "title": "Our story", "kind": "content", "about": "The studio behind Sole Canvas, design philosophy and materials, in editorial layout"},
+    {"id": "delivery", "surface": "site", "path": "/delivery", "title": "Delivery and returns", "kind": "content", "about": "Delivery fee rules, carriers, timings, how cancellation and returns work, sizing help"},
+    {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "kind": "auth", "about": "Sign in with email and password, demo accounts for Maya and Sam, photo aside"},
+    {"id": "register", "surface": "site", "path": "/join", "title": "Create account", "kind": "auth", "about": "Shopper self-registration: name, email, phone, password"},
+    {"id": "account-home", "surface": "account", "path": "/account", "title": "Your account", "roles": "CUSTOMER", "kind": "dashboard", "about": "Welcome, orders on their way with tracking, last delivered order, quick links to shop and profile"},
+    {"id": "my-orders", "surface": "account", "path": "/account/orders", "title": "My orders", "roles": "CUSTOMER", "kind": "list", "entity": "Order", "about": "Own order history with status badge, total and tracking; filter by status, open one"},
+    {"id": "my-order", "surface": "account", "path": "/account/orders/[id]", "title": "Order", "roles": "CUSTOMER", "kind": "record", "entity": "Order", "about": "Order lines, delivery address, carrier and tracking number, status timeline, cancel while pending or paid"},
+    {"id": "checkout", "surface": "account", "path": "/account/checkout", "title": "Checkout", "roles": "CUSTOMER", "kind": "form", "entity": "Order", "about": "Basket summary, delivery address prefilled from default, delivery fee, total, pay by card"},
+    {"id": "account-profile", "surface": "account", "path": "/account/profile", "title": "Profile", "roles": "CUSTOMER", "kind": "settings", "entity": "Customer", "about": "Edit name, phone, default delivery address, and see sign-in details"},
+    {"id": "account-inbox", "surface": "account", "path": "/account/notifications", "title": "Notifications", "roles": "CUSTOMER", "kind": "inbox", "about": "Order confirmations, shipping and delivery updates"},
+    {"id": "admin-dashboard", "surface": "admin", "path": "/back-room", "title": "Dashboard", "roles": "STORE_MANAGER|ADMIN", "kind": "dashboard", "about": "KPIs: orders to pack, weekly sales, orders this week, low-stock sizes; sales chart, best sellers, queue of paid orders"},
+    {"id": "admin-orders", "surface": "admin", "path": "/back-room/orders", "title": "Orders", "roles": "STORE_MANAGER|ADMIN", "kind": "list", "entity": "Order", "about": "All orders grouped by status, search by number or customer, open one"},
+    {"id": "admin-order", "surface": "admin", "path": "/back-room/orders/[id]", "title": "Order", "roles": "STORE_MANAGER|ADMIN", "kind": "record", "entity": "Order", "about": "Lines, address, customer, carrier and tracking entry, payments, status moves: mark paid, pack, ship, deliver, cancel, return"},
+    {"id": "admin-order-items", "surface": "admin", "path": "/back-room/order-lines", "title": "Order lines", "roles": "STORE_MANAGER|ADMIN", "kind": "list", "entity": "OrderItem", "about": "Every sold line with shoe, size, quantity, unit price; find what to pick"},
+    {"id": "admin-order-item", "surface": "admin", "path": "/back-room/order-lines/[id]", "title": "Order line", "roles": "STORE_MANAGER|ADMIN", "kind": "record", "entity": "OrderItem", "about": "One line: shoe and size, quantity, price captured, link to order"},
+    {"id": "admin-products", "surface": "admin", "path": "/back-room/catalogue", "title": "Catalogue", "roles": "STORE_MANAGER|ADMIN", "kind": "list", "entity": "Product", "about": "All shoes with photo thumbnail, category, price, state; filter by state and category"},
+    {"id": "admin-product", "surface": "admin", "path": "/back-room/catalogue/[id]", "title": "Shoe", "roles": "STORE_MANAGER|ADMIN", "kind": "record", "entity": "Product", "about": "Shoe details, sizes and stock, publish and archive moves"},
+    {"id": "admin-product-new", "surface": "admin", "path": "/back-room/catalogue/new", "title": "New shoe", "roles": "STORE_MANAGER|ADMIN", "kind": "form", "entity": "Product", "about": "Create a draft shoe: name, description, price, category, colour, photo"},
+    {"id": "admin-product-edit", "surface": "admin", "path": "/back-room/catalogue/[id]/edit", "title": "Edit shoe", "roles": "STORE_MANAGER|ADMIN", "kind": "form", "entity": "Product", "about": "Edit a shoe's details and photo"},
+    {"id": "admin-stock", "surface": "admin", "path": "/back-room/stock", "title": "Stock by size", "roles": "STORE_MANAGER|ADMIN", "kind": "list", "entity": "Variant", "about": "Stock per size for each shoe, low-stock sizes highlighted, filter by shoe"},
+    {"id": "admin-variant", "surface": "admin", "path": "/back-room/stock/[id]", "title": "Size", "roles": "STORE_MANAGER|ADMIN", "kind": "record", "entity": "Variant", "about": "One size: stock, low-stock level, edit stock"},
+    {"id": "admin-variant-new", "surface": "admin", "path": "/back-room/stock/new", "title": "Add size", "roles": "STORE_MANAGER|ADMIN", "kind": "form", "entity": "Variant", "about": "Add a size to a shoe with opening stock and low-stock level"},
+    {"id": "admin-movements", "surface": "admin", "path": "/back-room/stock-movements", "title": "Stock movements", "roles": "STORE_MANAGER|ADMIN", "kind": "list", "entity": "StockMovement", "about": "Ledger of sales, cancel returns, restocks and adjustments"},
+    {"id": "admin-payments", "surface": "admin", "path": "/back-room/payments", "title": "Payments", "roles": "STORE_MANAGER|ADMIN", "kind": "list", "entity": "Payment", "about": "Card payments with outcome, reference and failures"},
+    {"id": "admin-customers", "surface": "admin", "path": "/back-room/customers", "title": "Customers", "roles": "STORE_MANAGER|ADMIN", "kind": "list", "entity": "Customer", "about": "Shoppers with contact details; search by name or email"},
+    {"id": "admin-customer", "surface": "admin", "path": "/back-room/customers/[id]", "title": "Customer", "roles": "STORE_MANAGER|ADMIN", "kind": "record", "entity": "Customer", "about": "Contact details, default address and their orders"},
+    {"id": "admin-inbox", "surface": "admin", "path": "/back-room/notifications", "title": "Alerts", "roles": "STORE_MANAGER|ADMIN", "kind": "inbox", "about": "New orders to pack and low-stock alerts"},
+    {"id": "admin-settings", "surface": "admin", "path": "/back-room/settings", "title": "Settings", "roles": "STORE_MANAGER|ADMIN", "kind": "settings", "about": "Own profile, password, notification preferences"}
+  ],
+  "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home"}, "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "account-home", "menu": "account"}, "admin": {
+    "layout": "console",
+    "access": "STORE_MANAGER|ADMIN",
+    "basePath": "/back-room",
+    "home": "admin-dashboard",
+    "menu": "admin"
+  }},
+  "navbar": {
+    "links": [
+      {"label": "Shop", "page": "shop"},
+      {"label": "Our story", "page": "about"},
+      {"label": "Delivery", "page": "delivery"}
+    ],
+    "search": {"page": "shop", "param": "q", "placeholder": "Search shoes"},
+    "cart": {"page": "basket"},
+    "notifications": {"roles": "CUSTOMER|STORE_MANAGER|ADMIN", "page": "account-inbox"},
+    "account": {"signedOut": [{"label": "Sign in", "page": "login", "icon": "Footprints"}], "byRole": {
+      "CUSTOMER": [
+        {"label": "My orders", "page": "my-orders", "icon": "PackageOpen"},
+        {"label": "Your details", "page": "account-profile", "icon": "IdCard"},
+        {"label": "Updates", "page": "account-inbox", "icon": "BellRing"}
+      ],
+      "STORE_MANAGER": [
+        {"label": "Back room", "page": "admin-dashboard", "icon": "Store"},
+        {"label": "Orders to pack", "page": "admin-orders", "icon": "Package"},
+        {"label": "Stock", "page": "admin-stock", "icon": "Layers"}
+      ],
+      "ADMIN": [
+        {"label": "Back room", "page": "admin-dashboard", "icon": "Store"},
+        {"label": "Catalogue", "page": "admin-products", "icon": "Shirt"},
+        {"label": "Orders", "page": "admin-orders", "icon": "Package"}
+      ]
+    }}
+  },
+  "footer": {
+    "note": "© Sole Canvas",
+    "about": "Shoes designed like small works of art, sold directly by us.",
+    "columns": [
+      {"title": "Shop", "links": [{"label": "All shoes", "page": "shop"}, {"label": "Basket", "page": "basket"}]},
+      {"title": "Help", "links": [
+        {"label": "Delivery and returns", "page": "delivery"},
+        {"label": "Our story", "page": "about"},
+        {"label": "My orders", "page": "my-orders"}
+      ]}
+    ],
+    "payments": ["visa", "mastercard", "amex"],
+    "trust": [
+      {"icon": "Truck", "title": "Free delivery over $100", "text": "Otherwise just $8"},
+      {"icon": "RotateCcw", "title": "Easy returns", "text": "Tell us and we will sort it"}
+    ]
+  },
+  "menus": {
+    "account": [
+      {"label": "My Sole Canvas", "items": [
+        {"label": "Overview", "page": "account-home", "icon": "House"},
+        {"label": "My orders", "page": "my-orders", "icon": "PackageOpen"},
+        {"label": "Updates", "page": "account-inbox", "icon": "BellRing", "badge": "unread"},
+        {"label": "Your details", "page": "account-profile", "icon": "IdCard"}
+      ]}
+    ],
+    "admin": [
+      {"label": "Today", "items": [
+        {"label": "Dashboard", "page": "admin-dashboard", "icon": "LayoutGrid"},
+        {"label": "Alerts", "page": "admin-inbox", "icon": "BellRing", "badge": "unread"}
+      ]},
+      {"label": "Orders", "items": [
+        {"label": "Orders", "page": "admin-orders", "icon": "Package", "badge": {"entity": "Order", "states": ["PAID"]}},
+        {"label": "Order lines", "page": "admin-order-items", "icon": "ListOrdered"},
+        {"label": "Payments", "page": "admin-payments", "icon": "CreditCard"},
+        {"label": "Customers", "page": "admin-customers", "icon": "Users"}
+      ]},
+      {"label": "Catalogue", "items": [
+        {"label": "Shoes", "page": "admin-products", "icon": "Footprints"},
+        {"label": "New shoe", "page": "admin-product-new", "icon": "Plus"},
+        {"label": "Stock by size", "page": "admin-stock", "icon": "Layers"},
+        {"label": "Add size", "page": "admin-variant-new", "icon": "Ruler"},
+        {"label": "Stock movements", "page": "admin-movements", "icon": "ArrowLeftRight"}
+      ]},
+      {"label": "Account", "items": [{"label": "Settings", "page": "admin-settings", "icon": "Settings"}]}
+    ]
+  },
+  "labels": {
+    "entities": {"Product": {"name": "Shoe", "plural": "Shoes", "icon": "Footprints"}, "Variant": {"name": "Size", "plural": "Stock by size", "icon": "Ruler"}, "Customer": {"name": "Customer", "plural": "Customers", "icon": "Users"}, "Order": {"name": "Order", "plural": "Orders", "icon": "Package"}, "OrderItem": {"name": "Order line", "plural": "Order lines", "icon": "ListOrdered"}, "Payment": {"name": "Payment", "plural": "Payments", "icon": "CreditCard"}, "StockMovement": {
+      "name": "Stock movement",
+      "plural": "Stock movements",
+      "icon": "ArrowLeftRight"
+    }},
+    "states": {
+      "orderFlow": {"PENDING_PAYMENT": {"text": "Pending payment", "tone": "warning", "icon": "Hourglass"}, "PAID": {"text": "Paid", "tone": "info", "customerText": "Payment received", "icon": "BadgeCheck"}, "PACKED": {"text": "Packed", "tone": "primary", "customerText": "Being packed", "icon": "Package"}, "SHIPPED": {"text": "Shipped", "tone": "primary", "customerText": "On its way", "icon": "Truck"}, "DELIVERED": {"text": "Delivered", "tone": "success", "icon": "PackageCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}, "RETURNED": {
+        "text": "Returned",
+        "tone": "muted",
+        "icon": "RotateCcw"
+      }},
+      "productFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"}, "PUBLISHED": {"text": "Published", "tone": "success", "icon": "Eye"}, "ARCHIVED": {"text": "Archived", "tone": "neutral", "icon": "Archive"}}
+    },
+    "enums": {
+      "Product.category": {"SNEAKERS": {"text": "Sneakers"}, "BOOTS": {"text": "Boots"}, "SANDALS": {"text": "Sandals"}, "LOAFERS": {"text": "Loafers"}, "HEELS": {"text": "Heels"}},
+      "Payment.outcome": {"SUCCEEDED": {"text": "Succeeded", "icon": "CircleCheck"}, "FAILED": {"text": "Failed", "icon": "CircleX"}},
+      "StockMovement.kind": {"SALE": {"text": "Sale"}, "CANCEL_RETURN": {"text": "Cancelled order"}, "RETURN": {"text": "Customer return"}, "RESTOCK": {"text": "Restock"}, "ADJUSTMENT": {"text": "Adjustment"}}
+    },
+    "bands": {"Variant.stock": [
+      {"lt": 1, "text": "Sold out", "tone": "danger"},
+      {"lt": 4, "text": "Low stock", "tone": "warning"},
+      {"text": "In stock", "tone": "success"}
+    ]},
+    "fields": {"Variant.size": "Size (EU)", "Variant.stock": "In stock", "Order.shippingFee": "Delivery fee"},
+    "formats": {"Product.photo": {"image": {"size": "sm", "shape": "square"}}, "Order.customer": {"avatar": true}}
+  },
+  "auth": {"signInPage": "login", "registerPage": "register", "landing": {
+    "CUSTOMER": "home",
+    "STORE_MANAGER": "admin-dashboard",
+    "ADMIN": "admin-dashboard",
+    "*": "home"
+  }},
+  "entities": {
+    "Product": {
+      "api": {"list": "CUSTOMER|STORE_MANAGER|ADMIN", "detail": "CUSTOMER|STORE_MANAGER|ADMIN", "create": "STORE_MANAGER|ADMIN", "update": "STORE_MANAGER|ADMIN", "delete": "ADMIN"},
+      "ui": {"list": ["photo", "name", "category", "colour", "price", "state"], "form": ["name", "slug", "description", "price", "category", "colour", "photo"], "search": ["name", "colour"], "public": ["slug", "name", "description", "price", "category", "colour", "photo"], "publicKey": "slug", "filters": {
+        "colour": {"field": "colour", "op": "eq"},
+        "maxPrice": {"field": "price", "op": "lte"},
+        "kind": {"field": "category", "op": "in"}
+      }},
+      "publicWhere": {"state": ["PUBLISHED"]},
+      "detail": {"include": {"variants": ["size", "stock", "lowStockLevel"]}}
+    },
+    "Variant": {
+      "api": {"list": "CUSTOMER|STORE_MANAGER|ADMIN", "detail": "CUSTOMER|STORE_MANAGER|ADMIN", "create": "STORE_MANAGER|ADMIN", "update": "STORE_MANAGER|ADMIN", "delete": "ADMIN"},
+      "ui": {"list": ["product", "size", "stock", "lowStockLevel"], "form": ["product", "size", "stock", "lowStockLevel"], "search": [], "public": ["product", "size", "stock"], "filters": {}}
+    },
+    "Customer": {
+      "api": {"list": "STORE_MANAGER|ADMIN", "detail": "STORE_MANAGER|ADMIN", "create": "STORE_MANAGER|ADMIN", "update": "CUSTOMER|STORE_MANAGER|ADMIN", "delete": "ADMIN"},
+      "ui": {"list": ["name", "email", "phone"], "form": ["name", "email", "phone", "defaultAddress"], "search": ["name", "email"]},
+      "detail": {"include": {"orders": ["number", "placedAt", "total", "state"]}}
+    },
+    "Order": {
+      "api": {"list": "CUSTOMER|STORE_MANAGER|ADMIN", "detail": "CUSTOMER|STORE_MANAGER|ADMIN", "create": "CUSTOMER", "update": "STORE_MANAGER|ADMIN", "delete": "ADMIN"},
+      "ui": {"list": ["number", "customer", "placedAt", "total", "state"], "form": ["customer", "deliveryAddress", "carrier", "trackingNumber"], "search": ["number"], "dateField": "placedAt"},
+      "detail": {"include": {"items": ["variant", "quantity", "unitPrice"]}}
+    },
+    "OrderItem": {
+      "api": {"list": "CUSTOMER|STORE_MANAGER|ADMIN", "detail": "CUSTOMER|STORE_MANAGER|ADMIN", "create": "CUSTOMER", "update": "STORE_MANAGER|ADMIN", "delete": "ADMIN"},
+      "ui": {"list": ["order", "variant", "quantity", "unitPrice"], "form": ["order", "variant", "quantity", "unitPrice"], "search": []}
+    },
+    "Payment": {"api": {"list": "STORE_MANAGER|ADMIN", "detail": "STORE_MANAGER|ADMIN"}, "ui": {
+      "list": ["reference", "order", "amount", "outcome", "paidAt"],
+      "search": ["reference"]
+    }},
+    "StockMovement": {"api": {"list": "STORE_MANAGER|ADMIN", "detail": "STORE_MANAGER|ADMIN", "create": "STORE_MANAGER|ADMIN"}, "ui": {
+      "list": ["variant", "kind", "change", "note", "occurredAt"],
+      "form": ["variant", "kind", "change", "note"],
+      "search": ["note"],
+      "dateField": "occurredAt"
+    }}
+  }
+}

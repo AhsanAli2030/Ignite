@@ -20,6 +20,7 @@ import { z } from 'zod';
 import { DIMENSIONS, applyPatch, briefSchema, coverage, lint, spendOf, stageOf, type Brief, type DimensionKey } from 'studio-shared';
 import { authProblem, claudeEnv } from './auth.ts';
 import { supportedFonts } from './fonts.ts';
+import { appIndustryNotes } from './site/industry.ts';
 
 const MODEL = 'claude-sonnet-5-5'; // fast chat turns: the user chose Sonnet 5.5 for speed
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -69,6 +70,7 @@ function context(brief: Brief, version: number, transcript: Line[], answer: stri
   return [
     `<brief version="${version}">\n${JSON.stringify(brief)}\n</brief>`,
     `<profile persona="${c.persona}" depth="${c.depth}" depthChosenByPerson="${c.depthLocked}">industry: ${c.industry || '?'} · scale: ${c.scale || '?'} · today: ${c.today || '?'} · goals: ${c.goals || '?'}</profile>`,
+    appIndustryNotes(c.industry, brief.app.oneLiner),
     `<stage number="${stage.number}" of="${stage.of}">${stage.label}${stage.focus ? ` — focus: ${stage.focus}` : ''}</stage>`,
     `<progress>${asked.length} question${asked.length === 1 ? '' : 's'} asked so far; target for ${c.depth} depth${c.depthLocked ? ' (chosen by the person — keep it)' : ''} is ${DEPTH_TARGET[c.depth]}. Last asked about: ${recent}.</progress>`,
     `<coverage total="${cov.total}%">${dims}.</coverage>`,
@@ -76,7 +78,7 @@ function context(brief: Brief, version: number, transcript: Line[], answer: stri
     `<transcript>\n${transcript.map((m) => (m.role === 'STUDIO' ? `Studio [${m.dimension ?? '?'}]: ${m.text}` : `Person: ${m.text}`)).join('\n')}\n</transcript>`,
     `<latest_answer>\n${answer}\n</latest_answer>`,
     'Record what the latest answer tells you with update_brief, then call ask with the next question.',
-  ].join('\n\n');
+  ].filter(Boolean).join('\n\n');
 }
 
 async function main() {

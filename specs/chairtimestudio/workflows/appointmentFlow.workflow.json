@@ -1,0 +1,176 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment",
+  "subject": "Appointment",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "CHECKED_IN", "IN_PROGRESS", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {"action": "checkIn", "label": "Check in", "from": "BOOKED", "to": "CHECKED_IN", "roles": "FRONT_DESK", "ui": {"successToast": "Checked in."}},
+    {"action": "start", "label": "Start", "from": "CHECKED_IN", "to": "IN_PROGRESS", "roles": "STYLIST|FRONT_DESK"},
+    {"action": "complete", "label": "Complete", "from": "IN_PROGRESS", "to": "COMPLETED", "roles": "STYLIST|FRONT_DESK", "effects": [{"set": {"price": {"coalesce": ["$row.price", "$row.service.price"]}}}]},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": "BOOKED",
+      "to": "CANCELLED",
+      "roles": "CLIENT|FRONT_DESK",
+      "pre": {"requireNote": "Why is it being cancelled?", "where": [
+        {
+          "test": {"any": [{"$actor.role": "FRONT_DESK"}, {"$row.startsAt": {"gt": {"shift": ["$now", "PT24H"]}}}]},
+          "message": "Within 24 hours of the start, please phone the salon to cancel."
+        }
+      ]},
+      "effects": [
+        {"if": {"$actor.role": "FRONT_DESK"}, "then": [
+          {"notify": {
+            "to": "$row.client.user",
+            "title": "Your appointment on {datetime:startsAt} was cancelled by the salon",
+            "body": "{$note}"
+          }}
+        ]}
+      ],
+      "ui": {"confirm": "Cancel this appointment?", "successToast": "Appointment cancelled.", "danger": true}
+    },
+    {
+      "action": "markNoShow",
+      "label": "Mark no-show",
+      "from": "BOOKED",
+      "to": "NO_SHOW",
+      "roles": "FRONT_DESK",
+      "pre": {"requireNote": "Note that you phoned the client", "where": [
+        {"test": {"$now": {"gte": {"shift": ["$row.startsAt", "PT15M"]}}}, "message": "A no-show can only be marked 15 minutes after the start time."}
+      ]},
+      "effects": [
+        {"find": "Client", "id": "$row.client", "as": "cl"},
+        {"set": {"noShowCount": {"add": [{"coalesce": ["$cl.noShowCount", 0]}, 1]}}, "on": "$cl"}
+      ],
+      "ui": {"danger": true}
+    },
+    {
+      "action": "reschedule",
+      "label": "Reschedule",
+      "from": "BOOKED",
+      "to": "BOOKED",
+      "roles": "CLIENT|FRONT_DESK",
+      "input": {"startsAt": {"type": "datetime", "required": true, "label": "New start"}, "stylist": {"type": "ref", "entity": "Stylist", "label": "Stylist (leave for the same)"}},
+      "pre": {
+        "where": [
+          {
+            "test": {"any": [{"$actor.role": "FRONT_DESK"}, {"$row.startsAt": {"gt": {"shift": ["$now", "PT24H"]}}}]},
+            "message": "Within 24 hours of the start, please phone the salon to reschedule."
+          },
+          {"test": {"$input.startsAt": {"gt": "$now"}}, "message": "Pick a time in the future."}
+        ],
+        "notExists": [
+          {
+            "entity": "Appointment",
+            "where": {"stylist": {"coalesce": ["$input.stylist", "$row.stylist"]}, "state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"], "id": {"ne": "$row.id"}, "startsAt": {"lt": {"shift": ["$input.startsAt", {"minutes": "$row.service.durationMinutes"}]}}, "endsAt": {
+              "gt": "$input.startsAt"
+            }},
+            "message": "That slot was just taken. Please pick another time."
+          }
+        ]
+      },
+      "effects": [
+        {"set": {
+          "startsAt": "$input.startsAt",
+          "endsAt": {"shift": ["$input.startsAt", {"minutes": "$row.service.durationMinutes"}]},
+          "stylist": {"coalesce": ["$input.stylist", "$row.stylist"]},
+          "lateAlertedAt": null
+        }},
+        {"if": {"$actor.role": "FRONT_DESK"}, "then": [
+          {"notify": {"to": "$row.client.user", "title": "Your appointment was moved to {datetime:startsAt}"}}
+        ]}
+      ],
+      "ui": {"successToast": "Appointment rescheduled."}
+    },
+    {
+      "action": "reassign",
+      "label": "Move to another stylist",
+      "from": "BOOKED",
+      "to": "BOOKED",
+      "roles": "FRONT_DESK",
+      "input": {"stylist": {"type": "ref", "entity": "Stylist", "required": true, "label": "New stylist"}},
+      "pre": {"requireNote": "Why is it being moved?", "notExists": [
+        {
+          "entity": "Appointment",
+          "where": {"stylist": "$input.stylist", "state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"], "id": {"ne": "$row.id"}, "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+          "message": "That stylist is not free for the whole slot."
+        }
+      ]},
+      "effects": [
+        {"set": {"stylist": "$input.stylist"}},
+        {"notify": {
+          "to": "$row.client.user",
+          "title": "Your appointment on {datetime:startsAt} has moved to another stylist",
+          "body": "{$note}"
+        }}
+      ]
+    },
+    {
+      "action": "flagLate",
+      "label": "Flag late arrival",
+      "from": "BOOKED",
+      "to": "BOOKED",
+      "roles": "system",
+      "effects": [
+        {"set": {"lateAlertedAt": "$now"}},
+        {"notify": {
+          "to": {"roles": ["FRONT_DESK"]},
+          "title": "Client not checked in for {datetime:startsAt}",
+          "body": "Phone the client."
+        }}
+      ],
+      "timeout": {"after": "PT15M", "since": "startsAt", "where": {"lateAlertedAt": {"isNull": true}}}
+    },
+    {
+      "action": "flagOverrun",
+      "label": "Flag overrun",
+      "from": "IN_PROGRESS",
+      "to": "IN_PROGRESS",
+      "roles": "system",
+      "effects": [
+        {"set": {"overrunAlertedAt": "$now"}},
+        {"notify": {
+          "to": {"roles": ["FRONT_DESK"]},
+          "title": "An appointment is overrunning",
+          "body": "Ended {datetime:endsAt}; manage waiting clients."
+        }}
+      ],
+      "timeout": {"after": "PT0S", "since": "endsAt", "where": {"overrunAlertedAt": {"isNull": true}}}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "bookAppointment",
+      "label": "Book an appointment",
+      "roles": "CLIENT|FRONT_DESK",
+      "input": {"client": {"type": "ref", "entity": "Client", "label": "Client (front desk)"}, "stylist": {"type": "ref", "entity": "Stylist", "required": true, "label": "Stylist"}, "service": {"type": "ref", "entity": "Service", "where": {"active": true}, "required": true, "label": "Service"}, "startsAt": {"type": "datetime", "required": true, "label": "Start"}, "notes": {
+        "type": "text",
+        "label": "Notes"
+      }},
+      "pre": {"where": [{"test": {"$input.startsAt": {"gt": "$now"}}, "message": "Pick a time in the future."}]},
+      "steps": [
+        {"find": "Service", "id": "$input.service", "as": "svc", "require": true},
+        {"find": "Client", "where": {"user": "$actor.id"}, "as": "me"},
+        {"if": {"$input.client": {"isNull": true}}, "then": [
+          {"assert": {"$me.id": {"isNull": false}}, "message": "No client profile found for your account."}
+        ]},
+        {
+          "find": "Appointment",
+          "where": {"stylist": "$input.stylist", "state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"], "startsAt": {"lt": {"shift": ["$input.startsAt", {"minutes": "$svc.durationMinutes"}]}}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "clash"
+        },
+        {"assert": {"$clash.id": {"isNull": true}}, "message": "That slot just went. Please pick another time."},
+        {
+          "create": "Appointment",
+          "data": {"client": {"coalesce": ["$input.client", "$me.id"]}, "stylist": "$input.stylist", "service": "$input.service", "startsAt": "$input.startsAt", "endsAt": {"shift": ["$input.startsAt", {"minutes": "$svc.durationMinutes"}]}, "price": "$svc.price", "notes": "$input.notes"},
+          "as": "appt"
+        }
+      ],
+      "returns": {"id": "$appt.id", "message": "You're booked."}
+    }
+  ]
+}

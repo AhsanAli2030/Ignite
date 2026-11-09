@@ -1,0 +1,991 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Lacquer Lane",
+      "kind": "home",
+      "about": "Public front door of the nail bar: hero with book-now button, featured services with prices, the nail technicians, opening hours and address"
+    },
+    {
+      "id": "services",
+      "surface": "site",
+      "path": "/services",
+      "title": "Services & prices",
+      "kind": "list",
+      "entity": "Service",
+      "about": "Every bookable service grouped by category with duration and price, each with a book button",
+      "lead": "Manicures, pedicures, gels and nail art, with times and prices",
+      "empty": "No services are listed yet. Please check back soon or phone the nail bar."
+    },
+    {
+      "id": "team",
+      "surface": "site",
+      "path": "/team",
+      "title": "Our nail technicians",
+      "kind": "list",
+      "entity": "Technician",
+      "about": "Photos, specialties and working days of each nail technician",
+      "lead": "Meet the people who will look after your nails",
+      "empty": "Our team is being updated. Please check back soon."
+    },
+    {
+      "id": "visit",
+      "surface": "site",
+      "path": "/visit",
+      "title": "Visit us",
+      "kind": "content",
+      "about": "Address, opening hours, phone number, cancellation policy (free up to 24 hours before, phone inside 24 hours) and pay-at-desk information"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password, with one-click demo accounts for client, technician and front desk"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Clients sign themselves up with name, phone and email to start booking"
+    },
+    {
+      "id": "client-home",
+      "surface": "client",
+      "path": "/my",
+      "title": "My appointments",
+      "roles": "CLIENT",
+      "kind": "dashboard",
+      "about": "Next upcoming appointment card, upcoming and past appointments with status, a book-again button on past visits and cancel or reschedule buttons hidden inside 24 hours",
+      "custom": true
+    },
+    {
+      "id": "book",
+      "surface": "client",
+      "path": "/my/book",
+      "title": "Book an appointment",
+      "roles": "CLIENT",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Step by step: pick a service, then a technician whose specialties fit its category, then an open time slot; if the slot just went, shows the nearest free times",
+      "lead": "Choose a service, a technician and a time that suits you",
+      "custom": true
+    },
+    {
+      "id": "my-appointments",
+      "surface": "client",
+      "path": "/my/appointments",
+      "title": "All my appointments",
+      "roles": "CLIENT",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The client's own appointments, filter by state and date, open one",
+      "lead": "Every visit you have booked with us",
+      "empty": "You have no appointments yet. Book your first one."
+    },
+    {
+      "id": "my-appointment",
+      "surface": "client",
+      "path": "/my/appointments/[id]",
+      "title": "Appointment",
+      "roles": "CLIENT",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with service, technician, time, price, status and timeline; cancel with a reason or reschedule, hidden inside 24 hours with a phone-us message",
+      "lead": "Details of your visit"
+    },
+    {
+      "id": "my-reschedule",
+      "surface": "client",
+      "path": "/my/appointments/[id]/reschedule",
+      "title": "Reschedule",
+      "roles": "CLIENT",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Pick a new free slot with the same or another technician; shows the nearest free times if taken",
+      "lead": "Choose a new time for this appointment",
+      "custom": true
+    },
+    {
+      "id": "my-details",
+      "surface": "client",
+      "path": "/my/details",
+      "title": "My details",
+      "roles": "CLIENT",
+      "kind": "settings",
+      "entity": "Client",
+      "about": "Edit name, phone, email and notes about allergies, nail shape and colours",
+      "lead": "Keep your contact details and nail preferences up to date"
+    },
+    {
+      "id": "client-inbox",
+      "surface": "client",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "roles": "CLIENT",
+      "kind": "inbox",
+      "about": "Messages when front desk moves or cancels a booking for you"
+    },
+    {
+      "id": "my-schedule",
+      "surface": "tech",
+      "path": "/studio",
+      "title": "My schedule",
+      "roles": "TECHNICIAN",
+      "kind": "dashboard",
+      "about": "Technician's own day and week calendar of appointments with start and complete buttons, current appointment highlighted and KPIs for today",
+      "custom": true
+    },
+    {
+      "id": "tech-appointments",
+      "surface": "tech",
+      "path": "/studio/appointments",
+      "title": "Appointments",
+      "roles": "TECHNICIAN",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Search and filter the appointments, by date, state and service",
+      "lead": "Every appointment on the books",
+      "empty": "No appointments match. Clear the filters to see all."
+    },
+    {
+      "id": "tech-appointment",
+      "surface": "tech",
+      "path": "/studio/appointments/[id]",
+      "title": "Appointment",
+      "roles": "TECHNICIAN",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "Appointment details, client notes such as allergies, status timeline, start and complete actions",
+      "lead": "What is booked and what the client needs"
+    },
+    {
+      "id": "tech-profile",
+      "surface": "tech",
+      "path": "/studio/profile",
+      "title": "My profile",
+      "roles": "TECHNICIAN",
+      "kind": "settings",
+      "entity": "Technician",
+      "about": "Technician's photo, specialties and working days",
+      "lead": "How clients see you when they book"
+    },
+    {
+      "id": "tech-inbox",
+      "surface": "tech",
+      "path": "/studio/notifications",
+      "title": "Notifications",
+      "roles": "TECHNICIAN",
+      "kind": "inbox",
+      "about": "Alerts about changes to the technician's bookings"
+    },
+    {
+      "id": "today-board",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "dashboard",
+      "about": "All technicians' appointments today in columns by technician, with check-in, start, no-show and move buttons, late arrivals and overrunning appointments flagged",
+      "custom": true
+    },
+    {
+      "id": "desk-appointments",
+      "surface": "desk",
+      "path": "/desk/appointments",
+      "title": "Appointments",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "All appointments: search by reference or client, filter by state, technician and date",
+      "lead": "Every booking, past and future",
+      "empty": "No appointments match. Clear the filters or book one."
+    },
+    {
+      "id": "desk-appointment",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]",
+      "title": "Appointment",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "Full appointment with workflow actions (check in, start, complete, cancel, no-show, reschedule, move), paid at desk tick, notes and activity log",
+      "lead": "Everything about this booking"
+    },
+    {
+      "id": "desk-book",
+      "surface": "desk",
+      "path": "/desk/book",
+      "title": "Book for a client",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Find or add a client, pick service, technician and free slot while the client is on the phone",
+      "lead": "Book a visit on behalf of a client",
+      "custom": true
+    },
+    {
+      "id": "desk-move",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]/move",
+      "title": "Move to another technician",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "When a technician is off sick: shows technicians free for the whole slot and takes a required note; offers cancel when nobody is free",
+      "lead": "Choose a technician who is free for the whole slot",
+      "custom": true
+    },
+    {
+      "id": "desk-clients",
+      "surface": "desk",
+      "path": "/desk/clients",
+      "title": "Clients",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Client",
+      "about": "Search clients by name or phone, see no-show counts",
+      "lead": "Everyone who books with the nail bar",
+      "empty": "No clients yet. Add one when they first phone or walk in."
+    },
+    {
+      "id": "desk-client",
+      "surface": "desk",
+      "path": "/desk/clients/[id]",
+      "title": "Client",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Client",
+      "about": "Client contact details, allergy and preference notes, no-show count and appointment history",
+      "lead": "Contact details, notes and history"
+    },
+    {
+      "id": "desk-client-new",
+      "surface": "desk",
+      "path": "/desk/clients/new",
+      "title": "New client",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Client",
+      "about": "Add a client with phone, email and notes",
+      "lead": "Add someone who booked by phone or walked in"
+    },
+    {
+      "id": "desk-services",
+      "surface": "desk",
+      "path": "/desk/services",
+      "title": "Services",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Service",
+      "about": "Manage services with category, duration, price and bookable switch",
+      "lead": "What clients can book, and for how long and how much",
+      "empty": "No services yet. Add your first service."
+    },
+    {
+      "id": "desk-service",
+      "surface": "desk",
+      "path": "/desk/services/[id]",
+      "title": "Service",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Service",
+      "about": "Service details with edit of duration, price and bookable",
+      "lead": "Details of this service"
+    },
+    {
+      "id": "desk-service-new",
+      "surface": "desk",
+      "path": "/desk/services/new",
+      "title": "New service",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Service",
+      "about": "Add a service with category, duration and price",
+      "lead": "Add something clients can book"
+    },
+    {
+      "id": "desk-technicians",
+      "surface": "desk",
+      "path": "/desk/technicians",
+      "title": "Nail technicians",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Technician",
+      "about": "Technicians with specialties, working days and active state",
+      "lead": "Who is on the team and when they work",
+      "empty": "No technicians yet. Add your first one."
+    },
+    {
+      "id": "desk-technician",
+      "surface": "desk",
+      "path": "/desk/technicians/[id]",
+      "title": "Technician",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Technician",
+      "about": "Technician profile, working days and upcoming appointments",
+      "lead": "Profile and working days"
+    },
+    {
+      "id": "desk-technician-new",
+      "surface": "desk",
+      "path": "/desk/technicians/new",
+      "title": "New technician",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Technician",
+      "about": "Add a technician with specialties, working days and photo",
+      "lead": "Add someone who takes bookings"
+    },
+    {
+      "id": "desk-reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Weekly summary",
+      "kind": "dashboard",
+      "about": "Weekly nail bar summary: bookings per technician, no-shows, cancellations and revenue by service from completed appointments, with KPIs and charts",
+      "lead": "How the week went",
+      "custom": true
+    },
+    {
+      "id": "desk-activity",
+      "surface": "desk",
+      "path": "/desk/activity",
+      "title": "Activity log",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "AppointmentLog",
+      "about": "Who did what to which appointment and when",
+      "lead": "Every change made to a booking",
+      "empty": "No activity yet. Changes to bookings will appear here."
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Alerts",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "inbox",
+      "about": "Late arrivals and overrunning appointments needing attention"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "client": {
+      "layout": "account",
+      "access": "CLIENT",
+      "basePath": "/my",
+      "home": "client-home",
+      "menu": "client"
+    },
+    "tech": {
+      "layout": "console",
+      "access": "TECHNICIAN",
+      "basePath": "/studio",
+      "home": "my-schedule",
+      "menu": "tech"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "FRONT_DESK|ADMIN",
+      "basePath": "/desk",
+      "home": "today-board",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Services",
+        "page": "services"
+      },
+      {
+        "label": "Our team",
+        "page": "team"
+      },
+      {
+        "label": "Visit us",
+        "page": "visit"
+      }
+    ],
+    "notifications": {
+      "roles": "CLIENT|TECHNICIAN|FRONT_DESK|ADMIN",
+      "page": "client-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Sparkles"
+        },
+        {
+          "label": "Join",
+          "page": "register",
+          "icon": "HandHeart"
+        }
+      ],
+      "byRole": {
+        "CLIENT": [
+          {
+            "label": "My appointments",
+            "page": "client-home",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Book a visit",
+            "page": "book",
+            "icon": "Brush"
+          },
+          {
+            "label": "My details",
+            "page": "my-details",
+            "icon": "Palette"
+          }
+        ],
+        "TECHNICIAN": [
+          {
+            "label": "My schedule",
+            "page": "my-schedule",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Appointments",
+            "page": "tech-appointments",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "My profile",
+            "page": "tech-profile",
+            "icon": "Sparkle"
+          }
+        ],
+        "FRONT_DESK": [
+          {
+            "label": "Today",
+            "page": "today-board",
+            "icon": "ConciergeBell"
+          },
+          {
+            "label": "Book for a client",
+            "page": "desk-book",
+            "icon": "PhoneCall"
+          },
+          {
+            "label": "Clients",
+            "page": "desk-clients",
+            "icon": "Contact"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Today",
+            "page": "today-board",
+            "icon": "ConciergeBell"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "desk-reports",
+            "icon": "ChartNoAxesCombined"
+          },
+          {
+            "label": "Services",
+            "page": "desk-services",
+            "icon": "SprayCan"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Lacquer Lane",
+    "about": "A friendly nail bar. Book online, pay at the desk.",
+    "columns": [
+      {
+        "title": "Book",
+        "links": [
+          {
+            "label": "Services & prices",
+            "page": "services"
+          },
+          {
+            "label": "Our team",
+            "page": "team"
+          },
+          {
+            "label": "Join",
+            "page": "register"
+          }
+        ]
+      },
+      {
+        "title": "Visit",
+        "links": [
+          {
+            "label": "Find us",
+            "page": "visit"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "client": [
+      {
+        "label": "Your visits",
+        "items": [
+          {
+            "label": "My appointments",
+            "page": "client-home",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Book a visit",
+            "page": "book",
+            "icon": "Brush"
+          },
+          {
+            "label": "All appointments",
+            "page": "my-appointments",
+            "icon": "History"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "My details",
+            "page": "my-details",
+            "icon": "Palette"
+          },
+          {
+            "label": "Notifications",
+            "page": "client-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "tech": [
+      {
+        "label": "My work",
+        "items": [
+          {
+            "label": "My schedule",
+            "page": "my-schedule",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Appointments",
+            "page": "tech-appointments",
+            "icon": "ListChecks",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "IN_PROGRESS"
+              ]
+            }
+          },
+          {
+            "label": "My profile",
+            "page": "tech-profile",
+            "icon": "Sparkle"
+          },
+          {
+            "label": "Notifications",
+            "page": "tech-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Front desk",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today-board",
+            "icon": "ConciergeBell",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "CHECKED_IN",
+                "IN_PROGRESS"
+              ]
+            }
+          },
+          {
+            "label": "Book for a client",
+            "page": "desk-book",
+            "icon": "PhoneCall"
+          },
+          {
+            "label": "Appointments",
+            "page": "desk-appointments",
+            "icon": "CalendarDays",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Alerts",
+            "page": "desk-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "The nail bar",
+        "items": [
+          {
+            "label": "Clients",
+            "page": "desk-clients",
+            "icon": "Contact"
+          },
+          {
+            "label": "Services",
+            "page": "desk-services",
+            "icon": "SprayCan"
+          },
+          {
+            "label": "Nail technicians",
+            "page": "desk-technicians",
+            "icon": "Hand"
+          }
+        ]
+      },
+      {
+        "label": "Review",
+        "items": [
+          {
+            "label": "Weekly summary",
+            "page": "desk-reports",
+            "icon": "ChartNoAxesCombined"
+          },
+          {
+            "label": "Activity log",
+            "page": "desk-activity",
+            "icon": "ScrollText"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Service": {
+        "name": "Service",
+        "plural": "Services",
+        "icon": "SprayCan"
+      },
+      "Technician": {
+        "name": "Nail technician",
+        "plural": "Nail technicians",
+        "icon": "Hand"
+      },
+      "Client": {
+        "name": "Client",
+        "plural": "Clients",
+        "icon": "Contact"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarHeart"
+      },
+      "AppointmentLog": {
+        "name": "Activity",
+        "plural": "Activity log",
+        "icon": "ScrollText"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "customerText": "You're booked in",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "customerText": "Arrived",
+          "icon": "DoorOpen"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "warning",
+          "customerText": "Having your nails done",
+          "icon": "Brush"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "customerText": "Done",
+          "icon": "BadgeCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "CalendarX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "customerText": "Missed",
+          "icon": "UserX"
+        }
+      }
+    },
+    "enums": {
+      "Service.category": {
+        "MANICURE": {
+          "text": "Manicure"
+        },
+        "PEDICURE": {
+          "text": "Pedicure"
+        },
+        "GEL": {
+          "text": "Gel"
+        },
+        "NAIL_ART": {
+          "text": "Nail art"
+        }
+      },
+      "Technician.specialties": {
+        "MANICURES": {
+          "text": "Manicures"
+        },
+        "PEDICURES": {
+          "text": "Pedicures"
+        },
+        "GELS": {
+          "text": "Gels"
+        },
+        "NAIL_ART": {
+          "text": "Nail art"
+        }
+      }
+    },
+    "fields": {
+      "Client.noShowCount": "No-shows",
+      "Appointment.paid": "Paid at desk",
+      "Appointment.startsAt": "Starts",
+      "Appointment.endsAt": "Ends",
+      "Technician.workingDays": "Working days"
+    },
+    "formats": {
+      "Technician.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "circle"
+        }
+      },
+      "Appointment.client": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "CLIENT": "client-home",
+      "TECHNICIAN": "my-schedule",
+      "FRONT_DESK": "today-board",
+      "ADMIN": "today-board",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Service": {
+      "api": {
+        "list": "CLIENT|TECHNICIAN|FRONT_DESK|ADMIN",
+        "detail": "CLIENT|TECHNICIAN|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "category",
+          "durationMinutes",
+          "price",
+          "active"
+        ],
+        "form": [
+          "name",
+          "category",
+          "description",
+          "durationMinutes",
+          "price",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "category",
+          "description",
+          "durationMinutes",
+          "price",
+          "active"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Technician": {
+      "api": {
+        "list": "CLIENT|TECHNICIAN|FRONT_DESK|ADMIN",
+        "detail": "CLIENT|TECHNICIAN|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "specialties",
+          "workingDays",
+          "active"
+        ],
+        "form": [
+          "name",
+          "specialties",
+          "workingDays",
+          "photo",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "specialties",
+          "workingDays",
+          "photo"
+        ],
+        "filters": {
+          "specialty": {
+            "field": "specialties",
+            "op": "eq"
+          }
+        }
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Client": {
+      "api": {
+        "list": "FRONT_DESK|ADMIN",
+        "detail": "CLIENT|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone",
+          "email",
+          "noShowCount"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "email",
+          "notes"
+        ],
+        "search": [
+          "name",
+          "phone",
+          "email"
+        ]
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "CLIENT|TECHNICIAN|FRONT_DESK|ADMIN",
+        "detail": "CLIENT|TECHNICIAN|FRONT_DESK|ADMIN",
+        "create": "CLIENT|FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "client",
+          "technician",
+          "service",
+          "startsAt",
+          "price",
+          "paid"
+        ],
+        "form": [
+          "client",
+          "technician",
+          "service",
+          "startsAt",
+          "notes",
+          "paid"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startsAt"
+      }
+    },
+    "AppointmentLog": {
+      "api": {
+        "list": "TECHNICIAN|FRONT_DESK|ADMIN",
+        "detail": "TECHNICIAN|FRONT_DESK|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "appointment",
+          "action",
+          "actor",
+          "note",
+          "at"
+        ],
+        "search": [
+          "action"
+        ],
+        "dateField": "at"
+      }
+    }
+  }
+}

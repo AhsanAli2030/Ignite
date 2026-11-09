@@ -26,6 +26,17 @@ const MAX_QUALITY = 14;
 const NOISE = [/favicon/i, /Download the React DevTools/i, /\[HMR\]/, /\[Fast Refresh\]/, /webpack-hmr|turbopack-hmr/i, /Failed to load resource/i, /google\.com\/maps|maps\.g(oogle|static)/i];
 const VIEW: Record<Mode, { width: number; height: number }> = { desktop: { width: 1280, height: 800 }, mobile: { width: 390, height: 844 }, dark: { width: 1280, height: 800 } };
 
+/** What a section may hold on purpose and isn't read for legibility. Runs in the page. */
+export function markDecoration() {
+  const faint = (el: Element) => { let o = 1; for (let a: Element | null = el; a; a = a.parentElement) o *= parseFloat(getComputedStyle(a).opacity || '1'); return o < 0.5; };
+  for (const el of document.querySelectorAll<HTMLElement>('[data-section], [data-section] *')) {
+    if (el.getAttribute('aria-hidden') === 'true' || faint(el)) el.setAttribute('data-fit-skip', '');
+    // a frame pinned to the screen lands across other things only in a full-length picture
+    const at = getComputedStyle(el).position;
+    if ((at === 'fixed' || at === 'sticky') && !(el.textContent ?? '').trim()) el.style.visibility = 'hidden';
+  }
+}
+
 export class Inspector {
   private browser: Browser | null = null;
   private contexts: Partial<Record<Mode, BrowserContext>> = {};
@@ -176,15 +187,7 @@ export class Inspector {
         });
         await page.waitForTimeout(800);
         // a writer's section may hold decoration on purpose, and faint words are decoration or an entrance caught halfway
-        if (writtenSections) await page.evaluate(() => {
-          const faint = (el: Element) => { let o = 1; for (let a: Element | null = el; a; a = a.parentElement) o *= parseFloat(getComputedStyle(a).opacity || '1'); return o < 0.5; };
-          for (const el of document.querySelectorAll<HTMLElement>('[data-section] *')) {
-            if (el.getAttribute('aria-hidden') === 'true' || faint(el)) el.setAttribute('data-fit-skip', '');
-            // a frame pinned to the screen lands across other things only in a full-length picture
-            const at = getComputedStyle(el).position;
-            if ((at === 'fixed' || at === 'sticky') && !(el.textContent ?? '').trim()) el.style.visibility = 'hidden';
-          }
-        });
+        if (writtenSections) await page.evaluate(markDecoration);
         for (const id of ids) {
           const { misfits, missing } = await measureSection(page, pixels, id);
           if (missing) log(`fit ${pagePath}: ${id} wasn't on the page to measure (${mode})`);

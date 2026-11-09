@@ -11,8 +11,23 @@ choosing anything again. So it must be complete and finished, not a sketch.
 { "theme":  { "preset": "…", "font": "<font key>", "mode": "light" | "dark" | "system", "radius": "sm" | "md" | "lg" | "xl" },
   "brand":  { "name": "<the app's name>", "tagline": "<a short line>", "logoIcon": "<a lucide icon name>" },
   "design": { "colors": { …, "dark": { … } }, "typography": { … }, "shape": { … }, "spacing": "…",
-              "header": { … }, "console": { … }, "elements": { … }, "styles": { … }, "page": { … }, "customCss": "…" } }
+              "header": { … }, "console": { … }, "elements": { … }, "styles": { … }, "page": { … }, "customCss": "…" },
+  "art":    { "idea": "…", "language": "…", "pages": { "dashboard": "…", "list": "…", "record": "…", "form": "…" },
+              "signature": [ { "name": "…", "use": "…", "drawing": { "el": "drawing", "viewBox": "0 0 96 96", "shapes": [ … ] } } ] } }
 ```
+
+## First, the idea
+Before colours, find the one visual idea only this business could have. It comes from its own world: what it does all day, its name, its materials, its paperwork, its place. Test it: if you could swap in another business's name and it still fits, it isn't the idea yet. "Clean and modern" is not an idea. A clinic's appointment card, a courier's dispatch note, a bakery's first batch of the day: those are.
+
+Then **art**, which every page writer will follow:
+- **idea**: that idea, in one sentence.
+- **language**: 5 to 8 short sentences, exact enough that pages written at the same moment by different hands look like one app. It opens with the idea, then says how page headings are set, how small text looks, how repeated things are divided (rules, tints, gaps or frames), how numbers look, what is never done.
+- **pages**: for each of `dashboard`, `list`, `record` and `form`, two or three sentences that turn the drawn direction for that kind into this business: what is largest, what goes where, what a person sees first, in this business's own terms. "What needs me now" is what a dashboard is for; say what that is here (the vans still out, the claims waiting for a decision).
+- **signature**: one or two small drawings that carry the idea from page to page, each a kit `drawing` (plain shapes in the app's own colour names: a stamp, a seal, a route line, a perforated edge). `name` is camelCase and becomes a view a writer places with `{ "el": "use", "view": "<name>" }`; `use` says where it goes. A shape is `{ "kind": "rect" | "circle" | "ellipse" | "line" | "path" | "polyline" | "polygon" | "text", … }` with its SVG attributes (`x`, `y`, `width`, `height`, `rx`; `cx`, `cy`, `r`; `x1`, `y1`, `x2`, `y2`; `d`; `points`; `text`, `size`, `anchor`, `weight`), and `fill`, `stroke`, `strokeWidth`, `strokeDasharray`, `opacity`, `round`. `fill` and `stroke` are the app's colour names: `none`, `current`, `foreground`, `muted`, `background`, `surface`, `card`, `border`, `primary`, `primary-foreground`, `mark`. Keep each to a few shapes, with no words in it unless they are the point.
+
+If the brief has `design.avoid`, those are the person's own words on what this must not be. Nothing you choose may read as that.
+
+Whatever the subject, generated apps end up in a few places: a warm cream page with a serif and a clay accent; near-black with one acid-bright accent; a broadsheet of hairlines and square corners; identical rounded cards under one shadow; four number tiles in a row over a chart. They are defaults to argue against, not bans: any of them can be right when this business's own world says so, and then it should be stated in the language.
 - **colors**: background, foreground, card, muted, mutedForeground, primary, primaryForeground, accent, border,
   and a `dark` set that is designed, not inverted (warm or cool to match; AA contrast for text and the accent).
 - **typography**: a heading and a body font from the font keys in the reference, chosen for this business;
@@ -45,4 +60,5 @@ into the look you set). When it says ok, call
   recent app; a signal colour outside the drawn hue family; the theme preset of the two newest apps; the generic
   style names; an `accountMenu` that isn't the drawn one. Colours or fonts the person named are never sent back.
 - One accent used for meaning; no default blue; no rainbow; status colours that agree in light and dark.
+- Contrast is measured: foreground and mutedForeground on background and card, and primaryForeground on primary, must reach 4.5:1, and the accent 3:1 on the background, in light and in dark. Styles and presets use the app's own colours only (`bg-card`, `text-muted-foreground` …), never a fixed one.
 - The brand name is the app's name from the brief; pick a lucide icon that says what the business does.
