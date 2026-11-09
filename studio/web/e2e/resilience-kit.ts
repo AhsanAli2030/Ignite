@@ -1,4 +1,4 @@
-import type { APIRequestContext, Locator, Page, Route } from '@playwright/test';
+import type { APIRequestContext, Locator, Page, Request, Route } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { expect } from './fixtures';
 
@@ -44,10 +44,30 @@ export async function prepare(request: APIRequestContext, s: Screen) {
 }
 export async function openScreen(page: Page, request: APIRequestContext, s: Screen) {
   await prepare(request, s);
+  const seen = watch(page);
   await page.goto(s.path);
   // a map is drawn by a layout run in the page (elk): on a machine that is busy with another run it takes longer than a default expectation
-  await expect(s.loaded(page).first()).toBeVisible({ timeout: 15_000 });
+  try {
+    await expect(s.loaded(page).first()).toBeVisible({ timeout: 15_000 });
+  } catch (e) {
+    throw new Error(`${s.id} (${s.path}) had not loaded in 15 s.\n${await seen()}\n${(e as Error).message}`);   // what the page was doing, so a screen that never loads says why
+  }
   await page.evaluate(() => document.fonts.ready);
+}
+
+/** What a page asked of the mock API and how it went, and what it said in its console, for the message of a screen that did not load. */
+function watch(page: Page) {
+  const asked = new Map<Request, { at: number; how: string }>(), said: string[] = [], t0 = Date.now();
+  page.on('request', (r) => { if (r.url().includes(MOCK)) asked.set(r, { at: Date.now() - t0, how: 'pending' }); });
+  page.on('response', (r) => { const a = asked.get(r.request()); if (a) a.how = String(r.status()); });
+  page.on('requestfailed', (r) => { const a = asked.get(r); if (a) a.how = `failed: ${r.failure()?.errorText}`; });
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') said.push(`${m.type()}: ${m.text().slice(0, 160)}`); });
+  page.on('pageerror', (e) => said.push(`pageerror: ${e.message.slice(0, 160)}`));
+  return async () => {
+    const reads = [...asked].map(([r, a]) => `  +${a.at}ms ${r.method()} ${new URL(r.url()).pathname.replace(MOCK, '')} ${a.how}`);
+    const now = await page.evaluate(() => ({ url: location.href, panel: (document.querySelector('.s-panel')?.textContent ?? '').trim().slice(0, 200), notices: [...document.querySelectorAll('.k-notice')].map((n) => n.textContent?.trim()), views: [...document.querySelectorAll('[aria-label="View"] [aria-pressed="true"]')].map((b) => b.textContent) })).catch(() => null);
+    return `page: ${JSON.stringify(now)}\nconsole: ${JSON.stringify(said)}\nmock reads:\n${reads.join('\n')}`;
+  };
 }
 
 /* ---------- requests made to fail ---------- */

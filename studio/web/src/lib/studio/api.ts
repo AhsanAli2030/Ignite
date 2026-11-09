@@ -202,8 +202,14 @@ export const useProject = (slug: string) =>
     refetchInterval: (q) => (q.state.data?.thinking ? 1500 : isWorking(q.state.data) ? 2000 : 4000),
   });
 export const useMessages = (slug: string) => useQuery({ queryKey: keys.messages(slug), queryFn: () => callList<Message>(`/projects/${slug}/messages`) });
+/**
+ * The brief polls nothing (an edit, an answer or a job's end reads it), and the Brief, Plan and Build draw from it: a first read that failed (twice, as the provider tries)
+ * would leave them on "couldn’t be loaded" until Try again, though the polls around it (the project, the jobs) say Studio is back. So while it has failed it is asked again every
+ * few seconds. A refusal is the answer and is not asked again.
+ */
+const healing = (q: { state: { status: string; error: unknown } }) => (q.state.status === 'error' && !(q.state.error instanceof StudioError && q.state.error.status >= 400 && q.state.error.status < 500) ? 4000 : false);
 export const useBrief = (slug: string, version?: number, enabled = true) =>
-  useQuery({ queryKey: keys.brief(slug, version), queryFn: () => callObject<BriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`, ['data', 'version']), enabled });
+  useQuery({ queryKey: keys.brief(slug, version), queryFn: () => callObject<BriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`, ['data', 'version']), refetchInterval: healing, enabled });
 export const useJobs = (slug: string, enabled = true) => useQuery({ queryKey: keys.jobs(slug), queryFn: () => callList<Job>(`/projects/${slug}/jobs`), refetchInterval: 3000, enabled });
 export const useJob = (id: string) => useQuery({ queryKey: keys.job(id), queryFn: () => callObject<Job>(`/jobs/${id}`, ['id', 'status']), refetchInterval: (q) => (q.state.data?.status === 'RUNNING' || q.state.data?.status === 'QUEUED' ? 2000 : false) });
 /** A refusal (404: no such file, not kept) is the answer, and asking again will not change it; a failure of the network or the server is tried twice more. */
@@ -497,6 +503,7 @@ export const useSiteBrief = (slug: string, version?: number, enabled = true) =>
     queryKey: keys.brief(slug, version),
     queryFn: () => callObject<SiteBriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`, ['data', 'version']),
     select: siteBriefChecked,
+    refetchInterval: healing,
     enabled,
   });
 

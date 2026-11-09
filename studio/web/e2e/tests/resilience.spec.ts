@@ -51,6 +51,34 @@ for (const s of SCREENS) {
   });
 }
 
+/* ---------- a brief that could not be read is read again by itself ---------- */
+test.describe('the brief could not be read at first', () => {
+  for (const id of ['brief', 'plan', 'build', 'site-brief', 'site-plan']) {
+    test(`${id}: it says so, and when Studio answers again the screen draws itself: no Try again needed`, async ({ page, request }) => {
+      test.setTimeout(60_000);
+      const s = SCREENS.find((x) => x.id === id)!;
+      await prepare(request, s);
+      await failPath(page, /\/projects\/[^/]+\/brief$/, '500', ['GET']);
+      await page.goto(s.path);
+      await expect(page.getByText(/couldn’t be loaded\./).first()).toBeVisible({ timeout: 15_000 });   // it was asked twice, and said so
+      await page.unrouteAll({ behavior: 'ignoreErrors' });   // Studio is back: the project and the jobs say so on their next poll, and the brief is asked again with them
+      await expect(s.loaded(page).first()).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByText(/couldn’t be loaded\./)).toHaveCount(0);
+    });
+  }
+  test('a refusal (403) is the answer: it is not asked again', async ({ page, request }) => {
+    const s = SCREENS.find((x) => x.id === 'plan')!;
+    await prepare(request, s);
+    await failPath(page, /\/projects\/harbour\/brief$/, '403', ['GET']);
+    const reads: string[] = [];
+    page.on('request', (r) => { if (r.method() === 'GET' && new URL(r.url()).pathname === `${MOCK}/projects/harbour/brief`) reads.push(r.url()); });
+    await page.goto(s.path);
+    await expect(page.getByText(/couldn’t be loaded|no longer have access|don’t have access/).first()).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(9000);   // two polls of the others
+    expect(reads).toHaveLength(1);
+  });
+});
+
 /* ---------- JSON that parses and is not what the screen reads ---------- */
 test.describe('a payload that does not fit', () => {
   const FORM = /came back in a form Studio can’t read/;
@@ -237,14 +265,16 @@ test.describe('an action that fails', () => {
         await prepare(request, s);
         if (a.status) await request.post(`${MOCK}/_scenario`, { data: { slug: s.project!.slug, status: a.status, finished: true, onePlan: true } });
         await page.goto(s.path);
-        await expect(a.status ? page.getByRole('button', { name: 'Wake it' }) : s.loaded(page).first()).toBeVisible();
+        // ready to act is what the action needs: its button, or the composer once the project is read. The app and the site draw their preview besides, and that takes
+        // the longest (the project, a probe of the preview, three redirects, the app's own start: 3 s on a quiet machine, 4 to 5 s on a busy one), so it is not waited for here
+        await expect(a.status ? page.getByRole('button', { name: 'Wake it' }) : a.typed ? composer(page) : s.loaded(page).first()).toBeEnabled({ timeout: 15_000 });
         await failPath(page, a.route, how, [a.method]);
         await a.run(page);
         const said = a.says[how] ?? { down: OFFLINE, '409': API_409, '422': API_422 }[how as 'down' | '409' | '422'] ?? a.says['500'];
         await expect(toast(page).first()).toHaveText(said);
         await expect(toast(page)).toHaveCount(1);
         if (a.typed) await expect(composer(page)).toHaveValue(WORDS);
-        await expect(s.loaded(page).first()).toBeVisible();
+        await expect(s.loaded(page).first()).toBeVisible({ timeout: 15_000 });   // the screen is still there: the preview document has had the time it takes (above)
         expect(errorsApartFromTheFailure(errors)).toEqual([]);
       });
     }
@@ -808,6 +838,7 @@ test.describe('keyboard only', () => {
     await expect(composer(page)).toBeVisible();
     await scenario(request, 'harbour', 'SPEC_READY');
     await page.goto('/p/harbour?view=plan');
+    await expect(composer(page)).toBeEnabled();   // it is off until the project is read: words typed before that go nowhere
     await composer(page).focus();
     await page.keyboard.type(WORDS);
     await page.keyboard.press('Enter');   // a change to the plan
@@ -964,23 +995,31 @@ test.describe('a website’s images', () => {
   test('words queued while Studio builds do not drain the chips: they are still there, to go with the next message to the site', async ({ page, request }) => {
     test.setTimeout(60_000);
     const site = SCREENS.find((x) => x.id === 'site')!;
-    await openScreen(page, request, site);
-    const chooser = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: 'Add images' }).click();
-    await (await chooser).setFiles({ name: 'studio-front.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
-    const chips = page.locator('.k-composer .s-attach');
-    await expect(chips).toHaveCount(1);
-    await expect(chips.first()).toHaveAttribute('data-state', 'done');
-    // the site goes back to being built (a change that needs a rebuild): words now wait for it, and they are not a message that can carry a picture
-    await request.post(`${MOCK}/_scenario`, { data: { slug: 'ateliertejo', status: 'BUILDING', finished: true } });
-    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible({ timeout: 15_000 });
-    await expect(chips).toHaveCount(0);   // not offered where nothing would carry them
-    await composer(page).fill('Make the footer darker');
-    await composer(page).press('Enter');
-    await expect(page.locator('.s-thread .k-msg--you').last()).toContainText('Make the footer darker');
-    await request.post(`${MOCK}/_scenario`, { data: { slug: 'ateliertejo', status: 'LIVE', finished: true } });
-    await expect(chips).toHaveCount(1, { timeout: 15_000 });   // back where a message goes to the site: the image is still waiting for it
-    // (each `_scenario` puts the site's store back as it seeds it, so nothing the test uploaded outlives it)
+    const busy = page.locator('.k-composer[data-busy]');
+    try {
+      await openScreen(page, request, site);
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: 'Add images' }).click();
+      await (await chooser).setFiles({ name: 'studio-front.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
+      const chips = page.locator('.k-composer .s-attach');
+      await expect(chips).toHaveCount(1);
+      await expect(chips.first()).toHaveAttribute('data-state', 'done');
+      // the composer has a Stop in it all the time (inert and see-through while Studio is not working), and a query by role finds it: it says nothing. The composer's own
+      // `data-busy` is the state, and the chips follow the same one
+      await expect(busy).toHaveCount(0);
+      // the site goes back to being built (a change that needs a rebuild): words now wait for it, and they are not a message that can carry a picture
+      await request.post(`${MOCK}/_scenario`, { data: { slug: 'ateliertejo', status: 'BUILDING', finished: true } });
+      await expect(busy).toBeVisible({ timeout: 20_000 });   // the project is read again every 4 s (2 s while it works), and more slowly on a busy machine
+      expect(await chips.count()).toBe(0);   // in the same render: not offered where nothing would carry them
+      await composer(page).fill('Make the footer darker');
+      await composer(page).press('Enter');
+      await expect(page.locator('.s-thread .k-msg--you').last()).toContainText('Make the footer darker');
+      await request.post(`${MOCK}/_scenario`, { data: { slug: 'ateliertejo', status: 'LIVE', finished: true } });
+      await expect(chips).toHaveCount(1, { timeout: 20_000 });   // back where a message goes to the site: the image is still waiting for it
+    } finally {
+      // the site goes back as the seed has it, whatever happened above: a test that ends with it building leaves Settings without its preview
+      await request.post(`${MOCK}/_scenario`, { data: { slug: 'ateliertejo', status: 'LIVE', finished: true } });
+    }
   });
 });
 

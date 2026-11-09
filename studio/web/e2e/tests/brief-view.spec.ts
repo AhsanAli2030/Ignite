@@ -267,7 +267,7 @@ test.describe('the Brief view', () => {
     await expect(page.locator('.s-panel .s-statepanel')).toContainText('The brief couldn’t be loaded.', { timeout: 15_000 });
     await expect(page.locator('.s-panel .s-statepanel')).not.toContainText('boom');
     await page.unrouteAll({ behavior: 'ignoreErrors' });
-    await page.locator('.s-panel .s-statepanel').getByRole('button', { name: 'Try again' }).click();
+    await page.locator('.s-panel .s-statepanel').getByRole('button', { name: 'Try again' }).click({ timeout: 2000 }).catch(() => {});   // the brief is also asked again by itself every few seconds: it may be there already
     await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible();
   });
 
