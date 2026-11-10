@@ -3,6 +3,8 @@
 
 /* ---------- the area and the board ---------- */
 .s-fm { position: relative; overflow: hidden; background: var(--surface-sunken); }
+/* not in the artifact: snap(fn) draws what fn changes at once, with no transition on anything in the map */
+.s-fm[data-snap], .s-fm[data-snap] *, .s-fm[data-snap] *::before, .s-fm[data-snap] *::after { transition: none !important; }
 .s-fm[data-pan] { overflow: auto; overscroll-behavior: contain; }
 .s-fm-board { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 
@@ -60,6 +62,9 @@
 .s-fm-sketch > i { display: block; width: var(--w); height: 4px; border-radius: 2px; background: var(--line-strong); }
 .s-fm-piece:is([data-state="raw"]) .s-fm-sketch { opacity: 1; }
 .s-fm-node[data-state="stopped"] .s-fm-plan:not(:has(.s-fm-sec:not([data-state="off"]))) + .s-fm-sketch { opacity: 1; }
+/* not in the artifact: a raw piece has nothing made yet, so it is its sketch alone. A map with no run behind it (the plan has not begun) draws the sections of every
+   raw node "in" (nothing has filled them to 0), and their labels sat under the sketch's bars, settled. */
+.s-fm-node[data-state="raw"] .s-fm-plan, .s-fm-rec[data-state="raw"] .s-fm-rec__rows { visibility: hidden; }
 
 /* a section: its label (and count), then its drawing; it arrives raw → hot (ember edge, ember-soft ground) → in */
 .s-fm-sec { position: relative; grid-area: var(--a); min-width: 0; min-height: 0; border: 1px solid var(--line); border-radius: 2px; background: var(--surface); overflow: hidden; container-type: size;

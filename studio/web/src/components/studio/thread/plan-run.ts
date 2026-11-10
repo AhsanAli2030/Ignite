@@ -125,12 +125,14 @@ export class PlanRun {
     this.map = map;
     this.cinder = cinder;
     if (!map) return;
-    for (const id of map.ids()) {
-      const s = this.pieces[id] ?? 'raw';
-      if (map.state(id) !== s) map.state(id, s);
-      map.fill(id, s === 'raw' ? 0 : this.fills[id] ?? null);
-      map.wear(id, this.worn[id] ?? false);
-    }
+    map.snap(() => {   // a map made just now was built in Kiln's neutrals: the run's pieces and looks are drawn on it, not eased to
+      for (const id of map.ids()) {
+        const s = this.pieces[id] ?? 'raw';
+        if (map.state(id) !== s) map.state(id, s);
+        map.fill(id, s === 'raw' ? 0 : this.fills[id] ?? null);
+        map.wear(id, this.worn[id] ?? false);
+      }
+    });
   }
 
   /** An event from the stream; `instant`: it was already there when the stream opened. A seq seen before is dropped. */

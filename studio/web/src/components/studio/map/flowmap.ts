@@ -24,6 +24,8 @@
      setLook(L)           the default look; wear(id, true) dresses a node's page in it, wear(id, L) in another, wear(id, false)
                           back to Kiln's neutrals
      redraw()             after the data changed in place (a section, a row, a column): same states, redrawn
+     snap(fn)             make the changes in fn with no transition: a map brought up to date (a run attached to a fresh map) is drawn as it stands,
+                          never eased to it from the neutrals it was first built in (a page that is first dark and takes 1.6 s to light)
      hot(id, i)           mark part i (section, row or column) hot until the piece cools: what a change touched
      slot(id)             the node's slot element (its sections, or the Build miniature)
      node(id) / record(id) / edge(id)    elements (Cinder's perches: nodes and records carry data-cinder-perch)
@@ -188,7 +190,9 @@ export class FlowMapEngine {
     root.addEventListener('focusin', this.onFocusIn);
     root.addEventListener('focusout', this.onFocusOut);
     root.addEventListener('click', this.onClick);
-    this.mo = new MutationObserver(() => { this.render(); this.layout(); });   // the artifact's shell:view: Simple/Technical changed
+    // the artifact's shell:view: Simple/Technical changed. A microtask later: React's own flush of the same change is queued behind this callback, and a map it
+    // takes away (a view that lays out its panes another way for Technical) is gone by then, so it never draws a picture that is thrown out in the same task
+    this.mo = new MutationObserver(() => { queueMicrotask(() => { if (!this.dead) { this.render(); this.layout(); } }); });
     this.mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-view'] });
     if ('ResizeObserver' in window) { this.ro = new ResizeObserver(() => this.layout()); this.ro.observe(root); }
     if (document.fonts) void document.fonts.ready.then(() => this.layout());
@@ -666,6 +670,12 @@ export class FlowMapEngine {
   /** After a change to the data (a section, a row, a column): the same states, redrawn. */
   redraw() { this.render(); this.layout(); }
   setData(D: MapData, init?: StateInit) { this.data = D; this.index(init); this.redraw(); }
+  /** Not in the artifact: the changes made in `fn` are drawn at once. Style is flushed with the transitions off before they are on again, so nothing the changes moved is eased (or ever drawn half way). */
+  snap(fn: () => void) {
+    const r = this.root, held = r.hasAttribute('data-snap');
+    r.setAttribute('data-snap', '');
+    try { fn(); void this.board.offsetWidth; } finally { if (!held) r.removeAttribute('data-snap'); }
+  }
   slot(id: string) { const e = this.el(id); return e && $('.s-fm-node__slot', e); }
   node(id: string) { return this.el(id); }
   record(id: string) { return this.el('rec:' + id); }
