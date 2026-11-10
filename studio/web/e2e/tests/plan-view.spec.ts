@@ -155,6 +155,31 @@ test.describe('the Plan view', () => {
     await expect(composer).toHaveValue('emergency contact');   // from the tab's kept words, once, not "emergency contact\nemergency contact"
   });
 
+  test('what the interview left open stays on the map after the approval: its notes are on the Plan map, through the plan, and none is over a page', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true, onePlan: true } })).ok()).toBe(true);
+    const questions = [['Who hears about changes?', 'page:appointments'], ['Do leave days count as covered?', 'rec:appointment']];
+    expect((await request.patch(`${MOCK}/projects/harbour/brief`, { data: { patches: questions.map(([text, about]) => ({ path: 'openQuestions.-', value: { text, label: text, about } })) } })).ok()).toBe(true);
+    await page.goto('/p/harbour?view=brief');
+    const card = page.getByRole('group', { name: 'The brief is ready to plan' });
+    await expect(card.locator('.k-approval__meta')).toContainText('2 questions still open');
+    await expect(page.locator('.s-fm [data-note]')).toHaveCount(2);
+    await card.getByRole('button', { name: /Approve the brief/ }).click();
+    await expect.poll(() => params(page)).toEqual({ view: 'plan' });
+    const notes = page.locator('.s-plan-map [data-note]');
+    await expect(notes).toHaveCount(2);
+    await expect(notes).toHaveText(questions.map(([text]) => text));
+    // the plan arrives page by page: the notes stay, in cells no page takes
+    await expect(page.locator('.s-plan-map [data-node]:not([data-gate])')).toHaveCount(8, { timeout: 60_000 });
+    await expect(notes).toHaveCount(2);
+    const over = await page.evaluate(() => {
+      const box = (e: Element) => e.getBoundingClientRect();
+      const pages = [...document.querySelectorAll('.s-plan-map [data-node]')].map(box);
+      return [...document.querySelectorAll('.s-plan-map [data-note]')].filter((n) => pages.some((q) => Math.min(q.right, box(n).right) - Math.max(q.left, box(n).left) > 1 && Math.min(q.bottom, box(n).bottom) - Math.max(q.top, box(n).top) > 1)).length;
+    });
+    expect(over).toBe(0);
+  });
+
   test('approving the plan opens the build', async ({ page, request }) => {
     await scenario(request, 'SPEC_READY');
     await open(page);

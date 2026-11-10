@@ -441,6 +441,22 @@ test.describe('the Brief view', () => {
     await expect(page.locator('.k-toast')).toHaveCount(1);
   });
 
+  test('the approval card says what is still open: "N questions still open" when the brief holds some, "nothing blocking" when it holds none', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    const card = page.getByRole('group', { name: 'The brief is ready to plan' });
+    await open(page);
+    await expect(card).toContainText('nothing blocking');
+    const hold = async (texts: string[]) => expect((await request.patch(`${MOCK}/projects/harbour/brief`, { data: { patches: texts.map((text) => ({ path: 'openQuestions.-', value: { text, label: text, about: 'page:appointments' } })) } })).ok()).toBe(true);
+    await hold(['Who hears about changes?']);
+    await open(page);
+    await expect(card.locator('.k-approval__meta')).toContainText('1 question still open');
+    await expect(card).not.toContainText('nothing blocking');
+    await hold(['Do leave days count as covered?']);
+    await open(page);
+    await expect(card.locator('.k-approval__meta')).toContainText('2 questions still open');
+    await expect(card).not.toContainText('nothing blocking');
+  });
+
   test('an approval that finds the brief changed is one sentence, and the brief is read again for the person to look at', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     let reads = 0;
