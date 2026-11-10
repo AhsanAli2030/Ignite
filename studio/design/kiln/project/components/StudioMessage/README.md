@@ -42,6 +42,10 @@ Technical adds the mono meta line in the summary and the page path on the chip. 
 ## Variants
 
 - `k-msg__chip--static`: a chip that is a label, not a button (an image that was removed). Same size and colours as the chips beside it; it does not answer hover or a press.
+- `k-msg--folded`: a fold of earlier turns (a button, and a summary that opens the turns): the opened summary keeps their full width and edges.
+- `k-msg--tight`: a thought that sits close to what follows it: no gap under a thought with no words under it (steps, a card follow), and words under a closed summary 4px closer.
+- A `k-steps` placed in the summary (`k-msg__sum-body > .k-steps`) sits in its column: its glyphs line up with the thought's chevron.
+
 
 ## Markup
 ```html

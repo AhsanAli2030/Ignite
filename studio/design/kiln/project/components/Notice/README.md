@@ -9,6 +9,8 @@ An inline banner inside a panel or the thread that says one thing about the stat
 - **Danger:** `danger-soft`, `danger` warning circle: something failed.
 - A glyph and one sentence, 14/20 `text`, `radius-lg`, 8px by 12px padding. It wraps; it never truncates.
 - **Action** `k-notice__action`: a link-style button that ends the sentence, 500 in `ink`, a `line-control` hairline underline and a small caret. Two or three words.
+- `k-notice__tech` is as wide as 60 characters and wraps anywhere: an error's own words are as long as they are.
+
 
 ## States
 - **Action:** hover darkens the underline to `ink` (fine pointers, plus `.is-hover`); pressed 0.97; focus the 2px `focus` ring at 2px (`.is-focus`).

@@ -18,6 +18,8 @@ A text field takes a short value that someone types, with its label above it and
 - **Search** puts a 14px icon inside on the left and its shortcut on the right.
 - **Mono** (`k-input--mono`) for keys and machine names.
 - **Multi-line** (`textarea.k-input`) starts at 76px and resizes vertically.
+- `k-input--trail`: room at the end for a control in `k-input-end` (a show or hide button in a password field): 36px of right padding.
+
 
 ## Behaviour
 Clean as people type where the format is known: web addresses to lowercase and dashes, keys to UPPER_SNAKE.

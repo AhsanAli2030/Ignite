@@ -34,6 +34,10 @@ Technical adds each version's cost to the time line ("$0.31", proportional figur
 - A title is the change as a short noun phrase ("Clinics page added"). Times are plain ("Today, 10:42", "Mon 3 Nov, 16:48").
 - "Restore to before this" is the action's name in the tooltip; the dialog asks it as a question.
 
+## Variants
+
+- `button.k-versions__row`: a row that is itself a button (an inbox's, which opens what it holds) is a plain button that fills the row, with no hover or focus ground (those are for a row that holds a control, such as Restore). Keyboard focus draws a 2px `focus` ring inside the row.
+
 ## Markup
 ```html
 <div class="k-versions-anchor">

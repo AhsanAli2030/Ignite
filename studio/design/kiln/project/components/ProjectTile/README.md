@@ -44,6 +44,10 @@ Technical adds one mono line under the words (`k-ptile__tech`, 11/16, `text-mute
 - The next step is a verb and an object, two or three words: Continue, Review the plan, Fix it. Building has no step for the person; it says how far it is.
 - No description line: the miniature shows what the project is.
 
+## Variants
+
+- `k-ptile__page--drawn`: a page the app draws from markup (the starter ideas, a drafting sketch) sets its own type: Schibsted Grotesk 14/20, antialiased, unless its own look sets another.
+
 ## Markup
 ```html
 <a class="k-ptile" href="/p/harbour-clinics" data-state="building">

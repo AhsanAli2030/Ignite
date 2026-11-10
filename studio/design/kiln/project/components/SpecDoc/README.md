@@ -33,6 +33,12 @@ Version rows: "Version 2", a time, and what changed in a few words ("Added the 2
 ## Variants
 
 - `k-specdoc--flush`: no corners, for a document that fills a pane edge to edge.
+- `k-specdoc--pane`: for a document in a pane of its own height. The body scrolls; a table fits the column (its cells wrap; one too wide even so scrolls in its own frame).
+- `k-specdoc__pick--head`: its list opens under the whole head from the head's right edge, wherever its button sits (a narrow pane would otherwise cut it). The head must be positioned: `k-specdoc__head` is, and `k-code--flush`'s head is.
+- `k-specdoc__menu--scroll`: a long list scrolls inside itself (up to 420px). `k-specdoc__menu--wide`: 304px wide and up to 560px tall, for file names (`data-trunc` on `k-specdoc__opt-t` cuts a name before the note beside it).
+- `aria-disabled="true"` on `k-specdoc__opt`: listed but not there to open; no hover ground, `text-disabled`, a not-allowed cursor.
+- `data-instant` on `k-specdoc__menu`: opened or closed from the keyboard, with no motion.
+
 
 ## Markup
 ```html
