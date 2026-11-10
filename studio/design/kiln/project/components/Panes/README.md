@@ -26,6 +26,10 @@ A splitter is a focusable `separator` (the window-splitter pattern): ← → mov
 ## Writing
 No labels on rails: the icon and its tooltip name the pane (Conversation, Brief, Map). The menu uses the same names.
 
+## Variants
+
+- On phones (760px and under) a split's edge (`k-split`) and the rail of a folded pane (`k-rail`) inside `[data-split]` are not drawn: the panes are two tabs there.
+
 ## Markup
 ```html
 <div class="k-split k-split--gap" role="separator" aria-orientation="vertical" aria-label="Resize the conversation" tabindex="0"></div>

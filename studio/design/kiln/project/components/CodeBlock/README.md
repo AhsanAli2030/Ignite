@@ -30,6 +30,8 @@ Header paths are real paths. Streaming says "Writing". No captions, no language 
 ## Variants
 
 - `k-code--flush`: no corners, for a file that fills a pane edge to edge (`k-code--bare` also drops the ring).
+- `k-code--flush`: also fills a pane: the head is positioned (a SpecDoc pick, `k-specdoc__pick--head`, hangs from it) and the body flexes and scrolls inside it.
+
 
 ## Markup
 ```html

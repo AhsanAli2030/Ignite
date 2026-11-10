@@ -41,6 +41,8 @@ html.k-resizing iframe { pointer-events: none; }
 .k-rail.is-hover { background: var(--surface-hover); color: var(--text); }
 .k-rail:active .k-rail__icon, .k-rail.is-active .k-rail__icon { transform: scale(.94); }
 .k-rail:focus-visible, .k-rail.is-focus { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* phones: a split's edge and the rail of a folded pane are not drawn (the panes are two tabs there, not two columns) */
+@media (max-width: 760px) { [data-split] > :is(.k-split, .k-rail) { display: none !important; } }
 
 /* the specimen */
 .k-panes-spec { display: grid; grid-template-columns: 40px 8px minmax(0, 1fr); height: 220px; padding: 8px; border-radius: var(--radius-xl); background: var(--canvas); box-shadow: inset 0 0 0 1px var(--line); }

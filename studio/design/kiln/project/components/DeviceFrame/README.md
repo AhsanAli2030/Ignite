@@ -41,6 +41,11 @@ Set `data-state` on `.k-deviceframe`. Each state has at most one overlay, so a f
 - One short line per overlay: "Editing Today", "Updating Today", "Today didn't build", "The preview is asleep". Button: "Wake it".
 - The page name is the person's word for it.
 
+
+## Variants
+
+- `k-deviceframe--fill`: the frame fills the panel it is in (the ground flexes, the device is 100% tall, the page picker takes the room its wrapper gives it, an `iframe` fills the screen) and shows the app at real viewport widths: a tablet is 768px and a phone 390px (the specimen's 480 and 232 are for its 296px-tall thumbnail). On a frame under 520px the size control steps aside, so the page picker keeps its name.
+
 ## Markup
 
 ```html

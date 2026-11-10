@@ -11,7 +11,7 @@
 .s-plan-state:not([data-state="stopped"]) > .s-plan-state__stop,
 .s-plan-state:not([data-state="failed"]) > .s-plan-state__fail,
 .s-plan-state:not([data-state="ready"]) > .s-plan-state__ready { opacity: 0; filter: blur(2px); visibility: hidden; transition-delay: 0s, 0s, var(--dur-base); }
-.s-plan-state__run > .k-live { margin: 0 1px; }
+.s-plan-state__live { margin: 0 1px; }
 .s-plan-clock { font-weight: 400; color: var(--text-muted); }
 .s-plan-state__stop { color: var(--text-secondary); }
 .s-plan-state__stop-i { color: var(--text-muted); }
@@ -30,29 +30,14 @@
 .s-plan-doc { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); opacity: 0; transition: opacity var(--dur-base) var(--ease-out); }
 .s-plan-doc[data-ready] { opacity: 1; }
 .s-plan-doc > * { min-height: 0; min-width: 0; }
-.s-plan-spec .k-specdoc__body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-.s-plan-spec .k-code__scroll { flex: 1; min-height: 0; }
-.s-plan-spec .k-specdoc__table { min-width: 0; }   /* a table fits the narrow column: its cells wrap rather than run past the edge */
-.s-plan-spec .k-specdoc__table :is(th, td) { white-space: normal; overflow-wrap: break-word; }   /* a table too wide even so scrolls in its own frame */
 
 /* both lists (files, versions) open under the whole head from its right edge, wherever their buttons sit along it: the panel is narrow, and a menu that hung from its own button would run out past the panel's edge */
-.s-plan-spec .k-code__head { position: relative; }
-.s-plan-spec :is(.s-plan-files, .s-plan-versions).k-specdoc__pick { position: static; }
-.s-plan-spec :is(.s-plan-files, .s-plan-versions) .k-specdoc__menu { right: 8px; }
 
 /* the spec's file list (SpecDoc's own menu, listing files): one line each, the name cut before the note beside it */
-.s-plan-files .k-specdoc__menu { width: 304px; max-height: min(560px, calc(100vh - 220px)); overflow: auto; scrollbar-width: thin; }
-.s-plan-files .k-specdoc__opt-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* the version picker (SpecDoc's own menu, listing versions): a long history scrolls inside it; a version made before versions were kept is listed but off */
-.s-plan-versions .k-specdoc__menu { max-height: min(420px, calc(100vh - 220px)); overflow: auto; scrollbar-width: thin; }
-.s-plan-versions .k-specdoc__opt[aria-disabled="true"] { cursor: not-allowed; }
-.s-plan-versions .k-specdoc__opt[aria-disabled="true"]:is(:hover, :active) { background: transparent; }
-.s-plan-versions .k-specdoc__opt[aria-disabled="true"] :is(.k-specdoc__opt-t, .k-specdoc__opt-w, .k-specdoc__opt-d) { color: var(--text-disabled); }
 .s-plan-versions__kind { display: inline-block; margin: -2px 4px 0 0; vertical-align: middle; }   /* a build or a change says so before its words, as the Versions popover does */
 .s-plan-versions__gap { display: inline-block; width: 14px; margin-right: 4px; }   /* where that icon would be, on a row that has none: every label starts at the same x */
-/* a list opened or closed from the keyboard shows no motion (the pointer's grows from its corner) */
-.s-plan-spec .k-specdoc__menu[data-instant] { transition: none; }
 /* one sentence where a file would be: it is not in this version, or it did not load */
 .s-plan-say { margin: 0; padding: 16px 20px; color: var(--text-muted); font: 400 13px/18px var(--font-sans); }
 

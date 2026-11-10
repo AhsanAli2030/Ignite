@@ -3,17 +3,8 @@
 
 /* the panel: the device frame fills it */
 .s-live-frame { height: 100%; min-height: 0; }
-.s-live-frame .k-deviceframe__ground { flex: 1 1 auto; height: auto; min-height: 0; }
-.s-live-frame .k-deviceframe__device { height: 100%; }
-/* a filling frame shows the app at real viewport widths; the specimen's 480/232 are for its 296px-tall thumbnail */
-.s-live-frame[data-device="tablet"] { --k-dw: 768px; }
-.s-live-frame[data-device="phone"] { --k-dw: 390px; }
 .s-live-pick { flex: 0 1 260px; min-width: 0; }
-.s-live-pick > .k-deviceframe__page { flex: 1 1 auto; width: 100%; }
-.s-live-pick > .k-menu { min-width: 240px; }
-/* on a phone the preview is the phone: the size control steps aside so the page picker keeps its name */
-@container k-device (max-width: 519px) { .s-live-frame .k-deviceframe__bar > .k-seg { display: none; } }
-.s-live-frame .k-deviceframe__screen > iframe { display: block; width: 100%; height: 100%; border: 0; }
+.s-live-pick__menu { min-width: 240px; }
 /* while Studio asks whether the preview answers: one quiet line on the app's own ground */
 .s-live-reach { display: grid; place-items: center; height: 100%; margin: 0; color: #6b7f7c; font: 400 13px/18px var(--font-sans); }
 

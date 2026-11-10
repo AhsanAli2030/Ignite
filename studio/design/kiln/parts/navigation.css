@@ -243,6 +243,10 @@
 .k-versions { width: 348px; max-width: 348px; padding: 6px; }
 .k-versions__list { margin: 0; padding: 0; list-style: none; }
 .k-versions__row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 12px; align-items: center; min-height: 48px; padding: 6px 8px; border-radius: var(--radius-sm); }
+/* a row that is itself a button (an inbox's, which opens what it holds): a plain button, with no hover or focus ground of its own (those are for a row that holds a control) */
+button.k-versions__row { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+button.k-versions__row:is(:hover, :focus-within, .is-hover) { background: transparent; }
+button.k-versions__row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .k-versions__row.is-hover, .k-versions__row:focus-within { background: var(--surface-active); }
 .k-versions__kind { align-self: start; margin-top: 2px; color: var(--text-muted); }
 .k-versions__main { display: flex; flex-direction: column; min-width: 0; }

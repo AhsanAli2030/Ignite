@@ -454,7 +454,11 @@ test.describe('flow map', () => {
     // the sections and rows are "in" as far as the engine's own state goes, and not one of them shows
     const drawn = () => page.evaluate(() => [...document.querySelectorAll('.s-fm-node .s-fm-sec, .s-fm-rec__rows')].filter((e) => (e as HTMLElement).checkVisibility({ visibilityProperty: true })).length);
     expect(await drawn(), 'nothing of the pages or the records is drawn over the sketch').toBe(0);
-    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.s-fm-node .s-fm-sketch, .s-fm-rec .s-fm-sketch')].map((e) => getComputedStyle(e).opacity).join())).toBe(Array(12).fill('1').join());
+    // every piece of the map has its sketch, and every sketch is drawn in full
+    await expect.poll(() => page.evaluate(() => {
+      const sketches = [...document.querySelectorAll('.s-fm-node .s-fm-sketch, .s-fm-rec .s-fm-sketch')].map((e) => getComputedStyle(e).opacity);
+      return sketches.length === window.__map.ids().length && sketches.every((o) => o === '1');
+    })).toBe(true);
     // and once a page is made its sections are there
     await page.evaluate(() => window.__map.state('today', 'planned'));
     expect(await page.evaluate(() => [...document.querySelectorAll('.s-fm [data-node="today"] .s-fm-sec')].filter((e) => (e as HTMLElement).checkVisibility({ visibilityProperty: true })).length)).toBeGreaterThan(0);

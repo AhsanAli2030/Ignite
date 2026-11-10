@@ -485,11 +485,11 @@ test.describe('the session ends', () => {
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'Add images' }).click();
     await (await chooser).setFiles({ name: 'clinic-front.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
-    const chip = page.locator('.k-composer .s-attach').first();
+    const chip = page.locator('.k-composer .k-chip[data-state]').first();
     await expect(chip).toHaveAttribute('data-state', 'done');
     expect(tries).toBe(2);   // refused once, sent again, taken
     await chip.getByRole('button', { name: /^Remove/ }).click();   // the mock keeps what it is given: put it back
-    await expect(page.locator('.k-composer .s-attach')).toHaveCount(0);
+    await expect(page.locator('.k-composer .k-chip[data-state]')).toHaveCount(0);
   });
 
   test('an image being added when the session is over: signed out with the page kept, and the words that were typed are still there', async ({ page, request }) => {
@@ -1157,7 +1157,7 @@ test.describe('a website’s images', () => {
       const chooser = page.waitForEvent('filechooser');
       await page.getByRole('button', { name: 'Add images' }).click();
       await (await chooser).setFiles({ name: 'studio-front.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
-      const chips = page.locator('.k-composer .s-attach');
+      const chips = page.locator('.k-composer .k-chip[data-state]');
       await expect(chips).toHaveCount(1);
       await expect(chips.first()).toHaveAttribute('data-state', 'done');
       // the composer has a Stop in it all the time (inert and see-through while Studio is not working), and a query by role finds it: it says nothing. The composer's own

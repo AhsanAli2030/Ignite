@@ -81,7 +81,7 @@ function Board({ u }: { u: UsageView }) {
   return (
     <div className="s-usage__board">
       <div className="s-usage__total">
-        <span className="k-num s-usage__sum">{usd(t.costUsd)}</span>
+        <span className="s-usage__sum">{usd(t.costUsd)}</span>
         <span className="s-usage__calls"><span className="k-num">{t.calls}</span> model call{t.calls === 1 ? '' : 's'}{first ? ` since ${new Date(first).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</span>
         {u.live && <span className="s-usage__calls" role="status"><span className="k-live" aria-hidden="true" /> <span className="k-num">+{usd(u.live.costUsd)}</span> now, {u.live.label}</span>}
       </div>
@@ -95,16 +95,16 @@ function Board({ u }: { u: UsageView }) {
         <header className="k-schema__head"><Icon name="list" /><h3 className="k-schema__name">Every call</h3><span className="k-schema__meta">Newest first</span></header>
         <div className="k-schema__scroll">
           <table className="k-schema__table">
-            <thead><tr><th scope="col">When</th><th scope="col" className="s-usage__what">What</th><th scope="col">Model</th><th scope="col" className="s-n">Input</th><th scope="col" className="s-n">Output</th><th scope="col" className="s-n">Cost</th></tr></thead>
+            <thead><tr><th scope="col">When</th><th scope="col" className="s-usage__what">What</th><th scope="col">Model</th><th scope="col" className="k-schema__c--num">Input</th><th scope="col" className="k-schema__c--num">Output</th><th scope="col" className="k-schema__c--num">Cost</th></tr></thead>
             <tbody>
               {rows.map((e) => (
                 <tr key={e.id} className="k-schema__row">
                   <td>{agoOf(e.at)}</td>
                   <td className="k-schema__c-name s-usage__what" data-trunc><span className="s-usage__swatch" style={{ background: STAGE[e.stage].color }} />{e.label}</td>
                   <td>{e.tokensKnown ? modelName(e.model) : '—'}</td>
-                  <td className="s-n">{tokens(e.input, e.tokensKnown)}</td>
-                  <td className="s-n">{tokens(e.output, e.tokensKnown)}</td>
-                  <td className="s-n k-schema__c-name">{usd(e.costUsd)}</td>
+                  <td className="k-schema__c--num">{tokens(e.input, e.tokensKnown)}</td>
+                  <td className="k-schema__c--num">{tokens(e.output, e.tokensKnown)}</td>
+                  <td className="k-schema__c--num k-schema__c-name">{usd(e.costUsd)}</td>
                 </tr>
               ))}
             </tbody>
@@ -126,18 +126,18 @@ function Totals({ title, icon, first, rows, whole }: { title: string; icon: stri
       <header className="k-schema__head"><Icon name={icon} /><h3 className="k-schema__name">{title}</h3></header>
       <div className="k-schema__scroll">
         <table className="k-schema__table">
-          <thead><tr><th scope="col" className="s-usage__what">{first}</th><th scope="col" className="s-n">Cost</th><th scope="col" className="s-n">Share</th><th scope="col" className="s-n">Input</th><th scope="col" className="s-n">Output</th><th scope="col" className="s-n">Cache read</th><th scope="col" className="s-n">Cache write</th><th scope="col" className="s-n">Calls</th></tr></thead>
+          <thead><tr><th scope="col" className="s-usage__what">{first}</th><th scope="col" className="k-schema__c--num">Cost</th><th scope="col" className="k-schema__c--num">Share</th><th scope="col" className="k-schema__c--num">Input</th><th scope="col" className="k-schema__c--num">Output</th><th scope="col" className="k-schema__c--num">Cache read</th><th scope="col" className="k-schema__c--num">Cache write</th><th scope="col" className="k-schema__c--num">Calls</th></tr></thead>
           <tbody>
             {rows.map(({ key, name, color, t }) => (
               <tr key={key} className="k-schema__row">
                 <td className="k-schema__c-name s-usage__what" data-trunc>{color && <span className="s-usage__swatch" style={{ background: color }} />}{name}</td>
-                <td className="s-n k-schema__c-name">{usd(t.costUsd)}</td>
-                <td className="s-n">{pct(t.costUsd, whole)}%</td>
-                <td className="s-n">{tokens(t.input, !!t.known)}</td>
-                <td className="s-n">{tokens(t.output, !!t.known)}</td>
-                <td className="s-n">{tokens(t.cacheRead, !!t.known)}</td>
-                <td className="s-n">{tokens(t.cacheWrite, !!t.known)}</td>
-                <td className="s-n">{t.calls}</td>
+                <td className="k-schema__c--num k-schema__c-name">{usd(t.costUsd)}</td>
+                <td className="k-schema__c--num">{pct(t.costUsd, whole)}%</td>
+                <td className="k-schema__c--num">{tokens(t.input, !!t.known)}</td>
+                <td className="k-schema__c--num">{tokens(t.output, !!t.known)}</td>
+                <td className="k-schema__c--num">{tokens(t.cacheRead, !!t.known)}</td>
+                <td className="k-schema__c--num">{tokens(t.cacheWrite, !!t.known)}</td>
+                <td className="k-schema__c--num">{t.calls}</td>
               </tr>
             ))}
           </tbody>

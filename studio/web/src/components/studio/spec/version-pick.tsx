@@ -31,11 +31,11 @@ export function VersionPick({ versions, viewing, current, titles, onPick, compar
   const pick = (e: { detail: number }, v: number | 'current') => { close(e.detail === 0); if (v !== viewing) onPick(v); };
   return (
     <>
-      <div className="k-specdoc__pick s-plan-versions" {...wrapper}>
+      <div className="k-specdoc__pick k-specdoc__pick--head s-plan-versions" {...wrapper}>
         <button ref={btn} type="button" className="k-btn k-btn--secondary k-btn--sm" aria-haspopup="listbox" aria-expanded={open} onClick={toggle}>
           <span className="k-btn__label"><span>{viewing === 'current' ? 'Where it stopped' : `Version ${viewing}`}</span><Icon name="caret-up-down" size="sm" /></span>
         </button>
-        <div ref={menu} className="k-specdoc__menu" role="listbox" aria-label="Versions" {...menuProps}>
+        <div ref={menu} className="k-specdoc__menu k-specdoc__menu--scroll" role="listbox" aria-label="Versions" {...menuProps}>
           {current && (
             <button type="button" className="k-specdoc__opt" role="option" aria-selected={viewing === 'current'} onClick={(e) => pick(e, 'current')}>
               <Icon name="check" size="sm" />

@@ -11,9 +11,9 @@ const WORD: Record<NoticeKind, string> = { info: 'Note: ', success: 'Done: ', wa
  * word leads the sentence for screen readers; `tech` is Technical's mono line under it. `action.busy`: the action is under way (a read
  * that is being tried again): the button stays where it is, says so to assistive technology, and a second press does nothing.
  */
-export function Notice({ kind, children, action, tech }: { kind: NoticeKind; children: ReactNode; action?: { label: string; onClick: () => void; busy?: boolean }; tech?: string }) {
+export function Notice({ kind, children, action, tech, className }: { kind: NoticeKind; children: ReactNode; action?: { label: string; onClick: () => void; busy?: boolean }; tech?: string; /** Where the screen places it (layout only). */ className?: string }) {
   return (
-    <div className={`k-notice k-notice--${kind}`} role={kind === 'danger' ? 'alert' : 'status'}>
+    <div className={`k-notice k-notice--${kind}${className ? ` ${className}` : ''}`} role={kind === 'danger' ? 'alert' : 'status'}>
       <Icon name={GLYPH[kind]} className="k-notice__glyph" />
       <p className="k-notice__text">
         <span className="k-sr">{WORD[kind]}</span>{children}

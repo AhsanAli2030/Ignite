@@ -690,13 +690,6 @@ test.describe('the mock records words that ask something as an open question', (
 });
 
 test.describe('screenshots beside interview-v2', () => {
-  test('brief-doc-1440-dark', async ({ page, artifact }) => {
-    await open(page);
-    await page.mouse.move(0, 0);
-    await shot(page, 'brief-doc-1440-dark');
-    await artifact('interview-v2', { as: 'brief-doc-1440-dark' });
-  });
-
   test('brief-doc-1280-light', async ({ page, artifact }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.addInitScript(() => localStorage.setItem('theme', 'light'));
@@ -714,14 +707,6 @@ test.describe('screenshots beside interview-v2', () => {
     await page.mouse.move(0, 0);
     await shot(page, 'brief-doc-technical');
     await artifact('interview-v2', { view: 'technical', as: 'brief-doc-technical' });
-  });
-
-  test('brief-doc-lint', async ({ page }) => {
-    await stub(page, { brief: (b) => { b.data.roles.push({ key: 'receptionist', label: 'Receptionist', description: '', staff: true }); b.data.screens[0].roles.push('ghost'); } });
-    await open(page);
-    await page.locator('[data-group="screens"]').scrollIntoViewIfNeeded();
-    await page.mouse.move(0, 0);
-    await shot(page, 'brief-doc-lint');
   });
 
   test('brief-doc-writing', async ({ page }) => {

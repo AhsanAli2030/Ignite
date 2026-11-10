@@ -147,6 +147,7 @@
   transition: box-shadow var(--dur-hover) ease, background-color var(--dur-hover) ease;
 }
 textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: vertical; }
+.k-input--trail { padding-right: 36px; }   /* room for a control at the end (.k-input-end): a show or hide button inside a password field */
 .k-input::placeholder { color: var(--text-subtle); }
 @media (hover: hover) and (pointer: fine) { .k-input:hover:not(:focus):not(:disabled), .k-input.is-hover { box-shadow: inset 0 0 0 1px var(--line-control); } }
 .k-input:focus, .k-input.is-focus { outline: none; box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 1px var(--focus); }
@@ -210,12 +211,14 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
   transition: box-shadow var(--dur-hover) ease;
 }
 .k-composer:focus-within, .k-composer.is-focus { outline: none; box-shadow: inset 0 0 0 1px var(--line-control), var(--shadow-raised); }
+.k-composer[data-drop] { outline: 1.5px dashed var(--line-control); outline-offset: 3px; }   /* files dragged over a composer that takes them: a dashed edge says they would be added */
 .k-composer__chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .k-chip {
   display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 4px 0 8px; border-radius: var(--radius-sm);
   max-width: 100%; min-width: 0;
   background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--line); color: var(--text-secondary); font: 500 12px/16px var(--font-sans);
 }
+.k-chip[data-state="failed"] { color: var(--danger); }   /* a chip that did not go (an image that was not added): its glyph and name say so, in its own colour, which they inherit */
 .k-chip__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-composer__chips > .k-chip { max-width: 240px; }
 .k-chip .k-mono { color: var(--text-muted); font-size: 11px; }
@@ -325,6 +328,14 @@ html[data-k-fading] [data-k-fade] [data-k-fade] { opacity: 1; filter: none; }   
 html[data-k-gliding] [data-k-fade],
 html[data-k-gliding] [data-k-fade]::before,
 html[data-k-gliding] [data-k-fade]::after { transition: none !important; }
+/* data-k-fade="veil": a region too large to dip as a group dips as a veil of its own colour over it, and its own opacity stays 1 (so it carries no render surface of its own: a pane this
+   large, dipped as a group, costs a software compositor 15 to 25 ms more a frame). It looks the same (the veil is at .6 when a region is at .4, with the same curve) and hides the change
+   under it the same. A veil inside a region that is dipping does not dip again, as above: .4 x .4 would be .16. */
+[data-k-fade="veil"] { position: relative; }
+[data-k-fade="veil"]::after { content: ''; position: absolute; inset: 0; z-index: 9; border-radius: inherit; pointer-events: none; background: var(--surface-sunken); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
+html[data-k-fading] [data-k-fade="veil"] { opacity: 1; filter: none; }
+html[data-k-fading] [data-k-fade="veil"]::after { opacity: .6; }
+html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .k-spinner { animation-duration: 2.4s; }

@@ -114,7 +114,7 @@ function Sketch({ name, pages }: { name: string; pages: string[] }) {
   const block = (k: number) => <p key={k}>{pages[k] && <span data-trunc>{pages[k]}</span>}</p>;
   return (
     <span ref={ref} className="k-ptile__mini" aria-hidden="true">
-      <div className="k-ptile__page s-home-m s-home-m--sketch" style={{ '--k-dw': '640px' } as CSSProperties}>
+      <div className="k-ptile__page k-ptile__page--drawn s-home-m s-home-m--sketch" style={{ '--k-dw': '640px' } as CSSProperties}>
         <div className="m-nav"><b /><i /><i /><i /><i /></div>
         <div className="m-hero"><span data-trunc>{name}</span><i style={{ width: '44%' }} /><i style={{ width: '28%' }} /></div>
         <div className="m-row">{[0, 1, 2].map(block)}</div>

@@ -80,6 +80,8 @@
    ===================================================================== */
 .k-code { --k-code-bg: var(--surface-sunken); position: relative; display: flex; width: 100%; flex-direction: column; min-width: 0; margin: 0; border-radius: var(--radius-lg); background: var(--k-code-bg); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
 .k-code--bare { border-radius: 0; box-shadow: none; }
+.k-code--flush .k-code__head { position: relative; }   /* what opens from the head (a SpecDoc pick, --head) hangs from the whole head */
+.k-code--flush .k-code__scroll { flex: 1; min-height: 0; }   /* it fills a pane and scrolls inside it */
 .k-code--flush { border-radius: 0; }   /* fills a pane edge to edge: no corners */
 .k-code__head { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 4px 4px 12px; border-bottom: 1px solid var(--line); }
 .k-code__head > .k-i { color: var(--text-muted); }
@@ -125,9 +127,12 @@
    ===================================================================== */
 .k-specdoc { container-type: inline-size; display: flex; flex-direction: column; width: 100%; min-width: 0; background: var(--surface); border-radius: var(--radius-2xl); box-shadow: inset 0 0 0 1px var(--line); }
 .k-specdoc--flush { border-radius: 0; }   /* fills a pane edge to edge: no corners */
+.k-specdoc--pane .k-specdoc__body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }   /* in a pane of its own height the body scrolls */
 .k-specdoc__head { position: relative; z-index: var(--layer-sticky); display: flex; align-items: center; gap: 8px; height: var(--topbar-height); padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); border-radius: var(--radius-2xl) var(--radius-2xl) 0 0; }
 .k-specdoc__head > .k-i { color: var(--text-muted); }
 .k-specdoc__pick { position: relative; flex: none; margin-left: 4px; }
+.k-specdoc__pick--head { position: static; }   /* its list opens under the whole head from the head's right edge, wherever its button sits along it: in a narrow pane a list that hung from its own button would run out past the pane */
+.k-specdoc__pick--head .k-specdoc__menu { right: 8px; }
 .k-specdoc__pick [aria-haspopup] .k-i { color: var(--text-muted); }
 .k-specdoc__menu {
   position: absolute; top: calc(100% + 4px); right: 0; z-index: var(--layer-popover); width: 264px; padding: 4px; border-radius: var(--radius-xl);
@@ -136,15 +141,22 @@
   transition: opacity var(--dur-exit) ease, transform var(--dur-exit) var(--ease-out), visibility 0s linear var(--dur-exit);
 }
 .k-specdoc__menu[data-open] { opacity: 1; visibility: visible; transform: none; transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out), visibility 0s; }
+.k-specdoc__menu[data-instant] { transition: none; }   /* a list opened or closed from the keyboard shows no motion (the pointer's grows from its corner) */
+.k-specdoc__menu--scroll { max-height: min(420px, calc(100vh - 220px)); overflow: auto; scrollbar-width: thin; }   /* a long list scrolls inside itself */
+.k-specdoc__menu--wide { width: 304px; max-height: min(560px, calc(100vh - 220px)); }   /* file names: one line each, the name cut before the note beside it (data-trunc on the name) */
 .k-specdoc__opt {
   display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; width: 100%; padding: 8px; border: 0; border-radius: var(--radius-md);
   background: transparent; text-align: left; cursor: pointer; color: var(--text); transition: background-color var(--dur-hover) ease;
 }
 @media (hover: hover) and (pointer: fine) { .k-specdoc__opt:hover, .k-specdoc__opt.is-hover { background: var(--surface-hover); } }
 .k-specdoc__opt:active, .k-specdoc__opt.is-active { background: var(--surface-active); }
+.k-specdoc__opt[aria-disabled="true"] { cursor: not-allowed; }   /* listed, but not there to open (a version made before versions were kept) */
+.k-specdoc__opt[aria-disabled="true"]:is(:hover, :active, .is-hover, .is-active) { background: transparent; }
+.k-specdoc__opt[aria-disabled="true"] :is(.k-specdoc__opt-t, .k-specdoc__opt-w, .k-specdoc__opt-d) { color: var(--text-disabled); }
 .k-specdoc__opt > .k-i { color: var(--ink); opacity: 0; }
 .k-specdoc__opt[aria-selected="true"] > .k-i { opacity: 1; }
 .k-specdoc__opt-t { color: var(--ink); font: 500 13px/18px var(--font-sans); }
+.k-specdoc__opt-t[data-trunc] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-specdoc__opt-w { color: var(--text-muted); font: 400 12px/16px var(--font-sans); white-space: nowrap; }
 .k-specdoc__opt-d { grid-column: 2 / -1; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font: 400 12px/16px var(--font-sans); }
 .k-specdoc__compare[aria-pressed="true"] { background: var(--surface-active); color: var(--ink); }
@@ -171,6 +183,8 @@
 .k-specdoc__table th { padding: 8px 12px; background: var(--surface-sunken); color: var(--text-secondary); font: 500 12px/16px var(--font-sans); text-align: left; white-space: nowrap; }
 .k-specdoc__table td { padding: 8px 12px; border-top: 1px solid var(--line); vertical-align: top; }
 .k-specdoc__table td:not(:last-child) { position: relative; width: 1%; white-space: nowrap; }
+.k-specdoc--pane .k-specdoc__table { min-width: 0; }   /* in a narrow pane a table fits the column: its cells wrap rather than run past the edge (one too wide even so scrolls in its own frame) */
+.k-specdoc--pane .k-specdoc__table :is(th, td) { white-space: normal; overflow-wrap: break-word; }
 .k-specdoc__fig { margin: 16px 0; border-radius: var(--radius-lg); background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
 .k-specdoc__figbar { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 4px 4px 12px; border-bottom: 1px solid var(--line); color: var(--text-muted); font: 400 12px/16px var(--font-sans); }
 .k-specdoc__figbar > .k-i { color: var(--text-muted); }
@@ -217,6 +231,7 @@
 .k-schema__table td { height: 32px; padding: 0 12px; border-top: 1px solid var(--line); font: 400 12px/18px var(--font-mono); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background-color var(--dur-hover) ease; }
 .k-schema__table td:first-child { padding-left: 16px; }
 .k-schema__table td.k-schema__c-name { color: var(--text); }
+.k-schema__table .k-schema__c--num { text-align: right; }   /* a number column (a header or a cell): digits line up on their right edge */
 .k-schema__sub th { border-top: 1px solid var(--line); padding-left: 16px; }
 .k-schema__opt { color: var(--text-muted); }
 .k-schema__pk { display: inline-grid; place-items: center; margin-left: 6px; color: var(--text-muted); vertical-align: -2px; }

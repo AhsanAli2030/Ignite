@@ -7,8 +7,6 @@ import type { ComposerMode } from '@/lib/studio/views';
 import { Icon } from './icon';
 import { toast } from './toast';
 import { tip } from './tooltip-attrs';
-import './composer-drop.css';
-import './composer-attach.css';
 
 /** What rides along with the message: the page the person is on. Removable. */
 export type ComposerChip = { text: string; tip?: string; icon?: string; removeLabel?: string; onRemove?: () => void; /** Technical's mono line (a page's path). */ tech?: string };
@@ -94,7 +92,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, images, 
   const micLabel = dictation.listening ? 'Stop listening' : 'Speak';
 
   return (
-    <div className={dropping ? 'k-composer s-dropping' : 'k-composer'} data-busy={busy ? '' : undefined} data-recording={dictation.listening ? '' : undefined} onKeyDown={onEsc} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+    <div className="k-composer" data-drop={dropping ? '' : undefined} data-busy={busy ? '' : undefined} data-recording={dictation.listening ? '' : undefined} onKeyDown={onEsc} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       {(chip || !!images?.length) && (
         <div className="k-composer__chips">
           {chip && (
@@ -108,7 +106,7 @@ export function Composer({ mode, value, onChange, onSend, onStop, chip, images, 
             </span>
           )}
           {images?.map((x) => (
-            <span key={x.key} className="k-chip s-attach" data-state={x.state} {...tip(x.state === 'failed' ? x.why : x.name)}>
+            <span key={x.key} className="k-chip" data-state={x.state} {...tip(x.state === 'failed' ? x.why : x.name)}>
               {x.state === 'uploading' ? <span className="k-spinner" aria-hidden="true" /> : <Icon name={x.state === 'failed' ? 'warning-circle' : 'image'} size="sm" />}
               <span className="k-chip__text">{x.name}</span>
               <span className="k-sr" role="status">{x.state === 'uploading' ? 'Adding' : x.state === 'failed' ? x.why : 'Added'}</span>

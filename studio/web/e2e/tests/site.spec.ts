@@ -1180,7 +1180,7 @@ test.describe('"Add images" in the composer', () => {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   const file = (name: string, type = 'image/png', buffer: Buffer = PNG) => ({ name, mimeType: type, buffer });
   const picker = (page: Page) => page.locator('.k-composer input[type="file"]');
-  const chips = (page: Page) => page.locator('.k-composer .s-attach');
+  const chips = (page: Page) => page.locator('.k-composer .k-chip[data-state]');
   const ASSETS = /\/assets$/;
   const assets = async (request: APIRequestContext, slug = TEJO) => ((await (await request.get(`${MOCK}/projects/${slug}/site`)).json()) as { assets: { key: string; label: string }[] }).assets;
 
@@ -1533,8 +1533,8 @@ test.describe('on a phone', () => {
     await page.keyboard.press('Escape');
     await page.locator('.s-tabs .k-seg[aria-label="Show"] .k-seg__item').first().click();
     await page.locator('.k-composer input[type="file"]').setInputFiles({ name: 'a-photograph-with-a-very-long-file-name-that-keeps-going-and-going.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
-    await expect(page.locator('.k-composer .s-attach')).toHaveCount(1);
-    expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.k-composer, .k-composer__chips, .s-attach')].every((el) => el.scrollWidth <= el.clientWidth + 1))).toBe(true);
+    await expect(page.locator('.k-composer .k-chip[data-state]')).toHaveCount(1);
+    expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.k-composer, .k-composer__chips, .k-chip[data-state]')].every((el) => el.scrollWidth <= el.clientWidth + 1))).toBe(true);
   });
 });
 

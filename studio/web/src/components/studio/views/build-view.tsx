@@ -57,7 +57,7 @@ function Head({ run, job, turn, data, detail, site, onOpen }: { run: BuildRun | 
     <header className="k-briefpanel__head s-build-head">
       <h2 className="k-sr">Build</h2>
       <div className="s-build-state" data-state={state ?? ''}>
-        <span className="s-build-state__run"><span className="k-live" aria-hidden="true" /><span>Building</span>{state === 'running' && <Clock from={start} />}</span>
+        <span className="s-build-state__run"><span className="k-live s-build-state__live" aria-hidden="true" /><span>Building</span>{state === 'running' && <Clock from={start} />}</span>
         <span className="s-build-state__stop"><Icon name="stop" size="sm" className="s-build-state__stop-i" /><span>Stopped</span></span>
         <span className="s-build-state__fail"><Icon name="warning-circle" size="sm" className="s-build-state__fail-i" /><span>Didn’t finish</span></span>
         <span className="s-build-state__done"><Icon name="check-circle" size="sm" className="s-build-state__done-i" /><span>Live</span></span>
@@ -130,7 +130,7 @@ export default function BuildView() {
           key: 'tbuild', label: 'Resize the map and the checks', kind: 'line', def: 'calc(100% - 361px)', min: { a: 480, b: 320 },
           fold: { a: { icon: 'flow-arrow', label: 'Map' }, b: { icon: 'list-checks', label: 'Checks and log' } },
         }}
-        a={{ className: 's-build-map', label: site ? SITE_MAP_LABEL : MAP_LABEL, fade: true, children: <>{flow}<Unreadable open={plan.unreadable} /></> }}
+        a={{ className: 's-build-map', label: site ? SITE_MAP_LABEL : MAP_LABEL, fade: 'veil', children: <>{flow}<Unreadable open={plan.unreadable} /></> }}
         b={detail === 'technical' ? { className: 's-build-side', label: 'Checks and log', live: !!run?.live, fade: true, children: <BuildTechPanel run={run} site={site} /> } : undefined}
       />
       </div>

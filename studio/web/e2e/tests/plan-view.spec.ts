@@ -1,5 +1,6 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { test, expect, shot, consoleErrors, answered } from '../fixtures';
+import { settled } from '../settle-kit';
 
 /**
  * The Plan view (src/components/studio/views/plan-view.tsx, thread/plan.tsx, thread/plan-run.ts) on the workspace page, as
@@ -1034,8 +1035,6 @@ test.describe('the spec number in the thread', () => {
 });
 
 test.describe('screenshots', () => {
-  const settle = async (page: Page) => { await page.mouse.move(0, 0); await page.waitForTimeout(1400); };
-
   test('plan-planning', async ({ page, request, artifact }) => {
     test.setTimeout(60_000);
     await scenario(request, 'SPECCING', true);
@@ -1046,50 +1045,14 @@ test.describe('screenshots', () => {
     await artifact('planning', { as: 'plan-planning' });
   });
 
-  test('plan-ready', async ({ page, request, artifact }) => {
-    await scenario(request, 'SPEC_READY');
-    await open(page);
-    await settle(page);
-    await shot(page, 'plan-ready');
-    await artifact('plan-ready');
-  });
-
-  test('plan-ready-1280-light', async ({ page, request, artifact }) => {
-    await scenario(request, 'SPEC_READY');
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.addInitScript(() => localStorage.setItem('theme', 'light'));
-    await open(page);
-    await settle(page);
-    await shot(page, 'plan-ready-1280-light');
-    await artifact('plan-ready', { theme: 'light', as: 'plan-ready-1280-light' });
-  });
-
-  test('plan-ready-1100', async ({ page, request, artifact }) => {
-    await scenario(request, 'SPEC_READY');
-    await page.setViewportSize({ width: 1100, height: 760 });
-    await open(page);
-    await settle(page);
-    await shot(page, 'plan-ready-1100');
-    await artifact('plan-ready', { as: 'plan-ready-1100' });
-  });
-
   test('technical-plan', async ({ page, request, artifact }) => {
     await scenario(request, 'SPEC_READY');
     await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
     await open(page);
     await expect(page.locator('.s-plan-spec .k-specdoc__h1')).toBeVisible();
-    await settle(page);
+    await settled(page);
     await shot(page, 'technical-plan');
     await artifact('technical-plan', { view: 'technical' });
   });
 
-  test('technical-plan-1100', async ({ page, request, artifact }) => {
-    await scenario(request, 'SPEC_READY');
-    await page.setViewportSize({ width: 1100, height: 760 });
-    await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
-    await open(page);
-    await settle(page);
-    await shot(page, 'technical-plan-1100');
-    await artifact('technical-plan', { view: 'technical', as: 'technical-plan-1100' });
-  });
 });

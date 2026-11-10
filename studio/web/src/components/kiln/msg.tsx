@@ -24,12 +24,12 @@ export type Think = {
  * Kiln StudioMessage: Studio's words set on the canvas, no bubble. `streaming`: `text` is still arriving, so each word fades
  * in and an ember caret trails the last one (grow `text` as chunks come; words already shown do not fade again).
  */
-export function StudioLine({ text, streaming, think }: { text?: string; streaming?: boolean; think?: Think }) {
+export function StudioLine({ text, streaming, think, tight }: { text?: string; streaming?: boolean; think?: Think; /** Kiln's `k-msg--tight`: the thought sits close to what follows it (a change turn's steps and card). */ tight?: boolean }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const words = streaming ? (text ?? '').match(/\S+\s*/g) ?? [] : null;
   return (
-    <div className={cn('k-msg', streaming && 'k-msg--streaming')}>
+    <div className={cn('k-msg', streaming && 'k-msg--streaming', tight && 'k-msg--tight')}>
       {think && (
         <>
           <div className="k-msg__think" data-state={think.state}>

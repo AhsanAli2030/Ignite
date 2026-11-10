@@ -348,6 +348,15 @@
 .k-deviceframe[data-device="desktop"] { --k-dw: 100%; }
 .k-deviceframe[data-device="tablet"] { --k-dw: 480px; }
 .k-deviceframe[data-device="phone"] { --k-dw: 232px; }
+/* fill (k-deviceframe--fill): the frame fills the panel it is in and shows the app at real viewport widths; the specimen's 480 and 232 are for its 296px-tall thumbnail */
+.k-deviceframe--fill[data-device="tablet"] { --k-dw: 768px; }
+.k-deviceframe--fill[data-device="phone"] { --k-dw: 390px; }
+.k-deviceframe--fill .k-deviceframe__ground { flex: 1 1 auto; height: auto; min-height: 0; }
+.k-deviceframe--fill .k-deviceframe__device { height: 100%; }
+.k-deviceframe--fill .k-deviceframe__page { flex: 1 1 auto; width: 100%; }   /* the page picker takes the room its wrapper gives it */
+.k-deviceframe--fill .k-deviceframe__screen > iframe { display: block; width: 100%; height: 100%; border: 0; }
+/* on a narrow frame the preview is the phone: the size control steps aside so the page picker keeps its name */
+@container k-device (max-width: 519px) { .k-deviceframe--fill .k-deviceframe__bar > .k-seg { display: none; } }
 .k-deviceframe__bar { flex: none; display: flex; align-items: center; gap: 8px; height: var(--topbar-height); padding: 0 12px; border-bottom: 1px solid var(--line); }
 
 /* the page picker, shaped like an address bar */

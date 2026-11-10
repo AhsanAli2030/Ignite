@@ -28,6 +28,10 @@ Real `table`, `thead`, `th scope="col"` and a `th scope="colgroup"` for Indexes.
 ## Writing
 Machine names stay machine-shaped (`starts_at`, `clinics.id`); the count beside them is human ("9 columns", never "9 cols"). No captions, no explanations under indexes.
 
+## Variants
+
+- `k-schema__c--num` on a `th` or `td`: a number column, right-aligned so the digits line up.
+
 ## Markup
 ```html
 <section class="k-schema" aria-label="appointments table">

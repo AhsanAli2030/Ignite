@@ -44,8 +44,12 @@
 .k-msg__sum[data-open] { grid-template-rows: 1fr; }
 .k-msg__clip { min-height: 0; overflow: hidden; opacity: 0; transition: opacity var(--dur-base) ease; }
 .k-msg__sum[data-open] .k-msg__clip { opacity: 1; }
+.k-msg--folded > .k-msg__sum > .k-msg__clip { margin: 0 -8px; }   /* a fold of earlier turns keeps their full width and edges inside it */
+.k-msg--tight:not(:has(.k-msg__text)) > .k-msg__think { margin-bottom: 0; }   /* a thought with no words under it sits against what follows it (steps, a card) */
+.k-msg--tight > .k-msg__think + .k-msg__sum:not([data-open]) + .k-msg__text { margin-top: -4px; }   /* and words under a closed summary sit closer to the thought */
 .k-msg__sum-body { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px 7px; padding: 2px 0 2px 16px; box-shadow: inset 1px 0 0 var(--line-strong); color: var(--text-secondary); font: 400 13px/18px var(--font-sans); }
 .k-msg__sum-body p { margin: 0; text-wrap: pretty; }
+.k-msg__sum-body > .k-steps { margin: 2px 0 2px -12px; }   /* the record of what Studio did sits in the summary's own column: its glyphs line up with the thought's chevron */
 .k-msg__meta { color: var(--text-muted); font: 400 12px/18px var(--font-mono); }
 [data-view="simple"] .k-msg__meta, [data-view="simple"] .k-msg__path { display: none; }
 
@@ -315,7 +319,7 @@
 .k-notice--warning .k-notice__glyph { color: var(--warning); }
 .k-notice--danger { background: var(--danger-soft); box-shadow: none; }
 .k-notice--danger .k-notice__glyph { color: var(--danger); }
-.k-notice__tech { display: block; color: var(--text-muted); font: 400 12px/20px var(--font-mono); }
+.k-notice__tech { display: block; max-width: 60ch; color: var(--text-muted); font: 400 12px/20px var(--font-mono); overflow-wrap: anywhere; }   /* an error's own words are as long as they are: they wrap anywhere */
 .k-notice__action {
   display: inline-flex; align-items: center; gap: 2px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--ink); font: 500 14px/20px var(--font-sans);
   text-decoration: underline; text-decoration-color: var(--line-control); text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer;

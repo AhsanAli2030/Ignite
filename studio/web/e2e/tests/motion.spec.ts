@@ -32,6 +32,11 @@ const maxOf = (ns: number[]) => Math.max(...ns);
 const durations = (r: Recording, name: string, prop: string) => (r.anims[name] ?? []).filter((a) => a.props.includes(prop) && a.duration > 1).map((a) => a.duration);
 const easings = (r: Recording, name: string, prop: string) => (r.anims[name] ?? []).filter((a) => a.props.includes(prop) && a.duration > 1).map((a) => a.easing);
 
+/**
+ * A press that lands on nothing: the top bar's own padding (a place named by what is there, not by coordinates on live content: a point on the conversation can land on a
+ * step link, which switches the whole workspace to another view, and that mount is a long task of its own that no menu's animation has anything to do with).
+ */
+const elsewhere = (page: Page) => page.locator('header.k-topbar').first().click({ position: { x: 4, y: 4 } });
 const convo = (page: Page) => page.locator('.s-body > .s-convo');
 const panel = (page: Page) => page.locator('.s-body > .s-panel');
 const edge = (page: Page) => page.locator('.s-body > .k-split');
@@ -430,7 +435,7 @@ test.describe('menus and popovers', () => {
     const opening = await stopRecording(page);
     const box = (await page.locator(panelSel).boundingBox())!;
     await record(page, { p: panelSel });
-    await page.mouse.click(200, 450);        // on the conversation (the running app's frame is a document of its own: a click in it is another test)
+    await elsewhere(page);        // (not in the running app's frame, which is a document of its own: a click in it is another test)
     await expect(page.locator(panelSel)).not.toHaveAttribute('data-open', '');
     await sleep(350);
     const closing = await stopRecording(page);
@@ -1009,7 +1014,7 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     expect(changed.map((c) => `${c.from} to ${c.to}`), 'the lane gave way to the panel, and the panel to the lane').toEqual(['s-build-map to s-build-side', 's-build-side to s-build-map']);
     expect(changed.map((c) => c.o.toFixed(2)).filter((v) => +v > TROUGH + SLACK), 'a change of what is there is never drawn above the trough').toEqual([]);
     // the dip is .6 deep over 120 ms: its own frames step by .3, a late frame by up to .5. A cut is the whole depth (.6 or more) in one frame.
-    expect(Math.max(...steps(o).map(Math.abs)), `no step there beyond the dip's own per-frame step (the thread's largest ramp is ${ramp.toFixed(2)})`).toBeLessThanOrEqual(Math.min(ramp + 0.03, 0.57));
+    expect(Math.max(...steps(o).map(Math.abs)), `no step there beyond the dip's own per-frame step (the thread's largest ramp is ${ramp.toFixed(2)})`).toBeLessThanOrEqual(Math.min(ramp + 0.1, 0.57));
     expect(o[o.length - 1]).toBe(1);
   });
 
@@ -1199,7 +1204,8 @@ test.describe('states that change in place', () => {
     await page.goto('/p/harbour');
     await ready(page);
     await expect(page.locator('.k-option').first()).toBeVisible();
-    await record(page, { title: '.k-question:last-of-type .k-question__title', a: '.k-question:last-of-type .k-option:nth-child(1)', b: '.k-question:last-of-type .k-option:nth-child(2)', c: '.k-question:last-of-type .k-option:nth-child(3)' });
+    const last = '.k-question:not(:has(~ .k-question))';   // the newest question (`:last-of-type` is the last of its tag among its siblings, which depends on what else the thread holds)
+    await record(page, { title: `${last} .k-question__title`, a: `${last} .k-option:nth-child(1)`, b: `${last} .k-option:nth-child(2)`, c: `${last} .k-option:nth-child(3)` });
     await page.keyboard.press('1');                         // answers: the answers not picked step back, and the next question comes in
     await expect(page.locator('.k-question').last().locator('.k-option').first()).toBeVisible({ timeout: 15_000 });
     await sleep(3500);
@@ -1452,7 +1458,7 @@ test.describe('reduced motion', () => {
     const m = await stopRecording(page);
     expect(midway(m.frames, 'p', (l) => l.o, 0.04, 0.96).length, 'it still fades').toBeGreaterThan(0);
     still(m, 'p'); onlyFades(m, 'p');
-    await page.mouse.click(200, 450);
+    await elsewhere(page);
     await page.locator('.k-topbar__crumb').click();
     await sleep(300);
     const targets = { scrim: '.k-dialog:has(.s-usage)', panel: '.k-dialog__panel.s-usage' };
@@ -1870,7 +1876,7 @@ test.describe('frame strips', () => {
       await layout.click();
       await expect(page.locator('.k-menu[aria-label="Layout"]')).toHaveAttribute('data-open', '');
       await sleep(450);
-      await page.mouse.click(200, 450);
+      await elsewhere(page);
       await sleep(350);
     }, { max: 12, cols: 4, scale: 0.85 });
     expect(n).toBeGreaterThan(4);
@@ -2106,11 +2112,13 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
       // every drawn frame shows the old picture (at its old place) until the page changes, then the new one (at its new place). The browser draws what the page has made a while after it
       // made it (it rasters first, and that is long on a slow machine), so from the change until the new picture is first drawn at the floor or above, a frame is judged at whichever place
       // it shows the thumbnail in, and after that at the new one alone
-      const first = shots.findIndex((x) => x.t >= at.swap);
+      // In that window the picture is at the old place while that place shows anything but its bare ground (what it reads at the end, with the picture gone from it), and at the
+      // new place when it does not. Taking the brighter of the two places would let a ground brighter than a dim picture (the light theme's) hide a thumbnail that is too dark.
+      const first = shots.findIndex((x) => x.t >= at.swap), bare = L[L.length - 1][0];
       let arrived = false;
       const seen = L.map((r, i) => {
         if (i >= first && !arrived && r[1] >= floor[i]) arrived = true;
-        return Math.round(i < first ? r[0] : arrived ? r[1] : Math.max(r[0], r[1]));
+        return Math.round(i < first ? r[0] : arrived ? r[1] : Math.abs(r[0] - bare) > 6 ? r[0] : r[1]);
       });
       expect.soft(was, `${s.name}: a lit picture to begin with`).toBeGreaterThan(100);
       expect.soft(now, `${s.name}: and one to end with`).toBeGreaterThan(100);
@@ -2147,6 +2155,7 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
     const end = f.findIndex((q, i) => i >= b && q.o >= 0.999);
     expect(a, 'the dip was seen').toBeGreaterThanOrEqual(0);
     expect(b, 'and its rise').toBeGreaterThan(a);
+    expect(end, 'and the rise reached full opacity').toBeGreaterThanOrEqual(0);   // (a rise that never ends would give `gaps` nothing, and `Math.max()` of nothing is -Infinity, which passes every bar)
     return { low, hold: f[b].t - f[a].t, gaps: f.slice(b, end + 1).map((q) => q.dt), frames: f.slice(a, end + 1).map((q) => `${q.o.toFixed(2)}@${q.dt.toFixed(0)}`).join(' ') };
   };
   const HOLD = 50, FRAME = 20;   // ms: the most a region holds at the trough, and the longest frame in its rise

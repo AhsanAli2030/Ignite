@@ -25,6 +25,11 @@ The textarea has an `aria-label`. Mic, attach, Send and Stop are labelled, with 
 ## Writing
 The placeholder says what to do now, in the person's words; never "Type a message…". Hints only for keys the moment needs: 1–4 while a question waits, Esc while Studio works.
 
+## Variants
+
+- `data-drop` on `k-composer`: files are being dragged over a composer that takes them; a dashed edge says they would be added.
+- `data-state="failed"` on a `k-chip` (an image that was not added): the glyph and name read in `danger`.
+
 ## Markup
 ```html
 <div class="k-composer">

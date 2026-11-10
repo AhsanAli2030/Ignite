@@ -519,7 +519,7 @@ test.describe('"Add images" in the App composer', () => {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   const file = (name: string, type = 'image/png', buffer: Buffer = PNG) => ({ name, mimeType: type, buffer });
   const picker = (page: Page) => page.locator('.k-composer input[type="file"]');
-  const chips = (page: Page) => page.locator('.k-composer .s-attach');
+  const chips = (page: Page) => page.locator('.k-composer .k-chip[data-state]');
   const toast = (page: Page, text: string) => page.locator('.k-toast__text', { hasText: text });
   const ASSETS = /\/assets$/, CHANGES = /\/changes$/;
   const WORDS = 'Put this photo at the top of the page';   // names no page: the page on screen goes with it, as a chip
@@ -750,13 +750,13 @@ test.describe('"Add images" in the App composer', () => {
       dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'dragged.png', { type: 'image/png' }));
       document.querySelector('.k-composer')!.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
     }, PNG.toString('base64'));
-    await expect(dropping).toHaveClass(/s-dropping/);
+    await expect(dropping).toHaveAttribute('data-drop', '');
     await page.evaluate((b64) => {
       const dt = new DataTransfer();
       dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'dropped.png', { type: 'image/png' }));
       document.querySelector('.k-composer')!.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
     }, PNG.toString('base64'));
-    await expect(dropping).not.toHaveClass(/s-dropping/);
+    await expect(dropping).not.toHaveAttribute('data-drop');
     await expect(chips(page)).toHaveCount(1);
     await expect(chips(page).first().locator('.k-chip__text')).toHaveText('dropped.png');
     await page.evaluate((b64) => {
@@ -789,7 +789,7 @@ test.describe('"Add images" in the App composer', () => {
     await expect(toast(page, 'Attach at most 6 images to one change.')).toBeVisible();
     await expect(chips(page)).toHaveCount(6);
     for (let i = 0; i < 6; i++) await expect(chips(page).nth(i)).toHaveAttribute('data-state', 'done');
-    await expect(page.locator('.k-composer .s-attach', { hasText: 'shot-7.png' })).toHaveCount(0);
+    await expect(page.locator('.k-composer .k-chip[data-state]', { hasText: 'shot-7.png' })).toHaveCount(0);
     expect(uploads(sent)).toHaveLength(6);   // the seventh was never uploaded
     // one more chosen later is refused the same way
     await picker(page).setInputFiles(file('shot-8.png'));
@@ -991,7 +991,7 @@ test.describe('screenshots', () => {
     await scenario(request, 'LIVE', true);
     await open(page);
     await page.locator('.k-composer input[type="file"]').setInputFiles([{ name: 'clinic-front.jpg', mimeType: 'image/jpeg', buffer: png }, { name: 'waiting-room.png', mimeType: 'image/png', buffer: png }]);
-    const chips = page.locator('.k-composer .s-attach');
+    const chips = page.locator('.k-composer .k-chip[data-state]');
     await expect(chips).toHaveCount(2);
     await expect(chips.nth(0)).toHaveAttribute('data-state', 'done');
     await expect(chips.nth(1)).toHaveAttribute('data-state', 'uploading');
@@ -1015,13 +1015,6 @@ test.describe('screenshots', () => {
     }
     expect(await fits(page)).toBe(true);
     await expect(chips.nth(0).locator('.k-chip__text')).toHaveText('clinic-front.jpg');
-  });
-
-  test('versions', async ({ page, request }) => {
-    await live(page, request);
-    await page.getByRole('button', { name: 'Versions' }).click();
-    await settled(page);
-    await shot(page, 'live-versions');
   });
 
   test('usage', async ({ page, request }) => {

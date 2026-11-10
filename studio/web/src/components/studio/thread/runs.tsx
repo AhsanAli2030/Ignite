@@ -95,7 +95,7 @@ export function Line({ text, stream }: { text: string; stream: boolean }) {
  * A line of Studio's, written in word by word the first time it is said. `whole`: the words there when it mounts show as they
  * are, and only words added later are written in (a turn whose sentence arrives while you watch). `think`: its "Thought for".
  */
-export function Streamed({ text, think, whole }: { text: string; think?: Think; whole?: boolean }) {
+export function Streamed({ text, think, whole, tight }: { text: string; think?: Think; whole?: boolean; tight?: boolean }) {
   const words = text ? text.split(' ') : [];
   const [n, setN] = useState(() => (whole || matchMedia('(prefers-reduced-motion: reduce)').matches ? words.length : 0));
   useEffect(() => {
@@ -103,5 +103,5 @@ export function Streamed({ text, think, whole }: { text: string; think?: Think; 
     const t = window.setTimeout(() => setN(n + 1), 32);
     return () => clearTimeout(t);
   }, [n, words.length]);
-  return <StudioLine text={words.slice(0, n).join(' ')} streaming={n < words.length} think={think} />;
+  return <StudioLine text={words.slice(0, n).join(' ')} streaming={n < words.length} think={think} tight={tight} />;
 }

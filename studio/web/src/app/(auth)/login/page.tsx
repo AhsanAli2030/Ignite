@@ -145,7 +145,7 @@ export default function LoginPage() {
         <label className="k-field__label" htmlFor="s-signin-password">Password</label>
         <div className="k-input-wrap">
           <input
-            className="k-input s-signin-pw" id="s-signin-password" type={show ? 'text' : 'password'} autoComplete="current-password" readOnly={!!busy}
+            className="k-input k-input--trail" id="s-signin-password" type={show ? 'text' : 'password'} autoComplete="current-password" readOnly={!!busy}
             aria-invalid={passwordError ? true : undefined} aria-describedby={passwordError ? 's-signin-password-e' : undefined}
             {...password} onFocus={() => eyes('asleep')} onBlur={(e) => { void password.onBlur(e); eyes('idle'); }}
           />
