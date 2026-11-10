@@ -548,18 +548,19 @@
         if (d < 3) return true;
         if (d < 96) return walk(seat.px, t);
       }
-      var legs = route(seat), v = air ? (flying && flying.v ? flying.v.slice() : [mv[0], mv[1]]) : null, ahead = false, caught = false;   // the speed the flight has this frame, read from its own path
+      var legs = route(seat), v = air ? (flying && flying.v ? flying.v.slice() : [mv[0], mv[1]]) : null, ahead = false, caught = false, plan1;   // the speed the flight has this frame, read from its own path
       if (air && !planArc(legs[0], v, cClamp(gAir, 0.0012, 0.006), st.x, st.y)) {   // no arc within the steering budget reaches it: it lands where it was going and goes on from there (nothing to land on: a push-off)
         var down = flying && flying.seat.el.isConnected && edgeSeen(flying.seat.el) ? flying.seat : null;
         if (down && down.el !== legs[0].el) { legs = [down].concat(route(seat, down)); ahead = true; }
       }
       for (var i = 0; i < legs.length; i++) {
         var leg = legs[i], lastLeg = i === legs.length - 1;
-        var ok = await hop(leg, { bounce: i > 0 || air || on, chain: !lastLeg, from: st.seat && st.seat.el, to: leg.el, trip: t, v: i === 0 && air ? v : null, on: i === 0 && ahead, g: gAir });
+        var ok = await hop(leg, { bounce: i > 0 || air || on, chain: !lastLeg, from: st.seat && st.seat.el, to: leg.el, trip: t, v: i === 0 && air ? v : null, on: i === 0 && ahead, g: gAir, plan: i === 0 ? plan1 : undefined });
         if (ok === 'noarc') {                            // in the air, and nothing within the steering budget reaches that perch (it is above): it falls and lands first, then goes on from contact
-          var cs = caught ? null : catchSeat(v, cClamp(gAir, 0.0012, 0.006), seat, leg.el);
+          var g = cClamp(gAir, 0.0012, 0.006), cs = null;
+          if (!caught) { if ((await fallAFrame(v, g)) === null || (cs = await catchSeat(v, g, seat, leg.el)) === undefined) return null; }
           if (!cs) return fadeTo(seat, t, v);
-          caught = true; ahead = false; legs = [cs].concat(route(seat, cs)); i = -1;
+          caught = true; ahead = false; plan1 = cs.plan || undefined; legs = [cs.seat].concat(route(seat, cs.seat)); i = -1;
           continue;
         }
         if (ok === null) return null;
@@ -697,7 +698,7 @@
         // Already moving: it goes on from where it is at the speed it has, on both axes, under the flight's own gravity; any push beyond gravity is one vector within a fixed budget
         // (planArc). When no arc within that budget reaches the perch, its sideways speed turns at the bounded rate and, going down to it, its speed down is its own; a perch
         // above that nothing reaches is not for this flight at all ('noarc').
-        plan = planArc(seat, o.v, gr, x0, y0, o.on);
+        plan = o.plan !== undefined ? o.plan : planArc(seat, o.v, gr, x0, y0, o.on);   // (o.plan: the caller planned it in this very frame)
         if (plan) { var rr = rect(seat.el), mg = margin(rr), pEnd = arcAt(plan, plan.T); ms = plan.T; shift = plan.land - d0.x; landPx = cClamp(plan.land - rr.left, mg, Math.max(mg, rr.width - mg)); }
         else {
           var vx = o.v[0], A = 0.012, vcap = Math.max(1.5 * sp, 1);
@@ -899,37 +900,48 @@
     }
     /* In the air, and nothing within the steering budget reaches where it was going (a perch above it, or out of reach): there is nothing in the air to push against, so it falls
        and lands first, on the perch below it that is nearest where it was going and that it can still reach (a fall under gravity with a spring sideways, or a steered arc);
-       from contact it can go on. None below it that it can reach: null. `not`: the element that cannot be reached. */
-    function catchSeat(v, g, want, not) {
-      var y0 = st.y, w = seatPt(want), list = perches().concat([homeEl()]), cands = [];
-      list.forEach(function (el, i) {
-        if (!el || el === not || list.indexOf(el) !== i) return;
-        var r = rect(el); if (r.top < y0 + 8) return;
-        var m = margin(r), px = cClamp(w.x - r.left, m, Math.max(m, r.width - m));
+       from contact it can go on. The search takes a frame for each steered arc it tries (it goes on falling meanwhile, v is changed in place), so no frame is a long one.
+       Resolves { seat, plan } (plan: the steered arc, or null for a fall), null when no perch below it can be reached, undefined when a hand or a newer motion cut it short.
+       `not`: the element that cannot be reached. */
+    async function catchSeat(v, g, want, not) {
+      var w = seatPt(want), list = perches().concat([homeEl()]), cands = [], i, tried;
+      list.forEach(function (el, k) {
+        if (!el || el === not || list.indexOf(el) !== k) return;
+        var r = rect(el), m = margin(r), px = cClamp(w.x - r.left, m, Math.max(m, r.width - m));
         cands.push({ el: el, px: px, d: Math.hypot(r.left + px - w.x, r.top - w.y) });
       });
       cands.sort(function (a, b) { return a.d - b.d; });
-      for (var i = 0; i < cands.length && i < 4; i++) {
-        var seat = seatFor(cands[i].el, cands[i].px);
-        if (fallable(seat, v[1], g) || planArc(seat, v, g, st.x, st.y)) return seat;
+      var below = function (c) { return c.el.isConnected && rect(c.el).top >= st.y + 8; };
+      for (i = 0; i < cands.length; i++) if (below(cands[i]) && fallable(cands[i], v[1], g)) return { seat: seatFor(cands[i].el, cands[i].px), plan: null };
+      for (i = 0, tried = 0; i < cands.length && tried < 4; i++) {
+        if (!below(cands[i])) continue;
+        var plan = planArc(cands[i], v, g, st.x, st.y);
+        if (plan) return { seat: cands[i], plan: plan };
+        tried++;
+        if ((await fallAFrame(v, g)) === null) return undefined;
       }
       return null;
     }
-    async function fall(seat, v, caught) { // gravity onto the perch, a squash and a shake; v: the speed it was let go at, px/s
+    /* One frame of falling while it is decided where to land (gravity, and the speed it has): the work of deciding is not done in the frame it let go in. v: px/ms, changed in place. */
+    function fallAFrame(v, g) {
+      return anim(1, function (p, dt) { var k = dt * 1000; v[1] += g * k; st.x += v[0] * k; st.y += v[1] * k; path.push([st.x, st.y]); if (flying) flying.v = v.slice(); });
+    }
+    async function fall(seat, v, caught, plan) { // gravity onto the perch, a squash and a shake; v: the speed it was let go at, px/s
       var x0 = st.x, y0 = st.y, d0 = seatPt(seat), g = 0.0026, vy = Math.max(v[1] / 1000, -Math.sqrt(2 * g * Math.max(0, y0 - 18 * s)));
       var T = fallT(seat, vy, g), den = vy * T + g * T * T / 2;
       gAir = g;
       if (!fallable(seat, vy, g)) {      // up there, or too far across for a fall (a stiff spring): a hop that starts from here at this speed
-        var far = await hop(seat, { bounce: true, to: seat.el, v: [v[0] / 1000, vy], g: g });
+        var far = await hop(seat, { bounce: true, to: seat.el, v: [v[0] / 1000, vy], g: g, plan: plan });
         if (far === 'noarc') {                                      // nothing in the air reaches it: it falls and lands first, where it can, and stays there
-          var cs = caught ? null : catchSeat([v[0] / 1000, vy], g, seat, seat.el);
-          return cs ? fall(cs, v, true) : fadeTo(seat, null, [v[0] / 1000, vy]);
+          var vv = [v[0] / 1000, vy];
+          if (caught || (await fallAFrame(vv, g)) === null) return caught ? fadeTo(seat, null, vv) : null;
+          var cs = await catchSeat(vv, g, seat, seat.el);
+          return cs === undefined ? null : cs ? fall(cs.seat, [vv[0] * 1000, vv[1] * 1000], true, cs.plan) : fadeTo(seat, null, vv);
         }
         if (far !== true || seat.want == null || Math.abs(seat.px - seat.want) <= 6) return far;
         var want = seat.want; seat.want = null;                     // it landed where it could reach: it walks the rest of the edge
         return walk(want);
-      }
-      var thrown = Math.hypot(v[0], v[1]) > 400, xs = M.spring({ value: x0, target: d0.x, velocity: v[0], damping: thrown ? 0.8 : 1, response: cClamp(T / 1000 * 0.85, 0.1, 0.45) });
+      }      var thrown = Math.hypot(v[0], v[1]) > 400, xs = M.spring({ value: x0, target: d0.x, velocity: v[0], damping: thrown ? 0.8 : 1, response: cClamp(T / 1000 * 0.85, 0.1, 0.45) });
       st.mode = 'air'; st.pose = 'stretch'; st.look = [0, 1];
       var ok = await anim(T, function (p, dt) {
         adopt(seat);
