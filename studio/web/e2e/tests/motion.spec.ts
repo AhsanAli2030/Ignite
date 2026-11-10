@@ -1707,6 +1707,26 @@ test.describe('reduced motion', () => {
     expect(drawn[drawn.length - 1]).toBe(1);
   });
 
+  test('a swap of sides on Plan and on Build dips the map once: its veil does not dip again inside the body that dips (the map is drawn as deep as the body and no deeper, not .4 x .4)', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    for (const view of ['plan', 'build'] as const) {
+      await scenario(request, view === 'build' ? 'LIVE' : 'SPEC_READY', view === 'build' ? { changes: true } : {});
+      await page.goto(`/p/harbour?view=${view}`);
+      await expect(page.locator(`.s-${view}-map .s-fm-board`)).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await sleep(1800);   // the map's own cooling is over
+      await watch(page, { map: `.s-${view}-map`, body: '.s-body' });   // each one's drawn opacity: its own times that of everything that holds it (the map's veil counted in)
+      await page.getByRole('button', { name: 'Layout' }).click();
+      await page.getByRole('menuitem', { name: 'Swap sides' }).click();
+      await sleep(900);
+      const fs = await stopWatching(page);
+      const body = fs.map((f) => f.at.body!.o), map = fs.map((f) => f.at.map!.o);
+      expect.soft(Math.min(...body), `${view}: the body dips`).toBeLessThan(TROUGH + 0.05);
+      expect.soft(Math.min(...map), `${view}: the map is drawn at ${Math.min(...map).toFixed(2)} at the deepest (the body alone: ${Math.min(...body).toFixed(2)})`).toBeGreaterThan(Math.min(...body) - 0.03);
+      expect.soft(map[map.length - 1], `${view}: and is back`).toBe(1);
+    }
+  });
+
   /** Presses the first match of each name in one turn of the page, as quick as a hand cannot (the Layout menu is open first, so the press is a pointer's, not a key's). */
   const together = async (page: Page, ...names: string[]) => {
     await page.getByRole('button', { name: 'Layout' }).click();
