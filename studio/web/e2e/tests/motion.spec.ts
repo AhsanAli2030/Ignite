@@ -32,6 +32,11 @@ const maxOf = (ns: number[]) => Math.max(...ns);
 const durations = (r: Recording, name: string, prop: string) => (r.anims[name] ?? []).filter((a) => a.props.includes(prop) && a.duration > 1).map((a) => a.duration);
 const easings = (r: Recording, name: string, prop: string) => (r.anims[name] ?? []).filter((a) => a.props.includes(prop) && a.duration > 1).map((a) => a.easing);
 
+/**
+ * A press that lands on nothing: the top bar's own padding (a place named by what is there, not by coordinates on live content: a point on the conversation can land on a
+ * step link, which switches the whole workspace to another view, and that mount is a long task of its own that no menu's animation has anything to do with).
+ */
+const elsewhere = (page: Page) => page.locator('header.k-topbar').first().click({ position: { x: 4, y: 4 } });
 const convo = (page: Page) => page.locator('.s-body > .s-convo');
 const panel = (page: Page) => page.locator('.s-body > .s-panel');
 const edge = (page: Page) => page.locator('.s-body > .k-split');
@@ -430,7 +435,7 @@ test.describe('menus and popovers', () => {
     const opening = await stopRecording(page);
     const box = (await page.locator(panelSel).boundingBox())!;
     await record(page, { p: panelSel });
-    await page.mouse.click(200, 450);        // on the conversation (the running app's frame is a document of its own: a click in it is another test)
+    await elsewhere(page);        // (not in the running app's frame, which is a document of its own: a click in it is another test)
     await expect(page.locator(panelSel)).not.toHaveAttribute('data-open', '');
     await sleep(350);
     const closing = await stopRecording(page);
@@ -1452,7 +1457,7 @@ test.describe('reduced motion', () => {
     const m = await stopRecording(page);
     expect(midway(m.frames, 'p', (l) => l.o, 0.04, 0.96).length, 'it still fades').toBeGreaterThan(0);
     still(m, 'p'); onlyFades(m, 'p');
-    await page.mouse.click(200, 450);
+    await elsewhere(page);
     await page.locator('.k-topbar__crumb').click();
     await sleep(300);
     const targets = { scrim: '.k-dialog:has(.s-usage)', panel: '.k-dialog__panel.s-usage' };
@@ -1870,7 +1875,7 @@ test.describe('frame strips', () => {
       await layout.click();
       await expect(page.locator('.k-menu[aria-label="Layout"]')).toHaveAttribute('data-open', '');
       await sleep(450);
-      await page.mouse.click(200, 450);
+      await elsewhere(page);
       await sleep(350);
     }, { max: 12, cols: 4, scale: 0.85 });
     expect(n).toBeGreaterThan(4);
