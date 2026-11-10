@@ -19,7 +19,7 @@ import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { usePlan } from '@/components/studio/thread/plan';
 import type { PlanRun } from '@/components/studio/thread/plan-run';
 import { useTicks } from '@/components/studio/thread/runs';
-import type { Detail } from '@/lib/studio/detail';
+import { useDetailChoice, type Detail } from '@/lib/studio/detail';
 import { useSiteFonts } from '@/lib/studio/site-fonts';
 import { useSplits } from '@/hooks/use-split';
 import type { View } from '@/lib/studio/views';
@@ -95,7 +95,8 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
   const [map, setMap] = useState<FlowMapEngine | null>(null);   // as state: a map made again (StrictMode's second mount) gets the run too
   const spec = useRef<SpecPick>(null);
   const splits = useSplits();
-  useSpecDoc(slug, !!p && !site);   // the spec panel's own reads, made while it is not there: it arrives (Simple to Technical) with its document, not filling in a beat later, at full opacity
+  const asked = useDetailChoice();
+  useSpecDoc(slug, !!p && !site && asked === 'technical');   // the spec panel's own reads, begun at the press of Technical (not before: a plan that never shows the spec never asks for it): it arrives with its document, not filling in a beat later at full opacity
 
   // the newest run drives the map: a map drawn again (new data, Simple ↔ Technical, another run) is brought up to date at once
   useLayoutEffect(() => {
