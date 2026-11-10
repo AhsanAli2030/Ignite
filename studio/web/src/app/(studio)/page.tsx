@@ -27,13 +27,13 @@ export default function Home() {
       <PageHead />
       <ConnectionNote />
       {data && !data.length ? (
-        <div className="s-home-first" data-k-fade><HomeStart first /></div>
+        <div className="s-home-first" data-k-fade><HomeStart first className="s-home-first__start" /></div>
       ) : !data && !error ? (
         <Waiting label="Loading your projects" className="s-wait--page" />
       ) : (
         <div className="s-home" data-k-fade>
           <h1 className="k-sr">Home</h1>
-          <div className="s-home-new"><HomeStart /></div>
+          <div className="s-home-new"><HomeStart className="s-home-new__start" /></div>
           {data ? (
             <>
               {error && online && <Notice kind="warning" action={again}>{staleFailed(error, 'Your projects')}</Notice>}   {/* offline says it already */}

@@ -35,7 +35,7 @@ const Skel = ({ w = 120 }: { w?: number }) => <span className="s-settings-skel" 
 
 function Group({ id, title, desc, dirty, children }: { id: string; title: string; desc?: ReactNode; dirty?: boolean; children: ReactNode }) {
   return (
-    <section className="k-sgroup" id={id} aria-labelledby={`${id}-t`} data-dirty={dirty ? '' : undefined}>
+    <section className="k-sgroup s-settings-group" id={id} aria-labelledby={`${id}-t`} data-dirty={dirty ? '' : undefined}>
       <header className="k-sgroup__head"><h2 className="k-sgroup__title" id={`${id}-t`}>{title}</h2>{desc && <p className="k-sgroup__desc">{desc}</p>}</header>
       {children}
     </section>
@@ -356,7 +356,7 @@ function SectionNav() {
     return () => { window.removeEventListener('scroll', spy); window.removeEventListener('resize', spy); };
   }, []);
   return (
-    <nav className="k-snav" aria-label="Settings sections">
+    <nav className="k-snav s-settings-nav" aria-label="Settings sections">
       {SECTIONS.map(([id, name], i) => (
         <a
           key={id} className="k-snav__item" href={`#${id}`} aria-current={current === i ? 'true' : undefined}

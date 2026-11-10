@@ -25,7 +25,7 @@ export function ConnectionNote() {
   const online = useOnline();
   return (
     <div className="s-note" aria-live="polite">
-      <NoticeSlot open={!online}><Notice kind="warning">{OFFLINE_SENTENCE}</Notice></NoticeSlot>
+      <NoticeSlot open={!online}><Notice kind="warning" className="s-note__item">{OFFLINE_SENTENCE}</Notice></NoticeSlot>
     </div>
   );
 }

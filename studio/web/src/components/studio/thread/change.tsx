@@ -267,7 +267,7 @@ function Fold({ n, children }: { n: number; children: ReactNode }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   return (
-    <div className="k-msg s-live-fold">
+    <div className="k-msg k-msg--folded s-live-fold">
       <div className="k-msg__think" data-state="done">
         <span className="k-msg__layer k-msg__layer--done">
           <button type="button" className="k-msg__done" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
@@ -348,7 +348,7 @@ function ChangeTurn({ job }: { job: Job }) {
   return (
     <div className="s-live-turn" ref={turn}>
       <YouMsg text={said.text} page={from && !said.named ? { name: from.title, path: from.path, onOpen: openable(from.path) ? () => ch.open(from.path) : undefined } : undefined} images={youImages(job.assets)} />
-      <Streamed text={sentence} think={think} whole />
+      <Streamed text={sentence} think={think} whole tight />
       {applying && steps.length > 0 && <div className="s-live-run"><Steps steps={items(true)} enter label="Steps" className="s-live-steps" /></div>}
       {standing !== 'unchanged' && (
         <ChangeCard

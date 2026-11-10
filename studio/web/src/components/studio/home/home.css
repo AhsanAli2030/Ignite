@@ -4,13 +4,13 @@
 /* with projects: the composer spans three of the bench's five columns, the list below it */
 .s-home { container: s-home / inline-size; width: 100%; max-width: 1360px; margin: 0 auto; padding: var(--space-12) var(--space-10) var(--space-16); display: flex; flex-direction: column; gap: var(--space-12); }
 .s-home-new { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: 16px; }
-.s-home-new > .k-hstart { grid-column: span 3; }
-@container s-home (max-width: 959px) { .s-home-new > .k-hstart { grid-column: 1 / -1; } }
+.s-home-new__start { grid-column: span 3; }
+@container s-home (max-width: 959px) { .s-home-new__start { grid-column: 1 / -1; } }
 @media (max-width: 760px) { .s-home { padding: var(--space-10) var(--space-4) var(--space-12); gap: var(--space-10); } }
 
 /* the first visit: the question, the composer and the ideas, a little above the middle */
 .s-home-first { min-height: calc(100dvh - var(--topbar-height)); display: grid; place-items: center; padding: var(--space-12) var(--space-10) var(--space-16); }
-.s-home-first > .k-hstart { max-width: 720px; }
+.s-home-first__start { max-width: 720px; }
 @media (max-width: 760px) { .s-home-first { place-items: start stretch; padding: var(--space-12) var(--space-4); } }
 
 /* a project's page in its tile (fitMini scales it). Its look (--a-*, the app's colours and faces) is set on it inline; Kiln's
@@ -48,7 +48,6 @@
 .s-home-m--sketch [data-trunc] { pointer-events: auto; }   /* a cut name in the picture shows whole on hover (the page itself takes no pointer) */
 
 /* ---------- the starter ideas (home-tiles.js clinic, inspect, bakery): what each would become, in its own look ---------- */
-.s-home-m { font: 400 14px/20px var(--font-sans); -webkit-font-smoothing: antialiased; }
 .s-home-m :is(p, h5, h6) { margin: 0; }
 .s-home-m u { text-decoration: none; }
 .s-home-m s { text-decoration: none; }

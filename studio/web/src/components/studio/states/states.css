@@ -11,13 +11,12 @@
 .s-gone--page { min-height: 100dvh; }
 .s-gone__text { max-width: 44ch; margin: 0; font: 400 16px/24px var(--font-sans); color: var(--text); text-wrap: balance; }
 .s-gone__acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.s-gone .k-notice__tech { max-width: 60ch; overflow-wrap: anywhere; }
 
 /* The notices of a screen, in its flow: a region that is always there (a live region), empty most of the time. A notice pushes what is under it down; nothing is covered. */
 .s-note:not(:empty) { padding: 0 12px; }
-.s-note .k-notice { margin-top: 12px; }
+.s-note .s-note__item { margin-top: 12px; }
 .s-note--frame:not(:empty) { padding: 0 8px; }   /* the slot (Kiln's NoticeSlot) is always in it, and gives the notice the room below it */
-.s-note--frame .k-notice { margin-top: 0; }
+.s-note--frame .s-note__item { margin-top: 0; }
 
 /* the body of a panel that has a notice slot above it: the slot takes the room it needs, the body the rest */
 .s-panel-body { display: flex; flex-direction: column; min-height: 0; min-width: 0; }

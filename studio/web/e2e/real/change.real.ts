@@ -15,7 +15,7 @@ test('a change with two pictures: the agent sees them, the job lists them, and t
   const files = page.locator('input[type=file]');
   await expect(files.first()).toBeAttached({ timeout: 30_000 });
   await files.first().setInputFiles(IMAGES);
-  await expect(page.locator('.k-composer .s-attach[data-state=done]')).toHaveCount(2, { timeout: 30_000 });
+  await expect(page.locator('.k-composer .k-chip[data-state=done]')).toHaveCount(2, { timeout: 30_000 });
   await shot(page, 'change-attached');
   const input = page.locator('.k-composer__input');
   await input.fill('Tell me what each of the two pictures I attached shows (colour and shape), then use the first one as the small logo mark in the top of the sign-in page.');

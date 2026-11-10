@@ -272,8 +272,8 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
         <TopBar onSearch={() => setCmdk(true)} />
         <div className="s-note s-note--frame" aria-live="polite">
           <NoticeSlot open={!online || (!!error && !!p && !lost)}>
-            {!online ? <Notice kind="warning">{OFFLINE_SENTENCE}</Notice> : error && p && !lost && (
-              <Notice kind="warning" action={{ label: 'Try again', onClick: () => void projectRead.refetch(), busy: projectRead.isFetching }}>{staleFailed(error, 'This project')}</Notice>
+            {!online ? <Notice kind="warning" className="s-note__item">{OFFLINE_SENTENCE}</Notice> : error && p && !lost && (
+              <Notice kind="warning" className="s-note__item" action={{ label: 'Try again', onClick: () => void projectRead.refetch(), busy: projectRead.isFetching }}>{staleFailed(error, 'This project')}</Notice>
             )}
           </NoticeSlot>
         </div>

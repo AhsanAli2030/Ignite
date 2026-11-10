@@ -79,7 +79,7 @@ export function StaleNotice({ thing, read }: { thing: string; read: Read }) {
     <div className="s-note" aria-live="polite">
       <NoticeSlot open={open}>
         {open && (
-          <Notice kind="warning" action={whyFailed(read.error) === 'forbidden' ? undefined : { label: 'Try again', onClick: read.retry, busy: read.fetching }}>{staleFailed(read.error, thing)}</Notice>
+          <Notice kind="warning" className="s-note__item" action={whyFailed(read.error) === 'forbidden' ? undefined : { label: 'Try again', onClick: read.retry, busy: read.fetching }}>{staleFailed(read.error, thing)}</Notice>
         )}
       </NoticeSlot>
     </div>

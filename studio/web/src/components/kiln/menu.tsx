@@ -21,7 +21,7 @@ type TriggerProps = {
 
 const Ctx = createContext<{ close: (kbd: boolean) => void }>({ close: () => {} });
 
-export function Menu({ label, end, className, trigger, children }: { label: string; end?: boolean; className?: string; trigger: (p: TriggerProps) => ReactNode; children: ReactNode }) {
+export function Menu({ label, end, className, menuClassName, trigger, children }: { label: string; end?: boolean; className?: string; /** On the panel (layout only). */ menuClassName?: string; trigger: (p: TriggerProps) => ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [instant, setInstant] = useState(false);
   const anchor = useRef<HTMLDivElement>(null);
@@ -94,7 +94,7 @@ export function Menu({ label, end, className, trigger, children }: { label: stri
       {trigger({ ref: trig, 'aria-haspopup': 'menu', 'aria-expanded': open, onClick: (e) => (open ? close(e.detail === 0) : show(e.detail === 0, e.detail === 0 ? 'first' : null)) })}
       <div
         ref={panel}
-        className={cn('k-menu', end && 'k-menu--end')}
+        className={cn('k-menu', end && 'k-menu--end', menuClassName)}
         role="menu"
         aria-label={label}
         tabIndex={-1}

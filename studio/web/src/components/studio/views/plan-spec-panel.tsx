@@ -53,9 +53,9 @@ function Path({ full, kind }: { full: string; kind: 'specdoc' | 'code' }) {
 function Files({ files, sel, onPick }: { files: string[]; sel: string | null; onPick: (p: string) => void }) {
   const { open, btn, menu, close, toggle, wrapper, menuProps } = useListbox('s-plan-files');
   return (
-    <div className="k-specdoc__pick s-plan-files" {...wrapper}>
+    <div className="k-specdoc__pick k-specdoc__pick--head s-plan-files" {...wrapper}>
       <button ref={btn} type="button" className="k-iconbtn" aria-haspopup="listbox" aria-expanded={open} aria-label="All files" {...tip('All files')} onClick={toggle}><Icon name="files" /></button>
-      <div ref={menu} className="k-specdoc__menu" role="listbox" aria-label="Files" {...menuProps}>
+      <div ref={menu} className="k-specdoc__menu k-specdoc__menu--scroll k-specdoc__menu--wide" role="listbox" aria-label="Files" {...menuProps}>
         {files.map((p) => (
           <button key={p} type="button" className="k-specdoc__opt" role="option" aria-selected={p === sel} onClick={(e) => { close(e.detail === 0); onPick(p); }}>
             <Icon name="check" size="sm" /><span className="k-specdoc__opt-t" data-trunc>{p.split('/').pop()}</span><span className="k-specdoc__opt-w">{holds(p)}</span>
@@ -138,7 +138,7 @@ export function PlanSpecPanel({ slug, data, ref }: { slug: string; data: MapData
   }
   const c = view?.kind === 'md' ? view.compare : null;
   return wrap(
-    <div className="k-specdoc k-specdoc--flush" data-doc {...(c ? { 'data-compare': '' } : {})}>
+    <div className="k-specdoc k-specdoc--flush k-specdoc--pane" data-doc {...(c ? { 'data-compare': '' } : {})}>
       <header className="k-specdoc__head"><Icon name="file-text" /><Path full={root + path} kind="specdoc" />{list}{picker}</header>
       <div className="k-specdoc__note" role="status">
         {c && (

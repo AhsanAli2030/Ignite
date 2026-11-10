@@ -222,7 +222,7 @@ export default function AppView() {
   }, []);
 
   return (
-    <div className="k-deviceframe s-live-frame" data-state={state} data-device={device}>
+    <div className="k-deviceframe k-deviceframe--fill s-live-frame" data-state={state} data-device={device}>
       <div className="k-deviceframe__bar">
         <Seg label="Device size">
           {DEVICES.map(([d, label, icon]) => (
@@ -235,6 +235,7 @@ export default function AppView() {
         <Menu
           label="Pages"
           className="s-live-pick"
+          menuClassName="s-live-pick__menu"
           trigger={(t) => (
             <button type="button" className="k-deviceframe__page" {...t} aria-label={here ? `Page: ${here.title}, ${here.path}` : 'Page'}>
               <Icon name="browser" size="sm" />

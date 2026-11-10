@@ -74,7 +74,7 @@ function Head({ run, data, detail, startedAt, site }: { run: PlanRun | null; dat
     <header className="k-briefpanel__head s-plan-head">
       <h2 className="k-sr">Plan</h2>
       <div className="s-plan-state" data-state={state ?? ''}>
-        <span className="s-plan-state__run"><span className="k-live" aria-hidden="true" /><span>Planning</span>{state === 'running' && <Clock from={startedAt} />}</span>
+        <span className="s-plan-state__run"><span className="k-live s-plan-state__live" aria-hidden="true" /><span>Planning</span>{state === 'running' && <Clock from={startedAt} />}</span>
         <span className="s-plan-state__stop"><Icon name="stop" size="sm" className="s-plan-state__stop-i" /><span>Stopped</span></span>
         <span className="s-plan-state__fail"><Icon name="warning-circle" size="sm" className="s-plan-state__fail-i" /><span>Needs a fix</span></span>
         <span className="s-plan-state__ready"><Icon name="check" size="sm" /><span>Plan ready</span></span>
@@ -125,7 +125,7 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
           key: 'tplan', label: 'Resize the map and the spec', kind: 'line', def: 'calc(100% - 361px)', min: { a: 560, b: 320 },
           fold: { a: { icon: 'flow-arrow', label: 'Map' }, b: { icon: 'file-text', label: 'Spec' } },
         }}
-        a={{ className: 's-plan-map', label, live: !!run?.live, fade: true, children: <>{flow}{!tech && <Unreadable open={plan.unreadable} />}</> }}
+        a={{ className: 's-plan-map', label, live: !!run?.live, fade: 'veil', children: <>{flow}{!tech && <Unreadable open={plan.unreadable} />}</> }}
         b={tech ? { className: 's-plan-spec', label: 'Spec', fade: true, children: <PlanSpecPanel key={slug} ref={spec} slug={slug} data={data} /> } : undefined}
       />
       </div>

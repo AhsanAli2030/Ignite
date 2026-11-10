@@ -67,7 +67,7 @@ function docHtml(m: DocModel, b: AnyBrief, sentences: DocSentence[], readOnly: b
     if (!pieces.length && !here.length) return '';
     return `<section class="s-brief-group" data-group="${key}"><h3 class="s-brief-h"><span>${title}</span></h3>` +
       `<div class="s-brief-lines" data-brief-lines>${pieces.map((s) => piece(s, title, { readOnly })).join('')}</div>` +
-      (readOnly ? '' : `<button type="button" class="k-briefadd">${glyph('plus', 'k-i--sm')}<span>Add a detail</span></button>`) +
+      (readOnly ? '' : `<button type="button" class="k-briefadd s-brief-add">${glyph('plus', 'k-i--sm')}<span>Add a detail</span></button>`) +
       (here.length ? `<div class="s-brief-notes">${here.map((n) => note(n, readOnly)).join('')}</div>` : '') + '</section>';
   }).join('');
   const one = sentences.find((s) => s.group === 'intro') ?? { id: 'oneLiner', text: '', bind: m.oneLiner };

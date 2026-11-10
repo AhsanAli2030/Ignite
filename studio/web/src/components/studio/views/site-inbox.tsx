@@ -49,7 +49,7 @@ export function SiteInbox({ slug }: { slug: string }) {
       <button ref={trig} type="button" className="k-iconbtn" aria-haspopup="dialog" aria-expanded={open} aria-label={label} {...tip(label)} onClick={toggle}>
         <Icon name="envelope-simple" />
       </button>
-      <div ref={panel} className="k-versions" role="dialog" aria-label="Inbox" {...panelProps}>
+      <div ref={panel} className="k-versions s-inbox__panel" role="dialog" aria-label="Inbox" {...panelProps}>
         {error && !messages ? (
           <div className="s-inbox__state" role="alert">
             <p>The inbox didn’t load.</p>

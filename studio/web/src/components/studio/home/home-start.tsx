@@ -76,7 +76,7 @@ function Idea({ idea, i, onPick }: { idea: (typeof IDEAS)[number]; i: number; on
     <button type="button" className="k-ptile k-ptile--sm" data-idea={idea.idea} data-kind={idea.kind.toLowerCase()} data-enter="" style={{ '--k-i': i } as CSSProperties} onClick={onPick}>
       <span className="k-ptile__frame">
         <span ref={ref} className="k-ptile__mini" aria-hidden="true">
-          <span className={`k-ptile__page s-home-m s-home-m--${idea.look}`} style={{ '--k-dw': '720px' } as CSSProperties}><idea.draw /></span>
+          <span className={`k-ptile__page k-ptile__page--drawn s-home-m s-home-m--${idea.look}`} style={{ '--k-dw': '720px' } as CSSProperties}><idea.draw /></span>
         </span>
       </span>
       <span className="k-ptile__foot"><span className="k-ptile__title"><span className="k-ptile__name" data-trunc>{idea.name}</span></span></span>
@@ -91,7 +91,7 @@ const leftHome = (ms = 15_000) => new Promise<void>((done) => {
   poll();
 });
 
-export function HomeStart({ first }: { first?: boolean }) {
+export function HomeStart({ first, className }: { first?: boolean; className?: string }) {
   const router = useRouter();
   const [detail] = useDetail();
   const { text, set: setText } = useKeptWords('new');   // kept as it is typed: a session that ends while it is sent brings it back after signing in
@@ -143,7 +143,7 @@ export function HomeStart({ first }: { first?: boolean }) {
   };
 
   return (
-    <div className="k-hstart">
+    <div className={className ? `k-hstart ${className}` : 'k-hstart'}>
       {first && <h1 className="k-hstart__ask">What do you want to make?</h1>}
       <div className="k-composer">
         <textarea

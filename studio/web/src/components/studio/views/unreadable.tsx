@@ -8,7 +8,7 @@ import './unreadable.css';
 export function Unreadable({ open }: { open: boolean }) {
   return (
     <div className="s-unread">
-      <NoticeSlot open={open}><Notice kind="warning">The plan didn’t read, so the map shows the brief’s pages.</Notice></NoticeSlot>
+      <NoticeSlot open={open}><Notice kind="warning" className="s-unread__notice">The plan didn’t read, so the map shows the brief’s pages.</Notice></NoticeSlot>
     </div>
   );
 }
