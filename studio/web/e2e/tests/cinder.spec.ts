@@ -156,7 +156,20 @@ test.describe('Cinder: carried, dropped, thrown', () => {
     }, [type, dx, dy] as const);
     const held = await state(page);
     expect(held.mode).toBe('drag');
-    for (let k = 1; k <= 15; k++) { await fired('pointermove', k * 10, -k * 4); await sleep(14); }       // the hand carries it off, 10 px at a time
+    // the hand carries it off, 10 px at a time, one move in each animation frame, as a browser hands a real hand's moves over (once a frame, ahead of the frame's callbacks).
+    // Sent from here (`await fired(...); await sleep(14)`) a move lands whenever the round trip does: 14 ms and a round trip is about one frame, so the moves beat against the
+    // frames and one frame gets none, or two: a lone 10.8 px step with still frames either side, or 21.5 px. That is the hand's own step, which `spikes` cannot tell from a jump
+    // (Cinder follows the hand 1:1, and the same beat fails on the bundle from before the crossfade's rise).
+    await page.evaluate(() => new Promise<void>((done) => {
+      const at = (window as Window & { __at?: number[] }).__at!, hit = document.querySelector('.k-cinder-live__hit')!;
+      let k = 0;
+      const frame = () => {
+        k++;
+        hit.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: at[0] + k * 10, clientY: at[1] - k * 4, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true }));
+        if (k < 15) requestAnimationFrame(frame); else done();
+      };
+      requestAnimationFrame(frame);
+    }));
     await sleep(300);
     const { frames: fs } = await stopRecording(page);
     const i = fs.findIndex((f) => f.t >= caught.t);
