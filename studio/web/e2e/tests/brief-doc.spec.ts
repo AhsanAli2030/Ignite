@@ -532,6 +532,29 @@ test.describe('the brief is written in place', () => {
     await expect(page.locator('.k-toast')).toHaveCount(1);   // not told twice
   });
 
+  /** The project was archived in another tab: the server refuses every write in these words, and the page says them (not "didn’t save", and not silence). */
+  const ARCHIVED = { status: 409, json: { message: 'This project is archived.' } };
+  test('a sentence saved after the project was archived elsewhere: the server’s 409 is the toast, and the sentence goes back', async ({ page }) => {
+    await page.route(BRIEF, (route) => (route.request().method() === 'PATCH' ? route.fulfill(ARCHIVED) : route.continue()));
+    await open(page);
+    await writeIn(page, 'rule-0');
+    await page.keyboard.type(' sometimes');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.k-toast')).toHaveText('This project is archived.');
+    await expect(words(page, 'rule-0')).toHaveText('A physio is never booked twice at once');
+  });
+
+  test('a sentence taken out after the project was archived elsewhere is told too: a 409 is not always "the words changed"', async ({ page }) => {
+    await page.route(BRIEF, (route) => (route.request().method() === 'PATCH' ? route.fulfill(ARCHIVED) : route.continue()));
+    await open(page);
+    await words(page, 'rule-2').focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.k-toast')).toHaveText('This project is archived.');
+    await expect(words(page, 'rule-2')).toHaveText('A missed appointment texts the patient open times that week');
+  });
+
   test('a save that fails puts the sentence back and says so', async ({ page }) => {
     await page.route(BRIEF, async (route) => {
       if (route.request().method() === 'PATCH') return route.fulfill({ status: 400, json: { message: 'That change doesn’t fit the brief — rules.0.text: Required' } });
