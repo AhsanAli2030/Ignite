@@ -1204,7 +1204,8 @@ test.describe('states that change in place', () => {
     await page.goto('/p/harbour');
     await ready(page);
     await expect(page.locator('.k-option').first()).toBeVisible();
-    await record(page, { title: '.k-question:last-of-type .k-question__title', a: '.k-question:last-of-type .k-option:nth-child(1)', b: '.k-question:last-of-type .k-option:nth-child(2)', c: '.k-question:last-of-type .k-option:nth-child(3)' });
+    const last = '.k-question:not(:has(~ .k-question))';   // the newest question (`:last-of-type` is the last of its tag among its siblings, which depends on what else the thread holds)
+    await record(page, { title: `${last} .k-question__title`, a: `${last} .k-option:nth-child(1)`, b: `${last} .k-option:nth-child(2)`, c: `${last} .k-option:nth-child(3)` });
     await page.keyboard.press('1');                         // answers: the answers not picked step back, and the next question comes in
     await expect(page.locator('.k-question').last().locator('.k-option').first()).toBeVisible({ timeout: 15_000 });
     await sleep(3500);
