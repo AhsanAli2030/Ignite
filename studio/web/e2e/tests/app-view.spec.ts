@@ -447,6 +447,8 @@ test.describe('the App view', () => {
     await open(page);
     await page.locator('.s-thread > .s-live-turn').last().getByRole('button', { name: 'Compare' }).click();
     await expect(page.locator('.s-live-cmp')).toBeVisible();
+    // Compare asks for the App view, and the router writes `?view=app` when its transition commits, a moment after the panel is up: the address is read once it has
+    await expect.poll(() => params(page)).toEqual({ view: 'app' });
     const before = params(page);
     await input(page).click();
     await input(page).pressSequentially('1[]');
