@@ -3,7 +3,7 @@ import { test, expect } from '../fixtures';
 import { AFTER_FRAME, type AfterFrames } from '../after-frame';
 import { quiet, record as recordCinder, stopRecording as stopCinder, type Frame as CinderFrame } from '../cinder-kit';
 import { film, luma } from '../film-kit';
-import { animated, easesOut, filmed, frameOf, longWhileMoving, midway, record, series, steps, stopRecording, times, type Recording } from '../motion-kit';
+import { animated, changesAt, easesOut, filmed, frameOf, longWhileMoving, midway, record, series, steps, stopRecording, stopWatching, times, tracks, watch, type Recording } from '../motion-kit';
 
 /**
  * Motion and interaction physics (Task 18), measured in the page frame by frame: the computed opacity, transform and filter of the elements
@@ -20,6 +20,8 @@ const MOCK = '/api/mock/studio';
 const scenario = async (request: APIRequestContext, status: string, over: object = {}) =>
   expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status, finished: true, onePlan: true, ...over } })).ok()).toBe(true);
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** The crossfade's trough (its regions dip to this), and how far above it a region's picture may still change: it is made in the frame that is 56 ms into the dip, drawn at about .41 to .5. */
+const TROUGH = 0.4, SLACK = 0.15;
 
 /** What may animate: movement is `transform` / `translate`, the rest is `opacity`, the 2 px blur is `filter`. `visibility` only holds the exit's end. */
 const MOVES = new Set(['transform', 'translate', 'opacity', 'filter', 'visibility']);
@@ -891,17 +893,19 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     new MutationObserver(() => { const b = document.querySelector(sel); w.__swap.push(b ? +getComputedStyle(b).opacity : -1); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-view'] });
   }, sel);
   const swapped = (page: Page) => page.evaluate(() => (window as unknown as { __swap: number[] }).__swap);
-  /** What is drawn at a point, as the eye sees it: the opacity of the element there times that of everything that holds it, one reading per frame (until `stopPoint`). */
+  /** What is drawn at a point, as the eye sees it: the opacity of the element there times that of everything that holds it, and which pane of the Build view it is in (the map, or the checks), one reading per frame (until `stopPoint`). */
   const watchPoint = async (page: Page, x: number, y: number) => {
     await page.evaluate(AFTER_FRAME);
     await page.evaluate(([x, y]) => {
-      const w = window as unknown as AfterFrames & { __pt: { on: boolean; v: [number, number][]; stop: () => void } };
+      const w = window as unknown as AfterFrames & { __pt: { on: boolean; v: [number, number, string][]; stop: () => void } };
       const hook = (t: number) => {
         if (!w.__pt.on) return;
         let o = 1;
-        for (let e = document.elementFromPoint(x, y); e; e = e.parentElement) o *= +getComputedStyle(e).opacity;
+        const at = document.elementFromPoint(x, y);
+        for (let e = at; e; e = e.parentElement) o *= +getComputedStyle(e).opacity;
+        const who = at?.closest('.s-build-map, .s-build-side')?.className ?? '';
         const last = w.__pt.v[w.__pt.v.length - 1];
-        if (last && last[0] === t) last[1] = o; else w.__pt.v.push([t, o]);
+        if (last && last[0] === t) { last[1] = o; last[2] = who; } else w.__pt.v.push([t, o, who]);
       };
       w.__pt = { on: true, v: [], stop: () => { w.__pt.on = false; w.__afterFrames?.delete(hook); } };
       w.__afterFrames?.add(hook);
@@ -909,7 +913,7 @@ test.describe('the segmented pill, and Simple to Technical', () => {
       requestAnimationFrame(frame);
     }, [x, y]);
   };
-  const stopPoint = (page: Page) => page.evaluate(() => { const w = window as unknown as { __pt: { v: [number, number][]; stop: () => void } }; w.__pt.stop(); return w.__pt.v.map((r) => r[1]); });
+  const stopPoint = (page: Page) => page.evaluate(() => { const w = window as unknown as { __pt: { v: [number, number, string][]; stop: () => void } }; w.__pt.stop(); return w.__pt.v.map((r) => ({ o: r[1], who: r[2] })); });
   /** Only the regions whose content differs dip; what stays the same (the preview, the map, the bar, the composer) is at full opacity in every frame. */
   const stays = (r: Recording, ...names: string[]) => { for (const n of names) expect(new Set(series(r.frames, n, (l) => l.o)), `${n}: never changes opacity`).toEqual(new Set([1])); };
 
@@ -943,7 +947,7 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     onlyMoves(r, 'thread'); noLongTask(r);
   });
 
-  test('on the Build view the thread dips and the map and the checks panel do not: the panel is a new region with no old content of its own to hide, so it arrives and leaves at full opacity (the map’s lane it takes the place of is at full strength too)', async ({ page, request }) => {
+  test('on the Build view the thread, the map and the checks panel dip together: the panel arrives at the trough and leaves at it, and the map is laid out in the narrower pane there, never at full opacity', async ({ page, request }) => {
     await scenario(request, 'LIVE');
     await page.goto('/p/harbour?view=build');
     await ready(page);
@@ -955,24 +959,34 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     await expect(page.locator('.s-build-side')).toBeVisible();
     await sleep(600);
     const r = await stopRecording(page);
-    stays(r, 'board', 'bar', 'composer');
-    stays(r, 'map');   // its thumbnails are pictures of pages: at .4 they are dark (the map changes at the swap, it does not dip)
-    expect(series(r.frames, 'side', (l) => l.o).length, 'the technical panel was there to be measured').toBeGreaterThan(3);
-    stays(r, 'side');   // a dipped panel over a lane at full strength is a cut of .6 in one frame, where the panel takes the lane's place
-    const o = series(r.frames, 'thread', (l) => l.o);
+    stays(r, 'board', 'bar', 'composer');   // (the board is inside the map, which is what dips: the opacities do not multiply)
+    const o = series(r.frames, 'thread', (l) => l.o), m = series(r.frames, 'map', (l) => l.o), side = series(r.frames, 'side', (l) => l.o);
     expect(Math.min(...o), 'the thread dips, never blank').toBeGreaterThan(0.39);
     expect(Math.min(...o)).toBeLessThan(0.45);
+    expect(Math.min(...m), 'the map dips with it, never blank').toBeGreaterThan(0.39);
+    expect(Math.min(...m), 'and is seen to dip').toBeLessThan(0.45);
+    expect(m[m.length - 1], 'and is back').toBe(1);
+    expect(side.length, 'the technical panel was there to be measured').toBeGreaterThan(3);
+    expect(side[0], 'the panel arrives at the trough, not at full opacity').toBeLessThanOrEqual(TROUGH + SLACK);
+    expect(side[side.length - 1], 'and rises to full').toBe(1);
     expect((await swapped(page))[0], 'the thread changed at the trough').toBeLessThan(0.52);
-    // and back to Simple: the panel leaves at full opacity too, the map still at full opacity
+    // and back to Simple: the panel leaves at the trough too, the map dips and is laid out wide again there
     await record(page, { thread: '.s-thread', map: '.s-build-map', board: '.s-build-map .s-fm-board', side: '.s-build-side' });
     await detail(page).getByRole('button', { name: 'Simple', exact: true }).click();
     await expect(page.locator('.s-build-side')).toHaveCount(0);
     await sleep(500);
     const back = await stopRecording(page);
-    stays(back, 'board', 'map', 'side');
+    stays(back, 'board');
+    const gone = back.frames.findIndex((f) => !f.at.side), seen = series(back.frames, 'side', (l) => l.o);
+    expect(gone, 'the panel left').toBeGreaterThan(0);
+    expect(back.frames[gone].at.thread!.o, 'the panel left in a frame drawn at the trough: the thread was there').toBeLessThanOrEqual(TROUGH + SLACK);
+    expect(Math.abs(seen[seen.length - 1] - back.frames[gone - 1].at.thread!.o), 'and it had dipped with the thread, so it did not leave at full opacity').toBeLessThan(0.05);
+    const bm = series(back.frames, 'map', (l) => l.o);
+    expect(Math.min(...bm), 'the map dips on the way back too').toBeLessThan(0.45);
+    expect(bm[bm.length - 1]).toBe(1);
   });
 
-  test('on the Build view the checks panel arrives and leaves with no cut: where it goes nothing steps by more than the crossfade’s own per-frame step (a lane at full strength becoming a panel at the dip is a step of .6)', async ({ page }) => {
+  test('on the Build view the checks panel arrives and leaves with no cut: where it goes the picture dips, changes at the trough and rises, and never steps at full opacity (the map’s last lane becoming the panel was a step of .6 in one frame)', async ({ page }) => {
     await page.goto('/p/harbour?view=build');
     await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
     await sleep(600);
@@ -985,13 +999,18 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     await detail(page).getByRole('button', { name: 'Simple', exact: true }).click();
     await expect(page.locator('.s-build-side')).toHaveCount(0);
     await sleep(600);
-    const r = await stopRecording(page), there = await stopPoint(page);
+    const r = await stopRecording(page), there = await stopPoint(page), o = there.map((x) => x.o);
     const ramp = Math.max(...steps(series(r.frames, 'thread', (l) => l.o)).map(Math.abs));      // the crossfade's own per-frame step: the thread's ramps, in and out
     expect(there.length, 'the spot was read').toBeGreaterThan(20);
-    expect(Math.min(...there), 'never blank there').toBeGreaterThan(0.39);
+    expect(Math.min(...o), 'never blank there').toBeGreaterThan(0.39);
+    expect(Math.min(...o), 'it dips there').toBeLessThan(0.45);
+    // what is at the spot (the lane's pane, the panel, the lane's pane again) changes twice, and only in frames drawn at the trough
+    const changed = there.flatMap((x, i) => (i && x.who !== there[i - 1].who ? [{ from: there[i - 1].who, to: x.who, o: x.o }] : []));
+    expect(changed.map((c) => `${c.from} to ${c.to}`), 'the lane gave way to the panel, and the panel to the lane').toEqual(['s-build-map to s-build-side', 's-build-side to s-build-map']);
+    expect(changed.map((c) => c.o.toFixed(2)).filter((v) => +v > TROUGH + SLACK), 'a change of what is there is never drawn above the trough').toEqual([]);
     // the dip is .6 deep over 120 ms: its own frames step by .3, a late frame by up to .5. A cut is the whole depth (.6 or more) in one frame.
-    expect(Math.max(...steps(there).map(Math.abs)), `no step there beyond the dip's own per-frame step (the thread's largest ramp is ${ramp.toFixed(2)})`).toBeLessThanOrEqual(Math.min(ramp + 0.03, 0.57));
-    expect(there[there.length - 1]).toBe(1);
+    expect(Math.max(...steps(o).map(Math.abs)), `no step there beyond the dip's own per-frame step (the thread's largest ramp is ${ramp.toFixed(2)})`).toBeLessThanOrEqual(Math.min(ramp + 0.03, 0.57));
+    expect(o[o.length - 1]).toBe(1);
   });
 
   test('Kiln.crossfade makes every change asked for, in the order asked: the ones asked in one dip land together at its trough, an instant one makes the waiting ones first', async ({ page }) => {
@@ -1914,13 +1933,47 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
     await page.mouse.move(2, 700);
   };
 
-  test('a thumbnail on the map is never dark in a frame the browser draws: Simple and Technical, and Build and Plan, both ways (no frame under 85% of the lower settled value)', async ({ page, request }) => {
+  test('every region whose picture changes with Simple and Technical dips with the thread and changes at the trough, in the frame where the thread’s change lands: the thread, the map, the spec or checks panel coming and going, the counts; what does not change stays at 1 (Plan and Build, both ways)', async ({ page, request }) => {
     test.setTimeout(240_000);
-    const switches: { name: string; view: 'plan' | 'build'; from: 'simple' | 'technical'; live?: boolean; act: () => Promise<void> }[] = [
-      { name: 'Plan, Simple to Technical', view: 'plan', from: 'simple', act: () => detail(page, 'Technical').click() },
-      { name: 'Plan, Technical to Simple', view: 'plan', from: 'technical', act: () => detail(page, 'Simple').click() },
-      { name: 'Build, Simple to Technical', view: 'build', from: 'simple', act: () => detail(page, 'Technical').click() },
-      { name: 'Build, Technical to Simple', view: 'build', from: 'technical', act: () => detail(page, 'Simple').click() },
+    for (const view of ['plan', 'build'] as const) {
+      await open(page, request, view, 'simple');
+      for (const to of ['Technical', 'Simple']) {   // one round trip that is not measured: the dev server compiles what a view has not shown yet, and that is a long frame in the swap
+        await detail(page, to).click();
+        await expect(page.locator('html')).toHaveAttribute('data-view', to.toLowerCase());
+        await sleep(900);
+      }
+      for (const [dir, to] of [['Simple to Technical', 'Technical'], ['Technical to Simple', 'Simple']] as const) {
+        const say = `${view}, ${dir}`;
+        await watch(page, { thread: '.s-thread', map: `.s-${view}-map`, panel: view === 'plan' ? '.s-plan-spec' : '.s-build-side', counts: `.s-${view}-counts`, head: `.s-${view}-head`, bar: '.k-topbar', composer: '.s-composer' });
+        await sleep(100);
+        await detail(page, to).click();
+        await expect(page.locator('html')).toHaveAttribute('data-view', to.toLowerCase());
+        await sleep(700);
+        const fs = await stopWatching(page);
+        const swap = changesAt(fs, 'thread', 'thread');
+        expect.soft(swap.length, `${say}: the thread changed (once)`).toBe(1);
+        expect.soft(Math.min(...fs.map((f) => f.at.thread!.o)), `${say}: the thread dipped to the trough`).toBeLessThan(TROUGH + 0.05);
+        for (const name of ['thread', 'map', 'panel', 'counts']) {
+          const ch = changesAt(fs, name, 'thread');
+          expect.soft(ch.length, `${say}: ${name} changed`).toBeGreaterThan(0);
+          for (const c of ch) expect.soft(c.o, `${say}: ${name} ${c.what} in the frame at ${Math.round(c.t)} ms, drawn at opacity ${c.o.toFixed(2)} (the most it may be is ${TROUGH + SLACK})`).toBeLessThanOrEqual(TROUGH + SLACK);
+          expect.soft(ch.map((c) => c.i), `${say}: ${name} changed in the frame where the thread's change landed (${swap.map((c) => c.i)})`).toEqual(swap.map((c) => c.i));
+          expect.soft(tracks(fs, name, 'thread'), `${say}: ${name} dips and rises with the thread`).toEqual([]);
+        }
+        expect.soft(changesAt(fs, 'panel', 'thread').map((c) => c.what), `${say}: the panel`).toEqual([to === 'Technical' ? 'came' : 'left']);
+        for (const name of ['head', 'bar', 'composer']) expect.soft(new Set(fs.map((f) => f.at[name]?.o)), `${say}: ${name} stays at full opacity in every frame`).toEqual(new Set([1]));
+      }
+    }
+  });
+
+  test('a thumbnail on the map is never darker in a frame the browser draws than the crossfade makes it: Simple and Technical (no frame under the map’s drawn opacity times the settled picture, less 3%), and Build and Plan (no frame under 85% of it)', async ({ page, request }) => {
+    test.setTimeout(240_000);
+    // `fade`: a crossfade, the map dips with the thread, so the floor is the picture at the opacity it is drawn at; a tab is not a crossfade, the map is never dimmer than 85% of its picture
+    const switches: { name: string; view: 'plan' | 'build'; from: 'simple' | 'technical'; live?: boolean; fade?: boolean; act: () => Promise<void> }[] = [
+      { name: 'Plan, Simple to Technical', view: 'plan', from: 'simple', fade: true, act: () => detail(page, 'Technical').click() },
+      { name: 'Plan, Technical to Simple', view: 'plan', from: 'technical', fade: true, act: () => detail(page, 'Simple').click() },
+      { name: 'Build, Simple to Technical', view: 'build', from: 'simple', fade: true, act: () => detail(page, 'Technical').click() },
+      { name: 'Build, Technical to Simple', view: 'build', from: 'technical', fade: true, act: () => detail(page, 'Simple').click() },
       { name: 'Build tab to Plan tab', view: 'build', from: 'simple', act: () => tab(page, 'Plan').click() },
       { name: 'Plan tab to Build tab', view: 'plan', from: 'simple', live: true, act: () => tab(page, 'Build').click() },
     ];
@@ -1943,20 +1996,38 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
         };
         requestAnimationFrame(frame);
       }, [THUMB, before] as const);
+      // two squares in the map's pane, one white and one black: how the pane is drawn in a frame is (white - black) / 255 there, whatever is behind it (the screencast stamps its frames later than the page makes them, so the page's own reading of its opacity cannot be set against them)
+      const probes = s.fade ? await page.evaluate((map) => {
+        const pane = document.querySelector<HTMLElement>(map)!;
+        pane.style.position = 'relative';   // (the squares sit in the pane's own corner: a pane that is dipping has a filter, and a filter holds a fixed element in its own box)
+        return [0, 1].map((k) => {
+          const d = document.createElement('div');
+          d.setAttribute('data-probe', '');
+          d.style.cssText = `position:absolute;left:${8 + k * 40}px;top:8px;width:28px;height:28px;pointer-events:none;z-index:5;background:${k ? '#000' : '#fff'}`;
+          pane.appendChild(d);
+          const r = d.getBoundingClientRect();
+          return { x: r.left + 6, y: r.top + 6, w: 16, h: 16 };
+        });
+      }, `.s-${s.view}-map`) : [];
       const shots = await film(page, async () => { await s.act(); await sleep(1500); }, 120);
       await expect(page.locator(THUMB)).toBeVisible();
       const after = await rectOf(page), at = await page.evaluate(() => (window as unknown as { __sw: { click: number; swap: number } }).__sw);
-      const L = await luma(page.context(), shots, [before, after], page.viewportSize()!);
+      const L = await luma(page.context(), shots, [before, after, ...probes], page.viewportSize()!);
       expect.soft(at.swap, `${s.name}: the page changed`).toBeGreaterThan(at.click);
       // every drawn frame shows the old picture (at its old place) until the page changes, then the new one (at its new place); the first frame after the change may still be the old
       // one (the browser draws once more while the page is being drawn), either is right for it
       const first = shots.findIndex((x) => x.t >= at.swap);
       const seen = L.map((r, i) => Math.round(i < first ? r[0] : i === first ? Math.max(r[0], r[1]) : r[1]));
       const lastBefore = shots.reduce((k, x, i) => (x.t < at.click ? i : k), 0);
-      const was = L[lastBefore][0], now = L[L.length - 1][1], floor = 0.85 * Math.min(was, now);   // `was`: the picture as it stood before the click
+      const was = L[lastBefore][0], now = L[L.length - 1][1], settled = Math.min(was, now);   // `was`: the picture as it stood before the click
+      // how the map was drawn in each frame the browser drew, read off the two squares in it (1 when the pane is at full opacity: the frames at the end)
+      const full = L[L.length - 1][2] - L[L.length - 1][3];
+      const o = L.map((r) => (s.fade ? Math.max(0, Math.min(1, (r[2] - r[3]) / full)) : 1)), floor = o.map((v) => (s.fade ? v * settled - 0.03 * settled : 0.85 * settled));
       expect.soft(was, `${s.name}: a lit picture to begin with`).toBeGreaterThan(100);
       expect.soft(now, `${s.name}: and one to end with`).toBeGreaterThan(100);
-      expect.soft(seen.filter((v) => v < floor), `${s.name}: the thumbnail's brightness in each drawn frame (floor ${Math.round(floor)}, swap at ${Math.round(at.swap - at.click)} ms): ${seen.join(' ')}`).toEqual([]);
+      if (s.fade) expect.soft(Math.min(...o), `${s.name}: the map dipped with the crossfade (drawn opacity in each frame: ${o.map((v) => v.toFixed(2)).join(' ')})`).toBeLessThan(TROUGH + 0.08);
+      const under = seen.map((v, i) => (v < floor[i] ? `${v} < ${Math.round(floor[i])} at ${Math.round(shots[i].t - at.click)} ms (map drawn at ${o[i].toFixed(2)})` : null)).filter(Boolean);
+      expect.soft(under, `${s.name}: the thumbnail's brightness in each drawn frame (settled ${Math.round(settled)}, swap at ${Math.round(at.swap - at.click)} ms): ${seen.join(' ')}`).toEqual([]);
     }
   });
 

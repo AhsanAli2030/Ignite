@@ -91,6 +91,71 @@ export async function stopRecording(page: Page): Promise<Recording> {
   return page.evaluate(() => { const r = (window as W).__motion!; r.stop?.(); return { frames: r.f, long: r.long, anims: r.anims, marks: r.marks }; });
 }
 
+/** What a region held in one animation frame: how it was drawn (its opacity times that of everything that holds it) and its picture (null: it was not in the page). */
+export type Held = { t: number; at: Record<string, { o: number; sig: string } | null> };
+type Watch = { on: boolean; t0: number; f: Held[]; stop?: () => void };
+
+/**
+ * Watches regions (name -> selector, the first match) frame by frame, read after every callback of the frame like `record`: each one's drawn opacity and a signature of its
+ * picture, which is its box, its words, how many elements it holds and the boxes of the map's pieces in it. A region whose signature differs from the frame before has changed in
+ * that frame, and `changesAt` says how it was drawn then. Until `stopWatching`.
+ */
+export async function watch(page: Page, targets: Record<string, string>) {
+  await page.evaluate(AFTER_FRAME);
+  await page.evaluate((targets) => {
+    const w = window as Window & AfterFrames & { __held?: Watch };
+    w.__held?.stop?.();
+    const t0 = performance.now(), rec: Watch = { on: true, t0, f: [] };
+    w.__held = rec;
+    // read a few microtasks after the callback of the frame: the work a change queues for itself (the map's own redraw, React's flush) is one landing, not two
+    const hook = (now: number) => { let n = 0; const hop = () => { if (++n < 5) queueMicrotask(hop); else if (rec.on) sample(now); }; queueMicrotask(hop); };
+    rec.stop = () => { rec.on = false; w.__afterFrames?.delete(hook); };
+    const box = (e: Element) => { const r = e.getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}`; };
+    const sample = (now: number) => {
+      const row: Held = { t: now - t0, at: {} };
+      for (const [name, sel] of Object.entries(targets)) {
+        const el = document.querySelector<HTMLElement>(sel);
+        if (!el) { row.at[name] = null; continue; }
+        let o = 1;
+        for (let e: Element | null = el; e; e = e.parentElement) o *= +getComputedStyle(e).opacity;
+        const pieces = [...el.querySelectorAll('.s-fm-node, .s-fm-rec, .s-fm-node__slot, .s-fm-sec')].map(box).join(';');
+        row.at[name] = { o, sig: [box(el), el.innerText, el.querySelectorAll('*').length, pieces].join('|') };
+      }
+      const last = rec.f[rec.f.length - 1];
+      if (last && last.t === row.t) rec.f[rec.f.length - 1] = row; else rec.f.push(row);
+    };
+    w.__afterFrames!.add(hook);
+    const frame = () => { if (rec.on) requestAnimationFrame(frame); };
+    requestAnimationFrame(frame);
+  }, targets);
+}
+
+export async function stopWatching(page: Page): Promise<Held[]> {
+  return page.evaluate(() => { const r = (window as Window & { __held?: Watch }).__held!; r.stop?.(); return r.f; });
+}
+
+/**
+ * The frames in which a watched region changed (it came into the page, left it, or its signature differs from the frame before), and how it was drawn in each: its own
+ * opacity, or for a region that has just left, the opacity of `like` in that frame (the region is gone, so it is read off the one that dips beside it: `tracks` checks that the
+ * two were the same in every frame the region was there).
+ */
+export function changesAt(fs: Held[], name: string, like: string) {
+  const out: { i: number; t: number; o: number; what: 'came' | 'left' | 'changed' }[] = [];
+  for (let i = 1; i < fs.length; i++) {
+    const a = fs[i - 1].at[name], b = fs[i].at[name];
+    if (!a && !b) continue;
+    const what = !a ? 'came' : !b ? 'left' : a.sig !== b.sig ? 'changed' : null;
+    if (what) out.push({ i, t: fs[i].t, what, o: b ? b.o : fs[i].at[like]?.o ?? 1 });
+  }
+  return out;
+}
+/**
+ * The frames in which a watched region was drawn at an opacity other than `like`'s by more than `tol`: it dips with it and rises with it when this is empty. (The frame in which a
+ * region comes into the page is not counted: it has no fade of its own to be part-way through, it is drawn at the trough, which `changesAt` holds to account.)
+ */
+export const tracks = (fs: Held[], name: string, like: string, tol = 0.05) =>
+  fs.filter((f, i) => i > 0 && fs[i - 1].at[name] && f.at[name] && f.at[like] && Math.abs(f.at[name]!.o - f.at[like]!.o) > tol).map((f) => `${Math.round(f.t)} ms: ${f.at[name]!.o.toFixed(2)} against ${f.at[like]!.o.toFixed(2)}`);
+
 /** Says "now" in the recording (from a test): the frame in which it was said is `frameOf(r, name)`. */
 export const mark = (page: Page, name: string) => page.evaluate((n) => { const r = (window as W).__motion!; r.marks[n] = performance.now() - r.t0; }, name);
 /** The index of the frame in which `name` was marked inside the page (the frame being made when the mark was taken: the first one whose time is later is the next). */
