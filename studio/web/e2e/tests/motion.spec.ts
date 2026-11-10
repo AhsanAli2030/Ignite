@@ -1987,6 +1987,45 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
     }
   });
 
+  test('a press in the middle of the rise turns it round from where the regions are drawn: the thread goes on down from its value, not back up and not to the trough in one frame, and comes up again to 1 (Plan)', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    await open(page, request, 'plan', 'simple');
+    for (const to of ['Technical', 'Simple']) {   // one round trip that is not measured: the dev server compiles what a view has not shown yet
+      await detail(page, to).click();
+      await expect(page.locator('html')).toHaveAttribute('data-view', to.toLowerCase());
+      await sleep(900);
+    }
+    // the press is made by the page, in the frame where it first sees the thread above .6 in its rise (a pointer would come a frame or two late)
+    await page.evaluate(() => {
+      const w = window as unknown as { __turn: { o: number }[]; __at: number }, rows: { o: number }[] = [], thread = document.querySelector('.s-thread')!, root = document.documentElement;
+      w.__turn = rows;
+      let pressed = false;
+      const frame = () => {
+        const o = +getComputedStyle(thread).opacity;
+        rows.push({ o });
+        if (!pressed && root.dataset.view === 'technical' && o > 0.6) {
+          pressed = true;
+          w.__at = rows.length - 1;
+          [...document.querySelectorAll<HTMLElement>('.k-topbar button')].find((b) => b.textContent!.trim() === 'Simple')!.click();
+        }
+        if (rows.length < 240) requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+    await detail(page, 'Technical').click();
+    await sleep(1500);
+    const { rows, at } = await page.evaluate(() => { const w = window as unknown as { __turn: { o: number }[]; __at: number }; return { rows: w.__turn, at: w.__at }; });
+    expect(at, 'the press was made in the rise').toBeGreaterThan(0);
+    await expect(page.locator('html')).toHaveAttribute('data-view', 'simple');
+    const was = rows[at].o, o = rows.slice(at + 1).map((r) => r.o), trough = o.findIndex((v) => v < TROUGH + 0.05);
+    expect(trough, 'the thread went down to the trough').toBeGreaterThan(0);
+    const down = o.slice(0, trough + 1);
+    expect(down[0], 'the frame after the press is not higher than the one before it (it was drawn at ' + was.toFixed(2) + ')').toBeLessThanOrEqual(was + 0.01);
+    expect((was - down[0]) / (was - TROUGH), `and it is not at the trough already: it goes on from where it was drawn (${down.map((v) => v.toFixed(2)).join(' ')})`).toBeLessThan(0.8);
+    expect(down.filter((v, i) => i && v > down[i - 1] + 0.02).length, 'it only goes down until the trough').toBe(0);
+    expect(o[o.length - 1], 'and it comes back to 1').toBe(1);
+  });
+
   test('the Plan spec whose reads finish after the swap fades in from the drawn value over the blank panel: no frame shows the document at more than the trough on its first frame, and it rises to 1 (slow reads)', async ({ page, request }) => {
     test.setTimeout(90_000);
     await page.route((u) => u.pathname.startsWith(`${MOCK}/projects/harbour/spec`), async (route) => {   // the list and the file: one after the other, each a long beat late (the press starts them, the swap is long over)
