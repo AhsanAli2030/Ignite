@@ -205,7 +205,8 @@ ${write}
   var TROUGH = 56;
   function land() { fade.timer = 0; clearTimeout(fade.slow); fadeMake(); rise(); }
   function wait() {
-    var t0 = performance.now(), tick = function (t) { if (t - t0 < TROUGH) fade.timer = requestAnimationFrame(tick); else land(); };
+    /* (t0: the time the dip's animations were given to start at, in glide) */
+    var t0 = document.timeline.currentTime != null ? document.timeline.currentTime : performance.now(), tick = function (t) { if (t - t0 < TROUGH) fade.timer = requestAnimationFrame(tick); else land(); };
     fade.timer = requestAnimationFrame(tick);
     fade.slow = setTimeout(function () { if (fade.timer) { cancelAnimationFrame(fade.timer); land(); } }, 300);   // (a page nobody is looking at draws no frames)
   }
@@ -252,7 +253,7 @@ ${write}
     extra.forEach(function (e) { if (!e.hasAttribute('data-k-fade')) { e.setAttribute('data-k-fade', ''); fade.temp.push(e); } });
     fade.changes.push(change);
     var dip = function () { root.setAttribute('data-k-fading', ''); };
-    if (fade.live.some(function (a) { return a.playState === 'running'; })) glide(regions(), dip); else dip();   // (a dip asked for in the middle of a rise goes down from where the regions are drawn)
+    glide(regions(), dip);   // the dip too is one start time for every region (a map's veil, never animated yet, began its CSS transition a frame or two late, and the change was made before it drew: .6 in one frame); asked in the middle of a rise, it goes down from where the regions are drawn
     if (fade.timer || fade.soon) return;
     // the regions are already at the trough (the change before this one is made, they have not begun to rise): this one lands on the next frame, not after a dip of its own
     if (fade.rise) { fade.soon = requestAnimationFrame(function () { fade.soon = 0; fadeMake(); rise(); }); return; }
