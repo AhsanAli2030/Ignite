@@ -8,6 +8,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -19,6 +20,7 @@ import { useMounted } from '@/lib/hooks/use-mounted';
 import { authService } from '@/lib/services/auth.service';
 import { returnPath } from '@/lib/services/session';
 import { useAuthStore } from '@/lib/stores/auth.store';
+import { arrived } from '@/lib/studio/person';
 
 const loginSchema = z.object({
   email: z.string().trim().min(1, 'Enter your email').regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'That doesn’t look like an email address'),
@@ -52,6 +54,7 @@ const destination = () => returnPath(new URLSearchParams(window.location.search)
 
 export default function LoginPage() {
   const router = useRouter();
+  const qc = useQueryClient();
   const login = useAuthStore((s) => s.login);
   const signedIn = useAuthStore((s) => s.isAuthenticated);
   const hasHydrated = useAuthStore((s) => s.hasHydrated);
@@ -85,6 +88,7 @@ export default function LoginPage() {
     setBusy(who);
     try {
       const res = await authService.login({ email: v.email.trim(), password: v.password });
+      arrived(qc, res.user.id);   // not the person who was here: what they left goes before Home is drawn
       login(res.user);
       router.replace(destination());   // stays busy: the page is leaving
     } catch (e) {

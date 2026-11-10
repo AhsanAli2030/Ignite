@@ -1,9 +1,11 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { Menu, MenuItem, MenuSection, MenuSep } from '@/components/kiln/menu';
 import { authService } from '@/lib/services/auth.service';
+import { forgetPerson } from '@/lib/studio/person';
 import { useAuthStore } from '@/lib/stores';
 
 /**
@@ -13,11 +15,13 @@ import { useAuthStore } from '@/lib/stores';
 export function AccountMenu({ workspace }: { workspace?: { onSearch: () => void; onSwap: () => void } }) {
   const { user, logout, hasRole } = useAuthStore();
   const router = useRouter();
+  const qc = useQueryClient();
   const path = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
   const initials = user ? `${user.firstName[0] ?? ''}${user.lastName[0] ?? ''}`.toUpperCase() : '';
   const signOut = async () => {
     await authService.logout();
+    forgetPerson(qc);   // before Sign in is shown: the next person never sees this one's projects or words
     logout();
     router.replace('/login');
   };
