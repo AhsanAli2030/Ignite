@@ -107,7 +107,10 @@ export async function watch(page: Page, targets: Record<string, string>) {
     w.__held?.stop?.();
     const t0 = performance.now(), rec: Watch = { on: true, t0, f: [] };
     w.__held = rec;
-    // read a few microtasks after the callback of the frame: the work a change queues for itself (the map's own redraw, React's flush) is one landing, not two
+    // read a few microtasks after the callback of the frame: the work a change queues for itself (the map's own redraw, React's flush) is one landing, not two.
+    // A microtask runs after everything already queued, and each link of such a chain (React's flush, an effect, the map's redraw) queues the next one when it runs, so
+    // every hop lets one more link in before the read. 5 is a margin chosen by hand, not a measured depth: the chains here are shorter. A longer chain would be read
+    // before it has landed (a landing seen as two), and this is the number to raise.
     const hook = (now: number) => { let n = 0; const hop = () => { if (++n < 5) queueMicrotask(hop); else if (rec.on) sample(now); }; queueMicrotask(hop); };
     rec.stop = () => { rec.on = false; w.__afterFrames?.delete(hook); };
     const box = (e: Element) => { const r = e.getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}`; };

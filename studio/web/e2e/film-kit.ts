@@ -16,11 +16,14 @@ export async function film(page: Page, run: () => Promise<void>, tail = 150): Pr
     shots.push({ t: (f.metadata.timestamp ?? Date.now() / 1000) * 1000, data: f.data });
     void cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
   });
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90, everyNthFrame: 1 });
-  await run();
-  await sleep(tail);
-  await cdp.send('Page.stopScreencast').catch(() => {});
-  await cdp.detach().catch(() => {});
+  try {
+    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90, everyNthFrame: 1 });
+    await run();
+    await sleep(tail);
+  } finally {   // a step that throws must not leave the screencast running and the session attached for the rest of the test
+    await cdp.send('Page.stopScreencast').catch(() => {});
+    await cdp.detach().catch(() => {});
+  }
   return shots;
 }
 

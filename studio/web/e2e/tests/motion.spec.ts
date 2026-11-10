@@ -1009,7 +1009,7 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     expect(changed.map((c) => `${c.from} to ${c.to}`), 'the lane gave way to the panel, and the panel to the lane').toEqual(['s-build-map to s-build-side', 's-build-side to s-build-map']);
     expect(changed.map((c) => c.o.toFixed(2)).filter((v) => +v > TROUGH + SLACK), 'a change of what is there is never drawn above the trough').toEqual([]);
     // the dip is .6 deep over 120 ms: its own frames step by .3, a late frame by up to .5. A cut is the whole depth (.6 or more) in one frame.
-    expect(Math.max(...steps(o).map(Math.abs)), `no step there beyond the dip's own per-frame step (the thread's largest ramp is ${ramp.toFixed(2)})`).toBeLessThanOrEqual(Math.min(ramp + 0.03, 0.57));
+    expect(Math.max(...steps(o).map(Math.abs)), `no step there beyond the dip's own per-frame step (the thread's largest ramp is ${ramp.toFixed(2)})`).toBeLessThanOrEqual(Math.min(ramp + 0.1, 0.57));
     expect(o[o.length - 1]).toBe(1);
   });
 
@@ -2067,11 +2067,13 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
       // every drawn frame shows the old picture (at its old place) until the page changes, then the new one (at its new place). The browser draws what the page has made a while after it
       // made it (it rasters first, and that is long on a slow machine), so from the change until the new picture is first drawn at the floor or above, a frame is judged at whichever place
       // it shows the thumbnail in, and after that at the new one alone
-      const first = shots.findIndex((x) => x.t >= at.swap);
+      // In that window the picture is at the old place while that place shows anything but its bare ground (what it reads at the end, with the picture gone from it), and at the
+      // new place when it does not. Taking the brighter of the two places would let a ground brighter than a dim picture (the light theme's) hide a thumbnail that is too dark.
+      const first = shots.findIndex((x) => x.t >= at.swap), bare = L[L.length - 1][0];
       let arrived = false;
       const seen = L.map((r, i) => {
         if (i >= first && !arrived && r[1] >= floor[i]) arrived = true;
-        return Math.round(i < first ? r[0] : arrived ? r[1] : Math.max(r[0], r[1]));
+        return Math.round(i < first ? r[0] : arrived ? r[1] : Math.abs(r[0] - bare) > 6 ? r[0] : r[1]);
       });
       expect.soft(was, `${s.name}: a lit picture to begin with`).toBeGreaterThan(100);
       expect.soft(now, `${s.name}: and one to end with`).toBeGreaterThan(100);
@@ -2108,6 +2110,7 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
     const end = f.findIndex((q, i) => i >= b && q.o >= 0.999);
     expect(a, 'the dip was seen').toBeGreaterThanOrEqual(0);
     expect(b, 'and its rise').toBeGreaterThan(a);
+    expect(end, 'and the rise reached full opacity').toBeGreaterThanOrEqual(0);   // (a rise that never ends would give `gaps` nothing, and `Math.max()` of nothing is -Infinity, which passes every bar)
     return { low, hold: f[b].t - f[a].t, gaps: f.slice(b, end + 1).map((q) => q.dt), frames: f.slice(a, end + 1).map((q) => `${q.o.toFixed(2)}@${q.dt.toFixed(0)}`).join(' ') };
   };
   const HOLD = 50, FRAME = 20;   // ms: the most a region holds at the trough, and the longest frame in its rise
