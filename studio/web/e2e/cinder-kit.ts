@@ -14,7 +14,7 @@ export const ANCHOR: [number, number] = [16 * SCALE, 23 * SCALE];
 
 export type Frame = {
   t: number; x: number; y: number;                         // where its base sits, drawn (px)
-  o: number;                                               // the opacity of Cinder as a whole
+  o: number;                                               // the opacity of Cinder as a whole (0 once its layer is hidden: a hidden layer fades out first, then is visibility: hidden)
   mode: string; pose: string; mood: string; shown: boolean; look: [number, number];
   so: number; sx: number; sy: number; ssx: number;         // its shadow: opacity, position, scale
   svg: string;                                             // the sprite as drawn this frame
@@ -43,7 +43,7 @@ export async function recordFromLoad(page: Page) {
       if (!body || !wrap || !sh || !svg || !window.Kiln) return;
       const at = (el: HTMLElement) => { const t = getComputedStyle(el).transform; if (!t || t === 'none') return [0, 0, 1]; const m = new DOMMatrix(t); return [m.m41, m.m42, m.a]; };
       const s = window.Kiln.cinder.live().state(), [bx, by] = at(body), [sx, sy, ssx] = at(sh), pr = s.perch?.isConnected ? s.perch.getBoundingClientRect() : null;
-      const row = { ink: null, clipTop: null, clipped: false, pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: wrap.closest<HTMLElement>('.k-cinder-layer')!.hidden ? 0 : +getComputedStyle(wrap).opacity, mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML };
+      const row = { ink: null, clipTop: null, clipped: false, pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: (() => { const l = getComputedStyle(wrap.closest<HTMLElement>('.k-cinder-layer')!); return l.display === 'none' || l.visibility === 'hidden' ? 0 : +getComputedStyle(wrap).opacity; })(), mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML };
       const last = rec.f[rec.f.length - 1];
       if (last && last.t === now) rec.f[rec.f.length - 1] = row; else rec.f.push(row);
     };
@@ -83,7 +83,7 @@ export async function record(page: Page) {
         const m = /inset\(([\d.]+)px/.exec(getComputedStyle(wrap).clipPath), mm = /inset\(([\d.]+)px ([\d.]+)px ([\d.]+)px ([\d.]+)px\)/.exec(getComputedStyle(wrap).clipPath);
         let clipped = false;
         if (mm) { const bb = body.getBoundingClientRect(), [ct, cr, cb, cl] = mm.slice(1).map(Number); clipped = bb.right <= cl || bb.left >= innerWidth - cr || bb.bottom <= ct || bb.top >= innerHeight - cb; }
-        const row: Frame = { ink: ink === Infinity ? null : ink, clipTop: m ? +m[1] : null, clipped, pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: wrap.closest<HTMLElement>('.k-cinder-layer')!.hidden ? 0 : +getComputedStyle(wrap).opacity, mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML };
+        const row: Frame = { ink: ink === Infinity ? null : ink, clipTop: m ? +m[1] : null, clipped, pt: pr ? pr.top : null, pl: pr ? pr.left : null, pw: pr ? pr.width : null, t: now, x: bx + anchor[0], y: by + anchor[1], o: (() => { const l = getComputedStyle(wrap.closest<HTMLElement>('.k-cinder-layer')!); return l.display === 'none' || l.visibility === 'hidden' ? 0 : +getComputedStyle(wrap).opacity; })(), mode: s.mode, pose: s.pose, mood: s.mood, shown: s.shown, look: s.look, so: +getComputedStyle(sh).opacity, sx, sy, ssx, svg: svg.innerHTML };
         rec.layout.add(LAYOUT.map((k) => { const el = q(k)!, cs = getComputedStyle(el); return [cs.width, cs.height, cs.left, cs.top, cs.right, cs.bottom, cs.margin, cs.padding].join(','); }).join('|'));
         const last = rec.f[rec.f.length - 1];
         if (last && last.t === now) rec.f[rec.f.length - 1] = row; else rec.f.push(row);
@@ -279,6 +279,48 @@ export function risesAfterFalling(fs: Frame[], from = 0) {
   }
   return bad;
 }
+
+/** The velocity (px/ms) of the drawn body in each frame after the first, read from the frames' own times (a frame the page dropped does not read as a change of speed). */
+export const velocities = (fs: Frame[]) => fs.slice(1).map((f, i) => { const dt = Math.max(1, f.t - fs[i].t); return { t: f.t, dt, vx: (f.x - fs[i].x) / dt, vy: (f.y - fs[i].y) / dt }; });
+/** The most the speed may change from one frame to the next across a push-off (px/ms): the legs extend over 2 to 4 frames, so it rises in steps of a third to a half of the launch speed at most. */
+export const PUSH_STEP = 0.45;
+/**
+ * A hop from rest is a push, never a throw (Cinder is on its perch, feet touching, while the body speeds up from rest to the speed the arc leaves at). `fs`: frames of one move
+ * that starts at rest. Looks at the frames from the first one in which the body moves to the last of its first flight, and returns what broke, as text: the speed does not rise
+ * across the first three moving frames; the velocity changes from one frame to the next by more than PUSH_STEP (from rest to the landing: that includes the leap from the
+ * take-off); the pose goes from the crouch straight to the stretch (it blends: crouch, plain body, stretch).
+ */
+export function pushOff(fs: Frame[]) {
+  const bad: string[] = [], go = fs.findIndex((f, i) => i > 0 && (f.x !== fs[i - 1].x || f.y !== fs[i - 1].y));
+  if (go < 0) return ['it never moved'];
+  const land = fs.findIndex((f, i) => i > go && f.mode === 'rest'), end = land < 0 ? fs.length : land;
+  const v = [{ t: fs[go - 1].t, dt: 16.7, vx: 0, vy: 0 }, ...velocities(fs.slice(go - 1, end))], sp = v.map((q) => Math.hypot(q.vx, q.vy));
+  if (!(sp[1] < sp[2] && sp[2] < sp[3])) bad.push(`the speed does not rise across the first three moving frames: ${sp.slice(1, 5).map((s) => s.toFixed(3)).join(' ')} px/ms`);
+  for (let i = 1; i < v.length; i++) { const dv = Math.hypot(v[i].vx - v[i - 1].vx, v[i].vy - v[i - 1].vy); if (dv > PUSH_STEP) bad.push(`frame ${i - 1} of the move (${Math.round(v[i].t - fs[go].t)} ms): the velocity changed by ${dv.toFixed(3)} px/ms`); }
+  const poses = fs.slice(go - 1, end).map((f) => f.pose), stretch = poses.indexOf('stretch');
+  if (stretch > 0 && !poses.slice(0, stretch).includes('n')) bad.push(`crouch to stretch with nothing between: ${poses.slice(0, stretch + 1).join(' ')}`);
+  return bad;
+}
+/** The largest acceleration (px/ms²) any force of the model puts on Cinder in the air: gravity (up to 0.006) and, beyond it, one steering push within the planner's budget (0.012). */
+export const A_MAX = 0.018;
+/**
+ * No velocity change without a force. `fs`: frames of a free flight, from the last frame before it (the last carried one, say) to the last one in the air. In every frame the
+ * velocity (px/ms) may differ from the frame before's by no more than A_MAX x the time between them, and what whole-pixel positions can hide (each reading is off by up to a
+ * pixel, so a change by 2.8 / dt; pairs of frames the page dropped or doubled are not read). Returns what broke, as text: a body pushed off the air itself, a velocity swapped.
+ */
+export function impulses(fs: Frame[], aMax = A_MAX) {
+  const v = velocities(fs), bad: string[] = [];
+  for (let i = 1; i < v.length; i++) {
+    if (Math.abs(v[i].dt - 16.7) > 6 || Math.abs(v[i - 1].dt - 16.7) > 6) continue;           // a frame the page dropped or doubled is not a reading of the speed
+    const dt = (v[i].dt + v[i - 1].dt) / 2, dv = Math.hypot(v[i].vx - v[i - 1].vx, v[i].vy - v[i - 1].vy), room = aMax * dt + 2.83 / dt;
+    if (dv > room) bad.push(`frame ${i} (${Math.round(v[i].t - fs[0].t)} ms): the velocity changed by ${dv.toFixed(3)} px/ms, ${(v[i - 1].vx).toFixed(2)},${(v[i - 1].vy).toFixed(2)} to ${(v[i].vx).toFixed(2)},${(v[i].vy).toFixed(2)}; the forces allow ${room.toFixed(3)}`);
+  }
+  return bad;
+}
+/** How long a hop from rest spends in its push before the arc starts (ms, at most 66, about 50): a delay "into the flight" counts from the end of it. */
+export const PUSH_MS = 50;
+/** The first frame of the arc of the flight that is in the air at frame `k`: the push (at most four frames) is not on the arc. */
+export const arcStart = (fs: Frame[], k: number) => { let a = k; while (a > 0 && fs[a - 1].mode === 'air') a--; return Math.min(k, a + 4); };
 
 /**
  * A hand that is exactly as fast as the test says: PointerEvents dispatched on Cinder's body, one per animation frame, so the speed is (step / one frame)
