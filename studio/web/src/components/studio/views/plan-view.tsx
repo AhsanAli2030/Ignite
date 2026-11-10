@@ -14,6 +14,7 @@ import { Split } from '@/components/kiln/split';
 import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
+import { useSpecDoc } from '@/components/studio/spec/use-spec-doc';
 import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { usePlan } from '@/components/studio/thread/plan';
 import type { PlanRun } from '@/components/studio/thread/plan-run';
@@ -94,6 +95,7 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
   const [map, setMap] = useState<FlowMapEngine | null>(null);   // as state: a map made again (StrictMode's second mount) gets the run too
   const spec = useRef<SpecPick>(null);
   const splits = useSplits();
+  useSpecDoc(slug, !!p && !site);   // the spec panel's own reads, made while it is not there: it arrives (Simple to Technical) with its document, not filling in a beat later, at full opacity
 
   // the newest run drives the map: a map drawn again (new data, Simple ↔ Technical, another run) is brought up to date at once
   useLayoutEffect(() => {
@@ -122,8 +124,8 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
           key: 'tplan', label: 'Resize the map and the spec', kind: 'line', def: 'calc(100% - 361px)', min: { a: 560, b: 320 },
           fold: { a: { icon: 'flow-arrow', label: 'Map' }, b: { icon: 'file-text', label: 'Spec' } },
         }}
-        a={{ className: 's-plan-map', label, live: !!run?.live, children: <>{flow}{!tech && <Unreadable open={plan.unreadable} />}</> }}
-        b={tech ? { className: 's-plan-spec', label: 'Spec', children: <PlanSpecPanel key={slug} ref={spec} slug={slug} data={data} /> } : undefined}
+        a={{ className: 's-plan-map', label, live: !!run?.live, fade: true, children: <>{flow}{!tech && <Unreadable open={plan.unreadable} />}</> }}
+        b={tech ? { className: 's-plan-spec', label: 'Spec', fade: true, children: <PlanSpecPanel key={slug} ref={spec} slug={slug} data={data} /> } : undefined}
       />
       </div>
     </div>

@@ -18,9 +18,10 @@ const read = (): Detail => (document.documentElement.dataset.view === 'technical
 let asked: Detail | null = null;
 
 /**
- * Pointer: only the regions that change (`[data-k-fade]`: Home and Settings, and in the workspace the thread, the panes that read differently and the
- * counts; never the preview, the bar or the composer, nor a panel that comes or goes with it, the spec and the checks: it is new or gone, and the
- * map's lane it takes the place of is at full strength, so a dipped panel would be a cut of .6 in one frame) blur out, the view changes, and they come back (Kiln.crossfade). From a key, or when the view
+ * Pointer: every region whose picture changes dips (`[data-k-fade]`: Home and Settings, and in the workspace the thread, the counts, the panes that read
+ * differently, the map on Plan and Build, and the spec or checks panel that comes or goes with it) and changes at the trough, in the frame where the thread's
+ * change lands: the panel is made and the map is laid out into its narrower pane there, hidden by the dip, and they all come back together (Kiln.crossfade).
+ * What does not change (the preview, the bar, the composer) stays at full strength. From a key, or when the view
  * is already this one, it just changes: no animation for what keys do. The control that asked (`useDetailChoice`) answers the press at once; the
  * content (`useDetail`, `data-view`) follows when the page is clear.
  */

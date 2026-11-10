@@ -130,8 +130,8 @@ export default function BuildView() {
           key: 'tbuild', label: 'Resize the map and the checks', kind: 'line', def: 'calc(100% - 361px)', min: { a: 480, b: 320 },
           fold: { a: { icon: 'flow-arrow', label: 'Map' }, b: { icon: 'list-checks', label: 'Checks and log' } },
         }}
-        a={{ className: 's-build-map', label: site ? SITE_MAP_LABEL : MAP_LABEL, children: <>{flow}<Unreadable open={plan.unreadable} /></> }}
-        b={detail === 'technical' ? { className: 's-build-side', label: 'Checks and log', live: !!run?.live, children: <BuildTechPanel run={run} site={site} /> } : undefined}
+        a={{ className: 's-build-map', label: site ? SITE_MAP_LABEL : MAP_LABEL, fade: true, children: <>{flow}<Unreadable open={plan.unreadable} /></> }}
+        b={detail === 'technical' ? { className: 's-build-side', label: 'Checks and log', live: !!run?.live, fade: true, children: <BuildTechPanel run={run} site={site} /> } : undefined}
       />
       </div>
     </div>

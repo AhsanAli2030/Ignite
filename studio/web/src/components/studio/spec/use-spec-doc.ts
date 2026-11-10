@@ -32,15 +32,15 @@ const NONE: SpecVersion[] = [];
  * shown first. Another version loading keeps the document on screen (`busy`) and swaps when it is there, so the page never jumps; a
  * file the version lacks, or one that did not load, is one sentence.
  */
-export function useSpecDoc(slug: string) {
-  const [list] = useSpecList(slug);
+export function useSpecDoc(slug: string, enabled = true) {
+  const [list] = useSpecList(slug, enabled);
   const versions = list.data?.versions ?? NONE;
   const current = list.data?.current ?? null;
   const latest = versions.at(-1)?.version;
   const [asked, setAsked] = useState<number | 'current' | null>(null);
   const viewing = shownVersion(versions, asked, current);
   // with no version the API answers with the spec as a stopped run left it, else the latest version: that is the list's own tree
-  const tree = useSpec(slug, typeof viewing !== 'number' || (viewing === latest && !current) ? undefined : viewing);
+  const tree = useSpec(slug, typeof viewing !== 'number' || (viewing === latest && !current) ? undefined : viewing, enabled);
   const files = useMemo(() => (tree.data?.tree ? flatten(tree.data.tree) : []), [tree.data]);
   const [chosen, setChosen] = useState<string | null>(null);
   const first = files.find((f) => f.startsWith('modules/')) ?? files.find((f) => f === 'README.md') ?? files[0] ?? null;
@@ -53,8 +53,8 @@ export function useSpecDoc(slug: string) {
   const [compare, setCompare] = useState(false);
   const comparing = compare && can;
   const at: SpecAt | undefined = viewing === 'current' ? { current: current!.jobId } : viewing;
-  const cur = useSpecFile(slug, path, at);
-  const old = useSpecFile(slug, path, comparing ? base : undefined, comparing);
+  const cur = useSpecFile(slug, path, at, enabled);
+  const old = useSpecFile(slug, path, comparing ? base : undefined, enabled && comparing);
 
   const isJson = !!path?.endsWith('.json');
   const now = cur.data?.content;
