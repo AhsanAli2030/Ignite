@@ -461,7 +461,7 @@
     var M = Motion, slack = M.point({ response: 0.3 }), hang = M.spring({ response: 0.3 }), track = M.tracker(), mv = [0, 0], flying = null, fading = false;
     var lastFrame = 0, lastPos = null, frameNo = 0, scrollFrame = -1, drivenUntil = 0, shownAt = 0, pt = [0, 0], clipKey = '', movedPrev = false, late = false, gAir = 0.0026, held = null;
     var path = [], onward = false;   // path: where it has been in the air since it left the ground (a new arc never crosses it); onward: it landed with a newer trip waiting (the next hop is a bounce)
-    var gen = 0, jobs = [], raf = 0, tracking = 0, trip = null, busy = false, idleAct = false, running = null, waiting = false, lastR = null, hiddenSince = 0, settleAt = 0;
+    var gen = 0, jobs = [], raf = 0, tracking = 0, trip = null, busy = false, idleAct = false, running = null, waiting = false, lastR = null, hiddenSince = 0, settleAt = 0, handDown = false;
     var nextFidget = Date.now() + 4000, nextBlink = cTick + 20, blinkTo = 0, idleLook = null, idleLookUntil = 0, lastWander = Date.now(), heldUntil = 0;
     var clips = typeof WeakMap === 'function' ? new WeakMap() : null, ro = 'ResizeObserver' in window ? new ResizeObserver(function () { startTrack(); settleAt = Date.now() + 400; }) : null;
     var measure = document.createElement('canvas').getContext('2d'), lastKey = '';
@@ -1328,7 +1328,7 @@
       if (work && el !== work && edgeSeen(work) && open(work, mid(work).x)) { travel(seatFor(work)); return; }   // its work came into sight
       if (c.mood === 'idle' && !dozing && !hover && now - Math.max(lastInput, lastCall) > api.dozeAfter) { dozing = true; idleLook = null; place(); }
       if (hover || now - typedAt < 2000) return;
-      if (settleAt && now > settleAt || cTick % 45 === 0) {   // after layout settles, and now and then: is the spot still clear?
+      if (!handDown && (settleAt && now > settleAt || cTick % 45 === 0)) {   // after layout settles, and now and then: is the spot still clear? Not with a button down: the hand is moving the layout (a pane's edge), and a hop of its own would leave the perch it rides
         settleAt = 0;
         var sp = spot(el, st.seat.px);
         if (sp.now > 40 && sp.hit < sp.now * 0.5 && Math.abs(sp.px - st.seat.px) > 4) { travel({ el: el, px: sp.px }); return; }
@@ -1341,6 +1341,7 @@
     }
 
     document.addEventListener('pointermove', function (e) { pointer = { x: e.clientX, y: e.clientY }; pointerAt = Date.now(); input(); if (e.buttons && st.mode === 'rest') { drivenUntil = performance.now() + 300; startTrack(); } }, { passive: true });   // a drag elsewhere (a pane's edge) moves the perch: followed 1:1
+    ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach(function (t) { document.addEventListener(t, function (e) { handDown = e.buttons !== 0; }, { passive: true, capture: true }); });   // a button is down somewhere: the hand is on something
     document.addEventListener('pointerover', function (e) { hovCtl = e.target.closest && !layer.contains(e.target) ? e.target.closest(C_CTL) : null; }, { passive: true });
     ['pointerdown', 'keydown', 'wheel'].forEach(function (t) { document.addEventListener(t, input, { passive: true, capture: true }); });
     document.addEventListener('input', function (e) {
