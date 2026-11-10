@@ -9,6 +9,8 @@ import { JobsService } from '../src/studio/jobs/jobs.service';
 import { APP_ASSETS, SPECS } from '../src/studio/paths';
 import { ASSET_GONE, ASSET_PENDING, MAX_ASSETS, MAX_VISION_IMAGES, REMOVED_IMAGE, attachmentsNote, visionPicks, type ChangeContextAsset } from '../src/studio/shared';
 import { snapshotSpec } from '../src/studio/spec-versions';
+import chassis from '../../../apps/web/next.config';
+import sitekit from '../../sitekit/next.config';
 
 /**
  * A project's images (spec §11.7, item 3) on plain inputs: temp folders for every root, no Nest, no database. One store holds a
@@ -98,8 +100,10 @@ describe('what an upload is', () => {
       '<svg xmlns="http://www.w3.org/2000/svg"><rect/>',                              // not well-formed: never guessed at
       '<svg xmlns="http://www.w3.org/2000/svg" onload=alert(1)><rect/></svg>',
       svg('<rect/>') + '<svg xmlns="http://www.w3.org/2000/svg"/>',                   // a second document
+      svg(`<style>@im<!-- -->port 'https://evil.example/x.css';</style>`),             // a rule split by a comment
     ]) expect(refused(() => store.add(APP, up('logo.svg', Buffer.from(bad)), {})).message, bad).toBe('That SVG contains scripts or embedded pages, so it can’t be used');
     expect(refused(() => store.add(APP, up('logo.svg', Buffer.from(svg('<rect/>').replace('<svg', '<!DOCTYPE svg [<!ENTITY x "y">]><svg'))), {})).getStatus()).toBe(400);   // a DTD of its own: not read as an SVG at all
+    expect(refused(() => store.add(APP, up('logo.svg', Buffer.from(`<!DOCTYPE svg SYSTEM "x><svg xmlns='http://www.w3.org/2000/svg'/><!--">\n${svg('<script>alert(document.domain)</script>')}\n<!-- x -->`)), {})).getStatus()).toBe(400);   // a ">" in a DOCTYPE's literal hides a real document behind a fake root
     expect(store.list(APP)).toEqual([]);
     // what a drawing tool writes is kept: gradients, a style with classes, a use of its own symbols, a raster inside, a link to itself, an animation of a colour
     for (const good of [
@@ -586,5 +590,11 @@ describe('the job view and the change request', () => {
     const j = new JobsService({ buildJob: { findMany: async (q: unknown) => { asked = q; return [{ assets: ['photo1', 'photo2'] }, { assets: ['photo2'] }, { assets: null }]; } } } as never, {} as never, {} as never, {} as never, store);
     expect(await j.attachedToRunning('p1')).toEqual(['photo1', 'photo2']);
     expect(asked).toMatchObject({ where: { projectId: 'p1', kind: 'CHANGE', status: { in: ['QUEUED', 'RUNNING'] } } });
+  });
+});
+
+describe('what a generated app serves', () => {
+  test('/media is sandboxed, in a new app (the chassis config it is copied from) and in a site (the kit, refreshed on every build)', async () => {
+    for (const config of [chassis, sitekit]) expect(await config.headers!()).toEqual([{ source: '/media/:path*', headers: [{ key: 'Content-Security-Policy', value: 'sandbox' }] }]);
   });
 });
