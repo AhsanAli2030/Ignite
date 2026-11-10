@@ -599,8 +599,8 @@ export function useRemoveAsset(slug: string) {
 /** A stream the server had started, cut off before its end (the network failed under it): what was sent may still be running there. */
 export class StreamDropped extends Error {}
 
-/** Reads a text/event-stream body frame by frame. */
-async function* frames(res: Response): AsyncGenerator<unknown> {
+/** Reads a text/event-stream body frame by frame. A frame that is not JSON (a proxy, a partial write) is logged and skipped: one bad frame never ends the turn. */
+export async function* frames(res: Response): AsyncGenerator<unknown> {
   const reader = res.body!.getReader();
   const dec = new TextDecoder();
   let buf = '';
@@ -616,7 +616,10 @@ async function* frames(res: Response): AsyncGenerator<unknown> {
       const frame = buf.slice(0, i);
       buf = buf.slice(i + 2);
       const data = frame.split('\n').filter((l) => l.startsWith('data: ')).map((l) => l.slice(6)).join('\n');
-      if (data) yield JSON.parse(data);
+      if (!data) continue;
+      let event: unknown;
+      try { event = JSON.parse(data); } catch { console.warn('Studio skipped a frame that was not an event:', data.slice(0, 200)); continue; }
+      yield event;
     }
   }
 }
