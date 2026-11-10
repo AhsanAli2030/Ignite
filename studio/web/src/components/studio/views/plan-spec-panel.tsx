@@ -6,7 +6,7 @@
  * picker, and Compare for what a version changed (use-spec-doc.ts holds which one is read). The map is the navigator:
  * `pick(key)` opens a page's module or the data model for a record, and says whether it found one.
  */
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { MapData } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { tip } from '@/components/kiln/tooltip-attrs';
@@ -108,13 +108,20 @@ export function PlanSpecPanel({ slug, data, ref }: { slug: string; data: MapData
   useEffect(() => { scroll.current?.scrollTo({ top: 0 }); }, [path]);
   const added = useMemo(() => (view?.kind === 'md' && view.compare ? addedLines(view.compare.diff) : undefined), [view]);
 
-  if (!path) return <div className="k-specdoc k-specdoc--flush"><div className="k-specdoc__empty"><span>{empty}</span></div></div>;
+  // Until the panel has something to show (the reads of a slow API end after the swap, the panel's own dip is over) it is blank, in the pane's own surface; what it shows then
+  // crosses to it by a fade over dur-base from wherever it is drawn (plan-view.css), never at full strength in the frame it comes. A file loading in place later is not an arrival.
+  const ready = path ? !!view : !!empty;
+  const [shown, setShown] = useState(ready);
+  if (ready && !shown) setShown(true);
+  const blank = !ready && !shown;
+  const wrap = (children: ReactNode) => <div className="s-plan-doc" data-ready={!blank || undefined}>{children}</div>;
+  if (!path || blank) return wrap(<div className="k-specdoc k-specdoc--flush"><div className="k-specdoc__empty"><span>{empty}</span></div></div>);
   const list = <Files files={files} sel={path} onPick={choose} />;
   const picker = viewing === undefined ? null : <VersionPick versions={doc.versions} viewing={viewing} current={doc.current} titles={doc.titles} onPick={doc.pick} compare={doc.compare} />;
 
   if (path.endsWith('.json')) {
     const c = view?.kind === 'json' ? view.compare : null, lines = c && !c.diff.capped;
-    return (
+    return wrap(
       <figure className={`k-code k-code--flush${lines ? ' k-code--diff' : ''}`} data-doc>
         <div className="k-code__head">
           <Icon name={lines ? 'git-diff' : 'brackets-curly'} /><Path full={root + path} kind="code" />
@@ -130,7 +137,7 @@ export function PlanSpecPanel({ slug, data, ref }: { slug: string; data: MapData
     );
   }
   const c = view?.kind === 'md' ? view.compare : null;
-  return (
+  return wrap(
     <div className="k-specdoc k-specdoc--flush" data-doc {...(c ? { 'data-compare': '' } : {})}>
       <header className="k-specdoc__head"><Icon name="file-text" /><Path full={root + path} kind="specdoc" />{list}{picker}</header>
       <div className="k-specdoc__note" role="status">
