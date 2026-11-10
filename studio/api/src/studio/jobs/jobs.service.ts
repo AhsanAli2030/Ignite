@@ -9,7 +9,7 @@ import { AssetsService, assetKeys } from '../assets.service';
 import { approveBrief } from '../brief-write';
 import { GEN, GEN_SITES, SITE_SPECS, SPECS, claudeAuth } from '../paths';
 import { listening } from '../proc';
-import { ProjectsService } from '../projects.service';
+import { ProjectsService, assertWritable } from '../projects.service';
 import { SiteService } from '../site/site.service';
 import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, cleanSpecTitle, coverage, isBlocked, lint, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type SiteAsset, type StoredJobEvent } from '../shared';
 import { UsageService } from '../usage.service';
@@ -221,6 +221,7 @@ export class JobsService {
     const brief = await approveBrief(this.prisma, cur);
     // An approved brief goes to the Spec stage first: the data model and workflows, for the person to approve.
     const job = await this.queue(p.id, brief.version, 'SPEC');
+    assertWritable(p);
     await this.projects.touch(p.id);
     return { brief: this.projects.briefVersionView(brief), job: this.view(job, p.slug) };
   }
@@ -242,6 +243,7 @@ export class JobsService {
     const job = await this.queue(p.id, brief.version, 'SPEC', text.slice(0, 4000));
     await this.projects.touch(p.id);
     return this.view(job, p.slug);
+    assertWritable(p);
   }
 
   /** "Try another look": a Spec job that designs a new look and leaves the data model as it is. */
@@ -266,6 +268,7 @@ export class JobsService {
 
   /** The latest passed build: changes apply to the app it made. */
   private async liveBuild(projectId: string) {
+    assertWritable(p);
     const b = await this.prisma.buildJob.findFirst({ where: { projectId, kind: 'BUILD', status: 'PASSED' }, orderBy: { number: 'desc' } });
     if (!b) throw new BadRequestException('Build it before asking for changes');
     return b;
@@ -292,6 +295,7 @@ export class JobsService {
   }
 
   /** Puts the app back as it was before a change (a CHANGE job that restores, without AI). */
+    assertWritable(p);
   async undoChange(user: AuthUser, slug: string, id: string) {
     const p = await this.projects.find(user, slug);
     const change = await this.prisma.buildJob.findFirst({ where: { id, projectId: p.id, kind: 'CHANGE', status: 'PASSED' } });
@@ -308,6 +312,7 @@ export class JobsService {
     const j = await this.find(user, id);
     await this.assertIdle(j.projectId);
     const brief = await this.prisma.brief.findFirst({ where: { projectId: j.projectId, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
+    assertWritable(p);
     if (!brief) throw new BadRequestException('Approve the brief before building');
     // Build again starts over: a BUILD's `ref` means "continue that one", which only Continue from here asks for
     const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.kind === 'BUILD' ? null : j.ref, j.pagePath, assetKeys(j.assets));
@@ -320,6 +325,7 @@ export class JobsService {
    * manifest it wrote) and writes only what is left, with a fresh budget. Only the project's latest build, on the
    * spec it was built from.
    */
+    assertWritable(j.project);
   async continue(user: AuthUser, id: string) {
     const j = await this.find(user, id);
     await this.assertIdle(j.projectId);
@@ -336,6 +342,7 @@ export class JobsService {
     await this.projects.touch(j.projectId);
     return this.view(job, j.project.slug);
   }
+    assertWritable(j.project);
 
   /** Ends a job that never started. Running jobs are cancelled through the worker. */
   async finish(jobId: string, status: 'PASSED' | 'FAILED' | 'CANCELLED', error?: string) {

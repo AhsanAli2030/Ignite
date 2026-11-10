@@ -27,6 +27,8 @@ const NO_WORDS = 'A removal’s match is the words of what it removes, and has s
 export const BRIEF_MOVED = 'The brief changed while you were approving it. Have a look, then approve again.';
 /** An interview turn's patches could not be saved (the turn's `error` event, code `unsaved`). */
 export const BRIEF_UNSAVED = 'Studio couldn’t save that to the brief.';
+/** Any write to an archived project (409): it is read-only, on the server as in the page. */
+export const PROJECT_ARCHIVED = 'This project is archived.';
 
 /**
  * The sentence a change the Brief refuses is told in (400): "That change doesn’t fit the brief — <what is wrong>". The API answers with it and
