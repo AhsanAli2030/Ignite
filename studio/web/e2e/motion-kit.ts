@@ -11,7 +11,7 @@ import { AFTER_FRAME, type AfterFrames } from './after-frame';
 export const OUT = path.join(import.meta.dirname, 'out');
 
 export type Look = {
-  o: number;                       // computed opacity
+  o: number;                       // computed opacity (a region the crossfade veils, such as the map: 1 less its veil)
   tx: number; ty: number;          // the transform's translation (px)
   sx: number; sy: number;          // its scale
   blur: number;                    // the filter's blur radius (px)
@@ -54,7 +54,7 @@ export async function record(page: Page, targets: Record<string, string>) {
     const look = (el: Element, pseudo: string | null): Look => {
       const cs = getComputedStyle(el, pseudo), r = el.getBoundingClientRect(), m = cs.transform && cs.transform !== 'none' ? new DOMMatrix(cs.transform) : new DOMMatrix();
       const b = /blur\(([\d.]+)px\)/.exec(cs.filter), tr = cs.translate === 'none' ? 0 : parseFloat(cs.translate.split(' ')[1] ?? '0') || 0;
-      return { o: +cs.opacity, tx: m.e, ty: m.f, sx: m.a, sy: m.d, blur: b ? +b[1] : 0, slide: tr, x: r.left, y: r.top, w: r.width, h: r.height, visible: cs.visibility !== 'hidden', color: cs.color, edge: cs.borderTopColor, origin: cs.transformOrigin };
+      return { o: +cs.opacity * (pseudo ? 1 : (window as W).__veil!(el)), tx: m.e, ty: m.f, sx: m.a, sy: m.d, blur: b ? +b[1] : 0, slide: tr, x: r.left, y: r.top, w: r.width, h: r.height, visible: cs.visibility !== 'hidden', color: cs.color, edge: cs.borderTopColor, origin: cs.transformOrigin };
     };
     const note = (a: Animation, el: Element, name: string, pseudo: string | null) => {
       const eff = a.effect as KeyframeEffect | null;
@@ -117,7 +117,7 @@ export async function watch(page: Page, targets: Record<string, string>) {
         const el = document.querySelector<HTMLElement>(sel);
         if (!el) { row.at[name] = null; continue; }
         let o = 1;
-        for (let e: Element | null = el; e; e = e.parentElement) o *= +getComputedStyle(e).opacity;
+        for (let e: Element | null = el; e; e = e.parentElement) o *= +getComputedStyle(e).opacity * w.__veil!(e);
         const pieces = [...el.querySelectorAll('.s-fm-node, .s-fm-rec, .s-fm-node__slot, .s-fm-sec')].map(box).join(';');
         row.at[name] = { o, sig: [box(el), el.innerText, el.querySelectorAll('*').length, pieces].join('|') };
       }

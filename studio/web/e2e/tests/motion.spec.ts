@@ -897,12 +897,12 @@ test.describe('the segmented pill, and Simple to Technical', () => {
   const watchPoint = async (page: Page, x: number, y: number) => {
     await page.evaluate(AFTER_FRAME);
     await page.evaluate(([x, y]) => {
-      const w = window as unknown as AfterFrames & { __pt: { on: boolean; v: [number, number, string][]; stop: () => void } };
+      const w = window as unknown as AfterFrames & { __pt: { on: boolean; v: [number, number, string][]; stop: () => void } };   // (`__veil`: how much of a veiled pane shows)
       const hook = (t: number) => {
         if (!w.__pt.on) return;
         let o = 1;
         const at = document.elementFromPoint(x, y);
-        for (let e = at; e; e = e.parentElement) o *= +getComputedStyle(e).opacity;
+        for (let e = at; e; e = e.parentElement) o *= +getComputedStyle(e).opacity * w.__veil!(e);
         const who = at?.closest('.s-build-map, .s-build-side')?.className ?? '';
         const last = w.__pt.v[w.__pt.v.length - 1];
         if (last && last[0] === t) { last[1] = o; last[2] = who; } else w.__pt.v.push([t, o, who]);

@@ -6,6 +6,8 @@
  */
 export const AFTER_FRAME = `(() => {
   const w = window;
+  // how much of a region the crossfade lets through: the map dips as a veil over it (frame.css), so its own opacity is 1 and what is drawn is 1 less the veil's
+  w.__veil = (el) => (el.matches('.s-plan-map[data-k-fade], .s-build-map[data-k-fade]') ? 1 - +getComputedStyle(el, '::after').opacity : 1);
   if (w.__afterPatched) return;
   w.__afterPatched = true;
   w.__afterFrames = new Set();
@@ -13,4 +15,4 @@ export const AFTER_FRAME = `(() => {
   w.requestAnimationFrame = (cb) => orig((t) => { try { cb(t); } finally { for (const f of w.__afterFrames) queueMicrotask(() => f(t)); } });
 })();`;
 
-export type AfterFrames = { __afterFrames?: Set<(t: number) => void> };
+export type AfterFrames = { __afterFrames?: Set<(t: number) => void>; __veil?: (el: Element) => number };
