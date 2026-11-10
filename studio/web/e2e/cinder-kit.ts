@@ -282,23 +282,36 @@ export function risesAfterFalling(fs: Frame[], from = 0) {
 
 /** The velocity (px/ms) of the drawn body in each frame after the first, read from the frames' own times (a frame the page dropped does not read as a change of speed). */
 export const velocities = (fs: Frame[]) => fs.slice(1).map((f, i) => { const dt = Math.max(1, f.t - fs[i].t); return { t: f.t, dt, vx: (f.x - fs[i].x) / dt, vy: (f.y - fs[i].y) / dt }; });
-/** The most the speed may change from one frame to the next across a push-off (px/ms): the legs extend over 2 to 4 frames, so it rises in steps of a third to a half of the launch speed at most. */
-export const PUSH_STEP = 0.45;
+/** The most the legs push (px/ms², about 7 g): the runtime's A_LEG. Across a push-off the velocity may change by this x the time between two frames, and what whole-pixel positions can hide. */
+export const A_LEG = 0.019;
+/** What whole-pixel positions can hide from a change of velocity (px/ms) between three frames: each of the two readings is off by up to a pixel over its own time. */
+const pixelNoise = (dtA: number, dtB: number) => 1 / dtA + 1 / dtB;
 /**
  * A hop from rest is a push, never a throw (Cinder is on its perch, feet touching, while the body speeds up from rest to the speed the arc leaves at). `fs`: frames of one move
- * that starts at rest. Looks at the frames from the first one in which the body moves to the last of its first flight, and returns what broke, as text: the speed does not rise
- * across the first three moving frames; the velocity changes from one frame to the next by more than PUSH_STEP (from rest to the landing: that includes the leap from the
- * take-off); the pose goes from the crouch straight to the stretch (it blends: crouch, plain body, stretch).
+ * that starts at rest. Looks at the frames from the first one in which the body moves to the last of its first flight, and returns what broke, as text, whatever the refresh rate
+ * (everything is read by time, never by a count of frames): the velocity changes from one frame to the next by more than A_LEG x the time between them (from rest to the landing:
+ * that includes the leap from the take-off); the speed does not rise over the first 36 ms (the legs push for 33 ms at the least); a frame under 25 ms long already has the launch speed
+ * (a throw: the first of its frames is under 0.6 of the fastest in the first 100 ms); the stretch pose shows in the first 22 ms (a cut from the crouch: the pose blends over the push).
  */
 export function pushOff(fs: Frame[]) {
   const bad: string[] = [], go = fs.findIndex((f, i) => i > 0 && (f.x !== fs[i - 1].x || f.y !== fs[i - 1].y));
   if (go < 0) return ['it never moved'];
   const land = fs.findIndex((f, i) => i > go && f.mode === 'rest'), end = land < 0 ? fs.length : land;
   const v = [{ t: fs[go - 1].t, dt: 16.7, vx: 0, vy: 0 }, ...velocities(fs.slice(go - 1, end))], sp = v.map((q) => Math.hypot(q.vx, q.vy));
-  if (!(sp[1] < sp[2] && sp[2] < sp[3])) bad.push(`the speed does not rise across the first three moving frames: ${sp.slice(1, 5).map((s) => s.toFixed(3)).join(' ')} px/ms`);
-  for (let i = 1; i < v.length; i++) { const dv = Math.hypot(v[i].vx - v[i - 1].vx, v[i].vy - v[i - 1].vy); if (dv > PUSH_STEP) bad.push(`frame ${i - 1} of the move (${Math.round(v[i].t - fs[go].t)} ms): the velocity changed by ${dv.toFixed(3)} px/ms`); }
-  const poses = fs.slice(go - 1, end).map((f) => f.pose), stretch = poses.indexOf('stretch');
-  if (stretch > 0 && !poses.slice(0, stretch).includes('n')) bad.push(`crouch to stretch with nothing between: ${poses.slice(0, stretch + 1).join(' ')}`);
+  let e = 0; const since = v.map((q, i) => (i ? (e += q.dt) : 0));          // ms from the last frame at rest to the end of each reading
+  const early = sp.slice(1).filter((_, i) => since[i + 1] <= 36);
+  for (let i = 1; i < early.length; i++) if (!(early[i] > early[i - 1])) bad.push(`the speed does not rise over the first 36 ms: ${early.map((q) => q.toFixed(3)).join(' ')} px/ms`);
+  const peak = Math.max(...sp.slice(1).filter((_, i) => since[i + 1] <= 100));
+  if (v[1].dt <= 25 && sp[1] > 0.6 * peak) bad.push(`in its first ${v[1].dt.toFixed(0)} ms it is already at ${sp[1].toFixed(3)} of ${peak.toFixed(3)} px/ms: a throw, not a push`);
+  for (let i = 1; i < v.length; i++) {
+    const dv = Math.hypot(v[i].vx - v[i - 1].vx, v[i].vy - v[i - 1].vy), first = i === 1;      // (the reading before the first is the rest itself: exactly nothing, in no time)
+    const dt = first ? v[i].dt : (v[i].dt + v[i - 1].dt) / 2, ok = A_LEG * dt + pixelNoise(v[i].dt, first ? Infinity : v[i - 1].dt);
+    if (dv > ok) bad.push(`frame ${i - 1} of the move (${Math.round(v[i].t - fs[go].t)} ms): the velocity changed by ${dv.toFixed(3)} px/ms, the legs allow ${ok.toFixed(3)}`);
+  }
+  // the pose blends over the push (crouch, plain, stretch: the stretch from two thirds of it, and the push is 33 ms at the least): the stretch is not on show before 22 ms, whatever the frames
+  // (a frame can fall past the plain body's few ms of a short push; one that shows the stretch in the first frames of a move, a cut from the crouch, cannot be a blend)
+  const stretched = fs.slice(go, end).findIndex((f, i) => f.pose === 'stretch' && since[i + 1] < 22);
+  if (stretched >= 0) bad.push(`the stretch is drawn ${since[stretched + 1].toFixed(0)} ms into the move: crouch to stretch with nothing between (${fs.slice(go - 1, go + stretched + 1).map((f) => f.pose).join(' ')})`);
   return bad;
 }
 /**
@@ -306,23 +319,40 @@ export function pushOff(fs: Frame[]) {
  * the planner's budget (0.012). Sideways: that, or the band's spring at the most a hand can stretch it (145 px, critically damped over 0.8 s: under 0.03).
  */
 export const A_Y = 0.018, A_X = 0.03;
+/** The most gravity is ever (px/ms²: the runtime clamps it to 0.0012..0.006): the vertical bound of a flight that starts at a release and has nothing to steer with. */
+export const A_G = 0.006;
 /**
- * No velocity change without a force. `fs`: frames of a free flight, from the last frame before it (the last carried one, say) to the last one in the air. In every frame the
- * velocity (px/ms) may differ from the frame before's, on each axis, by no more than A_X / A_Y x the time between them, and what whole-pixel positions can hide (each reading is
- * off by up to a pixel: 2 / dt on a change); pairs of frames the page dropped or doubled are not read. Returns what broke, as text: a body pushed off the air itself, a velocity swapped.
+ * The window's rubber band, for `impulses`: outside the rectangle (x0..x1, y0..y1) a body is pulled back by a spring and slowed by a damper (critically damped over 0.8 s: a push of
+ * w² x the way out and 2w x the speed, w = 2π / 800 ms), and nothing pushes it inside. Cinder is `s` (2 or 3) pixels to a sprite pixel: the band starts 11 s from the sides and 18 s from the top.
  */
-export function impulses(fs: Frame[], ax = A_X, ay = A_Y) {
+export type Band = { x0: number; x1: number; y0: number; y1: number };
+export const bandOf = (w: number, h: number, s: number): Band => ({ x0: 11 * s, x1: w - 11 * s, y0: 18 * s, y1: h });
+const BAND_W = 2 * Math.PI / 800;
+/**
+ * No velocity change without a force. `fs`: frames of a free flight, from the last frame before it (the last carried one, say) to the last one in the air. In every pair of frames the
+ * velocity (px/ms) may differ from the frame before's, on each axis, by no more than A_X / A_Y x the time between them, whatever that time is (a frame the page dropped gets the force of
+ * its longer time), and what whole-pixel positions can hide (each reading is off by up to a pixel over its own time: 1 / dt each). With `band`, the rubber band's own push is added
+ * where the body is outside it, at the position and speed it has there. Returns what broke, as text: a body pushed off the air itself, a velocity swapped.
+ */
+export function impulses(fs: Frame[], ax = A_X, ay = A_Y, band?: Band) {
   const v = velocities(fs), bad: string[] = [];
+  const out = (p: number, lo: number, hi: number) => (p < lo ? lo - p : p > hi ? p - hi : 0);
   for (let i = 1; i < v.length; i++) {
-    if (Math.abs(v[i].dt - 16.7) > 6 || Math.abs(v[i - 1].dt - 16.7) > 6) continue;
-    const dt = (v[i].dt + v[i - 1].dt) / 2, dx = Math.abs(v[i].vx - v[i - 1].vx), dy = Math.abs(v[i].vy - v[i - 1].vy), noise = 2 / dt;
-    if (dx > ax * dt + noise || dy > ay * dt + noise) bad.push(`frame ${i} (${Math.round(v[i].t - fs[0].t)} ms): the velocity went from ${v[i - 1].vx.toFixed(2)},${v[i - 1].vy.toFixed(2)} to ${v[i].vx.toFixed(2)},${v[i].vy.toFixed(2)} px/ms; the forces allow ${(ax * dt + noise).toFixed(2)} sideways and ${(ay * dt + noise).toFixed(2)} up and down`);
+    const dt = (v[i].dt + v[i - 1].dt) / 2, dx = Math.abs(v[i].vx - v[i - 1].vx), dy = Math.abs(v[i].vy - v[i - 1].vy), noise = 1 / v[i].dt + 1 / v[i - 1].dt;
+    let bx = 0, by = 0;
+    if (band) {   // the three frames are outside the band if any of them is: the spring at the farther one, the damper at the faster speed
+      const ex = Math.max(...[i - 1, i, i + 1].map((k) => out(fs[k].x, band.x0, band.x1))), ey = Math.max(...[i - 1, i, i + 1].map((k) => out(fs[k].y, band.y0, band.y1)));
+      if (ex) bx = BAND_W * BAND_W * ex + 2 * BAND_W * Math.max(Math.abs(v[i].vx), Math.abs(v[i - 1].vx));
+      if (ey) by = BAND_W * BAND_W * ey + 2 * BAND_W * Math.max(Math.abs(v[i].vy), Math.abs(v[i - 1].vy));
+    }
+    const okx = (ax + bx) * dt + noise, oky = (ay + by) * dt + noise;
+    if (dx > okx || dy > oky) bad.push(`frame ${i} (${Math.round(v[i].t - fs[0].t)} ms): the velocity went from ${v[i - 1].vx.toFixed(2)},${v[i - 1].vy.toFixed(2)} to ${v[i].vx.toFixed(2)},${v[i].vy.toFixed(2)} px/ms; the forces allow ${okx.toFixed(2)} sideways and ${oky.toFixed(2)} up or down`);
   }
   return bad;
 }
-/** How long a hop from rest spends in its push before the arc starts (ms, at most 66, about 50): a delay "into the flight" counts from the end of it. */
+/** How long a hop of the room's size spends in its push before the arc starts (ms: 33 at the least, the legs' A_LEG sets it above that, about 50 here): a delay "into the flight" counts from the end of it. */
 export const PUSH_MS = 50;
-/** The first frame of the arc of the flight that is in the air at frame `k`: the push (at most four frames) is not on the arc. */
+/** The first frame of the arc of the flight that is in the air at frame `k`: the push (four frames, at 60 Hz, for a hop of the room's size) is not on the arc. */
 export const arcStart = (fs: Frame[], k: number) => { let a = k; while (a > 0 && fs[a - 1].mode === 'air') a--; return Math.min(k, a + 4); };
 
 /**
