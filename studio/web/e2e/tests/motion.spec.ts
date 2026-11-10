@@ -2014,15 +2014,20 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
       const after = await rectOf(page), at = await page.evaluate(() => (window as unknown as { __sw: { click: number; swap: number } }).__sw);
       const L = await luma(page.context(), shots, [before, after, ...probes], page.viewportSize()!);
       expect.soft(at.swap, `${s.name}: the page changed`).toBeGreaterThan(at.click);
-      // every drawn frame shows the old picture (at its old place) until the page changes, then the new one (at its new place); the first frame after the change may still be the old
-      // one (the browser draws once more while the page is being drawn), either is right for it
-      const first = shots.findIndex((x) => x.t >= at.swap);
-      const seen = L.map((r, i) => Math.round(i < first ? r[0] : i === first ? Math.max(r[0], r[1]) : r[1]));
       const lastBefore = shots.reduce((k, x, i) => (x.t < at.click ? i : k), 0);
       const was = L[lastBefore][0], now = L[L.length - 1][1], settled = Math.min(was, now);   // `was`: the picture as it stood before the click
       // how the map was drawn in each frame the browser drew, read off the two squares in it (1 when the pane is at full opacity: the frames at the end)
       const full = L[L.length - 1][2] - L[L.length - 1][3];
       const o = L.map((r) => (s.fade ? Math.max(0, Math.min(1, (r[2] - r[3]) / full)) : 1)), floor = o.map((v) => (s.fade ? v * settled - 0.03 * settled : 0.85 * settled));
+      // every drawn frame shows the old picture (at its old place) until the page changes, then the new one (at its new place). The browser draws what the page has made a while after it
+      // made it (it rasters first, and that is long on a slow machine), so from the change until the new picture is first drawn at the floor or above, a frame is judged at whichever place
+      // it shows the thumbnail in, and after that at the new one alone
+      const first = shots.findIndex((x) => x.t >= at.swap);
+      let arrived = false;
+      const seen = L.map((r, i) => {
+        if (i >= first && !arrived && r[1] >= floor[i]) arrived = true;
+        return Math.round(i < first ? r[0] : arrived ? r[1] : Math.max(r[0], r[1]));
+      });
       expect.soft(was, `${s.name}: a lit picture to begin with`).toBeGreaterThan(100);
       expect.soft(now, `${s.name}: and one to end with`).toBeGreaterThan(100);
       if (s.fade) expect.soft(Math.min(...o), `${s.name}: the map dipped with the crossfade (drawn opacity in each frame: ${o.map((v) => v.toFixed(2)).join(' ')})`).toBeLessThan(TROUGH + 0.08);
