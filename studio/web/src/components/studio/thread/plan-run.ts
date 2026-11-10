@@ -125,7 +125,7 @@ export class PlanRun {
     this.map = map;
     this.cinder = cinder;
     if (!map) return;
-    map.snap(() => {   // a map made just now was built in Kiln's neutrals: the run's pieces and looks are drawn on it, not eased to
+    map.dress(() => {   // a map made just now was built in Kiln's neutrals: the run's pieces and looks are drawn on it, not eased to (one a run has drawn on keeps its transitions)
       for (const id of map.ids()) {
         const s = this.pieces[id] ?? 'raw';
         if (map.state(id) !== s) map.state(id, s);

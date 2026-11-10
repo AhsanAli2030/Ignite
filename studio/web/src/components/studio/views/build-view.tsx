@@ -101,11 +101,13 @@ export default function BuildView() {
     if (!map || site) return;   // a website's pages are the engine's own sections, which size themselves
     const ro = new ResizeObserver((es) => es.forEach((e) => fitMini(e.target as HTMLElement)));
     const mo = new MutationObserver((ms) => {
+      const fitted = new Set<Element>();   // (a slot with many records of change is fitted once)
       for (const m of ms) {
         const slot = (m.target as Element).closest?.('.s-fm-node__slot');
-        if (slot) fitMini(slot as HTMLElement);
+        if (slot && !fitted.has(slot)) { fitted.add(slot); fitMini(slot as HTMLElement); }
       }
-      map.board.querySelectorAll<HTMLElement>('.s-fm-node__slot').forEach((s) => ro.observe(s));
+      // a slot drawn again is a new element: it is fitted now, in the task that drew it (the swap, hidden by the dip), not by the observer's first call in the frame after it
+      map.board.querySelectorAll<HTMLElement>('.s-fm-node__slot').forEach((s) => { ro.observe(s); if (!s.style.getPropertyValue('--mini-s')) fitMini(s); });
     });
     mo.observe(map.board, { childList: true, subtree: true });
     map.board.querySelectorAll<HTMLElement>('.s-fm-node__slot').forEach((s) => ro.observe(s));
@@ -121,19 +123,16 @@ export default function BuildView() {
       {head}
       <div className="s-panel-body">
       <StaleNotice thing="The build" read={plan.read} />
-      {detail === 'technical' ? (
-        <Split
-          className="s-build-body"
-          opts={{
-            key: 'tbuild', label: 'Resize the map and the checks', kind: 'line', def: 'calc(100% - 361px)', min: { a: 480, b: 320 },
-            fold: { a: { icon: 'flow-arrow', label: 'Map' }, b: { icon: 'list-checks', label: 'Checks and log' } },
-          }}
-          a={{ className: 's-build-map', label: site ? SITE_MAP_LABEL : MAP_LABEL, children: <>{flow}<Unreadable open={plan.unreadable} /></> }}
-          b={{ className: 's-build-side', label: 'Checks and log', live: !!run?.live, fade: true, children: <BuildTechPanel run={run} site={site} /> }}
-        />
-      ) : (
-        <div className="s-build-body"><section className="s-build-map" aria-label={site ? SITE_MAP_LABEL : MAP_LABEL}>{flow}<Unreadable open={plan.unreadable} /></section></div>
-      )}
+      {/* one Split in Simple and in Technical (the checks are its second pane, only in Technical): the map is not made again for the switch */}
+      <Split
+        className="s-build-body"
+        opts={{
+          key: 'tbuild', label: 'Resize the map and the checks', kind: 'line', def: 'calc(100% - 361px)', min: { a: 480, b: 320 },
+          fold: { a: { icon: 'flow-arrow', label: 'Map' }, b: { icon: 'list-checks', label: 'Checks and log' } },
+        }}
+        a={{ className: 's-build-map', label: site ? SITE_MAP_LABEL : MAP_LABEL, children: <>{flow}<Unreadable open={plan.unreadable} /></> }}
+        b={detail === 'technical' ? { className: 's-build-side', label: 'Checks and log', live: !!run?.live, children: <BuildTechPanel run={run} site={site} /> } : undefined}
+      />
       </div>
     </div>
   );

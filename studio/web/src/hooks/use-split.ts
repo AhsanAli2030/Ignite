@@ -105,7 +105,11 @@ function load(o: SplitOptions): State | null {
 
 const save = (key: string, s: Pick<State, 'w' | 'fold'>) => { try { localStorage.setItem(store(key), JSON.stringify({ w: s.w || null, fold: s.fold || null })); } catch {} };
 
-export function useSplit(o: SplitOptions) {
+/**
+ * `on`: false while the split has no second pane (Simple, where the first pane is alone): the hook keeps its place in the tree so the pane (and what is in
+ * it) is not made again when the second one comes, but registers nowhere, measures nothing and holds no state; it is a fresh split when it is on again.
+ */
+export function useSplit(o: SplitOptions, on = true) {
   const H = o.kind === 'line' ? 1 : 8;
   useSyncExternalStore(subscribe, getVersion, () => 0);
   const [saved] = useState(() => load(o));
@@ -113,6 +117,12 @@ export function useSplit(o: SplitOptions) {
   const first = useRef(!saved && !!o.initial);   // the first visit's suggestion waits for a real measure
   const [width, setWidth] = useState(0);
   const [dragging, setDragging] = useState(false);
+  // it went off: what it held (a fold, a width) goes with the second pane, and the next time it is on it is what a new split would be (state set while rendering, from the render it is for)
+  const [wasOn, setWasOn] = useState(on);
+  if (wasOn !== on) {
+    setWasOn(on);
+    if (!on) { setSt(load(o) ?? { w: null, fold: null, auto: null }); setWidth(0); }
+  }
   const box = useRef<HTMLElement | null>(null);
   const sides = useRef<Record<Side, HTMLElement | null>>({ a: null, b: null });
   const handle = useRef<HTMLDivElement | null>(null);
@@ -366,17 +376,19 @@ export function useSplit(o: SplitOptions) {
   };
 
   // the newest closures for the Layout menu and for an outer split's minimum
-  useLayoutEffect(() => { last.current = st; opts.current = o; splits.set(o.key, { key: o.key, spec: o.fold, folded: (k) => fold === k, toggle, open, reset, min, el: () => box.current }); });
-  useEffect(() => () => { splits.delete(o.key); changed(); }, [o.key]);
+  useLayoutEffect(() => { last.current = st; opts.current = o; if (on) splits.set(o.key, { key: o.key, spec: o.fold, folded: (k) => fold === k, toggle, open, reset, min, el: () => box.current }); });
+  useEffect(() => { if (on) return () => { splits.delete(o.key); changed(); }; }, [o.key, on]);
   useEffect(() => () => { const r = run.current; run.current = null; r?.stop(); }, []);
+  useLayoutEffect(() => { if (!on) halt(); }, [on]);   // a spring in the middle goes with the second pane
   // a fold or an open: the pane that comes back fades in (not while dragging), and everyone hears about it
   useLayoutEffect(() => {
+    if (!on) { was.current = undefined; return; }
     const before = was.current;   // undefined on mount: the menu hears about a new split too
     was.current = fold;
     if (before === fold) return;
     if (before && !drag.current) reveal(sides.current[before]);
     changed();
-  }, [fold]);
+  }, [fold, on]);
   useLayoutEffect(() => {
     if (!both.current) return;
     both.current = false;
@@ -405,7 +417,7 @@ export function useSplit(o: SplitOptions) {
     const mq = matchMedia(DESK);
     mq.addEventListener('change', fit);
     return () => { ro.disconnect(); mq.removeEventListener('change', fit); };
-  }, [H]);
+  }, [H, on]);
 
   const setBox = useCallback((el: HTMLElement | null) => { box.current = el; }, []);
 

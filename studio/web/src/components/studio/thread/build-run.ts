@@ -264,7 +264,7 @@ export class BuildRun {
     this.html = {};
     if (!map) return;
     const ids = new Set(map.ids());
-    map.snap(() => {   // a map made just now was built in Kiln's neutrals: the pages are drawn on it as they stand, not eased to
+    map.dress(() => {   // a map made just now was built in Kiln's neutrals: the pages are drawn on it as they stand, not eased to (one a run has drawn on keeps its transitions)
       for (const r of map.data.records) map.state('rec:' + r.id, 'planned');   // what the app keeps was made by the plan
       for (const id of ids) if (!id.startsWith('rec:') && !this.pages.some((p) => p.id === id)) { map.state(id, 'raw'); map.wear(id, false); }
       map.redraw();   // each slot's content() is this run's

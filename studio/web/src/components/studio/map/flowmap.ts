@@ -26,6 +26,8 @@
      redraw()             after the data changed in place (a section, a row, a column): same states, redrawn
      snap(fn)             make the changes in fn with no transition: a map brought up to date (a run attached to a fresh map) is drawn as it stands,
                           never eased to it from the neutrals it was first built in (a page that is first dark and takes 1.6 s to light)
+     dress(fn)            snap(fn) the first time, fn() after: only a map nothing has been drawn on is brought up to date at once. A run attaches again
+                          whenever its data changes, and a map already dressed keeps its transitions (a piece's ease-in, its 1.6 s cooling)
      hot(id, i)           mark part i (section, row or column) hot until the piece cools: what a change touched
      slot(id)             the node's slot element (its sections, or the Build miniature)
      node(id) / record(id) / edge(id)    elements (Cinder's perches: nodes and records carry data-cinder-perch)
@@ -178,6 +180,10 @@ export class FlowMapEngine {
   private ro: ResizeObserver | null = null;
   private mo: MutationObserver;
   private dead = false;
+  /** How many times the board has been drawn: a redraw asked for before another draw happened is not needed after it. */
+  private drew = 0;
+  /** A run has drawn on this map (`dress`). */
+  private dressed = false;
 
   constructor(root: HTMLElement, o: FlowMapOptions) {
     this.root = root; this.o = o; this.data = o.data;
@@ -192,7 +198,8 @@ export class FlowMapEngine {
     root.addEventListener('click', this.onClick);
     // the artifact's shell:view: Simple/Technical changed. A microtask later: React's own flush of the same change is queued behind this callback, and a map it
     // takes away (a view that lays out its panes another way for Technical) is gone by then, so it never draws a picture that is thrown out in the same task
-    this.mo = new MutationObserver(() => { queueMicrotask(() => { if (!this.dead) { this.render(); this.layout(); } }); });
+    // (and not at all if the board was drawn since: a view that draws its own content again for Technical has already drawn it, once, with this one's markup)
+    this.mo = new MutationObserver(() => { const at = this.drew; queueMicrotask(() => { if (!this.dead && this.drew === at) { this.render(); this.layout(); } }); });
     this.mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-view'] });
     if ('ResizeObserver' in window) { this.ro = new ResizeObserver(() => this.layout()); this.ro.observe(root); }
     if (document.fonts) void document.fonts.ready.then(() => this.layout());
@@ -254,6 +261,7 @@ export class FlowMapEngine {
       '<span class="s-fm-sketch" aria-hidden="true"><i style="--w:70%"></i><i style="--w:52%"></i><i style="--w:62%"></i></span></button>';
   };
   private render() {
+    this.drew++;
     const D = this.data, M = this.M, board = this.board, keeps = this.showsKeeps();
     const lanes = (D.lanes || []).map((l, i) => '<div class="s-fm-lane" data-lane="' + i + '"><span class="s-fm-lane__name">' + esc(pick(l)) + '</span></div>').join('') +
       (keeps ? '<div class="s-fm-lane s-fm-lane--keeps" data-lane="keeps"><span class="s-fm-lane__name">' + esc(pick(D.keeps)) + '</span></div>' : '');
@@ -675,6 +683,12 @@ export class FlowMapEngine {
     const r = this.root, held = r.hasAttribute('data-snap');
     r.setAttribute('data-snap', '');
     try { fn(); void this.board.offsetWidth; } finally { if (!held) r.removeAttribute('data-snap'); }
+  }
+  /** Not in the artifact: `snap(fn)` for a map nothing has been drawn on, `fn()` for one that has (see the header). */
+  dress(fn: () => void) {
+    if (this.dressed) { fn(); return; }
+    this.dressed = true;
+    this.snap(fn);
   }
   slot(id: string) { const e = this.el(id); return e && $('.s-fm-node__slot', e); }
   node(id: string) { return this.el(id); }

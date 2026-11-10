@@ -274,24 +274,34 @@ const DW = 288, GATE_H = 36;
  */
 export function fitMini(slot: HTMLElement, max = Infinity, tile?: { dw: number; h: number }) {
   const pg = slot.querySelector<HTMLElement>(':scope > .s-build-page');
-  if (!pg || !slot.clientWidth || !slot.clientHeight) return;   // not laid out yet: the next resize fits it
-  const gate = pg.classList.contains('s-build-page--gate'), s = gate ? slot.clientHeight / GATE_H : Math.min(max, slot.clientWidth / (tile?.dw ?? DW));
+  const cw = slot.clientWidth, ch = slot.clientHeight;   // what the slot is (a page inside it is absolute: it never changes the slot's size) is read before anything is written
+  if (!pg || !cw || !ch) return;   // not laid out yet: the next resize fits it
+  const gate = pg.classList.contains('s-build-page--gate'), s = gate ? ch / GATE_H : Math.min(max, cw / (tile?.dw ?? DW));
   slot.style.setProperty('--mini-s', s.toFixed(4));
   if (tile) slot.style.setProperty('--mini-h', `${tile.h}px`); else slot.style.removeProperty('--mini-h');
-  const h = tile?.h ?? slot.clientHeight / s;
+  const h = tile?.h ?? ch / s;
   const over = () => {   // it overflows, or a part spills onto the next one
     if (pg.scrollHeight > pg.clientHeight + 1) return true;
     const ps = [...pg.querySelectorAll<HTMLElement>('.s-build-grid > .s-build-part')].map((p) => [p.offsetLeft, p.offsetTop, p.offsetLeft + p.offsetWidth, p.offsetTop + p.offsetHeight]);
     return ps.some((a, i) => ps.some((b, j) => j > i && Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 1 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 1));
   };
-  pg.removeAttribute('data-short');
-  pg.removeAttribute('data-tiny');
-  if (!gate && (h < 140 || over())) pg.setAttribute('data-short', '');
-  if (!gate && (h < 96 || over())) pg.setAttribute('data-tiny', '');
-  pg.toggleAttribute('data-narrow', gate && slot.clientWidth / s < 420);
-  pg.querySelectorAll<HTMLElement>('.s-build-part').forEach((p) => {
-    const ph = p.getBoundingClientRect().height, f = ph >= 32 ? '' : ph >= 13.5 ? 'mid' : 'low';
-    if ((p.getAttribute('data-fit') ?? '') !== f) { if (f) p.setAttribute('data-fit', f); else p.removeAttribute('data-fit'); }
-    if (p.hasAttribute('data-tall') !== ph / s >= 64) p.toggleAttribute('data-tall');   // room for a form's fields one under another
-  });
+  // Every read waits for the writes that change what it reads, and no write is made that changes nothing: a page already fitted is read once and written not at all.
+  // Short and tiny are judged on the page as it is drawn at its base, so a page that has them is put back to it first (one layout for all the reads).
+  if (pg.hasAttribute('data-short') || pg.hasAttribute('data-tiny')) { pg.removeAttribute('data-short'); pg.removeAttribute('data-tiny'); }
+  const short = !gate && (h < 140 || over());
+  if (short) pg.setAttribute('data-short', '');
+  if (!gate && (h < 96 || (short && over()))) pg.setAttribute('data-tiny', '');   // (not short: nothing was written since the first reading, it would say the same)
+  pg.toggleAttribute('data-narrow', gate && cw / s < 420);
+  // the parts: every height is read, then every change is made; a change can move the others, so they are read again (a pass that changes nothing ends it)
+  const parts = [...pg.querySelectorAll<HTMLElement>('.s-build-part')];
+  for (let pass = 0; pass < 3; pass++) {
+    const hs = parts.map((p) => p.getBoundingClientRect().height);
+    let moved = false;
+    parts.forEach((p, i) => {
+      const ph = hs[i], f = ph >= 32 ? '' : ph >= 13.5 ? 'mid' : 'low';
+      if ((p.getAttribute('data-fit') ?? '') !== f) { moved = true; if (f) p.setAttribute('data-fit', f); else p.removeAttribute('data-fit'); }
+      if (p.hasAttribute('data-tall') !== ph / s >= 64) { moved = true; p.toggleAttribute('data-tall'); }   // room for a form's fields one under another
+    });
+    if (!moved) break;
+  }
 }

@@ -105,6 +105,7 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
     return <div className="k-briefpanel s-plan-panel"><header className="k-briefpanel__head s-plan-head"><h2 className="k-sr">Plan</h2></header><PanelState thing="The plan" read={plan.read} /></div>;
   }
 
+  const tech = detail === 'technical' && !site;
   const onPick = (key: string) => { if (detail === 'technical' && spec.current?.pick(key)) splits.find((s) => s.key === 'tplan')?.open('b', true); };
   const flow = <FlowMap ref={setMap} data={data} stage="plan" state={run?.pieces ?? 'raw'} look={data.look ?? null} onPick={onPick} />;
   const label = site ? SITE_MAP_LABEL : MAP_LABEL;
@@ -114,19 +115,16 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
       <Head run={run} data={data} detail={detail} startedAt={newest?.job.startedAt} site={site} />
       <div className="s-panel-body">
       <StaleNotice thing="The plan" read={plan.read} />
-      {detail === 'technical' && !site ? (
-        <Split
-          className="s-plan-body"
-          opts={{
-            key: 'tplan', label: 'Resize the map and the spec', kind: 'line', def: 'calc(100% - 361px)', min: { a: 560, b: 320 },
-            fold: { a: { icon: 'flow-arrow', label: 'Map' }, b: { icon: 'file-text', label: 'Spec' } },
-          }}
-          a={{ className: 's-plan-map', label, live: !!run?.live, children: flow }}
-          b={{ className: 's-plan-spec', label: 'Spec', fade: true, children: <PlanSpecPanel key={slug} ref={spec} slug={slug} data={data} /> }}
-        />
-      ) : (
-        <div className="s-plan-body"><section className="s-plan-map" aria-label={label}>{flow}<Unreadable open={plan.unreadable} /></section></div>
-      )}
+      {/* one Split in Simple and in Technical (the spec is its second pane, only in Technical): the map is not made again for the switch */}
+      <Split
+        className="s-plan-body"
+        opts={{
+          key: 'tplan', label: 'Resize the map and the spec', kind: 'line', def: 'calc(100% - 361px)', min: { a: 560, b: 320 },
+          fold: { a: { icon: 'flow-arrow', label: 'Map' }, b: { icon: 'file-text', label: 'Spec' } },
+        }}
+        a={{ className: 's-plan-map', label, live: !!run?.live, children: <>{flow}{!tech && <Unreadable open={plan.unreadable} />}</> }}
+        b={tech ? { className: 's-plan-spec', label: 'Spec', children: <PlanSpecPanel key={slug} ref={spec} slug={slug} data={data} /> } : undefined}
+      />
       </div>
     </div>
   );
