@@ -1710,7 +1710,7 @@
      asked: one asked before the trough waits for it (they land together); one asked after turns the fade round from where it is and lands at the next
      trough; an instant one makes the changes waiting first. options.regions: elements that take part for this change alone (the sides swapping under
      reduced motion). */
-  var fade = { timer: 0, slow: 0, changes: [], temp: [], rise: 0, soon: 0 };
+  var fade = { timer: 0, slow: 0, changes: [], temp: [], rise: 0, soon: 0, live: [] };
   function fadeDone() {
     if (fade.timer || document.documentElement.hasAttribute('data-k-fading')) return;
     fade.temp.forEach(function (e) { e.removeAttribute('data-k-fade'); });
@@ -1736,22 +1736,50 @@
     fade.timer = requestAnimationFrame(tick);
     fade.slow = setTimeout(function () { if (fade.timer) { cancelAnimationFrame(fade.timer); land(); } }, 300);   // (a page nobody is looking at draws no frames)
   }
+  /* The regions (and their own ::before and ::after: the veil that stands in for a map's dip) go from where they are drawn to where the page puts them once
+     change() has been made, by Web Animations that all have the one start time. A CSS transition starts when the compositor is ready for it, and for a region
+     that has had no animation yet (the panel made in the swap, drawn at the trough) that is a frame after the others: for that frame it sat below the thread.
+     An animation that has its start time is never pending, so every region draws its first frame in the same frame, wherever it comes from, and one that is
+     turned round (a dip asked for in a rise) goes on from the value it is drawn at. No CSS transition runs under them (data-k-gliding, in the sheet). The time
+     and the curve are the dip's own (--dur-hover, --ease-out, which the transition on [data-k-fade] uses). */
+  function seen(p) { var s = getComputedStyle(p[0], p[1]); return { opacity: s.opacity, filter: s.filter }; }
+  function glide(els, change) {
+    var root = document.documentElement, t = document.timeline.currentTime, css = getComputedStyle(root), d = css.getPropertyValue('--dur-hover').trim(), parts = [];   // (d: a time, as the sheet has it, 120ms or .12s)
+    els.forEach(function (e) { ['', '::before', '::after'].forEach(function (p) { parts.push([e, p]); }); });
+    var from = parts.map(seen);
+    fade.live.forEach(function (a) { a.cancel(); });
+    root.setAttribute('data-k-gliding', '');
+    change();
+    var to = parts.map(seen);
+    root.removeAttribute('data-k-gliding');
+    fade.live = [];
+    parts.forEach(function (p, i) {
+      var x = {}, y = {};
+      ['opacity', 'filter'].forEach(function (k) { if (from[i][k] !== to[i][k]) { x[k] = from[i][k]; y[k] = to[i][k]; } });   // (only what changes: a map under its veil and a region inside a region do not dip, and under reduced motion there is no blur)
+      if (!Object.keys(x).length) return;
+      var a = p[0].animate([x, y], { duration: parseFloat(d) * (/ms$/.test(d) ? 1 : 1000), easing: css.getPropertyValue('--ease-out').trim(), pseudoElement: p[1] || null });
+      if (t != null) a.startTime = t;
+      fade.live.push(a);
+    });
+  }
+  function regions() { return [].slice.call(document.querySelectorAll('[data-k-fade]')); }
   /* The change is made, the rise has not begun (fade.rise counts the rises asked for: only the last one begins). */
   function rise() {
-    var root = document.documentElement, n = ++fade.rise;
+    var n = ++fade.rise;
     afterPaint(function () {
       if (n !== fade.rise || fade.soon) return;
       fade.rise = 0;
-      if (!fade.timer) root.removeAttribute('data-k-fading');
+      if (!fade.timer) glide(regions(), function () { document.documentElement.removeAttribute('data-k-fading'); });
       setTimeout(fadeDone, 160);   // once the page has drawn the change (the regions are let go after they are back)
     });
   }
   function crossfade(change, o) {
     var root = document.documentElement, extra = (o && o.regions) || [];
-    if ((o && o.instant) || (!extra.length && !document.querySelector('[data-k-fade]'))) { cancelAnimationFrame(fade.timer); clearTimeout(fade.slow); fade.timer = 0; cancelAnimationFrame(fade.soon); fade.soon = 0; fade.rise = 0; root.removeAttribute('data-k-fading'); fadeMake(); change(); fadeDone(); return; }
+    if ((o && o.instant) || (!extra.length && !document.querySelector('[data-k-fade]'))) { cancelAnimationFrame(fade.timer); clearTimeout(fade.slow); fade.timer = 0; cancelAnimationFrame(fade.soon); fade.soon = 0; fade.rise = 0; if (root.hasAttribute('data-k-fading')) glide(regions(), function () { root.removeAttribute('data-k-fading'); }); fadeMake(); change(); fadeDone(); return; }
     extra.forEach(function (e) { if (!e.hasAttribute('data-k-fade')) { e.setAttribute('data-k-fade', ''); fade.temp.push(e); } });
     fade.changes.push(change);
-    root.setAttribute('data-k-fading', '');
+    var dip = function () { root.setAttribute('data-k-fading', ''); };
+    if (fade.live.some(function (a) { return a.playState === 'running'; })) glide(regions(), dip); else dip();   // (a dip asked for in the middle of a rise goes down from where the regions are drawn)
     if (fade.timer || fade.soon) return;
     // the regions are already at the trough (the change before this one is made, they have not begun to rise): this one lands on the next frame, not after a dip of its own
     if (fade.rise) { fade.soon = requestAnimationFrame(function () { fade.soon = 0; fadeMake(); rise(); }); return; }

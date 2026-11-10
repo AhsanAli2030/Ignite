@@ -481,6 +481,11 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 [data-k-fade] { transition: opacity var(--dur-hover) var(--ease-out), filter var(--dur-hover) var(--ease-out); }
 html[data-k-fading] [data-k-fade] { opacity: .4; filter: blur(2px); }
 html[data-k-fading] [data-k-fade] [data-k-fade] { opacity: 1; filter: none; }   /* a region inside one that is dipping does not dip again: the opacities would multiply (.4 x .4) */
+/* the rise (and a dip that turns a rise round) is Kiln.crossfade's own, Web Animations that all start in the same frame from where each region is drawn: while it
+   is made, the regions and their pseudo-elements take no CSS transition, which would start a frame late for one that was made in the swap */
+html[data-k-gliding] [data-k-fade],
+html[data-k-gliding] [data-k-fade]::before,
+html[data-k-gliding] [data-k-fade]::after { transition: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .k-spinner { animation-duration: 2.4s; }
