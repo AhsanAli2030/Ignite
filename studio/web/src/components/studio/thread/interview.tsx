@@ -17,17 +17,17 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, Fragment, useContext, useEffect, useRef, useState } from 'react';
-import { BRIEF_MOVED, BRIEF_UNSAVED, INTERVIEW_READ_FAILED, applyPatch, applySitePatch, patchOfEvent, type Brief, type BriefPatch, type InterviewEvent, type SiteBrief } from 'studio-shared';
+import { BRIEF_UNSAVED, INTERVIEW_READ_FAILED, applyPatch, applySitePatch, patchOfEvent, type Brief, type BriefPatch, type InterviewEvent, type SiteBrief } from 'studio-shared';
 import { Answered, AnsweredFold } from '@/components/kiln/answered';
 import { ApprovalCard } from '@/components/kiln/approval';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { Question, useAnswerKeys } from '@/components/kiln/question';
 import { toast } from '@/components/kiln/toast';
 import type { Message, Project } from '@/lib/mock/studio/schemas';
-import { StudioError, keys, sendAnswer, useApproveBrief, useBrief, useMessages, useSiteBrief } from '@/lib/studio/api';
+import { keys, sendAnswer, useApproveBrief, useBrief, useMessages, useSiteBrief } from '@/lib/studio/api';
 import { Notice } from '@/components/kiln/notice';
 import { Waiting } from '@/components/studio/states/states';
-import { actionFailed, loadFailed } from '@/lib/studio/failure';
+import { actionFailed, approveFailed, loadFailed } from '@/lib/studio/failure';
 import { readOf } from '@/lib/studio/reads';
 import { composerMode, type View } from '@/lib/studio/views';
 import { lineOf, readThread, samePatch, type Line } from './line';
@@ -252,7 +252,7 @@ export function Interview({ project: p, setView }: { project: Project | undefine
           kind="brief" state={approve.isPending || approve.isSuccess ? 'busy' : 'open'} enter={readyAtFirst === false}
           title="The brief is ready to plan"
           facts={<><span className="k-num">{p.coverage}%</span> covered · {left === undefined ? null : left > 0 ? <><span className="k-num">{left}</span> {left === 1 ? 'question' : 'questions'} still open · </> : 'nothing blocking · '}version <span className="k-num">{p.briefVersion}</span></>}
-          onApprove={() => approve.mutate(undefined, { onSuccess: () => setView('plan'), onError: (e) => toast.error(e instanceof StudioError && e.status === 409 ? BRIEF_MOVED : actionFailed(e, 'The brief wasn’t approved.')) })}
+          onApprove={() => approve.mutate(undefined, { onSuccess: () => setView('plan'), onError: (e) => toast.error(approveFailed(e)) })}
           onSecondary={() => document.querySelector<HTMLTextAreaElement>('.k-composer__input')?.focus()}
         />
       )}
