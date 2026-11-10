@@ -16,6 +16,19 @@ import { UsageService } from '../usage.service';
 import { resumeInfo, simplifiedOf } from './stop-reason';
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+
+/**
+ * The `done` of a finished job that never stored one (older data), made from its row: its event stream ends with it, so a page closes on it
+ * instead of asking again for as long as it is open.
+ */
+export function doneFromRow(j: Pick<BuildJob, 'status' | 'error' | 'webPort' | 'apiPort'>): Extract<JobEvent, { type: 'done' }> {
+  const ok = j.status === 'PASSED';
+  return {
+    type: 'done', ok, gaps: [],
+    summary: ok ? 'Done.' : j.status === 'CANCELLED' ? 'Cancelled before it finished.' : j.error || 'It stopped before it finished.',
+    ...(ok && j.webPort ? { webPort: j.webPort } : {}), ...(ok && j.apiPort ? { apiPort: j.apiPort } : {}),
+  };
+}
 /**
  * The ports previews are given. Each Studio has its own run, moved by as much as its API's port is: a replica on
  * :23201 hands out 25100 and up, so two Studios on one machine never promise a site the same port.
@@ -35,8 +48,8 @@ export class JobsService {
   readonly bus = new EventEmitter();
   private seqs = new Map<string, number>();
   private chains = new Map<string, Promise<unknown>>();
-  /** The words of the last `error` stored for each job that has had one: the same failure is told once. */
-  private lastError = new Map<string, string>();
+  /** The last `error` stored for each job that has had one, with the seq it got: the same failure told again straight after is stored once. */
+  private lastError = new Map<string, { message: string; seq: number }>();
 
   constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService, private readonly sites: SiteService, private readonly assets: AssetsService) {
     this.bus.setMaxListeners(200);
@@ -66,6 +79,7 @@ export class JobsService {
     }
     seq += 1;
     this.seqs.set(jobId, seq);
+    if (event.type === 'error') this.lastError.set(jobId, { message: event.message, seq });
     const at = new Date();
     await this.prisma.jobEvent.create({ data: { jobId, seq, type: event.type, data: event as unknown as Prisma.InputJsonValue, at } });
     const job: Prisma.BuildJobUpdateInput = {};
@@ -79,7 +93,6 @@ export class JobsService {
       job.unchanged = event.unchanged ?? false;
       job.title = event.title?.trim().slice(0, 120) || null;
     }
-    if (event.type === 'error') this.lastError.set(jobId, { message: event.message, seq });
     if (Object.keys(job).length) await this.prisma.buildJob.update({ where: { id: jobId }, data: job });
     const stored = { ...event, seq, at: at.toISOString() } as StoredJobEvent;
     this.bus.emit(jobId, stored);
@@ -208,6 +221,7 @@ export class JobsService {
 
   async approve(user: AuthUser, slug: string) {
     const p = await this.projects.find(user, slug);
+    assertWritable(p);
     if (p.kind === 'SITE') return this.approveSite(p);
     const cur = await this.projects.latestBrief(p.id);
     if (!cur) throw new NotFoundException('This project has no brief');
@@ -221,9 +235,7 @@ export class JobsService {
     }
     const brief = await approveBrief(this.prisma, cur);
     // An approved brief goes to the Spec stage first: the data model and workflows, for the person to approve.
-    assertWritable(p);
     const job = await this.queue(p.id, brief.version, 'SPEC');
-    assertWritable(p);
     await this.projects.touch(p.id);
     return { brief: this.projects.briefVersionView(brief), job: this.view(job, p.slug) };
   }
@@ -231,6 +243,7 @@ export class JobsService {
   /** A change to the spec in the person's words: a Spec job that edits the spec on disk. */
   async editSpec(user: AuthUser, slug: string, prompt: string) {
     const p = await this.projects.find(user, slug);
+    assertWritable(p);
     const text = prompt.trim();
     if (text.length < 4) throw new BadRequestException('Describe the change you want');
     const brief = await this.prisma.brief.findFirst({ where: { projectId: p.id, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
@@ -245,7 +258,6 @@ export class JobsService {
     const job = await this.queue(p.id, brief.version, 'SPEC', text.slice(0, 4000));
     await this.projects.touch(p.id);
     return this.view(job, p.slug);
-    assertWritable(p);
   }
 
   /** "Try another look": a Spec job that designs a new look and leaves the data model as it is. */
@@ -256,6 +268,7 @@ export class JobsService {
   /** Approves the latest spec (it must have passed its checks) and queues the Build from it. */
   async approveSpec(user: AuthUser, slug: string) {
     const p = await this.projects.find(user, slug);
+    assertWritable(p);
     await this.assertIdle(p.id);
     const spec = await this.latestSpec(p.id);
     if (!spec) throw new BadRequestException(`There is no ${p.kind === 'SITE' ? 'plan' : 'spec'} yet: approve the brief first`);
@@ -270,7 +283,6 @@ export class JobsService {
 
   /** The latest passed build: changes apply to the app it made. */
   private async liveBuild(projectId: string) {
-    assertWritable(p);
     const b = await this.prisma.buildJob.findFirst({ where: { projectId, kind: 'BUILD', status: 'PASSED' }, orderBy: { number: 'desc' } });
     if (!b) throw new BadRequestException('Build it before asking for changes');
     return b;
@@ -283,6 +295,7 @@ export class JobsService {
    */
   async requestChange(user: AuthUser, slug: string, prompt: string, page?: string, assets?: unknown) {
     const p = await this.projects.find(user, slug);
+    assertWritable(p);
     const text = prompt.trim();
     if (text.length < 3) throw new BadRequestException('Describe the change you want');
     // a path in the app, without its query or hash: no spaces or control characters
@@ -297,9 +310,9 @@ export class JobsService {
   }
 
   /** Puts the app back as it was before a change (a CHANGE job that restores, without AI). */
-    assertWritable(p);
   async undoChange(user: AuthUser, slug: string, id: string) {
     const p = await this.projects.find(user, slug);
+    assertWritable(p);
     const change = await this.prisma.buildJob.findFirst({ where: { id, projectId: p.id, kind: 'CHANGE', status: 'PASSED' } });
     if (!change) throw new NotFoundException('No such change');
     const build = await this.liveBuild(p.id);
@@ -312,10 +325,9 @@ export class JobsService {
   /** Runs a job again: a Spec job as itself (the same change, if it was one), a Build from the latest approved brief. */
   async retry(user: AuthUser, id: string) {
     const j = await this.find(user, id);
-    assertWritable(p);
+    assertWritable(j.project);
     await this.assertIdle(j.projectId);
     const brief = await this.prisma.brief.findFirst({ where: { projectId: j.projectId, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
-    assertWritable(p);
     if (!brief) throw new BadRequestException('Approve the brief before building');
     // Build again starts over: a BUILD's `ref` means "continue that one", which only Continue from here asks for
     const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.kind === 'BUILD' ? null : j.ref, j.pagePath, assetKeys(j.assets));
@@ -328,9 +340,9 @@ export class JobsService {
    * manifest it wrote) and writes only what is left, with a fresh budget. Only the project's latest build, on the
    * spec it was built from.
    */
-    assertWritable(j.project);
   async continue(user: AuthUser, id: string) {
     const j = await this.find(user, id);
+    assertWritable(j.project);
     await this.assertIdle(j.projectId);
     // a website's build keeps every section that is written and unchanged (its writers skip them), so going on is building it
     // again from the plan it was built from: only the project's latest build, that stopped
@@ -345,10 +357,10 @@ export class JobsService {
     await this.projects.touch(j.projectId);
     return this.view(job, j.project.slug);
   }
-    assertWritable(j.project);
 
   /** Ends a job that never started. Running jobs are cancelled through the worker. */
   async finish(jobId: string, status: 'PASSED' | 'FAILED' | 'CANCELLED', error?: string) {
+    this.lastError.delete(jobId);
     await this.prisma.buildJob.update({ where: { id: jobId }, data: { status, endedAt: new Date(), ...(error ? { error } : {}) } });
     // a run stopped before it reported its tokens still counts, with the cost it recorded
     await this.usage.settle(jobId, { leftover: true });
