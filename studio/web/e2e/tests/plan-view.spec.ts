@@ -78,6 +78,28 @@ test.describe('the Plan view', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a run goes on easing the pieces it makes while its data changes: a piece that is lighting or cooling is never cut to its end (a map is dressed at once only the first time a run draws on it)', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    await scenario(request, 'SPECCING', true);
+    await open(page);
+    // every colour or opacity transition on a piece (or its glow); one that is cancelled with nothing taking its place was cut (a map drawn on with its transitions off ends them all, whatever it changed)
+    await page.evaluate(() => {
+      const w = window as unknown as { __cuts: { run: number; cut: string[] } };
+      w.__cuts = { run: 0, cut: [] };
+      const mine = (e: TransitionEvent) => e.target instanceof Element && !!e.target.closest('.s-fm') && e.target.matches('.s-fm-piece, .s-fm-glow') && /color|opacity/.test(e.propertyName);
+      document.addEventListener('transitionrun', (e) => { if (mine(e)) w.__cuts.run++; }, true);
+      document.addEventListener('transitioncancel', (e) => {
+        const el = e.target as Element;
+        if (!mine(e) || !el.isConnected) return;
+        if (!el.getAnimations().some((a) => a instanceof CSSTransition && a.transitionProperty === e.propertyName)) w.__cuts.cut.push(`${el.className} ${e.propertyName} after ${Math.round(e.elapsedTime * 1000)} ms`);
+      }, true);
+    });
+    await expect(card(page)).toBeVisible({ timeout: 60_000 });
+    const { run, cut } = await page.evaluate(() => (window as unknown as { __cuts: { run: number; cut: string[] } }).__cuts);
+    expect(run, 'pieces lit and cooled in the run (there was something to cut)').toBeGreaterThan(8);
+    expect(cut, 'transitions ended early with nothing in their place').toEqual([]);
+  });
+
   test('(Review Focus 3) the stream drops mid-run and comes back with everything again: no step twice, no piece back to raw', async ({ page, request }) => {
     test.setTimeout(90_000);
     // every stream is kept, and a reconnect is made to replay from the start (as a first connection does): the run must drop what it has had
