@@ -9,13 +9,26 @@ import { AssetsService, assetKeys } from '../assets.service';
 import { approveBrief } from '../brief-write';
 import { GEN, GEN_SITES, SITE_SPECS, SPECS, claudeAuth } from '../paths';
 import { listening } from '../proc';
-import { ProjectsService } from '../projects.service';
+import { ProjectsService, assertWritable } from '../projects.service';
 import { SiteService } from '../site/site.service';
 import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, cleanSpecTitle, coverage, isBlocked, lint, siteCoverage, siteLint, type JobEvent, type LiveEvent, type LiveJobEvent, type SiteAsset, type StoredJobEvent } from '../shared';
 import { UsageService } from '../usage.service';
 import { resumeInfo, simplifiedOf } from './stop-reason';
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+
+/**
+ * The `done` of a finished job that never stored one (older data), made from its row: its event stream ends with it, so a page closes on it
+ * instead of asking again for as long as it is open.
+ */
+export function doneFromRow(j: Pick<BuildJob, 'status' | 'error' | 'webPort' | 'apiPort'>): Extract<JobEvent, { type: 'done' }> {
+  const ok = j.status === 'PASSED';
+  return {
+    type: 'done', ok, gaps: [],
+    summary: ok ? 'Done.' : j.status === 'CANCELLED' ? 'Cancelled before it finished.' : j.error || 'It stopped before it finished.',
+    ...(ok && j.webPort ? { webPort: j.webPort } : {}), ...(ok && j.apiPort ? { apiPort: j.apiPort } : {}),
+  };
+}
 /**
  * The ports previews are given. Each Studio has its own run, moved by as much as its API's port is: a replica on
  * :23201 hands out 25100 and up, so two Studios on one machine never promise a site the same port.
@@ -35,8 +48,8 @@ export class JobsService {
   readonly bus = new EventEmitter();
   private seqs = new Map<string, number>();
   private chains = new Map<string, Promise<unknown>>();
-  /** The words of the last `error` stored for each job that has had one: the same failure is told once. */
-  private lastError = new Map<string, string>();
+  /** The last `error` stored for each job that has had one, with the seq it got: the same failure told again straight after is stored once. */
+  private lastError = new Map<string, { message: string; seq: number }>();
 
   constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService, private readonly sites: SiteService, private readonly assets: AssetsService) {
     this.bus.setMaxListeners(200);
@@ -53,12 +66,12 @@ export class JobsService {
   }
 
   private async write(jobId: string, event: JobEvent): Promise<StoredJobEvent> {
-    // A runner says why it failed and the worker says it again, in the same words (both are forwarded): the log and the Build page have it once.
+    // A runner says why it failed and the worker says it again, in the same words and at once (both are forwarded, the runner's phase and the worker's may differ): the log and
+    // the Build page have it once. The same words after anything else was stored (another page failing, another round) are another failure.
     if (event.type === 'error') {
-      if (this.lastError.get(jobId) === event.message) return { ...event, seq: this.seqs.get(jobId) ?? 0, at: new Date().toISOString() } as StoredJobEvent;
-      this.lastError.set(jobId, event.message);
+      const last = this.lastError.get(jobId);
+      if (last && last.message === event.message && last.seq === this.seqs.get(jobId)) return { ...event, seq: last.seq, at: new Date().toISOString() } as StoredJobEvent;
     }
-    if (event.type === 'done') this.lastError.delete(jobId);
     let seq = this.seqs.get(jobId);
     if (seq === undefined) {
       const last = await this.prisma.jobEvent.findFirst({ where: { jobId }, orderBy: { seq: 'desc' }, select: { seq: true } });
@@ -66,6 +79,7 @@ export class JobsService {
     }
     seq += 1;
     this.seqs.set(jobId, seq);
+    if (event.type === 'error') this.lastError.set(jobId, { message: event.message, seq });
     const at = new Date();
     await this.prisma.jobEvent.create({ data: { jobId, seq, type: event.type, data: event as unknown as Prisma.InputJsonValue, at } });
     const job: Prisma.BuildJobUpdateInput = {};
@@ -207,6 +221,7 @@ export class JobsService {
 
   async approve(user: AuthUser, slug: string) {
     const p = await this.projects.find(user, slug);
+    assertWritable(p);
     if (p.kind === 'SITE') return this.approveSite(p);
     const cur = await this.projects.latestBrief(p.id);
     if (!cur) throw new NotFoundException('This project has no brief');
@@ -228,6 +243,7 @@ export class JobsService {
   /** A change to the spec in the person's words: a Spec job that edits the spec on disk. */
   async editSpec(user: AuthUser, slug: string, prompt: string) {
     const p = await this.projects.find(user, slug);
+    assertWritable(p);
     const text = prompt.trim();
     if (text.length < 4) throw new BadRequestException('Describe the change you want');
     const brief = await this.prisma.brief.findFirst({ where: { projectId: p.id, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
@@ -252,6 +268,7 @@ export class JobsService {
   /** Approves the latest spec (it must have passed its checks) and queues the Build from it. */
   async approveSpec(user: AuthUser, slug: string) {
     const p = await this.projects.find(user, slug);
+    assertWritable(p);
     await this.assertIdle(p.id);
     const spec = await this.latestSpec(p.id);
     if (!spec) throw new BadRequestException(`There is no ${p.kind === 'SITE' ? 'plan' : 'spec'} yet: approve the brief first`);
@@ -278,6 +295,7 @@ export class JobsService {
    */
   async requestChange(user: AuthUser, slug: string, prompt: string, page?: string, assets?: unknown) {
     const p = await this.projects.find(user, slug);
+    assertWritable(p);
     const text = prompt.trim();
     if (text.length < 3) throw new BadRequestException('Describe the change you want');
     // a path in the app, without its query or hash: no spaces or control characters
@@ -294,6 +312,7 @@ export class JobsService {
   /** Puts the app back as it was before a change (a CHANGE job that restores, without AI). */
   async undoChange(user: AuthUser, slug: string, id: string) {
     const p = await this.projects.find(user, slug);
+    assertWritable(p);
     const change = await this.prisma.buildJob.findFirst({ where: { id, projectId: p.id, kind: 'CHANGE', status: 'PASSED' } });
     if (!change) throw new NotFoundException('No such change');
     const build = await this.liveBuild(p.id);
@@ -306,6 +325,7 @@ export class JobsService {
   /** Runs a job again: a Spec job as itself (the same change, if it was one), a Build from the latest approved brief. */
   async retry(user: AuthUser, id: string) {
     const j = await this.find(user, id);
+    assertWritable(j.project);
     await this.assertIdle(j.projectId);
     const brief = await this.prisma.brief.findFirst({ where: { projectId: j.projectId, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
     if (!brief) throw new BadRequestException('Approve the brief before building');
@@ -322,6 +342,7 @@ export class JobsService {
    */
   async continue(user: AuthUser, id: string) {
     const j = await this.find(user, id);
+    assertWritable(j.project);
     await this.assertIdle(j.projectId);
     // a website's build keeps every section that is written and unchanged (its writers skip them), so going on is building it
     // again from the plan it was built from: only the project's latest build, that stopped
@@ -339,6 +360,7 @@ export class JobsService {
 
   /** Ends a job that never started. Running jobs are cancelled through the worker. */
   async finish(jobId: string, status: 'PASSED' | 'FAILED' | 'CANCELLED', error?: string) {
+    this.lastError.delete(jobId);
     await this.prisma.buildJob.update({ where: { id: jobId }, data: { status, endedAt: new Date(), ...(error ? { error } : {}) } });
     // a run stopped before it reported its tokens still counts, with the cost it recorded
     await this.usage.settle(jobId, { leftover: true });

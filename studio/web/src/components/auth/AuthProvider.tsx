@@ -12,13 +12,16 @@
 
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { authService } from '@/lib/services/auth.service';
 import { useAuthStore } from '@/lib/stores';
+import { arrived } from '@/lib/studio/person';
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
     const setUser = useAuthStore((s) => s.setUser);
     const setLoading = useAuthStore((s) => s.setLoading);
+    const qc = useQueryClient();
 
     useEffect(() => {
         let active = true;
@@ -28,6 +31,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 .getProfile()
                 .then((user) => {
                     if (!active) return;
+                    arrived(qc, user.id);   // the session the server knows is the person this tab belongs to (what another person left here goes)
                     setUser(user);
                     setLoading(false);
                 })
@@ -48,7 +52,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             active = false;
             clearTimeout(timer);
         };
-    }, [setUser, setLoading]);
+    }, [setUser, setLoading, qc]);
 
     return <>{children}</>;
 }

@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { BRIEF_UNSAVED, EDIT_DROPPED, EDIT_NOTHING, INTERVIEW_READ_FAILED, INTERVIEW_RUN_GRACE_MS, INTERVIEW_TURN_LIMIT_MS, type InterviewEvent } from 'studio-shared';
+import { BRIEF_UNSAVED, EDIT_DROPPED, EDIT_NOTHING, INTERVIEW_READ_FAILED, INTERVIEW_RUN_GRACE_MS, INTERVIEW_TURN_LIMIT_MS, PROJECT_ARCHIVED, type InterviewEvent } from 'studio-shared';
 import { toast } from '@/components/kiln/toast';
 import { StudioError, editBrief, keys } from '@/lib/studio/api';
 
@@ -26,7 +26,7 @@ export const TAKE_OUT_UNSENT = 'Studio isn’t answering, so that sentence is st
  */
 export type EditOutcome = 'recorded' | 'nothing' | 'unsaved' | 'failed' | 'unsent' | 'dropped';
 export async function readEdit(qc: QueryClient, slug: string, text: string, onEvent: (e: InterviewEvent) => void): Promise<EditOutcome> {
-  let outcome: EditOutcome = 'dropped', final = false, heard = false;
+  let outcome: EditOutcome = 'dropped', final = false, heard = false, archived = false;
   try {
     for await (const e of editBrief(slug, text)) {
       heard = true;
@@ -36,10 +36,11 @@ export async function readEdit(qc: QueryClient, slug: string, text: string, onEv
     }
   } catch (e) {
     // status 0 from the API seam is "nothing answered" (a stream that is cut after it started is a StreamDropped): the words never left
+    archived = e instanceof StudioError && e.status === 409 && e.message === PROJECT_ARCHIVED;   // archived while the page was open: the server refused it in those words
     if (!final) outcome = e instanceof StudioError && e.status === 0 && !heard ? 'unsent' : e instanceof StudioError && e.status >= 400 ? 'failed' : 'dropped';
   }
   const said = { recorded: null, nothing: EDIT_NOTHING, unsaved: BRIEF_UNSAVED, failed: INTERVIEW_READ_FAILED, unsent: text.startsWith('Take out: ') ? TAKE_OUT_UNSENT : EDIT_UNSENT, dropped: EDIT_DROPPED }[outcome];
-  if (said) toast.error(said);
+  if (said) toast.error(archived ? PROJECT_ARCHIVED : said);
   if (outcome === 'unsent') return outcome;
   const again = () => Promise.all([keys.brief(slug), keys.project(slug)].map((k) => qc.invalidateQueries({ queryKey: k })));
   if (outcome === 'dropped') window.setTimeout(() => void again(), INTERVIEW_TURN_LIMIT_MS + INTERVIEW_RUN_GRACE_MS);

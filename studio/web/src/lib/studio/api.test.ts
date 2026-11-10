@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { StudioError, answerOf, uploadFailure } from './api';
+import { StreamDropped, StudioError, answerOf, frames, uploadFailure } from './api';
 import { whyFailed } from './failure';
 
 const answer = (body: string, status = 200) => new Response(body, { status });
@@ -39,4 +39,15 @@ test('an upload that threw: a StudioError stands, a wait that ran out is 408, a 
   const bug = new TypeError('x is not a function');
   expect(uploadFailure(bug)).toBe(bug);
   expect(whyFailed(uploadFailure(bug))).toBe('other');
+});
+
+test('a frame that is not JSON is skipped; the frames around it are read, and a stream that breaks is still dropped', async () => {
+  const body = (...parts: (string | Error)[]) => new Response(new ReadableStream({ start(c) { for (const p of parts) { if (typeof p === 'string') c.enqueue(new TextEncoder().encode(p)); else c.error(p); } if (!parts.some((p) => p instanceof Error)) c.close(); } }));
+  const read = async (res: Response) => { const out: unknown[] = []; for await (const f of frames(res)) out.push(f); return out; };
+  const warn = console.warn; console.warn = () => {};
+  try {
+    expect(await read(body('data: {"type":"a"}\n\n', 'data: {"type":"b",\n\n', 'data: not json\n\n', 'data: {"type":"c"}\n\n'))).toEqual([{ type: 'a' }, { type: 'c' }]);
+    const e = await read(body('data: {"type":"a"}\n\n', new TypeError('network error'))).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(StreamDropped);
+  } finally { console.warn = warn; }
 });

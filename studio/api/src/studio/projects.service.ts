@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
@@ -9,7 +9,7 @@ import { parsePatches, refuseChange, writeBrief } from './brief-write';
 import { PictureCache } from './pictures';
 import { PreviewService } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
-import { APPROVE_AT, DEPTHS, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, questionsLeft, readEffects, readInterview, siteBriefSchema, siteCoverage, siteReady, type AnswerEffects, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
+import { APPROVE_AT, DEPTHS, PROJECT_ARCHIVED, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, questionsLeft, readEffects, readInterview, siteBriefSchema, siteCoverage, siteReady, type AnswerEffects, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
 import { UsageService } from './usage.service';
 
 /** Deep, quiet tones for a project's mark; picked from the slug so a project keeps its colour. */
@@ -22,6 +22,11 @@ const GREETING = /^(?:hi|hey|hello)\b[\s,!.]*/i;
 const GENERIC = new Set(['app', 'application', 'website', 'site', 'platform', 'system', 'portal', 'tool', 'software']);
 const FILLER = new Set(['manage', 'track', 'run', 'handle', 'book', 'organise', 'organize', 'sell', 'help', 'our', 'my', 'their', 'your']);
 const OPENER = /^(?:(?:i|we)(?:'d|\s+would)?\s+(?:really\s+)?(?:want(?:ed)?|need(?:ed)?|like|love|wish)\s+(?:to\s+)?(?:build|create|make|have|get|design|develop)?\s*|(?:please\s+)?(?:can|could)\s+you\s+|(?:please\s+)?(?:build|create|make|design|develop)\s+(?:me|us)?\s*)/i;
+
+/** An archived project is read-only on the server too: every route that writes to a project (answers, brief edits, uploads, changes, jobs) asks first. 409 "This project is archived." */
+export function assertWritable(p: { archived: boolean }): void {
+  if (p.archived) throw new ConflictException(PROJECT_ARCHIVED);
+}
 
 /** The name when the namer can't answer: "I wanted a healthcare application to monitor patients" → "Healthcare Application". */
 export function nameFromLine(line: string): string {

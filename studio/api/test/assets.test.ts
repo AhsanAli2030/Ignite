@@ -9,6 +9,8 @@ import { JobsService } from '../src/studio/jobs/jobs.service';
 import { APP_ASSETS, SPECS } from '../src/studio/paths';
 import { ASSET_GONE, ASSET_PENDING, MAX_ASSETS, MAX_VISION_IMAGES, REMOVED_IMAGE, attachmentsNote, visionPicks, type ChangeContextAsset } from '../src/studio/shared';
 import { snapshotSpec } from '../src/studio/spec-versions';
+import chassis from '../../../apps/web/next.config';
+import sitekit from '../../sitekit/next.config';
 
 /**
  * A project's images (spec §11.7, item 3) on plain inputs: temp folders for every root, no Nest, no database. One store holds a
@@ -75,6 +77,39 @@ describe('what an upload is', () => {
     expect(store.list(APP)).toEqual([]);
     const ok = store.add(APP, up('mark.svg', SVG), {});
     expect([ok.file, ok.width, ok.height]).toEqual(['photo1.svg', 40, 20]);
+  });
+
+  test('an SVG is read against what it may hold: character references, links and animations that would run something are refused', () => {
+    const svg = (inner: string, attrs = '') => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"${attrs}>${inner}</svg>`;
+    for (const bad of [
+      svg('<a href="&#106;avascript:alert(1)"><rect/></a>'),                         // a character reference
+      svg('<a href="&#x6A;&#x61;vascript:alert(1)"><rect/></a>'),
+      svg('<a xlink:href="java&#9;script:alert(1)"><rect/></a>'),                    // a tab inside the scheme
+      svg('<a href="&colon;"><rect/></a>'),                                          // a name the document would have to define
+      svg('<use xlink:href="https://evil.example/x.svg#a"/>'),                       // a link out of the document
+      svg('<image href="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="/>'),
+      svg('<rect/>', ' onload="alert(1)"'),
+      svg('<rect/>', ' ONLOAD = "alert(1)"'),
+      svg('<rect onclick="alert(1)"/>'),
+      svg('<animate attributeName="href" values="javascript:alert(1)"/>'),
+      svg('<set attributeName="href" to="javascript:alert(1)"/>'),
+      svg('<svg:script xmlns:svg="http://www.w3.org/2000/svg">alert(1)</svg:script>'),
+      svg('<style>@import url(https://evil.example/x.css);</style>'),
+      svg('<style>rect { fill: url(javascript:alert(1)) }</style>'),
+      svg('<rect style="fill:url(https://evil.example/p)"/>'),
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect/>',                              // not well-formed: never guessed at
+      '<svg xmlns="http://www.w3.org/2000/svg" onload=alert(1)><rect/></svg>',
+      svg('<rect/>') + '<svg xmlns="http://www.w3.org/2000/svg"/>',                   // a second document
+      svg(`<style>@im<!-- -->port 'https://evil.example/x.css';</style>`),             // a rule split by a comment
+    ]) expect(refused(() => store.add(APP, up('logo.svg', Buffer.from(bad)), {})).message, bad).toBe('That SVG contains scripts or embedded pages, so it can’t be used');
+    expect(refused(() => store.add(APP, up('logo.svg', Buffer.from(svg('<rect/>').replace('<svg', '<!DOCTYPE svg [<!ENTITY x "y">]><svg'))), {})).getStatus()).toBe(400);   // a DTD of its own: not read as an SVG at all
+    expect(refused(() => store.add(APP, up('logo.svg', Buffer.from(`<!DOCTYPE svg SYSTEM "x><svg xmlns='http://www.w3.org/2000/svg'/><!--">\n${svg('<script>alert(document.domain)</script>')}\n<!-- x -->`)), {})).getStatus()).toBe(400);   // a ">" in a DOCTYPE's literal hides a real document behind a fake root
+    expect(store.list(APP)).toEqual([]);
+    // what a drawing tool writes is kept: gradients, a style with classes, a use of its own symbols, a raster inside, a link to itself, an animation of a colour
+    for (const good of [
+      '<?xml version="1.0" encoding="UTF-8"?><!-- made by a tool --><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="g"><stop offset="0" stop-color="#fff"/></linearGradient><style><![CDATA[.a{fill:url(#g);stroke:#000}]]></style></defs><g class="a"><path d="M0 0h10v10z" fill="url(#g)"/><use xlink:href="#g"/></g></svg>',
+      svg('<image href="data:image/png;base64,iVBORw0KGgo=" width="4" height="4"/><a href="#top"><text>R&amp;D</text></a><rect><animate attributeName="fill" from="red" to="blue" dur="1s"/></rect>'),
+    ]) expect(store.add(APP, up('good.svg', Buffer.from(good)), {}).file, good).toMatch(/\.svg$/);
   });
 
   test('the label is the file’s name made readable, or the person’s own; the url names the project’s route', () => {
@@ -415,6 +450,19 @@ describe('the app’s copy of its images', () => {
     expect(existsSync(path.join(roots.gen, 'harbour', 'escape'))).toBe(false);
   });
 
+  test('an SVG that does not pass is never in the app: not copied, and one copied before the rule is strict is taken out', () => {
+    app();
+    store.add(APP, up('m.svg', SVG), {});
+    store.syncAppMedia('harbour');
+    expect(readdirSync(media())).toEqual(['photo1.svg']);
+    // a file on disk that the upload would have refused (stored by an older Studio, or edited by hand)
+    const file = path.join(roots.appAssets, 'harbour', 'photo1.svg');
+    writeFileSync(file, '<svg xmlns="http://www.w3.org/2000/svg"><a href="&#106;avascript:alert(1)"><rect/></a></svg>');
+    store.syncAppMedia('harbour');
+    expect(readdirSync(media())).toEqual([]);
+    expect(existsSync(file)).toBe(true);   // the upload itself is kept: it is the person's, only the app's copy goes
+  });
+
   test('regenerating the app leaves them: public/ is outside what the generator writes, and a re-created app gets them back', () => {
     app();
     store.add(APP, up('a.png', PNG), {});
@@ -542,5 +590,11 @@ describe('the job view and the change request', () => {
     const j = new JobsService({ buildJob: { findMany: async (q: unknown) => { asked = q; return [{ assets: ['photo1', 'photo2'] }, { assets: ['photo2'] }, { assets: null }]; } } } as never, {} as never, {} as never, {} as never, store);
     expect(await j.attachedToRunning('p1')).toEqual(['photo1', 'photo2']);
     expect(asked).toMatchObject({ where: { projectId: 'p1', kind: 'CHANGE', status: { in: ['QUEUED', 'RUNNING'] } } });
+  });
+});
+
+describe('what a generated app serves', () => {
+  test('/media is sandboxed, in a new app (the chassis config it is copied from) and in a site (the kit, refreshed on every build)', async () => {
+    for (const config of [chassis, sitekit]) expect(await config.headers!()).toEqual([{ source: '/media/:path*', headers: [{ key: 'Content-Security-Policy', value: 'sandbox' }] }]);
   });
 });

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
-import { NO_WORDS, actionFailed, loadFailed, staleFailed, whyFailed } from './failure';
+import { BRIEF_MOVED, PROJECT_ARCHIVED } from 'studio-shared';
+import { NO_WORDS, actionFailed, approveFailed, loadFailed, staleFailed, whyFailed } from './failure';
 
 const err = (status: number, message = 'x', extra: object = {}) => ({ status, message, ...extra });
 
@@ -44,4 +45,13 @@ test('a page that did not load, or a refresh that failed, says which', () => {
   expect(staleFailed(err(0), 'The brief')).toBe('Studio isn’t answering, so what’s shown may be out of date.');
   expect(staleFailed(err(500), 'The brief')).toBe('The brief couldn’t be refreshed, so what’s shown may be out of date.');
   expect(staleFailed(err(403), 'Your projects')).toBe('You no longer have access to your projects, so what’s shown may be out of date.');
+});
+
+test('approving the brief: a 409 is "the brief changed" unless the server says the project is archived', () => {
+  expect(approveFailed(err(409, BRIEF_MOVED))).toBe(BRIEF_MOVED);
+  expect(approveFailed(err(409, 'Conflict'))).toBe(BRIEF_MOVED);
+  expect(approveFailed(err(409, PROJECT_ARCHIVED))).toBe(PROJECT_ARCHIVED);
+  expect(approveFailed(err(400, 'Resolve the blocking items in the brief first'))).toBe('Resolve the blocking items in the brief first.');
+  expect(approveFailed(err(500))).toBe('The brief wasn’t approved.');
+  expect(approveFailed(err(0))).toBe('Studio isn’t answering. Try again when it is back.');
 });

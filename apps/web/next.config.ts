@@ -24,6 +24,11 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: workspaceRoot,
   },
+  // An uploaded SVG is a document: opened on its own it would run in this app's origin, so /media is served sandboxed
+  // (shown in an <img> it never runs anything either way).
+  async headers() {
+    return [{ source: '/media/:path*', headers: [{ key: 'Content-Security-Policy', value: 'sandbox' }] }];
+  },
   images: {
     remotePatterns: [
       {

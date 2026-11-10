@@ -27,6 +27,7 @@ import { foldSpec, type SpecState } from '@/lib/studio/spec-state';
 import { useDetail } from '@/lib/studio/detail';
 import { versionSaid } from '@/lib/studio/spec/versions';
 import type { View } from '@/lib/studio/views';
+import { withOpenQuestions } from '@/lib/studio/brief/map-notes';
 import { PlanRun, type RunStep } from './plan-run';
 import { fresh, followJob, Line, Runs, Streamed, useQueuedWords } from './runs';
 import { queuedKey } from '@/lib/use-kept-words';
@@ -43,7 +44,7 @@ function planMap(b: Brief, s: SpecState, sample?: Record<string, Record<string, 
   const d = s.screens
     ? mapFromPlan(b, s.screens, { roles: s.roles, entities: s.order.map((m) => s.entities[m]) }, { seed: { counts: s.seed?.counts, sample }, look: s.look?.design })
     : mapFromBrief(b);
-  return withDetails(d);
+  return withOpenQuestions(withDetails(d), b, false);   // what the interview left undecided stays on the map (spec §11.1: the same map, from the Brief on)
 }
 
 /** `giveBack`: words Studio couldn't take go back to the composer. */
@@ -105,7 +106,8 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
   const siteStable = useMemo(() => siteRead, [siteKey]);
   const unreadable = !!siteStable?.bad;
   useEffect(() => { if (siteStable?.bad) console.error('The site’s plan didn’t read, so the map shows the brief’s pages:', siteStable.bad); }, [siteStable?.bad]);   // once per plan that doesn't
-  const map = site ? siteStable?.data ?? null : appMap;
+  const siteMap = useMemo(() => (siteStable && brief ? withOpenQuestions(siteStable.data, brief as SiteBrief, true) : siteStable?.data ?? null), [siteStable, brief]);
+  const map = site ? siteMap : appMap;
 
   const latest = useRef({ map, brief });
   useLayoutEffect(() => { latest.current = { map, brief }; });

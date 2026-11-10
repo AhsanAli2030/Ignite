@@ -3,6 +3,7 @@ import { ValidationPipe } from "@nestjs/common";
 import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
 import cookieParser from "cookie-parser";
 import { AppModule } from "./app.module";
+import { SchemaBehind } from "./prisma/schema-check";
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -53,4 +54,11 @@ async function bootstrap() {
   console.log(`📚 Swagger docs: http://localhost:${port}/apis/v1/docs`);
 }
 
-bootstrap();
+bootstrap().catch((e) => {
+  // a database that is behind the schema is told in its own words (the fix is in them), not as a stack
+  if (e instanceof SchemaBehind) {
+    console.error(`\n${e.message}\n`);
+    process.exit(1);
+  }
+  throw e;
+});

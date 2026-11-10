@@ -11,7 +11,7 @@ import { InterviewService } from './interview.service';
 import { claudeProblem } from './paths';
 import { JobsService } from './jobs/jobs.service';
 import { PreviewService } from './preview.service';
-import { FIRST_QUESTION, ProjectsService } from './projects.service';
+import { FIRST_QUESTION, ProjectsService, assertWritable } from './projects.service';
 import { SITE_FIRST_QUESTION, SiteInterviewService } from './site/site-interview.service';
 import { SiteService } from './site/site.service';
 import { SpecService } from './spec.service';
@@ -38,6 +38,13 @@ export class ProjectsController {
   /** A project's images: an app's and a website's alike. */
   private async owner(user: AuthUser, slug: string): Promise<AssetOwner> {
     const p = await this.projects.find(user, slug);
+    return { slug: p.slug, kind: p.kind };
+  }
+
+  /** The project's images, for a route that writes them: an archived project takes none. */
+  private async writableOwner(user: AuthUser, slug: string): Promise<AssetOwner> {
+    const p = await this.projects.find(user, slug);
+    assertWritable(p);
     return { slug: p.slug, kind: p.kind };
   }
 
@@ -107,6 +114,7 @@ export class ProjectsController {
   @Post(':slug/messages')
   async answer(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>, @Req() req: Request, @Res() res: Response) {
     const p = await this.projects.find(user, slug);
+    assertWritable(p);
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     if (!text) throw new HttpException('Write an answer first', HttpStatus.BAD_REQUEST);
     if (!this.interview.ready()) throw new HttpException(claudeProblem() ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
@@ -132,6 +140,7 @@ export class ProjectsController {
   @Post(':slug/brief/edits')
   async edit(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>, @Res() res: Response) {
     const p = await this.projects.find(user, slug);
+    assertWritable(p);
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     if (!text) throw new HttpException('Write the change first', HttpStatus.BAD_REQUEST);
     if (!this.interview.ready()) throw new HttpException(claudeProblem() ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
@@ -155,6 +164,7 @@ export class ProjectsController {
   @Patch(':slug/brief')
   async patchBrief(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
     const p = await this.projects.find(user, slug);
+    assertWritable(p);
     if (p.kind === 'SITE') return this.sites.patchBrief(p, body ?? {});
     return this.projects.patchBrief(user, slug, body ?? {});
   }
@@ -178,18 +188,19 @@ export class ProjectsController {
   @Post(':slug/assets')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 16 * 1024 * 1024, files: 1 } }))
   async addAsset(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @UploadedFile() file: { originalname: string; size: number; buffer: Buffer } | undefined, @Body() body: Record<string, unknown>) {
-    return this.store.add(await this.owner(user, slug), file, body ?? {});
+    return this.store.add(await this.writableOwner(user, slug), file, body ?? {});
   }
 
   @Patch(':slug/assets/:key')
   async patchAsset(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Body() body: Record<string, unknown>) {
-    return this.store.patch(await this.owner(user, slug), key, body ?? {});
+    return this.store.patch(await this.writableOwner(user, slug), key, body ?? {});
   }
 
   /** 409 when a page, the plan or the look still shows the image, or a change that is waiting or running was given it. */
   @Delete(':slug/assets/:key')
   async removeAsset(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string) {
     const p = await this.projects.find(user, slug);
+    assertWritable(p);
     return this.store.remove({ slug: p.slug, kind: p.kind }, key, await this.jobs.attachedToRunning(p.id));
   }
 

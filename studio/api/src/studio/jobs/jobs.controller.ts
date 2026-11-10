@@ -6,7 +6,7 @@ import { CurrentUser, type AuthUser } from '../../common/decorators/current-user
 import { jobDir } from '../paths';
 import type { LiveEvent, StoredJobEvent } from '../shared';
 import { openSse } from '../sse';
-import { JobsService } from './jobs.service';
+import { JobsService, doneFromRow } from './jobs.service';
 import { WorkerService } from './worker.service';
 
 /** /apis/v1/studio/jobs — one build, its live event stream, cancel and retry. */
@@ -46,10 +46,11 @@ export class JobsController {
     for (const e of await this.jobs.eventsAfter(id, sent)) deliver(e);
     replaying = false;
     for (const e of pending.sort((a, b) => a.seq - b.seq)) deliver(e);
-    // A finished build with no stored `done` (older data) still ends the stream.
+    // A finished build with no stored `done` (older data) ends the stream with one made from its row: the page closes on a `done`, where a stream that just ends is opened again, for ever.
     const fresh = await this.jobs.find(user, id);
     if (sse.open && !['QUEUED', 'RUNNING'].includes(fresh.status) && !(await this.jobs.eventsAfter(id, sent)).length) {
       this.jobs.bus.off(id, onEvent);
+      sse.send({ ...doneFromRow(fresh), seq: sent + 1, at: new Date().toISOString() }, sent + 1);
       sse.end();
     }
     void job;

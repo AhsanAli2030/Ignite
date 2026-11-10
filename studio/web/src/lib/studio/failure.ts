@@ -2,6 +2,7 @@
  * What can go wrong, in words: a failure is told by what it says (a status, a payload that did not parse, no answer), and each screen
  * gets one sentence for it. Pure, so bun tests it. Settings' own sentences for a change that did not save are in settings.ts.
  */
+import { BRIEF_MOVED, PROJECT_ARCHIVED } from 'studio-shared';
 import { z } from 'zod';
 
 /** The words a failed call carries when the API gave none (the status in brackets): never shown to a person. */
@@ -42,6 +43,15 @@ export function actionFailed(e: unknown, fallback: string, gone = 'This project 
   if (why === 'unreadable') return 'Studio’s answer couldn’t be read, so that may not have gone through.';
   if (typeof status === 'number' && SAID.has(status) && typeof message === 'string' && !message.startsWith(NO_WORDS) && /\s/.test(message.trim()) && message.length <= 240) return /[.!?…”’)]$/.test(message.trim()) ? message.trim() : `${message.trim()}.`;
   return fallback;
+}
+
+/**
+ * Approving the brief: a 409 means it changed under the person (`BRIEF_MOVED`), unless the server says why in its own words, as it does for an
+ * archived project (`PROJECT_ARCHIVED`): then those words are shown.
+ */
+export function approveFailed(e: unknown): string {
+  const { status, message } = (e ?? {}) as { status?: unknown; message?: unknown };
+  return status === 409 && message !== PROJECT_ARCHIVED ? BRIEF_MOVED : actionFailed(e, 'The brief wasn’t approved.');
 }
 
 /** One sentence for a page or list that did not load; `thing` starts it ("Settings", "Running previews"). */

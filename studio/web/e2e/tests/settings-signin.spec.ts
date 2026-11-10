@@ -1255,6 +1255,69 @@ test.describe('Sign in', () => {
     });
   }
 
+  /* ---------- one tab, two people ---------- */
+  const THEO = { id: 'u2', email: 'maker@studio.dev', firstName: 'Theo', lastName: 'Marsh', fullName: 'Theo Marsh', roles: ['USER'] };
+  const homeDraft = (page: Page) => page.getByRole('textbox', { name: 'Describe what to build' });
+
+  test('signing out clears what the person left in the tab: the next person to sign in sees none of their projects, in any frame, and none of their words', async ({ page, request }) => {
+    const errors = consoleErrors(page);
+    const all: { name: string }[] = await (await request.get(`${MOCK}/projects`)).json();
+    const iris = { ...all[0], id: 'zephyr', slug: 'zephyr', name: 'Zephyr Iris Only' }, rest = all.slice(1);
+    let who = USER;
+    await authApi(page, (path, body) => {
+      if (path === '/auth/login') { who = body?.email?.startsWith('maker') ? THEO : USER; return { status: 200, json: { user: who, expiresAt: Date.now() + 900_000 } }; }
+      if (path === '/auth/me') return { status: 200, json: { user: who } };
+      if (path === '/auth/logout') return { status: 204 };
+    });
+    await page.route(`**${MOCK}/projects`, (r) => (r.request().method() === 'GET' ? r.fulfill({ json: who === USER ? [iris, ...rest] : rest }) : r.fallback()));
+    await open(page);
+    await fill(page, 'admin@studio.dev', 'admin123');
+    await submit(page).click();
+    await expect(page).toHaveURL('/');
+    await expect(page.locator('.k-ptile__name').getByText('Zephyr Iris Only')).toBeVisible();
+    await homeDraft(page).fill('Iris’s private draft');
+    expect(await page.evaluate(() => sessionStorage.getItem('studio.words.new'))).toBe('Iris’s private draft');
+    await page.getByRole('button', { name: 'Account' }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL('/login');
+    expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('studio.words')))).toEqual([]);
+    // from here on, every frame: Iris's project is never in the page, nor in the query cache's reach of the next person
+    await expect(page.getByRole('heading', { name: 'Sign in to Studio' })).toBeVisible();
+    await page.evaluate(() => {
+      const w = window as unknown as { __iris: boolean };
+      w.__iris = false;
+      const look = () => { if (document.body.textContent?.includes('Zephyr Iris Only')) w.__iris = true; };
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true });
+      look();
+    });
+    await fill(page, 'maker@studio.dev', 'user123');
+    await submit(page).click();
+    await expect(page).toHaveURL('/');
+    await expect(page.locator('.k-ptile__name').getByText(rest[0].name, { exact: true }).first()).toBeVisible();
+    await expect(homeDraft(page)).toHaveValue('');
+    await page.waitForTimeout(500);   // past the first frames, and the first read that replaces what was never cached
+    expect(await page.evaluate(() => (window as unknown as { __iris: boolean }).__iris)).toBe(false);
+    await expect(page.getByText('Zephyr Iris Only')).toHaveCount(0);
+    expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
+  });
+
+  for (const [left, kept] of [['u9', ''], ['u1', 'Left in the tab']] as const) {
+    test(`a session that ended: ${left === 'u1' ? 'the same person signing in again finds their words' : 'a different person signing in does not get the last one’s words'}`, async ({ page }) => {
+      await page.addInitScript(([person, words]) => {
+        if (sessionStorage.getItem('seeded')) return;
+        sessionStorage.setItem('seeded', '1');
+        sessionStorage.setItem('studio.person', person);
+        sessionStorage.setItem('studio.words.new', words);
+      }, [left, 'Left in the tab']);
+      await authApi(page, (path) => (path === '/auth/login' ? SIGNED_IN : path === '/auth/me' ? { status: 200, json: { user: USER } } : undefined));
+      await open(page);
+      await fill(page);
+      await submit(page).click();
+      await expect(page).toHaveURL('/');
+      await expect(homeDraft(page)).toHaveValue(kept);
+    });
+  }
+
   test('200% zoom (a 720 × 450 window): nothing is cut off, every control can be reached', async ({ page }) => {
     await page.setViewportSize({ width: 720, height: 450 });
     await open(page);

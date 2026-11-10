@@ -14,7 +14,7 @@
  * Heat, Cinder and motion read the real brief only: a preview never fires a screen, never moves Cinder and never animates.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { type AskedQuestion, type Brief, type MapData, holdPlaces, mapFromBrief, mapFromSite, nodeOfRef, questionNotes, type SiteBrief } from 'studio-shared';
+import { type AskedQuestion, type MapData, holdPlaces, nodeOfRef, questionNotes } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { Split } from '@/components/kiln/split';
@@ -28,7 +28,7 @@ import { useSplits } from '@/hooks/use-split';
 import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { useBrief, useSiteBrief } from '@/lib/studio/api';
 import { docModel, type AnyBrief } from '@/lib/studio/brief/doc-model';
-import { linker, refsOf } from '@/lib/studio/brief/sentences';
+import { askMatch, briefBase } from '@/lib/studio/brief/map-notes';
 import { useRead } from '@/lib/studio/reads';
 import { readOnly, type View } from '@/lib/studio/views';
 import './brief-view.css';
@@ -94,12 +94,6 @@ function briefMap(b: AnyBrief, site: boolean, open: AskedQuestion | null): MapDa
   return { ...d, notes: q.notes, edges: [...d.edges, ...q.edges], cols: q.cols };
 }
 
-/** The screens and the journey of a brief, with no notes yet. */
-function briefBase(b: AnyBrief, site: boolean): MapData {
-  const whole = site ? mapFromSite(b as SiteBrief) : mapFromBrief(b as Brief);
-  return { ...whole, records: [], cols: Math.max(1, ...whole.nodes.map((n) => (n.col ?? 0) + 1)) };
-}
-
 /**
  * The map of the brief with a previewed answer applied (`b`), in which what is real does not move (`holdPlaces`): the screens it adds take free cells, the notes
  * keep theirs. `removed`: the screens the answer takes out, which stay where they are.
@@ -130,18 +124,6 @@ function sentencesOf(id: string, site: boolean): Element[] {
   if (!doc) return [];
   const pieces = [...doc.querySelectorAll<HTMLElement>('.k-briefpiece')].filter((p) => p.dataset.line === `${site ? 'page' : 'screen'}-${id}` || refsIn(p).includes(`page:${id}`));
   return [...pieces.map((p) => p.querySelector('.k-briefpiece__text')!), ...doc.querySelectorAll(`.k-mention[data-ref="page:${CSS.escape(id)}"]`)];
-}
-
-/**
- * A question's words matched to a screen: the first thing they name (a page, a person, a record, by the linker the document uses) that the
- * map has a node for, as a mention ref; null when they name none. Built once, on its first question.
- */
-function askMatch(b: AnyBrief, site: boolean, d: MapData): (text: string) => string | null {
-  let link: ((text: string) => string) | undefined;
-  return (text) => {
-    link ??= linker(docModel(site ? 'SITE' : 'APP').things(b));
-    return refsOf(link(text)).find((ref) => nodeOfRef(d, ref)) ?? null;
-  };
 }
 
 /** The screen a question is about: where its interviewer said (`about`), else the first thing its words name that has a node. */
