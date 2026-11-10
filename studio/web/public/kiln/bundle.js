@@ -397,6 +397,7 @@
   var C_LIVE = null;
   var C_CTL = 'a[href],button,input,select,textarea,summary,label,[role="button"],[role="tab"],[role="option"],[role="checkbox"],[role="switch"],[contenteditable="true"],[contenteditable=""],[tabindex]:not([tabindex="-1"])';
   var C_DIRS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  var C_AX = 0.03;   // px/ms²: the most a push in the air moves it sideways (the spring of a fall); the tests' A_X is the same number
   function cClamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function cSign(v, dead) { return v > (dead || 0) ? 1 : v < -(dead || 0) ? -1 : 0; }
   function cTurn(p, q, r) { return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); }
@@ -755,7 +756,7 @@
       var seat = t.seat;
       if (!seat.el.isConnected) return false;
       var left = st.mode === 'rest' && st.seat && st.seat.el.isConnected && !edgeSeen(st.seat.el);   // the perch it stands on went out of sight (a folded pane, another tab): it is fading already
-      if (cRM || !st.shown || left || !edgeSeen(seat.el)) return fadeTo(seat, t);
+      if (cRM || !st.shown || left || !edgeSeen(seat.el)) return fadeTo(seat, t, st.mode === 'air' ? flying && flying.v ? flying.v.slice() : [mv[0], mv[1]] : undefined);   // in the air it goes on falling while it fades
       var air = st.mode === 'air', on = onward;          // re-targeted in the air: on from where it is, with the speed it has, no crouch (nor just after a landing a newer trip cut short)
       onward = false;
       if (!air && st.seat && st.seat.el === seat.el && st.mode === 'rest') {
@@ -846,8 +847,9 @@
        and steepens like anything thrown. Down it is gravity at the fall's own time whenever it can be (T starts there and grows by 6%, up to 700 ms, a normal hop's time); with a
        longer time the push holds it up early, and then it still never rises once it falls and comes down onto the edge, speeding up. A flight it is already in is also kept from
        crossing the path flown since it left the ground (or its own), and from passing nearer than 2 px to it. Not so when it goes on to the landing it was already making (on),
-       nor for a drop or a fling, whose flight starts here. It lands on the clear place nearest where it was sent; none in reach: the nearest place. */
-    function planArc(seat, v, g, x0, y0, on) {
+       nor for a drop or a fling, whose flight starts here. A flight that starts at a release (rel: a drop, a fling, a catch) has nothing under it to push against: it is never
+       pushed up (g + ay >= 0 at the push's fullest), so it never climbs with nothing under it. It lands on the clear place nearest where it was sent; none in reach: the nearest place. */
+    function planArc(seat, v, g, x0, y0, on, rel) {
       var d0 = seatPt(seat), rr = rect(seat.el), mg = margin(rr), SL = rr.left + mg, SR = Math.max(SL, rr.right - mg);
       var vx = v[0], vy = v[1], dy = d0.y - y0, vcap = Math.max(1.5 * Math.hypot(vx, vy), 1), A = 0.012, VMIN = 0.12;
       if (vy >= 0 && dy <= 0 && dy > -1.5 && x0 >= SL - 4 && x0 <= SR + 4) { var lx = cClamp(x0, SL, SR); return { T: 1, L: 1, land: lx, vx: vx, vy: vy, g: g, ts: 0, a1: 0, ax: 3 * (lx - x0 - vx), ay: 3 * (dy - vy - g / 2) }; }   // on the edge already: it lands now
@@ -869,6 +871,7 @@
             if (L <= 0) continue;
             var K = arcPd(T - ts, L), ax = (D - vx * ts - a1 * ts * ts / 2 - (vx + a1 * ts) * (T - ts)) / K, ay = (dy - vy * T - g * T * T / 2) / K;
             if (ax * ax + ay * ay > A * A) continue;                             // one budget for both
+            if (rel && g + ay < 0) continue;                                     // a release: gravity only, or a push that never beats it
             var P = { T: T, L: L, land: xs[k], vx: vx, vy: vy, g: g, ts: ts, a1: a1, ax: ax, ay: ay }, ve = arcAt(P, T)[2];
             if (!rev && ax * vx < 0 && ve * vx < 0) continue;                     // slowing toward the place, it never turns back from it
             if (Math.abs(ve) > vcap || !falls(P)) continue;
@@ -900,11 +903,12 @@
       }
     }
     /* A hop on a parabola: crouch (anticipation), push (the legs extend), stretch (takeoff), eyes on where it's going, squash (landing), settle.
-       From a perch it is pushed off, never thrown: the feet are on the perch for 33 to 66 ms while the body speeds up from rest, at a constant rate no more than A_LEG, to the speed
-       the arc leaves with; the pose goes crouch, plain, stretch across it, and the arc starts from where the push ends, at that speed, and lands where it always did, after the same flight.
+       From a perch it is pushed off, never thrown: the feet are on the perch for at least 33 ms and as long as it takes (speed / A_LEG: 105 ms for a launch at 2 px/ms) while the body
+       speeds up from rest, at a constant rate no more than A_LEG, to the speed the arc leaves with; the pose goes crouch, plain, stretch across it, and the arc starts from where the
+       push ends, at that speed, and lands where it always did, after the same flight.
        o.v = [vx, vy] px/ms: it is already moving (re-targeted in the air, or a fling that has to climb), so the path starts from its live position at that speed, with no push;
        when no arc within the steering budget reaches a perch that is above it, there is nothing in the air to push against: it returns 'noarc' before it moves, and the
-       caller lands it first (catchSeat). o.trip: a newer trip ends this one in the air. */
+       caller lands it first (catchSeat). o.rel: the flight starts at a release (a drop, a fling): its plan is never pushed up. o.trip: a newer trip ends this one in the air. */
     async function hop(seat, o) {   // to a seat (read every frame, so a moving perch is followed); lands on it
       o = o || {};
       var x0 = st.x, y0 = st.y, d0 = seatPt(seat), dx = d0.x - x0, dy = d0.y - y0, dist = Math.hypot(dx, dy), fromAir = st.mode === 'air';
@@ -913,7 +917,7 @@
         // Already moving: it goes on from where it is at the speed it has, on both axes, under the flight's own gravity; any push beyond gravity is one vector within a fixed budget
         // (planArc). When no arc within that budget reaches the perch, its sideways speed turns at the bounded rate and, going down to it, its speed down is its own; a perch
         // above that nothing reaches is not for this flight at all ('noarc').
-        plan = o.plan !== undefined ? o.plan : planArc(seat, o.v, gr, x0, y0, o.on);   // (o.plan: the caller planned it in this very frame)
+        plan = o.plan !== undefined ? o.plan : planArc(seat, o.v, gr, x0, y0, o.on, o.rel);   // (o.plan: the caller planned it in this very frame)
         if (plan) { var rr = rect(seat.el), mg = margin(rr), pEnd = arcAt(plan, plan.T); ms = plan.T; shift = plan.land - d0.x; landPx = cClamp(plan.land - rr.left, mg, Math.max(mg, rr.width - mg)); }
         else {
           var vx = o.v[0], A = 0.012, vcap = Math.max(1.5 * sp, 1);
@@ -932,6 +936,7 @@
       if (!o.keepLook) st.look = [cSign(dx, 6), cSign(dy, 40)];
       if (!o.bounce) { st.pose = 'crouch'; st.lean = 0; place(); if (!(await wait(o.prep || (dist > 160 ? 120 : 90)))) return null; }
       var TC = 0, sc = [0, 0], V1 = [0, 0], cx0 = st.x, cy0 = st.y, A_LEG = 0.019;   // A_LEG px/ms²: the most the legs push (about 7 g)
+      var s0 = !fromAir && st.seat && st.seat.el.isConnected ? st.seat : null, q0 = s0 && seatPt(s0), cox = 0, coy = 0;   // the perch it pushes off: if it moves meanwhile, the body goes with it
       if (!fromAir) {
         path = [[cx0, cy0]];                             // it leaves the ground here
         x0 = cx0; y0 = cy0;                              // from where it stands after the crouch (a perch that moved meanwhile carried it)
@@ -940,9 +945,9 @@
             var hh = inBox ? boxedH(seat.el, py, d0.y, h0, !!o.inPlace) : h0;
             return { h: hh, v: [(d0.x - px) / ms, hopB(py, d0.y, hh) / ms] };
           };
-          for (var k = 0, L, tc = 33; k < 4; k++) {      // the push is as long as the legs need for that speed; the arc then leaves from where the push ends, so the speed it leaves at moves with it
+          for (var k = 0, L, tc = 33; k < 6; k++) {      // the push is as long as the legs need for that speed (never a shorter one: that would be a harder push than A_LEG); the arc then leaves from where the push ends, so the speed it leaves at moves with it
             L = launch(cx0 + sc[0], cy0 + sc[1]);
-            tc = cClamp(Math.hypot(L.v[0], L.v[1]) / A_LEG, 33, 66);
+            tc = Math.max(Math.hypot(L.v[0], L.v[1]) / A_LEG, 33);
             sc = [L.v[0] * tc / 2, L.v[1] * tc / 2];
           }
           TC = tc; V1 = [2 * sc[0] / TC, 2 * sc[1] / TC];
@@ -952,6 +957,8 @@
       st.mode = 'air'; st.lean = 0; flying = { seat: seat, box: inBox, v: o.v ? o.v.slice() : null };
       var ok = await anim(TC + ms, function (P, dt) {
         var T = P * (TC + ms), inC = T < TC, p = TC ? Math.max(0, (T - TC) / ms) : P;   // T ms into the push and the arc; p: how far along the arc
+        if (inC && s0 && s0.el.isConnected) { var q = seatPt(s0); cox = q.x - q0.x; coy = q.y - q0.y; if (o.from && o.from.isConnected) src = rect(o.from); }   // as at rest, a perch that moves carries it
+        else if (cox || coy) { x0 += cox; y0 += coy; cox = coy = 0; }              // it has left it: the arc starts from where the push carried it
         var was = seat.el; adopt(seat); if (o.to === was) o.to = seat.el;
         var stop = !inC && ((o.trip && trip !== o.trip) || !seat.el.isConnected);   // a newer trip, or the perch is gone: this frame still moves, then it ends in the air (not in the push: that goes on to the arc)
         if (stop && p >= 1 && seat.el.isConnected) stop = false;          // unless it reaches the edge in this very frame: then it has landed, and the newer trip is a hop from here
@@ -959,7 +966,7 @@
         var dd = d.y - y0, b = hopB(y0, d.y, h), ex = d.x + shift - x0, bx = ex, py = st.y;
         if (inC) {       // the push: from rest to V1 at a constant rate, the feet on the perch
           var u = T / TC;
-          st.x = cx0 + sc[0] * u * u; st.y = cy0 + sc[1] * u * u;
+          st.x = cx0 + cox + sc[0] * u * u; st.y = cy0 + coy + sc[1] * u * u;
           flying.v = [V1[0] * u, V1[1] * u];
           gAir = cClamp(2 * (dd - b) / (ms * ms), 0.0012, 0.006);
         } else if (plan) {      // gravity and the planned push; the edge is read now, so a perch that moves is met (what it moved is blended in, w(p) = p²(3 − 2p))
@@ -1098,7 +1105,7 @@
     function drop() {
       var v = track.velocity(performance.now()), sp = Math.hypot(v[0], v[1]);
       if (sp < 60) v = [0, 0];                             // a hand that hardly moved lets go at rest
-      v = [cClamp(v[0], -4000, 4000), Math.max(cClamp(v[1], -4000, 4000), -1000 * Math.sqrt(2 * 0.0026 * Math.max(0, st.y - 18 * s)))];   // up: only as high as keeps it on screen
+      v = [cClamp(v[0], -4000, 4000), cClamp(v[1], -4000, 4000)];       // the hand's speed, as it is: up it goes on up (fall flies the climb under gravity and the band's spring)
       dragging = false; st.lean = 0; hang.set(0); st.mode = 'air';        // st.y already holds the hang: it lets go from where it is drawn
       var target = landing(st.x + M.project(v[0]), st.y + M.project(v[1]));    // where its speed would take it, not just where it is
       if (!target) { var kept = st.seat && st.seat.el.isConnected && st.seat; if (!kept) { st.mode = 'rest'; return; } target = { el: kept.el, px: kept.px }; }   // nowhere to land: back where it was picked up
@@ -1109,9 +1116,24 @@
       var disc = vy * vy + 2 * g * (seatPt(seat).y - st.y);
       return disc >= 0 ? Math.max(1, (-vy + Math.sqrt(disc)) / g) : Infinity;
     }
-    function fallable(seat, vy, g) {   // a fall reaches it: the edge is not above it, and the spring sideways need not be stiff
-      var d0 = seatPt(seat), T = fallT(seat, vy, g);
-      return d0.y >= st.y - 8 && T < Infinity && Math.abs(d0.x - st.x) <= 40 + 0.35 * T;
+    /* The spring that carries a falling body sideways onto its perch: critically damped (less so after a throw), a response of 0.85 of the fall's time (T ms; 0.1 to 0.45 s).
+       It is a force of the model like any other, so its push is bounded: one step (dt s) changes the speed by at most C_AX x dt. x px, vx px/ms; the spring's own units are px and px/s. */
+    function sway(x, vx, T, thrown) {
+      var sp = M.spring({ value: x, velocity: vx * 1000, damping: thrown ? 0.8 : 1, response: cClamp(T / 1000 * 0.85, 0.1, 0.45) });
+      sp.pull = function (tx, dt) {
+        var x0 = sp.value, v0 = sp.velocity, lim = C_AX * 1e6 * dt;
+        sp.to(tx); sp.step(dt);
+        if (Math.abs(sp.velocity - v0) > lim) { sp.velocity = v0 + cSign(sp.velocity - v0) * lim; sp.value = x0 + (v0 + sp.velocity) / 2 * dt; }
+        return sp.value;
+      };
+      return sp;
+    }
+    function fallable(seat, v, g) {   // a fall reaches it: the edge is not above it, the spring sideways need not be stiff, and that spring, bounded and run as fall runs it, is on the edge's place when the fall ends (within 4 px)
+      var d0 = seatPt(seat), T = fallT(seat, v[1], g);
+      if (d0.y < st.y - 8 || T === Infinity || Math.abs(d0.x - st.x) > 40 + 0.35 * T) return false;
+      var sp = sway(st.x, v[0], T, Math.hypot(v[0], v[1]) > 0.4);
+      for (var t = 0, dt; t < T; t += dt) { dt = Math.min(1000 / 60, T - t); sp.pull(d0.x, dt / 1000); }
+      return Math.abs(sp.value - d0.x) <= 4;
     }
     /* In the air, and nothing within the steering budget reaches where it was going (a perch above it, or out of reach): there is nothing in the air to push against, so it falls
        and lands first, on the perch below it that is nearest where it was going and that it can still reach (a fall under gravity with a spring sideways, or a steered arc);
@@ -1127,11 +1149,16 @@
       });
       cands.sort(function (a, b) { return a.d - b.d; });
       var below = function (c) { return c.el.isConnected && rect(c.el).top >= st.y + 8; };
-      for (i = 0; i < cands.length; i++) if (below(cands[i]) && fallable(cands[i], v[1], g)) return { seat: seatFor(cands[i].el, cands[i].px), plan: null };
+      for (i = 0; i < cands.length; i++) {       // a fall is judged at the place it will be seated at (never on text: seatFor may move it); that search costs a frame's worth, so one place a frame
+        if (!below(cands[i]) || !fallable(cands[i], v, g)) continue;   // (the place as asked for: cheap, and it leaves out what cannot be reached)
+        var seat = seatFor(cands[i].el, cands[i].px);
+        if (fallable(seat, v, g)) return { seat: seat, plan: null };
+        if ((await fallAFrame(v, g)) === null) return undefined;
+      }
       for (i = 0, tried = 0; i < cands.length && tried < 4; i++) {
         if (!below(cands[i])) continue;
-        var plan = planArc(cands[i], v, g, st.x, st.y);
-        if (plan) return { seat: cands[i], plan: plan };
+        var plan = planArc(cands[i], v, g, st.x, st.y, false, true);
+        if (plan) { var r = rect(cands[i].el), m = margin(r); return { seat: { el: cands[i].el, px: cClamp(plan.land - r.left, m, Math.max(m, r.width - m)) }, plan: plan }; }   // (it lands where the plan says: a clear place already)
         tried++;
         if ((await fallAFrame(v, g)) === null) return undefined;
       }
@@ -1151,13 +1178,17 @@
     /* One frame of falling while it is decided where to land: the work of deciding is not done in the frame it let go in. */
     function fallAFrame(v, g) { return anim(1, function (p, dt) { drift(v, g, dt * 1000); }); }
     async function fall(seat, v, caught, plan) { // gravity onto the perch, a squash and a shake; v: the speed it was let go at, px/s
-      var x0 = st.x, y0 = st.y, d0 = seatPt(seat), g = 0.0026, vy = Math.max(v[1] / 1000, -Math.sqrt(2 * g * Math.max(0, y0 - 18 * s)));
-      var T = fallT(seat, vy, g), den = vy * T + g * T * T / 2;
+      var g = 0.0026, u = [v[0] / 1000, v[1] / 1000];
       gAir = g;
-      if (!fallable(seat, vy, g)) {      // up there, or too far across for a fall (a stiff spring): a hop that starts from here at this speed
-        var far = await hop(seat, { bounce: true, to: seat.el, v: [v[0] / 1000, vy], g: g, plan: plan });
+      if (u[1] < 0) {       // let go going up: it goes on up at the speed it has, under gravity and the band's spring (past the window's edge it is held back by it), a frame at a time to the apex;
+        while (u[1] < 0) if ((await fallAFrame(u, g)) === null) return null;   // from there it comes down (the arcs that decide where know no ceiling, so they start after it)
+        return fall(seat, [u[0] * 1000, u[1] * 1000], caught);
+      }
+      var x0 = st.x, y0 = st.y, vy = u[1], T = fallT(seat, vy, g), den = vy * T + g * T * T / 2;
+      if (!fallable(seat, u, g)) {      // up there, or too far across for the spring (its push is bounded): a hop that starts from here at this speed
+        var far = await hop(seat, { bounce: true, to: seat.el, v: [u[0], vy], g: g, plan: plan, rel: true });
         if (far === 'noarc') {                                      // nothing in the air reaches it: it falls and lands first, where it can, and stays there
-          var vv = [v[0] / 1000, vy];
+          var vv = [u[0], vy];
           if (caught || (await fallAFrame(vv, g)) === null) return caught ? fadeTo(seat, null, vv) : null;
           var cs = await catchSeat(vv, g, seat, seat.el);
           return cs === undefined ? null : cs ? fall(cs.seat, [vv[0] * 1000, vv[1] * 1000], true, cs.plan) : fadeTo(seat, null, vv);
@@ -1165,12 +1196,13 @@
         if (far !== true || seat.want == null || Math.abs(seat.px - seat.want) <= 6) return far;
         var want = seat.want; seat.want = null;                     // it landed where it could reach: it walks the rest of the edge
         return walk(want);
-      }      var thrown = Math.hypot(v[0], v[1]) > 400, xs = M.spring({ value: x0, target: d0.x, velocity: v[0], damping: thrown ? 0.8 : 1, response: cClamp(T / 1000 * 0.85, 0.1, 0.45) });
+      }
+      var xs = sway(x0, u[0], T, Math.hypot(u[0], vy) > 0.4);
       st.mode = 'air'; st.pose = 'stretch'; st.look = [0, 1];
       var ok = await anim(T, function (p, dt) {
         adopt(seat);
         var t = p * T, f = (vy * t + g * t * t / 2) / den, d = seatPt(seat), r = rect(seat.el);
-        xs.to(d.x); xs.step(dt); st.x = xs.value; st.y = y0 + f * (d.y - y0);
+        st.x = xs.pull(d.x, dt); st.y = y0 + f * (d.y - y0);
         st.lean = cClamp(Math.round(xs.velocity / 450), -2, 2);
         st.ground = st.x > r.left && st.x < r.right ? d.y : null;
       });
@@ -1337,16 +1369,21 @@
        so Cinder fades out where it stood and fades in at the next page's home, and is not seen crossing the screen. (A layer toggled with its perch still in the page, as React's
        double mount does, is left alone.) */
     var hideTimer = 0;
+    function fadeAway() {      // what it was doing stops; in the air it goes on falling, under gravity and the band's spring, while it fades: no stop without a force
+      var v = st.mode === 'air' ? flying && flying.v ? flying.v.slice() : [mv[0], mv[1]] : null;
+      cut(); setShown(false);
+      if (v) void anim(fadeMs(), function (p, dt) { if (st.mode !== 'air' || fading) return false; drift(v, gAir, dt * 1000); });   // (a fade of its own, fadeTo, takes over with this speed)
+    }
     new MutationObserver(function () {
       clearTimeout(hideTimer);
       if (layer.hidden) {
-        cut(); setShown(false);
+        fadeAway();
         hideTimer = setTimeout(function () { if (layer.hidden) layer.style.visibility = 'hidden'; }, fadeMs() + 40);
         return;
       }
       layer.style.visibility = '';
       if (!st.seat || st.seat.el.isConnected || !st.shown) return;
-      cut(); setShown(false);
+      fadeAway();
     }).observe(layer, { attributes: true, attributeFilter: ['hidden'] });
     /* A hidden tab pauses it: whatever was in the air stops. Back, it is where it was going (or still sitting), and if that place moved while the tab was away
        it is simply there, faded in, not a body crossing the screen. */
