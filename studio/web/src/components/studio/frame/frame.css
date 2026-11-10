@@ -22,6 +22,7 @@
 :is(.s-plan-map, .s-build-map)[data-k-fade]::after { content: ''; position: absolute; inset: 0; z-index: 9; border-radius: inherit; pointer-events: none; background: var(--surface-sunken); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
 html[data-k-fading] :is(.s-plan-map, .s-build-map)[data-k-fade] { opacity: 1; filter: none; }
 html[data-k-fading] :is(.s-plan-map, .s-build-map)[data-k-fade]::after { opacity: .6; }
+html[data-k-fading] [data-k-fade] :is(.s-plan-map, .s-build-map)[data-k-fade]::after { opacity: 0; }   /* inside a region that is dipping (a swap of sides under reduced motion dips the whole body) the veil does not dip again, as Kiln's own rule for a region in a region: .4 x .4 would be .16 */
 
 /* --split-live is the split's own, never inherited: an inherited custom property that changes every frame restyles every element under the container (the whole
    workspace under .s-body: ~8 ms a frame while its edge moved), and a split inside another (the brief and its map, in the panel) must not read the outer one's edge */
