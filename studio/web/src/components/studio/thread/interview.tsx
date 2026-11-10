@@ -24,7 +24,7 @@ import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { Question, useAnswerKeys } from '@/components/kiln/question';
 import { toast } from '@/components/kiln/toast';
 import type { Message, Project } from '@/lib/mock/studio/schemas';
-import { StudioError, keys, sendAnswer, useApproveBrief, useMessages } from '@/lib/studio/api';
+import { StudioError, keys, sendAnswer, useApproveBrief, useBrief, useMessages, useSiteBrief } from '@/lib/studio/api';
 import { Notice } from '@/components/kiln/notice';
 import { Waiting } from '@/components/studio/states/states';
 import { actionFailed, loadFailed } from '@/lib/studio/failure';
@@ -213,6 +213,10 @@ const PLANNING: string[] = ['SPECCING', 'SPEC_READY', 'SPEC_FAILED'];
 export function Interview({ project: p, setView }: { project: Project | undefined; setView: (v: View) => void }) {
   const { slug, thread, turn: t, open, answering, ask, setPreview, read } = useInterview();
   const approve = useApproveBrief(slug);
+  // what the interview left undecided goes to the plan with the approval: the card says how much (the Brief's own read: no request of its own)
+  const card = p?.status === 'DRAFTING' && p.briefReady, site = p?.kind === 'SITE';
+  const appBrief = useBrief(slug, undefined, !!card && !site), siteBrief = useSiteBrief(slug, undefined, !!card && site);
+  const left = (site ? siteBrief : appBrief).data?.data.openQuestions.length;   // undefined until it is read: the card claims neither
   const [readyAtFirst, setReadyAtFirst] = useState<boolean | null>(null);   // the card rises in only when it arrives while you are here
   if (p && readyAtFirst === null) setReadyAtFirst(p.briefReady);
   useAnswerKeys(open?.options.length ?? 0, (i) => { if (open) void ask(open.options[i], i); }, !!open);
@@ -247,7 +251,7 @@ export function Interview({ project: p, setView }: { project: Project | undefine
         <ApprovalCard
           kind="brief" state={approve.isPending || approve.isSuccess ? 'busy' : 'open'} enter={readyAtFirst === false}
           title="The brief is ready to plan"
-          facts={<><span className="k-num">{p.coverage}%</span> covered · nothing blocking · version <span className="k-num">{p.briefVersion}</span></>}
+          facts={<><span className="k-num">{p.coverage}%</span> covered · {left === undefined ? null : left > 0 ? <><span className="k-num">{left}</span> {left === 1 ? 'question' : 'questions'} still open · </> : 'nothing blocking · '}version <span className="k-num">{p.briefVersion}</span></>}
           onApprove={() => approve.mutate(undefined, { onSuccess: () => setView('plan'), onError: (e) => toast.error(e instanceof StudioError && e.status === 409 ? BRIEF_MOVED : actionFailed(e, 'The brief wasn’t approved.')) })}
           onSecondary={() => document.querySelector<HTMLTextAreaElement>('.k-composer__input')?.focus()}
         />
