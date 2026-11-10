@@ -44,6 +44,14 @@ const SVG_ELEMENTS = new Set(('svg g defs symbol use path rect circle ellipse li
 /** A link may point at a part of the same document, or (on an image) at a raster picture carried inside it. */
 const SVG_LINK = /^#|^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i;
 const CSS_URL = /url\(\s*(?!["']?\s*(?:#|data:image\/(?:png|jpe?g|gif|webp|avif);base64,))/i;
+/**
+ * The one DOCTYPE an SVG may have: `svg`, then nothing, a PUBLIC pair or a SYSTEM literal, and no internal subset. A quoted literal cannot hold `>`, so the
+ * declaration ends at the first `>` for this reader and for the browser alike; a looser pattern lets a `>` inside a literal desync them (the browser
+ * reads the rest as the document, this reader as a comment), and a script hides behind a harmless-looking root.
+ */
+const Q = `(?:"[^">]*"|'[^'>]*')`;
+const DOCTYPE_SRC = `<!doctype\\s+svg(?:\\s+public\\s+${Q}\\s+${Q}|\\s+system\\s+${Q})?\\s*>`;
+const DOCTYPE = new RegExp(DOCTYPE_SRC, 'iy');
 const SVG_REFUSED = { ok: false, why: 'That SVG contains scripts or embedded pages, so it can’t be used' } as const;
 
 /** The text of a reference-bearing value as a browser reads it: numeric references decoded, the five named ones left as they are (a bare `&` or another name is refused by the caller). */
@@ -58,24 +66,26 @@ function svgAllowed(text: string): boolean {
   if (/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);)/i.test(text)) return false;   // a name the document would have to define, or a bare "&"
   const tag = /<(\/?)([A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?)((?:\s+[^\s=/<>"']+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>/y;
   const attr = /([^\s=/<>"']+)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/g;
-  let at = 0, style = false, depth = 0, roots = 0;
+  let at = 0, depth = 0, roots = 0, css = '';   // css: the text of the <style> being read, comments left out, so a rule split by one is read whole
   const stack: string[] = [];
   while (at < text.length) {
     const lt = text.indexOf('<', at);
     const words = text.slice(at, lt < 0 ? text.length : lt);
-    if (style && !cssSafe(decodeRefs(words))) return false;
+    const inStyle = stack[stack.length - 1] === 'style';
+    if (inStyle) css += decodeRefs(words);
     if (lt < 0) break;
     at = lt;
     const rest = text.slice(at, at + 12);
     if (rest.startsWith('<!--')) { const end = text.indexOf('-->', at + 4); if (end < 0) return false; at = end + 3; continue; }
     if (rest.startsWith('<![CDATA[')) {
       const end = text.indexOf(']]>', at + 9);
-      if (end < 0 || (style && !cssSafe(text.slice(at + 9, end)))) return false;
+      if (end < 0) return false;
+      if (inStyle) css += text.slice(at + 9, end);
       at = end + 3;
       continue;
     }
     if (rest.startsWith('<?')) { const end = text.indexOf('?>', at + 2); if (end < 0) return false; at = end + 2; continue; }
-    if (/^<!doctype/i.test(rest)) { const end = text.indexOf('>', at); const decl = end < 0 ? '' : text.slice(at, end); if (end < 0 || /[[<]/.test(decl.slice(2))) return false; at = end + 1; continue; }   // no internal subset: no entities
+    if (/^<!doctype/i.test(rest)) { DOCTYPE.lastIndex = at; if (!DOCTYPE.test(text)) return false; at = DOCTYPE.lastIndex; continue; }   // no internal subset: no entities
     tag.lastIndex = at;
     const m = tag.exec(text);
     if (!m) return false;
@@ -83,7 +93,8 @@ function svgAllowed(text: string): boolean {
     const [, closing, qname, attrs, selfClosed] = m;
     const name = qname.slice(qname.indexOf(':') + 1).toLowerCase();
     if (!SVG_ELEMENTS.has(name)) return false;
-    if (closing) { if (stack.pop() !== name) return false; style = false; depth--; continue; }
+    if (closing) { if (stack.pop() !== name || (name === 'style' && !cssSafe(css))) return false; css = ''; depth--; continue; }
+    if (inStyle) return false;   // a style holds text only
     if (!depth && ++roots > 1) return false;
     if (!depth && name !== 'svg') return false;
     for (const [, an, dq, sq] of attrs.matchAll(attr)) {
@@ -94,7 +105,7 @@ function svgAllowed(text: string): boolean {
       if (/javascript:|vbscript:|data:(?!image\/(?:png|jpe?g|gif|webp|avif);base64,)/i.test(plain)) return false;
       if (name.startsWith('animate') && key === 'attributename' && /^(?:xlink:)?href$|^on/i.test(plain)) return false;
     }
-    if (!selfClosed) { stack.push(name); depth++; style = name === 'style'; }
+    if (!selfClosed) { stack.push(name); depth++; }
   }
   return roots === 1 && !stack.length;
 }
@@ -118,6 +129,6 @@ export function imageInfo(b: Buffer): ImageInfo {
     return { ok: false, why: 'That image looks damaged' };
   }
   const head = b.toString('utf8', 0, Math.min(b.length, 1024)).replace(/^﻿/, '').trimStart();
-  if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!doctype svg[^>]*>\s*)?<svg\b/i.test(head)) return svgInfo(b.toString('utf8'));
+  if (new RegExp(`^(<\\?xml[^>]*>\\s*)?(<!--[\\s\\S]*?-->\\s*)*(${DOCTYPE_SRC}\\s*)?<svg\\b`, 'i').test(head)) return svgInfo(b.toString('utf8'));
   return { ok: false, why: NOT_AN_IMAGE };
 }
