@@ -24,6 +24,7 @@ import { toast } from '@/components/kiln/toast';
 import { useKilnWrite } from '@/hooks/use-kiln-write';
 import { StudioError, keys, sendAnswer, usePatchBrief } from '@/lib/studio/api';
 import { actionFailed } from '@/lib/studio/failure';
+import { serial } from '@/lib/studio/serial';
 import { readEdit, type EditOutcome } from '@/components/studio/thread/read-edit';
 import { unsentKey, writeList } from '@/lib/use-kept-words';
 import { docModel, type AnyBrief, type DocModel } from '@/lib/studio/brief/doc-model';
@@ -141,7 +142,7 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
   const reg = useRef<Registry>(new Map());   // the sentences of the build: which field each is, and its words
   const gone = useRef(new Set<string>()); // the ones already taken out since the build
   const fresh = useRef(0);
-  const chain = useRef<Promise<void>>(Promise.resolve());   // words sent to Studio go one after another
+  const [run] = useState(serial);   // words sent to Studio go one after another
   const pending = useRef<(() => void) | undefined>(undefined);
   const held = useRef<{ text: string; after: string }[]>([]);   // "Ask me about it" while a question is open
   const [said, setSaid] = useState('');
@@ -221,7 +222,8 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
   }, [brief.data]);
 
   /* ---- to Studio: one request at a time, in the order the person did things; every failure is one plain sentence ---- */
-  const queue = (job: () => Promise<void>) => { chain.current = chain.current.then(job); };
+  // a job that breaks says so once and puts the page back to the server's: the jobs after it still go
+  const queue = (job: () => Promise<void>) => run(job, () => { toast.error(SAVE_FAILED); later(rebuild); });
   const ask = (text: string) => queue(async () => {
     if (host) { await host(text); return; }
     try {
