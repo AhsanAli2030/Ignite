@@ -16,6 +16,13 @@
 .s-panel { min-height: 0; min-width: 0; display: grid; }
 .s-panel > * { grid-area: 1 / 1; min-height: 0; min-width: 0; }
 
+/* The map dips as a veil, not as group opacity (its own opacity stays 1, so it carries no render surface of its own): a pane this large, dipped as a group, costs a software
+   compositor 15 to 25 ms more a frame than a veil of its own colour over it, which looks the same (the veil is at .6 when the thread is at .4, with the same curve) and hides
+   the change under it the same. The panels that come and go beside it are small and dip as they are. */
+:is(.s-plan-map, .s-build-map)[data-k-fade]::after { content: ''; position: absolute; inset: 0; z-index: 9; border-radius: inherit; pointer-events: none; background: var(--surface-sunken); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
+html[data-k-fading] :is(.s-plan-map, .s-build-map)[data-k-fade] { opacity: 1; filter: none; }
+html[data-k-fading] :is(.s-plan-map, .s-build-map)[data-k-fade]::after { opacity: .6; }
+
 /* --split-live is the split's own, never inherited: an inherited custom property that changes every frame restyles every element under the container (the whole
    workspace under .s-body: ~8 ms a frame while its edge moved), and a split inside another (the brief and its map, in the panel) must not read the outer one's edge */
 @property --split-live { syntax: '*'; inherits: false; }
