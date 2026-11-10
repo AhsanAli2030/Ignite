@@ -1179,11 +1179,21 @@ test.describe('Cinder: it keeps its velocity through every interruption', () => 
   test('re-targeted on the way down toward a lower perch, the fall goes on: it never rises a second time', async ({ page }) => {
     await room(page, 'C', [...ROOM, { id: 'F', left: 560, top: 700, width: 280 }]);
     await record(page);
-    await page.evaluate((after) => {
+    // The re-target is made from the state of the flight, not at a time. A trip over 340 px is routed over a perch on the way (here B, where it is going: it lands, and hops on,
+    // which does rise); a shorter one is a single hop. On the way down F is 344 px from the body in one frame and 335 px in the next, so a timer's frame decided which: 3 runs in 20
+    // landed on B. Past the height it started from, F is 310 px away or less in every frame: a single hop, and the fall goes on.
+    await page.evaluate(() => {
       const c = window.Kiln.cinder.live();
       void c.work(document.getElementById('B')!, { mood: 'listening' });
-      setTimeout(() => { void c.work(document.getElementById('F')!, { mood: 'listening' }); }, after);   // after the apex, on the way down (the push is before the arc)
-    }, 470 + PUSH_MS);
+      let last = Infinity;
+      const watch = () => {
+        const s = c.state();
+        if (s.mode === 'air' && s.y > last && s.y >= 400) { void c.work(document.getElementById('F')!, { mood: 'listening' }); return; }
+        last = s.mode === 'air' ? s.y : Infinity;
+        requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+    });
     await sleep(400);
     await still(page);
     await sleep(300);
