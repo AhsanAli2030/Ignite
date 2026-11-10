@@ -35,6 +35,17 @@ test.describe('workspace frame', () => {
     await expect(viewBtn(page, 'App')).toHaveAttribute('aria-pressed', 'true');
   });
 
+  test('?job= pins Build to a run for that view only: switching views drops it, with no history entry added', async ({ page, request }) => {
+    await scenario(request, 'LIVE');
+    await page.goto('/p/harbour?view=build&job=job_harbour_2');
+    await expect(viewBtn(page, 'Build')).toHaveAttribute('aria-pressed', 'true');
+    expect(params(page)).toEqual({ view: 'build', job: 'job_harbour_2' });
+    const length = await page.evaluate(() => history.length);
+    await viewBtn(page, 'App').click();
+    await expect.poll(() => params(page)).toEqual({ view: 'app' });
+    expect(await page.evaluate(() => history.length)).toBe(length);
+  });
+
   test('locked views are aria-disabled with the reason as their tooltip', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     await page.goto('/p/harbour');
@@ -66,7 +77,8 @@ test.describe('workspace frame', () => {
     await scenario(request, 'SPEC_READY');
     await page.goto('/p/harbour/spec?ask=x');
     await expect(page).toHaveURL(/\/p\/harbour\?/);
-    expect(params(page)).toEqual({ view: 'plan', ask: 'x' });
+    await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('x');   // the sentence came with the redirect, and is used once: it is out of the URL
+    await expect.poll(() => params(page)).toEqual({ view: 'plan' });
     await expect(viewBtn(page, 'Plan')).toHaveAttribute('aria-pressed', 'true');
   });
 

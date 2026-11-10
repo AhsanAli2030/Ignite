@@ -143,10 +143,16 @@ test.describe('the Plan view', () => {
     await expect(page.locator('.s-fm-board')).not.toHaveAttribute('data-lit', '');
   });
 
-  test('?ask= brings its sentence to the composer', async ({ page, request }) => {
+  test('?ask= brings its sentence to the composer once: it leaves the URL (no history entry), so a reload does not bring it again', async ({ page, request }) => {
     await scenario(request, 'SPEC_READY');
     await open(page, '/p/harbour?view=plan&ask=emergency%20contact');
-    await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('emergency contact');
+    const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+    await expect(composer).toHaveValue('emergency contact');
+    await expect.poll(() => params(page)).toEqual({ view: 'plan' });
+    expect(await page.evaluate(() => history.length)).toBe(2);   // about:blank, then this page: the URL was replaced, not added to
+    await page.reload();
+    await expect(page.locator('.s-plan-map .s-fm-board')).toBeVisible();
+    await expect(composer).toHaveValue('emergency contact');   // from the tab's kept words, once, not "emergency contact\nemergency contact"
   });
 
   test('approving the plan opens the build', async ({ page, request }) => {
