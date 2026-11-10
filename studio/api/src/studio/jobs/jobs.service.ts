@@ -53,12 +53,12 @@ export class JobsService {
   }
 
   private async write(jobId: string, event: JobEvent): Promise<StoredJobEvent> {
-    // A runner says why it failed and the worker says it again, in the same words (both are forwarded): the log and the Build page have it once.
+    // A runner says why it failed and the worker says it again, in the same words and at once (both are forwarded, the runner's phase and the worker's may differ): the log and
+    // the Build page have it once. The same words after anything else was stored (another page failing, another round) are another failure.
     if (event.type === 'error') {
-      if (this.lastError.get(jobId) === event.message) return { ...event, seq: this.seqs.get(jobId) ?? 0, at: new Date().toISOString() } as StoredJobEvent;
-      this.lastError.set(jobId, event.message);
+      const last = this.lastError.get(jobId);
+      if (last && last.message === event.message && last.seq === this.seqs.get(jobId)) return { ...event, seq: last.seq, at: new Date().toISOString() } as StoredJobEvent;
     }
-    if (event.type === 'done') this.lastError.delete(jobId);
     let seq = this.seqs.get(jobId);
     if (seq === undefined) {
       const last = await this.prisma.jobEvent.findFirst({ where: { jobId }, orderBy: { seq: 'desc' }, select: { seq: true } });
@@ -79,6 +79,7 @@ export class JobsService {
       job.unchanged = event.unchanged ?? false;
       job.title = event.title?.trim().slice(0, 120) || null;
     }
+    if (event.type === 'error') this.lastError.set(jobId, { message: event.message, seq });
     if (Object.keys(job).length) await this.prisma.buildJob.update({ where: { id: jobId }, data: job });
     const stored = { ...event, seq, at: at.toISOString() } as StoredJobEvent;
     this.bus.emit(jobId, stored);
@@ -220,6 +221,7 @@ export class JobsService {
     }
     const brief = await approveBrief(this.prisma, cur);
     // An approved brief goes to the Spec stage first: the data model and workflows, for the person to approve.
+    assertWritable(p);
     const job = await this.queue(p.id, brief.version, 'SPEC');
     assertWritable(p);
     await this.projects.touch(p.id);
@@ -310,6 +312,7 @@ export class JobsService {
   /** Runs a job again: a Spec job as itself (the same change, if it was one), a Build from the latest approved brief. */
   async retry(user: AuthUser, id: string) {
     const j = await this.find(user, id);
+    assertWritable(p);
     await this.assertIdle(j.projectId);
     const brief = await this.prisma.brief.findFirst({ where: { projectId: j.projectId, approvedAt: { not: null } }, orderBy: { version: 'desc' } });
     assertWritable(p);
