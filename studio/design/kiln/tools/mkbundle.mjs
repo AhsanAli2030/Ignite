@@ -183,33 +183,52 @@ ${write}
      asked: one asked before the trough waits for it (they land together); one asked after turns the fade round from where it is and lands at the next
      trough; an instant one makes the changes waiting first. options.regions: elements that take part for this change alone (the sides swapping under
      reduced motion). */
-  var fade = { timer: 0, changes: [], temp: [] };
+  var fade = { timer: 0, slow: 0, changes: [], temp: [], rise: 0, soon: 0 };
   function fadeDone() {
     if (fade.timer || document.documentElement.hasAttribute('data-k-fading')) return;
     fade.temp.forEach(function (e) { e.removeAttribute('data-k-fade'); });
     fade.temp = [];
   }
   function fadeMake() { var q = fade.changes; fade.changes = []; q.forEach(function (f) { f(); }); }
-  /* The rise begins from a quiet frame: the work of a change (render, layout, paint) lands in the frame at the trough, where the dip hides it, and never in the
-     100 ms of the rise, where one long frame is a pop. Two frames: the first draws the change, the second begins after it. (A page nobody is looking at draws no
-     frames: the timer lets it go.) */
+  /* The rise begins from a quiet frame: the change is made at the start of a frame, which draws it (render, layout, paint), and the rise begins in the frame
+     after, so the work of a change lands in the dip, where it is hidden, and never in the 100 ms of the rise, where one long frame is a pop. (A page nobody is
+     looking at draws no frames: the timer lets it go.) */
   function afterPaint(fn) {
     var done = false, go = function () { if (!done) { done = true; fn(); } };
-    requestAnimationFrame(function () { requestAnimationFrame(go); });
+    requestAnimationFrame(go);
     setTimeout(go, 500);
+  }
+  /* The change is made when the dip has done about 96% of its depth: the rest of an ease-out is its tail, which is not seen, and a frame drawn in it (within
+     .01 of the trough, from 75 ms) has to come after the change or the work of the change is time the region holds at the trough. So it is made at the start
+     of the first frame that is TROUGH ms into the dip (a frame, not a timer: a timer that runs late would have such a frame come first), and the frame that
+     draws it is one of the dip's own, never in the tail. */
+  var TROUGH = 56;
+  function land() { fade.timer = 0; clearTimeout(fade.slow); fadeMake(); rise(); }
+  function wait() {
+    var t0 = performance.now(), tick = function (t) { if (t - t0 < TROUGH) fade.timer = requestAnimationFrame(tick); else land(); };
+    fade.timer = requestAnimationFrame(tick);
+    fade.slow = setTimeout(function () { if (fade.timer) { cancelAnimationFrame(fade.timer); land(); } }, 300);   // (a page nobody is looking at draws no frames)
+  }
+  /* The change is made, the rise has not begun (fade.rise counts the rises asked for: only the last one begins). */
+  function rise() {
+    var root = document.documentElement, n = ++fade.rise;
+    afterPaint(function () {
+      if (n !== fade.rise || fade.soon) return;
+      fade.rise = 0;
+      if (!fade.timer) root.removeAttribute('data-k-fading');
+      setTimeout(fadeDone, 160);   // once the page has drawn the change (the regions are let go after they are back)
+    });
   }
   function crossfade(change, o) {
     var root = document.documentElement, extra = (o && o.regions) || [];
-    if ((o && o.instant) || (!extra.length && !document.querySelector('[data-k-fade]'))) { clearTimeout(fade.timer); fade.timer = 0; root.removeAttribute('data-k-fading'); fadeMake(); change(); fadeDone(); return; }
+    if ((o && o.instant) || (!extra.length && !document.querySelector('[data-k-fade]'))) { cancelAnimationFrame(fade.timer); clearTimeout(fade.slow); fade.timer = 0; cancelAnimationFrame(fade.soon); fade.soon = 0; fade.rise = 0; root.removeAttribute('data-k-fading'); fadeMake(); change(); fadeDone(); return; }
     extra.forEach(function (e) { if (!e.hasAttribute('data-k-fade')) { e.setAttribute('data-k-fade', ''); fade.temp.push(e); } });
     fade.changes.push(change);
     root.setAttribute('data-k-fading', '');
-    if (fade.timer) return;
-    fade.timer = setTimeout(function () {
-      fade.timer = 0;
-      fadeMake();
-      afterPaint(function () { if (!fade.timer) root.removeAttribute('data-k-fading'); setTimeout(fadeDone, 160); });   // once the page has drawn the change (the regions are let go after they are back)
-    }, 120);
+    if (fade.timer || fade.soon) return;
+    // the regions are already at the trough (the change before this one is made, they have not begun to rise): this one lands on the next frame, not after a dip of its own
+    if (fade.rise) { fade.soon = requestAnimationFrame(function () { fade.soon = 0; fadeMake(); rise(); }); return; }
+    wait();
   }
   /* A group drawn after boot (a script wrote it) has no pill yet: it gets one the first time the pointer or focus reaches it, before anything is pressed. */
   ['pointerover', 'focusin'].forEach(function (t) {

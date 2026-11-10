@@ -126,7 +126,8 @@ interface KilnRuntime {
   seg(group: Element): void;
   /**
    * Makes `change` at the trough of a dip: the page's `[data-k-fade]` regions blur (2px) and fade to .4, then come back (Simple to Technical).
-   * Every change asked for is made, in order (one asked before the trough lands with it). `instant`: just make it, after any that are waiting. `regions`: elements that take part in this change alone (the sides swapping under reduced motion).
+   * The change is made at the start of the first frame 56 ms into the dip (it is about 90% to 96% down: the tail of its curve is not waited for), and the regions rise in the frame after the one that draws it. Every change asked for is made, in order (one asked before the trough lands with it; one asked
+   * while they are at the trough, after the change and before the rise, lands on the next frame). `instant`: just make it, after any that are waiting. `regions`: elements that take part in this change alone (the sides swapping under reduced motion).
    */
   crossfade(change: () => void, options?: { instant?: boolean; regions?: Element[] }): void;
   /** The last thing the person did was a key: what it changes does not animate. A pointer press puts it back. */
