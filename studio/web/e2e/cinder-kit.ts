@@ -301,19 +301,22 @@ export function pushOff(fs: Frame[]) {
   if (stretch > 0 && !poses.slice(0, stretch).includes('n')) bad.push(`crouch to stretch with nothing between: ${poses.slice(0, stretch + 1).join(' ')}`);
   return bad;
 }
-/** The largest acceleration (px/ms²) any force of the model puts on Cinder in the air: gravity (up to 0.006) and, beyond it, one steering push within the planner's budget (0.012). */
-export const A_MAX = 0.018;
+/**
+ * The largest acceleration (px/ms²) any force of the model puts on Cinder in the air, per axis. Up and down: gravity (at most 0.006) and, beyond it, one steering push within
+ * the planner's budget (0.012). Sideways: that, or the band's spring at the most a hand can stretch it (145 px, critically damped over 0.8 s: under 0.03).
+ */
+export const A_Y = 0.018, A_X = 0.03;
 /**
  * No velocity change without a force. `fs`: frames of a free flight, from the last frame before it (the last carried one, say) to the last one in the air. In every frame the
- * velocity (px/ms) may differ from the frame before's by no more than A_MAX x the time between them, and what whole-pixel positions can hide (each reading is off by up to a
- * pixel, so a change by 2.8 / dt; pairs of frames the page dropped or doubled are not read). Returns what broke, as text: a body pushed off the air itself, a velocity swapped.
+ * velocity (px/ms) may differ from the frame before's, on each axis, by no more than A_X / A_Y x the time between them, and what whole-pixel positions can hide (each reading is
+ * off by up to a pixel: 2 / dt on a change); pairs of frames the page dropped or doubled are not read. Returns what broke, as text: a body pushed off the air itself, a velocity swapped.
  */
-export function impulses(fs: Frame[], aMax = A_MAX) {
+export function impulses(fs: Frame[], ax = A_X, ay = A_Y) {
   const v = velocities(fs), bad: string[] = [];
   for (let i = 1; i < v.length; i++) {
-    if (Math.abs(v[i].dt - 16.7) > 6 || Math.abs(v[i - 1].dt - 16.7) > 6) continue;           // a frame the page dropped or doubled is not a reading of the speed
-    const dt = (v[i].dt + v[i - 1].dt) / 2, dv = Math.hypot(v[i].vx - v[i - 1].vx, v[i].vy - v[i - 1].vy), room = aMax * dt + 2.83 / dt;
-    if (dv > room) bad.push(`frame ${i} (${Math.round(v[i].t - fs[0].t)} ms): the velocity changed by ${dv.toFixed(3)} px/ms, ${(v[i - 1].vx).toFixed(2)},${(v[i - 1].vy).toFixed(2)} to ${(v[i].vx).toFixed(2)},${(v[i].vy).toFixed(2)}; the forces allow ${room.toFixed(3)}`);
+    if (Math.abs(v[i].dt - 16.7) > 6 || Math.abs(v[i - 1].dt - 16.7) > 6) continue;
+    const dt = (v[i].dt + v[i - 1].dt) / 2, dx = Math.abs(v[i].vx - v[i - 1].vx), dy = Math.abs(v[i].vy - v[i - 1].vy), noise = 2 / dt;
+    if (dx > ax * dt + noise || dy > ay * dt + noise) bad.push(`frame ${i} (${Math.round(v[i].t - fs[0].t)} ms): the velocity went from ${v[i - 1].vx.toFixed(2)},${v[i - 1].vy.toFixed(2)} to ${v[i].vx.toFixed(2)},${v[i].vy.toFixed(2)} px/ms; the forces allow ${(ax * dt + noise).toFixed(2)} sideways and ${(ay * dt + noise).toFixed(2)} up and down`);
   }
   return bad;
 }
