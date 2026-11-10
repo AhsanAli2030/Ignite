@@ -448,6 +448,34 @@ test.describe('flow map', () => {
   /** The pages put Harbour's look on after the map mounts (as plan-run.js does), and their sections ease into it over dur-cool. */
   const worn = (page: Page) => expect(page.locator('.s-fm [data-node="today"] [data-sec="n"]')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 
+  test('a raw piece is its sketch alone: no section or row is drawn over it, though nothing has filled it (a plan that has not begun)', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => { for (const id of window.__map.ids()) window.__map.state(id, 'raw'); });   // no fill() is called: a map with no run behind it
+    // the sections and rows are "in" as far as the engine's own state goes, and not one of them shows
+    const drawn = () => page.evaluate(() => [...document.querySelectorAll('.s-fm-node .s-fm-sec, .s-fm-rec__rows')].filter((e) => (e as HTMLElement).checkVisibility({ visibilityProperty: true })).length);
+    expect(await drawn(), 'nothing of the pages or the records is drawn over the sketch').toBe(0);
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.s-fm-node .s-fm-sketch, .s-fm-rec .s-fm-sketch')].map((e) => getComputedStyle(e).opacity).join())).toBe(Array(12).fill('1').join());
+    // and once a page is made its sections are there
+    await page.evaluate(() => window.__map.state('today', 'planned'));
+    expect(await page.evaluate(() => [...document.querySelectorAll('.s-fm [data-node="today"] .s-fm-sec')].filter((e) => (e as HTMLElement).checkVisibility({ visibilityProperty: true })).length)).toBeGreaterThan(0);
+  });
+
+  test('snap(): what changes inside it starts no transition anywhere in the map; the same change outside it eases (a map made just now is not eased from its neutrals)', async ({ page }) => {
+    await open(page);
+    const eased = (fn: string) => page.evaluate(async (fn) => {
+      const m = window.__map;
+      document.getAnimations().filter((a) => a instanceof CSSTransition).forEach((a) => a.finish());   // what the mount itself eased is over
+      new Function('m', fn)(m);
+      await new Promise((r) => requestAnimationFrame(r));
+      return document.getAnimations().filter((a) => a instanceof CSSTransition && (a.effect as KeyframeEffect).target instanceof Element && ((a.effect as KeyframeEffect).target as Element).closest('.s-fm') && /color/.test((a as CSSTransition).transitionProperty)).length;
+    }, fn);
+    expect(await eased("m.wear('today', false); m.wear('patients', false)"), 'a page taking its neutrals back is eased').toBeGreaterThan(0);
+    expect(await eased("m.snap(() => { m.wear('today', true); m.wear('patients', true); })"), 'drawn at once inside snap()').toBe(0);
+    expect(await page.evaluate(() => window.__map.root.hasAttribute('data-snap')), 'snap() lets go of the transitions when it is done').toBe(false);
+    // a state change after it eases again: nothing is left switched off
+    expect(await eased("m.wear('today', false)")).toBeGreaterThan(0);
+  });
+
   test('screenshots beside plan-ready and building', async ({ page, artifact }) => {
     await open(page);
     await page.mouse.move(0, 0);

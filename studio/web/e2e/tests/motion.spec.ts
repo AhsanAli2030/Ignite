@@ -2,6 +2,7 @@ import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { AFTER_FRAME, type AfterFrames } from '../after-frame';
 import { quiet, record as recordCinder, stopRecording as stopCinder, type Frame as CinderFrame } from '../cinder-kit';
+import { film, luma } from '../film-kit';
 import { animated, easesOut, filmed, frameOf, longWhileMoving, midway, record, series, steps, stopRecording, times, type Recording } from '../motion-kit';
 
 /**
@@ -1901,5 +1902,105 @@ test.describe('frame strips, reduced motion', () => {
       await sleep(600);
     }, { max: 16, cols: 4, scale: 0.6, note: (i, ms) => `${ms} ms` });
     expect(n).toBeGreaterThan(4);
+  });
+});
+
+test.describe('the map and the crossfade, as the browser draws them', () => {
+  const THUMB = '.s-fm [data-node="patients"]';
+  const rectOf = (page: Page) => page.evaluate((sel) => { const r = document.querySelector(sel)!.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, THUMB);
+  const detail = (page: Page, n: string) => page.locator('.k-topbar').getByRole('group', { name: 'Detail' }).getByRole('button', { name: n, exact: true });
+  const tab = (page: Page, n: string) => page.locator('.k-topbar').getByText(n, { exact: true }).first();
+  /** `live`: the app is built, so the tabs of every view are open (Plan to Build needs it). */
+  const open = async (page: Page, request: APIRequestContext, view: 'plan' | 'build', from: 'simple' | 'technical', live = view === 'build') => {
+    await scenario(request, live ? 'LIVE' : 'SPEC_READY', live ? { changes: true } : {});
+    await page.addInitScript((v) => localStorage.setItem('studio.view', v), from);   // (the last one set is the one a page load reads)
+    await page.goto(`/p/harbour?view=${view}`);
+    await expect(page.locator(`.s-${view}-map .s-fm-board`)).toBeVisible();
+    await expect(page.locator(THUMB)).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await sleep(1800);   // the 1.6 s cooling of a page that has just been drawn is over: the picture is settled
+    await page.mouse.move(2, 700);
+  };
+
+  test('a thumbnail on the map is never dark in a frame the browser draws: Simple and Technical, and Build and Plan, both ways (no frame under 85% of the lower settled value)', async ({ page, request }) => {
+    test.setTimeout(240_000);
+    const switches: { name: string; view: 'plan' | 'build'; from: 'simple' | 'technical'; live?: boolean; act: () => Promise<void> }[] = [
+      { name: 'Plan, Simple to Technical', view: 'plan', from: 'simple', act: () => detail(page, 'Technical').click() },
+      { name: 'Plan, Technical to Simple', view: 'plan', from: 'technical', act: () => detail(page, 'Simple').click() },
+      { name: 'Build, Simple to Technical', view: 'build', from: 'simple', act: () => detail(page, 'Technical').click() },
+      { name: 'Build, Technical to Simple', view: 'build', from: 'technical', act: () => detail(page, 'Simple').click() },
+      { name: 'Build tab to Plan tab', view: 'build', from: 'simple', act: () => tab(page, 'Plan').click() },
+      { name: 'Plan tab to Build tab', view: 'plan', from: 'simple', live: true, act: () => tab(page, 'Build').click() },
+    ];
+    for (const s of switches) {
+      await open(page, request, s.view, s.from, s.live);
+      const before = await rectOf(page);
+      const shots = await film(page, async () => { await s.act(); await sleep(1500); }, 120);
+      await expect(page.locator(THUMB)).toBeVisible();
+      const after = await rectOf(page);
+      const L = await luma(page.context(), shots, [before, after], page.viewportSize()!);
+      // the thumbnail is the picture at its old place or at its new one (the page lays out at the swap, in one frame): every drawn frame shows one or the other
+      const was = Math.max(...L.map((r) => r[0])), now = L[L.length - 1][1], floor = 0.85 * Math.min(was, now);
+      const seen = L.map((r) => Math.round(Math.max(r[0], r[1])));
+      expect(was, `${s.name}: a lit picture to begin with`).toBeGreaterThan(100);
+      expect(now, `${s.name}: and one to end with`).toBeGreaterThan(100);
+      expect(seen.filter((v) => v < floor), `${s.name}: the thumbnail's brightness in each drawn frame (floor ${Math.round(floor)}): ${seen.join(' ')}`).toEqual([]);
+    }
+  });
+
+  test('a map made again (Simple and Technical, a tab) starts no colour transition: it is drawn as it stands, not eased from the neutrals it was built in', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    for (const view of ['plan', 'build'] as const) {
+      await open(page, request, view, 'simple', true);
+      await detail(page, 'Technical').click();
+      await expect(page.locator('html')).toHaveAttribute('data-view', 'technical');
+      await sleep(120);
+      const eased = await page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition && ((a.effect as KeyframeEffect).target as Element | null)?.closest?.('.s-fm') && /color/.test(a.transitionProperty)).map((a) => `${((a.effect as KeyframeEffect).target as Element).className} ${(a as CSSTransition).transitionProperty}`));
+      expect(eased, `${view}: map colours easing after the switch`).toEqual([]);
+      await tab(page, view === 'plan' ? 'Build' : 'Plan').click();
+      await expect(page.locator(`.s-${view === 'plan' ? 'build' : 'plan'}-map .s-fm-board`)).toBeVisible();
+      await sleep(120);
+      const eased2 = await page.evaluate(() => document.getAnimations().filter((a) => a instanceof CSSTransition && ((a.effect as KeyframeEffect).target as Element | null)?.closest?.('.s-fm') && /color/.test(a.transitionProperty)).map((a) => `${((a.effect as KeyframeEffect).target as Element).className} ${(a as CSSTransition).transitionProperty}`));
+      expect(eased2, `${view} to the other tab: map colours easing after the switch`).toEqual([]);
+    }
+  });
+
+  test('Kiln.crossfade begins the rise only after the page has drawn the change: the work of a swap is in the trough, never in the rise', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await page.goto('/p/harbour');
+    await ready(page);
+    const got = await page.evaluate(() => new Promise<{ frames: number; changed: boolean; fading: boolean }>((done) => {
+      const K = (window as unknown as { Kiln: { crossfade(f: () => void): void } }).Kiln, root = document.documentElement;
+      let frames = 0, changed = false;
+      const count = () => { if (changed) frames++; requestAnimationFrame(count); };   // (asked before the crossfade's own frames, so it counts the frame they ask for first)
+      requestAnimationFrame(count);
+      const mo = new MutationObserver(() => { if (!root.hasAttribute('data-k-fading')) { mo.disconnect(); done({ frames, changed, fading: false }); } });
+      mo.observe(root, { attributes: true, attributeFilter: ['data-k-fading'] });
+      K.crossfade(() => { changed = true; const t = performance.now(); while (performance.now() - t < 70);   /* a swap that holds the thread for 70 ms */ });
+    }));
+    expect(got.changed).toBe(true);
+    expect(got.frames, 'frames drawn between the change and the start of the rise: the change, then one that begins after it').toBeGreaterThanOrEqual(2);
+  });
+
+  test('the edge does not restyle the page when it is pressed and moves nothing (a double-click), and its live columns are its own: never inherited by what is inside', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await page.goto('/p/harbour');
+    await ready(page);
+    const g = await grip(page);
+    const resizing = () => page.evaluate(() => document.documentElement.classList.contains('k-resizing'));
+    await page.mouse.move(g.x, g.y);
+    await page.mouse.down();
+    await sleep(60);
+    expect(await resizing(), 'a press that has moved nothing leaves the root alone (html.k-resizing * restyles every element)').toBe(false);
+    await page.mouse.up();
+    await page.mouse.down();
+    await page.mouse.move(g.x + 40, g.y, { steps: 5 });
+    await sleep(60);
+    expect(await resizing(), 'the cursor and no-select begin when the edge moves').toBe(true);
+    const live = await page.evaluate(() => ({ own: getComputedStyle(document.querySelector('.s-body')!).getPropertyValue('--split-live').trim(), inside: getComputedStyle(document.querySelector('.s-thread')!).getPropertyValue('--split-live').trim() }));
+    expect(live.own, 'the container has the live columns').not.toBe('');
+    expect(live.inside, 'what is inside does not inherit them (every frame would restyle the whole workspace)').toBe('');
+    await page.mouse.up();
+    await expect.poll(resizing).toBe(false);
   });
 });
