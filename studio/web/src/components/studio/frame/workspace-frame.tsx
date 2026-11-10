@@ -116,7 +116,10 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     const s = q.toString();
     router.replace(`/p/${slug}${s ? `?${s}` : ''}`, { scroll: false });
   }, [router, search, slug]);
-  const setView = useCallback((v: View) => replace({ view: v }), [replace]);
+  // `?ask=` is used once, by the first mount: it is out of the URL then, so a reload or a sign-in return does not bring the sentence a second time (replace: no history entry)
+  const asked0 = useRef(search.has('ask'));
+  useEffect(() => { if (asked0.current) { asked0.current = false; replace({ ask: null }); } }, [replace]);
+  const setView = useCallback((v: View) => replace({ view: v, job: null }), [replace]);   // a build pinned by `?job=` is for the view it was opened on: another view starts clean
   const setSheet = useCallback((s: string | null) => replace({ sheet: s }), [replace]);
   const plan = usePlanHost(slug, p, giveBack);
   const build = useBuildHost(slug, p, giveBack, plan.map);
