@@ -28,6 +28,9 @@ const WRITES: [string, string][] = [
 
 export default async function warm(config: FullConfig) {
   const base = config.projects[0].use.baseURL ?? 'http://localhost:3220';
+  // a run of the motion project alone starts no `next dev` (playwright.config.ts): there is nothing to warm
+  const up = await fetch(base, { signal: AbortSignal.timeout(3_000) }).then(async (r) => { await r.body?.cancel(); return true; }, () => false);
+  if (!up) return;
   const ask = async (method: string, path: string) => {
     try {
       const res = await fetch(`${base}${path}`, { method, headers: { 'content-type': 'application/json' }, body: method === 'GET' ? undefined : '{}', signal: AbortSignal.timeout(120_000) });
