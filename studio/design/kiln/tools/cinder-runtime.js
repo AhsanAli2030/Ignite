@@ -802,7 +802,7 @@
         setShown(false);
         var vv = v && st.mode === 'air' ? v.slice() : null;      // in the air it goes on falling while it fades: no stop without a force
         var out = await anim(fadeMs() + 400, function (p, dt) {    // the fade-out (--dur-base, maybe begun a moment ago) is over before it moves
-          if (vv) { var k = dt * 1000; vv[1] += gAir * k; st.x += vv[0] * k; st.y += vv[1] * k; if (flying) flying.v = vv.slice(); }
+          if (vv) drift(vv, gAir, dt * 1000);
           if (faded()) return false;
         });
         if (out === null) return null;
@@ -922,10 +922,19 @@
       }
       return null;
     }
-    /* One frame of falling while it is decided where to land (gravity, and the speed it has): the work of deciding is not done in the frame it let go in. v: px/ms, changed in place. */
-    function fallAFrame(v, g) {
-      return anim(1, function (p, dt) { var k = dt * 1000; v[1] += g * k; st.x += v[0] * k; st.y += v[1] * k; path.push([st.x, st.y]); if (flying) flying.v = v.slice(); });
+    /* Free flight with nothing to steer to: one step of dt ms under gravity g and, outside the window's band, the band's spring (critically damped, 0.8 s: at the most the hand
+       can draw it, 145 px, it pulls back at under 0.03 px/ms², a third of a px/ms a frame; toward the nearest edge of the band). The speed it has goes on from frame to frame:
+       it changes only by these forces. v: px/ms, changed in place. */
+    function drift(v, g, dt) {
+      var w = 2 * Math.PI / 800, lo = 11 * s, hi = innerWidth - 11 * s, top = 18 * s, bot = innerHeight;
+      var ex = st.x < lo ? st.x - lo : st.x > hi ? st.x - hi : 0, ey = st.y < top ? st.y - top : st.y > bot ? st.y - bot : 0;
+      v[0] += (-w * w * ex - (ex ? 2 * w * v[0] : 0)) * dt;
+      v[1] += (g - w * w * ey - (ey ? 2 * w * v[1] : 0)) * dt;
+      st.x += v[0] * dt; st.y += v[1] * dt;
+      if (flying) flying.v = v.slice();
     }
+    /* One frame of falling while it is decided where to land: the work of deciding is not done in the frame it let go in. */
+    function fallAFrame(v, g) { return anim(1, function (p, dt) { drift(v, g, dt * 1000); }); }
     async function fall(seat, v, caught, plan) { // gravity onto the perch, a squash and a shake; v: the speed it was let go at, px/s
       var x0 = st.x, y0 = st.y, d0 = seatPt(seat), g = 0.0026, vy = Math.max(v[1] / 1000, -Math.sqrt(2 * g * Math.max(0, y0 - 18 * s)));
       var T = fallT(seat, vy, g), den = vy * T + g * T * T / 2;
