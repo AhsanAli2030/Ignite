@@ -1964,7 +1964,7 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
       }
       for (const [dir, to] of [['Simple to Technical', 'Technical'], ['Technical to Simple', 'Simple']] as const) {
         const say = `${view}, ${dir}`;
-        await watch(page, { thread: '.s-thread', map: `.s-${view}-map`, panel: view === 'plan' ? '.s-plan-spec' : '.s-build-side', counts: `.s-${view}-counts`, head: `.s-${view}-head`, bar: '.k-topbar', composer: '.s-composer' });
+        await watch(page, { thread: '.s-thread', map: `.s-${view}-map`, panel: view === 'plan' ? '.s-plan-spec' : '.s-build-side', edge: `.s-${view}-body > .k-split`, counts: `.s-${view}-counts`, head: `.s-${view}-head`, bar: '.k-topbar', composer: '.s-composer' });
         await sleep(100);
         await detail(page, to).click();
         await expect(page.locator('html')).toHaveAttribute('data-view', to.toLowerCase());
@@ -1973,7 +1973,7 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
         const swap = changesAt(fs, 'thread', 'thread');
         expect.soft(swap.length, `${say}: the thread changed (once)`).toBe(1);
         expect.soft(Math.min(...fs.map((f) => f.at.thread!.o)), `${say}: the thread dipped to the trough`).toBeLessThan(TROUGH + 0.05);
-        for (const name of ['thread', 'map', 'panel', 'counts']) {
+        for (const name of ['thread', 'map', 'panel', 'edge', 'counts']) {   // the edge: the hairline between the map and the panel comes and goes with the panel, dipped, not at full opacity beside it
           const ch = changesAt(fs, name, 'thread');
           expect.soft(ch.length, `${say}: ${name} changed`).toBeGreaterThan(0);
           for (const c of ch) expect.soft(c.o, `${say}: ${name} ${c.what} in the frame at ${Math.round(c.t)} ms, drawn at opacity ${c.o.toFixed(2)} (the most it may be is ${TROUGH + SLACK})`).toBeLessThanOrEqual(TROUGH + SLACK);
@@ -1981,6 +1981,7 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
           expect.soft(tracks(fs, name, 'thread'), `${say}: ${name} dips and rises with the thread`).toEqual([]);
         }
         expect.soft(changesAt(fs, 'panel', 'thread').map((c) => c.what), `${say}: the panel`).toEqual([to === 'Technical' ? 'came' : 'left']);
+        expect.soft(changesAt(fs, 'edge', 'thread').map((c) => c.what), `${say}: the edge`).toEqual([to === 'Technical' ? 'came' : 'left']);
         for (const name of ['head', 'bar', 'composer']) expect.soft(new Set(fs.map((f) => f.at[name]?.o)), `${say}: ${name} stays at full opacity in every frame`).toEqual(new Set([1]));
       }
     }
