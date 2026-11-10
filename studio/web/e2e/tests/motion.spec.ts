@@ -942,7 +942,7 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     onlyMoves(r, 'thread'); noLongTask(r);
   });
 
-  test('on the Build view the map and the checks panel dip with the thread (never blank): the technical panel comes in dipped, the map’s own board is at full opacity in every frame', async ({ page, request }) => {
+  test('on the Build view the checks panel dips with the thread (never blank) and the map does not dip at all (a dipped thumbnail is a dark one): the technical panel comes in dipped, the map is at full opacity in every frame', async ({ page, request }) => {
     await scenario(request, 'LIVE');
     await page.goto('/p/harbour?view=build');
     await ready(page);
@@ -955,10 +955,7 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     await sleep(600);
     const r = await stopRecording(page);
     stays(r, 'board', 'bar', 'composer');
-    const mapO = series(r.frames, 'map', (l) => l.o);
-    expect(Math.min(...mapO), 'the map dips with it, never blank').toBeGreaterThan(0.39);
-    expect(Math.min(...mapO), 'and is seen to dip').toBeLessThan(0.45);
-    expect(mapO[mapO.length - 1]).toBe(1);
+    stays(r, 'map');   // its thumbnails are pictures of pages: at .4 they are dark (the map changes at the swap, it does not dip)
     const side = series(r.frames, 'side', (l) => l.o);
     expect(side.length, 'the technical panel was there to be measured').toBeGreaterThan(3);
     expect(Math.min(...side), 'it comes in dipped, never blank').toBeGreaterThan(0.39);
@@ -974,12 +971,11 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     await expect(page.locator('.s-build-side')).toHaveCount(0);
     await sleep(500);
     const back = await stopRecording(page);
-    stays(back, 'board');
-    expect(Math.min(...series(back.frames, 'map', (l) => l.o)), 'the map dips on the way back, never blank').toBeGreaterThan(0.39);
+    stays(back, 'board', 'map');
     expect(Math.min(...series(back.frames, 'side', (l) => l.o)), 'the panel dipped on its way out, it did not blank').toBeGreaterThan(0.39);
   });
 
-  test('on the Build view what is drawn where the checks panel goes dips with it and comes back with it: no cut between full strength and the dip, going in or coming out', async ({ page }) => {
+  test('on the Build view the checks panel arrives and leaves by the dip: where it goes the map’s lane (full strength) gives way to the panel at the dip, never deeper, and it comes back with the thread', async ({ page }) => {
     await page.goto('/p/harbour?view=build');
     await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
     await sleep(600);
@@ -997,8 +993,8 @@ test.describe('the segmented pill, and Simple to Technical', () => {
     expect(there.length, 'the spot was read').toBeGreaterThan(20);
     expect(Math.min(...there), 'never blank there').toBeGreaterThan(0.39);
     expect(Math.min(...there), 'seen to dip there').toBeLessThan(0.45);
-    // the dip is .6 deep over 120 ms: a frame that covers .6 is a cut, a frame that is late (the page re-renders at the trough) may cover up to .5 of the ramp
-    expect(Math.max(...steps(there).map(Math.abs)), `no step there beyond the dip's own largest (${dip.toFixed(2)}, or .5 in a late frame)`).toBeLessThanOrEqual(Math.max(dip, 0.5) + 0.03);
+    // the map does not dip (its thumbnails would be dark), so the lane that gives way to the panel is at full strength and the panel is at the dip: one step of the dip's own depth (.6), no deeper, and the rise is the dip's
+    expect(Math.max(...steps(there).map(Math.abs)), `no step there beyond the dip's own depth (the panel's largest ramp is ${dip.toFixed(2)})`).toBeLessThanOrEqual(0.63);
     expect(there[there.length - 1]).toBe(1);
   });
 
