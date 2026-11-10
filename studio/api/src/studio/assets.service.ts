@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { APP_ASSETS, GEN, SITE_SPECS, SPECS } from './paths';
 import { readSiteLook, readSitePlan } from './site/site-disk';
 import {
-  ASSET_PENDING, REMOVED_IMAGE, assetKindOf, assetLabel, checkChangeKeys, checkUpload, isAssetRefusal, issueKey, mediaRefs, mediaUrl, siteAssetSchema,
+  ASSET_PENDING, REMOVED_IMAGE, assetKindOf, assetLabel, checkChangeKeys, checkUpload, imageInfo, isAssetRefusal, issueKey, mediaRefs, mediaUrl, siteAssetSchema,
   type AssetRefusal, type AssetView, type ChangeAsset, type ChangeContextAsset, type SiteAsset,
 } from './shared';
 
@@ -220,16 +220,24 @@ export class AssetsService {
    * Mirrors an app's uploads into its `web/public/media`, where the generated pages find them as `/media/<file>`. A file is copied when it
    * is not there (a key is never issued twice, so a file never changes); a file there that is no upload is removed, so an image that was
    * removed is no longer served. Nothing happens before the app exists. `public/` is outside what `app:gen` writes and `prune` touches.
+   *
+   * The app serves what is there from its own origin, so an SVG is read again against what an SVG may hold (the upload was, but a file stored before the
+   * rule was strict, or edited on disk, was not): one that fails is not copied, and one copied before is taken out.
    */
   syncAppMedia(slug: string) {
     const web = path.join(this.roots.gen, slug, 'web');
     if (!existsSync(web)) return;
     const o: AssetOwner = { slug, kind: 'APP' };
     const media = path.join(web, 'public', 'media');
-    const files = new Set(this.list(o).map((a) => path.basename(a.file)));
+    const served = this.list(o).filter((a) => {
+      if (!a.file.endsWith('.svg')) return true;
+      const from = this.fileOf(o, a);
+      return existsSync(from) && imageInfo(readFileSync(from)).ok;
+    });
+    const files = new Set(served.map((a) => path.basename(a.file)));
     mkdirSync(media, { recursive: true });
     for (const name of readdirSync(media)) if (!files.has(name)) rmSync(path.join(media, name), { recursive: true, force: true });
-    for (const a of this.list(o)) {
+    for (const a of served) {
       const from = this.fileOf(o, a);
       const to = path.join(media, path.basename(a.file));
       if (existsSync(from) && !existsSync(to)) copyFileSync(from, to);
