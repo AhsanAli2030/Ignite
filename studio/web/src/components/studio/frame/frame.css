@@ -16,10 +16,12 @@
 .s-panel { min-height: 0; min-width: 0; display: grid; }
 .s-panel > * { grid-area: 1 / 1; min-height: 0; min-width: 0; }
 
+/* --split-live is the split's own, never inherited: an inherited custom property that changes every frame restyles every element under the container (the whole
+   workspace under .s-body: ~8 ms a frame while its edge moved), and a split inside another (the brief and its map, in the panel) must not read the outer one's edge */
+@property --split-live { syntax: '*'; inherits: false; }
 /* panes (Kiln Splitter and PaneRail, hooks/use-split): from 761px a split lays out its own columns, and a folded pane gives its column to its rail */
 @media (min-width: 761px) {
   [data-split] { grid-template-columns: var(--split-live, var(--split-cols)); }   /* --split-live: the edge is in the hand or on a spring (hooks/use-split writes it per frame; the state follows) */
-  [data-split] [data-split] { --split-live: initial; }   /* ...and it is that split's own: a custom property is inherited, so a split inside another (the brief and its map, in the panel) must not read the outer one's edge */
   .s-body[data-split] { gap: 0; }
   [data-split] > [data-folded] { display: none !important; }
 }

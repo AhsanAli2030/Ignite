@@ -283,7 +283,6 @@ export function useSplit(o: SplitOptions) {
     fading();
     drag.current = true;
     setDragging(true);   // the press answers at once
-    document.documentElement.classList.add('k-resizing');
     room.current = T;
     let folded = fold === 'a' || fold === 'b' ? fold : null as Side | null;   // folded on the way: it opens again at the width it had
     // the band's limits. An edge caught outside them (a fold or a spring-back in the middle) takes the place where it is as the limit on its side:
@@ -296,7 +295,12 @@ export function useSplit(o: SplitOptions) {
     if (!folded) mark(ready(a0));   // caught below half the minimum: letting go here folds, and the pane says so from the first frame
     const move = (ev: globalThis.PointerEvent) => {
       const dx = (ev.clientX - x0) * dir;
-      if (!went) { if (Math.abs(dx) < HYSTERESIS) return; went = true; }
+      if (!went) {
+        if (Math.abs(dx) < HYSTERESIS) return;
+        went = true;
+        // the cursor and no-select over the whole page begin when the edge does move, not at the press: `html.k-resizing *` restyles every element, twice for a press and its release, and a double-click moves nothing
+        document.documentElement.classList.add('k-resizing');
+      }
       raw = a0 + dx;
       if (folded) {   // a pane's rail: the edge opens it once it is dragged out past half its minimum
         const [f] = decide(raw);
