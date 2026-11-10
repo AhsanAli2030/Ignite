@@ -19,7 +19,7 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BRIEF_UNSAVED, INTERVIEW_READ_FAILED, REMOVE_CONFLICT, itemText, type BriefPatch, type InterviewEvent, type LintItem } from 'studio-shared';
+import { BRIEF_UNSAVED, INTERVIEW_READ_FAILED, PROJECT_ARCHIVED, REMOVE_CONFLICT, itemText, type BriefPatch, type InterviewEvent, type LintItem } from 'studio-shared';
 import { toast } from '@/components/kiln/toast';
 import { useKilnWrite } from '@/hooks/use-kiln-write';
 import { StudioError, keys, sendAnswer, usePatchBrief } from '@/lib/studio/api';
@@ -297,8 +297,10 @@ export function BriefDoc({ slug, kind = 'APP', brief, ghost = null, onRead, onEv
     try {
       await patchBrief.mutateAsync({ patches });
     } catch (e) {
-      if (list && e instanceof StudioError && e.status === 409) return conflicted(list);
-      toast.error(SAVE_FAILED);
+      const archived = e instanceof StudioError && e.status === 409 && e.message === PROJECT_ARCHIVED;   // archived in another tab while this one was open: say so, and go read-only now
+      if (list && e instanceof StudioError && e.status === 409 && !archived) return conflicted(list);
+      toast.error(archived ? PROJECT_ARCHIVED : SAVE_FAILED);
+      if (archived) void qc.invalidateQueries({ queryKey: keys.project(slug) });
       for (const p of patches) if ('value' in p && typeof p.value === 'string' && p.value.trim()) keep?.(p.value);   // the sentence as the person left it: the page goes back to the server's, so their words go to the composer
       later(rebuild);
     }
