@@ -1987,6 +1987,30 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
     }
   });
 
+  test('the Plan spec whose reads finish after the swap fades in from the drawn value over the blank panel: no frame shows the document at more than the trough on its first frame, and it rises to 1 (slow reads)', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    await page.route((u) => u.pathname.startsWith(`${MOCK}/projects/harbour/spec`), async (route) => {   // the list and the file: one after the other, each a long beat late (the press starts them, the swap is long over)
+      const res = await route.fetch();
+      await sleep(600);
+      await route.fulfill({ response: res });
+    });
+    await open(page, request, 'plan', 'simple');
+    await watch(page, { thread: '.s-thread', panel: '.s-plan-spec', doc: '.s-plan-spec .k-specdoc__h1' });
+    await sleep(100);
+    await detail(page, 'Technical').click();
+    await expect(page.locator('.s-plan-spec .k-specdoc__h1')).toBeVisible({ timeout: 20_000 });
+    await sleep(700);
+    const fs = await stopWatching(page);
+    const came = changesAt(fs, 'panel', 'thread').find((c) => c.what === 'came'), doc = changesAt(fs, 'doc', 'thread').find((c) => c.what === 'came');
+    expect(came, 'the panel came with the swap').toBeTruthy();
+    expect(doc && came && doc.t - came.t, 'and the document came more than half a second after it (the premise: the swap is over, the panel has risen)').toBeGreaterThan(500);
+    const o = fs.slice(doc!.i).map((f) => f.at.doc?.o ?? 1);
+    expect(o[0], `the document's first frame is drawn at ${o[0].toFixed(2)} (the most it may be is ${TROUGH + SLACK}): it did not pop in at full opacity`).toBeLessThanOrEqual(TROUGH + SLACK);
+    expect(o.map((v, i) => (i && v < o[i - 1] - 0.02 ? `${v.toFixed(2)} after ${o[i - 1].toFixed(2)}` : null)).filter(Boolean), 'it only rises').toEqual([]);
+    expect(o.filter((v) => v > 0.05 && v < 0.95).length, 'by a fade (some frames part-way), not a step').toBeGreaterThan(0);
+    expect(o[o.length - 1], 'to full opacity').toBe(1);
+  });
+
   test('a thumbnail on the map is never darker in a frame the browser draws than the crossfade makes it: Simple and Technical (no frame under the map’s drawn opacity times the settled picture, less 3%), and Build and Plan (no frame under 85% of it)', async ({ page, request }) => {
     test.setTimeout(240_000);
     // `fade`: a crossfade, the map dips with the thread, so the floor is the picture at the opacity it is drawn at; a tab is not a crossfade, the map is never dimmer than 85% of its picture
