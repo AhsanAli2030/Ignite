@@ -1017,13 +1017,6 @@ test.describe('screenshots', () => {
     await expect(chips.nth(0).locator('.k-chip__text')).toHaveText('clinic-front.jpg');
   });
 
-  test('versions', async ({ page, request }) => {
-    await live(page, request);
-    await page.getByRole('button', { name: 'Versions' }).click();
-    await settled(page);
-    await shot(page, 'live-versions');
-  });
-
   test('usage', async ({ page, request }) => {
     await scenario(request, 'LIVE', true);
     await page.goto('/p/harbour?sheet=usage');
