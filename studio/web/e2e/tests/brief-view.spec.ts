@@ -1441,8 +1441,7 @@ test.describe('answer previews', () => {
       await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
       await scenario(request, 'DRAFTING', false);
       await open(page);
-      await page.mouse.move(0, 0);
-      await page.waitForTimeout(1400);
+      await settled(page);
       await option(page, 1).hover();   // Ask them to rebook
       // the map is in view from 1280: its screen is the preview; narrower, the map is folded and the brief shows the sentences instead
       if (w >= 1280) await expect(node(page, 'today')).toHaveAttribute('data-state', 'ghost');

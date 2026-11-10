@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { powerNow, powerProblem } from './power';
 
 // E2E_PORT lets a second checkout run its own server beside this one (reuseExistingServer would otherwise test the other checkout's code)
 const PORT = process.env.E2E_PORT ?? '3220';
@@ -52,8 +53,8 @@ export default defineConfig({
         }]
       : []),
     // `next build && next start`, for the gates: `next dev` compiles on demand and hot-reloads, and either is long tasks and dropped frames that are not the product's.
-    // (A server already up on this port is taken as it is, so a change to the code needs it stopped first.)
-    ...(runs('motion')
+    // (A server already up on this port is taken as it is, so a change to the code needs it stopped first.) Not built when `motion-power` is about to refuse the run: it says why at once.
+    ...(runs('motion') && !powerProblem(powerNow())
       ? [{
           command: `${MOCK_ENV} ./node_modules/.bin/next build && ${MOCK_ENV} ./node_modules/.bin/next start --port ${MOTION_PORT}`,
           cwd: '..',
