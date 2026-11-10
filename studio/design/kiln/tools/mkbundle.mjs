@@ -190,6 +190,14 @@ ${write}
     fade.temp = [];
   }
   function fadeMake() { var q = fade.changes; fade.changes = []; q.forEach(function (f) { f(); }); }
+  /* The rise begins from a quiet frame: the work of a change (render, layout, paint) lands in the frame at the trough, where the dip hides it, and never in the
+     100 ms of the rise, where one long frame is a pop. Two frames: the first draws the change, the second begins after it. (A page nobody is looking at draws no
+     frames: the timer lets it go.) */
+  function afterPaint(fn) {
+    var done = false, go = function () { if (!done) { done = true; fn(); } };
+    requestAnimationFrame(function () { requestAnimationFrame(go); });
+    setTimeout(go, 500);
+  }
   function crossfade(change, o) {
     var root = document.documentElement, extra = (o && o.regions) || [];
     if ((o && o.instant) || (!extra.length && !document.querySelector('[data-k-fade]'))) { clearTimeout(fade.timer); fade.timer = 0; root.removeAttribute('data-k-fading'); fadeMake(); change(); fadeDone(); return; }
@@ -200,7 +208,7 @@ ${write}
     fade.timer = setTimeout(function () {
       fade.timer = 0;
       fadeMake();
-      setTimeout(function () { if (!fade.timer) root.removeAttribute('data-k-fading'); setTimeout(fadeDone, 160); }, 0);   // once the page has drawn the change (the regions are let go after they are back)
+      afterPaint(function () { if (!fade.timer) root.removeAttribute('data-k-fading'); setTimeout(fadeDone, 160); });   // once the page has drawn the change (the regions are let go after they are back)
     }, 120);
   }
   /* A group drawn after boot (a script wrote it) has no pill yet: it gets one the first time the pointer or focus reaches it, before anything is pressed. */
