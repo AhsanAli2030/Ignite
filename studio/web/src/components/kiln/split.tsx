@@ -22,7 +22,7 @@ export function Split({ opts, a, b, ...rest }: HTMLAttributes<HTMLDivElement> & 
   return (
     <div {...rest} {...(b ? s.containerProps : {})}>
       {pane('a', a)}
-      {b && <div {...s.handleProps} />}
+      {b && <div {...s.handleProps} data-k-fade={b.fade ? '' : undefined} />}   {/* the edge comes and goes with its pane, dipped with it: a hairline at full strength beside a pane at the trough is a pop */}
       {b && pane('b', b)}
       {b && rail('a', a)}
       {b && rail('b', b)}
