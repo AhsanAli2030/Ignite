@@ -4654,7 +4654,10 @@
                           "list",
                           "link",
                           "icon",
-                          "badge"
+                          "badge",
+                          "more",
+                          "moreMenu",
+                          "moreItem"
                         ]
                       },
                       "additionalProperties": {
@@ -4675,6 +4678,13 @@
                         "hide",
                         "scroll",
                         "show"
+                      ]
+                    },
+                    "overflow": {
+                      "type": "string",
+                      "enum": [
+                        "more",
+                        "none"
                       ]
                     }
                   },
@@ -17442,6 +17452,23 @@
                 }
               ],
               "description": "Default: Target: {value}"
+            },
+            "el.nav.more": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: More"
             },
             "el.nav.home": {
               "anyOf": [
@@ -42757,7 +42784,10 @@
                   "list",
                   "link",
                   "icon",
-                  "badge"
+                  "badge",
+                  "more",
+                  "moreMenu",
+                  "moreItem"
                 ]
               },
               "additionalProperties": {
@@ -42848,6 +42878,13 @@
                 "hide",
                 "scroll",
                 "show"
+              ]
+            },
+            "overflow": {
+              "type": "string",
+              "enum": [
+                "more",
+                "none"
               ]
             }
           },

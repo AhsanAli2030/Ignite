@@ -6,9 +6,18 @@
  * - A hand-rolled side rail: fixed or sticky and full height, a width that changes on hover, or `main` offset to
  *   make room for it. The `sideBar` block draws one in the page's flow, hides its labels while collapsed (instead of
  *   cutting them off) and opens opaque and on top, on hover and on keyboard focus.
+ * - A row of links in a header that holds more than a header can: the viewer sees more than HEADER_LINKS_MAX of them. A
+ *   header row that long wraps or is cut off; an area with that many links is a side menu (`sideBar` + `navLinks` list).
  * - A chrome-block preset (design.elements) that carries layout: presets apply to every area's chrome, while each
  *   area arranges its own — a top bar's `bg-transparent` or `mx-auto` breaks another area's side rail.
  */
+
+/** The most links a header row holds for any one viewer; more than this is a side menu. */
+export const HEADER_LINKS_MAX = 7;
+
+/** What to do instead, in the words of the error. */
+export const SIDE_MENU_ADVICE =
+  'make this area\'s navigation a side menu: a `sideBar` (variant "toggle" or "rail") holding the `brand`, the `navLinks` with variant "list", and the account, and below md a bar with a `mobileNav` (FORMAT.md, "chrome")';
 
 /** The block names whose presets must stay free of layout. */
 export const CHROME_BLOCKS = ['headerBar', 'sideBar', 'navLinks', 'brand', 'mobileNav', 'accountMenu'] as const;

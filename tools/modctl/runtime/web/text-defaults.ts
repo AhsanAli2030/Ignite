@@ -304,6 +304,7 @@ export const TEXT_DEFAULTS = {
   'el.avatars.label': { one: '{n} person', other: '{n} people' },
   'el.avatars.more': { one: 'and {n} more person', other: 'and {n} more people' },
   'el.meter.target': 'Target: {value}',
+  'el.nav.more': 'More',
   'el.nav.home': '{brand}, home',
   'el.nav.account': 'Account menu',
   'el.nav.theme': 'Light or dark',

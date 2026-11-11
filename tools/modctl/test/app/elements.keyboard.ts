@@ -434,6 +434,27 @@ const CHECKS: Check[] = [
     },
   },
   {
+    el: 'navLinks',
+    async run(p, note) {
+      await open(p, '/chrome');
+      // a long menu in a narrow header: one line, the rest behind "More"
+      const nav = p.locator('nav[aria-label="Long menu"]');
+      const more = nav.locator('[data-part="more"]');
+      must((await more.count()) === 1, 'a menu that does not fit folds into a "More" button');
+      const rows = (await nav.evaluate((el: Element) => new Set(Array.from(el.querySelectorAll('li:not(.invisible) a, [data-part="more"]')).map((a) => Math.round(a.getBoundingClientRect().top))).size)) as number;
+      must(rows === 1, `the links stay on one line (${rows} lines)`);
+      await more.focus();
+      await p.keyboard.press('Enter');
+      await until(p, () => p.locator('[role="menu"]').first().isVisible(), 'Enter opens the More menu');
+      await p.keyboard.press('ArrowDown');
+      await until(p, () => focusIn(p, '[role="menu"]'), 'arrow keys move into the menu');
+      note(`${await p.locator('[role="menu"] [role="menuitem"]').count()} links behind More`);
+      await p.keyboard.press('Escape');
+      await until(p, async () => !(await p.locator('[role="menu"]').count()), 'Esc closes the menu');
+      await until(p, () => focused(more), 'focus goes back to the More button');
+    },
+  },
+  {
     el: 'schedule',
     as: STUDIO,
     async run(p, note) {

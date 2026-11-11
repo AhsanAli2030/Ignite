@@ -179,11 +179,12 @@ interface Entry {
   badge?: MenuItem['badge'];
 }
 
-function NavEntry({ e, roles, el, cls, parts, onNavigate, compact }: { e: Entry; roles: string[]; el: string; cls: string; parts: Parts; onNavigate?: () => void; compact?: boolean }) {
+function NavEntry({ e, roles, el, cls, parts, onNavigate, compact, hidden, refer }: { e: Entry; roles: string[]; el: string; cls: string; parts: Parts; onNavigate?: () => void; compact?: boolean; hidden?: boolean; refer?: (x: HTMLElement | null) => void }) {
   const n = useMenuBadge(e.badge, roles);
-  // compact (a collapsed sideBar): the icon alone, centred, its words kept for screen readers and as a tooltip
+  // compact (a collapsed sideBar): the icon alone, centred, its words kept for screen readers and as a tooltip.
+  // A link folded behind "More" stays in the row, unseen, so its width is known when there is room again.
   return (
-    <li className="shrink-0">
+    <li ref={refer} className={cn('shrink-0', hidden && 'pointer-events-none invisible absolute')} aria-hidden={hidden || undefined}>
       <Link
         href={e.href}
         onClick={onNavigate}
@@ -227,31 +228,124 @@ function useEntries(v: ViewCtx, links: LinkItem[] | undefined, menu: string | un
   };
 }
 
+/** How many of `count` links fit on one line of `root`, leaving room for the "More" button once some don't. */
+function useFits(count: number, on: boolean, root: React.RefObject<HTMLElement | null>, items: React.MutableRefObject<(HTMLElement | null)[]>, more: React.RefObject<HTMLElement | null>, sizeKey: string): number {
+  const [fit, setFit] = React.useState(count);
+  const lastMore = React.useRef(88);
+  React.useLayoutEffect(() => {
+    const el = root.current;
+    if (!on || !el) return setFit(count);
+    const measure = () => {
+      const widths = items.current.slice(0, count).map((x) => x?.offsetWidth ?? 0);
+      if (!widths.length || widths.every((w) => w === 0)) return;
+      const ul = el.querySelector('ul');
+      const gap = ul ? parseFloat(getComputedStyle(ul).columnGap) || 0 : 0;
+      const room = el.clientWidth;
+      if (more.current?.offsetWidth) lastMore.current = more.current.offsetWidth;
+      const all = widths.reduce((a, w) => a + w, 0) + gap * (count - 1);
+      if (all <= room + 1) return setFit(count);
+      let used = lastMore.current + gap;
+      let n = 0;
+      for (const w of widths) {
+        if (used + w + gap > room) break;
+        used += w + gap;
+        n++;
+      }
+      setFit(Math.max(1, n));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [count, on, sizeKey]);
+  return Math.min(fit, count);
+}
+
 export function ElNavLinks({
   v,
   links,
   menu,
   label,
   phone,
+  overflow = 'more',
   variant = 'plain',
   parts,
   className,
-}: ElBase & { links?: LinkItem[]; menu?: string; label?: string; phone?: 'hide' | 'scroll' | 'show' }) {
+}: ElBase & { links?: LinkItem[]; menu?: string; label?: string; phone?: 'hide' | 'scroll' | 'show'; overflow?: 'more' | 'none' }) {
   const { entries, roles } = useEntries(v, links, menu);
   const compact = !!useSideBar()?.collapsed;
-  if (!entries.length) return null;
   const mode = phone ?? (variant === 'list' ? 'show' : 'hide');
+  // a row is one line: the links that don't fit go behind "More" (a list, a scrolling row or `overflow: none` keep what they were)
+  const folds = variant !== 'list' && mode !== 'scroll' && overflow === 'more';
+  const root = React.useRef<HTMLElement>(null);
+  const items = React.useRef<(HTMLElement | null)[]>([]);
+  const more = React.useRef<HTMLButtonElement>(null);
+  const fit = useFits(entries.length, folds, root, items, more, entries.map((e) => e.key).join('|'));
+  if (!entries.length) return null;
+  // the page you are on stays on the row: it takes the last place when it would fold away
+  const at = entries.findIndex((e) => e.active);
+  const shown = new Set(entries.map((_, i) => i).slice(0, at >= fit && fit > 0 ? fit - 1 : fit));
+  if (at >= fit && fit > 0) shown.add(at);
+  const folded = folds ? entries.map((e, i) => ({ e, i })).filter(({ i }) => !shown.has(i)) : [];
   return (
     <nav
+      ref={root}
       aria-label={label ?? t(menu ? 'shell.sectionNav' : 'shell.mainNav')}
-      {...part('navLinks', 'root', parts, cn(mode === 'hide' && 'max-md:hidden', mode === 'scroll' && 'min-w-0 overflow-x-auto [scrollbar-width:none]', className))}
+      {...part('navLinks', 'root', parts, cn(mode === 'hide' && 'max-md:hidden', mode === 'scroll' && 'min-w-0 overflow-x-auto [scrollbar-width:none]', folds && 'flex min-w-0 flex-1 overflow-hidden', className))}
     >
-      <ul {...part('navLinks', 'list', parts, variant === 'list' ? 'grid gap-1' : cn('flex items-center gap-1', mode === 'scroll' ? 'flex-nowrap' : 'flex-wrap'))}>
-        {entries.map((e) => (
-          <NavEntry key={e.key} e={e} roles={roles} el="navLinks" cls={NAV_LINK[variant] ?? NAV_LINK.plain} parts={parts} compact={compact} />
-        ))}
+      <ul {...part('navLinks', 'list', parts, variant === 'list' ? 'grid gap-1' : cn('flex items-center gap-1', mode === 'scroll' || folds ? 'flex-nowrap' : 'flex-wrap', folds && 'relative'))}>
+        {entries.map((e, i) => {
+          const away = folds && !shown.has(i);
+          return (
+            <NavEntry
+              key={e.key}
+              e={e}
+              roles={roles}
+              el="navLinks"
+              cls={NAV_LINK[variant] ?? NAV_LINK.plain}
+              parts={parts}
+              compact={compact}
+              hidden={away}
+              refer={(x) => {
+                items.current[i] = x;
+              }}
+            />
+          );
+        })}
+        {folded.length ? (
+          <li className="shrink-0">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button ref={more} type="button" {...part('navLinks', 'more', parts, cn(NAV_LINK[variant] ?? NAV_LINK.plain, 'cursor-pointer', RING))}>
+                  {t('el.nav.more')}
+                  <ChevronDownIcon aria-hidden className="size-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" {...part('navLinks', 'moreMenu', parts, 'min-w-48')}>
+                {folded.map(({ e }) => (
+                  <MoreEntry key={e.key} e={e} roles={roles} parts={parts} />
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </li>
+        ) : null}
       </ul>
     </nav>
+  );
+}
+
+/** A link folded behind "More": a menu item that goes to its page. */
+function MoreEntry({ e, roles, parts }: { e: Entry; roles: string[]; parts: Parts }) {
+  const n = useMenuBadge(e.badge, roles);
+  return (
+    <DropdownMenuItem asChild>
+      <Link href={e.href} aria-current={e.active ? 'page' : undefined} {...part('navLinks', 'moreItem', parts, 'gap-2.5')}>
+        {e.Icon ? <e.Icon aria-hidden className="size-4 shrink-0" /> : null}
+        {e.label}
+        {n > 0 ? <span className="ms-auto rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-primary-foreground">{n > 99 ? '99+' : n}</span> : null}
+      </Link>
+    </DropdownMenuItem>
   );
 }
 

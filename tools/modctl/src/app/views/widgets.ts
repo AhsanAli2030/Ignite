@@ -1680,7 +1680,7 @@ export const WIDGETS = {
   navLinks: {
     module: 'chrome',
     component: 'ElNavLinks',
-    summary: 'A row or list of links — written here, or a frontend.menus key (by role, with live badges) — marking the current page. Hidden on phones unless it scrolls or shows: a mobileNav holds them there.',
+    summary: 'A row or list of links — written here, or a frontend.menus key (by role, with live badges) — marking the current page. A header row holds up to 7 links on one line (the rest fold into "More"); a menu with more is a side menu (`list`). Hidden on phones unless it scrolls or shows: a mobileNav holds them there.',
     simple: { el: 'navLinks', links: [{ label: '<words>', to: '<page id>' }] },
     pro: { el: 'navLinks', variant: 'pill', menu: '<menus key>', phone: 'scroll', label: '<what these links are>' },
     props: {
@@ -1691,11 +1691,12 @@ export const WIDGETS = {
       menu: lit('string', 'a frontend.menus key: its entries for the viewer\'s roles, with their badges (or `links`)'),
       label: text('the navigation\'s name, read out (default "Main", or "Section" for a menu)'),
       phone: lit('string', 'below md: hidden (a mobileNav holds them — the default for rows), a scrolling row, or shown (the default for list)', ['hide', 'scroll', 'show']),
+      overflow: lit('string', `a row is one line: the links that don't fit fold into a "More" menu (the default), or \`none\` leaves them as they are. More than ${7} links in a header is a side menu instead (a sideBar with a \`list\` navLinks)`, ['more', 'none']),
     },
-    parts: ['root', 'list', 'link', 'icon', 'badge'],
+    parts: ['root', 'list', 'link', 'icon', 'badge', 'more', 'moreMenu', 'moreItem'],
     variants: ['plain', 'underline', 'pill', 'list'],
     aria: 'a labelled navigation landmark; the current page\'s link has aria-current="page"',
-    keyboard: ['Tab moves through the links'],
+    keyboard: ['Tab moves through the links', '"More": Enter opens it, arrow keys move, Esc closes and returns to the button'],
     fits: 'every header, a sidebar, a footer row',
   },
   accountMenu: {

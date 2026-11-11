@@ -1022,6 +1022,11 @@ app's, and no two apps need share it:
   header, `main` and the footer, so nothing sits under it and nothing is offset. Never hand-build a rail — fixed or
   sticky at full height, a width that changes on hover, or `main` offset to make room (warnings; Studio refuses them).
   A sideBar is hidden on phones: its links need a `mobileNav` in a bar shown below `md` (an error otherwise).
+- **A header row holds at most 7 links.** A `navLinks` row (not a `variant: "list"`, not inside a `sideBar`) in a signed-in
+  area is an error when any role sees 8 or more links in it; in a public area it is a warning. Give that area a side menu
+  instead: `sideBar` (brand, `navLinks` `variant: "list"`, account) plus the `md:hidden` phone bar with `mobileNav`. A row
+  of links is one line: what does not fit folds into a "More" menu (`overflow: "none"` turns that off), so links never wrap
+  or get cut off. `bun studio/builder/src/fix-nav.ts <app> [--fix]` lists or converts an existing spec.
 - `siteHeader` and `siteFooter` are the one-node quick default: every app that uses them gets the same header and
   footer.
 - A block's dropdown or sheet opens over the page, in the page's light or dark mode, not its header's.

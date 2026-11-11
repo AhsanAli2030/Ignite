@@ -11,7 +11,7 @@ still wins over both. Rules:
 - A count-dependent text (marked *plural*) can be a string or plural forms: CLDR categories (`zero`, `one`,
   `two`, `few`, `many`, `other` — `other` required) and exact counts (`"0": "No items"`).
 
-450 keys in 37 areas. The area is the block or part of the UI that shows the text.
+451 keys in 37 areas. The area is the block or part of the UI that shows the text.
 
 ## common
 
@@ -447,6 +447,7 @@ still wins over both. Rules:
 | `el.avatars.label` *plural* | one: `{n} person`<br>other: `{n} people` | `{n}` |
 | `el.avatars.more` *plural* | one: `and {n} more person`<br>other: `and {n} more people` | `{n}` |
 | `el.meter.target` | `Target: {value}` | `{value}` |
+| `el.nav.more` | `More` |  |
 | `el.nav.home` | `{brand}, home` | `{brand}` |
 | `el.nav.account` | `Account menu` |  |
 | `el.nav.theme` | `Light or dark` |  |

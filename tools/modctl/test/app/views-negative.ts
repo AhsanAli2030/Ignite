@@ -48,6 +48,7 @@ function remove(node: Json, hit: (n: Json) => boolean): boolean {
   }
   return !!node && typeof node === 'object' && Object.values(node).some((v) => remove(v, hit));
 }
+const LINKS9 = Array.from({ length: 9 }, (_, i) => ({ label: `Page ${i + 1}`, to: 'home' }));
 const at = (pageId: string, rest = '') => new RegExp(`volt\\.manifest\\.json#/frontend/pages/${pageId}/view/\\d+${rest}`);
 
 const cases: Case[] = [
@@ -394,6 +395,12 @@ const cases: Case[] = [
     where: /volt\.manifest\.json#\/frontend\/surfaces\/site\/chrome\/header\/\d+$/,
     message: /a pageHeader outside a page needs a "title"/,
   },
+  {
+    name: 'a header row of nine links in a staff area (a side menu is what holds that many)',
+    mutate: (d) => d.frontend.surfaces.desk.chrome.header.push({ el: 'navLinks', links: LINKS9 }),
+    where: /volt\.manifest\.json#\/frontend\/surfaces\/desk\/chrome\/header\/\d+/,
+    message: /desk: \S+ sees 9 links in this header row, and a header holds at most 7/,
+  },
   // ── new elements ───────────────────────────────────────────────────────────
   {
     name: 'a site header whose tabs name a menu that does not exist',
@@ -652,6 +659,12 @@ const valid: Clean[] = [
     },
     file: 'web/src/app-gen/views/pages/login.tsx',
     expect: /<ElFormFields v=\{v\} form=\{f\} fields=\{\[\{ name: "email", kind: "email", label: "Email", required: true \}, \{ name: "password", kind: "password", label: "Password", required: true \}\]\} submit=\{"Sign in"\} \/>/,
+  },
+  {
+    name: 'nine links in a side menu are fine (only a header row has a limit)',
+    mutate: (d) => d.frontend.surfaces.desk.chrome.header.push({ el: 'sideBar', variant: 'toggle', label: 'Menu', children: [{ el: 'navLinks', variant: 'list', links: LINKS9 }] }),
+    file: 'web/src/app-gen/views/chrome/desk.tsx',
+    expect: /variant="list"/,
   },
   {
     name: 'a chrome from data: a site header and footer',

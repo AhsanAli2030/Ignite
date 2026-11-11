@@ -295,7 +295,7 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 | [`logoWall`](#logowall) | The names a business can point to, as a row or a running strip. | `row` `marquee` | 43 B / 102 B |
 | [`timeline`](#timeline) | Things in order: a line, numbered steps, rows, or a sticky picture beside them. | `line` `steps` `rows` `sticky` | 65 B / 125 B |
 | [`brand`](#brand) | The app's brand (frontend.brand): its mark and name as a link home — a mark and the name, the mark alone, the name alone in the display face, or stacked. | `inline` `mark` `name` `stacked` | 14 B / 93 B |
-| [`navLinks`](#navlinks) | A row or list of links — written here, or a frontend.menus key (by role, with live badges) — marking the current page. Hidden on phones unless it scrolls or shows: a mobileNav holds them there. | `plain` `underline` `pill` `list` | 64 B / 105 B |
+| [`navLinks`](#navlinks) | A row or list of links — written here, or a frontend.menus key (by role, with live badges) — marking the current page. A header row holds up to 7 links on one line (the rest fold into "More"); a menu with more is a side menu (`list`). Hidden on phones unless it scrolls or shows: a mobileNav holds them there. | `plain` `underline` `pill` `list` | 64 B / 105 B |
 | [`accountMenu`](#accountmenu) | The account control (frontend.navbar.account): signed in, your role's links and sign out behind a trigger the app chooses — a face, a pill, a name, words, an icon or a button — in a dropdown or a side sheet; signed out, a menu, inline links, one button or nothing. | `face` `pill` `name` `text` `icon` `button` | 20 B / 147 B |
 | [`themeToggle`](#themetoggle) | The light / dark switch: an icon, a switch, words, or a Light | Dark pair. | `icon` `switch` `text` `segmented` | 20 B / 42 B |
 | [`mobileNav`](#mobilenav) | A menu button opening a sheet (or the whole screen) with the brand, the header's links, actions, the account's links and sign out, notes and the theme — on phones, up to tablets, or always. | `sheet` `full` | 18 B / 153 B |
@@ -493,6 +493,7 @@ Drawn by `runtime/web/el-nav.tsx` (`ElSiteHeader`). Best in: every app: a storef
 
 **Words** (override any in `frontend.text`; see TEXT.md):
 
+- `el.nav.more`: "More"
 - `el.nav.home`: "{brand}, home"
 - `el.nav.account`: "Account menu"
 - `el.nav.theme`: "Light or dark"
@@ -1053,6 +1054,7 @@ Drawn by `runtime/web/el-nav.tsx` (`ElSiteFooter`). Best in: every public surfac
 
 **Words** (override any in `frontend.text`; see TEXT.md):
 
+- `el.nav.more`: "More"
 - `el.nav.home`: "{brand}, home"
 - `el.nav.account`: "Account menu"
 - `el.nav.theme`: "Light or dark"
@@ -4304,7 +4306,7 @@ Drawn by `runtime/web/el-chrome.tsx` (`ElBrand`). Best in: every header and foot
 
 ### `navLinks`
 
-A row or list of links — written here, or a frontend.menus key (by role, with live badges) — marking the current page. Hidden on phones unless it scrolls or shows: a mobileNav holds them there.
+A row or list of links — written here, or a frontend.menus key (by role, with live badges) — marking the current page. A header row holds up to 7 links on one line (the rest fold into "More"); a menu with more is a side menu (`list`). Hidden on phones unless it scrolls or shows: a mobileNav holds them there.
 
 Drawn by `runtime/web/el-chrome.tsx` (`ElNavLinks`). Best in: every header, a sidebar, a footer row.
 
@@ -4346,17 +4348,19 @@ Drawn by `runtime/web/el-chrome.tsx` (`ElNavLinks`). Best in: every header, a si
 | `menu` | string |  | a frontend.menus key: its entries for the viewer's roles, with their badges (or `links`) |
 | `label` | template text |  | the navigation's name, read out (default "Main", or "Section" for a menu) |
 | `phone` | `hide` · `scroll` · `show` |  | below md: hidden (a mobileNav holds them — the default for rows), a scrolling row, or shown (the default for list) |
+| `overflow` | `more` · `none` |  | a row is one line: the links that don't fit fold into a "More" menu (the default), or `none` leaves them as they are. More than 7 links in a header is a side menu instead (a sideBar with a `list` navLinks) |
 | `variant` | `plain` · `underline` · `pill` · `list` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "list": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="navLinks"`, each with `data-part`): `root`, `list`, `link`, `icon`, `badge`.
+**Parts** (`data-el="navLinks"`, each with `data-part`): `root`, `list`, `link`, `icon`, `badge`, `more`, `moreMenu`, `moreItem`.
 
 **Accessibility:** a labelled navigation landmark; the current page's link has aria-current="page".
 
 **Keyboard:**
 
 - Tab moves through the links
+- "More": Enter opens it, arrow keys move, Esc closes and returns to the button
 
 **Words** (override any in `frontend.text`; see TEXT.md):
 

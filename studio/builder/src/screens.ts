@@ -68,6 +68,25 @@ export type ScreensCtx = {
 };
 
 /** The quality bar `quality.ts` holds a build to, on the plan: enough pages, the right kinds, for every role. */
+/**
+ * The most links any one role of an area sees in its menu (a header row holds HEADER_LINKS_MAX: see views/chrome-lint.ts).
+ * The same count the generator makes when it checks the area's header, from the plan's menus and the roles that may open it.
+ */
+export function menuLoad(plan: ScreensPlan, surface: string): { role: string; links: number } | null {
+  const area = plan.surfaces[surface];
+  const sections = area?.menu ? plan.menus[area.menu] : undefined;
+  if (!area || !sections) return null;
+  const roles = (expr?: string) => (expr ? expr.split('|').map((x) => x.trim()).filter(Boolean) : []);
+  const may = (expr: string | undefined, role: string) => !roles(expr).length || roles(expr).includes(role);
+  const who = area.access === 'public' ? [''] : roles(area.access).filter((r) => !r.startsWith('@'));
+  let worst: { role: string; links: number } | null = null;
+  for (const role of who.length ? who : ['']) {
+    const links = sections.filter((x) => may(x.roles, role)).reduce((n, x) => n + x.items.filter((i) => may(i.roles, role)).length, 0);
+    if (!worst || links > worst.links) worst = { role, links };
+  }
+  return worst;
+}
+
 function qualityProblems(plan: ScreensPlan, ctx: ScreensCtx, entities: RawEntity[], roles: RawRole[]): string[] {
   const out: string[] = [];
   const want = Math.max(24, Math.ceil(3 * ctx.brief.roles.length + 1.5 * entities.length));
@@ -83,6 +102,11 @@ function qualityProblems(plan: ScreensPlan, ctx: ScreensCtx, entities: RawEntity
   }
   const signIn = plan.pages.find((p) => p.id === plan.auth.signInPage);
   if (signIn && signIn.kind !== 'auth') out.push(`the sign-in page "${signIn.id}" has kind "auth"`);
+  // a staff or customer area's navigation is a side menu when it has this many links: say so now, not after the pages are written
+  for (const [id, area] of Object.entries(plan.surfaces)) {
+    const load = area.layout === 'storefront' ? null : menuLoad(plan, id);
+    if (load && load.links > 12) out.push(`the menu of "${id}" has ${load.links} links for ${load.role || 'its visitors'}: group them into at most 12 (a long side menu is hard to scan), moving rarely used ones under the page that leads to them`);
+  }
   return out;
 }
 

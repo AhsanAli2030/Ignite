@@ -18,12 +18,12 @@
 import type { Diagnostics } from '../diagnostics';
 import { suggest } from '../diagnostics';
 import { calculationInputs } from '../behaviour-lint';
-import { humanize, kebab, type AppModel, type EntityModel, type FieldModel } from '../model';
+import { expandRoles, humanize, kebab, rolesOf, type AppModel, type EntityModel, type FieldModel } from '../model';
 import { ViewChildrenSchema, type BlockSpec, type InputField, type PageSpec } from '../schema';
 import { textFor } from '../text';
 import type { ChromeSpec, ClassIf, FieldOverride, FormAction, Initial, OnDone, ParamFragment, RunAction, ViewChild, ViewCond, ViewNode, ViewSource, ViewTo, WizardStep } from './types';
 import { twJoin } from './tw';
-import { CHROME_BLOCKS, handRolledRail, offsetMain, presetLayout } from './chrome-lint';
+import { CHROME_BLOCKS, HEADER_LINKS_MAX, SIDE_MENU_ADVICE, handRolledRail, offsetMain, presetLayout } from './chrome-lint';
 import { WIDGETS, type Prop as WidgetProp, type WidgetEl, type WidgetSpec } from './widgets';
 
 type Json = any;
@@ -300,7 +300,7 @@ class Compiler {
    * A header's (or footer's) chrome blocks as one group: a `mobileNav` with no links of its own takes the group's
    * `navLinks` (so they are written once), and links hidden on phones need a way in there. Mutates the styled tree.
    */
-  headerGroup(tree: unknown, where: string): void {
+  headerGroup(tree: unknown, where: string, surface?: string): void {
     const navs: { node: Json; at: string; inSide: boolean }[] = [];
     const mobiles: Json[] = [];
     let drawer = false;
@@ -343,10 +343,44 @@ class Compiler {
             : 'on phones these links are hidden (phone: "hide", the default for a row): put a `mobileNav` in this header (it takes these links), or set phone: "scroll" | "show"',
         );
       }
+      if (surface && !x.inSide && x.e.variant !== 'list') this.headerFits(x.e, x.at, surface);
       const label = typeof x.e.label === 'string' ? x.e.label : x.e.menu ? '#section' : '#main';
       if (labels.has(label)) this.d.warn(x.at, `two navLinks here have the same name (also ${labels.get(label)!.split('#')[1]}): give each its own \`label\``);
       else labels.set(label, x.at);
     }
+  }
+
+  /**
+   * A row of links in a header holds a handful. How many does each person who can see this area get? Staff and customer areas
+   * with more than HEADER_LINKS_MAX for anyone are side menus; a public area's header just warns (the row folds the rest into
+   * a "More" menu, and a side menu isn't how a public site is laid out).
+   */
+  private headerFits(nav: Json, at: string, surfaceId: string): void {
+    const surface = this.model.frontend.surfaces[surfaceId];
+    if (!surface) return;
+    const open = surface.access === 'public';
+    const roles = open ? [''] : rolesOf(this.model, surface.access);
+    const can = (expr: unknown, role: string): boolean => {
+      if (typeof expr === 'string' ? !expr : !Array.isArray(expr) || !expr.length) return true;
+      return role !== '' && (typeof expr === 'string' ? expandRoles(expr, this.model.groups) : (expr as string[])).includes(role);
+    };
+    const count = (role: string): number => {
+      if (typeof nav.menu === 'string') {
+        const sections = (this.model.frontend.menus ?? {})[nav.menu] ?? [];
+        return sections.filter((s) => can(s.roles, role)).reduce((n, s) => n + s.items.filter((i) => can(i.roles, role)).length, 0);
+      }
+      return (Array.isArray(nav.links) ? (nav.links as Json[]) : []).filter((l) => can(l.roles, role)).length;
+    };
+    let worst = { role: '', n: 0 };
+    for (const r of roles) {
+      const n = count(r);
+      if (n > worst.n) worst = { role: r, n };
+    }
+    if (worst.n <= HEADER_LINKS_MAX) return;
+    const who = open ? 'a visitor' : worst.role;
+    const msg = `${surfaceId}: ${who} sees ${worst.n} links in this header row, and a header holds at most ${HEADER_LINKS_MAX}`;
+    if (open) this.d.warn(at, `${msg}: the rest go into a "More" menu; fewer links read better`);
+    else this.d.error(at, `${msg}: ${SIDE_MENU_ADVICE}`);
   }
 
   /** Each outermost `header` / `headerBar` of a page's view is a header group (a gallery of headers, a page's own bar). */
@@ -584,7 +618,7 @@ class Compiler {
   chrome(surfaceId: string, spec: ChromeSpec): { file: string; layout: string; name: string } {
     const where = `${this.W}#/frontend/surfaces/${surfaceId}/chrome`;
     const ch = this.styled(spec, where);
-    if (ch.header?.length) this.headerGroup(ch.header, `${where}/header`);
+    if (ch.header?.length) this.headerGroup(ch.header, `${where}/header`, surfaceId);
     if (ch.footer?.length) this.headerGroup(ch.footer, `${where}/footer`);
     const surface = this.model.frontend.surfaces[surfaceId];
     const access = surface.access !== 'public' ? this.deps.roles(surface.access, `${this.W}#/frontend/surfaces/${surfaceId}/access`) : undefined;

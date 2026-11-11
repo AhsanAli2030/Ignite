@@ -37,6 +37,8 @@ type Opts = {
   limitMs?: number;
   /** Which pages are also measured on a phone (default: all). */
   phoneFor?: (p: QualityPage) => boolean;
+  /** The role to sign in as for a page when several may open it: the one whose menu is longest (its header is the hardest to fit). */
+  prefer?: (p: QualityPage) => string | undefined;
   /** A picture of every page, desktop and phone, in this folder: for a person checking what was found. */
   shots?: string;
   /** CSS laid over every page while measuring: to try a fix to the kit without generating anything. */
@@ -51,7 +53,7 @@ const NO_DEV = 'nextjs-portal { display: none !important; }';
 const HIDE_CHROME = '[data-fit-chrome] { position: static !important; visibility: hidden !important; }';
 const WANTED = new Set(['contrast', 'overlap', 'clipped']);
 /** A page gives a fixer only so much: what breaks the page comes before what could be better. */
-const ORDER = ['overlap', 'clipped', 'squeezed', 'mid-word', 'contrast', 'screen-edge', 'cramped', 'nested-frame'];
+const ORDER = ['nav-fit', 'overlap', 'clipped', 'squeezed', 'mid-word', 'contrast', 'screen-edge', 'cramped', 'nested-frame'];
 const worst = (rule: string) => { const i = ORDER.indexOf(rule); return i < 0 ? ORDER.length : i; };
 
 /** Marks the page's header, side bar and footer, and each top-level part of `main`. Runs in the page. */
@@ -103,6 +105,28 @@ async function scrollThrough() {
   window.scrollTo(0, 0);
 }
 
+/**
+ * Does the header keep its links on one line, inside its own box? A row that wraps inside a fixed-height bar spills out of it,
+ * and the part above the page's top can't be seen at all. Runs in the page.
+ */
+export function navFit(): string[] {
+  const out: string[] = [];
+  for (const h of document.querySelectorAll('[data-fit-chrome]')) {
+    if (h.tagName === 'ASIDE') continue;
+    const box = h.getBoundingClientRect();
+    for (const ul of h.querySelectorAll('nav ul')) {
+      if (getComputedStyle(ul).display !== 'flex') continue;
+      const links = [...ul.querySelectorAll<HTMLElement>('a')].filter((a) => a.getBoundingClientRect().width > 0 && getComputedStyle(a).visibility !== 'hidden' && !a.closest('li.invisible'));
+      if (links.length < 2) continue;
+      const rows = new Set(links.map((a) => Math.round(a.getBoundingClientRect().top / 6)));
+      if (rows.size > 1) out.push(`the header's ${links.length} links wrap onto ${rows.size} lines: a header row is one line (or a side menu)`);
+      const cut = links.filter((a) => { const r = a.getBoundingClientRect(); return r.top < -1 || r.top < box.top - 1 || r.bottom > box.bottom + 1; });
+      if (cut.length) out.push(`${cut.length} of the header's links are cut off or lie outside it, "${cut[0].textContent?.trim().slice(0, 24)}" among them`);
+    }
+  }
+  return out;
+}
+
 /** What one open page shows, in the words a fixer can act on. */
 export async function readPage(tab: Page, pixels: Pixels, phone: boolean): Promise<{ where: 'page' | 'chrome'; rule: string; what: string; kit?: string }[]> {
   await tab.evaluate(scrollThrough);
@@ -113,6 +137,7 @@ export async function readPage(tab: Page, pixels: Pixels, phone: boolean): Promi
   const chrome = new Set(tags.chrome);
   const out: { where: 'page' | 'chrome'; rule: string; what: string; kit?: string }[] = [];
   const suffix = phone ? ' (on a 390 px phone)' : '';
+  for (const what of await tab.evaluate(navFit)) out.push({ where: 'chrome', rule: 'nav-fit', what: `${what}.${suffix}` });
   for (const f of await tab.evaluate(readQuality, { phone, skip: [], app: true })) {
     out.push({ where: chrome.has(f.section) ? 'chrome' : 'page', rule: f.rule, what: `${sentence(f).replace(/^in section \S+: /, '')}${suffix}`, ...(f.kit ? { kit: f.kit } : {}) });
   }
@@ -159,7 +184,9 @@ export async function measureApp(o: Opts): Promise<AppMeasure> {
   const claimed = new Set<string>();
   const whoFor = (p: QualityPage): SeedUser | null | undefined => {
     const roles = o.rolesFor(p);
-    return roles.length ? o.users.find((u) => roles.includes(u.role)) : null;
+    if (!roles.length) return null;
+    const want = o.prefer?.(p);
+    return (want && roles.includes(want) ? o.users.find((u) => u.role === want) : undefined) ?? o.users.find((u) => roles.includes(u.role));
   };
   const queue: Job[] = [];
   const skipped: string[] = [];

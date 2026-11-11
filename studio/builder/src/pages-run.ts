@@ -32,6 +32,7 @@ import { DesignNotes, recordStructure, type LookFile } from './design-notes.ts';
 import { stopIn, writeStop } from './stop.ts';
 import { basisOnDisk, loadProgress, saveProgress, type SavedPiece } from './progress.ts';
 import { fallbackChrome, fallbackPages } from './fallback.ts';
+import { HEADER_LINKS_MAX } from '../../../tools/modctl/src/app/views/chrome-lint.ts';
 import { elementDocs, smallFix, type SmallFix } from './fix-prompt.ts';
 import { repairDemoData } from './seed-fix.ts';
 import { fingerprint, type StopKind } from 'studio-shared';
@@ -54,7 +55,7 @@ import { LIBRARY_WAIT_MS, settleAppLook, prepareAppLook, type StoredLook } from 
 import { partialJson } from './partial-json.ts';
 import { measureApp, qualityOn, type AppFinding } from './app-quality.ts';
 import { quality } from './quality.ts';
-import { adminAccess, planManifest, readScreens, screensAgent, screensFromManifest, screensTask, writeScreens } from './screens.ts';
+import { adminAccess, menuLoad, planManifest, readScreens, screensAgent, screensFromManifest, screensTask, writeScreens } from './screens.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = process.cwd();
@@ -66,7 +67,7 @@ const FIXERS = 3;
 /** The polish round's fixers, all told, and one of them: well under the watchdog that stops a silent build. */
 const POLISH_FIX_MS = 4 * 60_000;
 /** What a fixer is paid to mend: a page visibly broken or hard to read. The finer points are reported, for the kit to take up. */
-const POLISHED = new Set(['overlap', 'clipped', 'squeezed', 'mid-word', 'contrast', 'screen-edge']);
+const POLISHED = new Set(['nav-fit', 'overlap', 'clipped', 'squeezed', 'mid-word', 'contrast', 'screen-edge']);
 const POLISH_PIECE_MS = 100_000;
 /** The pages people judge an app by: written at medium effort; the routine ones (lists, forms, settings) at low. */
 const CAREFUL = new Set(['home', 'dashboard', 'record']);
@@ -1023,8 +1024,14 @@ async function polishApp(a: Args, m: Manifest) {
   emit({ type: 'activity', text: 'Reading every page as a visitor would' });
   const pages = qualityPages(m);
   const roles = rolesFor(m);
-  const phoneFor = (p: { surface: string }) => (m.frontend.surfaces[p.surface] as { layout?: string } | undefined)?.layout !== 'console';
-  const first = await measureApp({ webPort: a.webPort, apiPort: a.apiPort, users: seeded, pages, rolesFor: roles, phoneFor });
+  // a console area is read on a phone at its home page only (that is where its phone bar shows), the rest of its pages on desktop
+  const phoneFor = (p: { surface: string; id: string }) => {
+    const area = m.frontend.surfaces[p.surface] as { layout?: string; home?: string } | undefined;
+    return area?.layout !== 'console' || p.id === area?.home;
+  };
+  // the role whose menu is longest is the one whose header is hardest to fit
+  const prefer = (p: { surface: string }) => menuLoad(plan, p.surface)?.role || undefined;
+  const first = await measureApp({ webPort: a.webPort, apiPort: a.apiPort, users: seeded, pages, rolesFor: roles, phoneFor, prefer });
   everyPageOpened = !first.failed.length;
   const count = (x: AppFinding[]) => { const o: Record<string, number> = {}; for (const f of x) o[f.rule] = (o[f.rule] ?? 0) + 1; return o; };
   const report = { found: first.findings.length, left: first.findings.length, byRule: count(first.findings), kit: first.findings.filter((f) => f.kit).map((f) => `${f.kit}: ${f.what}`), polished: false, undone: false, pages: first.visited.length, notReached: first.skipped, failed: first.failed };
@@ -1082,7 +1089,7 @@ async function polishApp(a: Args, m: Manifest) {
   if (verdict.errors.length || !verdict.ran) { await undo(`the checker refuses it: ${verdict.errors[0]?.message ?? 'no verdict'}`); save(); return; }
   if (!(await regenerate(a))) { await undo('the app would not generate'); save(); return; }
   const touched = new Set(mine.map((f) => f.page));
-  const after = await measureApp({ webPort: a.webPort, apiPort: a.apiPort, users: seeded, pages, rolesFor: roles, only: touched, phoneFor });
+  const after = await measureApp({ webPort: a.webPort, apiPort: a.apiPort, users: seeded, pages, rolesFor: roles, only: touched, phoneFor, prefer });
   const was = first.findings.filter((f) => touched.has(f.page)).length;
   const newlyBroken = after.failed.filter((f) => !first.failed.some((x) => x.page === f.page));
   log(`polish: ${was} before on the pages touched, ${after.findings.length} after`);
@@ -1420,14 +1427,20 @@ function writerTask(w: Writer): string {
   const lines = w.pages.map((p, i) => `${i + 1}. \`${p.id}\` — ${p.title} · ${p.path}${p.roles ? ` · roles ${p.roles}` : ''} · ${p.kind}${p.entity ? ` of ${p.entity}` : ''} — ${p.about}`);
   const area = plan.surfaces[w.surface];
   const staff = area?.layout === 'console';
+  const load = area && area.layout !== 'storefront' ? menuLoad(plan, w.surface) : null;
+  // the arrangement follows the menu, not the draw: a header row holds only so many links
+  const sideMenu = load && load.links > HEADER_LINKS_MAX
+    ? `\nThis area's menu has ${load.links} links for ${load.role}, more than a header row holds (${HEADER_LINKS_MAX}): whatever the Navigation line says, its navigation is a SIDE MENU — a sideBar (variant "toggle" or "rail") with the brand, the navLinks (variant "list", menu "${area!.menu}") and the account, and below md a bar with a mobileNav. A header row of links is refused for it.`
+    : '';
   const chrome = w.chrome
     ? `\nYou also design the header and footer of the "${w.surface}" area: set them first with set_chrome (surface "${w.surface}"), composed from the chrome blocks in your own markup — ${staff ? 'as the direction for staff areas says (the Navigation line)' : 'exactly as the drawn Header, Account control and Footer directions say'}.${area?.access === 'public' ? ' Add the 404 page there too (not_found).' : ''}`
     : '';
+  const chromeWithMenu = chrome ? `${chrome}${sideMenu}` : '';
   const home = w.pages.some((p) => p.id === openingPage())
     ? `\n\`${openingPage()}\` opens the app: compose it as the drawn Home page direction says, with the drawn Section rhythm — never the hero formula.`
     : '';
-  if (!w.pages.length) return `You write no pages — only the header and footer of the "${w.surface}" area.${chrome}\nSet them now, then call done.`;
-  return `Your pages, in this order (area "${w.surface}"):\n${lines.join('\n')}\n${chrome}${home}\nPut them now, two or three to a turn (several put_page calls in one message), then call done.`;
+  if (!w.pages.length) return `You write no pages — only the header and footer of the "${w.surface}" area.${chromeWithMenu}\nSet them now, then call done.`;
+  return `Your pages, in this order (area "${w.surface}"):\n${lines.join('\n')}\n${chromeWithMenu}${home}\nPut them now, two or three to a turn (several put_page calls in one message), then call done.`;
 }
 
 /** Each writer's page in hand, from its streamed put_page: the Build page shows it filling in. */
