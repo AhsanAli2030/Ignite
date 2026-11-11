@@ -14,7 +14,7 @@
  * Exit 0 when ask was called, 2 when the turn ended without a question, 1 on a crash or bad input.
  *
  * `--mode edit` (see ../interviewer.ts): the person wrote something into the brief. The input is { brief, version, transcript, edit, open };
- * the model gets update_brief only and asks nothing, so the open question stays open. Exit 0 when the run ends, 2 when it failed having
+ * the model gets update_brief only and asks nothing, so the question on the screen stays unanswered. Exit 0 when the run ends, 2 when it failed having
  * recorded nothing.
  * Auth follows STUDIO_CLAUDE_AUTH (src/auth.ts): by default the Claude subscription logged in here.
  */
@@ -52,7 +52,7 @@ const editInputSchema = baseInput.extend({ edit: z.string().min(1), open: z.stri
 type Line = z.infer<typeof inputSchema>['transcript'][number];
 
 /** The system prompt's addendum for an edit (`--mode edit`): the words are the person's own change to the brief, not an answer. */
-const EDIT_ADDENDUM = '\n\n## This turn\nThis turn is an edit the person wrote into the brief. Record it. Don’t ask anything; the open question stays open. If the words leave something undecided, add it to openQuestions (label for the map, about what) instead of guessing. Use only update_brief: there is no ask and no preview_answers this turn.';
+const EDIT_ADDENDUM = '\n\n## This turn\nThis turn is an edit the person wrote into the brief. Record it. Don’t ask anything; the question on the screen stays unanswered. A held question for a fact leaves the map by itself when your edit writes its path, so never remove it. If the words leave something undecided, add it to openQuestions (label for the map, about what) instead of guessing. Use only update_brief: there is no ask and no preview_answers this turn.';
 
 /** Questions before a finished interview may hand over. Only someone who chose a thorough interview gets more. */
 const DEPTH_FLOOR = { quick: 2, standard: 3, thorough: 12 } as const;

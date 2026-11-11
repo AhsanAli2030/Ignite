@@ -15,10 +15,10 @@ type ToolsIn = Parameters<typeof appTools>[0];
  * guessing), and its `ask` carries a label and what the question is about. The app's and the website's say it the same way.
  */
 const builder = (...p: string[]) => readFileSync(path.resolve(import.meta.dir, '../../builder', ...p), 'utf8');
-const INSTRUCTION = 'When something stays undecided that you’ll ask later, add it to openQuestions (label for the map, about what) and remove it once settled; ask them before wrapping up.';
+const INSTRUCTION = 'When something stays undecided that you’ll ask later, add it to openQuestions (label for the map, about what); ask them before wrapping up.';
 const ASKED_NOW = 'The question you ask this turn is already on the map: hold in openQuestions only what you will ask on a later turn.';
 /** A website's open questions are facts and undecided points the person settles on the Brief page: the interview never asks a fact twice, so it is told to record, not to ask. */
-const SITE_INSTRUCTION = 'When a fact is missing or something stays undecided, add it to openQuestions (label for the map, about the page) and remove it once settled; the person settles it on the Brief page.';
+const SITE_INSTRUCTION = 'When a fact is missing or something stays undecided, add it to openQuestions (label for the map, about the page); the person settles it on the Brief page.';
 const EDIT = 'If the words leave something undecided, add it to openQuestions (label for the map, about what) instead of guessing.';
 
 describe.each([
@@ -361,5 +361,19 @@ describe.each([
     expect(text).toContain(example);
     expect(text).toContain('the question and its note leave the map by themselves');
     expect(text).toContain('never write a guess');
+  });
+
+  test('its prompt takes a question out only when it has no `fact`, and never tells the model to remove one that has', () => {
+    const text = builder(prompt);
+    expect(text).not.toContain('remove it once settled');
+    expect(text).toContain('Take one with no `fact` out, once it is settled, with a patch whose op is "remove" and whose match is its text; one with a `fact` leaves by itself, so never remove it.');
+  });
+});
+
+describe.each([['src/interviewer.ts'], ['src/site/interviewer.ts']])('an edit by %s', (source) => {
+  test('says the question on the screen stays unanswered, and a held fact question the edit settles leaves by itself', () => {
+    const text = builder(source);
+    expect(text).not.toContain('the open question stays open');
+    expect(text).toContain('the question on the screen stays unanswered. A held question for a fact leaves the map by itself when your edit writes its path, so never remove it.');
   });
 });

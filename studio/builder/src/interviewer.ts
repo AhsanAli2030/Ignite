@@ -16,7 +16,7 @@
  *
  * `--mode edit`: the person wrote something into the brief (a sentence of their own, "Take out: …"). The input is
  * { brief, version, transcript, edit, open } (`open`: the open question's words, or null); the model gets update_brief only and asks
- * nothing, so the open question stays open. Exit 0 when the run ends, 2 when it failed having recorded nothing.
+ * nothing, so the question on the screen stays unanswered. Exit 0 when the run ends, 2 when it failed having recorded nothing.
  * Auth follows STUDIO_CLAUDE_AUTH (src/auth.ts): by default the Claude subscription logged in here.
  */
 import { readFileSync } from 'node:fs';
@@ -53,7 +53,7 @@ const editInputSchema = baseInput.extend({ edit: z.string().min(1), open: z.stri
 type Line = z.infer<typeof inputSchema>['transcript'][number];
 
 /** The system prompt's addendum for an edit (`--mode edit`): the words are the person's own change to the brief, not an answer. */
-const EDIT_ADDENDUM = '\n\n## This turn\nThis turn is an edit the person wrote into the brief. Record it. Don’t ask anything; the open question stays open. If the words leave something undecided, add it to openQuestions (label for the map, about what) instead of guessing. Use only update_brief: there is no ask and no preview_answers this turn.';
+const EDIT_ADDENDUM = '\n\n## This turn\nThis turn is an edit the person wrote into the brief. Record it. Don’t ask anything; the question on the screen stays unanswered. A held question for a fact leaves the map by itself when your edit writes its path, so never remove it. If the words leave something undecided, add it to openQuestions (label for the map, about what) instead of guessing. Use only update_brief: there is no ask and no preview_answers this turn.';
 
 const STOP = new Set('a an the and or but of to in on for with at by from is are be it this that you your do does should would can will what who how when which there their they them we our i me my any as if so not no yes'.split(' '));
 const words = (t: string) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)));
