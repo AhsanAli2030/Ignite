@@ -14,11 +14,13 @@ export const FIELD_TYPES = [
 
 /**
  * A thing the interview left undecided. `label`: 2–5 words ending in "?", what the flow map says of it; `about`: a mention ref
- * (`page:<screen key>`, `role:<role key>`, `rec:<record key>`) or ''. A stored string is read as `{ text }`, so nothing is migrated.
+ * (`page:<screen key>`, `role:<role key>`, `rec:<record key>`) or ''. `fact`: for a missing fact, the brief path the answer is written to
+ * (`contact.email`): the question is settled, and goes with its note on the map, when that path gets a value (`settledQuestions`, patch.ts).
+ * A stored string is read as `{ text }`, so nothing is migrated.
  */
 export const openQuestionSchema = z.preprocess(
   (v) => (typeof v === 'string' ? { text: v } : v),
-  z.object({ text: z.string().min(1), label: z.string().default(''), about: z.string().default('') }),
+  z.object({ text: z.string().min(1), label: z.string().default(''), about: z.string().default(''), fact: z.string().optional() }),
 );
 export type OpenQuestion = z.infer<typeof openQuestionSchema>;
 
