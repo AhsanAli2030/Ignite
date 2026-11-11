@@ -16,6 +16,16 @@ describe('openQuestions', () => {
     expect(briefSchema.parse(asString({ text: 'When?', label: 'When?' })).openQuestions).toEqual([{ text: 'When?', label: 'When?', about: '' }]);
   });
 
+  test('a fact of null is dropped, not refused (a model that fills every key); a fact string and the other keys stay', () => {
+    const q = { text: 'Where is the shop?', label: 'The address?', about: 'page:visit' };
+    expect(briefSchema.parse(asString({ ...q, fact: null })).openQuestions).toEqual([q]);
+    expect('fact' in briefSchema.parse(asString({ ...q, fact: null })).openQuestions[0]).toBe(false);
+    expect(siteBriefSchema.parse({ ...emptySiteBrief(), openQuestions: [{ ...q, fact: null }] }).openQuestions).toEqual([q]);
+    expect(briefSchema.parse(asString({ ...q, fact: 'app.currency' })).openQuestions).toEqual([{ ...q, fact: 'app.currency' }]);
+    expect(applyPatch(emptyBrief(), { path: 'openQuestions.-', value: { ...q, fact: null } }).openQuestions).toEqual([q]);
+    expect(() => briefSchema.parse(asString({ ...q, fact: 7 }))).toThrow();
+  });
+
   test('strings and objects mix in one list, in order', () => {
     expect(briefSchema.parse(asString('A?', { text: 'B?', about: 'page:today' }, 'C?')).openQuestions.map((q) => [q.text, q.about])).toEqual([['A?', ''], ['B?', 'page:today'], ['C?', '']]);
   });
