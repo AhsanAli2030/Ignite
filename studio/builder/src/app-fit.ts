@@ -19,11 +19,12 @@ import { Pixels, measureSection, type Misfit } from './site/kit-fit.ts';
 const ROOT = process.cwd();
 const WEB = 'http://localhost:4400';
 const API = 'http://localhost:4401';
-const PAGES = ['/studio/design', '/sections'];
-const PIECES = ['band', 'figures', 'drawing', 'chart', 'dataTable', 'splitText', 'marquee', 'countUp', 'imageReveal', 'imageCompare', 'featureGrid', 'ctaBand', 'priceTable', 'compareTable', 'testimonials', 'teamGrid', 'logoWall', 'timeline'];
+const PAGES = ['/studio/design', '/sections', '/studio/schedule'];
+const PIECES = ['schedule', 'band', 'figures', 'drawing', 'chart', 'dataTable', 'splitText', 'marquee', 'countUp', 'imageReveal', 'imageCompare', 'featureGrid', 'ctaBand', 'priceTable', 'compareTable', 'testimonials', 'teamGrid', 'logoWall', 'timeline'];
 /** A look's fonts aren't loaded here, and a colour that stays the same under two looks is a website's test. */
 const WANTED = new Set(['contrast', 'overlap', 'clipped', 'wide', 'mark', 'distinct', 'empty']);
-const NO_DEV = 'nextjs-portal { display: none !important; }';
+// a sticky bar (a header, the console's mobile bar) would lie across every picture of what is under it
+const NO_DEV = 'nextjs-portal { display: none !important; } body [data-el="headerBar"], body [data-el="sideBar"] { position: static !important; visibility: hidden !important; }';
 const LABEL_ON_MARK = 4.3;
 
 type Look = { name: string; css: string; dark: boolean };

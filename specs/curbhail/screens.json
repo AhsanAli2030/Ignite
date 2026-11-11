@@ -1,0 +1,1085 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Swiftcab",
+      "kind": "home",
+      "about": "Public front door: a pickup and drop-off box that shows the price before sign-in, the ride types with their per-km prices, how it works in three steps, and a call for drivers to join",
+      "custom": true
+    },
+    {
+      "id": "fares",
+      "surface": "site",
+      "path": "/fares",
+      "title": "Ride types and fares",
+      "kind": "list",
+      "entity": "RideType",
+      "about": "Every active ride type with seats, base fare, price per km and minimum fare, read without signing in",
+      "lead": "What each kind of ride costs per km and per minute",
+      "empty": "No ride types are on offer yet; check back soon."
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How Swiftcab works",
+      "kind": "content",
+      "about": "Explains booking: see the price first, nearby drivers get the offer, first to accept comes to you, and you watch the car on the map; plus how cancelling works"
+    },
+    {
+      "id": "drive-with-us",
+      "surface": "site",
+      "path": "/drive-with-us",
+      "title": "Drive with Swiftcab",
+      "kind": "content",
+      "about": "Invitation for drivers: how approval works, sending a licence, going online, getting nearby jobs and keeping most of each fare after commission; links to driver sign-up"
+    },
+    {
+      "id": "help",
+      "surface": "site",
+      "path": "/help",
+      "title": "Help",
+      "kind": "content",
+      "about": "Answers to common questions on booking, prices, cancelling, a missing driver and driver approval"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for riders, drivers and the owner, with one-click demo accounts"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create a rider account",
+      "kind": "auth",
+      "about": "Riders register with name, email, phone and password to start booking"
+    },
+    {
+      "id": "driver-join",
+      "surface": "site",
+      "path": "/drive-join",
+      "title": "Become a driver",
+      "kind": "auth",
+      "about": "Drivers register with name, email, phone, car and plate; the account waits for the owner's approval"
+    },
+    {
+      "id": "book-ride",
+      "surface": "rider",
+      "path": "/ride",
+      "title": "Book a ride",
+      "roles": "RIDER",
+      "kind": "form",
+      "entity": "Ride",
+      "about": "Map with pickup and drop-off chosen from saved places or typed, ride type choice with the fare shown before booking, a Book button using the request-ride procedure, then a live view of the driver's car coming on the map with cancel while allowed",
+      "lead": "Pick your pickup and drop-off, see the price, book",
+      "custom": true
+    },
+    {
+      "id": "rider-home",
+      "surface": "rider",
+      "path": "/ride/home",
+      "title": "Your rides",
+      "roles": "RIDER",
+      "kind": "dashboard",
+      "about": "Rider overview: current ride status with a link to watch it, rides taken, recent trips and a Book again shortcut"
+    },
+    {
+      "id": "rider-rides",
+      "surface": "rider",
+      "path": "/ride/trips",
+      "title": "Trip history",
+      "roles": "RIDER",
+      "kind": "list",
+      "entity": "Ride",
+      "about": "The rider's own rides newest first, filter by state, open one",
+      "lead": "Every ride you have booked",
+      "empty": "You have not booked a ride yet. Book your first one."
+    },
+    {
+      "id": "rider-ride",
+      "surface": "rider",
+      "path": "/ride/trips/[id]",
+      "title": "Ride",
+      "roles": "RIDER",
+      "kind": "record",
+      "entity": "Ride",
+      "about": "One ride: live map with the driver's car, driver name, car and plate once accepted, pickup and drop-off, fare, state timeline and a cancel action while allowed",
+      "custom": true
+    },
+    {
+      "id": "rider-profile",
+      "surface": "rider",
+      "path": "/ride/profile",
+      "title": "Your details",
+      "roles": "RIDER",
+      "kind": "settings",
+      "entity": "Rider",
+      "about": "Edit name and phone",
+      "lead": "Your name and phone number drivers see"
+    },
+    {
+      "id": "rider-inbox",
+      "surface": "rider",
+      "path": "/ride/notifications",
+      "title": "Notifications",
+      "roles": "RIDER",
+      "kind": "inbox",
+      "about": "Alerts such as a driver accepting your ride"
+    },
+    {
+      "id": "driver-home",
+      "surface": "driver",
+      "path": "/drive",
+      "title": "Driver home",
+      "roles": "DRIVER",
+      "kind": "dashboard",
+      "about": "Go online or offline, see approval status, nearby ride offers to accept or decline, and the current trip with arrive, start and complete steps",
+      "custom": true
+    },
+    {
+      "id": "driver-offers",
+      "surface": "driver",
+      "path": "/drive/offers",
+      "title": "Offers",
+      "roles": "DRIVER",
+      "kind": "list",
+      "entity": "Offer",
+      "about": "Offers to this driver with pickup, drop-off, fare and state; pending ones can be accepted or declined",
+      "lead": "Ride offers sent to you",
+      "empty": "No offers yet. Go online to be sent nearby rides."
+    },
+    {
+      "id": "driver-trips",
+      "surface": "driver",
+      "path": "/drive/trips",
+      "title": "My trips",
+      "roles": "DRIVER",
+      "kind": "list",
+      "entity": "Ride",
+      "about": "The driver's rides newest first with fare, earning and state",
+      "lead": "Rides you have taken",
+      "empty": "No trips yet. Accept an offer to start."
+    },
+    {
+      "id": "driver-trip",
+      "surface": "driver",
+      "path": "/drive/trips/[id]",
+      "title": "Trip",
+      "roles": "DRIVER",
+      "kind": "record",
+      "entity": "Ride",
+      "about": "One trip: route on the map, rider name, fare and earning, and the driver's moves arrive, start and complete",
+      "custom": true
+    },
+    {
+      "id": "driver-earnings",
+      "surface": "driver",
+      "path": "/drive/earnings",
+      "title": "Earnings",
+      "roles": "DRIVER",
+      "kind": "dashboard",
+      "about": "Total earned, rides completed, and earnings per day chart from completed trips after commission"
+    },
+    {
+      "id": "driver-licence",
+      "surface": "driver",
+      "path": "/drive/licence",
+      "title": "Send your licence",
+      "roles": "DRIVER",
+      "kind": "form",
+      "entity": "DriverProfile",
+      "about": "Upload or paste a licence photo using the submit-licence procedure and see approval status",
+      "lead": "The owner needs to see your licence before approving you"
+    },
+    {
+      "id": "driver-profile",
+      "surface": "driver",
+      "path": "/drive/profile",
+      "title": "Your car and details",
+      "roles": "DRIVER",
+      "kind": "settings",
+      "entity": "DriverProfile",
+      "about": "Edit name, phone, car and plate",
+      "lead": "Name, phone, car and plate riders see"
+    },
+    {
+      "id": "driver-inbox",
+      "surface": "driver",
+      "path": "/drive/notifications",
+      "title": "Notifications",
+      "roles": "DRIVER",
+      "kind": "inbox",
+      "about": "Alerts for the driver such as approval decisions"
+    },
+    {
+      "id": "operations",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Operations",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Live view: rides finding a driver, rides in progress, drivers online on a map, drivers waiting for approval with approve shortcuts, and KPIs for rides and fares today",
+      "custom": true
+    },
+    {
+      "id": "admin-rides",
+      "surface": "admin",
+      "path": "/admin/rides",
+      "title": "Rides",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Ride",
+      "about": "All rides with filter by state and ride type, search by number or rider, open one",
+      "lead": "Every ride booked, newest first",
+      "empty": "No rides yet. They appear once riders book."
+    },
+    {
+      "id": "admin-ride",
+      "surface": "admin",
+      "path": "/admin/rides/[id]",
+      "title": "Ride",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Ride",
+      "about": "One ride with rider, driver, route, fare, commission and earning, times, and the cancel action"
+    },
+    {
+      "id": "admin-drivers",
+      "surface": "admin",
+      "path": "/admin/drivers",
+      "title": "Drivers",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "DriverProfile",
+      "about": "All drivers with car, plate, ride type, state and earnings; filter by state",
+      "lead": "Everyone who drives for Swiftcab",
+      "empty": "No drivers have signed up yet."
+    },
+    {
+      "id": "admin-driver",
+      "surface": "admin",
+      "path": "/admin/drivers/[id]",
+      "title": "Driver",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "DriverProfile",
+      "about": "One driver: details, licence photo, state and approve with a ride type or reject actions, rides completed and earned"
+    },
+    {
+      "id": "admin-approvals",
+      "surface": "admin",
+      "path": "/admin/approvals",
+      "title": "Driver approvals",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "DriverProfile",
+      "about": "Drivers in the pending state with licence status; open one to approve and set the ride type, or reject",
+      "lead": "Drivers waiting for your decision",
+      "empty": "Nobody is waiting for approval."
+    },
+    {
+      "id": "admin-ride-types",
+      "surface": "admin",
+      "path": "/admin/ride-types",
+      "title": "Ride types and prices",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "RideType",
+      "about": "Ride types with base fare, price per km, minimum fare, commission percent and active flag",
+      "lead": "The kinds of ride and what they cost",
+      "empty": "No ride types yet. Add one to let riders book."
+    },
+    {
+      "id": "admin-ride-type",
+      "surface": "admin",
+      "path": "/admin/ride-types/[id]",
+      "title": "Ride type",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "RideType",
+      "about": "One ride type with its prices, commission percent and cancellation fee"
+    },
+    {
+      "id": "admin-ride-type-new",
+      "surface": "admin",
+      "path": "/admin/ride-types/new",
+      "title": "New ride type",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "RideType",
+      "about": "Create a ride type",
+      "lead": "Set the prices riders will see before they book"
+    },
+    {
+      "id": "admin-ride-type-edit",
+      "surface": "admin",
+      "path": "/admin/ride-types/[id]/edit",
+      "title": "Edit ride type",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "RideType",
+      "about": "Edit a ride type's prices, commission and active flag",
+      "lead": "Changes apply to rides booked from now on"
+    },
+    {
+      "id": "admin-riders",
+      "surface": "admin",
+      "path": "/admin/riders",
+      "title": "Riders",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Rider",
+      "about": "Riders with contact details and rides taken",
+      "lead": "People who book rides",
+      "empty": "No riders have signed up yet."
+    },
+    {
+      "id": "admin-rider",
+      "surface": "admin",
+      "path": "/admin/riders/[id]",
+      "title": "Rider",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Rider",
+      "about": "One rider with details and their rides"
+    },
+    {
+      "id": "admin-offers",
+      "surface": "admin",
+      "path": "/admin/offers",
+      "title": "Offers",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Offer",
+      "about": "Offers by ride and driver with state, fare and expiry",
+      "lead": "Ride offers sent to drivers and their answers",
+      "empty": "No offers have been sent yet."
+    },
+    {
+      "id": "admin-places",
+      "surface": "admin",
+      "path": "/admin/places",
+      "title": "Places",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Place",
+      "about": "Saved places with address, kind and coordinates",
+      "lead": "Landmarks and stations riders can pick quickly",
+      "empty": "No places yet. Add the stations and landmarks riders use."
+    },
+    {
+      "id": "admin-place-new",
+      "surface": "admin",
+      "path": "/admin/places/new",
+      "title": "New place",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Place",
+      "about": "Create a place",
+      "lead": "A quick-pick place on the booking map"
+    },
+    {
+      "id": "admin-reports",
+      "surface": "admin",
+      "path": "/admin/reports",
+      "title": "Rides and earnings",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Rides completed and fares taken over time, commission kept, rides by ride type and top drivers by earnings"
+    },
+    {
+      "id": "admin-inbox",
+      "surface": "admin",
+      "path": "/admin/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN",
+      "kind": "inbox",
+      "about": "Alerts for the owner"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "rider": {
+      "layout": "account",
+      "access": "RIDER",
+      "basePath": "/ride",
+      "home": "book-ride",
+      "menu": "rider"
+    },
+    "driver": {
+      "layout": "console",
+      "access": "DRIVER",
+      "basePath": "/drive",
+      "home": "driver-home",
+      "menu": "driver"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "operations",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Fares",
+        "page": "fares"
+      },
+      {
+        "label": "How it works",
+        "page": "how-it-works"
+      },
+      {
+        "label": "Drive with us",
+        "page": "drive-with-us"
+      },
+      {
+        "label": "Help",
+        "page": "help"
+      }
+    ],
+    "categories": {
+      "entity": "RideType",
+      "title": "name",
+      "link": {
+        "page": "fares"
+      }
+    },
+    "notifications": {
+      "roles": "RIDER|DRIVER|ADMIN",
+      "page": "rider-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "CarTaxiFront"
+        }
+      ],
+      "byRole": {
+        "RIDER": [
+          {
+            "label": "Book a ride",
+            "page": "book-ride",
+            "icon": "MapPin"
+          },
+          {
+            "label": "My trips",
+            "page": "rider-rides",
+            "icon": "Route"
+          },
+          {
+            "label": "My details",
+            "page": "rider-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "DRIVER": [
+          {
+            "label": "Driver home",
+            "page": "driver-home",
+            "icon": "Car"
+          },
+          {
+            "label": "My trips",
+            "page": "driver-trips",
+            "icon": "Route"
+          },
+          {
+            "label": "Earnings",
+            "page": "driver-earnings",
+            "icon": "Wallet"
+          },
+          {
+            "label": "My car",
+            "page": "driver-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Operations",
+            "page": "operations",
+            "icon": "RadioTower"
+          },
+          {
+            "label": "Approvals",
+            "page": "admin-approvals",
+            "icon": "BadgeCheck"
+          },
+          {
+            "label": "Prices",
+            "page": "admin-ride-types",
+            "icon": "PoundSterling"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Swiftcab",
+    "about": "Taxis across the city. See the price first, watch your car arrive.",
+    "columns": [
+      {
+        "title": "Ride",
+        "links": [
+          {
+            "label": "Fares",
+            "page": "fares"
+          },
+          {
+            "label": "How it works",
+            "page": "how-it-works"
+          },
+          {
+            "label": "Help",
+            "page": "help"
+          }
+        ]
+      },
+      {
+        "title": "Drive",
+        "links": [
+          {
+            "label": "Drive with us",
+            "page": "drive-with-us"
+          },
+          {
+            "label": "Become a driver",
+            "page": "driver-join"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ],
+    "trust": [
+      {
+        "icon": "PoundSterling",
+        "title": "Price first",
+        "text": "See your fare before you book"
+      },
+      {
+        "icon": "MapPinned",
+        "title": "Watch your car",
+        "text": "Follow your driver live on the map"
+      }
+    ]
+  },
+  "menus": {
+    "rider": [
+      {
+        "label": "Rides",
+        "items": [
+          {
+            "label": "Book a ride",
+            "page": "book-ride",
+            "icon": "MapPin"
+          },
+          {
+            "label": "Your rides",
+            "page": "rider-home",
+            "icon": "CarTaxiFront"
+          },
+          {
+            "label": "Trip history",
+            "page": "rider-rides",
+            "icon": "History"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Your details",
+            "page": "rider-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Notifications",
+            "page": "rider-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "driver": [
+      {
+        "label": "On the road",
+        "items": [
+          {
+            "label": "Driver home",
+            "page": "driver-home",
+            "icon": "Car"
+          },
+          {
+            "label": "Offers",
+            "page": "driver-offers",
+            "icon": "HandHelping",
+            "badge": {
+              "entity": "Offer",
+              "states": [
+                "PENDING"
+              ]
+            }
+          },
+          {
+            "label": "My trips",
+            "page": "driver-trips",
+            "icon": "Route"
+          },
+          {
+            "label": "Earnings",
+            "page": "driver-earnings",
+            "icon": "Wallet"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Send your licence",
+            "page": "driver-licence",
+            "icon": "FileBadge"
+          },
+          {
+            "label": "Your car",
+            "page": "driver-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Notifications",
+            "page": "driver-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Operations",
+            "page": "operations",
+            "icon": "RadioTower"
+          },
+          {
+            "label": "Rides",
+            "page": "admin-rides",
+            "icon": "CarTaxiFront",
+            "badge": {
+              "entity": "Ride",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Offers",
+            "page": "admin-offers",
+            "icon": "HandHelping"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Approvals",
+            "page": "admin-approvals",
+            "icon": "BadgeCheck",
+            "badge": {
+              "entity": "DriverProfile",
+              "states": [
+                "PENDING"
+              ]
+            }
+          },
+          {
+            "label": "Drivers",
+            "page": "admin-drivers",
+            "icon": "Car"
+          },
+          {
+            "label": "Riders",
+            "page": "admin-riders",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Set up",
+        "items": [
+          {
+            "label": "Ride types and prices",
+            "page": "admin-ride-types",
+            "icon": "PoundSterling"
+          },
+          {
+            "label": "Places",
+            "page": "admin-places",
+            "icon": "MapPinned"
+          }
+        ]
+      },
+      {
+        "label": "Insight",
+        "items": [
+          {
+            "label": "Rides and earnings",
+            "page": "admin-reports",
+            "icon": "ChartLine"
+          },
+          {
+            "label": "Notifications",
+            "page": "admin-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Ride": {
+        "name": "Ride",
+        "plural": "Rides",
+        "icon": "CarTaxiFront"
+      },
+      "DriverProfile": {
+        "name": "Driver",
+        "plural": "Drivers",
+        "icon": "Car"
+      },
+      "RideType": {
+        "name": "Ride type",
+        "plural": "Ride types",
+        "icon": "PoundSterling"
+      },
+      "Place": {
+        "name": "Place",
+        "plural": "Places",
+        "icon": "MapPinned"
+      },
+      "Rider": {
+        "name": "Rider",
+        "plural": "Riders",
+        "icon": "Users"
+      },
+      "Offer": {
+        "name": "Offer",
+        "plural": "Offers",
+        "icon": "HandHelping"
+      }
+    },
+    "states": {
+      "rideFlow": {
+        "REQUESTED": {
+          "text": "Finding a driver",
+          "tone": "warning",
+          "customerText": "Finding you a driver",
+          "icon": "Search"
+        },
+        "ACCEPTED": {
+          "text": "Driver on the way",
+          "tone": "info",
+          "customerText": "Your driver is on the way",
+          "icon": "Car"
+        },
+        "ARRIVED": {
+          "text": "Driver arrived",
+          "tone": "info",
+          "customerText": "Your driver is here",
+          "icon": "MapPin"
+        },
+        "IN_PROGRESS": {
+          "text": "On the trip",
+          "tone": "primary",
+          "icon": "Route"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        },
+        "NO_DRIVER": {
+          "text": "No driver found",
+          "tone": "danger",
+          "customerText": "Sorry, no driver was free",
+          "icon": "CarFront"
+        }
+      },
+      "offerFlow": {
+        "PENDING": {
+          "text": "Waiting for answer",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "ACCEPTED": {
+          "text": "Accepted",
+          "tone": "success",
+          "icon": "Check"
+        },
+        "DECLINED": {
+          "text": "Declined",
+          "tone": "muted",
+          "icon": "X"
+        },
+        "EXPIRED": {
+          "text": "Expired",
+          "tone": "muted",
+          "icon": "Clock"
+        }
+      },
+      "driverFlow": {
+        "PENDING": {
+          "text": "Awaiting approval",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "OFFLINE": {
+          "text": "Offline",
+          "tone": "neutral",
+          "icon": "Moon"
+        },
+        "ONLINE": {
+          "text": "Online",
+          "tone": "success",
+          "icon": "Radio"
+        },
+        "REJECTED": {
+          "text": "Not approved",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "fields": {
+      "Ride.fare": "Fare",
+      "Ride.commissionCents": "Commission",
+      "Ride.earningCents": "Driver earning",
+      "RideType.pricePerKm": "Price per km",
+      "RideType.pricePerMinute": "Price per minute",
+      "RideType.commissionPercent": "Commission (%)",
+      "DriverProfile.earnedCents": "Total earned"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "RIDER": "book-ride",
+      "DRIVER": "driver-home",
+      "ADMIN": "operations",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "RideType": {
+      "api": {
+        "list": "ADMIN",
+        "detail": "ADMIN",
+        "create": "ADMIN",
+        "update": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "code",
+          "seats",
+          "baseFare",
+          "pricePerKm",
+          "minimumFare",
+          "commissionPercent",
+          "active"
+        ],
+        "form": [
+          "code",
+          "name",
+          "tagline",
+          "seats",
+          "baseFare",
+          "pricePerKm",
+          "pricePerMinute",
+          "minimumFare",
+          "commissionPercent",
+          "cancellationFee",
+          "active"
+        ],
+        "search": [
+          "name",
+          "code"
+        ],
+        "public": [
+          "code",
+          "name",
+          "tagline",
+          "seats",
+          "baseFare",
+          "pricePerKm",
+          "pricePerMinute",
+          "minimumFare"
+        ],
+        "publicKey": "code"
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Place": {
+      "api": {
+        "list": "ADMIN",
+        "detail": "ADMIN",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "kind",
+          "address"
+        ],
+        "form": [
+          "code",
+          "name",
+          "address",
+          "kind",
+          "lat",
+          "lng"
+        ],
+        "search": [
+          "name",
+          "address"
+        ]
+      }
+    },
+    "Rider": {
+      "api": {
+        "list": "ADMIN",
+        "detail": "ADMIN|RIDER",
+        "update": "ADMIN|RIDER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "phone",
+          "ridesTaken"
+        ],
+        "form": [
+          "name",
+          "phone"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {}
+      }
+    },
+    "DriverProfile": {
+      "api": {
+        "list": "ADMIN",
+        "detail": "ADMIN|DRIVER",
+        "update": "ADMIN|DRIVER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "car",
+          "plate",
+          "rideType",
+          "state",
+          "ridesCompleted",
+          "earnedCents"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "car",
+          "plate"
+        ],
+        "search": [
+          "name",
+          "plate",
+          "email"
+        ]
+      }
+    },
+    "Ride": {
+      "api": {
+        "list": "ADMIN|RIDER|DRIVER",
+        "detail": "ADMIN|RIDER|DRIVER"
+      },
+      "ui": {
+        "list": [
+          "number",
+          "rider",
+          "rideType",
+          "pickup",
+          "dropoff",
+          "fare",
+          "state"
+        ],
+        "search": [
+          "number",
+          "pickup",
+          "dropoff"
+        ]
+      }
+    },
+    "Offer": {
+      "api": {
+        "list": "ADMIN|DRIVER",
+        "detail": "ADMIN|DRIVER"
+      },
+      "ui": {
+        "list": [
+          "ride",
+          "driver",
+          "pickup",
+          "dropoff",
+          "fare",
+          "state",
+          "expiresAt"
+        ],
+        "search": [
+          "pickup",
+          "dropoff"
+        ]
+      }
+    }
+  }
+}

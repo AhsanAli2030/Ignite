@@ -208,6 +208,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       const pages = this.writesPages(run);
       await this.builder(run, 'build', undefined, pages ? PAGES_ENTRY : BUILDER_ENTRY, pages ? await this.continueArgs(run) : []);
       await this.verify(run);
+      if (pages) await this.proveJourneys(run);
 
       await this.phase(run, 'done', 'Done');
       await this.emit(run, { type: 'done', ok: true, summary: this.summary(run), webPort: run.webPort, apiPort: run.apiPort, gaps: this.gaps(run.slug) });
@@ -631,8 +632,61 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     return `Built and running. ${n(b.screens.length, 'screen')}, ${n(b.records.length, 'record')}, ${n(b.lifecycles.length, 'lifecycle')}${run.fixRounds ? `; passed after ${n(run.fixRounds, 'fix round')}` : ''}. Running on :${run.webPort}.`;
   }
 
-  /** The kit gaps the builder listed in specs/<slug>/elements.md (rows like "| C12 | `periodPicker` | …"). */
+  /**
+   * A complex app's main journeys, through its real screens against a throwaway database: what the page writers wired up
+   * either does what the rules say or is listed as not working. It doesn't stop the person getting their app.
+   */
+  private async proveJourneys(run: Run) {
+    const file = path.join(SPECS, run.slug, 'proof.json');
+    const proof = (() => {
+      try {
+        return JSON.parse(readFileSync(file, 'utf8')) as { tier?: string } & Record<string, unknown>;
+      } catch {
+        return null;
+      }
+    })();
+    if (proof?.tier !== 'complex') return;
+    await this.phase(run, 'check', 'Playing the main journeys through the real screens');
+    const out = path.join(jobDir(run.id), 'proof-browser.json');
+    const pw = playwrightEntry();
+    const lines: string[] = [];
+    const test = spawnGroup('bun', ['src/cli.ts', 'app:test', run.slug, '--fresh', `--browser=http://localhost:${run.webPort}`, `--out=${out}`], {
+      cwd: path.join(REPO, 'tools', 'modctl'),
+      env: { ...process.env, ...(pw ? { EDGE_PLAYWRIGHT: pw } : {}) },
+      log: path.join(jobDir(run.id), 'proof.log'),
+      onLine: (l) => lines.push(l.replace(ANSI, '')),
+    });
+    await test.done;
+    let browser: { passed: number; failed: number; results: { id: string; name: string; ok: boolean; error?: string }[] } | null = null;
+    try {
+      browser = JSON.parse(readFileSync(out, 'utf8'));
+    } catch {
+      this.log.warn(`browser proof wrote no results for ${run.slug}: ${lines.slice(-3).join(' | ')}`);
+    }
+    writeFileSync(file, `${JSON.stringify({ ...proof, browser: browser ?? { error: lines.slice(-3).join(' ').slice(0, 400) } }, null, 2)}\n`);
+    const text = browser ? `Main journeys through the real screens: ${browser.passed} of ${browser.passed + browser.failed} work` : 'The main journeys could not be played';
+    await this.emit(run, { type: 'gate', gate: 'run', ok: !!browser && browser.failed === 0, errors: browser?.failed ?? 1, warnings: 0, detail: text });
+    await this.emit(run, { type: 'note', text });
+  }
+
+  /** What isn't proven or can't be done, read from what the build wrote down; else the older list in elements.md. */
   private gaps(slug: string): string[] {
+    try {
+      const p = JSON.parse(readFileSync(path.join(SPECS, slug, 'proof.json'), 'utf8')) as {
+        gaps?: { need: string; why: string }[];
+        unproven?: { message: string }[];
+        browser?: { results?: { name: string; ok: boolean }[]; error?: string };
+      };
+      const list = [
+        ...(p.gaps ?? []).map((g) => `Can't do yet: ${g.need} (${g.why})`),
+        ...(p.unproven ?? []).map((u) => `Not proven: ${u.message}`),
+        ...(p.browser?.results ?? []).filter((r) => !r.ok).map((r) => `Doesn't work on screen yet: ${r.name}`),
+        ...(p.browser?.error ? [`The main journeys could not be played: ${p.browser.error}`] : []),
+      ];
+      if (list.length) return list.map((x) => x.slice(0, 240)).slice(0, 20);
+    } catch {
+      /* no proof yet: an older app */
+    }
     try {
       const md = readFileSync(path.join(SPECS, slug, 'elements.md'), 'utf8');
       return md

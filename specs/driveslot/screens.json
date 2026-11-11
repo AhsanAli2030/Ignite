@@ -1,0 +1,936 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Fleetdesk",
+      "kind": "home",
+      "about": "Public front door: what Fleetdesk is (a car with a driver for the hours you need), the vehicle classes with hourly rate and booking fee, three-step how it works, and a Reserve a car button",
+      "custom": true
+    },
+    {
+      "id": "fleet",
+      "surface": "site",
+      "path": "/fleet",
+      "title": "Our cars",
+      "kind": "list",
+      "entity": "VehicleClass",
+      "about": "Public cards of the vehicle classes on sale with seats, hourly rate and booking fee, each opening its page",
+      "lead": "Every kind of car we send, with its hourly rate and booking fee",
+      "empty": "No cars are on sale right now. Please check back soon or call the office."
+    },
+    {
+      "id": "fleet-class",
+      "surface": "site",
+      "path": "/fleet/[slug]",
+      "title": "{$page.vehicleClass.name}",
+      "kind": "record",
+      "entity": "VehicleClass",
+      "about": "One vehicle class: seats, hourly rate, booking fee, a worked price example for 2 to 12 hours and a Reserve this car button",
+      "lead": "Seats, hourly rate and booking fee for this car"
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How it works",
+      "kind": "content",
+      "about": "Plain explanation: choose pickup and drop-off on the map, see the price first, a dispatcher assigns your driver, free cancellation over 24 hours before, half price within 24 hours"
+    },
+    {
+      "id": "contact",
+      "surface": "site",
+      "path": "/contact",
+      "title": "Contact the office",
+      "kind": "content",
+      "about": "Office phone, email and opening hours, and what to do for urgent changes to a booking"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for customers, drivers and the dispatcher with one-click demo accounts"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customers register with name, phone, email and password to reserve cars"
+    },
+    {
+      "id": "account-home",
+      "surface": "account",
+      "path": "/account",
+      "title": "Your journeys",
+      "roles": "CUSTOMER",
+      "kind": "dashboard",
+      "about": "Customer overview: next upcoming booking with driver and pickup time, count of bookings by status, recent bookings, and a Reserve a car button",
+      "custom": true
+    },
+    {
+      "id": "book-car",
+      "surface": "account",
+      "path": "/account/book",
+      "title": "Reserve a car",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Step-by-step booking: pickup and drop-off chosen on maps with the route drawn between them, day, start time at least 2 hours ahead, 2 to 12 hours, vehicle class, passengers, notes, live price (hourly rate times hours plus booking fee), then Book using the createBooking procedure",
+      "lead": "Choose your route and time and see the price before you book",
+      "custom": true
+    },
+    {
+      "id": "my-bookings",
+      "surface": "account",
+      "path": "/account/bookings",
+      "title": "My bookings",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The customer's own bookings newest first with start time, pickup, state, driver and price; open one",
+      "lead": "Every booking you have made, with its status, driver and price",
+      "empty": "You have not booked a car yet. Reserve one and it will appear here."
+    },
+    {
+      "id": "account-booking",
+      "surface": "account",
+      "path": "/account/bookings/[id]",
+      "title": "Booking",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with a map of the route from pickup to drop-off, time, hours, price, driver name and phone once assigned, cancellation fee if any, state timeline, and a Cancel booking action",
+      "lead": "Your route, time, price and driver",
+      "custom": true
+    },
+    {
+      "id": "account-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Your details",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "Customer",
+      "about": "Edit your name and phone",
+      "lead": "The name and phone number your driver will use to reach you"
+    },
+    {
+      "id": "account-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Messages",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Notifications such as a driver being assigned to your booking, with read and unread"
+    },
+    {
+      "id": "driver-home",
+      "surface": "driver",
+      "path": "/driver",
+      "title": "Today on the road",
+      "roles": "DRIVER",
+      "kind": "dashboard",
+      "about": "Driver overview: next trip with pickup and time, trips done and earnings, this week's hours booked, upcoming time off",
+      "custom": true
+    },
+    {
+      "id": "my-schedule",
+      "surface": "driver",
+      "path": "/driver/schedule",
+      "title": "My schedule",
+      "roles": "DRIVER",
+      "kind": "dashboard",
+      "about": "Full-page calendar by day, week and month of my assigned bookings and my free time and time off; a booking opens its page",
+      "custom": true
+    },
+    {
+      "id": "driver-trips",
+      "surface": "driver",
+      "path": "/driver/trips",
+      "title": "My trips",
+      "roles": "DRIVER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Only the driver's assigned bookings with start, pickup, drop-off, state and the driver's share",
+      "lead": "Bookings assigned to you, soonest first",
+      "empty": "No bookings are assigned to you yet. The dispatcher will assign them and you will be told."
+    },
+    {
+      "id": "driver-booking",
+      "surface": "driver",
+      "path": "/driver/trips/[id]",
+      "title": "Trip",
+      "roles": "DRIVER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One assigned booking with route map, customer name and phone, notes, and Start trip (from 30 minutes before) and Complete trip actions",
+      "lead": "Route, passenger and times for this trip",
+      "custom": true
+    },
+    {
+      "id": "time-off-list",
+      "surface": "driver",
+      "path": "/driver/time-off",
+      "title": "Time off",
+      "roles": "DRIVER",
+      "kind": "list",
+      "entity": "TimeOff",
+      "about": "The driver's time off with from, until and reason; remove an entry",
+      "lead": "Time you are away and cannot be given bookings",
+      "empty": "You have no time off booked. Add some when you need to be away."
+    },
+    {
+      "id": "time-off-new",
+      "surface": "driver",
+      "path": "/driver/time-off/new",
+      "title": "Add time off",
+      "roles": "DRIVER",
+      "kind": "form",
+      "entity": "TimeOff",
+      "about": "Form for from, until and reason using the addTimeOff procedure",
+      "lead": "Tell the office when you are away"
+    },
+    {
+      "id": "driver-profile",
+      "surface": "driver",
+      "path": "/driver/profile",
+      "title": "My car and details",
+      "roles": "DRIVER",
+      "kind": "record",
+      "entity": "Driver",
+      "about": "The driver's own record: name, phone, car, plate, vehicle class, whether taking bookings, trips done and total earned",
+      "lead": "Your car, vehicle class, trips done and earnings"
+    },
+    {
+      "id": "driver-inbox",
+      "surface": "driver",
+      "path": "/driver/notifications",
+      "title": "Messages",
+      "roles": "DRIVER",
+      "kind": "inbox",
+      "about": "Notifications such as being assigned a booking or a booking being cancelled"
+    },
+    {
+      "id": "calendar",
+      "surface": "admin",
+      "path": "/desk",
+      "title": "Calendar",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Full-page dispatch calendar with day, week and month views: a row per driver showing bookings and free time and time off, unassigned bookings on top, overlaps flagged, assign a driver from here; a booking opens its page",
+      "custom": true
+    },
+    {
+      "id": "bookings",
+      "surface": "admin",
+      "path": "/desk/bookings",
+      "title": "Bookings",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All bookings filterable by state with the ones that need a driver first; search by reference or pickup",
+      "lead": "Every booking, those needing a driver first",
+      "empty": "No bookings yet. They appear here as customers reserve."
+    },
+    {
+      "id": "admin-booking",
+      "surface": "admin",
+      "path": "/desk/bookings/[id]",
+      "title": "Booking",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with route map, customer, price, cancellation fee, state timeline, and Assign driver (only free drivers of the class), Take the driver off and Cancel actions",
+      "lead": "Route, customer, price and driver",
+      "custom": true
+    },
+    {
+      "id": "drivers",
+      "surface": "admin",
+      "path": "/desk/drivers",
+      "title": "Drivers",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Driver",
+      "about": "Drivers with car, plate, vehicle class, trips done, earned and whether taking bookings",
+      "lead": "Your drivers with their car, trips and earnings",
+      "empty": "No drivers yet. Add your first driver."
+    },
+    {
+      "id": "driver-detail",
+      "surface": "admin",
+      "path": "/desk/drivers/[id]",
+      "title": "{$page.driver.name}",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Driver",
+      "about": "One driver with details, trips and earnings, editable",
+      "lead": "Car, class, earnings and whether they take bookings"
+    },
+    {
+      "id": "driver-new",
+      "surface": "admin",
+      "path": "/desk/drivers/new",
+      "title": "Add a driver",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Driver",
+      "about": "Form for name, phone, car, plate, vehicle class and taking bookings",
+      "lead": "Add a driver and the car they drive"
+    },
+    {
+      "id": "vehicle-classes",
+      "surface": "admin",
+      "path": "/desk/vehicle-classes",
+      "title": "Vehicle classes",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "VehicleClass",
+      "about": "Vehicle classes with seats, hourly rate, booking fee and on sale",
+      "lead": "Hourly rate and booking fee for each kind of car",
+      "empty": "No vehicle classes yet. Add one so customers can book."
+    },
+    {
+      "id": "vehicle-class-new",
+      "surface": "admin",
+      "path": "/desk/vehicle-classes/new",
+      "title": "Add a vehicle class",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "VehicleClass",
+      "about": "Form for name, seats, hourly rate, booking fee and on sale",
+      "lead": "A kind of car with its own prices"
+    },
+    {
+      "id": "vehicle-class-edit",
+      "surface": "admin",
+      "path": "/desk/vehicle-classes/[id]",
+      "title": "{$page.vehicleClass.name}",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "VehicleClass",
+      "about": "Edit a vehicle class's rate, fee, seats and whether on sale",
+      "lead": "Change the prices; only new bookings use them"
+    },
+    {
+      "id": "customers",
+      "surface": "admin",
+      "path": "/desk/customers",
+      "title": "Customers",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Customer",
+      "about": "Customers with name and phone; open one",
+      "lead": "Everyone who has registered to reserve cars",
+      "empty": "No customers yet. They appear as people sign up."
+    },
+    {
+      "id": "customer-detail",
+      "surface": "admin",
+      "path": "/desk/customers/[id]",
+      "title": "{$page.customer.name}",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Customer",
+      "about": "One customer with name and phone",
+      "lead": "Contact details for this customer"
+    },
+    {
+      "id": "admin-time-off",
+      "surface": "admin",
+      "path": "/desk/time-off",
+      "title": "Drivers' time off",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "TimeOff",
+      "about": "All time off by driver with from, until and reason; edit or remove",
+      "lead": "When each driver is away",
+      "empty": "No driver has time off booked."
+    },
+    {
+      "id": "reports",
+      "surface": "admin",
+      "path": "/desk/reports",
+      "title": "Reports",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Bookings made and revenue of completed bookings by day as charts, and hours booked for each driver this week, plus KPIs for bookings needing a driver",
+      "custom": true
+    },
+    {
+      "id": "admin-inbox",
+      "surface": "admin",
+      "path": "/desk/notifications",
+      "title": "Messages",
+      "roles": "ADMIN",
+      "kind": "inbox",
+      "about": "Notifications such as cancelled bookings"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "account-home",
+      "menu": "account"
+    },
+    "driver": {
+      "layout": "console",
+      "access": "DRIVER",
+      "basePath": "/driver",
+      "home": "driver-home",
+      "menu": "driver"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/desk",
+      "home": "calendar",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Our cars",
+        "page": "fleet"
+      },
+      {
+        "label": "How it works",
+        "page": "how-it-works"
+      },
+      {
+        "label": "Contact",
+        "page": "contact"
+      }
+    ],
+    "notifications": {
+      "roles": "CUSTOMER|DRIVER|ADMIN",
+      "page": "account-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Book a ride",
+          "page": "login",
+          "icon": "CarFront"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "Reserve a car",
+            "page": "book-car",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "Ticket"
+          },
+          {
+            "label": "My details",
+            "page": "account-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "DRIVER": [
+          {
+            "label": "My schedule",
+            "page": "my-schedule",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My trips",
+            "page": "driver-trips",
+            "icon": "Route"
+          },
+          {
+            "label": "Time off",
+            "page": "time-off-list",
+            "icon": "Palmtree"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Dispatch calendar",
+            "page": "calendar",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "Bookings",
+            "page": "bookings",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Drivers",
+            "page": "drivers",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Fleetdesk",
+    "about": "A car and a driver for the hours you need, priced before you book.",
+    "columns": [
+      {
+        "title": "Fleetdesk",
+        "links": [
+          {
+            "label": "Our cars",
+            "page": "fleet"
+          },
+          {
+            "label": "How it works",
+            "page": "how-it-works"
+          },
+          {
+            "label": "Contact the office",
+            "page": "contact"
+          }
+        ]
+      },
+      {
+        "title": "Your account",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Create account",
+            "page": "join"
+          }
+        ]
+      }
+    ],
+    "trust": [
+      {
+        "icon": "BadgeCheck",
+        "title": "Price shown first",
+        "text": "Rate times hours plus one booking fee"
+      },
+      {
+        "icon": "Clock",
+        "title": "Free cancellation",
+        "text": "More than 24 hours before pickup"
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Journeys",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "account-home",
+            "icon": "House"
+          },
+          {
+            "label": "Reserve a car",
+            "page": "book-car",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "Ticket"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "My details",
+            "page": "account-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Messages",
+            "page": "account-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "driver": [
+      {
+        "label": "On the road",
+        "items": [
+          {
+            "label": "Today",
+            "page": "driver-home",
+            "icon": "Sun"
+          },
+          {
+            "label": "My schedule",
+            "page": "my-schedule",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My trips",
+            "page": "driver-trips",
+            "icon": "Route",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "ASSIGNED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Away and car",
+        "items": [
+          {
+            "label": "Time off",
+            "page": "time-off-list",
+            "icon": "Palmtree"
+          },
+          {
+            "label": "My car",
+            "page": "driver-profile",
+            "icon": "CarFront"
+          },
+          {
+            "label": "Messages",
+            "page": "driver-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Dispatch",
+        "items": [
+          {
+            "label": "Calendar",
+            "page": "calendar",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "Bookings",
+            "page": "bookings",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Drivers",
+            "page": "drivers",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Drivers' time off",
+            "page": "admin-time-off",
+            "icon": "Palmtree"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Pricing",
+        "items": [
+          {
+            "label": "Vehicle classes",
+            "page": "vehicle-classes",
+            "icon": "CarFront"
+          },
+          {
+            "label": "Messages",
+            "page": "admin-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "VehicleClass": {
+        "name": "Vehicle class",
+        "plural": "Vehicle classes",
+        "icon": "CarFront"
+      },
+      "Driver": {
+        "name": "Driver",
+        "plural": "Drivers",
+        "icon": "IdCard"
+      },
+      "Customer": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "User"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "Ticket"
+      },
+      "TimeOff": {
+        "name": "Time off",
+        "plural": "Time off",
+        "icon": "Palmtree"
+      }
+    },
+    "states": {
+      "bookingFlow": {
+        "REQUESTED": {
+          "text": "Needs a driver",
+          "tone": "warning",
+          "customerText": "Finding your driver",
+          "icon": "Hourglass"
+        },
+        "ASSIGNED": {
+          "text": "Driver assigned",
+          "tone": "info",
+          "customerText": "Driver confirmed",
+          "icon": "UserCheck"
+        },
+        "ON_TRIP": {
+          "text": "On the trip",
+          "tone": "primary",
+          "customerText": "On the way",
+          "icon": "Route"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "fields": {
+      "Booking.startsAt": "Starts",
+      "Booking.endsAt": "Ends",
+      "Booking.cancelFee": "Cancellation fee",
+      "Booking.driverShare": "Driver's share",
+      "VehicleClass.hourlyRate": "Hourly rate",
+      "VehicleClass.bookingFee": "Booking fee",
+      "VehicleClass.active": "On sale",
+      "Driver.active": "Taking bookings",
+      "TimeOff.startsAt": "From",
+      "TimeOff.endsAt": "Until"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "CUSTOMER": "book-car",
+      "DRIVER": "my-schedule",
+      "ADMIN": "calendar",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Customer": {
+      "api": {
+        "list": "ADMIN",
+        "detail": "CUSTOMER|ADMIN",
+        "create": "CUSTOMER|ADMIN",
+        "update": "CUSTOMER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone"
+        ],
+        "form": [
+          "user",
+          "name",
+          "phone",
+          "email",
+          "signupEmail"
+        ],
+        "search": [
+          "name",
+          "phone"
+        ]
+      }
+    },
+    "VehicleClass": {
+      "api": {
+        "list": "CUSTOMER|DRIVER|ADMIN",
+        "detail": "CUSTOMER|DRIVER|ADMIN",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "seats",
+          "hourlyRate",
+          "bookingFee",
+          "active"
+        ],
+        "form": [
+          "name",
+          "slug",
+          "seats",
+          "hourlyRate",
+          "bookingFee",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "slug",
+          "seats",
+          "hourlyRate",
+          "bookingFee"
+        ],
+        "publicKey": "slug"
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Driver": {
+      "api": {
+        "list": "DRIVER|ADMIN",
+        "detail": "DRIVER|ADMIN",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "car",
+          "plate",
+          "vehicleClass",
+          "active",
+          "tripsDone",
+          "earned"
+        ],
+        "form": [
+          "user",
+          "name",
+          "phone",
+          "car",
+          "plate",
+          "vehicleClass",
+          "active"
+        ],
+        "search": [
+          "name",
+          "plate"
+        ]
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "CUSTOMER|DRIVER|ADMIN",
+        "detail": "CUSTOMER|DRIVER|ADMIN",
+        "create": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "startsAt",
+          "customer",
+          "pickup",
+          "dropoff",
+          "driver",
+          "state",
+          "price"
+        ],
+        "form": [
+          "vehicleClass",
+          "pickup",
+          "pickupLat",
+          "pickupLng",
+          "dropoff",
+          "dropoffLat",
+          "dropoffLng",
+          "startsAt",
+          "hours",
+          "passengers",
+          "notes"
+        ],
+        "search": [
+          "reference",
+          "pickup",
+          "dropoff"
+        ],
+        "dateField": "startsAt"
+      }
+    },
+    "TimeOff": {
+      "api": {
+        "list": "DRIVER|ADMIN",
+        "detail": "DRIVER|ADMIN",
+        "create": "DRIVER",
+        "update": "DRIVER|ADMIN",
+        "delete": "DRIVER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "driver",
+          "startsAt",
+          "endsAt",
+          "reason"
+        ],
+        "form": [
+          "startsAt",
+          "endsAt",
+          "reason"
+        ],
+        "search": [
+          "reason"
+        ],
+        "dateField": "startsAt"
+      }
+    }
+  }
+}

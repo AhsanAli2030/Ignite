@@ -1,0 +1,43 @@
+{
+  "kind": "stateMachine",
+  "name": "driverFlow",
+  "label": "Driver",
+  "subject": "DriverProfile",
+  "initial": "PENDING",
+  "states": ["PENDING", "OFFLINE", "ONLINE", "REJECTED", "SUSPENDED"],
+  "final": ["REJECTED"],
+  "transitions": [
+    {
+      "action": "approve",
+      "label": "Approve",
+      "from": "PENDING",
+      "to": "OFFLINE",
+      "roles": "ADMIN",
+      "input": {"rideType": {"type": "ref", "entity": "RideType", "required": true, "label": "Ride type they drive"}},
+      "pre": {"requireFields": ["name", "car", "plate", "licencePhoto"]},
+      "effects": [
+        {"set": {"approvedAt": "$now", "rideType": "$input.rideType"}},
+        {"notify": {
+          "to": "$row.user",
+          "title": "You are approved to drive",
+          "body": "Go online whenever you are ready.",
+          "link": "driverHome"
+        }}
+      ],
+      "ui": {"successToast": "Driver approved."},
+      "implements": ["R3", "R23", "R24", "R25"]
+    },
+    {"action": "reject", "label": "Reject", "from": "PENDING", "to": "REJECTED", "roles": "ADMIN", "pre": {"requireNote": "Why?"}, "effects": [{"set": {"suspendReason": "$note"}}], "ui": {"danger": true}},
+    {"action": "goOnline", "label": "Go online", "from": "OFFLINE", "to": "ONLINE", "roles": "DRIVER", "ui": {"successToast": "You're online."}, "implements": ["R3", "R32"]},
+    {"action": "goOffline", "label": "Go offline", "from": "ONLINE", "to": "OFFLINE", "roles": "DRIVER", "pre": {"where": [{"test": {"$row.currentRide": {"isNull": true}}, "message": "Finish your ride first."}]}, "ui": {"successToast": "You're offline."}, "implements": [
+      "R32"
+    ]},
+    {"action": "suspend", "label": "Suspend", "from": ["OFFLINE", "ONLINE"], "to": "SUSPENDED", "roles": "ADMIN", "pre": {"requireNote": "Why?"}, "effects": [{"set": {"suspendReason": "$note"}}], "ui": {"danger": true}},
+    {"action": "reinstate", "label": "Reinstate", "from": "SUSPENDED", "to": "OFFLINE", "roles": "ADMIN", "effects": [{"set": {"suspendReason": null}}]}
+  ],
+  "procedures": [
+    {"name": "submitDocuments", "label": "Send your licence", "subject": "DriverProfile", "roles": "DRIVER", "when": ["PENDING"], "input": {"licencePhoto": {"type": "string", "required": true, "label": "Driving licence"}}, "steps": [
+      {"set": {"licencePhoto": "$input.licencePhoto"}}
+    ]}
+  ]
+}

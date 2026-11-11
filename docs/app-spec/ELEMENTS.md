@@ -250,7 +250,9 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 | [`avatar`](#avatar) | A person or a place: their photo, or initials on a tinted disc, with an optional status badge. | `circle` `rounded` `square` | 49 B / 179 B |
 | [`avatars`](#avatars) | A stack of avatars with "+N" for the rest. | `overlap` `spaced` | 63 B / 119 B |
 | [`meter`](#meter) | A value against its maximum: a bar, segments or a ring, with a label and tone. | `bar` `segmented` `ring` | 86 B / 147 B |
-| [`countdown`](#countdown) | Time left until a moment, live, changing tone as the deadline nears. | `text` `pill` `clock` | 53 B / 150 B |
+| [`countdown`](#countdown) | Time left until a moment, live, changing tone as the deadline nears. | `text` `pill` `clock` `seconds` | 53 B / 150 B |
+| [`upload`](#upload) | A photo or document, picked or dropped, kept on the server and held in the form as a link. |  | 68 B / 118 B |
+| [`locationReporter`](#locationreporter) | While it is on the page, the device says where it is every few seconds (the dispatch capability's provider), with every permission state. | `chip` `panel` | 25 B / 89 B |
 | [`rating`](#rating) | Stars that show a score (half stars, the count) or take one (hover preview, words per star). | `stars` `compact` `badge` | 51 B / 102 B |
 | [`tabs`](#tabs) | Sections behind tabs: underlined, pills or a segmented control, with counts and URL sync. | `underline` `pills` `segmented` | 116 B / 194 B |
 | [`dialog`](#dialog) | A modal, side sheet, bottom sheet or full-screen panel opened by the app's own trigger. | `modal` `sheet` `bottom` `fullscreen` | 95 B / 168 B |
@@ -264,7 +266,8 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 | [`calendar`](#calendar) | Dates: a one-date picker, a range with nightly prices, booked and minimum-stay days and presets, or the host's editable calendar. | `inline` `popover` | 35 B / 131 B |
 | [`rail`](#rail) | A horizontal row of the app's own cards or chips: snap scrolling, arrows, dots, a "see all" link. | `cards` `chips` | 27 B / 110 B |
 | [`gallery`](#gallery) | Photos as a mosaic, a swipeable carousel or a grid, opening a full-screen viewer and a tour by room. | `mosaic` `carousel` `grid` `single` `tour` | 48 B / 144 B |
-| [`map`](#map) | Places on a real map: price or dot pins, a card for the chosen one, clustering, zoom, and search as the map moves. | `price` `dot` | 81 B / 401 B |
+| [`schedule`](#schedule) | A full-page calendar of bookings and of who is free: each person or thing that can be booked is a row, with day, week and month views, free time worked out from the bookings, overlaps flagged, and time away. | `week` `day` `month` | 66 B / 521 B |
+| [`map`](#map) | Places on a real map: price or dot pins, a card for the chosen one, clustering, zoom, and search as the map moves. | `price` `dot` `trip` | 81 B / 401 B |
 | [`searchBar`](#searchbar) | Where, when and who in one bar: suggestions, a range calendar and guest counters, writing the search page's query. | `pill` `compact` `stacked` | 60 B / 412 B |
 | [`filters`](#filters) | A filter panel: price range with histogram, segmented choices, counters, chips and switches, a live result count and clear all. | `dialog` `sheet` `inline` | 139 B / 521 B |
 | [`priceSummary`](#pricesummary) | A stay's price, itemised live from the server: nights × rate, discounts, cleaning, service fee, taxes, total. | `full` `compact` `receipt` | 101 B / 178 B |
@@ -1241,7 +1244,8 @@ Drawn by `runtime/web/el-countdown.tsx` (`ElCountdown`). Best in: holds (ATLAS d
 | `prefix` | template text |  | words before the time |
 | `doneText` | template text |  | shown once the moment has passed |
 | `warnBelow` | number |  | minutes left when it turns to the warning tone (default 60) |
-| `variant` | `text` · `pill` · `clock` |  | the preset; the first is the default |
+| `serverTime` | boolean |  | count against the server's clock, not the device's (needs the dispatch capability) |
+| `variant` | `text` · `pill` · `clock` · `seconds` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "prefix": "…" }` |
 | `class` | classes |  | on the root |
 
@@ -1254,8 +1258,117 @@ Drawn by `runtime/web/el-countdown.tsx` (`ElCountdown`). Best in: holds (ATLAS d
 - `el.countdown.days`: one "{n} day" · other "{n} days"
 - `el.countdown.hours`: one "{n} hr" · other "{n} hrs"
 - `el.countdown.minutes`: one "{n} min" · other "{n} min"
-- `el.countdown.underMinute`: "under a minute"
+- `el.countdown.seconds`: one "{n} sec" · other "{n} sec"
 - `el.countdown.done`: "Time is up"
+
+### `upload`
+
+A photo or document, picked or dropped, kept on the server and held in the form as a link.
+
+Drawn by `runtime/web/el-upload.tsx` (`ElUpload`); it sits inside a `form` or `wizard`, whose inputs it fills. Best in: driver documents, ID checks, proof photos, receipts.
+
+**Simple** (68 bytes of manifest):
+
+```json
+{
+  "el": "upload",
+  "name": "licencePhoto",
+  "label": "Your driving licence"
+}
+```
+
+**Professional** (118 bytes):
+
+```json
+{
+  "el": "upload",
+  "name": "contract",
+  "accept": "document",
+  "label": "Signed contract",
+  "hint": "A PDF or a photo, up to 10 MB"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `name` | form input (string) | yes | the text input the link goes into |
+| `accept` | string |  | image (default), document (PDF or image) or any |
+| `label` | template text |  | the label above it |
+| `hint` | template text |  | a line of help under it |
+| `variant` |  |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "label": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="upload"`, each with `data-part`): `root`, `label`, `drop`, `preview`, `remove`, `hint`, `error`.
+
+**Accessibility:** a native file input with its label; errors are alerts.
+
+**Keyboard:**
+
+- Tab reaches the file input
+- Enter or Space opens the file picker
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.upload.prompt`: "Choose a file, or drop it here"
+- `el.upload.sending`: "Sending…"
+- `el.upload.saved`: "File saved"
+- `el.upload.remove`: "Remove this file"
+- `el.upload.failed`: "That file couldn't be sent. Try again, or try a smaller file."
+- `el.upload.notImage`: "That is not a photo. Choose an image."
+
+### `locationReporter`
+
+While it is on the page, the device says where it is every few seconds (the dispatch capability's provider), with every permission state.
+
+Drawn by `runtime/web/el-location.tsx` (`ElLocationReporter`). Best in: drivers, couriers, field staff.
+
+**Simple** (25 bytes of manifest):
+
+```json
+{
+  "el": "locationReporter"
+}
+```
+
+**Professional** (89 bytes):
+
+```json
+{
+  "el": "locationReporter",
+  "every": 4,
+  "demoLat": 51.5074,
+  "demoLng": -0.1278,
+  "variant": "panel"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `every` | number |  | seconds between reports (default 5) |
+| `demoLat` | number |  | with demoLng: offers "use a demo location" when the device gives none |
+| `demoLng` | number |  | with demoLat |
+| `variant` | `chip` · `panel` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "text": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="locationReporter"`, each with `data-part`): `root`, `text`, `retry`, `demo`.
+
+**Accessibility:** status: says when location is being shared, or why it is not.
+
+**Keyboard:**
+
+- Tab reaches Try again and Use a demo location
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.location.asking`: "Finding your location…"
+- `el.location.live`: "Sharing your location"
+- `el.location.denied`: "Location is off, so you won't get ride offers"
+- `el.location.unavailable`: "This device can't share its location"
+- `el.location.demo`: "Using a demo location"
+- `el.location.retry`: "Try again"
+- `el.location.useDemo`: "Use a demo location"
 
 ### `rating`
 
@@ -2125,6 +2238,138 @@ Drawn by `runtime/web/el-gallery.tsx` (`ElGallery`). Best in: products (ShopCart
 - `el.gallery.all`: "All photos"
 - `el.gallery.showAll`: "Show all {count} photos"
 
+### `schedule`
+
+A full-page calendar of bookings and of who is free: each person or thing that can be booked is a row, with day, week and month views, free time worked out from the bookings, overlaps flagged, and time away.
+
+Drawn by `runtime/web/el-schedule.tsx` (`ElSchedule`). Best in: driver and car bookings, appointments by chair or room, shifts, class rooms, equipment hire.
+
+**Simple** (66 bytes of manifest):
+
+```json
+{
+  "el": "schedule",
+  "source": {
+    "entity": "Booking"
+  },
+  "start": "startsAt"
+}
+```
+
+**Professional** (521 bytes):
+
+```json
+{
+  "el": "schedule",
+  "variant": "week",
+  "source": {
+    "entity": "Booking",
+    "state": [
+      "CONFIRMED",
+      "ASSIGNED",
+      "ON_TRIP"
+    ]
+  },
+  "start": "startsAt",
+  "end": "endsAt",
+  "resource": "driver",
+  "laneSource": {
+    "entity": "Driver",
+    "where": {
+      "active": true
+    }
+  },
+  "laneTitle": "name",
+  "laneNote": "car",
+  "away": {
+    "entity": "TimeOff"
+  },
+  "awayStart": "startsAt",
+  "awayEnd": "endsAt",
+  "awayLane": "driver",
+  "open": 6,
+  "close": 22,
+  "skip": [
+    "CANCELLED"
+  ],
+  "as": "b",
+  "title": "{$b.number} · {$b.customer.name}",
+  "subtitle": "{$b.pickup}",
+  "to": {
+    "page": "booking",
+    "params": {
+      "id": "$b.id"
+    }
+  },
+  "live": 30
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `source` | data source | yes | the bookings: the schedule asks only for the days it shows |
+| `start` | string | yes | each booking's start (a datetime field) |
+| `end` | string |  | each booking's end (a datetime field); left out, a booking lasts `minutes` |
+| `minutes` | number |  | how long a booking lasts when it has no end (default 60) |
+| `resource` | string |  | the link on each booking to the person or thing booked (a relation to the `laneSource`); bookings with none go in an "Unassigned" row |
+| `laneSource` | data source |  | the people or things that can be booked: one row each, shown even when they have nothing booked |
+| `laneTitle` | string |  | the field that names a row (default "name") |
+| `laneNote` | string |  | a field shown under the name (a car, a role) |
+| `away` | data source |  | time away: rows with a start and an end, which take that time out of what is free |
+| `awayStart` | string |  | the away row's start (a datetime field) |
+| `awayEnd` | string |  | the away row's end (a datetime field) |
+| `awayLane` | string |  | the link from an away row to the person (a relation to the `laneSource`) |
+| `open` | number |  | the hour the working day starts (default 7) |
+| `close` | number |  | the hour the working day ends (default 21) |
+| `skip` | strings |  | booking states that take no time (CANCELLED): they are left out |
+| `as` | string |  | the name of one row in the row templates (default "p"), e.g. "{$p.title}" |
+| `title` | row template |  | a booking's name on the calendar |
+| `subtitle` | row template |  | its second line (where it starts) |
+| `to` | row link |  | the page a booking opens |
+| `live` | number |  | read the bookings again every N seconds |
+| `height` | string |  | the least height, as CSS ("70vh") |
+| `variant` | `week` · `day` · `month` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "toolbar": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="schedule"`, each with `data-part`): `root`, `toolbar`, `nav`, `step`, `today`, `title`, `filter`, `views`, `view`, `body`, `hours`, `lane`, `laneHead`, `track`, `away`, `event`, `now`, `weekday`, `cell`, `empty`, `legend`.
+
+**Accessibility:** a region "Schedule"; week and month are grids of day buttons named by who, the day, how many bookings and how much is free; day lists each booking as a link; the title is announced when the period changes.
+
+**Keyboard:**
+
+- Tab reaches the toolbar, then one day
+- Arrow keys move between days (up and down also between rows)
+- Home / End first and last day of a row
+- Enter opens that day
+- Page Up / Page Down the previous or next period
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.schedule.label`: "Schedule"
+- `el.schedule.today`: "Today"
+- `el.schedule.previous`: "Previous period"
+- `el.schedule.next`: "Next period"
+- `el.schedule.views`: "View"
+- `el.schedule.day`: "Day"
+- `el.schedule.week`: "Week"
+- `el.schedule.month`: "Month"
+- `el.schedule.whom`: "Who"
+- `el.schedule.everyone`: "Everyone"
+- `el.schedule.unassigned`: "Unassigned"
+- `el.schedule.away`: "Away"
+- `el.schedule.fullyBooked`: "Fully booked"
+- `el.schedule.freeFor`: "{time} free"
+- `el.schedule.hours`: "{n} h"
+- `el.schedule.minutes`: "{n} min"
+- `el.schedule.bookings`: one "{n} booking" · other "{n} bookings"
+- `el.schedule.freePeople`: one "{n} of {total} free" · other "{n} of {total} free"
+- `el.schedule.more`: "+{n} more"
+- `el.schedule.empty`: "Nothing is booked in this period."
+- `el.schedule.overlap`: "Overlaps another booking"
+- `el.schedule.legendFree`: "Free"
+- `el.schedule.legendBooked`: "Booked"
+
 ### `map`
 
 Places on a real map: price or dot pins, a card for the chosen one, clustering, zoom, and search as the map moves.
@@ -2187,7 +2432,7 @@ Drawn by `runtime/web/el-map.tsx` (`ElMap`). Best in: venues (AFTERGLOW), studio
 | `as` | string |  | the name of one row in the row templates (default "p"), e.g. "{$p.title}" |
 | `lat` | string |  | each row's latitude field (a map of places) |
 | `lng` | string |  | each row's longitude field (a map of places) |
-| `scale` | number |  | stored as an int ×scale (1000000 for microdegrees) |
+| `scale` | number |  | stored as an int ×scale (1000000 for microdegrees: the default for a map with `ends`) |
 | `label` | row template |  | the pin's label (e.g. a price) |
 | `title` | row template |  | the card title |
 | `subtitle` | row template |  | the card's second line |
@@ -2201,6 +2446,12 @@ Drawn by `runtime/web/el-map.tsx` (`ElMap`). Best in: venues (AFTERGLOW), studio
 | `bounds.maxLng` | string | yes | param |
 | `cluster` | boolean |  | group nearby pins |
 | `height` | string |  | the map's height class (default "h-80") |
+| `live` | number |  | read the places again every N seconds, and glide each pin to its new spot |
+| `heading` | string |  | each row's heading field, in degrees (the `trip` variant turns the vehicle to it) |
+| `route` | boolean |  | draw the line from the pick-up to the drop-off (the `trip` variant) |
+| `ends` | object |  | each row is a trip: its pick-up and drop-off become two pins, and `route` draws the line between them (instead of `lat` and `lng`) |
+| `ends.pickup` | strings | yes | the two fields of a row that hold where it starts: [latitude, longitude] (ints ×scale) |
+| `ends.dropoff` | strings | yes | the two fields that hold where it ends: [latitude, longitude] |
 | `pick` | object |  | in a form: the pin stays in the middle and the map moves under it; the middle goes into these inputs |
 | `pick.lat` | form input (int) | yes | the int input the latitude goes into (×scale) |
 | `pick.lng` | form input (int) | yes | the int input the longitude goes into (×scale) |
@@ -2209,11 +2460,13 @@ Drawn by `runtime/web/el-map.tsx` (`ElMap`). Best in: venues (AFTERGLOW), studio
 | `pick.starts[].value` | string | yes | a value of `by` |
 | `pick.starts[].lat` | number | yes | its latitude |
 | `pick.starts[].lng` | number | yes | its longitude |
-| `variant` | `price` · `dot` |  | the preset; the first is the default |
+| `pick.places` | data source |  | known places to search and jump to (rows with name, address, lat and lng): choosing one moves the pin |
+| `pick.address` | form input (string) |  | the text input a chosen place's address goes into |
+| `variant` | `price` · `dot` · `trip` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "tiles": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="map"`, each with `data-part`): `root`, `tiles`, `pin`, `cluster`, `card`, `zoom`, `search`, `attribution`, `pick`, `hint`.
+**Parts** (`data-el="map"`, each with `data-part`): `root`, `tiles`, `pin`, `route`, `cluster`, `card`, `zoom`, `locate`, `search`, `places`, `attribution`, `pick`, `hint`.
 
 **Accessibility:** a region "Map"; pins are buttons named by their label and title; tiles are decorative; a picking map says how to move the pin.
 
@@ -2226,6 +2479,8 @@ Drawn by `runtime/web/el-map.tsx` (`ElMap`). Best in: venues (AFTERGLOW), studio
 
 **Words** (override any in `frontend.text`; see TEXT.md):
 
+- `el.map.placesSearch`: "Search places"
+- `el.map.locate`: "Use my location"
 - `el.map.label`: "Map"
 - `el.map.place`: "A place"
 - `el.map.cluster`: one "{n} place here — zoom in" · other "{n} places here — zoom in"
@@ -2978,7 +3233,7 @@ Drawn by `runtime/web/el-drawing.tsx` (`ElDrawing`). Best in: a signature mark i
 |---|---|---|---|
 | `viewBox` | string | yes | its coordinates, "0 0 width height" |
 | `label` | template text |  | what it shows, for a screen reader; left out, it is decoration |
-| `height` | number |  | its height in pixels (default: as wide as its column allows) |
+| `height` | number |  | its height in pixels (default: the width its viewBox says, never wider than its column) |
 | `shapes` | list of objects | yes | the shapes, back to front |
 | `shapes[].kind` | `rect` · `circle` · `ellipse` · `line` · `path` · `polyline` · `polygon` · `text` | yes | the shape |
 | `shapes[].x` | number |  | a rect's left, or a text's anchor |

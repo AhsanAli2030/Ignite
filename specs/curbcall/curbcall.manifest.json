@@ -1,0 +1,603 @@
+{
+  "version": 2,
+  "app": {
+    "name": "curbcall",
+    "title": "Swiftcab",
+    "description": "A taxi app: riders book a ride, nearby drivers accept it, and the rider can watch their car come on the map.",
+    "currency": "GBP",
+    "locale": "en-GB",
+    "timezone": "Europe/London",
+    "dev": {
+      "webPort": 5366,
+      "apiPort": 5367
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "RIDER",
+        "label": "Rider",
+        "staff": false,
+        "description": "Books rides"
+      },
+      {
+        "name": "DRIVER",
+        "label": "Driver",
+        "staff": false,
+        "description": "Accepts and drives rides"
+      }
+    ],
+    "scopes": [
+      {
+        "role": "RIDER",
+        "principal": "Rider",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Ride",
+            "via": "rider"
+          },
+          {
+            "entity": "DriverProfile",
+            "through": "currentRide"
+          },
+          {
+            "entity": "Offer",
+            "through": "ride"
+          }
+        ]
+      },
+      {
+        "role": "DRIVER",
+        "principal": "DriverProfile",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Ride",
+            "via": "driver"
+          },
+          {
+            "entity": "Offer",
+            "via": "driver"
+          },
+          {
+            "entity": "Rider",
+            "through": "currentRide"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "RideType",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "code": "string!unique",
+          "name": "string",
+          "tagline": "string?",
+          "seats": "int=4",
+          "baseCents": "money=0",
+          "pricePerKm": "money",
+          "perMinCents": "money=0",
+          "minCents": "money=0",
+          "active": "boolean=true"
+        },
+        "api": {
+          "list": "ADMIN",
+          "detail": "ADMIN",
+          "create": "ADMIN",
+          "update": "ADMIN"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.pricePerKm": {
+                "gte": 0
+              },
+              "$row.baseCents": {
+                "gte": 0
+              },
+              "$row.perMinCents": {
+                "gte": 0
+              },
+              "$row.minCents": {
+                "gte": 0
+              }
+            },
+            "message": "Prices can't be negative"
+          }
+        ]
+      },
+      {
+        "model": "Place",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "code": "string!unique",
+          "name": "string",
+          "address": "string",
+          "lat": "int",
+          "lng": "int"
+        },
+        "api": {
+          "list": "ADMIN",
+          "detail": "ADMIN",
+          "create": "ADMIN",
+          "update": "ADMIN",
+          "delete": "ADMIN"
+        }
+      },
+      {
+        "model": "Rider",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "email": "string!unique",
+          "name": "string",
+          "phone": "string?",
+          "currentRide": {
+            "relation": "Ride",
+            "onDelete": "SetNull",
+            "optional": true,
+            "unique": true,
+            "inverse": "riderOn"
+          },
+          "ridesTaken": "int=0",
+          "ratingSum": "int=0",
+          "ratingCount": "int=0"
+        },
+        "system": [
+          "currentRide",
+          "ridesTaken",
+          "ratingSum",
+          "ratingCount"
+        ],
+        "api": {
+          "list": "ADMIN",
+          "detail": "ADMIN|RIDER",
+          "update": "ADMIN|RIDER"
+        }
+      },
+      {
+        "model": "DriverProfile",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "email": "string!unique",
+          "name": "string",
+          "phone": "string?",
+          "car": "string",
+          "plate": "string",
+          "licencePhoto": "string?",
+          "rideType": {
+            "relation": "RideType",
+            "onDelete": "Restrict",
+            "optional": true,
+            "inverse": "drivers"
+          },
+          "lat": "int?",
+          "lng": "int?",
+          "heading": "int?",
+          "seenAt": "datetime?",
+          "currentRide": {
+            "relation": "Ride",
+            "onDelete": "SetNull",
+            "optional": true,
+            "unique": true,
+            "inverse": "driverOn"
+          },
+          "isSimulated": "boolean=false",
+          "approvedAt": "datetime?",
+          "suspendReason": "string?",
+          "earnedCents": "money=0",
+          "tripsDone": "int=0",
+          "ratingSum": "int=0",
+          "ratingCount": "int=0"
+        },
+        "system": [
+          "rideType",
+          "lat",
+          "lng",
+          "heading",
+          "seenAt",
+          "currentRide",
+          "isSimulated",
+          "approvedAt",
+          "suspendReason",
+          "earnedCents",
+          "tripsDone",
+          "ratingSum",
+          "ratingCount"
+        ],
+        "api": {
+          "list": "ADMIN",
+          "detail": "ADMIN|DRIVER",
+          "update": "ADMIN|DRIVER"
+        }
+      },
+      {
+        "model": "Ride",
+        "label": [
+          "number"
+        ],
+        "fields": {
+          "number": "string!unique",
+          "rider": {
+            "relation": "Rider",
+            "onDelete": "Restrict",
+            "inverse": "rides"
+          },
+          "driver": {
+            "relation": "DriverProfile",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "rides"
+          },
+          "rideType": {
+            "relation": "RideType",
+            "onDelete": "Restrict",
+            "inverse": "rides"
+          },
+          "pickup": "string",
+          "pickupLat": "int",
+          "pickupLng": "int",
+          "dropoff": "string",
+          "dropoffLat": "int",
+          "dropoffLng": "int",
+          "distanceM": "int=0",
+          "durationS": "int=0",
+          "fare": "money=0",
+          "commissionCents": "money=0",
+          "earningCents": "money=0",
+          "cancelFeeCents": "money=0",
+          "searchingSince": "datetime=now",
+          "requestedAt": "datetime=now",
+          "assignedAt": "datetime?",
+          "arrivedAt": "datetime?",
+          "startedAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "cancelReason": "string?",
+          "cancelledBy": {
+            "values": [
+              "RIDER",
+              "DRIVER",
+              "ADMIN"
+            ],
+            "optional": true
+          },
+          "driverName": "string?",
+          "driverCar": "string?",
+          "driverPlate": "string?",
+          "driverStars": "int?",
+          "riderStars": "int?"
+        },
+        "system": [
+          "number",
+          "driver",
+          "distanceM",
+          "durationS",
+          "fare",
+          "commissionCents",
+          "earningCents",
+          "cancelFeeCents",
+          "searchingSince",
+          "requestedAt",
+          "assignedAt",
+          "arrivedAt",
+          "startedAt",
+          "completedAt",
+          "cancelledAt",
+          "cancelledBy",
+          "driverName",
+          "driverCar",
+          "driverPlate",
+          "driverStars",
+          "riderStars"
+        ],
+        "numbering": {
+          "field": "number",
+          "prefix": "RD-",
+          "pad": 5,
+          "start": 10001
+        },
+        "api": {
+          "list": "ADMIN|RIDER|DRIVER",
+          "detail": "ADMIN|RIDER|DRIVER"
+        },
+        "invariants": [
+          {
+            "on": [
+              "create"
+            ],
+            "test": {
+              "any": [
+                {
+                  "$row.pickupLat": {
+                    "ne": "$row.dropoffLat"
+                  }
+                },
+                {
+                  "$row.pickupLng": {
+                    "ne": "$row.dropoffLng"
+                  }
+                }
+              ]
+            },
+            "message": "Pickup and drop-off can't be the same place"
+          }
+        ]
+      },
+      {
+        "model": "Offer",
+        "label": [
+          "pickup"
+        ],
+        "fields": {
+          "ride": {
+            "relation": "Ride",
+            "onDelete": "Cascade",
+            "inverse": "offers"
+          },
+          "driver": {
+            "relation": "DriverProfile",
+            "onDelete": "Cascade",
+            "inverse": "offers"
+          },
+          "expiresAt": "datetime",
+          "pickup": "string",
+          "dropoff": "string",
+          "fare": "money",
+          "distanceM": "int",
+          "respondedAt": "datetime?"
+        },
+        "system": [
+          "respondedAt"
+        ],
+        "unique": [
+          [
+            "ride",
+            "driver"
+          ]
+        ],
+        "api": {
+          "list": "ADMIN|DRIVER",
+          "detail": "ADMIN|DRIVER"
+        }
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {
+      "preset": "default",
+      "font": "mulish",
+      "mode": "dark",
+      "radius": "lg"
+    },
+    "brand": {
+      "name": "Swiftcab",
+      "tagline": "Your ride, priced before you book",
+      "logoIcon": "CarTaxiFront"
+    },
+    "design": {
+      "colors": {
+        "background": "#11171E",
+        "foreground": "#EEF1F5",
+        "primary": "#F2A900",
+        "primaryForeground": "#14181D",
+        "card": "#1A222B",
+        "muted": "#232D38",
+        "mutedForeground": "#AAB5C2",
+        "accent": "#F2A900",
+        "border": "#33404E",
+        "dark": {
+          "background": "#0E141B",
+          "foreground": "#EEF1F5",
+          "primary": "#F5B215",
+          "primaryForeground": "#14181D",
+          "card": "#18202A",
+          "muted": "#212B36",
+          "mutedForeground": "#AEB9C6",
+          "accent": "#F5B215",
+          "border": "#32404F"
+        }
+      },
+      "typography": {
+        "heading": "red-hat-display",
+        "body": "mulish",
+        "headingWeight": 700,
+        "headingTracking": "tight"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "rounded",
+        "shadows": "none"
+      },
+      "spacing": "comfortable",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "dark"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "light"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "ruledRow": "flex items-center justify-between gap-4 border-b border-border py-3",
+        "outlinedBox": "bg-card border border-border p-5",
+        "labelPlate": "text-xs uppercase tracking-[0.5px] text-muted-foreground",
+        "tightHeadline": "text-display font-medium leading-[0.92] tracking-tight text-foreground",
+        "figureLine": "text-4xl font-medium text-foreground",
+        "mutedNote": "text-sm text-muted-foreground",
+        "tabUnderline": "px-4 py-3 font-medium text-foreground shadow-[inset_0_-4px_0_0_var(--border)]",
+        "tabActive": "shadow-[inset_0_-4px_0_0_var(--ds-accent)]",
+        "bigAction": "bg-primary text-primary-foreground border border-primary px-6 py-5 font-medium",
+        "quietAction": "bg-card text-foreground border border-border px-6 py-5 font-medium hover:bg-muted",
+        "tagPill": "inline-flex items-center border border-border rounded-full px-3 text-sm text-foreground",
+        "stepBand": "border-t border-border py-10 grid gap-6 md:grid-cols-[96px_1fr]",
+        "sectionRule": "border-t border-border pt-8 mt-12"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "title": "font-medium tracking-tight text-foreground",
+            "lead": "text-muted-foreground"
+          }
+        },
+        "card": {
+          "parts": {
+            "root": "bg-card border border-border shadow-none hover:border-foreground/40",
+            "title": "font-medium text-foreground"
+          }
+        },
+        "status": {
+          "variant": "pill",
+          "parts": {
+            "root": "border border-border bg-card text-foreground"
+          }
+        },
+        "dataTable": {
+          "variant": "lined",
+          "parts": {
+            "head": "text-xs uppercase tracking-wide text-muted-foreground border-b border-border",
+            "row": "border-b border-border hover:bg-muted"
+          }
+        },
+        "tabs": {
+          "variant": "underline",
+          "parts": {
+            "tab": "text-foreground font-medium data-[state=selected]:shadow-[inset_0_-4px_0_0_var(--ds-accent)] hover:shadow-[inset_0_-4px_0_0_var(--border)]"
+          }
+        },
+        "figures": {
+          "variant": "ruled",
+          "parts": {
+            "value": "font-medium text-foreground",
+            "label": "text-xs uppercase tracking-wide text-muted-foreground"
+          }
+        },
+        "brand": {
+          "variant": "name",
+          "parts": {
+            "wordmark": "font-medium tracking-tight text-foreground"
+          }
+        },
+        "navLinks": {
+          "variant": "plain",
+          "parts": {
+            "link": "text-foreground font-medium hover:text-muted-foreground"
+          }
+        },
+        "accountMenu": {
+          "variant": "name",
+          "face": "none",
+          "panel": "dropdown",
+          "signedOut": "button"
+        }
+      },
+      "page": {
+        "wide": "max-w-[1200px] mx-auto px-5 sm:px-8 py-12 sm:py-16",
+        "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10 sm:py-14"
+      }
+    },
+    "views": {
+      "routeLine": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "circle",
+              "cx": 18,
+              "cy": 70,
+              "r": 8,
+              "fill": "none",
+              "stroke": "foreground",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "path",
+              "d": "M26 70 H50 V30 H70",
+              "fill": "none",
+              "stroke": "border",
+              "strokeWidth": 3,
+              "strokeDasharray": "6 6",
+              "round": true
+            },
+            {
+              "kind": "circle",
+              "cx": 78,
+              "cy": 30,
+              "r": 8,
+              "fill": "primary",
+              "stroke": "none"
+            }
+          ]
+        }
+      ],
+      "roofLight": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "rect",
+              "x": 20,
+              "y": 40,
+              "width": 56,
+              "height": 22,
+              "rx": 8,
+              "fill": "primary",
+              "stroke": "none"
+            },
+            {
+              "kind": "line",
+              "x1": 48,
+              "y1": 40,
+              "x2": 48,
+              "y2": 28,
+              "stroke": "foreground",
+              "strokeWidth": 3,
+              "round": true
+            },
+            {
+              "kind": "line",
+              "x1": 12,
+              "y1": 74,
+              "x2": 84,
+              "y2": 74,
+              "stroke": "border",
+              "strokeWidth": 3,
+              "round": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

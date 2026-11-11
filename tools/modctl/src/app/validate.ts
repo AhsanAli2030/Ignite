@@ -4,6 +4,8 @@
  * projections, state reachability, and the trigger graph (no cycles).
  * Expression typing and per-step checks happen while compiling (./emit/*).
  */
+import { checkCode } from './code-modules';
+import { lintBehaviour } from './behaviour-lint';
 import type { Diagnostics } from './diagnostics';
 import { suggest } from './diagnostics';
 import type { AppModel } from './model';
@@ -142,4 +144,6 @@ export function validateApp(model: AppModel, d: Diagnostics): void {
   checkFields(model, d);
   checkWorkflows(model, d);
   checkTriggers(model, d);
+  lintBehaviour(model, d);
+  checkCode(model, d);
 }

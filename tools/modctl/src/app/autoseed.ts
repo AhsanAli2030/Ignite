@@ -8,9 +8,13 @@
  * user, e.g. Patient.user) and seed/catalog.json (rows by natural key, or a fixed `id` when the entity
  * has no unique string field). Scenarios are left alone.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { naturalKey } from './emit/seed';
-import type { AppModel, EntityModel, FieldModel } from './model';
+import type { AppModel, EntityModel, FieldModel, TransitionModel, WorkflowModel } from './model';
 import * as L from './autoseed-lists';
+import { createdWith, isWritten } from './behaviour-lint';
+import { cityCentre } from './city-centres';
 
 export type Volume = 'small' | 'medium' | 'large';
 export type SeedUser = { email: string; password: string; firstName: string; lastName: string; role: string };
@@ -89,7 +93,7 @@ function rowsFor(e: EntityModel, model: AppModel, base: number) {
   const n = words(e.name);
   const referencedBy = model.entities.filter((o) => o.fields.some((f) => f.type === 'relation' && f.target === e.name && o.name !== e.name)).length;
   const own = e.fields.length;
-  if (referencedBy >= 2 && own <= 4) return Math.max(4, Math.round(base * 0.5));
+  if (referencedBy >= 2 && own <= 8) return Math.min(6, Math.max(4, Math.round(base * 0.5)));
   if (/(line|item|entry|reading|log|message|comment|payment|event|note)s?$/.test(n)) return Math.round(base * 1.5);
   return base;
 }
@@ -123,8 +127,135 @@ function order(model: AppModel): EntityModel[] {
   return out;
 }
 
+/** The moves that bring a row from where rows start to this state. */
+function movesTo(wf: WorkflowModel, state: string): TransitionModel[] {
+  const seen = new Set([wf.initial]);
+  const queue: { at: string; path: TransitionModel[] }[] = [{ at: wf.initial, path: [] }];
+  while (queue.length) {
+    const { at, path } = queue.shift()!;
+    if (at === state) return path;
+    for (const t of wf.transitions) {
+      if (!t.from.includes(at) || seen.has(t.to)) continue;
+      seen.add(t.to);
+      queue.push({ at: t.to, path: [...path, t] });
+    }
+  }
+  return [];
+}
+
+/** The fields a move fills in (anything but clearing them), and which of those it stamps with the moment it happens. */
+const allSteps = (steps: unknown): Record<string, any>[] => (Array.isArray(steps) ? (steps as Record<string, any>[]) : []).flatMap((st) => [st, ...allSteps(st.then), ...allSteps(st.else), ...allSteps(st.do)]);
+const setBy = (t: TransitionModel): [string, unknown][] => allSteps(t.effects).flatMap((s) => (s.set ? Object.entries(s.set as Record<string, unknown>).filter(([, v]) => v !== null) : []));
+const stampedBy = (t: TransitionModel): string[] => setBy(t).filter(([, v]) => v === '$now').map(([k]) => k);
+const filledOnTheWayTo = (wf: WorkflowModel, state: string): string[] => [...new Set(movesTo(wf, state).flatMap((t) => setBy(t).map(([k]) => k)))];
+
+/** A row's dates agree with its state: what the moves that led there stamp is filled in, oldest first, and what they never reached stays empty. */
+function stampRow(row: Row, wf: WorkflowModel, e: EntityModel, r: Rand): void {
+  const stamped = [...new Set(movesTo(wf, String(row.state)).flatMap(stampedBy))].filter((k) => e.field.get(k)?.type === 'datetime');
+  let days = r.int(stamped.length + 2, 60);
+  for (const k of stamped) row[k] = `now-${days--}d@${clock(r)}`;
+  // what a move fills in is empty where that move has not happened (a booking still waiting has no driver yet)
+  const reached = new Set(filledOnTheWayTo(wf, String(row.state)));
+  for (const k of new Set(wf.transitions.flatMap((t) => setBy(t).map(([f]) => f)))) if (!reached.has(k) && e.field.get(k)?.optional) delete row[k];
+}
+
+/** A city's worth of spread around a point: a few kilometres, in stored whole numbers (degrees × 1,000,000). */
+const nearby = (r: Rand, centre: [number, number]): [number, number] => [Math.round((centre[0] + (r.next() - 0.5) * 0.09) * 1e6), Math.round((centre[1] + (r.next() - 0.5) * 0.14) * 1e6)];
+
+/** The smallest and largest a number may be, from the entity's own tests (`$row.hours` at least 2, at most 12). */
+function boundsOf(e: EntityModel, name: string): { min?: number; max?: number } {
+  const out: { min?: number; max?: number } = {};
+  for (const inv of e.invariants ?? []) {
+    const test = (inv as { test?: Record<string, unknown> }).test?.[`$row.${name}`];
+    if (!test || typeof test !== 'object') continue;
+    for (const [op, v] of Object.entries(test as Record<string, unknown>)) {
+      if (typeof v !== 'number') continue;
+      if (op === 'gte' || op === 'gt') out.min = Math.max(out.min ?? -Infinity, op === 'gt' ? v + 1 : v);
+      else if (op === 'lte' || op === 'lt') out.max = Math.min(out.max ?? Infinity, op === 'lt' ? v - 1 : v);
+    }
+  }
+  return out;
+}
+
+const TIER_NAMES = ['Standard', 'Comfort', 'Premium', 'Priority', 'Express', 'Plus'];
+
+/** What a customer picks between reads as a real choice, in words that suit any on-demand business. */
+function nameTiers(model: AppModel, catalog: Record<string, Row[]>, T: EntityModel, tiers: Row[], key: string): void {
+  const field = T.label[0];
+  if (!field || T.field.get(field)?.type !== 'string') return;
+  const renamed = new Map<unknown, string>();
+  tiers.forEach((t, i) => {
+    const name = `${TIER_NAMES[i % TIER_NAMES.length]}${i >= TIER_NAMES.length ? ` ${Math.floor(i / TIER_NAMES.length) + 1}` : ''}`;
+    renamed.set(t[field], name);
+    t[field] = name;
+  });
+  if (key !== field) return;
+  // a name that is also the row's key: whatever points at it moves with it
+  for (const e of model.entities) for (const f of e.fields) if (f.type === 'relation' && f.target === T.name) for (const row of catalog[e.name] ?? []) if (renamed.has(row[f.name])) row[f.name] = renamed.get(row[f.name]);
+}
+
+/**
+ * An on-demand app's demo: providers on the map and able to work, prices that make sense, real places to search for. Its
+ * requests and offers are never invented: they are made by using the app, so they pass through the rules.
+ */
+function seedDispatch(model: AppModel, catalog: Record<string, Row[]>, users: SeedUser[]): void {
+  const c = model.dispatch;
+  if (!c) return;
+  const centre = c.demo?.center ?? [51.5074, -0.1278];
+  const r = stream(`${model.name}:dispatch`);
+  const P = model.entity.get(c.provider.entity);
+  const T = model.entity.get(c.tier.entity);
+  const tiers = catalog[c.tier.entity] ?? [];
+  const rows = catalog[c.provider.entity] ?? [];
+  // every option on sale has a simulated provider who can take it, or a demo request for it could only ever fail
+  const covered = Math.max(1, Math.min(tiers.length, rows.length - 1));
+  tiers.forEach((t, i) => {
+    t[c.tier.base] = [250, 400, 500, 600][i % 4];
+    t[c.tier.perKm] = [120, 170, 210, 260][i % 4];
+    t[c.tier.perMin] = [20, 28, 35, 45][i % 4];
+    t[c.tier.minimum] = [500, 800, 1000, 1400][i % 4];
+    if (c.tier.active) t[c.tier.active] = i < covered;
+  });
+  const key = T ? (naturalKey(T) ?? 'id') : 'id';
+  if (T) nameTiers(model, catalog, T, tiers, key);
+  const flow = model.workflows.find((w) => w.subject === c.provider.entity);
+  // the first provider is the demo login, a person: they start not yet on shift. The others are simulated and working.
+  const resting = flow?.states.find((s) => !c.provider.states.includes(s) && s !== flow.initial && !flow.final.includes(s) && !/suspend|block|ban/i.test(s));
+  rows.forEach((row, i) => {
+    const [lat, lng] = nearby(r, centre);
+    row[c.provider.position.lat] = lat;
+    row[c.provider.position.lng] = lng;
+    if (c.provider.position.heading) row[c.provider.position.heading] = r.int(0, 359);
+    row[c.provider.position.seenAt] = 'now';
+    delete row[c.provider.slot];
+    // the demo login shares the first option with a simulated provider; the others take one each
+    if (tiers.length && c.provider.tier) row[c.provider.tier] = tiers[Math.max(0, i - 1) % covered][key];
+    if (flow) row.state = i === 0 ? (resting ?? c.provider.states[0]) : c.provider.states[0];
+    if (flow && P) stampRow(row, flow, P, r);
+    if (c.provider.simulated) row[c.provider.simulated] = i !== 0;
+  });
+  void users;
+  if (c.request.requester) for (const row of catalog[c.request.requester.entity] ?? []) delete row[c.request.requester.slot];
+  // the app's own list of places, when it has one: rows with a position and a name
+  const places = c.demo?.places;
+  if (places?.length) {
+    for (const e of model.entities) {
+      if (!e.field.has('lat') || !e.field.has('lng') || e.name === c.provider.entity || !e.field.has('address')) continue;
+      const k = naturalKey(e);
+      const fresh = places.map((p, i) => {
+        const row: Row = { ...(catalog[e.name]?.[i] ?? {}), name: p.name, address: p.address, lat: Math.round(p.lat * 1e6), lng: Math.round(p.lng * 1e6) };
+        if (k && k !== 'name') row[k] = slugify(p.name);
+        return row;
+      });
+      catalog[e.name] = fresh;
+    }
+  }
+}
+
 export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResult {
   const base = ROWS[opts.volume ?? 'medium'];
+  const written = isWritten(model);
+  const always = createdWith(model);
   const password = opts.password ?? 'demo1234';
   const domain = `${model.name}.dev`;
   const users: SeedUser[] = [];
@@ -155,6 +286,11 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
   const skipped: Record<string, string> = {};
 
   for (const e of order(model)) {
+    // a request or an offer only exists because someone asked: it can't be made up and still obey the rules
+    if (model.dispatch && [model.dispatch.request.entity, model.dispatch.offer.entity].includes(e.name)) {
+      skipped[e.name] = 'made by using the app';
+      continue;
+    }
     const r = stream(`${model.name}:${e.name}`);
     const key = naturalKey(e);
     // e.label lists the fields that label a row; the entity's own words come from its name
@@ -209,17 +345,29 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
       return out;
     };
 
+    const stamps = stream(`${model.name}:${e.name}:stamps`);
     const rows: Row[] = [];
     for (let i = 0; i < count; i++) {
       const row: Row = {};
+      // what the way to this row's state asks to be filled in always is (a provider's goes all the way to working)
+      const goal = model.dispatch?.provider.entity === e.name ? model.dispatch.provider.states[0] : states[rows.length % states.length];
+      const must = new Set(wf && goal ? [...movesTo(wf, goal).flatMap((t) => t.requireFields), ...filledOnTheWayTo(wf, goal)] : []);
       // a person for person-like rows; a row that belongs to a user takes that user's name
       let owner: SeedUser | undefined;
       if (userRel && role) owner = i === 0 && demo.get(role) ? demo.get(role) : newUser(role);
       const who: Person = owner ? { first: owner.firstName, last: owner.lastName } : { first: r.pick(L.FIRST_NAMES), last: r.pick(L.LAST_NAMES) };
-      const offset = r.int(-30, 45); // shared by start/end-like dates so an end follows its start
+      // shared by start/end-like dates so an end follows its start. Something that is booked at a time (a start and an end)
+      // sits in the weeks around today, and agrees with its state: done is behind us, under way is today, waiting is ahead
+      const booked = e.fields.some((x) => x.type === 'datetime' && START_MOMENT.test(x.name.toLowerCase())) && e.fields.some((x) => x.type === 'datetime' && END_MOMENT.test(x.name.toLowerCase()));
+      const undone = !!wf && !!goal && wf.final.includes(goal) && !/cancel|reject|declin|expire|void|refus/i.test(goal);
+      const offset = !booked ? r.int(-30, 45) : !wf || !goal ? r.int(-4, 9) : undone ? -r.int(1, 5) : wf.final.includes(goal) ? r.int(-4, 9) : goal === wf.initial ? r.int(0, 9) : 0;
       const span = r.int(1, 7);
       const startClock = clock(r);
-      const lasts = r.pick([30, 45, 60, 90]); // a start and end at moments (an appointment) are minutes apart
+      // a start and end at moments (an appointment) are minutes apart, unless the row says how many hours it lasts
+      const hoursField = booked ? e.fields.find((x) => x.type === 'int' && /^(hours|durationhours|numberofhours)$/i.test(x.name)) : undefined;
+      const hoursBound = hoursField ? boundsOf(e, hoursField.name) : {};
+      const hoursValue = hoursField ? r.int(Math.max(1, Math.ceil(hoursBound.min ?? 1)), Math.floor(hoursBound.max ?? 6)) : undefined;
+      const lasts = hoursValue !== undefined ? hoursValue * 60 : r.pick([30, 45, 60, 90]);
       // a lookup row is a short proper name ("Aspen"); a product reads "Classic Shoe"; anything else "Riverside Studio"
       const thing = lookup ? r.pick(L.PLACE_WORDS) : productish ? `${r.pick(L.ADJECTIVES)} ${Label}` : `${r.pick(L.PLACE_WORDS)} ${Label}`;
 
@@ -239,18 +387,29 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
           }
           const parent = catalog[f.target!];
           if (!parent?.length) continue;
-          if (f.optional && !r.chance(0.85)) continue;
+          if (f.optional && !must.has(f.name) && !r.chance(0.85)) continue;
           const t = model.entity.get(f.target!)!;
           const tk = naturalKey(t) ?? 'id';
           // people only see their own rows, and the first of them is the demo login: about a third go to them, so their area isn't empty
-          const theirs = i % 3 === 0 && [...e.scopes.values()].some((s) => s.via === f.name);
+          // a link a state needs (a booking's driver) goes to the demo login's own row too, so their screens aren't empty
+          const ownedTarget = t.fields.some((x) => x.type === 'relation' && x.external && x.unique);
+          const theirs = (i % 3 === 0 && [...e.scopes.values()].some((s) => s.via === f.name)) || (must.has(f.name) && ownedTarget && i % 2 === 0);
           row[f.name] = f.unique ? parent[i % parent.length][tk] : theirs ? parent[0][tk] : parent[(i + r.int(0, parent.length - 1)) % parent.length][tk];
           continue;
         }
+        // an optional field nothing ever fills in (a "started at" no step stamps) stays empty: no real row could have it
+        if (f.optional && !written(e.name, f.name) && f.type !== 'relation') continue;
         // optional fields: mostly filled; a field with a default is sometimes left to it
-        if (f.optional && !r.chance(0.8)) continue;
+        if (f.optional && !must.has(f.name) && !always.has(`${e.name}.${f.name}`) && !(booked && (START_MOMENT.test(f.name.toLowerCase()) || END_MOMENT.test(f.name.toLowerCase()))) && !r.chance(0.8)) continue;
         if (f.default !== undefined && r.chance(0.5)) continue;
-        const v = value(f, { r, i, who, person, thing, Label, model, e, offset, span, startClock, lasts, owner });
+        let v = f === hoursField ? hoursValue : value(f, { r, i, who, person, thing, Label, model, e, offset, span, startClock, lasts, owner });
+        if (typeof v === 'number' && f !== hoursField && (f.type === 'int' || f.type === 'money')) {
+          const b = boundsOf(e, f.name);
+          // only a value outside what the entity allows is replaced
+          const lo = b.min ?? 0;
+          const hi = b.max ?? Math.max(lo + 10, lo * 2);
+          if ((b.min !== undefined && v < b.min) || (b.max !== undefined && v > b.max)) v = r.int(Math.ceil(lo), Math.floor(hi));
+        }
         if (v !== undefined) row[f.name] = unique(f, v, i);
       }
       // derived after the rest: a slug from the row's own name or title
@@ -277,13 +436,17 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
       if (clash() >= 0) continue;
       groups.forEach((g, gi) => { const k = groupKey(g, row, e); if (k !== null) taken[gi].add(k); });
       if (states.length) row.state = states[rows.length % states.length];
+      if (states.length && wf) stampRow(row, wf, e, stamps);
       if (!key) row.id = `seed-${slugify(words(e.name))}-${rows.length + 1}`;
       else if (row[key] === undefined) row[key] = unique(e.field.get(key)!, `${slugify(Label)}-${rows.length + 1}`, i);
       rows.push(row);
     }
+    separateOverlaps(e, rows, catalog, model);
     catalog[e.name] = rows;
   }
 
+  seedDispatch(model, catalog, users);
+  planValues(model, catalog);
   const counts = Object.fromEntries(Object.entries(catalog).map(([k, v]) => [k, v.length]));
   return { users, catalog, counts, skipped };
 }
@@ -304,6 +467,72 @@ function groupKey(g: string[], row: Row, e: EntityModel): string | null {
 
 function f_selfRequired(e: EntityModel) {
   return e.fields.some((f) => f.type === 'relation' && !f.external && f.target === e.name && !f.optional);
+}
+
+/**
+ * The worked numbers written down before the app was designed (specs/<app>/behaviours.json: "3000 an hour and a 1000 fee, 2 hours, makes
+ * 7000"): the rows those numbers describe start with them, so the demo's prices are ones a person already agreed to.
+ */
+function planValues(model: AppModel, catalog: Record<string, Row[]>): void {
+  let calcs: { examples?: { given?: Record<string, number> }[] }[] = [];
+  try {
+    calcs = (JSON.parse(readFileSync(join(model.specDir, 'behaviours.json'), 'utf8')) as { calculations?: typeof calcs }).calculations ?? [];
+  } catch {
+    return;
+  }
+  const numeric = (e: EntityModel, k: string) => ['int', 'money'].includes(e.field.get(k)?.type ?? '');
+  for (const k of calcs) {
+    const given = (k.examples ?? []).map((x) => x.given ?? {});
+    const names = [...new Set(given.flatMap((g) => Object.keys(g)))];
+    // the table that holds most of this calculation's names (two at least): a price list, not a booking that only has the hours
+    const holds = model.entities
+      .filter((e) => !e.workflow)
+      .map((e) => ({ e, keys: names.filter((n) => numeric(e, n)) }))
+      .filter((x) => x.keys.length >= 2)
+      .sort((a, b) => b.keys.length - a.keys.length);
+    if (!holds.length || (holds[1] && holds[1].keys.length === holds[0].keys.length)) continue;
+    const { e, keys } = holds[0];
+    const tuples = new Map<string, Record<string, number>>();
+    for (const g of given) {
+      const t = Object.fromEntries(keys.filter((n) => g[n] !== undefined).map((n) => [n, g[n]]));
+      if (Object.keys(t).length === keys.length) tuples.set(JSON.stringify(t), t);
+    }
+    const rows = catalog[e.name] ?? [];
+    [...tuples.values()].slice(0, rows.length).forEach((t, i) => Object.assign(rows[i], t));
+  }
+}
+
+const momentAt = (v: unknown): number | undefined => {
+  const m = /^now([+-]\d+)d@(\d{2}):(\d{2})$/.exec(String(v));
+  return m ? Number(m[1]) * 1440 + Number(m[2]) * 60 + Number(m[3]) : undefined;
+};
+
+/** Nobody is in two bookings at once: where two rows put the same person at overlapping times, the later one goes to someone free. */
+function separateOverlaps(e: EntityModel, rows: Row[], catalog: Record<string, Row[]>, model: AppModel): void {
+  const start = e.fields.find((x) => x.type === 'datetime' && START_MOMENT.test(x.name.toLowerCase()));
+  const end = e.fields.find((x) => x.type === 'datetime' && END_MOMENT.test(x.name.toLowerCase()));
+  if (!start || !end) return;
+  for (const f of e.fields) {
+    if (f.type !== 'relation' || f.external || f.target === e.name) continue;
+    const t = model.entity.get(f.target!);
+    // people and things that can be booked have a login or are linked to by bookings: only owned rows (a driver, a customer)
+    if (!t || !t.fields.some((x) => x.type === 'relation' && x.external && x.unique)) continue;
+    const key = naturalKey(t) ?? 'id';
+    const everyone = (catalog[f.target!] ?? []).map((p) => String(p[key]));
+    const busy = new Map<string, [number, number][]>();
+    const free = (who: string, a: number, b: number) => !(busy.get(who) ?? []).some(([x, y]) => a < y && x < b);
+    for (const row of rows) {
+      const a = momentAt(row[start.name]);
+      const b = momentAt(row[end.name]);
+      let who = row[f.name] as string | undefined;
+      if (!who || a === undefined || b === undefined) continue;
+      if (!free(who, a, b)) {
+        const other = everyone.find((p) => free(p, a, b));
+        if (other) row[f.name] = who = other;
+      }
+      busy.set(who, [...(busy.get(who) ?? []), [a, b]]);
+    }
+  }
 }
 
 /** A row cycle over the states: the initial state most, the final ones least. */
@@ -331,6 +560,13 @@ function value(f: FieldModel, c: Ctx): unknown {
     case 'boolean':
       return has(n, 'active', 'enabled', 'published', 'available', 'visible', 'verified', 'approved', 'open') ? r.chance(0.85) : r.chance(0.3);
     case 'int':
+      // a place on the map, stored in degrees × 1,000,000: around the demo's city, never a stray small number
+      if (/(^|[a-z])(lat|latitude)$/i.test(f.name) || /(^|[a-z])(lng|lon|long|longitude)$/i.test(f.name)) {
+        const centre = c.model.dispatch?.demo?.center ?? cityCentre(c.model.timezone) ?? [51.5074, -0.1278];
+        const [la, ln] = nearby(r, centre);
+        return /(lat|latitude)$/i.test(f.name) ? la : ln;
+      }
+      if (has(n, 'passenger', 'guest', 'adult', 'traveller', 'traveler', 'headcount', 'partysize')) return r.int(1, 4);
       if (has(n, 'stock')) return r.int(0, 80);
       if (has(n, 'quantity', 'qty', 'units', 'count', 'items')) return r.int(1, 12);
       if (has(n, 'hour')) return r.int(7, 20);
@@ -362,7 +598,12 @@ function value(f: FieldModel, c: Ctx): unknown {
       if (has(n, 'birth', 'dob')) return rel(-(18 + r.int(0, 60)) * 365 - r.int(0, 300));
       const moments = f.type === 'datetime' && c.e.fields.some((x) => x.type === 'datetime' && START_MOMENT.test(x.name.toLowerCase())) && c.e.fields.some((x) => x.type === 'datetime' && END_MOMENT.test(x.name.toLowerCase()));
       if (moments && START_MOMENT.test(n)) return rel(c.offset, c.startClock);
-      if (moments && END_MOMENT.test(n)) return rel(c.offset, later(c.startClock, c.lasts));
+      if (moments && END_MOMENT.test(n)) {
+        // it may run past midnight: the end is on the next day then
+        const [sh, sm] = c.startClock.split(':').map(Number);
+        const total = sh * 60 + sm + c.lasts;
+        return rel(c.offset + Math.floor(total / 1440), later('00:00', total % 1440));
+      }
       if (has(n, 'end', 'until', 'checkout', 'departure', 'finish', 'return')) return rel(c.offset + c.span, time);
       if (has(n, 'start', 'begin', 'checkin', 'arrival', 'scheduled', 'appointment', 'event', 'booking', 'slot')) return rel(c.offset, time);
       if (has(n, 'due', 'deadline', 'expire', 'expiry', 'renew', 'next', 'review')) return rel(r.chance(0.7) ? r.int(1, 45) : -r.int(1, 20), time);

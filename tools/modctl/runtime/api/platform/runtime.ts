@@ -37,6 +37,7 @@ export class Runtime {
   private firer?: Firer;
   /** The stay engine, for compiled `stay` steps (set by StayEngine itself; absent in apps without stays). */
   stay?: import('./stay').StayEngine;
+  dispatch?: import('./dispatch').DispatchEngine;
 
   constructor(
     readonly clock: Clock,
@@ -48,6 +49,13 @@ export class Runtime {
 
   attach(firer: Firer): void {
     this.firer = firer;
+  }
+
+  /** One of the app's checked TypeScript functions (a `call` expression). */
+  fn(name: string): (...a: unknown[]) => any {
+    const f = this.registry.functions.get(name);
+    if (!f) throw new Error(`unknown function ${name}`);
+    return f as (...a: unknown[]) => any;
   }
 
   // ── time ────────────────────────────────────────────────────────────────────

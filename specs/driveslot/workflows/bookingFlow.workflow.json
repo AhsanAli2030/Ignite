@@ -1,0 +1,156 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "label": "Booking",
+  "subject": "Booking",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "ASSIGNED", "ON_TRIP", "COMPLETED", "CANCELLED"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "assign",
+      "label": "Assign driver",
+      "from": ["REQUESTED", "ASSIGNED"],
+      "to": "ASSIGNED",
+      "roles": "ADMIN",
+      "input": {"driver": {"type": "ref", "entity": "Driver", "required": true, "label": "Driver"}},
+      "effects": [
+        {"update": "Driver", "where": {"id": "$input.driver", "active": true, "vehicleClass": "$row.vehicleClass"}, "set": {"assignLockAt": "$now"}, "require": true, "message": "The driver must be taking bookings and be of the booking's vehicle class."},
+        {
+          "find": "Booking",
+          "where": {"driver": "$input.driver", "state": ["ASSIGNED", "ON_TRIP"], "id": {"ne": "$row.id"}, "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That driver already has a booking at that time."},
+        {
+          "find": "TimeOff",
+          "where": {"driver": "$input.driver", "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+          "as": "off",
+          "require": false
+        },
+        {"assert": {"$off": {"isNull": true}}, "message": "That driver is on time off then."},
+        {"find": "Driver", "id": "$input.driver", "as": "d"},
+        {"set": {"driver": "$input.driver"}},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "A driver has been assigned to your booking on {datetime:startsAt}",
+          "link": "bookingDetail"
+        }},
+        {"notify": {"to": "$d.user", "title": "You have a new booking on {datetime:startsAt}", "link": "bookingDetail"}}
+      ],
+      "implements": ["R9", "R10", "R11", "R12", "R13", "R24"]
+    },
+    {"action": "unassign", "label": "Take the driver off", "from": "ASSIGNED", "to": "REQUESTED", "roles": "ADMIN", "effects": [{"set": {"driver": null}}], "implements": ["R9"]},
+    {
+      "action": "start",
+      "label": "Start trip",
+      "from": "ASSIGNED",
+      "to": "ON_TRIP",
+      "roles": "DRIVER",
+      "pre": {"where": [
+        {"test": {"$row.driver": "$actor.driver.id"}, "message": "Only the assigned driver can start this trip.", "status": 403},
+        {"test": {"$row.startsAt": {"lte": {"shift": ["$now", "PT30M"]}}}, "message": "A trip can start no earlier than 30 minutes before its start time."}
+      ]},
+      "implements": ["R20", "R21"]
+    },
+    {
+      "action": "complete",
+      "label": "Complete trip",
+      "from": "ON_TRIP",
+      "to": "COMPLETED",
+      "roles": "DRIVER",
+      "pre": {"where": [
+        {"test": {"$row.driver": "$actor.driver.id"}, "message": "Only the assigned driver can complete this trip.", "status": 403}
+      ]},
+      "effects": [
+        {"set": {"driverShare": {"mulDiv": ["$row.price", 80, 100], "round": "halfUp"}}},
+        {"find": "Driver", "id": "$row.driver", "as": "d"},
+        {
+          "set": {"earned": {"add": [{"coalesce": ["$d.earned", 0]}, {"mulDiv": ["$row.price", 80, 100], "round": "halfUp"}]}, "tripsDone": {
+            "add": [{"coalesce": ["$d.tripsDone", 0]}, 1]
+          }},
+          "on": "$d"
+        }
+      ],
+      "implements": ["R21", "R22", "R23"]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel booking",
+      "from": ["REQUESTED", "ASSIGNED"],
+      "to": "CANCELLED",
+      "roles": "CUSTOMER|ADMIN",
+      "pre": {"where": [
+        {"test": {"any": [{"$actor.role": "ADMIN"}, {"$row.customer": "$actor.customer.id"}]}, "message": "You can only cancel your own bookings.", "status": 403}
+      ]},
+      "effects": [
+        {"if": {"$row.startsAt": {"lt": {"shift": ["$now", "PT24H"]}}}, "then": [{"set": {"cancelFee": {"mulDiv": ["$row.price", 1, 2], "round": "floor"}}}], "else": [{"set": {"cancelFee": 0}}]},
+        {"notify": {
+          "to": {"roles": ["ADMIN"]},
+          "title": "Booking on {datetime:startsAt} was cancelled",
+          "link": "bookingDetail"
+        }},
+        {"if": {"$row.driver": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": "$row.driver.user",
+            "title": "Booking on {datetime:startsAt} was cancelled",
+            "link": "bookingDetail"
+          }}
+        ]}
+      ],
+      "ui": {"confirm": "Cancel this booking? Cancelling less than 24 hours before the start costs half the price.", "danger": true},
+      "implements": ["R17", "R18", "R19", "R25"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "createBooking",
+      "label": "Reserve a car",
+      "roles": "CUSTOMER",
+      "input": {"vehicleClass": {"type": "ref", "entity": "VehicleClass", "required": true, "label": "Vehicle class"}, "pickup": {"type": "string", "required": true, "label": "Pickup"}, "pickupLat": {"type": "int", "required": true}, "pickupLng": {"type": "int", "required": true}, "dropoff": {"type": "string", "required": true, "label": "Drop-off"}, "dropoffLat": {"type": "int", "required": true}, "dropoffLng": {"type": "int", "required": true}, "startsAt": {"type": "datetime", "required": true, "label": "Starts"}, "hours": {"type": "int", "required": true, "min": 2, "max": 12, "label": "Hours"}, "passengers": {"type": "int", "label": "Passengers"}, "notes": {
+        "type": "text",
+        "label": "Notes"
+      }},
+      "pre": {"where": [
+        {"test": {"$input.startsAt": {"gte": {"shift": ["$now", "PT2H"]}}}, "message": "A booking must start at least 2 hours from now."}
+      ]},
+      "steps": [
+        {"find": "VehicleClass", "id": "$input.vehicleClass", "as": "vc"},
+        {"assert": {"$vc.active": true}, "message": "That vehicle class is not on sale."},
+        {
+          "assert": {"any": [
+            {"$input.passengers": {"isNull": true}},
+            {"$input.passengers": {"gte": 1, "lte": "$vc.seats"}}
+          ]},
+          "message": "Passengers must be at least 1 and no more than the seats of the vehicle class."
+        },
+        {
+          "create": "Booking",
+          "data": {"customer": "$actor.customer.id", "vehicleClass": "$input.vehicleClass", "pickup": "$input.pickup", "pickupLat": "$input.pickupLat", "pickupLng": "$input.pickupLng", "dropoff": "$input.dropoff", "dropoffLat": "$input.dropoffLat", "dropoffLng": "$input.dropoffLng", "startsAt": "$input.startsAt", "hours": "$input.hours", "endsAt": {"shift": ["$input.startsAt", {"hours": "$input.hours"}]}, "passengers": "$input.passengers", "notes": "$input.notes", "price": {"add": [{"mul": ["$vc.hourlyRate", "$input.hours"]}, "$vc.bookingFee"]}},
+          "as": "b"
+        }
+      ],
+      "returns": {"id": "$b.id", "message": "Booking requested."},
+      "implements": ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8"]
+    },
+    {
+      "name": "addTimeOff",
+      "label": "Add time off",
+      "roles": "DRIVER",
+      "input": {"startsAt": {"type": "datetime", "required": true, "label": "From"}, "endsAt": {"type": "datetime", "required": true, "label": "Until"}, "reason": {"type": "string", "label": "Reason"}},
+      "pre": {"where": [
+        {"test": {"$input.endsAt": {"gt": "$input.startsAt"}}, "message": "Time off must end after it starts."}
+      ]},
+      "steps": [
+        {
+          "create": "TimeOff",
+          "data": {"driver": "$actor.driver.id", "startsAt": "$input.startsAt", "endsAt": "$input.endsAt", "reason": "$input.reason"},
+          "as": "t"
+        }
+      ],
+      "returns": {"id": "$t.id", "message": "Time off added."},
+      "implements": ["R26", "R27", "R28"]
+    }
+  ]
+}

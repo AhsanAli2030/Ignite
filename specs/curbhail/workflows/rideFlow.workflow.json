@@ -1,0 +1,449 @@
+{
+  "kind": "stateMachine",
+  "name": "rideFlow",
+  "label": "Ride",
+  "subject": "Ride",
+  "initial": "REQUESTED",
+  "states": [
+    "REQUESTED",
+    "ACCEPTED",
+    "ARRIVED",
+    "IN_PROGRESS",
+    "COMPLETED",
+    "CANCELLED",
+    "NO_DRIVER"
+  ],
+  "final": [
+    "COMPLETED",
+    "CANCELLED",
+    "NO_DRIVER"
+  ],
+  "transitions": [
+    {
+      "action": "accept",
+      "label": "Accept",
+      "from": "REQUESTED",
+      "to": "ACCEPTED",
+      "roles": "system",
+      "input": {
+        "driver": {
+          "type": "ref",
+          "entity": "DriverProfile",
+          "required": true
+        }
+      },
+      "effects": [
+        {
+          "find": "DriverProfile",
+          "id": "$input.driver",
+          "as": "d",
+          "require": true
+        },
+        {
+          "set": {
+            "driver": "$input.driver",
+            "assignedAt": "$now",
+            "driverName": "$d.name",
+            "driverCar": "$d.car",
+            "driverPlate": "$d.plate"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.rider.user",
+            "title": "{$d.name} is on the way",
+            "body": "{$d.car}, plate {$d.plate}",
+            "link": "bookRide"
+          }
+        },
+        {
+          "use": "withdrawOffers"
+        }
+      ],
+      "implements": [
+        "R18",
+        "R19",
+        "R24"
+      ]
+    },
+    {
+      "action": "noDriver",
+      "label": "No driver found",
+      "from": "REQUESTED",
+      "to": "NO_DRIVER",
+      "roles": "system",
+      "effects": [
+        {
+          "use": "withdrawOffers"
+        },
+        {
+          "notify": {
+            "to": "$row.rider.user",
+            "title": "No driver found",
+            "body": "Please try booking again.",
+            "link": "bookRide"
+          }
+        }
+      ],
+      "implements": [
+        "R23"
+      ]
+    },
+    {
+      "action": "arrive",
+      "label": "I've arrived",
+      "from": "ACCEPTED",
+      "to": "ARRIVED",
+      "roles": "DRIVER|system",
+      "effects": [
+        {
+          "set": {
+            "arrivedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.rider.user",
+            "title": "Your driver has arrived",
+            "body": "Meet them at {pickup}.",
+            "link": "bookRide"
+          }
+        }
+      ],
+      "implements": [
+        "R25"
+      ]
+    },
+    {
+      "action": "start",
+      "label": "Start trip",
+      "from": "ARRIVED",
+      "to": "IN_PROGRESS",
+      "roles": "DRIVER|system",
+      "effects": [
+        {
+          "set": {
+            "startedAt": "$now"
+          }
+        }
+      ],
+      "implements": [
+        "R25"
+      ]
+    },
+    {
+      "action": "complete",
+      "label": "Complete",
+      "from": "IN_PROGRESS",
+      "to": "COMPLETED",
+      "roles": "DRIVER|system",
+      "effects": [
+        {
+          "set": {
+            "completedAt": "$now",
+            "commissionCents": {
+              "mulDiv": [
+                "$row.fare",
+                "$row.commissionBps",
+                10000
+              ],
+              "round": "halfUp"
+            }
+          }
+        },
+        {
+          "set": {
+            "earningCents": {
+              "sub": [
+                "$row.fare",
+                "$row.commissionCents"
+              ]
+            }
+          }
+        },
+        {
+          "adjust": "DriverProfile",
+          "id": "$row.driver.id",
+          "field": "earnedCents",
+          "by": "$row.earningCents"
+        },
+        {
+          "adjust": "DriverProfile",
+          "id": "$row.driver.id",
+          "field": "ridesCompleted",
+          "by": 1
+        },
+        {
+          "adjust": "Rider",
+          "id": "$row.rider.id",
+          "field": "ridesTaken",
+          "by": 1
+        },
+        {
+          "use": "withdrawOffers"
+        },
+        {
+          "notify": {
+            "to": "$row.rider.user",
+            "title": "You have arrived",
+            "body": "Your fare was {money:fare}.",
+            "link": "bookRide"
+          }
+        }
+      ],
+      "ui": {
+        "successToast": "Trip complete."
+      },
+      "implements": [
+        "R25",
+        "R28",
+        "R30",
+        "R31"
+      ]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": [
+        "REQUESTED",
+        "ACCEPTED",
+        "ARRIVED"
+      ],
+      "to": "CANCELLED",
+      "roles": "RIDER|ADMIN",
+      "effects": [
+        {
+          "set": {
+            "cancelledAt": "$now",
+            "cancelReason": "$note"
+          }
+        },
+        {
+          "if": {
+            "$row.arrivedAt": {
+              "isNull": false
+            },
+            "$now": {
+              "gt": {
+                "shift": [
+                  "$row.arrivedAt",
+                  {
+                    "minutes": 2
+                  }
+                ]
+              }
+            }
+          },
+          "then": [
+            {
+              "set": {
+                "cancelFeeCents": "$row.feePolicyCents"
+              }
+            }
+          ]
+        },
+        {
+          "use": "withdrawOffers"
+        },
+        {
+          "if": {
+            "$row.driver": {
+              "isNull": false
+            }
+          },
+          "then": [
+            {
+              "notify": {
+                "to": "$row.driver.user",
+                "title": "The rider cancelled",
+                "body": "Ride {number}.",
+                "link": "driverHome"
+              }
+            }
+          ]
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this ride?",
+        "danger": true
+      },
+      "implements": [
+        "R26",
+        "R27",
+        "R28"
+      ]
+    },
+    {
+      "action": "driverCantMake",
+      "label": "I can't take this ride",
+      "from": [
+        "ACCEPTED",
+        "ARRIVED"
+      ],
+      "to": "REQUESTED",
+      "roles": "DRIVER",
+      "pre": {
+        "requireNote": "Why can't you take it?"
+      },
+      "effects": [
+        {
+          "set": {
+            "driver": null,
+            "assignedAt": null,
+            "arrivedAt": null,
+            "driverName": null,
+            "driverCar": null,
+            "driverPlate": null,
+            "searchingSince": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.rider.user",
+            "title": "Finding you another driver",
+            "body": "Your driver could not make it.",
+            "link": "bookRide"
+          }
+        }
+      ],
+      "ui": {
+        "danger": true
+      },
+      "implements": [
+        "R24"
+      ]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "requestRide",
+      "label": "Book a ride",
+      "roles": "RIDER",
+      "input": {
+        "rideType": {
+          "type": "ref",
+          "entity": "RideType",
+          "where": {
+            "active": true
+          },
+          "required": true,
+          "label": "Ride type"
+        },
+        "pickup": {
+          "type": "string",
+          "required": true,
+          "label": "Pickup"
+        },
+        "pickupLat": {
+          "type": "int",
+          "required": true
+        },
+        "pickupLng": {
+          "type": "int",
+          "required": true
+        },
+        "dropoff": {
+          "type": "string",
+          "required": true,
+          "label": "Drop-off"
+        },
+        "dropoffLat": {
+          "type": "int",
+          "required": true
+        },
+        "dropoffLng": {
+          "type": "int",
+          "required": true
+        }
+      },
+      "steps": [
+        {
+          "find": "RideType",
+          "id": "$input.rideType",
+          "where": {
+            "active": true
+          },
+          "as": "t",
+          "require": true,
+          "message": "That ride type isn't available."
+        },
+        {
+          "dispatch": {
+            "quote": {
+              "tier": "$input.rideType",
+              "pickupLat": "$input.pickupLat",
+              "pickupLng": "$input.pickupLng",
+              "dropoffLat": "$input.dropoffLat",
+              "dropoffLng": "$input.dropoffLng"
+            }
+          },
+          "as": "q"
+        },
+        {
+          "create": "Ride",
+          "data": {
+            "rider": "$actor.rider.id",
+            "rideType": "$input.rideType",
+            "pickup": "$input.pickup",
+            "pickupLat": "$input.pickupLat",
+            "pickupLng": "$input.pickupLng",
+            "dropoff": "$input.dropoff",
+            "dropoffLat": "$input.dropoffLat",
+            "dropoffLng": "$input.dropoffLng",
+            "distanceM": "$q.distanceM",
+            "durationS": "$q.durationS",
+            "fare": "$q.fareCents",
+            "commissionBps": {
+              "mul": [
+                "$t.commissionPercent",
+                100
+              ]
+            },
+            "feePolicyCents": "$t.cancellationFee"
+          },
+          "as": "r"
+        },
+        {
+          "update": "Rider",
+          "where": {
+            "id": "$actor.rider.id",
+            "currentRide": {
+              "isNull": true
+            }
+          },
+          "set": {
+            "currentRide": "$r.id"
+          },
+          "require": true,
+          "message": "You already have a ride in progress."
+        }
+      ],
+      "returns": {
+        "id": "$r.id",
+        "message": "Looking for a driver."
+      },
+      "implements": [
+        "R1",
+        "R3",
+        "R4",
+        "R5",
+        "R6",
+        "R7"
+      ]
+    }
+  ],
+  "fragments": {
+    "withdrawOffers": [
+      {
+        "transition": {
+          "workflow": "offerFlow",
+          "action": "expire",
+          "targets": "$row.offers",
+          "when": [
+            "PENDING"
+          ]
+        }
+      }
+    ]
+  }
+}

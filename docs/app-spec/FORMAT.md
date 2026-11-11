@@ -483,7 +483,7 @@ templates read them as `$page.<name>`.
   `source: "public"` reads it through the anonymous `/shop` API, so `by` must use `ui.publicKey`.
 - `{ "principal": "Customer" }` loads the signed-in person's own row: a role's scope principal (§3.2), or any
   record that is one per user (a `unique` relation to `User`, e.g. a `CustomerProfile`), which gets its own
-  `GET /<app>/me/<entity>`. Anything else is a check error. Add `"detail": true` to load its detail includes as well.
+  `GET /<app>/me/<entity>`. Anything else is a check error. Add `"detail": true` to load its detail includes as well. Add `"live": 3` to read a record again every 3 seconds, for one someone else is changing.
 
 **`roles`** narrows the surface's access, and is enforced: anyone signed in without one of the page's roles is
 sent to their own landing page (`auth.landing`) before the page loads. So each role's landing page must be one it
@@ -861,6 +861,11 @@ name). HTML's content rules are checked:
 - **`range`** is `{ "days": 7, "from"?: "today" | "$path" }`: the rows whose `ui.dateField` falls within
   that many days from `from` (local midnight today by default).
 - **`period`** (`"today"`, `"7d"` or `"30d"`) is a `stat`'s time window.
+- **A read:** `{ "read": "dispatch.quote", "input": { "pickupLat": "$form.pickupLat", … } }`. These are rows the server works
+  out for this moment rather than rows of a table, and any `each`, `map` or `choice` can list them. An `input` may be a `$path`:
+  the read waits until its required inputs are known and runs again when they change, so a price follows the form with no
+  arithmetic in the browser. References to a read's rows are checked like any other, and a `choice` over rows that stand for a
+  real entity fills a reference to it.
 
 A path crosses at most one relation, and a related row carries only its label fields (on a public
 source, its public fields). Copy anything else onto the row, or `load` the record.
@@ -1145,13 +1150,13 @@ Every input also takes `label`.
 | Rule | Meaning |
 |---|---|
 | `requireNote: true \| "<prompt>"` | A non-empty note is required. It is stored in history and read as `$note`. |
-| `requireFields: [field…]` | These subject fields must be set. |
+| `requireFields: [field…]` | These subject fields must be set: already on the record, or sent with the move (`fields`, and its dialog asks for them). |
 | `where: [{ test, message, status? }]` | An absolute predicate (§7.3) that must hold. |
 | `exists` / `notExists: [{ entity, where, message, status? }]` | Some row must (or must not) match an entity-relative predicate. |
 | `within: [{ since, for, message }]` | `$now` must be within `for` (a duration) of the `since` datetime path. |
 
-A failure returns `status` (default **409**) with `message`, except for a missing note or missing
-`requireFields`, which return **400** because they are bad input.
+A failure returns `status` (default **409**) with `message`, except for a missing note, which returns
+**400** because it is bad input.
 
 When the UI lists available actions (`GET …/:id/actions`), each action is evaluated against these
 rules. A disabled action is shown with its reason.
@@ -1290,6 +1295,65 @@ Date-range bookings of a resource (homes, rooms, desks, equipment), race-free:
 - **Booking** is an ordinary procedure: quote → create the reservation → hold → charge
   (`onFailure: assert` rolls everything back) → confirm by a system transition when instant.
 
+### 5.9 The `dispatch` capability
+
+On-demand matching: a request is offered to the nearest free providers for a few seconds at a time until one accepts
+(ride-hailing, delivery, couriers, home services). The spec maps it onto the app's own entities:
+
+```jsonc
+{ "kind": "dispatch", "name": "rides",
+  "request":  { "entity": "Ride", "tier": "rideType", "pickup": ["pickupLat", "pickupLng"], "dropoff": ["dropoffLat", "dropoffLng"], "provider": "driver",
+                "searching": "MATCHING", "since": "searchingSince", "noneFound": "noDrivers", "onboard": ["IN_PROGRESS"],
+                "requester": { "entity": "Rider", "slot": "currentRide" } },
+  "provider": { "entity": "Driver", "tier": "rideType", "position": { "lat": "lat", "lng": "lng", "seenAt": "seenAt", "heading": "heading" },
+                "slot": "currentRide", "states": ["ONLINE"], "simulated": "isSimulated" },
+  "offer":    { "entity": "Offer", "request": "ride", "provider": "driver", "expiresAt": "expiresAt", "pending": "PENDING", "expire": "expire",
+                "copy": { "pickupAddress": "pickupAddress", "fareCents": "fareCents" } },   // what a provider may read before accepting
+  "tier":     { "entity": "RideType", "base": "baseCents", "perKm": "perKmCents", "perMin": "perMinCents", "minimum": "minCents", "active": "active" },
+  "match":    { "batch": 2, "offerFor": "PT15S", "radiusM": [2000, 16000], "widenEvery": "PT20S", "staleAfter": "PT45S", "giveUpAfter": "PT3M" },
+  "travel":   { "roadFactorPct": 130, "speedKph": 30 },
+  "simulate": { "accept": "accept", "arrive": "arrive", "start": "start", "complete": "complete" },
+  "demo":     { "center": [51.5074, -0.1278], "places": [{ "name": "…", "address": "…", "lat": 51.53, "lng": -0.12 }] } }   // where the demo data goes
+```
+
+- **Places** are `int` columns, degrees × 1,000,000. **Distance** is the straight line times `roadFactorPct`; time follows from `speedKph`. There is no road routing.
+- **Matching** is a tick every 2 seconds that keeps nothing in memory, so a restart carries on. A provider is offered work only if they are in one of `states`, have nothing in `slot`, sent a position within `staleAfter`, match the tier and are inside the radius, which doubles every `widenEvery`. The `batch` nearest get it at once; the first to accept takes it. After `giveUpAfter` the system runs `noneFound`.
+- **Offers are ordinary rows with their own state machine.** `Offer` needs `"unique": [["ride", "driver"]]`. Accepting is a normal transition whose effects claim the provider's slot (`update` with `require`) and fire the request's assignment (`transition` with `require`), so roles, scopes, history and buttons all work as usual.
+- **Slots are freed for you.** Every transition of the request's state machine into a final state frees both slots, and one back into `searching` frees the provider's.
+- **Reads** a view can list (§4.9): `dispatch.quote` (public: `pickupLat`, `pickupLng`, `dropoffLat`, `dropoffLng`; a row per tier with its fields, `fareCents`, `distanceM`, `km`, `minutes`, `etaS`, `etaMin`), `dispatch.track` (`request`; the parties only: rows `pickup`, `dropoff` and `provider` with `kind`, `lat`, `lng` in degrees, `heading`, `ageS`, `etaS`, `etaMin`, `label`) and `dispatch.nearby` (the free providers, unnamed).
+- **Routes:** `POST /<app>/dispatch/position` (the provider's own browser, through the `locationReporter` element; one small write, no history), `GET /<app>/reads/<name>` and `GET /<app>/time`.
+- **The demo simulator** runs only with `APP_DISPATCH_SIM=on` (generated dev projects set it): providers with the `simulated` field set answer offers and drive the job through the `simulate` actions, so one person can watch a whole trip.
+- Every app with this capability also gets the checks `DP1`–`DP6` in `app:test`.
+
+### 5.10 Checked TypeScript modules
+
+For the one thing steps can't express. Modules live in `specs/<app>/code/api/` and are copied into the project.
+
+A **procedure** runs a module instead of steps. It declares its roles and inputs as usual, so its callers are still checked:
+
+```jsonc
+{ "name": "settle", "label": "Settle up", "roles": "ADMIN", "code": "settle", "input": { "weeks": { "type": "int", "required": true } } }
+```
+
+```ts
+// specs/<app>/code/api/settle.ts
+import type { CodeCtx } from '../../platform/code';
+
+export async function run(c: CodeCtx<{ weeks: number }>) {
+  if (c.input.weeks < 1) c.fail(409, 'At least one week');
+  return { done: await c.tx.payout.count() };
+}
+```
+
+A **function** is declared in a `kind: "code"` file and called from any expression:
+
+```jsonc
+{ "kind": "code", "name": "helpers", "functions": [{ "name": "triple", "file": "maths", "args": ["int"], "returns": "int", "why": "…" }] }
+// used as { "call": "triple", "args": ["$input.n"] }
+```
+
+A module gets the transaction, the actor, its input, the record, the time, the settings and `fail`. It may import only `../../platform/code`, `zod` and its neighbours, and may not use `process`, `fetch`, `eval` or `require`: `app:check` refuses it otherwise. That catches mistakes and is not a sandbox, because a module runs inside the API. The project's compiler checks the code itself.
+
 ---
 
 ## 6. Steps
@@ -1302,7 +1366,7 @@ the caller's database transaction.
 |---|---|---|
 | `assert` | `{ "assert": <predicate>, "message": "…", "status": 409 }` | Stop with `status` unless the predicate holds. |
 | `set` | `{ "set": { field: expr }, "on": "$alias"? }` | Write fields on the subject (or on an alias, or on `$actor.<principal>`). |
-| `update` | `{ "update": "Model", "where": <entity predicate>, "set": { … } }` | Bulk update. |
+| `update` | `{ "update": "Model", "where": <entity predicate>, "set": { … }, "require"?: true, "message"?: "…", "status"?: 409 }` | Bulk update. With `require`, it is an **atomic claim**: the condition is decided by the database as it writes, so of two people at the same moment exactly one succeeds and the other is stopped with `message`. Use it for "one active ride per person". A rule that reads first and writes afterwards can be passed by both. |
 | `adjust` | `{ "adjust": "Model", "id": expr, "field": "stockOnHand", "by": expr, "min": 0, "max": expr?, "message": "…", "as": "alias"? }` | Guarded atomic increment or decrement. If the result would leave `[min, max]`, nothing is written and 409 is returned. `$alias.before` / `$alias.after` hold the values. |
 | `create` | `{ "create": "Model", "data": { … }, "as": "alias"? }` | Create a row. Numbering is applied. A workflow subject starts in its initial state with a history entry. |
 | `find` | `{ "find": "Model", "id"?: expr, "where"?: <entity predicate>, "orderBy"?: "field:desc", "as": "alias", "require"?: false, "message"?: "…" }` | Load one row into an alias. A missing row stops with a 409 and `message`, unless `"require": false` or a later step tests the alias with `isNull` (then it is simply empty). |
@@ -1312,6 +1376,7 @@ the caller's database transaction.
 | `notify` | `{ "notify": { "to": "$row.customer.user" \| { "roles": ["SUPPORT"] } \| [ … ], "title": "<template>", "body"?: "<template>", "link"?: "<page id>" } }` | In-app notification. The link opens that page for the subject record. |
 | `aggregate` | `{ "aggregate": { "entity": "Product", "id": "$row.product", "set": { "ratingAvg": { "fn": "avg", "of": "Review.rating", "via": "product", "where": { "state": ["PUBLISHED"] }, "scale": 10 } } } }` | Recompute `count`, `sum`, `avg`, `min` or `max` over a relation into a field. `of` is `Child.field` (`Child` alone for `count`); `via` is the child's relation back to the parent. `scale` stores `avg × scale` as an integer. |
 | `charge` | `{ "charge": { "amount": "$row.amountCents", "card": "$input.card", "reference": expr?, "onSuccess": [ … ], "onFailure": [ … ] } }` | Call the payment gateway. `$charge.reference`, `.brand`, `.last4`, `.message` and `.code` are available in both branches. |
+| `dispatch` | `{ "dispatch": { "quote": { "tier", "pickupLat", "pickupLng", "dropoffLat", "dropoffLng" } }, "as"?: "q" }` | What a trip costs, worked out on the server (§5.9). Binds `$q.fareCents`, `$q.distanceM` and `$q.durationS`. |
 | `use` | `{ "use": "releaseOrder" }` | Inline a fragment. |
 | `stay` | `{ "stay": { "quote": { "listing", "checkIn", "checkOut", "guests"?, "exclude"? } }, "as"?: "q" }`; `{ "stay": { "hold": { "listing", "checkIn", "checkOut", "booking" } } }`; `release: { booking }`; `block` / `unblock: { listing, from, to? }`; `price: { listing, from, to?, price }` (each value an expression) | The `stay` capability (§5.8). `quote` binds `$q` (`exclude` leaves a booking's own nights out, for a date change); the others write the calendar and answer 409 on a taken night. |
 
@@ -1693,17 +1758,64 @@ Sign in to the desk as the chassis admin (`admin@codecraft.dev` / `admin123`). P
 | `bun run app:test <app> [--only=T05,G3]` | Runs the API suite. See below. |
 | `bun tools/modctl/test/app/crawl.ts <app> [--login=email:password] [--shots] [--mobile] [--dark]` | Visits every page as anonymous and as every demo account, against the running app, at desktop size or at phone size (`--mobile`, 390×844), in light or dark mode. Reports console errors, failed API calls, pages that never finish loading, blocks that say "no access", NaN / Invalid Date / `[object Object]`, and role gates that don't hold. |
 | `bun tools/modctl/test/app/shopcart.journey.ts` | ShopCart only. Clicks through the real UI from browse to returns (30 steps), with screenshots and a GIF. |
+| `bun tools/modctl/test/app/ridehail.journey.ts` | The ride-hailing reference app in two browsers at once: a rider books, a driver takes the timed offer, both follow the trip, the rider rates, the office sees it, then a simulated driver serves a second rider. `ridehail.restart.ts` restarts the API mid-offer and checks matching carries on. |
 | `bun tools/modctl/test/app/volt.journey.ts` | VOLT only. Joins through the wizard (a declined card, then an approved one), books a class, puts a second member on a one-spot class's waitlist, cancels so they are promoted and told, checks them in at the desk, cancels the class, and checks the gates and the 404 (21 steps, screenshots and a GIF). |
 | `bun tools/modctl/test/app/{neutrality,text-lint,text,banner,removal-app,prune}.ts` | The generator itself: the reused templates name no app and hold no literal words, the text table, banners, stale-file removal and pruning ([GENERATOR.md](GENERATOR.md) §5). |
 | `bun tools/modctl/test/app/views.ts [--update]`, `views-negative.ts` | The view compiler: spot checks of VOLT's compiled code, determinism, recorded fingerprints of every view file (`--update` after an intended change), apps without views untouched; and one planted mistake per rule (§4.9). |
+
+**Behaviour lints.** `app:check` also reports what compiles but can't work, as warnings marked with their rule. `--strict-behaviour`
+makes them errors (except `dead-stamp`), which is how Studio's builds run it.
+
+| Rule | What it means |
+|---|---|
+| `dead-field` | A number nothing ever writes: no step, form or capability sets it. |
+| `dead-stamp` | A date nothing ever stamps, so what it records can't happen. Advisory. |
+| `unasked-input` | An optional number a calculation reads, which no form asks for. |
+| `customer-writes-money` | A customer can type a payment figure directly. |
+| `demo-no-profile` | A demo account has no profile row, so it can't do its job. |
+| `decorative-steps` | A step indicator fixed at one step beside a plain form. |
+| `check-then-act` | A rule reads whether something is free and then writes, so two people can both pass. |
+
+`bun tools/modctl/test/app/behaviour-baseline.ts [--details]` measures them over every spec, and fails if an app proven by its
+own suite is flagged.
+
+**Acceptance cases** (`specs/<app>/acceptance.json`, optional) are the app's rules written down with the numbers they must come
+to. `app:check` checks their references and `app:test` runs them:
+
+```jsonc
+{ "actors": { "admin": { "role": "ADMIN" } },
+  "cases": [
+    { "id": "F1", "title": "The price shown is what is recorded", "rules": ["pricing"],
+      "actors": { "r": { "register": true }, "d": { "register": "driverSignup" } },
+      "steps": [
+        { "get": "reads/dispatch.quote", "as": "anonymous", "query": { … }, "save": "q", "check": [{ "path": "$q.data.0.fareCents", "equals": 850 }] },
+        { "do": "requestRide", "as": "r", "with": { … }, "save": "ride" },
+        { "parallel": [{ "do": "offerFlow.accept", "as": "a", "on": "$oa.data.0" }, { "do": "offerFlow.accept", "as": "b", "on": "$ob.data.0" }], "wins": 1 },
+        { "clock": "+16s" }, { "do": "timers" },
+        { "read": "Ride", "as": "r", "on": "$ride", "save": "row", "check": [{ "path": "$row.state", "equals": "ASSIGNED" }] },
+        { "list": "Offer", "as": "d", "query": { "state": "PENDING" }, "save": "o", "check": [{ "path": "$o.total", "equals": 0 }] },
+        { "post": "dispatch/position", "as": "d", "with": { "lat": 51.5, "lng": -0.1 }, "expect": 403 } ] } ] }
+```
+
+An actor is a fresh sign-up (`register`), a seeded account (`seed`) or the next seeded account of a `role`. A step is a scenario
+step (§10) with `check`s on what it returned, `parallel` steps of which `wins` must succeed, a `clock` move, a `read` or `list`, or
+a capability's own route (`get`, `post`). A check compares a saved value with `equals`, `ne`, `gt`, `gte`, `lt`, `lte`, `isNull`,
+`length` or `contains`, and `equals` and `ne` can name another saved value (`"$before.total"`). `expect` 401, 403 and 404 count as the same
+answer, because all of them turn someone away. A move whose `requireFields` are still empty answers 409 (the record isn't ready); 400 is only for a bad input. `{uid}` in a value is unique to the case.
+
+`--fresh` runs on a throwaway database made for that run and dropped after it (`<app>_proof_<id>`); `--out=<file>` writes the
+results as JSON.
 
 **What `app:test` does**
 - It runs against an isolated `<app>_test_db`, on a second API instance at `apiPort + 10` with test
   hooks on and timers off.
 - It runs these checks:
   - **Generic, for any app:** public fields only, `publicWhere` honoured, list access per role,
-    no route for system-only actions, state = last history entry.
+    no route for system-only actions, state = last history entry, a customer can't see or act on another's rows,
+    server-owned fields refuse writes, and the same action pressed twice at once has at most one winner.
+    Nobody writes these per app, so a build can't bend them. `dispatch` adds its own (§5.9).
   - **Scenario replay.**
+  - **The spec's acceptance cases** (above).
   - **The app's own business tests**, in `tools/modctl/test/app/<app>.api.ts`. ShopCart's cover checkout
     math, coupons, the last-unit race, idempotency, payments, fulfilment, COD, cancellation, the 30-minute
     expiry, prorated returns, reviews, suspension, security, inventory and ledger invariants. VOLT's

@@ -42,7 +42,7 @@ export interface ViewBase {
 }
 
 /** Rows of an entity, read from the staff/member API or (public: true) the anonymous one. */
-export interface ViewSource {
+export interface ViewEntitySource {
   entity: string;
   public?: boolean;
   filter?: { state?: string[]; where?: Record<string, unknown> };
@@ -55,6 +55,14 @@ export interface ViewSource {
   /** List params from data (`$query.guests`) or literals: declared filters, enum / boolean facets, `q`, `page`, `sort`. */
   query?: Record<string, string | number | boolean>;
 }
+
+/** Rows the server works out for this moment (a named read), given what the page knows so far. */
+export interface ViewReadSource {
+  read: string;
+  input?: Record<string, string | number | boolean>;
+}
+
+export type ViewSource = ViewEntitySource | ViewReadSource;
 
 /** A page id, or a page with route params (values: literals or `$paths`), query and a return-after-sign-in flag. */
 export type ViewTo = string | { page: string; params?: Record<string, string>; query?: Record<string, string>; next?: boolean };

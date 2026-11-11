@@ -16,7 +16,8 @@ import type { EmitFile } from '../../gen/def';
 import type { Diagnostics } from '../diagnostics';
 import { suggest } from '../diagnostics';
 import { compileExpr, compilePredicate, staticWhere, type Binding, type Scope } from '../expr';
-import { humanize, kebab, lowerFirst, ownRecordKey, rolesOf, upperFirst, type AppModel, type EntityModel, type FieldModel, type WorkflowModel } from '../model';
+import { codeFiles } from '../code-modules';
+import { parseDuration, humanize, kebab, lowerFirst, ownRecordKey, rolesOf, upperFirst, type AppModel, type EntityModel, type FieldModel, type WorkflowModel } from '../model';
 import type { Step } from '../schema';
 import { emitPrismaSchema } from './prisma';
 import {
@@ -523,7 +524,8 @@ function procedureFile(model: AppModel, name: string, d: Diagnostics): string {
     if (inp.type === 'lines') linesItemEntity(inp.from, scopeOf(model, d, `${p.where}/input/${k}/from`, vars), `${p.where}/input/${k}/from`);
   }
   const compiled = compilePre(p.pre, scopeOf(model, d, `${p.where}/pre`, vars), `${p.where}/pre`);
-  const run = behaviour(
+  if (!!p.code === p.steps.length > 0) d.error(p.where, 'a procedure has either `steps` or `code`');
+  const run = p.code ? `(ctx) => code.run(codeCtx(ctx))` : behaviour(
     rowType,
     (out) => {
       if (hasCharge(p.steps)) out.line('let charge: ChargeResult = undefined as never;');
@@ -536,7 +538,7 @@ function procedureFile(model: AppModel, name: string, d: Diagnostics): string {
     'Promise<Record<string, unknown>>',
   );
   return `${e ? `import type { ${e.name} } from '../../prisma/client';\n` : ''}import { z } from 'zod';
-import type { ChargeResult } from '../../platform/payments';
+${p.code ? `import { codeCtx } from '../../platform/code';\nimport * as code from '../code/${p.code}';\n` : ''}import type { ChargeResult } from '../../platform/payments';
 import type { ProcedureDef, StepCtx } from '../../platform/types';
 import { zf } from '../../platform/zod';
 import { S } from '../${model.name}.settings';
@@ -657,6 +659,60 @@ export const STAY: StayConfig = {
   prices: ${prices},
   holds: { entity: ${q(H.name)}, delegate: ${q(H.delegate)}, resourceFk: ${q(hr?.fk ?? c.holds.resource)}, date: ${q(c.holds.date)}, kind: ${q(c.holds.kind)}, bookingFk: ${q(hb?.fk ?? c.holds.booking)}${shows.length ? `, booking: { ${shows.join(', ')} }` : ''} },
   fees: { guestBps: () => Number(${fee(c.fees?.guestBps, 'guestBps')}), hostBps: () => Number(${fee(c.fees?.hostBps, 'hostBps')}), taxBps: () => Number(${fee(c.fees?.taxBps, 'taxBps')}) },
+};
+`;
+}
+
+/** The roles whose signed-in person is a row of this entity. */
+function roleOfPrincipal(model: AppModel, entity: string): string[] {
+  const roles = new Set((model.scopes ?? []).filter((x) => x.principal === entity).map((x) => x.role));
+  for (const r of model.registrations) if (r.principal === entity) roles.add(r.role);
+  return [...roles];
+}
+
+/** The roles whose principal is the provider: they report their own position. */
+function dispatchProviderRoles(model: AppModel): string[] {
+  return roleOfPrincipal(model, model.dispatch!.provider.entity);
+}
+
+/** The dispatch capability's mapping (`kind: "dispatch"`), onto the columns it was checked against (../dispatch.ts). */
+function dispatchFile(model: AppModel, d: Diagnostics): string {
+  const c = model.dispatch!;
+  const fk = (entity: string, field: string | undefined) => (field ? q(model.entity.get(entity)?.field.get(field)?.fk ?? field) : 'undefined');
+  const delegate = (entity: string) => q(model.entity.get(entity)?.delegate ?? '');
+  const flow = (entity: string) => q(model.workflows.find((w) => w.subject === entity)?.name ?? '');
+  const ms = (duration: string | undefined, fallback: number, where: string): number => {
+    if (duration === undefined) return fallback;
+    const parsed = parseDuration(duration);
+    if (parsed === undefined) {
+      d.error(`${c.where}#/${where}`, `"${duration}" is not a duration (PT15S, PT2M, …)`);
+      return fallback;
+    }
+    return parsed;
+  };
+  const P = model.entity.get(c.provider.entity);
+  const providerRoles = dispatchProviderRoles(model);
+  if (!providerRoles.length) d.error(`${c.where}#/provider/entity`, `no role has ${c.provider.entity} as its principal, so nobody could report a position (a scope or a registration)`);
+  const userFk = P?.fields.find((f) => f.type === 'relation' && f.target === 'User')?.fk;
+  if (P && !userFk) d.error(`${c.where}#/provider/entity`, `${P.name} needs a relation to User: it says whose browser is whose`);
+  const m = c.match ?? {};
+  const [radiusMinM, radiusMaxM] = m.radiusM ?? [2000, 12000];
+  if (radiusMaxM < radiusMinM) d.error(`${c.where}#/match/radiusM`, 'the second radius is the widest, so it can\'t be smaller than the first');
+  const R = model.entity.get(c.request.entity);
+  return `import type { DispatchConfig } from '../platform/dispatch';
+
+/** Dispatch capability (${c.where}). */
+export const DISPATCH: DispatchConfig = {
+  request: { entity: ${q(c.request.entity)}, delegate: ${delegate(c.request.entity)}, workflow: ${flow(c.request.entity)}, tierFk: ${fk(c.request.entity, c.request.tier)}, pickup: [${q(c.request.pickup[0])}, ${q(c.request.pickup[1])}], dropoff: [${q(c.request.dropoff[0])}, ${q(c.request.dropoff[1])}], providerFk: ${fk(c.request.entity, c.request.provider)}, searching: ${q(c.request.searching)}, since: ${q(c.request.since)}, noneFound: ${q(c.request.noneFound)}, onboard: ${JSON.stringify(c.request.onboard ?? [])} },
+  provider: { entity: ${q(c.provider.entity)}, delegate: ${delegate(c.provider.entity)}, workflow: ${flow(c.provider.entity)}, userFk: ${q(userFk ?? 'userId')}, tierFk: ${fk(c.provider.entity, c.provider.tier)}, lat: ${q(c.provider.position.lat)}, lng: ${q(c.provider.position.lng)}, seenAt: ${q(c.provider.position.seenAt)}, heading: ${c.provider.position.heading ? q(c.provider.position.heading) : 'undefined'}, slotFk: ${fk(c.provider.entity, c.provider.slot)}, states: ${JSON.stringify(c.provider.states)}, label: ${JSON.stringify(P?.label ?? [])}, simulated: ${c.provider.simulated ? q(c.provider.simulated) : 'undefined'} },
+  offer: { entity: ${q(c.offer.entity)}, delegate: ${delegate(c.offer.entity)}, workflow: ${flow(c.offer.entity)}, requestRelation: ${q(c.offer.request)}, providerRelation: ${q(c.offer.provider)}, requestFk: ${fk(c.offer.entity, c.offer.request)}, providerFk: ${fk(c.offer.entity, c.offer.provider)}, expiresAt: ${q(c.offer.expiresAt)}, pending: ${q(c.offer.pending)}, expire: ${q(c.offer.expire)}, copy: ${JSON.stringify(c.offer.copy ?? {})} },
+  tier: { entity: ${q(c.tier.entity)}, delegate: ${delegate(c.tier.entity)}, base: ${q(c.tier.base)}, perKm: ${q(c.tier.perKm)}, perMin: ${q(c.tier.perMin)}, minimum: ${q(c.tier.minimum)}, active: ${c.tier.active ? q(c.tier.active) : 'undefined'} },
+  match: { batch: ${m.batch ?? 1}, offerMs: ${ms(m.offerFor, 15_000, 'match/offerFor')}, radiusMinM: ${radiusMinM}, radiusMaxM: ${radiusMaxM}, widenEveryMs: ${ms(m.widenEvery, 20_000, 'match/widenEvery')}, staleMs: ${ms(m.staleAfter, 45_000, 'match/staleAfter')}, giveUpMs: ${ms(m.giveUpAfter, 180_000, 'match/giveUpAfter')} },
+  travel: { roadFactorPct: ${c.travel?.roadFactorPct ?? 130}, speedKph: ${c.travel?.speedKph ?? 30} },
+  simulate: ${c.simulate ? `{ ...${JSON.stringify(c.simulate)}, workflow: ${flow(c.offer.entity)} }` : 'undefined'},
+  providerRoles: ${JSON.stringify(providerRoles)},
+  requesterRoles: ${JSON.stringify(c.request.requester ? roleOfPrincipal(model, c.request.requester.entity) : [])},
+  detailRoles: ${JSON.stringify(R?.api.detail ?? [])},
 };
 `;
 }
@@ -946,7 +1002,7 @@ function registryFile(model: AppModel): string {
 import { AppRegistry } from '../platform/registry';
 import { ENTITY_METAS } from './${model.name}.meta';
 import { S } from './${model.name}.settings';
-${model.checkout ? `import { CHECKOUT } from './${model.name}.checkout';` : ''}${model.stay ? `\nimport { STAY } from './${model.name}.stay';` : ''}
+${model.checkout ? `import { CHECKOUT } from './${model.name}.checkout';` : ''}${model.stay ? `\nimport { STAY } from './${model.name}.stay';` : ''}${model.dispatch ? `\nimport { DISPATCH } from './${model.name}.dispatch';` : ''}${[...new Set([...model.functions.values()].map((f) => f.file))].map((f) => `\nimport * as code_${f} from './code/${f}';`).join('')}
 ${model.registration ? `import { REGISTRATION } from './${model.name}.registration';` : ''}
 ${extraRegistrations(model)
   .map((r) => `import { REGISTRATION as ${registrationConst(r.name)} } from './${model.name}.registration.${kebab(r.name)}';`)
@@ -966,7 +1022,7 @@ export class ${A}Registry implements OnModuleInit {
 ${model.workflows.map((w) => `    this.registry.workflows.set(${q(w.name)}, ${w.name}Workflow);`).join('\n')}
 ${model.procedures.map((p) => `    this.registry.procedures.set(${q(p.name)}, ${p.name}Procedure);`).join('\n')}
 ${principals.join('\n')}
-${model.checkout ? '    this.registry.checkout = CHECKOUT;' : ''}${model.stay ? '\n    this.registry.stay = STAY;' : ''}
+${model.checkout ? '    this.registry.checkout = CHECKOUT;' : ''}${model.stay ? '\n    this.registry.stay = STAY;' : ''}${model.dispatch ? '\n    this.registry.dispatch = DISPATCH;' : ''}${[...model.functions].map(([n, f]) => `\n    this.registry.functions.set(${q(n)}, code_${f.file}.${n} as (...a: never[]) => unknown);`).join('')}
 ${model.registration ? '    this.registry.registration = REGISTRATION;' : ''}
 ${
   model.registrations.length > 1
@@ -1141,14 +1197,14 @@ function appController(model: AppModel): string {
     .map((n) => model.entity.get(n))
     .filter((e): e is EntityModel => !!e && !scoped.has(e.name) && !!ownRecordKey(e));
   const collection = model.procedures.filter((p) => !p.subject);
-  return `import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post${model.stay ? ', Query' : ''}, Res } from '@nestjs/common';
+  return `import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post${model.stay || model.reads.size ? ', Query' : ''}, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CheckoutEngine } from '../../platform/checkout';${model.stay ? "\nimport { StayEngine } from '../../platform/stay';" : ''}
+import { CheckoutEngine } from '../../platform/checkout';${model.stay ? "\nimport { StayEngine } from '../../platform/stay';" : ''}${model.dispatch ? "\nimport { DispatchEngine } from '../../platform/dispatch';" : ''}${model.reads.size ? "\nimport { ReadsService } from '../../platform/reads';" : ''}
 import { ProcedureEngine } from '../../platform/procedures';
 import { RegistrationService } from '../../platform/registration';
 import { ScopeService } from '../../platform/scope';
@@ -1166,7 +1222,7 @@ export class ${A}AppController {
     private prisma: PrismaService,
     private config: ConfigService,
     private procedures: ProcedureEngine,
-    private checkout: CheckoutEngine,${model.stay ? '\n    private stay: StayEngine,' : ''}
+    private checkout: CheckoutEngine,${model.stay ? '\n    private stay: StayEngine,' : ''}${model.dispatch ? '\n    private dispatch: DispatchEngine,' : ''}${model.reads.size ? '\n    private reads: ReadsService,' : ''}
     private registration: RegistrationService,
     private scope: ScopeService,
   ) {}
@@ -1236,6 +1292,36 @@ ${
   @Get('stay/calendar')
   stayCalendar(@CurrentUser() user: AuthUser, @Query() q: Record<string, string | undefined>) {
     return this.stay.calendar(user, q);
+  }
+`
+      : ''
+  }${
+    model.reads.size
+      ? `
+  /** Rows the server works out for this moment (a public route: a read checks who may run it). */
+  @Public()
+  @Get('reads/:name')
+  read(@Param('name') name: string, @CurrentUser() user: AuthUser | undefined, @Query() q: Record<string, string | undefined>) {
+    return this.reads.run(name, user, q);
+  }
+`
+      : ''
+  }${
+    model.dispatch
+      ? `
+  /** The server's clock: a deadline on a device counts down from this, not from the device's own clock. */
+  @Public()
+  @Get('time')
+  time() {
+    return { now: this.dispatch.now().toISOString() };
+  }
+
+  /** Where this provider is now, from their own browser. */
+  @Roles(${dispatchProviderRoles(model).map(q).join(', ')})
+  @Post('dispatch/position')
+  @HttpCode(200)
+  dispatchPosition(@CurrentUser() user: AuthUser, @Body() body: { lat?: unknown; lng?: unknown; heading?: unknown }) {
+    return this.dispatch.position(user, body);
   }
 `
       : ''
@@ -1346,9 +1432,11 @@ export function emitAppApi(model: AppModel, d: Diagnostics): EmitFile[] {
   push(`${base}/${model.name}.routes.ts`, routesFile(model));
   for (const wf of model.workflows) push(`${base}/workflows/${kebab(wf.name)}.ts`, workflowFile(model, wf, d));
   for (const p of model.procedures) push(`${base}/procedures/${p.kebab}.ts`, procedureFile(model, p.name, d));
+  for (const f of codeFiles(model)) push(`${base}/code/${f.name}`, f.source);
   if (model.checkout) push(`${base}/${model.name}.checkout.ts`, checkoutFile(model, d));
   if (model.stay) push(`${base}/${model.name}.stay.ts`, stayFile(model, d));
   if (model.registration) push(`${base}/${model.name}.registration.ts`, registrationFile(model, model.registration, d));
+  if (model.dispatch) push(`${base}/${model.name}.dispatch.ts`, dispatchFile(model, d));
   for (const r of extraRegistrations(model)) push(`${base}/${model.name}.registration.${kebab(r.name)}.ts`, registrationFile(model, r, d));
   push(`${base}/${model.name}.registry.ts`, registryFile(model));
   const controllers: string[] = [];

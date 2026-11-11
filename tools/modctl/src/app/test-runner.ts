@@ -13,13 +13,22 @@
  *   3. replay seed/scenarios.json (once per test database)
  *   4. the app's own business suite, `tools/modctl/test/app/<app>.api.ts`
  *      (`export const tests: TestCase[]`), if there is one
+ *   5. the spec's acceptance cases, `specs/<app>/acceptance.json` (./acceptance.ts)
+ *
+ * `--fresh` runs on a throwaway database made for this run and dropped after it (`<app>_proof_<id>`), for checks that
+ * must not depend on anything left behind. `--out=<file>` writes the results as JSON for Studio.
  */
 import { execa, type ResultPromise } from 'execa';
-import { existsSync, openSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { REPO } from '../manifests';
+import { acceptanceCases } from './acceptance';
 import { ok, Session, waitForHttp, type Res } from './client';
+import { Diagnostics } from './diagnostics';
+import { dispatchChecks } from './dispatch-checks';
+import { browserDoStep, startBrowserProof } from './proof-journey';
 import type { AppModel, EntityModel } from './model';
 import { Replayer, replayScenarios } from './scenarios';
 import type { ScenarioStep } from './schema';
@@ -51,6 +60,15 @@ export class TestKit {
   }
   get app(): string {
     return `/${this.model.name}`;
+  }
+  /** A session that isn't signed in. */
+  anonymous(): new () => Session {
+    const base = this.base;
+    return class extends Session {
+      constructor() {
+        super(base);
+      }
+    };
   }
   session(email?: string): Promise<Session> {
     return this.r.session(email);
@@ -101,7 +119,7 @@ export class TestKit {
       return `Test ${this.uid(name)}`.slice(0, 60);
     };
     const fields = Object.fromEntries(Object.entries(reg?.fields ?? {}).filter(([, f]) => f.required).map(([k]) => [k, sample(k)]));
-    await this.step({ do: name === undefined ? 'register' : `register:${name}`, with: { email, password, ...fields, ...extra } });
+    await this.step({ do: name === undefined || reg === this.model.registration ? 'register' : `register:${name}`, with: { email, password, ...fields, ...extra } });
     return { email, password, session: await this.session(email) };
   }
   async clock(at: string): Promise<void> {
@@ -159,6 +177,130 @@ function leakedKeys(model: AppModel, e: EntityModel, row: Record<string, unknown
     }
   }
   return out;
+}
+
+/**
+ * What belongs to one person: the rows a role's scope binds to them or, in an app that declared no scope for the role,
+ * anything linked to a user or to a user's profile. A role with a scope has already said what's shared; one without
+ * hasn't, and that's the bug these checks exist to catch.
+ */
+function personalEntities(model: AppModel, role: string): EntityModel[] {
+  const scope = model.scopes?.find((s) => s.role === role);
+  const exposed = model.entities.filter((e) => e.expose === 'crud');
+  if (scope) return exposed.filter((e) => e.scopes.has(role) && e.name !== scope.principal);
+  const profiles = new Set(exposed.filter((e) => e.fields.some((f) => f.type === 'relation' && f.target === 'User')).map((e) => e.name));
+  return exposed.filter((e) => !profiles.has(e.name) && e.fields.some((f) => f.type === 'relation' && (f.target === 'User' || profiles.has(f.target!))));
+}
+
+/** The app's sign-ups for customers: only they can be made fresh and given nothing of their own. */
+const customerSignUps = (model: AppModel) =>
+  model.registrations
+    .filter((r) => model.roles.some((x) => x.name === r.role && !x.staff))
+    .map((r) => ({ role: r.role, name: r === model.registration ? undefined : r.name }));
+
+function ownershipChecks(model: AppModel): TestCase[] {
+  const app = `/${model.name}`;
+  return [
+    {
+      id: 'G7',
+      name: "two new customers can't see each other's rows or anyone else's",
+      run: async (t) => {
+        for (const { role, name } of customerSignUps(model)) {
+          const a = (await t.register({}, name)).session;
+          const b = (await t.register({}, name)).session;
+          for (const e of personalEntities(model, role).filter((x) => x.api.list.includes(role))) {
+            const of = async (s: Session) => {
+              const res = await s.get(`${app}/${e.path}?limit=100`);
+              t.assert(res.status < 500, `${role} GET ${e.path}: ${res.status}`);
+              return res.status === 200 ? ((res.body as any).data as any[]).map((r) => r.id) : [];
+            };
+            const seen = await of(a);
+            const others = new Set(await of(b));
+            const both = seen.filter((id) => others.has(id));
+            t.assert(!both.length, `two new ${role} accounts both see the same ${e.name} rows (${both.length}): a customer can read other people's records`);
+          }
+        }
+      },
+    },
+    {
+      id: 'G8',
+      name: "a new customer can't open or act on somebody else's record",
+      run: async (t) => {
+        for (const { role, name } of customerSignUps(model)) {
+          const stranger = (await t.register({}, name)).session;
+          for (const e of personalEntities(model, role)) {
+            if (!e.api.list.includes('ADMIN')) continue;
+            const rows: any[] = ok(await t.admin.get(`${app}/${e.path}?limit=5`), `admin list ${e.name}`).data;
+            if (!rows.length) continue;
+            if (e.api.detail.includes(role)) {
+              const res = await stranger.get(`${app}/${e.path}/${rows[0].id}`);
+              t.assert(res.status === 403 || res.status === 404, `a new ${role} opened someone else's ${e.name}: ${res.status}`);
+            }
+            const wf = e.workflow ? model.workflow.get(e.workflow) : undefined;
+            for (const tr of wf?.transitions.filter((x) => x.roles.includes(role)) ?? []) {
+              const row = rows.find((r) => tr.from.includes(r.state));
+              if (!row) continue;
+              const res = await stranger.post(`${app}/${e.path}/${row.id}/transition/${tr.action}`, { note: 'test' });
+              t.assert(res.status >= 400 && res.status < 500, `a new ${role} ran ${tr.action} on someone else's ${e.name}: ${res.status} ${JSON.stringify(res.body).slice(0, 200)}`);
+            }
+          }
+        }
+      },
+    },
+  ];
+}
+
+/** A different value of the same type, to prove a write was ignored. */
+function other(v: unknown, type: string): unknown {
+  if (type === 'int' || type === 'money') return (Number(v) || 0) + 7;
+  if (type === 'boolean') return !v;
+  if (type === 'string' || type === 'text') return `${String(v ?? '')}x`;
+  return undefined;
+}
+
+function integrityChecks(model: AppModel): TestCase[] {
+  const app = `/${model.name}`;
+  const exposed = model.entities.filter((e) => e.expose === 'crud');
+  return [
+    {
+      id: 'G9',
+      name: 'server-owned fields refuse writes from the API',
+      run: async (t) => {
+        for (const e of exposed.filter((x) => x.api.update.includes('ADMIN') && x.api.detail.includes('ADMIN'))) {
+          const fields = e.fields.filter((f) => f.system && other(0, f.type) !== undefined);
+          if (!fields.length) continue;
+          const row: any = ok(await t.admin.get(`${app}/${e.path}?limit=1`), `list ${e.name}`).data[0];
+          if (!row) continue;
+          const before = ok(await t.admin.get(`${app}/${e.path}/${row.id}`), `read ${e.name}`) as Record<string, unknown>;
+          const body = Object.fromEntries(fields.filter((f) => before[f.name] !== undefined).map((f) => [f.name, other(before[f.name], f.type)]));
+          if (!Object.keys(body).length) continue;
+          const res = await t.admin.patch(`${app}/${e.path}/${row.id}`, body);
+          t.assert(res.status < 500, `PATCH ${e.name} with server-owned fields: ${res.status} ${JSON.stringify(res.body).slice(0, 200)}`);
+          const after = ok(await t.admin.get(`${app}/${e.path}/${row.id}`), `read ${e.name}`) as Record<string, unknown>;
+          for (const k of Object.keys(body)) t.eq(after[k], before[k], `${e.name}.${k} after a client tried to write it`);
+        }
+      },
+    },
+    {
+      id: 'G10',
+      name: 'pressing the same action twice at once has at most one winner',
+      run: async (t) => {
+        for (const wf of model.workflows) {
+          const e = model.entity.get(wf.subject)!;
+          if (e.expose !== 'crud' || !e.api.list.includes('ADMIN')) continue;
+          const simple = wf.transitions.filter((x) => x.roles.includes('ADMIN') && !Object.values(x.input).some((i) => (i as { required?: boolean }).required)).slice(0, 3);
+          for (const tr of simple) {
+            const rows: any[] = ok(await t.admin.get(`${app}/${e.path}?state=${tr.from[0]}&limit=1`), `list ${e.name}`).data;
+            if (!rows[0]) continue;
+            const results = await Promise.all([1, 2].map(() => t.admin.post(`${app}/${e.path}/${rows[0].id}/transition/${tr.action}`, { note: 'test' })));
+            const won = results.filter((r) => r.status >= 200 && r.status < 300).length;
+            t.assert(results.every((r) => r.status < 500), `${wf.name}.${tr.action} pressed twice at once crashed: ${results.map((r) => r.status).join(', ')}`);
+            t.assert(won <= 1, `${wf.name}.${tr.action} pressed twice at once succeeded ${won} times`);
+          }
+        }
+      },
+    },
+  ];
 }
 
 function genericChecks(model: AppModel): TestCase[] {
@@ -279,6 +421,9 @@ function genericChecks(model: AppModel): TestCase[] {
         }
       },
     },
+    ...ownershipChecks(model),
+    ...integrityChecks(model),
+    ...dispatchChecks(model),
   ];
 }
 
@@ -338,7 +483,24 @@ async function startTestApi(root: string, port: number, dbUrl: string): Promise<
   };
 }
 
-export async function runApiSuite(model: AppModel, root: string, opts: { only?: string } = {}): Promise<number> {
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.once('error', reject);
+    srv.listen(0, () => {
+      const { port } = srv.address() as AddressInfo;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+/** Only a database this run made, by the name it gave it: never one that holds anyone's data. */
+async function dropThrowaway(root: string, url: string, name: string): Promise<void> {
+  if (!/^[a-z0-9-]+_proof_[a-z0-9]+$/.test(name)) throw new Error(`refusing to drop "${name}": not a proof database`);
+  await execa('npx', ['prisma', 'db', 'execute', '--stdin'], { cwd: join(root, 'api'), env: { ...process.env, DATABASE_URL: url }, input: `DROP DATABASE \`${name}\`;`, stdout: 'ignore', stderr: 'inherit' });
+}
+
+export async function runApiSuite(model: AppModel, root: string, opts: { only?: string; fresh?: boolean; out?: string; browser?: string; headed?: boolean } = {}): Promise<number> {
   if (!existsSync(root)) {
     console.error(`✗ gen-projects/${model.name} doesn't exist — run \`bun run app:create ${model.name}\` first.`);
     return 1;
@@ -346,11 +508,29 @@ export async function runApiSuite(model: AppModel, root: string, opts: { only?: 
   // The test clock and timers are ADMIN-only: a seeded ADMIN, else the chassis one.
   const admin = model.seed.users?.users.find((u) => u.role === 'ADMIN') ?? CHASSIS_ADMIN;
   const devUrl = readEnvUrl(root);
-  const testDb = `${model.name}_test_db`;
+  const testDb = opts.fresh ? `${model.name}_proof_${Date.now().toString(36)}` : `${model.name}_test_db`;
   const testUrl = devUrl.replace(/\/[^/?]+(\?|$)/, `/${testDb}$1`);
-  const port = model.apiPort + 10;
+  // a run on its own database may be one of several at once: any free port will do
+  const port = opts.fresh ? await freePort() : model.apiPort + 10;
   const t0 = Date.now();
 
+  try {
+    return await runOn(model, root, testDb, testUrl, port, admin, t0, opts);
+  } finally {
+    if (opts.fresh) await dropThrowaway(root, testUrl, testDb).catch((err) => console.error(`  could not drop the throwaway database ${testDb}: ${(err as Error).message}`));
+  }
+}
+
+async function runOn(
+  model: AppModel,
+  root: string,
+  testDb: string,
+  testUrl: string,
+  port: number,
+  admin: { email: string; password: string },
+  t0: number,
+  opts: { only?: string; fresh?: boolean; out?: string; browser?: string; headed?: boolean },
+): Promise<number> {
   console.log(`  test db: ${testDb} (prisma db push + seed) …`);
   const env = { ...process.env, DATABASE_URL: testUrl };
   await execa('npx', ['prisma', 'db', 'push'], { cwd: join(root, 'api'), env, stdout: 'ignore', stderr: 'inherit' });
@@ -366,6 +546,7 @@ export async function runApiSuite(model: AppModel, root: string, opts: { only?: 
   }
 
   const results: { id: string; name: string; ok: boolean; ms: number; error?: string }[] = [];
+  let closeProof: (() => Promise<void>) | undefined;
   try {
     if ((await replayScenarios(model, root, { port })) !== 0) return 1;
 
@@ -375,7 +556,12 @@ export async function runApiSuite(model: AppModel, root: string, opts: { only?: 
 
     const suite = join(REPO, 'tools', 'modctl', 'test', 'app', `${model.name}.api.ts`);
     const appTests: TestCase[] = existsSync(suite) ? ((await import(suite)).tests as TestCase[]) : [];
-    const all = [...genericChecks(model), ...appTests];
+    // `--browser=<web url>`: the main journeys, through the real screens, against this throwaway API
+    const proof = opts.browser ? await startBrowserProof(model, root, { web: opts.browser, testApi: api.base, headed: opts.headed }) : undefined;
+    closeProof = proof?.close;
+    const all = proof
+      ? acceptanceCases(model, new Diagnostics(), { only: (c) => !!c.browser, doStep: browserDoStep(proof) })
+      : [...genericChecks(model), ...appTests, ...acceptanceCases(model, new Diagnostics())];
     const only = opts.only?.split(',').map((s) => s.trim().toUpperCase());
     const selected = only ? all.filter((c) => only.includes(c.id.toUpperCase())) : all;
     console.log(`  running ${selected.length} test(s)${existsSync(suite) ? '' : ` (no ${model.name}.api.ts — generic checks only)`}\n`);
@@ -396,9 +582,11 @@ export async function runApiSuite(model: AppModel, root: string, opts: { only?: 
       }
     }
   } finally {
+    await closeProof?.();
     await api.stop();
   }
   const failed = results.filter((x) => !x.ok);
   console.log(`\n${failed.length ? '✗' : '✓'} app:test ${model.name}: ${results.length - failed.length}/${results.length} passed in ${((Date.now() - t0) / 1000).toFixed(0)}s (database ${testDb})`);
+  if (opts.out) writeFileSync(opts.out, `${JSON.stringify({ app: model.name, database: testDb, passed: results.length - failed.length, failed: failed.length, results }, null, 2)}\n`);
   return failed.length ? 1 : 0;
 }

@@ -93,7 +93,7 @@ export function DeviceFrame({
 
   const body =
     health === 'up' ? (
-      <iframe key={`${url}-${attempt}-${reloadKey}-${device}`} ref={onFrame} onLoad={onLoad} src={url} title={`${title} preview`} style={shrink} className="block h-full w-full border-0 bg-white" />
+      <iframe key={`${url}-${attempt}-${reloadKey}-${device}`} ref={onFrame} onLoad={onLoad} src={url} allow="geolocation" title={`${title} preview`} style={shrink} className="block h-full w-full border-0 bg-white" />
     ) : health === 'checking' ? (
       <div className="grid h-full place-items-center bg-background"><span className="text-meta text-muted-foreground motion-safe:animate-pulse">Reaching the preview…</span></div>
     ) : (

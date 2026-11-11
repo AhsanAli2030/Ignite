@@ -17,6 +17,7 @@
  */
 import type { Diagnostics } from '../diagnostics';
 import { suggest } from '../diagnostics';
+import { calculationInputs } from '../behaviour-lint';
 import { humanize, kebab, type AppModel, type EntityModel, type FieldModel } from '../model';
 import { ViewChildrenSchema, type BlockSpec, type InputField, type PageSpec } from '../schema';
 import { textFor } from '../text';
@@ -174,6 +175,20 @@ interface WidgetCtx {
 
 const prop_ = (k: string) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? k : JSON.stringify(k));
 
+/** The fastest `live` of any list over each table in these nodes. */
+function liveByEntity(nodes: unknown): Map<string, number> {
+  const out = new Map<string, number>();
+  const walk = (n: unknown): void => {
+    if (Array.isArray(n)) return n.forEach(walk);
+    if (!n || typeof n !== 'object') return;
+    const { source, live } = n as { source?: { entity?: string }; live?: number };
+    if (typeof live === 'number' && source?.entity) out.set(source.entity, Math.min(out.get(source.entity) ?? live, live));
+    Object.values(n).forEach(walk);
+  };
+  walk(nodes);
+  return out;
+}
+
 /** One generated file: its imports, module constants and components. */
 class ViewFile {
   readonly kit = new Set<string>();
@@ -184,6 +199,8 @@ class ViewFile {
   readonly consts: string[] = [];
   readonly components: string[] = [];
   readonly blocks: Json[] = [];
+  /** How often this page's lists refresh, by table: a count beside a live list keeps up with it. */
+  liveFor = new Map<string, number>();
   private n = 0;
   constructor(
     readonly c: Compiler,
@@ -208,6 +225,13 @@ class ViewFile {
   }
 }
 
+
+/** What the browser proof calls an action: a procedure's name, or "workflow.action". */
+function actionKey(a: unknown): string | undefined {
+  if (!a || typeof a !== 'object') return undefined;
+  const x = a as { procedure?: string; transition?: string };
+  return x.procedure ?? x.transition;
+}
 class Compiler {
   readonly W: string;
   constructor(
@@ -514,6 +538,7 @@ class Compiler {
       using: [],
     };
     const view = this.styled(p.view ?? [], `${where}/view`);
+    f.liveFor = liveByEntity(view);
     this.pageHeaders(view, `${where}/view`);
     let body = this.children(f, view, scope, `${where}/view`);
     // `layout: wide | narrow`: the design's page container (design.page), with the page's own `class`
@@ -1173,8 +1198,9 @@ class Compiler {
     if (Object.values(spec.props).some((p) => ['rowText', 'rowValue', 'rowTo'].includes(p.kind.k))) {
       let item: Ty | undefined;
       if (node.source && typeof node.source === 'object') {
-        const e = this.model.entity.get((node.source as ViewSource).entity);
-        if (e) item = { k: 'row', entity: e, public: !!(node.source as ViewSource).public, detail: false };
+        const src = node.source as ViewSource;
+        const e = 'read' in src ? this.model.reads.get(src.read)?.rows : this.model.entity.get(src.entity);
+        if (e) item = { k: 'row', entity: e, public: 'read' in src ? false : !!src.public, detail: false };
       } else {
         const listPath = (node.items ?? node.points) as unknown;
         if (typeof listPath === 'string' && listPath.startsWith('$')) {
@@ -1223,6 +1249,10 @@ class Compiler {
       const b = this.path(f, raw, scope, `${where}/${stateProp}`);
       const e = b?.ty.k === 'scalar' && b.ty.t === 'state' ? b.ty.entity : undefined;
       if (b && !e) this.d.error(`${where}/${stateProp}`, `${raw} is not a workflow state (a status shows a record's "state")`);
+      if (e?.workflow) attrs.push(`workflow=${q(e.workflow)}`);
+    }
+    if (n.el === 'schedule') {
+      const e = ctx.sources?.source?.entity;
       if (e?.workflow) attrs.push(`workflow=${q(e.workflow)}`);
     }
     if (n.el === 'dataTable') {
@@ -1487,7 +1517,15 @@ class Compiler {
         const e = srcEntity('source') ?? ctx.rows?.points ?? (ctx.rowScope?.vars.get(ctx.rowAs ?? '')?.ty as { entity?: EntityModel } | undefined)?.entity;
         if (ctx.el === 'map') {
           // a map of places names their lat / lng fields; a map that picks a spot needs no places
-          if (node.source || node.points || !node.pick) {
+          const ends = node.ends as { pickup?: string[]; dropoff?: string[] } | undefined;
+          if (ends) {
+            if (node.lat !== undefined || node.lng !== undefined) this.d.error(`${where}/ends`, 'a map of trips has `ends`, not `lat` and `lng`');
+            for (const k of ['pickup', 'dropoff'] as const) {
+              const pair = ends[k] ?? [];
+              if (pair.length !== 2) this.d.error(`${where}/ends/${k}`, `${k} is two fields: [latitude, longitude]`);
+              pair.forEach((fieldName, i) => fieldOf(e, fieldName, `${where}/ends/${k}/${i}`, ['int']));
+            }
+          } else if (node.source || node.points || !node.pick) {
             if (node.lat === undefined || node.lng === undefined) this.d.error(where, 'a map of places names their `lat` and `lng` fields');
             fieldOf(e, node.lat, `${where}/lat`, ['int']);
             fieldOf(e, node.lng, `${where}/lng`, ['int']);
@@ -1499,6 +1537,33 @@ class Compiler {
             if (typeof st.lng === 'number' && Math.abs(st.lng) > 180) this.d.error(`${where}/pick/starts/${i}/lng`, 'a longitude is between -180 and 180');
           });
         } else if (!node.source && !node.items) this.d.error(where, 'an avatars group shows a `source` or `items`');
+        break;
+      }
+      case 'schedule': {
+        const e = srcEntity('source');
+        const lanes = srcEntity('laneSource');
+        const off = srcEntity('away');
+        fieldOf(e, node.start, `${where}/start`, ['datetime']);
+        fieldOf(e, node.end, `${where}/end`, ['datetime']);
+        if (node.resource !== undefined) {
+          const link = fieldOf(e, node.resource, `${where}/resource`, ['relation']);
+          if (!node.laneSource) this.d.error(`${where}/resource`, 'a schedule with `resource` also names the `laneSource` (who or what can be booked)');
+          else if (link && lanes && link.target !== lanes.name) this.d.error(`${where}/resource`, `${e?.name}.${link.name} links to ${link.target}, but the laneSource is ${lanes.name}`);
+        } else if (node.laneSource) this.d.error(`${where}/laneSource`, 'a schedule with a `laneSource` names the `resource` link that puts each booking in a row');
+        fieldOf(lanes, node.laneTitle ?? 'name', `${where}/laneTitle`, ['string']);
+        fieldOf(lanes, node.laneNote, `${where}/laneNote`, ['string', 'enum']);
+        if (node.away !== undefined) {
+          if (!node.awayStart || !node.awayEnd) this.d.error(`${where}/away`, 'time `away` says its `awayStart` and `awayEnd` fields');
+          fieldOf(off, node.awayStart, `${where}/awayStart`, ['datetime']);
+          fieldOf(off, node.awayEnd, `${where}/awayEnd`, ['datetime']);
+          if (node.awayLane !== undefined) {
+            const link = fieldOf(off, node.awayLane, `${where}/awayLane`, ['relation']);
+            if (link && lanes && link.target !== lanes.name) this.d.error(`${where}/awayLane`, `${off?.name}.${link.name} links to ${link.target}, but the laneSource is ${lanes.name}`);
+          }
+        }
+        const open = Number(node.open ?? 7);
+        const close = Number(node.close ?? 21);
+        if (!(open >= 0 && close <= 24 && open < close)) this.d.error(`${where}/open`, '`open` and `close` are hours of the day, open before close (0 to 24)');
         break;
       }
       case 'chart': {
@@ -1746,7 +1811,8 @@ class Compiler {
         money = fm?.type === 'money';
       }
       f.kit.add('useStat');
-      hook = `const n = useStat(${src.obj}, ${q(metric)});`;
+      const live = f.liveFor.get(src.entity.name);
+      hook = `const n = useStat(${live ? `${src.obj.slice(0, -2)}, live: ${live} }` : src.obj}, ${q(metric)});`;
     }
     f.kit.add('fmt');
     const early = [n.hideZero ? 'if (!n) return null;' : 'if (n === undefined) return null;'];
@@ -1756,6 +1822,7 @@ class Compiler {
 
   /** A query source, validated against what the API can list and filter. */
   source(f: ViewFile, s: ViewSource, scope: Scope, where: string, stat = false): { obj: string; entity: EntityModel; public: boolean } | undefined {
+    if ('read' in s) return this.readSource(f, s, scope, where, stat);
     const e = this.model.entity.get(s.entity);
     if (!e) {
       this.d.error(`${where}/entity`, `unknown entity "${s.entity}"${suggest(s.entity, this.model.entity.keys())}`);
@@ -1843,6 +1910,40 @@ class Compiler {
       if (qs.length) parts.push(`query: { ${qs.join(', ')} }`);
     }
     return { obj: `{ ${parts.join(', ')} }`, entity: e, public: pub };
+  }
+
+  /** A named read: its rows come typed as a read-only entity, so the same field checks apply to them. */
+  readSource(f: ViewFile, s: Extract<ViewSource, { read: string }>, scope: Scope, where: string, stat: boolean): { obj: string; entity: EntityModel; public: boolean } | undefined {
+    const r = this.model.reads.get(s.read);
+    if (!r) {
+      this.d.error(`${where}/read`, `unknown read "${s.read}"${suggest(s.read, this.model.reads.keys())}${this.model.reads.size ? '' : ' (this app has no capability that adds reads)'}`);
+      return undefined;
+    }
+    if (stat) this.d.error(where, 'a stat counts rows of a table; a read works out its own rows');
+    if (!r.public) {
+      if (scope.roles === undefined) this.d.error(where, `anyone can see this, but ${r.name} needs a signed-in viewer: limit the node with \`roles\``);
+      else {
+        const blocked = scope.roles.filter((x) => !r.roles.includes(x));
+        if (blocked.length) this.d.error(where, `${blocked.join(', ')} can see this but may not run ${r.name} (${r.roles.join(', ') || 'nobody'})`);
+      }
+    }
+    const given = s.input ?? {};
+    const inputs: string[] = [];
+    for (const [k, raw] of Object.entries(given)) {
+      if (!r.input[k]) {
+        this.d.error(`${where}/input/${k}`, `${r.name} takes no "${k}"${suggest(k, Object.keys(r.input))} (it takes: ${Object.keys(r.input).join(', ')})`);
+        continue;
+      }
+      let js: string;
+      if (typeof raw === 'string' && raw.startsWith('$')) {
+        const b = this.path(f, raw, scope, `${where}/input/${k}`);
+        js = b ? (b.ty.k === 'row' || b.ty.k === 'rel' ? `${b.js}?.id` : b.js) : 'undefined';
+      } else js = JSON.stringify(raw);
+      inputs.push(`${prop(k)}: ${js}`);
+    }
+    const required = Object.entries(r.input).filter(([, i]) => i.required).map(([k]) => k);
+    for (const k of required) if (given[k] === undefined) this.d.error(`${where}/input`, `${r.name} needs "${k}"`);
+    return { obj: `{ entity: ${q(r.name)}, read: { name: ${q(r.name)}, public: ${r.public}, input: { ${inputs.join(', ')} }, required: ${arr(required)} } }`, entity: r.rows, public: false };
   }
 
   /** The params an entity's list (or public list) takes from a view: declared filters, facets, search, paging. */
@@ -1933,6 +2034,7 @@ class Compiler {
     // a procedure or transition on a record
     const run = this.runAction(f, a, scope, `${where}/action`);
     if (!run) return [];
+    this.offer(a, 'button', scope);
     if (run.inputs.size && !run.dialogOk) this.d.error(`${where}/action`, `${run.title} needs input (${[...run.inputs.keys()].join(', ')}): use a form`);
     const done = this.onDone(f, n.onDone, scope, `${where}/onDone`, this.resultKeys(a));
     f.kit.add('useRun');
@@ -1942,7 +2044,7 @@ class Compiler {
     const early = disable ? [] : [`if (!run.allowed(${rec})) return null;`];
     const btn = wrap(
       'button',
-      ['type="button"', `onClick={() => run.start(${rec})}`, `disabled={run.pending${disable ? ` || !run.allowed(${rec})` : ''}}`, 'aria-busy={run.pending}', ...label, ...classes],
+      ['type="button"', `data-cc-action=${q(actionKey(a)!)}`, `data-cc-record={${rec === 'null' ? 'undefined' : `${rec}?.id`}}`, `onClick={() => run.start(${rec})}`, `disabled={run.pending${disable ? ` || !run.allowed(${rec})` : ''}}`, 'aria-busy={run.pending}', ...label, ...classes],
       pendingKids('run.pending'),
     );
     return [this.component(f, n.name ?? run.name, scope, hooks, early, ['<>', ...indent(btn), '  {run.dialog}', '</>'])];
@@ -2020,6 +2122,27 @@ class Compiler {
       dialogOk: true,
       note: t.note,
     };
+  }
+
+  /** A number the action's calculation reads, which this form never asks for: the sum works with nothing and shows the same answer every time. */
+  warnUnasked(a: FormAction | undefined, bound: { name: string }[], where: string): void {
+    if (!a || 'auth' in a || 'query' in a) return;
+    const [wfName, action] = 'transition' in a ? a.transition.split('.') : [];
+    const act = 'procedure' in a ? this.model.procedure.get(a.procedure) : this.model.workflow.get(wfName)?.transition.get(action);
+    if (!act) return;
+    const steps = 'steps' in act ? act.steps : act.effects;
+    for (const name of calculationInputs(act.input as Record<string, { type: string; required?: boolean }>, steps)) {
+      if (!bound.some((b) => b.name === name)) this.d.behaviour(where, 'unasked-input', `no form asks for "${name}", which this action's calculation reads: it will always work it out with nothing`);
+    }
+  }
+
+  /** Which page offers which action, for the browser proof: a test can't use what no screen offers. */
+  readonly offers: { action: string; page: string; path: string; kind: 'form' | 'wizard' | 'button'; roles?: string[] }[] = [];
+
+  offer(a: FormAction | undefined, kind: 'form' | 'wizard' | 'button', scope: Scope): void {
+    const action = actionKey(a);
+    if (!action || !scope.page) return;
+    if (!this.offers.some((o) => o.action === action && o.page === scope.page!.id && o.kind === kind)) this.offers.push({ action, page: scope.page.id, path: scope.page.path, kind, roles: scope.roles });
   }
 
   /** Warn when nobody who can see an action may run it. */
@@ -2153,6 +2276,7 @@ class Compiler {
     const initial = this.initialObj(f, n.initial, act.inputs, scope, `${where}/initial`, form, 'query' in act && act.query?.id === scope.page?.id ? act.query : undefined);
     const missing = [...act.inputs.values()].filter((i) => i.required && !form.bound.some((b) => b.name === i.name));
     for (const m of missing) this.d.error(where, `the form never asks for "${m.name}" (${m.label}), which ${'auth' in n.action ? (n.action.auth === 'register' ? 'registration' : 'sign-in') : 'this action'} requires`);
+    this.warnUnasked(n.action, form.bound, where);
     const required = this.requiredMap(form.bound.map((b) => b.name), act.inputs);
     const done = this.onDone(f, n.onDone, scope, `${where}/onDone`, this.resultKeys(n.action));
     const hooks: string[] = [];
@@ -2191,7 +2315,9 @@ class Compiler {
     f.kitTypes.add('ViewForm');
     const say = 'auth' in n.action ? '' : ', say: run.wording';
     hooks.push(`const f = useViewForm({ required: ${required}, submit: ${submit}${say}${done && !('auth' in n.action) ? `, done: ${done.obj}` : ''}${initial ? `, initial: ${initial}` : ''} });`);
-    const body = wrap('form', ['onSubmit={f.submit}', 'noValidate', ...this.className(f, n.class, n.classIf, scope, where)], kids);
+    if (!('auth' in n.action)) this.offer(n.action, 'form', scope);
+    const hook = actionKey(n.action) ? [`data-cc-action=${q(actionKey(n.action)!)}`, ...(act.run?.record ? [`data-cc-record={${act.run.record}?.id}`] : [])] : [];
+    const body = wrap('form', ['onSubmit={f.submit}', 'noValidate', ...hook, ...this.className(f, n.class, n.classIf, scope, where)], kids);
     return [this.component(f, n.name ?? ('auth' in n.action ? n.action.auth : 'form'), scope, hooks, [], body)];
   }
 
@@ -2220,6 +2346,7 @@ class Compiler {
         }
       }
     });
+    n.steps.forEach((st, i) => this.warnUnasked(st.run, form.bound, `${where}/steps/${i}/run`));
     // each step requires the inputs it holds that its own or any later step's action needs
     const hooks: string[] = [];
     acts.forEach((a, i) => {
@@ -2257,7 +2384,10 @@ class Compiler {
     n.steps.forEach((st, i) => {
       stepLines.push(`{w.step === ${i + 1} ? (`, ...indent(wrap('form', ['onSubmit={w.submit}', 'noValidate', ...(st.class ? [`className=${q(st.class)}`] : [])], stepBodies[i])), ') : null}');
     });
-    const body = wrap('div', this.className(f, n.class, n.classIf, scope, where), [...header, ...stepLines]);
+    // the action a wizard ends in is the last step that runs one
+    const ends = [...n.steps].reverse().find((st) => st.run && !('auth' in st.run) && !('query' in st.run))?.run;
+    if (ends) this.offer(ends as FormAction, 'wizard', scope);
+    const body = wrap('div', [...(ends ? [`data-cc-action=${q(actionKey(ends)!)}`] : []), ...this.className(f, n.class, n.classIf, scope, where)], [...header, ...stepLines]);
     return [this.component(f, n.name ?? 'wizard', scope, hooks, ['if (!w.ready) return <PageLoading />;'], body)];
   }
 
@@ -2404,7 +2534,7 @@ class Compiler {
     const group = [many ? 'role="group"' : 'role="radiogroup"', ...(n.label !== undefined ? [`aria-label={${this.attrText(f, n.label, scope, `${where}/label`)}}`] : []), ...this.className(f, n.class, n.classIf, scope, where)];
     const option = (alias: string, valueJs: string, keyJs: string, inner: Scope) => {
       const kids = this.children(f, n.option.children, { ...inner, interactive: true }, `${where}/option/children`);
-      return wrap('div', [`key={${keyJs}}`, `{...${h}.${many ? 'toggle' : 'option'}(${q(n.name)}, ${valueJs})}`, ...this.className(f, n.option.class, n.option.classIf, inner, `${where}/option`)], kids);
+      return wrap('div', [`key={${keyJs}}`, `data-cc-input=${q(n.name)}`, `data-cc-value={${keyJs}}`, `{...${h}.${many ? 'toggle' : 'option'}(${q(n.name)}, ${valueJs})}`, ...this.className(f, n.option.class, n.option.classIf, inner, `${where}/option`)], kids);
     };
     if (n.source === undefined) {
       if (info.kind !== 'enum') {
@@ -2429,8 +2559,10 @@ class Compiler {
     }
     const src = this.source(f, n.source, scope, `${where}/source`);
     if (!src) return [];
-    if (info.entity && info.entity !== src.entity.name) this.d.error(`${where}/source`, `"${n.name}" picks a ${info.entity}, not a ${src.entity.name}`);
-    info.entity ??= src.entity.name;
+    // a read's rows can stand for a real entity: each ride type, with its price for this trip
+    const picks = ('read' in n.source ? this.model.reads.get(n.source.read)?.identifies : undefined) ?? src.entity.name;
+    if (info.entity && info.entity !== picks) this.d.error(`${where}/source`, `"${n.name}" picks a ${info.entity}, not a ${picks}`);
+    info.entity ??= picks;
     const inner = this.bind(scope, n.as, { js: `$${n.as}`, ty: { k: 'row', entity: src.entity, public: src.public, detail: false } }, where, '');
     f.kit.add('useViewList');
     f.kit.add('ListLoading');
@@ -2969,6 +3101,7 @@ export function compileViews(model: AppModel, d: Diagnostics, deps: ViewDeps): V
     blocks.set(p.id, out.blocks);
     files.push({ path: route(p.surface, p.path), contents: out.route }, { path: `web/src/app-gen/views/pages/${p.id}.tsx`, contents: out.file });
   }
+  files.push({ path: 'web/src/app-gen/proof-map.json', contents: `${JSON.stringify(c.offers, null, 1)}\n` });
   let publicChrome: { surface: string; name: string } | undefined;
   for (const [id, s] of Object.entries(fe.surfaces)) {
     if (!s.chrome) continue;

@@ -1,0 +1,417 @@
+{
+  "gaps": [],
+  "api": {
+    "passed": 47,
+    "failed": 2,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 22
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1436
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 18
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 48
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 57
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 791
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 457
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 55
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 100
+      },
+      {
+        "id": "DP1",
+        "name": "dispatch: the nearest free provider is offered first, and one far away is not",
+        "ok": true,
+        "ms": 745
+      },
+      {
+        "id": "DP2",
+        "name": "dispatch: an offer runs out, and taking it then is refused",
+        "ok": true,
+        "ms": 509
+      },
+      {
+        "id": "DP3",
+        "name": "dispatch: a provider cannot take an offer made to someone else",
+        "ok": true,
+        "ms": 722
+      },
+      {
+        "id": "DP4",
+        "name": "dispatch: pressing accept twice at once takes the request once",
+        "ok": true,
+        "ms": 508
+      },
+      {
+        "id": "DP5",
+        "name": "dispatch: only the people on a request can see where the provider is",
+        "ok": true,
+        "ms": 646
+      },
+      {
+        "id": "DP7",
+        "name": "dispatch: a provider deciding on one offer is not asked about another",
+        "ok": true,
+        "ms": 687
+      },
+      {
+        "id": "DP6",
+        "name": "dispatch: a request nobody takes ends by itself",
+        "ok": true,
+        "ms": 367
+      },
+      {
+        "id": "C5",
+        "name": "Pending driver can't go online",
+        "ok": true,
+        "ms": 176
+      },
+      {
+        "id": "C6",
+        "name": "Pending driver gets no offers",
+        "ok": true,
+        "ms": 440
+      },
+      {
+        "id": "C9",
+        "name": "Booking without drop-off is refused",
+        "ok": true,
+        "ms": 203
+      },
+      {
+        "id": "C10",
+        "name": "Second active ride refused",
+        "ok": true,
+        "ms": 270
+      },
+      {
+        "id": "C11",
+        "name": "Driver is free after completing and gets the next offer",
+        "ok": true,
+        "ms": 706
+      },
+      {
+        "id": "C12",
+        "name": "Nearest driver gets the offer first",
+        "ok": true,
+        "ms": 726
+      },
+      {
+        "id": "C13",
+        "name": "Declining passes the offer on and never returns",
+        "ok": true,
+        "ms": 792
+      },
+      {
+        "id": "C14",
+        "name": "Unanswered offer expires and passes on",
+        "ok": true,
+        "ms": 758
+      },
+      {
+        "id": "C15",
+        "name": "Accepting an expired offer is refused",
+        "ok": true,
+        "ms": 525
+      },
+      {
+        "id": "C16",
+        "name": "Only the first acceptance wins",
+        "ok": true,
+        "ms": 773
+      },
+      {
+        "id": "C17",
+        "name": "Busy driver gets no new offer",
+        "ok": true,
+        "ms": 1050
+      },
+      {
+        "id": "C18",
+        "name": "Driver not approved for the type gets no offer",
+        "ok": true,
+        "ms": 723
+      },
+      {
+        "id": "C19",
+        "name": "Search gives up after 5 minutes",
+        "ok": true,
+        "ms": 426
+      },
+      {
+        "id": "C20",
+        "name": "Only the assigned driver may arrive; rider can't complete",
+        "ok": true,
+        "ms": 752
+      },
+      {
+        "id": "C21",
+        "name": "Can't complete before the trip starts",
+        "ok": true,
+        "ms": 509
+      },
+      {
+        "id": "C44",
+        "name": "Completing twice is refused and earnings don't change",
+        "ok": true,
+        "ms": 541
+      },
+      {
+        "id": "C22",
+        "name": "Full ride lifecycle",
+        "ok": true,
+        "ms": 576
+      },
+      {
+        "id": "C23",
+        "name": "Rider cancels during an offer",
+        "ok": true,
+        "ms": 506
+      },
+      {
+        "id": "C24",
+        "name": "Rider cancels after acceptance, no fee, driver freed",
+        "ok": true,
+        "ms": 519
+      },
+      {
+        "id": "C25",
+        "name": "Cancel just under the grace period costs nothing",
+        "ok": true,
+        "ms": 522
+      },
+      {
+        "id": "C26",
+        "name": "Cancel after the full grace period records the fee",
+        "ok": true,
+        "ms": 523
+      },
+      {
+        "id": "C27",
+        "name": "Can't cancel a trip in progress",
+        "ok": true,
+        "ms": 612
+      },
+      {
+        "id": "C28",
+        "name": "Another rider can't cancel my ride",
+        "ok": true,
+        "ms": 382
+      },
+      {
+        "id": "C29",
+        "name": "Driver gives up the ride and it is re-offered",
+        "ok": true,
+        "ms": 837
+      },
+      {
+        "id": "C30",
+        "name": "Accepting shows driver details on the ride",
+        "ok": true,
+        "ms": 527
+      },
+      {
+        "id": "C31",
+        "name": "Only the ride's rider can track the driver",
+        "ok": true,
+        "ms": 700
+      },
+      {
+        "id": "C32",
+        "name": "Riders and drivers see only their own rows",
+        "ok": true,
+        "ms": 891
+      },
+      {
+        "id": "C33",
+        "name": "Driver reads an offer showing pickup, drop-off and fare",
+        "ok": true,
+        "ms": 481
+      },
+      {
+        "id": "C34",
+        "name": "A driver can't approve another driver",
+        "ok": true,
+        "ms": 407
+      },
+      {
+        "id": "C35",
+        "name": "Can't approve a driver without a licence",
+        "ok": false,
+        "ms": 206,
+        "error": "step 2 (driverFlow.approve): expected 409, got 400 {\"message\":\"Fill in licence photo first\",\"statusCode\":400}"
+      },
+      {
+        "id": "C36",
+        "name": "Approval needs a ride type",
+        "ok": false,
+        "ms": 244,
+        "error": "step 6 $sp2.rideTypeId: expected \"ref:RideType:name=Orchard Ride Type\", got \"cmw9v6kpd000bxpr9egw8w5ek\""
+      },
+      {
+        "id": "C43",
+        "name": "Offline driver gets no offers until back online",
+        "ok": true,
+        "ms": 787
+      }
+    ]
+  },
+  "at": "2026-11-09T23:00:46.390Z",
+  "unproven": [
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Choosing Standard shows a price and creates no ride\" failed: step 1 $q.data.0.code: expected \"standard\", got \"RID-1001\""
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Short trip shows the minimum fare\" failed: step 1 $q.data.0.code: expected \"standard\", got \"RID-1001\""
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Pending driver gets no offers\" failed: step 3 (requestRide): expected 2xx, got 400 {\"message\":\"Ride type is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Second active ride is refused\" failed: step 2 (requestRide): expected 2xx, got 400 {\"message\":\"Ride type is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Nearest driver gets the offer first\" failed: step 6 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Declining passes the offer on\" failed: step 6 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Unanswered offer expires after 20 seconds\" failed: step 6 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Accepting an expired offer is refused\" failed: step 4 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Search times out after 5 minutes\" failed: step 2 (requestRide): expected 2xx, got 400 {\"message\":\"Ride type is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Full ride at the minimum fare with commission and earnings\" failed: step 4 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Only the assigned driver can arrive; riders cannot complete\" failed: step 6 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Cannot complete a ride that has not started\" failed: step 4 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C44",
+      "message": "The test \"Completed ride cannot be completed again\" failed: step 4 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Cancelling while finding a driver closes the offer\" failed: step 4 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Cancelling after acceptance costs nothing and frees the driver\" failed: step 4 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"No fee just under the 5 minute grace\" failed: step 4 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Fee recorded after exactly 5 minutes at pickup\" failed: step 4 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Cannot cancel a ride on the trip\" failed: step 4 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C28",
+      "message": "The test \"Another rider cannot cancel my ride\" failed: step 2 (requestRide): expected 2xx, got 400 {\"message\":\"Ride type is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C29",
+      "message": "The test \"Driver pulling out sends the ride back to searching\" failed: step 6 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C35",
+      "message": "The test \"Cannot approve a driver without a licence\" failed: step 3 (driverFlow.approve): expected 409, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C36",
+      "message": "The test \"Approval needs a ride type\" failed: step 5 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C31",
+      "message": "The test \"Only the ride's rider can track the driver\" failed: step 4 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C43",
+      "message": "The test \"Offline driver gets no offers until back online\" failed: step 4 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Driver can take another ride straight after completing one\" failed: step 4 (driverFlow.approve): expected 2xx, got 400 {\"message\":\"rideType: Ride type they drive is required\",\"statusCode\":400}"
+    }
+  ],
+  "tier": "complex",
+  "domain": "on-demand",
+  "browser": {
+    "app": "hailtrack",
+    "database": "hailtrack_proof_mw9uf625",
+    "passed": 0,
+    "failed": 0,
+    "results": []
+  }
+}

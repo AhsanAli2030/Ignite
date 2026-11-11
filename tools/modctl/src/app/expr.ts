@@ -27,6 +27,7 @@ export type Ty =
   | { k: 'adjust'; entity: string }
   | { k: 'charge' }
   | { k: 'quote' }
+  | { k: 'tripQuote' }
   | { k: 'card' }
   | { k: 'any' };
 
@@ -81,6 +82,13 @@ const CHARGE_FIELDS: Record<string, Ty> = {
 };
 
 /** `$q` after a `stay` quote step. */
+/** What a `dispatch` quote binds. */
+const TRIP_QUOTE_FIELDS: Record<string, Ty> = {
+  fareCents: { k: 'scalar', t: 'money' },
+  distanceM: { k: 'scalar', t: 'int' },
+  durationS: { k: 'scalar', t: 'int' },
+};
+
 const QUOTE_FIELDS: Record<string, Ty> = {
   nights: SCALAR('int'),
   guests: SCALAR('int'),
@@ -260,6 +268,10 @@ export function resolvePath(path: string, scope: Scope, where = scope.where): Bi
       const st = QUOTE_FIELDS[seg];
       if (!st) d.error(where, `a stay quote has no "${seg}"${suggest(seg, Object.keys(QUOTE_FIELDS))} (${Object.keys(QUOTE_FIELDS).join(', ')})`);
       cur = { ty: st ?? { k: 'any' }, js: `${cur!.js}.${seg}` };
+    } else if (ty.k === 'tripQuote') {
+      const st = TRIP_QUOTE_FIELDS[seg];
+      if (!st) d.error(where, `a trip quote has no "${seg}"${suggest(seg, Object.keys(TRIP_QUOTE_FIELDS))} (${Object.keys(TRIP_QUOTE_FIELDS).join(', ')})`);
+      cur = { ty: st ?? { k: 'any' }, js: `${cur!.js}.${seg}` };
     } else if (ty.k === 'input') {
       const f = ty.fields[seg];
       if (!f) {
@@ -353,6 +365,16 @@ export function compileExpr(e: Expr, scope: Scope, where = scope.where): Binding
     const base = compileExpr(dt, scope, where);
     if (base.ty.k === 'scalar' && base.ty.t !== 'datetime' && base.ty.t !== 'date') d.error(where, '"shift" needs a datetime');
     return { ty: SCALAR('datetime'), js: `rt.shift(${base.js}, ${typeof dur === 'string' ? durationJs(dur, scope, where) : shiftByJs(dur, scope, where)})` };
+  }
+  if ('call' in e) {
+    const fn = scope.model.functions.get(e.call);
+    if (!fn) {
+      d.error(where, `unknown function "${e.call}"${suggest(e.call, scope.model.functions.keys())} (a "code" workflow file declares them)`);
+      return { ty: { k: 'any' }, js: 'undefined' };
+    }
+    const args = (e.args ?? []).map((x, i) => compileExpr(x, scope, `${where}/args/${i}`));
+    if (args.length !== fn.args.length) d.error(where, `${e.call} takes ${fn.args.length} value(s), and got ${args.length}`);
+    return { ty: SCALAR(fn.returns as ScalarType), js: `rt.fn(${JSON.stringify(e.call)})(${args.map((a) => a.js).join(', ')})` };
   }
   if ('days' in e) {
     // whole days from the first date to the second (negative when it is earlier), e.g. a stay's nights

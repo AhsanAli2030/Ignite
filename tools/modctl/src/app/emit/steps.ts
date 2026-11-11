@@ -272,7 +272,13 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
   if ('update' in step) {
     const e = entityOf(model, step.update, sc, w);
     if (!e) return sc;
-    out.line(`await tx.${e.delegate}.updateMany({ where: ${compileWhere(step.where, e, sc, `${w}/where`)}, data: ${compileData(e, step.set, sc, `${w}/set`)} });`);
+    const claim = `await tx.${e.delegate}.updateMany({ where: ${compileWhere(step.where, e, sc, `${w}/where`)}, data: ${compileData(e, step.set, sc, `${w}/set`)} })`;
+    // `require`: the condition is decided by the database as it writes, so of two people at once exactly one gets it
+    if (step.require) out.line(`if ((${claim}).count === 0) rt.fail(${step.status ?? 409}, ${JSON.stringify(step.message ?? `${e.name} was already taken`)});`);
+    else {
+      if (step.message !== undefined || step.status !== undefined) d.error(w, '`message` and `status` go with `require`');
+      out.line(`${claim};`);
+    }
     if (env.subject?.name === e.name) out.line(`ctx.row = await tx.${e.delegate}.findUniqueOrThrow({ where: { id: ctx.row.id } });`);
     return sc;
   }
@@ -558,6 +564,18 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
     const [name, body] = Object.entries(op)[0] as [string, Record<string, unknown>];
     out.line(`await rt.stay!.${name}(tx, ${args(body, `${w}/stay/${name}`)});`);
     return sc;
+  }
+
+  if ('dispatch' in step) {
+    if (!model.dispatch) {
+      d.error(w, 'a dispatch step needs a dispatch capability (kind: "dispatch")');
+      return sc;
+    }
+    const q_ = step.dispatch.quote;
+    const args = Object.entries(q_).map(([k, x]) => `${k}: ${compileExpr(x as never, sc, `${w}/dispatch/quote/${k}`).js}`).join(', ');
+    const v = aliasJs(step.as ?? 'q');
+    out.line(`const ${v} = await rt.dispatch!.quoteOrFail(tx, { ${args} });`);
+    return declareAlias(sc, step.as ?? 'q', { ty: { k: 'tripQuote' }, js: v }, w);
   }
 
   if ('use' in step) {

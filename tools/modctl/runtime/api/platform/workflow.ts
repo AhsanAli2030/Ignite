@@ -7,6 +7,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
+import type { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
 import { AppRegistry } from './registry';
 import { Runtime } from './runtime';
@@ -109,11 +110,18 @@ export class WorkflowEngine {
 
     let current = row;
     if (t.fields.length && t.fieldsSchema) {
-      const parsed = t.fieldsSchema.safeParse(opts.fields ?? {});
-      if (!parsed.success) throw new BadRequestException({ message: zodMessage(parsed.error), statusCode: 400 });
-      const data: Record<string, unknown> = {};
-      for (const f of t.fields) if ((parsed.data as Record<string, unknown>)[f] !== undefined) data[f] = (parsed.data as Record<string, unknown>)[f];
-      if (Object.keys(data).length) current = await db.update({ where: { id }, data });
+      // these fields have to be filled in by the time the move happens: sent with it, or already on the record
+      const sent = (opts.fields ?? {}) as Record<string, unknown>;
+      const held = row as Record<string, unknown>;
+      const empty = (v: unknown) => v === undefined || v === null || v === '';
+      const missing = t.fields.filter((f) => empty(sent[f]) && empty(held[f]));
+      if (missing.length) throw new ConflictException({ message: `Fill in ${missing.map((f) => f.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()).join(', ')} first`, statusCode: 409 });
+      const given = Object.fromEntries(t.fields.filter((f) => !empty(sent[f])).map((f) => [f, sent[f]]));
+      if (Object.keys(given).length) {
+        const parsed = (t.fieldsSchema as z.ZodObject<z.ZodRawShape>).partial().safeParse(given);
+        if (!parsed.success) throw new BadRequestException({ message: zodMessage(parsed.error), statusCode: 400 });
+        current = await db.update({ where: { id }, data: parsed.data as Record<string, unknown> });
+      }
     }
 
     const cause = opts.cause ?? `${wf.name}.${action}:${id}`;

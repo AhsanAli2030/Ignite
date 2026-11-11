@@ -59,12 +59,14 @@ export interface ViewQuery {
   sort?: string;
   limit?: number;
   /** from: an ISO date or undefined for today (local midnight); the window is `days` long */
-  range?: { from?: string; days: number };
+  range?: { from?: string; days: number; /** the date field that places a row on the days (default: the table's `ui.dateField`) */ by?: string };
   period?: 'today' | '7d' | '30d';
   /** list params from data (filters, facets, `q`, `page`, `sort`); an empty value is left out */
   query?: Record<string, unknown>;
   /** refetch every N seconds while the tab is visible */
   live?: number;
+  /** A named read instead of a table's rows: nothing is fetched until its required inputs are known. */
+  read?: { name: string; public: boolean; input: Record<string, unknown>; required: string[] };
 }
 
 function startOfToday(): Date {
@@ -76,6 +78,11 @@ function startOfToday(): Date {
 /** The API params of a query; null while a filter value is still missing (the query waits instead of listing everything). */
 function queryParams(q: ViewQuery): Record<string, unknown> | null {
   const out: Record<string, unknown> = {};
+  if (q.read) {
+    for (const k of q.read.required) if (q.read.input[k] === undefined || q.read.input[k] === null || q.read.input[k] === '') return null;
+    for (const [k, v] of Object.entries(q.read.input)) if (v !== undefined && v !== null && v !== '') out[k] = v;
+    return out;
+  }
   if (q.state?.length) out.state = q.state.join(',');
   const e = entity(q.entity);
   for (const [k, v] of Object.entries(q.where ?? {})) {
@@ -90,6 +97,7 @@ function queryParams(q: ViewQuery): Record<string, unknown> | null {
     if (Number.isNaN(from.getTime())) return null;
     out.from = from.toISOString();
     out.to = new Date(from.getTime() + q.range.days * 86_400_000).toISOString();
+    if (q.range.by) out.rangeBy = q.range.by;
   }
   if (q.period) out.period = q.period;
   for (const [k, v] of Object.entries(q.query ?? {})) {
@@ -104,7 +112,7 @@ export function useViewList(q: ViewQuery | null): { rows: ViewRow[]; total: numb
   const params = q ? queryParams(q) : null;
   const res = useQuery({
     queryKey: ['view', q?.entity ?? '', q?.public ? 'public' : 'api', params],
-    queryFn: () => (q!.public ? api.publicList(q!.entity, params!) : api.list(q!.entity, params!)),
+    queryFn: () => (q!.read ? api.read(q!.read.name, params!, q!.read.public) : q!.public ? api.publicList(q!.entity, params!) : api.list(q!.entity, params!)),
     enabled: params !== null,
     // live lists refetch while visible; lists driven by the URL keep showing the last rows while the next load
     ...(q?.live ? { refetchInterval: q.live * 1000 } : {}),
@@ -123,6 +131,7 @@ export function useStat(q: ViewQuery, metric = 'total'): number | undefined {
       return api.summary(q.entity, params!);
     },
     enabled: params !== null,
+    ...(q.live ? { refetchInterval: q.live * 1000, placeholderData: keepPreviousData } : {}),
   });
   if (!res.data) return undefined;
   const [kind, field] = metric.split('.');

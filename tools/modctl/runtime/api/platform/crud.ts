@@ -145,7 +145,9 @@ export class CrudService {
     const dateField = meta.dateField ?? 'createdAt';
     const range: Record<string, Date> = {};
     Object.assign(range, this.dateRange(q));
-    if (Object.keys(range).length) and.push({ [dateField]: range });
+    // a calendar asks for the days it shows by the field that places a row on it (a booking's start), whatever the entity's date field is
+    const by = typeof q.rangeBy === 'string' && ['date', 'datetime'].includes(String(meta.fields[q.rangeBy]?.type)) ? q.rangeBy : dateField;
+    if (Object.keys(range).length) and.push({ [by]: range });
     if (q.period && q.period !== 'all') and.push({ [dateField]: { gte: this.periodStart(q.period) } });
     if (actor && q.own === '1' && meta.audit) and.push({ createdById: actor.id });
     and.push(...this.declaredFilters(meta, q, false));

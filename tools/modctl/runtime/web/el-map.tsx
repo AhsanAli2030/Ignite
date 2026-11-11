@@ -10,15 +10,18 @@
  * - drag or arrow keys pan, + / − / double-click / ctrl+wheel zoom;
  * - "search as I move the map" writes the visible box into the page's query (the declared lat/lng filters);
  * - in a form it can pick a spot instead: the pin stays in the middle, the map moves under it, the middle is the value;
- * - it loads its tiles only once it scrolls into view.
+ * - it loads its tiles only once it scrolls into view;
+ * - `live` re-reads the places every few seconds and a pin glides to its new spot; the `trip` variant draws a pick-up, a
+ *   drop-off, the line between them and a vehicle turned to its heading (row field `kind`: pickup, dropoff or provider).
  */
 import * as React from 'react';
-import { MapPinIcon, MinusIcon, PlusIcon, XIcon } from 'lucide-react';
+import { LocateFixedIcon, MapPinIcon, MinusIcon, NavigationIcon, PlusIcon, XIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { numOf, part, type ElBase, type ElForm } from './el-kit';
 import { imageUrl } from './image';
+import { SPEC } from './spec';
 import { t, tn } from './text';
 import { useViewList, type ViewQuery, type ViewRow } from './view-hooks';
 
@@ -57,6 +60,76 @@ interface Pick {
   lng: string;
   by?: unknown;
   starts?: { value: string; lat: number; lng: number }[];
+  /** Known places to jump to: choosing one moves the pin and fills the address. */
+  places?: ViewQuery;
+  address?: string;
+}
+
+/** A search box over the app's known places, on top of a picking map. */
+function PlaceSearch({ source, parts, onChoose }: { source: ViewQuery; parts: ElBase['parts']; onChoose: (place: ViewRow) => void }) {
+  const list = useViewList(source);
+  const [text, setText] = React.useState('');
+  const [open, setOpen] = React.useState(false);
+  const [active, setActive] = React.useState(0);
+  const id = React.useId();
+  const needle = text.trim().toLowerCase();
+  const rows = list.rows.filter((r) => !needle || `${r.name ?? ''} ${r.address ?? ''}`.toLowerCase().includes(needle)).slice(0, 6);
+  const choose = (r: ViewRow) => {
+    setText(String(r.name ?? ''));
+    setOpen(false);
+    onChoose(r);
+  };
+  return (
+    <div {...part('map', 'places', parts, 'absolute inset-x-3 top-3 z-30 sm:end-16 sm:w-80 sm:inset-x-auto sm:start-3')}>
+      <input
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={id}
+        aria-autocomplete="list"
+        aria-activedescendant={open && rows[active] ? `${id}-${active}` : undefined}
+        value={text}
+        placeholder={t('el.map.placesSearch')}
+        aria-label={t('el.map.placesSearch')}
+        onChange={(e) => {
+          setText(e.target.value);
+          setOpen(true);
+          setActive(0);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 120)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') setActive((n) => Math.min(rows.length - 1, n + 1));
+          else if (e.key === 'ArrowUp') setActive((n) => Math.max(0, n - 1));
+          else if (e.key === 'Enter' && rows[active]) choose(rows[active]);
+          else if (e.key === 'Escape') setOpen(false);
+          else return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        className="h-11 w-full rounded-xl bg-card px-3.5 text-sm text-foreground shadow-md outline-none ring-1 ring-border focus-visible:ring-2 focus-visible:ring-ring"
+      />
+      {open && rows.length ? (
+        <ul id={id} role="listbox" className="mt-1.5 max-h-60 overflow-auto rounded-xl bg-card py-1 shadow-xl ring-1 ring-border">
+          {rows.map((r, i) => (
+            <li
+              key={String(r.id)}
+              id={`${id}-${i}`}
+              role="option"
+              aria-selected={i === active}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                choose(r);
+              }}
+              className={cn('cursor-pointer px-3.5 py-2 text-sm', i === active && 'bg-muted')}
+            >
+              <span className="block truncate font-medium text-foreground">{String(r.name ?? '')}</span>
+              <span className="block truncate text-xs text-muted-foreground">{String(r.address ?? '')}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
 }
 
 interface Place {
@@ -87,7 +160,7 @@ export function ElMap({
   points,
   lat: latField = '',
   lng: lngField = '',
-  scale = 1,
+  scale: scaleProp,
   label,
   title,
   subtitle,
@@ -98,7 +171,11 @@ export function ElMap({
   cluster,
   height = 'h-80',
   pick,
-  variant = 'price',
+  live,
+  heading: headingField,
+  route: routeProp,
+  ends,
+  variant: variantProp,
   parts,
   className,
 }: ElBase &
@@ -118,20 +195,38 @@ export function ElMap({
   cluster?: boolean;
   height?: string;
   pick?: Pick;
+  live?: number;
+  heading?: string;
+  route?: boolean;
+  ends?: { pickup: [string, string]; dropoff: [string, string] };
 }) {
+  // places are stored as whole numbers, degrees × 1,000,000, unless the page says otherwise
+  const scale = scaleProp ?? (ends ? 1_000_000 : 1);
+  // rows that are trips draw as a pick-up and a drop-off joined by a line, unless said otherwise
+  const variant = variantProp ?? (ends ? 'trip' : 'price');
+  const route = routeProp ?? !!ends;
   const box = React.useRef<HTMLDivElement>(null);
   const [visible, setVisible] = React.useState(false);
   const [size, setSize] = React.useState({ w: 0, h: 0 });
-  const list = useViewList(source ?? null);
+  const list = useViewList(source ? { ...source, ...(live ? { live } : {}) } : null);
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
   const places: Place[] = React.useMemo(() => {
     const rows: ViewRow[] = source ? list.rows : Array.isArray(points) ? (points as ViewRow[]) : points && typeof points === 'object' ? [points as ViewRow] : [];
-    return rows
-      .map((r, i) => ({ id: String(r.id ?? i), lat: numOf(r[latField], Number.NaN) / scale, lng: numOf(r[lngField], Number.NaN) / scale, row: r }))
-      .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 85);
-  }, [source, list.rows, points, latField, lngField, scale]);
+    const spots: Place[] = ends
+      ? rows.flatMap((r, i) =>
+          (['pickup', 'dropoff'] as const).map((kind) => ({
+            id: `${r.id ?? i}:${kind}`,
+            lat: numOf(r[ends[kind][0]], Number.NaN) / scale,
+            lng: numOf(r[ends[kind][1]], Number.NaN) / scale,
+            row: { ...r, kind, trip: String(r.id ?? i) },
+          })),
+        )
+      : rows.map((r, i) => ({ id: String(r.id ?? i), lat: numOf(r[latField], Number.NaN) / scale, lng: numOf(r[lngField], Number.NaN) / scale, row: r }));
+    return spots.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 85);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, list.rows, points, latField, lngField, scale, JSON.stringify(ends)]);
   const [camera, setCamera] = React.useState<{ z: number; center: { lat: number; lng: number } } | null>(null);
   const [selected, setSelected] = React.useState<string | null>(null);
   const [lifted, setLifted] = React.useState<string | null>(null);
@@ -156,6 +251,20 @@ export function ElMap({
     setCamera(fitZoom(places, size.w, size.h, singleZoom));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, size.w, size.h]);
+  // a live map keeps what it's following in view, until the viewer takes over
+  const liveSpots = live ? places.map((p) => `${p.lat},${p.lng}`).join('|') : '';
+  React.useEffect(() => {
+    if (!live || !size.w || userMoved.current || !camera) return;
+    const z = camera.z;
+    const mid = project(camera.center.lat, camera.center.lng, z);
+    const gone = places.some((p) => {
+      const at = project(p.lat, p.lng, z);
+      return Math.abs(at.x - mid.x) > size.w / 2 - 32 || Math.abs(at.y - mid.y) > size.h / 2 - 32;
+    });
+    if (gone) setCamera(fitZoom(places, size.w, size.h, singleZoom));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveSpots]);
+
   // hovering a card that links to a place lifts its pin
   const hrefs = React.useMemo(() => new Map(places.map((p) => [to?.(p.row), p.id] as const).filter(([h]) => !!h)), [places, to]);
   React.useEffect(() => {
@@ -232,6 +341,9 @@ export function ElMap({
     const here = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : undefined;
     // another area was chosen since the pin was put (far away): start over at that area's spot
     const go = start && (!here || kmBetween(here, start) > 50) ? { lat: start.lat, lng: start.lng } : here;
+    // nowhere to start: the city of the app's time zone, rather than the whole world
+    const city = !go && !camera ? SPEC.app.center : undefined;
+    if (city) setCamera({ z: 11, center: { lat: city[0], lng: city[1] } });
     // the pin stays where it was put (and the zoom as it was) unless it starts somewhere new
     if (!go || (go === here && camera)) return;
     setCamera({ z: singleZoom, center: go });
@@ -245,6 +357,21 @@ export function ElMap({
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camera]);
+
+  // the browser proof can't drag a map: it says where the pin goes (values as the form holds them)
+  React.useEffect(() => {
+    const el = box.current;
+    if (!el || !pick) return;
+    const onSet = (e: Event) => {
+      const d = (e as CustomEvent<{ lat: number; lng: number }>).detail;
+      const at = { lat: d.lat / scale, lng: d.lng / scale };
+      setCamera({ z: singleZoom, center: at });
+      putPin(at);
+    };
+    el.addEventListener('cc-set', onSet);
+    return () => el.removeEventListener('cc-set', onSet);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!pick, scale, singleZoom]);
 
   // tiles on screen
   const tiles: { x: number; y: number; left: number; top: number }[] = [];
@@ -323,6 +450,7 @@ export function ElMap({
         const r = box.current!.getBoundingClientRect();
         zoomBy(e.deltaY < 0 ? 1 : -1, { x: e.clientX - r.left, y: e.clientY - r.top });
       }}
+      data-cc-pick={pick ? `${pick.lat},${pick.lng}` : undefined}
       {...part('map', 'root', parts, cn('relative isolate touch-none select-none overflow-hidden rounded-2xl bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring', height, className))}
     >
       <div aria-hidden {...part('map', 'tiles', parts, cn('absolute inset-0', TILE_TONE))}>
@@ -330,6 +458,24 @@ export function ElMap({
           <img key={`${cam.z}/${tl.x}/${tl.y}/${tl.left}`} src={tileUrl(cam.z, tl.x, tl.y)} alt="" draggable={false} className="absolute size-64 max-w-none" style={{ left: tl.left, top: tl.top }} />
         ))}
       </div>
+      {route && (() => {
+        // one line for each trip (rows that name their `trip`), else from the first pick-up to the first drop-off
+        const trips = [...new Set(pins.map((p) => String(p.row.trip ?? '')))];
+        const lines = trips
+          .map((trip) => {
+            const mine = pins.filter((p) => String(p.row.trip ?? '') === trip);
+            return { from: mine.find((p) => p.row.kind === 'pickup'), to: mine.find((p) => p.row.kind === 'dropoff') };
+          })
+          .filter((l) => l.from && l.to);
+        if (!lines.length) return null;
+        return (
+          <svg aria-hidden {...part('map', 'route', parts, 'pointer-events-none absolute inset-0 z-[5] text-primary')} width={size.w} height={size.h}>
+            {lines.map((l) => (
+              <line key={`${l.from!.id}-${l.to!.id}`} x1={l.from!.px} y1={l.from!.py} x2={l.to!.px} y2={l.to!.py} stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeDasharray="1 8" />
+            ))}
+          </svg>
+        );
+      })()}
       {groups.map((g) => {
         if (g.px < -40 || g.py < -40 || g.px > size.w + 40 || g.py > size.h + 40) return null;
         if (g.members.length > 1) {
@@ -352,6 +498,29 @@ export function ElMap({
         const p = g.members[0];
         const on = p.id === selected || p.id === lifted;
         const text = label?.(p.row) ?? '';
+        if (variant === 'trip') {
+          const kind = String(p.row.kind ?? '');
+          const turn = numOf(headingField ? p.row[headingField] : undefined, 0);
+          return (
+            <span
+              key={p.id}
+              role="img"
+              aria-label={[text, title?.(p.row)].filter(Boolean).join(', ') || t('el.map.place')}
+              {...part('map', 'pin', parts, cn('absolute z-10 -translate-x-1/2 -translate-y-1/2', live && 'motion-safe:transition-[left,top] motion-safe:duration-[1900ms] motion-safe:ease-linear'), kind)}
+              style={{ left: p.px, top: p.py }}
+            >
+              {kind === 'provider' ? (
+                <span className="flex size-10 items-center justify-center rounded-full bg-foreground text-background shadow-lg ring-4 ring-background/70">
+                  <NavigationIcon aria-hidden className="size-5 fill-current motion-safe:transition-transform motion-safe:duration-700" style={{ transform: `rotate(${turn - 45}deg)` }} />
+                </span>
+              ) : kind === 'dropoff' ? (
+                <span className="block size-4 rounded-sm bg-foreground shadow-md ring-[3px] ring-background" />
+              ) : (
+                <span className="block size-4 rounded-full bg-primary shadow-md ring-[3px] ring-background" />
+              )}
+            </span>
+          );
+        }
         return (
           <button
             key={p.id}
@@ -419,9 +588,21 @@ export function ElMap({
           <span aria-hidden {...part('map', 'pick', parts, 'pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-full text-primary drop-shadow-md')}>
             <MapPinIcon strokeWidth={1.75} className="size-11 fill-primary stroke-primary-foreground" />
           </span>
-          <p {...part('map', 'hint', parts, 'pointer-events-none absolute inset-x-0 top-3 z-20 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-full bg-card/95 px-3.5 py-1.5 text-center text-xs font-medium text-foreground shadow-md ring-1 ring-border')}>
+          <p {...part('map', 'hint', parts, cn('pointer-events-none absolute inset-x-0 z-20 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-full bg-card/95 px-3.5 py-1.5 text-center text-xs font-medium text-foreground shadow-md ring-1 ring-border', pick.places ? 'bottom-8' : 'top-3'))}>
             {t('el.map.pickHint')}
           </p>
+          {pick.places ? (
+            <PlaceSearch
+              source={pick.places}
+              parts={parts}
+              onChoose={(r) => {
+                const at = { lat: numOf(r.lat, 0) / scale, lng: numOf(r.lng, 0) / scale };
+                setCamera({ z: Math.max(cam.z, singleZoom), center: at });
+                putPin(at);
+                if (pick.address && form) form.set(pick.address, String(r.address ?? r.name ?? ''));
+              }}
+            />
+          ) : null}
         </>
       ) : null}
       <div {...part('map', 'zoom', parts, 'absolute end-3 top-3 z-20 grid overflow-hidden rounded-xl bg-card shadow-md ring-1 ring-border')}>
@@ -432,6 +613,31 @@ export function ElMap({
         <button type="button" onClick={() => zoomBy(-1)} aria-label={t('el.map.zoomOut')} className="inline-flex size-9 items-center justify-center text-foreground hover:bg-muted">
           <MinusIcon aria-hidden className="size-4" />
         </button>
+        {pick && typeof navigator !== 'undefined' && 'geolocation' in navigator ? (
+          <>
+            <span className="h-px bg-border" />
+            <button
+              type="button"
+              onClick={() =>
+                navigator.geolocation.getCurrentPosition(
+                  (pos) => {
+                    const at = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                    userMoved.current = true;
+                    setCamera({ z: Math.max(singleZoom, 15), center: at });
+                    putPin(at);
+                  },
+                  () => undefined,
+                  { enableHighAccuracy: true, timeout: 8000 },
+                )
+              }
+              aria-label={t('el.map.locate')}
+              title={t('el.map.locate')}
+              {...part('map', 'locate', parts, 'inline-flex size-9 items-center justify-center text-foreground hover:bg-muted')}
+            >
+              <LocateFixedIcon aria-hidden className="size-4" />
+            </button>
+          </>
+        ) : null}
       </div>
       {bounds ? (
         <label {...part('map', 'search', parts, 'absolute start-1/2 top-3 z-20 inline-flex -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full ds-shape bg-card px-3.5 py-2 text-sm font-medium text-foreground shadow-md ring-1 ring-border')}>

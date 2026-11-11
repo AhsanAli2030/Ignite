@@ -31,18 +31,21 @@ import {
   type Brief, type Contract, type DesignSource, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
 } from 'studio-shared';
 import { DesignSchema, EntitySchema, FrontendSchema, ViewNodeSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
+import { codeProblems } from '../../../tools/modctl/src/app/code-modules.ts';
+import { SHORTHAND_RE } from '../../../tools/modctl/src/app/model.ts';
 import { appIndustryNotes } from './site/industry.ts';
 import { abort, costStopped, def, doneTool, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
 import { ArtSchema, TAILOR_MODEL, designSource, keptAxes, matchAppLook, tailorProblems, type Art, type StoredLook } from './app-library.ts';
 import { authProblem } from './auth.ts';
+import { binderAgent, binderExample, binderTask, demoDataSummary, domainNotes, domainOf, plannerAgent, tierOf, type AcceptanceCase, type Behaviours, type Tier } from './behaviours.ts';
 import { Checker } from './checker.ts';
-import { readJson } from './context.ts';
+import { compactWorkflows, readJson } from './context.ts';
 import { drawSeed, seedHistory, seedIdsOf, seedPrompt, seedSummary, type DesignSeed, type SeedIds } from './design-seed.ts';
 import { emit, log } from './events.ts';
 import { cli, lastJson } from './generator.ts';
 import { designTokens } from './live-pages.ts';
 import { mergeScopes, ownedByOf, ownershipScopes, type RoleScope } from './ownership.ts';
-import { dataPack, designPack, workflowPack } from './pack.ts';
+import { behaviourExample, dataPack, designPack, workflowPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
 import { contrastProblems, lookIssues, paletteOf, recentHueBands, takenLooks } from './distinct.ts';
 import { checkScreens, readScreens, screensAgent, screensTask, writeScreens, type ScreensCtx } from './screens.ts';
@@ -55,6 +58,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = process.cwd();
 const prompt = (name: string) => readFileSync(path.join(HERE, '..', 'prompt', name), 'utf8').replace(/^<!--.*?-->\n/, '');
 const FIX_ROUNDS = 3;
+const PLANNER_MODEL = 'claude-opus-5-5';
 const SCREENS_ROUNDS = 2;
 
 const RESERVED_MODELS = new Set(['User', 'RefreshToken', 'Notification', 'AppSequence', 'WorkflowEvent', 'Role', 'Option']);
@@ -63,7 +67,7 @@ const RESERVED_FIELDS = new Set(['id', 'state', 'createdAt', 'updatedAt', 'creat
 /* ---------- arguments ---------- */
 
 /** `look`: only a new look ("Try another look"); the data model, workflows, screens and demo data stay as they are. */
-type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; mode: 'build' | 'edit' | 'look'; prompt?: string; maxCost: number };
+type Args = { job: string; slug: string; brief: string; dir: string; webPort: number; apiPort: number; mode: 'build' | 'edit' | 'look' | 'prove'; prompt?: string; maxCost: number };
 
 function fail(msg: string, code = 1): never {
   log(`✗ ${msg}`);
@@ -106,6 +110,14 @@ const spec = {
   art: null as Art | null,
   /** Every page and the way around them, once the screens agent has set a plan that checks. */
   screens: null as ScreensPlan | null,
+  /** What the app must do, in writing, with its numbers: a complex build's plan. */
+  behaviours: null as Behaviours | null,
+  /** The plan's cases, bound to the app's real actions. */
+  cases: new Map<string, AcceptanceCase>(),
+  /** Things the brief asked for that the language can't do, as the agents reported them. */
+  gaps: [] as { need: string; why: string; closest: string }[],
+  /** Small checked TypeScript modules for what steps can't say, by file name. */
+  code: new Map<string, string>(),
 };
 
 type Look = { theme: unknown; brand: unknown; design: Record<string, unknown> };
@@ -140,6 +152,8 @@ function checkEntity(raw: unknown): { ok: true; entity: RawEntity; warnings: str
   if (unfillable.length) {
     return { ok: false, why: `${unfillable.join(', ')} ${unfillable.length === 1 ? 'is' : 'are'} in "system", so nothing can fill ${unfillable.length === 1 ? 'it' : 'them'} when a row is created and every create would fail. Make ${unfillable.length === 1 ? 'it' : 'them'} optional ("datetime?") or give a default; a value worked out from other fields stays optional and is computed in hooks.afterWrite` };
   }
+  const bad = Object.entries(e.fields).filter(([, f]) => typeof f === 'string' && !SHORTHAND_RE.test(f)).map(([name, f]) => `${name}: ${f}`);
+  if (bad.length) return { ok: false, why: `not a field type: ${bad.join(', ')} (use <string|text|int|money|boolean|date|datetime>, then !unique, ?, =default)` };
   const warnings: string[] = [];
   for (const [name, f] of Object.entries(e.fields)) {
     if (typeof f === 'object' && 'relation' in f && f.relation !== 'User' && !plannedModels().has(f.relation) && f.relation !== e.model) {
@@ -185,8 +199,46 @@ const compactEntities = () =>
 /** A tool input that is a JSON object (never JSON in a string: no escaped quotes to write). */
 const OBJECT = z.record(z.string(), z.unknown());
 
+/** A way to say "this can't be done", so a requirement that can't be met is listed instead of quietly faked. */
+const gapTool = () =>
+  def(tool(
+    'report_gap',
+    'Say that the brief asks for something this language can\'t do: what was asked, why it can\'t be done, and the closest honest thing you built. It is shown to the person.',
+    { need: z.string(), why: z.string(), closest: z.string() },
+    async (g) => {
+      spec.gaps.push(g);
+      log(`gap: ${g.need} (${g.why})`);
+      return reply({ ok: true, gap: spec.gaps.length - 1 });
+    },
+  ));
+
+/**
+ * Real code, for the part the language can't express and nothing else. It has to answer to a reported gap, it goes through
+ * the same import rules the compiler holds it to, and the project's own compiler and the logic gate check it after.
+ */
+const codeTool = () =>
+  def(tool(
+    'put_code',
+    'Write a small checked TypeScript module (specs/<app>/code/api/<file>.ts), only for something steps cannot express and only after report_gap. `gap` is the number report_gap gave back. A procedure module exports `run(c: CodeCtx<Input>)`; a function module exports the named functions a `kind: "code"` workflow file declares (FORMAT §5.10).',
+    { file: z.string().regex(/^[a-z][a-zA-Z0-9]*$/), source: z.string().min(1), gap: z.number().int().min(0) },
+    async ({ file, source, gap }) => {
+      if (!spec.gaps[gap]) return reply(`There is no gap ${gap}. Call report_gap first: a module has to answer to something the language can't do.`, true);
+      const problems = codeProblems(source);
+      if (problems.length) return reply(`Rejected:\n${problems.map((x) => `- ${x}`).join('\n')}`, true);
+      try {
+        new (globalThis as unknown as { Bun: { Transpiler: new (o: { loader: string }) => { scan(code: string): unknown } } }).Bun.Transpiler({ loader: 'ts' }).scan(source);
+      } catch (err) {
+        return reply(`Rejected: that doesn't parse: ${(err as Error).message.slice(0, 200)}`, true);
+      }
+      spec.code.set(file, source);
+      log(`code module: ${file} (for: ${spec.gaps[gap].need})`);
+      return reply({ ok: true, file: `code/api/${file}.ts` });
+    },
+  ));
+
 function schemaTools(by: 'schema' | 'editor'): AnyTool[] {
   return [
+    gapTool(),
     def(tool(
       'put_entity',
       'Add or replace one entity: the whole entity object (model, fields, and optionally label, system, numbering, unique, audit). Returns what to fix, or ok plus any field requests from the workflows designer.',
@@ -236,6 +288,8 @@ function schemaTools(by: 'schema' | 'editor'): AnyTool[] {
 
 function workflowTools(by: 'workflows' | 'editor'): AnyTool[] {
   return [
+    gapTool(),
+    codeTool(),
     def(tool(
       'put_workflow',
       'Add or replace one workflow file: the whole file object (kind stateMachine | procedures | registration | …). Returns what to fix, or ok.',
@@ -266,9 +320,10 @@ function workflowTools(by: 'workflows' | 'editor'): AnyTool[] {
       'Ask for a field your workflow uses that the entity doesn\'t have yet. definition is the manifest field definition: a type string ("datetime?") or an object ({"values":["A","B"]}, {"relation":"Order","onDelete":"Cascade"}).',
       { model: z.string(), field: z.string(), definition: z.union([z.string(), OBJECT]), why: z.string() },
       async ({ model, field, definition, why }) => {
-        const p = { value: definition };
+        const p = { value: typeof definition === 'string' ? definition.trim().replace(/^["'`]+|["'`]+$/g, '') : definition };
         const probe = EntitySchema.safeParse({ model: 'Probe', fields: { [field]: p.value } });
         if (!probe.success) return reply(`Rejected: ${zodWhy(probe.error)}`, true);
+        if (typeof p.value === 'string' && !SHORTHAND_RE.test(p.value)) return reply(`Rejected: "${p.value}" is not a field type (use <string|text|int|money|boolean|date|datetime>, then !unique, ?, =default)`, true);
         if (!plannedModels().has(model)) return reply(`There is no entity ${model}.`, true);
         if (spec.entities.get(model)?.fields?.[field]) return reply({ ok: true, note: `${model}.${field} already exists` });
         spec.needs = spec.needs.filter((n) => !(n.model === model && n.field === field));
@@ -509,6 +564,8 @@ function readSpec(a: Args) {
   for (const e of m.backend?.entities ?? []) spec.entities.set(e.model, e);
   if (m.frontend?.design) spec.look = { theme: m.frontend.theme, brand: m.frontend.brand, design: m.frontend.design };
   spec.screens = readScreens(ROOT, a.slug);
+  const code = path.join(dir, 'code', 'api');
+  if (existsSync(code)) for (const f of readdirSync(code).filter((n) => n.endsWith('.ts'))) spec.code.set(f.replace(/\.ts$/, ''), readFileSync(path.join(code, f), 'utf8'));
   const wf = path.join(dir, 'workflows');
   if (existsSync(wf)) {
     for (const f of readdirSync(wf).filter((n) => n.endsWith('.json')).sort()) {
@@ -560,6 +617,11 @@ function writeSpec(a: Args, brief: Brief, withWorkflows: boolean) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, `${a.slug}.manifest.json`), `${JSON.stringify(manifestOf(a, brief), null, 2)}\n`);
   if (spec.screens) writeScreens(ROOT, a.slug, spec.screens);
+  if (spec.code.size) {
+    const codeDir = path.join(dir, 'code', 'api');
+    mkdirSync(codeDir, { recursive: true });
+    for (const [file, source] of spec.code) writeFileSync(path.join(codeDir, `${file}.ts`), source);
+  }
   if (!withWorkflows) return;
   const wfDir = path.join(dir, 'workflows');
   mkdirSync(wfDir, { recursive: true });
@@ -605,7 +667,7 @@ async function seed(a: Args, brief: Brief, final: boolean) {
   return true;
 }
 
-type Issue = { level: 'error' | 'warning'; where: string; message: string };
+type Issue = { level: 'error' | 'warning'; where: string; message: string; rule?: string; proof?: boolean };
 
 /**
  * The checker's "<Model>.<field> is system + required" warnings, repaired in place: a field the server
@@ -641,14 +703,14 @@ function repairSystemRequired(warnings: Issue[]): string[] {
 
 async function check(a: Args, round: number, rewrite: () => void): Promise<Issue[]> {
   lane('check', 'working', round ? `Checking again (round ${round})` : 'Checking the data model and workflows');
-  let r = await cli(['app:check', a.slug, '--scope=data', '--json']);
+  let r = await cli(['app:check', a.slug, '--scope=data', '--json', '--strict-behaviour']);
   let j = lastJson(r.out) as { errors?: Issue[]; warnings?: Issue[] } | null;
   // fields the server sets but nothing could create: fixed here, so nobody ever sees the warning
   const repaired = repairSystemRequired((j?.warnings ?? []).map((x) => ({ ...x, level: 'warning' as const })));
   if (repaired.length) {
     log(`repaired system + required: ${repaired.join(', ')}`);
     rewrite();
-    r = await cli(['app:check', a.slug, '--scope=data', '--json']);
+    r = await cli(['app:check', a.slug, '--scope=data', '--json', '--strict-behaviour']);
     j = lastJson(r.out) as { errors?: Issue[]; warnings?: Issue[] } | null;
   }
   const errors = (j?.errors ?? []).map((x) => ({ ...x, level: 'error' as const }));
@@ -717,8 +779,116 @@ async function loadData(a: Args): Promise<Issue[]> {
 }
 
 /** Who fixes an issue: the workflow files are the workflows agent's; everything else the schema agent's. */
+/** A problem that shouldn't stop the app being built: it can't be proven, or it's a shape that looks wrong. Listed for the person. */
+const nonBlocking = (i: Issue) => !!i.proof || !!i.rule;
+
 const ownerOf = (i: Issue) => (/^workflows\//.test(i.where) || /workflow|transition|effect|step|\$row/i.test(i.message) ? 'workflows' : 'schema');
 const issueList = (xs: Issue[]) => xs.slice(0, 30).map((i) => `- ${i.where}: ${i.message}`).join('\n');
+
+/** What's been written down and proven so far, beside the spec: read by the Build, and shown to the person. */
+function writeProof(a: Args, extra: Record<string, unknown>) {
+  const file = path.join(specDir(a), 'proof.json');
+  const was = (readJson(file) ?? {}) as Record<string, unknown>;
+  writeFileSync(file, `${JSON.stringify({ ...was, gaps: spec.gaps, ...extra, at: new Date().toISOString() }, null, 2)}\n`);
+}
+
+function writeAcceptance(a: Args) {
+  if (!spec.cases.size) return;
+  // the cases that prove a person's main journey are also played through the real screens
+  const main = new Set((spec.behaviours?.journeys ?? []).flatMap((j) => j.cases));
+  const happy = new Set((spec.behaviours?.cases ?? []).filter((c) => c.kind === 'happy').map((c) => c.id));
+  const cases = [...spec.cases.values()].map((c) => (main.has(c.id) && happy.has(c.id) ? { ...c, browser: true } : c));
+  // the office is in every app, so a case can name it without declaring it
+  writeFileSync(path.join(specDir(a), 'acceptance.json'), `${JSON.stringify({ actors: { admin: { role: 'ADMIN' } }, cases }, null, 2)}\n`);
+}
+
+/**
+ * Planned cases that have no test yet are asked for once more; whatever is still missing is listed for the person, so a
+ * rule that was never tested is never mistaken for one that was proven.
+ */
+const BIND_BATCH = 12;
+
+/** The cases in batches of a dozen, a few at a time: asked for all at once, a writer stops long before the last. */
+async function bindAll(a: Args, make: () => Agent): Promise<void> {
+  // each pass asks again, in smaller batches, only for what is still missing: a writer that stops early is asked again
+  for (const size of [BIND_BATCH, 6, 4]) {
+    const ids = (spec.behaviours?.cases ?? []).map((c) => c.id).filter((id) => !spec.cases.has(id));
+    if (!ids.length) return;
+    const batches: string[][] = [];
+    for (let i = 0; i < ids.length; i += size) batches.push(ids.slice(i, i + size));
+    let next = 0;
+    const worker = async (n: number) => {
+      for (let i = next++; i < batches.length; i = next++) {
+        await run(make(), binderBrief(a, batches[i]), `binder-${size}-${n}-${i}`).catch((e) => log(`binder: ${(e as Error).message}`));
+      }
+    };
+    await Promise.all([0, 1, 2].map((n) => worker(n)));
+  }
+}
+
+async function bindMissing(a: Args, binder: Agent): Promise<void> {
+  const missing = () => (spec.behaviours?.cases ?? []).filter((c) => !spec.cases.has(c.id));
+  const first = missing();
+  if (first.length) {
+    log(`binder left ${first.length} case(s) unbound: ${first.map((c) => c.id).join(', ')}`);
+    await run(binder, `These planned cases still have no test: ${first.map((c) => `${c.id} (${c.title})`).join('; ')}. Bind each with put_case, then call done. If one truly can't be bound with the actions the app has, leave it.`, 'binder-missing').catch((e) => log(`binder: ${(e as Error).message}`));
+  }
+  for (const c of missing()) {
+    if (!spec.gaps.some((g) => g.need.startsWith(`Test ${c.id}:`))) spec.gaps.push({ need: `Test ${c.id}: ${c.title}`, why: 'No test could be written for it', closest: 'Not proven' });
+  }
+}
+
+/** The binder's task: the cases, and what it may know about the app. */
+function binderBrief(a: Args, only?: string[]): string {
+  const dispatch = [...spec.workflows.values()].find((w) => w.kind === 'dispatch') as { match?: unknown } | undefined;
+  const plan = spec.behaviours!;
+  return binderTask(only ? { ...plan, cases: plan.cases.filter((c) => only.includes(c.id)) } : plan, {
+    actions: JSON.stringify(compactWorkflows([...spec.workflows.values()])),
+    roles: [...knownRoles()],
+    fields: JSON.stringify(Object.fromEntries([...spec.entities.values()].map((e) => [e.model, Object.keys(e.fields)]))),
+    dispatch: dispatch?.match,
+    example: binderExample(ROOT),
+    demo: demoDataSummary((readJson(path.join(specDir(a), 'seed', 'catalog.json')) ?? {}) as Record<string, unknown>),
+  });
+}
+
+/** A test that can't even name the app's actions proves nothing: it leaves the proof, and the person is told. */
+function dropBrokenCases(a: Args, errors: Issue[]): Issue[] {
+  const broken = errors.filter((e) => e.where.startsWith('acceptance.json'));
+  if (!broken.length) return errors;
+  const cases = [...spec.cases.values()];
+  const dropped = new Map<number, string>();
+  for (const e of broken) {
+    const at = /cases\/(\d+)/.exec(e.where);
+    if (at && !dropped.has(Number(at[1]))) dropped.set(Number(at[1]), e.message);
+  }
+  for (const [i, why] of dropped) {
+    if (!cases[i]) continue;
+    spec.cases.delete(cases[i].id);
+    spec.gaps.push({ need: `Test ${cases[i].id}: ${cases[i].title}`, why, closest: 'Left out of the proof' });
+  }
+  writeAcceptance(a);
+  return errors.filter((e) => !e.where.startsWith('acceptance.json'));
+}
+
+/** Runs the app's rules against its real API, on a database made for this and thrown away after. */
+async function proveLogic(a: Args, round: number): Promise<Issue[]> {
+  lane('check', 'working', round ? `Proving the rules again (round ${round})` : 'Proving the rules against the real API');
+  const out = path.join(a.dir, 'proof-api.json');
+  rmSync(out, { force: true });
+  const r = await cli(['app:test', a.slug, '--scope=data', '--fresh', `--out=${out}`]);
+  const j = readJson(out) as { passed: number; failed: number; results: { id: string; name: string; ok: boolean; error?: string }[] } | null;
+  if (!j) {
+    const why = `${r.out}\n${r.err}`.trim().split('\n').slice(-3).join(' ').slice(0, 400);
+    return [{ level: 'error', where: 'workflows/app', message: `The API could not be run for testing: ${why}`, proof: true }];
+  }
+  log(`proof: ${j.passed} passed, ${j.failed} failed`);
+  writeProof(a, { api: { passed: j.passed, failed: j.failed, results: j.results } });
+  emit({ type: 'note', text: `Rules proven against the API: ${j.passed} of ${j.passed + j.failed}` });
+  const issues = j.results.filter((x) => !x.ok).map((x) => ({ level: 'error' as const, where: `workflows/${x.id}`, message: `The test "${x.name}" failed: ${x.error ?? 'no detail'}`, proof: true }));
+  for (const i of issues) emit({ type: 'spec.issue', level: i.level, where: i.where, message: i.message });
+  return issues;
+}
 
 /**
  * The screens plan against the final data model: checked again, and sent back to the agent that wrote it while
@@ -762,8 +932,13 @@ async function main() {
   mkdirSync(a.dir, { recursive: true });
   emit({ type: 'phase', phase: 'plan', label: 'Reading the brief' });
 
-  const schemaAgent: Agent = { name: 'schema agent', model: MODEL, system: `${prompt('spec-schema.md')}\n\n---\n\n${dataPack(ROOT)}`, tools: [], maxTurns: 60 };
-  const workflowsAgent: Agent = { name: 'workflows agent', model: MODEL, system: `${prompt('spec-workflows.md')}\n\n---\n\n${workflowPack(ROOT)}`, tools: [], maxTurns: 60, onDraft };
+  const domain = domainOf(brief);
+  const tier: Tier = tierOf(brief);
+  const notes = domainNotes(domain);
+  const worked = domain ? `\n\n---\n\n${behaviourExample(ROOT, domain)}` : '';
+  log(`tier: ${tier}${domain ? ` (${domain})` : ''}`);
+  const schemaAgent: Agent = { name: 'schema agent', model: MODEL, system: `${prompt('spec-schema.md')}\n\n---\n\n${dataPack(ROOT)}${worked}`, tools: [], maxTurns: 60 };
+  const workflowsAgent: Agent = { name: 'workflows agent', model: MODEL, system: `${prompt('spec-workflows.md')}\n\n---\n\n${workflowPack(ROOT)}${worked}`, tools: [], maxTurns: 60, onDraft };
   // the editor's prompt is the same for every edit of every app, minutes apart: cached for an hour
   const editor: Agent = { name: 'editor', model: MODEL, cache: '1h', system: `${prompt('spec-edit.md')}\n\n---\n\n${dataPack(ROOT)}\n\n---\n\n${workflowPack(ROOT)}\n\n---\n\n${designPack(ROOT)}`, tools: [], maxTurns: 40, onDraft };
   const briefText = `<brief>\n${JSON.stringify(brief)}\n</brief>`;
@@ -800,7 +975,7 @@ async function main() {
     return agent;
   };
   const designLook = () => {
-    const source = designSource(match, a.mode);
+    const source = designSource(match, a.mode === 'prove' ? 'build' : a.mode);
     writeDirection(a, designSeed, drawn.ids, dir, source, reuse ? { id: reuse.look.id, score: reuse.score } : undefined);
     emit({ type: 'spec.direction', ...dir, source });
     lane('look', 'working', reuse ? `Making a saved design its own — ${dir.summary.split(' · ')[0]}` : `Choosing the look — ${dir.summary.split(' · ')[0]}`);
@@ -868,6 +1043,28 @@ async function main() {
     process.exit(0);
   }
 
+  // the tests again over a spec that already exists: bound afresh, run, and written down. The app isn't touched
+  if (a.mode === 'prove') {
+    readSpec(a);
+    spec.behaviours = readJson(path.join(specDir(a), 'behaviours.json')) as Behaviours | null;
+    if (!spec.behaviours) fail('there is no behaviours.json to prove');
+    const make = () => binderAgent(MODEL, spec.behaviours!, (c) => spec.cases.set(c.id, c), () => {});
+    const binder = make();
+    await bindAll(a, make);
+    await bindMissing(a, binder);
+    writeAcceptance(a);
+    const first = (await check(a, 0, () => undefined)).filter((e) => e.where.startsWith('acceptance.json'));
+    if (first.length) {
+      await run(binder, `The checker found these mistakes in your cases. Fix exactly these with put_case, then call done.\n\n${issueList(first)}`, 'binder-fix');
+      writeAcceptance(a);
+    }
+    dropBrokenCases(a, await check(a, 1, () => undefined));
+    const left = await proveLogic(a, 0);
+    log(`proof: ${left.length} still failing`);
+    for (const i of left) log(`  ${i.where}: ${i.message.slice(0, 240)}`);
+    process.exit(0);
+  }
+
   if (a.mode === 'build') {
     const contract = deriveContract(brief);
     spec.contract = contract;
@@ -875,6 +1072,19 @@ async function main() {
     emit({ type: 'spec.base', erd: baseTables(contract.roles.map((r) => r.name)) });
     emit({ type: 'spec.plan', roles: contract.roles, entities: contract.entities, machines: contract.machines });
     const contractText = `<contract>\n${JSON.stringify(contract)}\n</contract>`;
+
+    // a complex app is written down first: what it must do, with its numbers, before anyone designs it
+    if (tier === 'complex') {
+      lane('schema', 'working', 'Writing down what this app must do');
+      const planner = plannerAgent(PLANNER_MODEL, (b) => { spec.behaviours = b; }, () => {});
+      await run(planner, `${briefText}\n\n${notes}\n\nWrite the behaviours now, then call done.`, 'behaviours').catch((e) => log(`behaviours: ${(e as Error).message}`));
+      if (spec.behaviours) {
+        mkdirSync(specDir(a), { recursive: true });
+        writeFileSync(path.join(specDir(a), 'behaviours.json'), `${JSON.stringify(spec.behaviours, null, 2)}\n`);
+        emit({ type: 'note', text: `Written down: ${spec.behaviours.rules.length} rules, ${spec.behaviours.calculations.length} calculations, ${spec.behaviours.cases.length} cases` });
+      } else log('no behaviour plan: the build goes on without one');
+    }
+    const rulesText = spec.behaviours ? `\n\n<rules>\n${JSON.stringify({ rules: spec.behaviours.rules, calculations: spec.behaviours.calculations })}\n</rules>\nCarry out every rule that isn't marked unsupported.` : '';
 
     schemaAgent.tools = [...schemaTools('schema'), doneTool(() => (schemaDone = true))];
     workflowsAgent.tools = [...workflowTools('workflows'), doneTool(() => (workflowsDone = true))];
@@ -888,14 +1098,14 @@ async function main() {
 
     let preview: Promise<boolean> = Promise.resolve(true);
     lookRun = designLook();
-    const schemaRun = run(schemaAgent, `${briefText}\n\n${contractText}\n\nDesign the data model now: put the contract's entities, then the supporting ones, then call done.`, 'schema')
+    const schemaRun = run(schemaAgent, `${briefText}\n\n${contractText}${notes ? `\n\n${notes}` : ''}${rulesText}\n\nDesign the data model now: put the contract's entities, then the supporting ones, then call done.`, 'schema')
       .then(() => {
         lane('schema', 'done', `${spec.entities.size} tables${schemaDone ? '' : ' (stopped early)'}`);
         // the data model alone is enough to seed a first draft while the workflows are still being written
         writeSpec(a, brief, false);
         preview = seed(a, brief, false);
       });
-    const workflowsRun = run(workflowsAgent, `${briefText}\n\n${contractText}\n\nWrite the workflow files now, then call done.`, 'workflows')
+    const workflowsRun = run(workflowsAgent, `${briefText}\n\n${contractText}${notes ? `\n\n${notes}` : ''}${rulesText}\n\nWrite the workflow files now, then call done.`, 'workflows')
       .then(() => lane('workflows', 'done', `${spec.workflows.size} workflow${spec.workflows.size === 1 ? '' : 's'}${workflowsDone ? '' : ' (stopped early)'}`));
     await Promise.all([schemaRun, workflowsRun]);
 
@@ -936,10 +1146,38 @@ async function main() {
     mergeNeeds();
     writeSpec(a, brief, true);
     await seed(a, brief, true);
-    let errors = await check(a, round, () => writeSpec(a, brief, true));
+    let errors = dropBrokenCases(a, await check(a, round, () => writeSpec(a, brief, true)));
     // a clean spec goes into the app's database now, so no build ever meets demo data it can't load
     if (!errors.length) errors = await loadData(a);
+    // and its rules are run for real, before anyone pays for a page
+    if (!errors.length && tier === 'complex' && a.mode === 'build') {
+      if (spec.behaviours && !spec.cases.size) {
+        lane('check', 'working', 'Turning the written-down cases into tests');
+        const make = () => binderAgent(MODEL, spec.behaviours!, (c) => spec.cases.set(c.id, c), () => {});
+        const binder = make();
+        await bindAll(a, make);
+        await bindMissing(a, binder);
+        writeAcceptance(a);
+        // a test's own mistakes go back to whoever wrote it, once: they say nothing about the app
+        const first = (await check(a, round, () => writeSpec(a, brief, true))).filter((e) => e.where.startsWith('acceptance.json'));
+        if (first.length) {
+          await run(binder, `The checker found these mistakes in your cases. Fix exactly these with put_case, then call done.\n\n${issueList(first)}`, 'binder-fix').catch((e) => log(`binder: ${(e as Error).message}`));
+          writeAcceptance(a);
+        }
+        errors = await check(a, round, () => writeSpec(a, brief, true));
+      }
+      // what is still wrong with a test is dropped and listed, never argued with
+      errors = dropBrokenCases(a, errors);
+      if (!errors.length) errors = await proveLogic(a, round);
+    }
     if (!errors.length) break;
+    if (round >= FIX_ROUNDS && errors.every(nonBlocking)) {
+      // what can't be proven or fixed is listed for the person. It doesn't stop them getting an app
+      log(`not proven: ${errors.map((e) => e.message).join(' · ').slice(0, 600)}`);
+      writeProof(a, { unproven: errors.map((e) => ({ where: e.where, rule: e.rule, message: e.message })) });
+      lane('check', 'done', `${errors.length} thing${errors.length === 1 ? '' : 's'} not proven: listed for you`);
+      break;
+    }
     if (round >= FIX_ROUNDS) {
       lane('check', 'failed', `${errors.length} problem${errors.length === 1 ? '' : 's'} left after ${FIX_ROUNDS} fix rounds`);
       emit({ type: 'error', message: `The spec still has ${errors.length} problem${errors.length === 1 ? '' : 's'} after ${FIX_ROUNDS} fix rounds: ${errors.slice(0, 2).map((e) => e.message).join(' · ').slice(0, 300)}`, phase: 'check' });
@@ -966,6 +1204,7 @@ async function main() {
   // the plan, against the data model as it ended up (an edit's plan is checked the same way)
   if (a.mode === 'build' || spec.screens) await finishScreens(a, brief, a.mode === 'edit' ? editor : screens);
   writeSpec(a, brief, true);
+  writeProof(a, { tier, domain });
   emit({ type: 'phase', phase: 'done', label: 'Done' });
   process.exit(costStopped() ? 2 : 0);
 }

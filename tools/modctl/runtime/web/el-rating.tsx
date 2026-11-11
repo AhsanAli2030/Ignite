@@ -96,6 +96,8 @@ function Input({ form, name, labels, size, parts, className }: { form: NonNullab
             }}
             type="button"
             role="radio"
+            data-cc-input={name}
+            data-cc-value={n}
             aria-checked={value === n}
             aria-label={word(n)}
             tabIndex={value ? (value === n ? 0 : -1) : n === 1 ? 0 : -1}

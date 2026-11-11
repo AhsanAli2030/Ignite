@@ -94,10 +94,13 @@ export function ElDrawing({
   parts,
   className,
 }: ElBase & { viewBox: string; shapes: Shape[]; label?: string; height?: number }) {
+  // with no height it takes the size its viewBox says, never wider than its column, so a small mark stays small
+  const natural = height ? undefined : Number(viewBox.trim().split(/[\s,]+/)[2]);
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox={viewBox}
+      width={natural}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}

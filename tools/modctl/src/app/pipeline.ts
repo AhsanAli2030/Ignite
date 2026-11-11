@@ -3,6 +3,7 @@
  * API module, seed, web app) and the pins that wire them into the chassis.
  * `app:check` runs it to collect diagnostics; `app:create` / `app:gen` write it.
  */
+import { checkAcceptance } from './acceptance';
 import type { EmitFile } from '../gen/def';
 import type { ModulePins } from '../types';
 import { Diagnostics } from './diagnostics';
@@ -21,7 +22,7 @@ export interface AppPlan {
   diagnostics: Diagnostics;
 }
 
-export function planApp(app: string, opts: { specDir?: string; designFrom?: string; scope?: LoadScope } = {}): AppPlan | { diagnostics: Diagnostics } {
+export function planApp(app: string, opts: { specDir?: string; designFrom?: string; scope?: LoadScope; strictBehaviour?: boolean } = {}): AppPlan | { diagnostics: Diagnostics } {
   const { model, diagnostics: d } = loadApp(app, opts);
   if (!model) return { diagnostics: d };
   validateApp(model, d);
@@ -29,6 +30,9 @@ export function planApp(app: string, opts: { specDir?: string; designFrom?: stri
   const web = opts.scope === 'data' ? [] : emitAppWeb(model, d);
   const files: EmitFile[] = [...emitPlatform(), ...emitAppApi(model, d), emitSeed(model, d), ...web];
   parseViews(web, model.manifestFile, d);
+  if (opts.strictBehaviour) d.promoteBehaviour();
+  // a mistake in the tests is reported with the rest, but only now: it says nothing about the app, so it must not change what is emitted
+  checkAcceptance(model, d);
   const byPath = new Map<string, EmitFile>();
   for (const f of files) {
     if (byPath.has(f.path)) d.error(f.path, 'emitted twice');

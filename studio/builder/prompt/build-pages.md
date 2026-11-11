@@ -22,6 +22,11 @@ The generator checks each page the moment you put it. What has one right answer 
 - `band` changes the colours of a whole part of a page (canvas, surface, ink, accent) and everything inside follows; use it where the direction or section rhythm calls for a change of pace, never on every section. The look's signature drawings are named views (`{ "el": "use", "view": "<name>" }`): place them where the language says, once on a page at most.
 - Type that follows the screen: `text-display`, `text-title`, `text-lede` in a class.
 
+## Say only what the app does
+Your context lists what each action really does. Never write copy that promises more, and never tell someone to work around a form ("pick the same one above"). Booking something is an action with a form or a wizard, not a raw create form.
+
+A value someone else is changing needs `"live": N` on its `load` or list, or the screen goes stale. A server-worked-out result is a `source: { "read": … }`, never arithmetic.
+
 ## What the checker refuses most
 - A page id with capitals (`orderDetail`): ids are lowercase with dashes.
 - Keys a block or element doesn't have (a `dataTable` has no `pageSize`). Check an element's props in the reference before using one.
@@ -38,6 +43,7 @@ The generator checks each page the moment you put it. What has one right answer 
 - A personal list ("My orders") filtered by `$user`: use the role's scope with `"scope": "own"`.
 - On a staff console, page `roles` only hide the menu item: put `roles` on admin-only nodes too.
 - The same class string pasted on many pages: use the look's named styles as `@name` and its element presets, and add a named style when one is missing.
+- A screen for seeing bookings over time (a calendar, who is free and when): the `schedule` element as the page's main content, never a hand-built grid. The bookings are its `source` (with their start and end fields), the people or things that can be booked are its `laneSource`, and `resource` is the link from a booking to one of them. Time away goes in `away`. A booking's page shows its route with a `map` that has `ends` (pick-up and drop-off fields) and `route`, over the page's own booking (`points: "$page.booking"`), never a `source` that lists bookings. On a page that is a calendar, the `schedule` comes first, right under the heading and at most one line of figures: it is the page, so anything else (a list of what is waiting) goes below it.
 - Markup that re-creates a kit element: use the element (tables, calendars, charts, galleries, filters, threads, status, facts — and the chrome blocks: never a hand-built account menu or phone drawer).
 
 ## Never the house style

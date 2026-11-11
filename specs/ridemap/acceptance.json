@@ -1,0 +1,44 @@
+{
+  "actors": {
+    "admin": { "role": "ADMIN" },
+    "rider": { "register": true },
+    "other": { "register": true },
+    "driver": { "role": "DRIVER" }
+  },
+  "cases": [
+    {
+      "id": "R1",
+      "title": "A passenger's fare estimate follows the published fare and the distance",
+      "steps": [
+        { "list": "FareSetting", "as": "admin", "query": { "limit": 1 }, "save": "fares" },
+        { "do": "updateFare", "as": "admin", "on": "$fares.data.0", "with": { "baseFee": 250, "perKmRate": 120, "minimumFare": 500, "cancellationFee": 300 } },
+        { "do": "requestRide", "as": "rider", "with": { "pickupAddress": "1 Mill Lane", "pickupLat": 51500000, "pickupLng": -120000, "dropoffAddress": "9 Bridge Street", "dropoffLat": 51530000, "dropoffLng": -90000, "estimatedDistanceM": 5000 }, "save": "ride" },
+        { "read": "Ride", "as": "rider", "on": "$ride", "save": "row", "check": [{ "path": "$row.estimatedFare", "equals": 850 }] }
+      ]
+    },
+    {
+      "id": "R2",
+      "title": "The demo driver can accept a ride request",
+      "steps": [
+        { "do": "requestRide", "as": "rider", "with": { "pickupAddress": "1 Mill Lane", "pickupLat": 51500000, "pickupLng": -120000, "dropoffAddress": "9 Bridge Street", "dropoffLat": 51530000, "dropoffLng": -90000, "estimatedDistanceM": 5000 }, "save": "ride" },
+        { "do": "rideFlow.accept", "as": "driver", "on": "$ride" }
+      ]
+    },
+    {
+      "id": "R3",
+      "title": "A passenger can't cancel somebody else's ride",
+      "steps": [
+        { "do": "requestRide", "as": "rider", "with": { "pickupAddress": "1 Mill Lane", "pickupLat": 51500000, "pickupLng": -120000, "dropoffAddress": "9 Bridge Street", "dropoffLat": 51530000, "dropoffLng": -90000 }, "save": "ride" },
+        { "do": "rideFlow.cancelByPassenger", "as": "other", "on": "$ride", "with": { "note": "not mine" }, "expect": 404 }
+      ]
+    },
+    {
+      "id": "R4",
+      "title": "A passenger can't read somebody else's ride",
+      "steps": [
+        { "do": "requestRide", "as": "rider", "with": { "pickupAddress": "1 Mill Lane", "pickupLat": 51500000, "pickupLng": -120000, "dropoffAddress": "9 Bridge Street", "dropoffLat": 51530000, "dropoffLng": -90000 }, "save": "ride" },
+        { "read": "Ride", "as": "other", "on": "$ride", "expect": 404 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,4451 @@
+{
+  "actors": {
+    "admin": {
+      "role": "ADMIN"
+    }
+  },
+  "cases": [
+    {
+      "id": "C1",
+      "title": "Quote shown without booking creates no ride",
+      "rules": [
+        "R1"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "get": "reads/dispatch.quote",
+          "query": {
+            "pickupLat": 11000000,
+            "pickupLng": 100000000,
+            "dropoffLat": 11009000,
+            "dropoffLng": 100006000
+          },
+          "as": "r",
+          "save": "q",
+          "check": [
+            {
+              "path": "$q.data.0.fareCents",
+              "isNull": false
+            }
+          ]
+        },
+        {
+          "list": "Ride",
+          "query": {
+            "limit": 5
+          },
+          "as": "r",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 0
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C2",
+      "title": "Booking records the quoted fare and state Finding a driver",
+      "rules": [
+        "R1",
+        "R2"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "get": "reads/dispatch.quote",
+          "query": {
+            "pickupLat": 12000000,
+            "pickupLng": 100000000,
+            "dropoffLat": 12009000,
+            "dropoffLng": 100006000
+          },
+          "as": "r",
+          "save": "q"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 12000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 12009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            },
+            {
+              "path": "$row.fare",
+              "equals": "$q.data.0.fareCents"
+            }
+          ]
+        },
+        {
+          "list": "Ride",
+          "query": {
+            "limit": 5
+          },
+          "as": "r",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 1
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C3",
+      "title": "Minimum fare applies to a very short trip",
+      "rules": [
+        "R1",
+        "R2"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "get": "reads/dispatch.quote",
+          "query": {
+            "pickupLat": 13000000,
+            "pickupLng": 100000000,
+            "dropoffLat": 13000100,
+            "dropoffLng": 100000000
+          },
+          "as": "r",
+          "save": "q",
+          "check": [
+            {
+              "path": "$q.data.0.fareCents",
+              "equals": 500
+            }
+          ]
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 13000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 13000100,
+            "dropoffLng": 100000000
+          },
+          "save": "ride"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.fare",
+              "equals": 500
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C4",
+      "title": "Fare comes from the server's price, not the client",
+      "rules": [
+        "R2"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "get": "reads/dispatch.quote",
+          "query": {
+            "pickupLat": 14000000,
+            "pickupLng": 100000000,
+            "dropoffLat": 14045000,
+            "dropoffLng": 100006000
+          },
+          "as": "r",
+          "save": "q"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 14000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 14045000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.fare",
+              "equals": "$q.data.0.fareCents"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C6",
+      "title": "Pending driver can't go online",
+      "rules": [
+        "R3"
+      ],
+      "actors": {
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp",
+          "expect": "refused"
+        },
+        {
+          "read": "DriverProfile",
+          "on": "$dp",
+          "as": "d",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "PENDING"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C7",
+      "title": "Pending driver gets no offers",
+      "rules": [
+        "R3",
+        "R11"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 17000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 17009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "limit": 5
+          },
+          "as": "d",
+          "save": "o",
+          "check": [
+            {
+              "path": "$o.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C8",
+      "title": "Approved driver can go online",
+      "rules": [
+        "R3"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "read": "DriverProfile",
+          "on": "$dp",
+          "as": "d",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ONLINE"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C12",
+      "title": "Approving without a ride type is refused",
+      "rules": [
+        "R5"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {},
+          "expect": 400
+        },
+        {
+          "read": "DriverProfile",
+          "on": "$dp",
+          "as": "d",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "PENDING"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C13",
+      "title": "Second active ride refused",
+      "rules": [
+        "R8"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 23000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 23009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 23000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 23009000,
+            "dropoffLng": 100006000
+          },
+          "expect": "refused"
+        },
+        {
+          "list": "Ride",
+          "query": {
+            "limit": 5
+          },
+          "as": "r",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C14",
+      "title": "Booking without a drop-off is refused",
+      "rules": [
+        "R9"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 24000000,
+            "pickupLng": 100000000
+          },
+          "expect": 400
+        },
+        {
+          "list": "Ride",
+          "query": {
+            "limit": 5
+          },
+          "as": "r",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C15",
+      "title": "Drop-off same as pickup is refused",
+      "rules": [
+        "R9"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 25000000,
+            "pickupLng": 100000000,
+            "dropoff": "1 Test Street",
+            "dropoffLat": 25000000,
+            "dropoffLng": 100000000
+          },
+          "expect": "refused"
+        },
+        {
+          "list": "Ride",
+          "query": {
+            "limit": 5
+          },
+          "as": "r",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C19",
+      "title": "Nearest driver in first radius gets the offer; farther one doesn't yet",
+      "rules": [
+        "R10"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        },
+        "s": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 29.009,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "get": "me/driver-profile",
+          "as": "s",
+          "save": "sp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$sp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "s",
+          "do": "driverFlow.goOnline",
+          "on": "$sp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 29.027,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "s"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 29000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 29009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od",
+          "check": [
+            {
+              "path": "$od.total",
+              "equals": 1
+            },
+            {
+              "path": "$od.data.0.expiresAt",
+              "isNull": false
+            }
+          ]
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "s",
+          "save": "os",
+          "check": [
+            {
+              "path": "$os.total",
+              "equals": 0
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C20",
+      "title": "Search widens to reach a driver outside the first radius",
+      "rules": [
+        "R10"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 30.027,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 30000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 30009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "o0",
+          "check": [
+            {
+              "path": "$o0.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "clock": "+21s"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 30.027,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "o1",
+          "check": [
+            {
+              "path": "$o1.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C21",
+      "title": "Only eligible driver is offered the ride",
+      "rules": [
+        "R11"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "l": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        },
+        "s": {
+          "register": "driverSignup"
+        },
+        "a": {
+          "register": "driverSignup"
+        },
+        "t": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "a",
+          "save": "ap"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$ap",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "a",
+          "do": "driverFlow.goOnline",
+          "on": "$ap"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 31.003,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "a"
+        },
+        {
+          "as": "l",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 31000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 31009000,
+            "dropoffLng": 100006000
+          },
+          "save": "leoRide"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "a",
+          "save": "oa"
+        },
+        {
+          "as": "a",
+          "do": "offerFlow.accept",
+          "on": "$oa.data.0"
+        },
+        {
+          "get": "me/driver-profile",
+          "as": "s",
+          "save": "sp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$sp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "get": "me/driver-profile",
+          "as": "t",
+          "save": "tp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$tp",
+          "with": {
+            "rideType": "ref:RideType:name=Premium"
+          }
+        },
+        {
+          "as": "t",
+          "do": "driverFlow.goOnline",
+          "on": "$tp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 31.002,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "t"
+        },
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 31.015,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 31000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 31009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od",
+          "check": [
+            {
+              "path": "$od.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "s",
+          "save": "os",
+          "check": [
+            {
+              "path": "$os.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "a",
+          "save": "oa2",
+          "check": [
+            {
+              "path": "$oa2.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "t",
+          "save": "ot",
+          "check": [
+            {
+              "path": "$ot.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C22",
+      "title": "Declined offer is recorded and the other driver holds an offer",
+      "rules": [
+        "R12"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        },
+        "s": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 32.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "get": "me/driver-profile",
+          "as": "s",
+          "save": "sp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$sp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "s",
+          "do": "driverFlow.goOnline",
+          "on": "$sp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 32.01,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "s"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 32000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 32009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.decline",
+          "on": "$od.data.0"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "DECLINED",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "dd",
+          "check": [
+            {
+              "path": "$dd.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "s",
+          "save": "os",
+          "check": [
+            {
+              "path": "$os.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C23",
+      "title": "Unanswered offer expires and the other driver holds an offer",
+      "rules": [
+        "R12"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        },
+        "s": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 33.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "get": "me/driver-profile",
+          "as": "s",
+          "save": "sp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$sp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "s",
+          "do": "driverFlow.goOnline",
+          "on": "$sp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 33.01,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "s"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 33000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 33009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "clock": "+16s"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 33.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 33.01,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "s"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "EXPIRED",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od",
+          "check": [
+            {
+              "path": "$od.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "s",
+          "save": "os",
+          "check": [
+            {
+              "path": "$os.total",
+              "equals": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C24",
+      "title": "A declined driver is not offered the ride again",
+      "rules": [
+        "R13"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 34.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 34000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 34009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.decline",
+          "on": "$od.data.0"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "clock": "+21s"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 34.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "limit": 10
+          },
+          "as": "d",
+          "save": "all",
+          "check": [
+            {
+              "path": "$all.total",
+              "equals": 1
+            },
+            {
+              "path": "$all.data.0.state",
+              "equals": "DECLINED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C25",
+      "title": "Accepting an expired offer is refused",
+      "rules": [
+        "R14"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 35.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 35000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 35009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "clock": "+16s"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0",
+          "expect": "refused"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.driverId",
+              "isNull": true
+            }
+          ]
+        },
+        {
+          "read": "DriverProfile",
+          "on": "$dp",
+          "as": "d",
+          "save": "dr",
+          "check": [
+            {
+              "path": "$dr.currentRideId",
+              "isNull": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C26",
+      "title": "Second driver can't accept after the first did",
+      "rules": [
+        "R15"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        },
+        "s": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 36.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "get": "me/driver-profile",
+          "as": "s",
+          "save": "sp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$sp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "s",
+          "do": "driverFlow.goOnline",
+          "on": "$sp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 36.01,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "s"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 36000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 36009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "s",
+          "save": "os"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "as": "s",
+          "do": "offerFlow.accept",
+          "on": "$os.data.0",
+          "expect": "refused"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.driverId",
+              "equals": "$dp.id"
+            }
+          ]
+        },
+        {
+          "read": "DriverProfile",
+          "on": "$sp",
+          "as": "s",
+          "save": "sr",
+          "check": [
+            {
+              "path": "$sr.currentRideId",
+              "isNull": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C27",
+      "title": "Accepting after the rider cancelled is refused",
+      "rules": [
+        "R15"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 37.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 37000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 37009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "r",
+          "do": "rideFlow.cancel",
+          "on": "$ride"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0",
+          "expect": "refused"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$row.driverId",
+              "isNull": true
+            }
+          ]
+        },
+        {
+          "read": "DriverProfile",
+          "on": "$dp",
+          "as": "d",
+          "save": "dr",
+          "check": [
+            {
+              "path": "$dr.currentRideId",
+              "isNull": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C28",
+      "title": "Accepted ride shows the driver and car to the rider",
+      "rules": [
+        "R17",
+        "R18"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 38.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 38000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 38009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ACCEPTED"
+            },
+            {
+              "path": "$row.driverId",
+              "equals": "$dp.id"
+            },
+            {
+              "path": "$row.driverName",
+              "equals": "$dp.name"
+            },
+            {
+              "path": "$row.driverCar",
+              "equals": "$dp.car"
+            },
+            {
+              "path": "$row.driverPlate",
+              "equals": "$dp.plate"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C29",
+      "title": "Rider's map follows the driver's latest position",
+      "rules": [
+        "R19"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 39.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 39000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 39009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 39.002,
+            "lng": 100.001,
+            "heading": 180
+          },
+          "as": "d"
+        },
+        {
+          "get": "reads/dispatch.track",
+          "query": {
+            "request": "$ride.id"
+          },
+          "as": "r",
+          "save": "t",
+          "check": [
+            {
+              "path": "$t.data.2.lat",
+              "equals": 39.002
+            },
+            {
+              "path": "$t.data.2.lng",
+              "equals": 100.001
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C31",
+      "title": "Full trip lifecycle",
+      "rules": [
+        "R20"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 61.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 61000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 61009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.arrive",
+          "on": "$ride"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "a",
+          "check": [
+            {
+              "path": "$a.state",
+              "equals": "ARRIVED"
+            }
+          ]
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.start",
+          "on": "$ride"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "b",
+          "check": [
+            {
+              "path": "$b.state",
+              "equals": "IN_PROGRESS"
+            }
+          ]
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.complete",
+          "on": "$ride"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "c",
+          "check": [
+            {
+              "path": "$c.state",
+              "equals": "COMPLETED"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C32",
+      "title": "Driver can't complete a ride that hasn't started",
+      "rules": [
+        "R20"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 62.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 62000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 62009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.complete",
+          "on": "$ride",
+          "expect": "refused"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ACCEPTED"
+            },
+            {
+              "path": "$row.commissionCents",
+              "equals": 0
+            },
+            {
+              "path": "$row.earningCents",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "me",
+          "check": [
+            {
+              "path": "$me.earnedCents",
+              "equals": 0
+            },
+            {
+              "path": "$me.tripsDone",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C33",
+      "title": "A different driver can't mark the ride arrived",
+      "rules": [
+        "R20"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        },
+        "s": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 63.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "get": "me/driver-profile",
+          "as": "s",
+          "save": "sp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$sp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "s",
+          "do": "driverFlow.goOnline",
+          "on": "$sp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 63.01,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "s"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 63000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 63009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "as": "s",
+          "do": "rideFlow.arrive",
+          "on": "$ride",
+          "expect": 403
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ACCEPTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C34",
+      "title": "Cancelling while finding a driver has no fee and frees the rider",
+      "rules": [
+        "R21",
+        "R22",
+        "R25"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 64000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 64009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "as": "r",
+          "do": "rideFlow.cancel",
+          "on": "$ride"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$row.cancelFeeCents",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 64000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 64009000,
+            "dropoffLng": 100006000
+          },
+          "save": "next"
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C35",
+      "title": "Cancelling before the driver arrives is free and frees the driver",
+      "rules": [
+        "R21",
+        "R22",
+        "R25"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 65.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 65000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 65009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "clock": "+10m"
+        },
+        {
+          "as": "r",
+          "do": "rideFlow.cancel",
+          "on": "$ride"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$row.cancelFeeCents",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "read": "DriverProfile",
+          "on": "$dp",
+          "as": "d",
+          "save": "dr",
+          "check": [
+            {
+              "path": "$dr.currentRideId",
+              "isNull": true
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C36",
+      "title": "Cancel 4 minutes after arrival is free",
+      "rules": [
+        "R22"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 66.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 66000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 66009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.arrive",
+          "on": "$ride"
+        },
+        {
+          "clock": "+4m"
+        },
+        {
+          "as": "r",
+          "do": "rideFlow.cancel",
+          "on": "$ride"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$row.cancelFeeCents",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C37",
+      "title": "Cancel exactly 5 minutes after arrival is free",
+      "rules": [
+        "R22"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 67.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 67000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 67009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.arrive",
+          "on": "$ride"
+        },
+        {
+          "clock": "+5m"
+        },
+        {
+          "as": "r",
+          "do": "rideFlow.cancel",
+          "on": "$ride"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$row.cancelFeeCents",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C38",
+      "title": "Cancel 6 minutes after arrival costs the fee, not counted as fare or earnings",
+      "rules": [
+        "R22"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 68.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 68000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 68009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.arrive",
+          "on": "$ride"
+        },
+        {
+          "clock": "+6m"
+        },
+        {
+          "as": "r",
+          "do": "rideFlow.cancel",
+          "on": "$ride"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$row.cancelFeeCents",
+              "equals": 300
+            },
+            {
+              "path": "$row.earningCents",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "me",
+          "check": [
+            {
+              "path": "$me.earnedCents",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C39",
+      "title": "Rider can't cancel a ride on the trip",
+      "rules": [
+        "R21"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 69.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 69000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 69009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.arrive",
+          "on": "$ride"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.start",
+          "on": "$ride"
+        },
+        {
+          "as": "r",
+          "do": "rideFlow.cancel",
+          "on": "$ride",
+          "expect": "refused"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "IN_PROGRESS"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C40",
+      "title": "Completing records commission, earnings and frees the driver",
+      "rules": [
+        "R6",
+        "R7",
+        "R25"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 70.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 70000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 70009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.arrive",
+          "on": "$ride"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.start",
+          "on": "$ride"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.complete",
+          "on": "$ride"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "COMPLETED"
+            },
+            {
+              "path": "$row.commissionCents",
+              "equals": 100
+            },
+            {
+              "path": "$row.earningCents",
+              "equals": 400
+            }
+          ]
+        },
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "me",
+          "check": [
+            {
+              "path": "$me.earnedCents",
+              "equals": "$row.earningCents"
+            },
+            {
+              "path": "$me.tripsDone",
+              "equals": 1
+            },
+            {
+              "path": "$me.currentRideId",
+              "isNull": true
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C42",
+      "title": "Driver can't make it: ride goes back to searching without that driver",
+      "rules": [
+        "R23",
+        "R13"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        },
+        "s": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 72.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "get": "me/driver-profile",
+          "as": "s",
+          "save": "sp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$sp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "s",
+          "do": "driverFlow.goOnline",
+          "on": "$sp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 72.01,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "s"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 72000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 72009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "before"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.cantMakeIt",
+          "on": "$ride",
+          "with": {
+            "note": "Car trouble"
+          }
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            },
+            {
+              "path": "$row.driverId",
+              "isNull": true
+            },
+            {
+              "path": "$row.fare",
+              "equals": "$before.fare"
+            }
+          ]
+        },
+        {
+          "read": "DriverProfile",
+          "on": "$dp",
+          "as": "d",
+          "save": "dr",
+          "check": [
+            {
+              "path": "$dr.currentRideId",
+              "isNull": true
+            }
+          ]
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "s",
+          "save": "os",
+          "check": [
+            {
+              "path": "$os.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od2",
+          "check": [
+            {
+              "path": "$od2.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C43",
+      "title": "Driver can't bail out mid-trip",
+      "rules": [
+        "R23"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 73.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 73000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 73009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.arrive",
+          "on": "$ride"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.start",
+          "on": "$ride"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.cantMakeIt",
+          "on": "$ride",
+          "with": {
+            "note": "Changed my mind"
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "IN_PROGRESS"
+            },
+            {
+              "path": "$row.driverId",
+              "equals": "$dp.id"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C44",
+      "title": "Search runs out: No driver found and rider is free",
+      "rules": [
+        "R24",
+        "R25"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 74000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 74009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "clock": "+181s"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "NO_DRIVERS"
+            }
+          ]
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 74000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 74009000,
+            "dropoffLng": 100006000
+          },
+          "save": "next"
+        }
+      ]
+    },
+    {
+      "id": "C45",
+      "title": "Rider can book again after a completed ride",
+      "rules": [
+        "R25"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 75.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 75000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 75009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.arrive",
+          "on": "$ride"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.start",
+          "on": "$ride"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.complete",
+          "on": "$ride"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 75000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 75009000,
+            "dropoffLng": 100006000
+          },
+          "save": "next"
+        },
+        {
+          "read": "Ride",
+          "on": "$next",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C46",
+      "title": "Completed ride can't be cancelled",
+      "rules": [
+        "R26"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 76.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 76000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 76009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.arrive",
+          "on": "$ride"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.start",
+          "on": "$ride"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.complete",
+          "on": "$ride"
+        },
+        {
+          "as": "r",
+          "do": "rideFlow.cancel",
+          "on": "$ride",
+          "expect": "refused"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "COMPLETED"
+            },
+            {
+              "path": "$row.cancelFeeCents",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C47",
+      "title": "A rider can't open another rider's ride",
+      "rules": [
+        "R27"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "l": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "l",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 77000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 77009000,
+            "dropoffLng": 100006000
+          },
+          "save": "leoRide"
+        },
+        {
+          "read": "Ride",
+          "on": "$leoRide",
+          "as": "r",
+          "expect": 403
+        },
+        {
+          "list": "Ride",
+          "query": {
+            "limit": 5
+          },
+          "as": "r",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C48",
+      "title": "A driver can't open another's ride; offers carry no rider name",
+      "rules": [
+        "R28"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "x": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "x",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 78000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 78009000,
+            "dropoffLng": 100006000
+          },
+          "save": "otherRide"
+        },
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 78.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od",
+          "check": [
+            {
+              "path": "$od.total",
+              "equals": 1
+            },
+            {
+              "path": "$od.data.0.pickup",
+              "isNull": false
+            },
+            {
+              "path": "$od.data.0.dropoff",
+              "isNull": false
+            },
+            {
+              "path": "$od.data.0.fare",
+              "isNull": false
+            }
+          ]
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.decline",
+          "on": "$od.data.0"
+        },
+        {
+          "read": "Ride",
+          "on": "$otherRide",
+          "as": "d",
+          "expect": 403
+        }
+      ]
+    },
+    {
+      "id": "C49",
+      "title": "Admin approves a driver with a ride type",
+      "rules": [
+        "R29",
+        "R5"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "list": "DriverProfile",
+          "query": {
+            "limit": 5
+          },
+          "as": "admin",
+          "save": "all",
+          "check": [
+            {
+              "path": "$all.total",
+              "isNull": false
+            }
+          ]
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "read": "DriverProfile",
+          "on": "$dp",
+          "as": "admin",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "OFFLINE"
+            },
+            {
+              "path": "$row.rideTypeId",
+              "equals": "ref:RideType:name=Standard"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C50",
+      "title": "A driver can't approve another driver",
+      "rules": [
+        "R29"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "register": "driverSignup"
+        },
+        "s": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "get": "me/driver-profile",
+          "as": "s",
+          "save": "sp"
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.approve",
+          "on": "$sp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          },
+          "expect": 403
+        },
+        {
+          "read": "DriverProfile",
+          "on": "$sp",
+          "as": "admin",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "PENDING"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C53",
+      "title": "Driver with an active ride can't go offline",
+      "rules": [
+        "R32"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 83.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 83000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 83009000,
+            "dropoffLng": 100006000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "od"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$od.data.0"
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOffline",
+          "on": "$dp",
+          "expect": "refused"
+        },
+        {
+          "read": "DriverProfile",
+          "on": "$dp",
+          "as": "d",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ONLINE"
+            },
+            {
+              "path": "$row.currentRideId",
+              "equals": "$ride.id"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C9",
+      "title": "Submitting documents without a licence is refused",
+      "rules": [
+        "R4"
+      ],
+      "actors": {
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "d",
+          "do": "submitDocuments",
+          "on": "$dp",
+          "with": {},
+          "expect": 400
+        },
+        {
+          "read": "DriverProfile",
+          "on": "$dp",
+          "as": "d",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "PENDING"
+            },
+            {
+              "path": "$row.licencePhoto",
+              "isNull": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C11",
+      "title": "Submitted documents leave the driver waiting for approval",
+      "rules": [
+        "R3",
+        "R4"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "d",
+          "do": "submitDocuments",
+          "on": "$dp",
+          "with": {
+            "licencePhoto": "licence.jpg"
+          }
+        },
+        {
+          "read": "DriverProfile",
+          "on": "$dp",
+          "as": "admin",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "PENDING"
+            },
+            {
+              "path": "$row.licencePhoto",
+              "isNull": false
+            }
+          ]
+        },
+        {
+          "list": "DriverProfile",
+          "query": {
+            "state": "PENDING",
+            "limit": 100
+          },
+          "as": "admin",
+          "save": "q",
+          "check": [
+            {
+              "path": "$q.total",
+              "isNull": false
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C41",
+      "title": "Second completed ride adds to the driver's running earnings",
+      "rules": [
+        "R6",
+        "R7"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "r": {
+          "register": true
+        },
+        "d": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "dp"
+        },
+        {
+          "as": "admin",
+          "do": "driverFlow.approve",
+          "on": "$dp",
+          "with": {
+            "rideType": "ref:RideType:name=Standard"
+          }
+        },
+        {
+          "as": "d",
+          "do": "driverFlow.goOnline",
+          "on": "$dp"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 50.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 50000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 50000100,
+            "dropoffLng": 100000000
+          },
+          "save": "ride1"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "o1"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$o1.data.0"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.arrive",
+          "on": "$ride1"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.start",
+          "on": "$ride1"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.complete",
+          "on": "$ride1"
+        },
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "m1",
+          "check": [
+            {
+              "path": "$m1.earnedCents",
+              "equals": 400
+            },
+            {
+              "path": "$m1.tripsDone",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "as": "r",
+          "do": "requestRide",
+          "with": {
+            "rideType": "ref:RideType:name=Standard",
+            "pickup": "1 Test Street",
+            "pickupLat": 50000000,
+            "pickupLng": 100000000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 50000100,
+            "dropoffLng": 100000000
+          },
+          "save": "ride2"
+        },
+        {
+          "post": "dispatch/position",
+          "with": {
+            "lat": 50.005,
+            "lng": 100,
+            "heading": 90
+          },
+          "as": "d"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "as": "d",
+          "save": "o2"
+        },
+        {
+          "as": "d",
+          "do": "offerFlow.accept",
+          "on": "$o2.data.0"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.arrive",
+          "on": "$ride2"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.start",
+          "on": "$ride2"
+        },
+        {
+          "as": "d",
+          "do": "rideFlow.complete",
+          "on": "$ride2"
+        },
+        {
+          "read": "Ride",
+          "on": "$ride2",
+          "as": "r",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.fare",
+              "equals": 500
+            },
+            {
+              "path": "$row.commissionCents",
+              "equals": 100
+            },
+            {
+              "path": "$row.earningCents",
+              "equals": 400
+            }
+          ]
+        },
+        {
+          "get": "me/driver-profile",
+          "as": "d",
+          "save": "m2",
+          "check": [
+            {
+              "path": "$m2.earnedCents",
+              "equals": 800
+            },
+            {
+              "path": "$m2.tripsDone",
+              "equals": 2
+            }
+          ]
+        }
+      ],
+      "browser": true
+    }
+  ]
+}

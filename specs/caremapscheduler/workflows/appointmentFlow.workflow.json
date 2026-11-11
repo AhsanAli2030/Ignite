@@ -1,0 +1,76 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment",
+  "subject": "Appointment",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "CHECKED_IN", "IN_CONSULTATION", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {"action": "checkIn", "label": "Check in", "from": ["BOOKED"], "to": "CHECKED_IN", "roles": "FRONT_DESK|MANAGER", "ui": {"successToast": "Patient checked in."}},
+    {"action": "startConsultation", "label": "Start consultation", "from": ["CHECKED_IN"], "to": "IN_CONSULTATION", "roles": "DOCTOR"},
+    {"action": "complete", "label": "Complete", "from": ["IN_CONSULTATION"], "to": "COMPLETED", "roles": "DOCTOR"},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["BOOKED", "CHECKED_IN"],
+      "to": "CANCELLED",
+      "roles": "FRONT_DESK|MANAGER",
+      "pre": {"requireNote": "Why is the appointment being cancelled?"},
+      "effects": [
+        {"set": {"cancelReason": "$note"}},
+        {"notify": {
+          "to": {"roles": ["FRONT_DESK", "MANAGER"]},
+          "title": "Appointment on {datetime:startsAt} cancelled",
+          "body": "{$note}"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this appointment?", "danger": true, "noteLabel": "Cancel reason"}
+    },
+    {"action": "markNoShow", "label": "Mark no-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "FRONT_DESK|MANAGER", "pre": {
+      "where": [{"test": {"$row.startsAt": {"lt": "$now"}}, "message": "The appointment has not started yet."}]
+    }}
+  ],
+  "procedures": [
+    {
+      "name": "bookAppointment",
+      "label": "Book appointment",
+      "roles": "FRONT_DESK|MANAGER",
+      "input": {"patient": {"type": "ref", "entity": "Patient", "required": true, "label": "Patient"}, "doctor": {"type": "ref", "entity": "Doctor", "required": true, "label": "Doctor"}, "startsAt": {"type": "datetime", "required": true, "label": "Starts"}, "endsAt": {"type": "datetime", "required": true, "label": "Ends"}, "reason": {"type": "string", "required": true, "max": 255, "label": "Reason for visit"}},
+      "pre": {"where": [{"test": {"$input.endsAt": {"gt": "$input.startsAt"}}, "message": "The end must be after the start."}], "exists": [
+        {
+          "entity": "AvailabilityBlock",
+          "where": {"doctor": "$input.doctor", "kind": "WORKING", "startsAt": {"lte": "$input.startsAt"}, "endsAt": {"gte": "$input.endsAt"}},
+          "message": "The doctor is not working at that time."
+        }
+      ]},
+      "steps": [
+        {"update": "Doctor", "where": {"id": "$input.doctor"}, "set": {"lastBookedAt": "$now"}, "require": true, "message": "Doctor not found."},
+        {
+          "find": "AvailabilityBlock",
+          "where": {"doctor": "$input.doctor", "kind": ["LEAVE", "TRAINING", "BLOCKED"], "startsAt": {"lt": "$input.endsAt"}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "The doctor is on leave, in training or blocked at that time."},
+        {
+          "find": "Appointment",
+          "where": {"doctor": "$input.doctor", "state": ["BOOKED", "CHECKED_IN", "IN_CONSULTATION"], "startsAt": {"lt": "$input.endsAt"}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "overlap",
+          "require": false
+        },
+        {"assert": {"$overlap": {"isNull": true}}, "message": "The doctor already has an appointment at that time."},
+        {
+          "create": "Appointment",
+          "data": {"patient": "$input.patient", "doctor": "$input.doctor", "startsAt": "$input.startsAt", "endsAt": "$input.endsAt", "reason": "$input.reason"},
+          "as": "a"
+        },
+        {"notify": {
+          "to": {"roles": ["FRONT_DESK", "MANAGER"]},
+          "title": "Appointment booked for {datetime:$input.startsAt}"
+        }}
+      ],
+      "returns": {"id": "$a.id", "message": "Appointment booked."}
+    }
+  ]
+}

@@ -67,6 +67,21 @@ export const api = {
   settings: () => apiClient.get<Record<string, unknown>>(`${apiPrefix}/settings`, { skipAuth: true, noRedirect: true }),
   quote: (body: unknown) => apiClient.post<any>(`${apiPrefix}/checkout/quote`, body),
   place: (body: unknown) => apiClient.post<any>(`${apiPrefix}/checkout/place`, body),
+  /** Rows the server works out for this moment (a named read). */
+  read: (name: string, params: Record<string, unknown>, isPublic: boolean) =>
+    apiClient.get<Page>(`${apiPrefix}/reads/${encodeURIComponent(name)}`, { params: qs(params), skipAuth: isPublic, noRedirect: isPublic }),
+  /** The server's clock (the dispatch capability): a deadline is the server's, whatever the device's clock says. */
+  serverTime: () => apiClient.get<{ now: string }>(`${apiPrefix}/time`, { skipAuth: true, noRedirect: true }),
+  /** Keep a file on the server; what comes back names it. */
+  upload: async (file: File, kind?: 'image'): Promise<{ key: string; filename: string; size: number; mime: string }> => {
+    const body = new FormData();
+    body.append('file', file);
+    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/apis/v1/uploads${kind ? `?kind=${kind}` : ''}`, { method: 'POST', body, credentials: 'include' });
+    if (!res.ok) throw new Error(String(res.status));
+    return res.json();
+  },
+  /** Where this provider is now (the dispatch capability). */
+  dispatchPosition: (body: { lat: number; lng: number; heading?: number }) => apiClient.post<{ ok: true }>(`${apiPrefix}/dispatch/position`, body, { noRedirect: true }),
   /** A stay's price and whether it can be booked (the stay capability); `ok: false` carries the reason. */
   stayQuote: (body: { listing: string; checkIn?: string; checkOut?: string; guests?: number }) =>
     apiClient.post<StayQuote>(`${apiPrefix}/stay/quote`, body, { skipAuth: true, noRedirect: true }),

@@ -195,6 +195,21 @@ export function workflowPack(root: string): string {
   ].join('\n\n'));
 }
 
+/**
+ * A worked example of a whole kind of business, for the people designing one: a real, proven spec's data model and
+ * workflows. Its words and look aren't a pattern to copy; its shape is.
+ */
+export function behaviourExample(root: string, domain: 'on-demand'): string {
+  if (domain !== 'on-demand' || !existsSync(path.join(root, 'specs/ridehail'))) return '';
+  const m = json(root, 'specs/ridehail/ridehail.manifest.json');
+  const wf = ['dispatch', 'rideFlow', 'offerFlow', 'driverFlow', 'driverSignup', 'riderSignup'];
+  return [
+    '# A worked example: a complete, proven on-demand app. Follow its shape closely; the words are yours.',
+    block('backend (roles, scopes, settings, entities)', pretty(m?.backend), 'json'),
+    ...wf.map((f) => block(`workflows/${f}.workflow.json`, read(root, `specs/ridehail/workflows/${f}.workflow.json`), 'json')),
+  ].join('\n\n');
+}
+
 /** FORMAT.md from `### <n> ` up to (not including) the next `### ` or `## ` heading. */
 function formatSection(root: string, n: string): string {
   const text = read(root, 'docs/app-spec/FORMAT.md');
@@ -308,6 +323,7 @@ export function usableElements(manifest: { backend?: { entities?: unknown[]; cap
     rating: has(/rating/),
     gallery: entities.some((e) => /photo|image|gallery|media/i.test(e.name ?? '')) || has(/(image|photo|cover)(url)?s?$/),
     countdown: /"date|datetime/.test(types),
+    schedule: /"datetime/.test(types),
   };
   for (const el of ['splitText', 'marquee', 'countUp', 'imageReveal', 'pattern', 'grain', 'gradientField', 'imageCompare', 'shaderField', 'featureGrid', 'ctaBand', 'priceTable', 'compareTable', 'testimonials', 'teamGrid', 'logoWall', 'timeline']) when[el] = outward;
   return (el) => when[el] !== false;
@@ -347,9 +363,15 @@ function elementsForPages(root: string, usable: (el: string) => boolean = () => 
  * examples of structure, every JSON example on one line. Example looks are masked and classes removed: the app's
  * own look comes with its context.
  */
-export function pagesPack(root: string, usable?: (el: string) => boolean): string {
+export function pagesPack(root: string, usable?: (el: string) => boolean, domain?: 'on-demand' | null): string {
   const m = json(root, 'specs/haven/haven.manifest.json');
   const fe = m?.frontend ?? {};
+  const onDemand = domain === 'on-demand' && existsSync(path.join(root, 'specs/ridehail'))
+    ? (() => {
+        const pages = (json(root, 'specs/ridehail/ridehail.manifest.json')?.frontend?.pages ?? []) as { id: string }[];
+        return ['ride', 'driver-home', 'admin-home'].map((id) => block(`example → a proven on-demand page: ${id} (structure only)`, pretty(neutral(pages.find((p) => p.id === id))), 'json')).join('\n\n');
+      })()
+    : '';
   return scrub(minifyJson([
     '# Reference pack for writing pages — everything you need is here. Do not ask for files.',
     '## docs/app-spec/FORMAT.md §1 (conventions)',
@@ -369,6 +391,7 @@ export function pagesPack(root: string, usable?: (el: string) => boolean): strin
       { id: 'ops-dashboard', what: 'a staff dashboard' },
     ]),
     signInMechanics(root),
+    onDemand,
   ].join('\n\n')));
 }
 

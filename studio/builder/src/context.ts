@@ -40,8 +40,45 @@ export function compactEntities(entities: RawEntity[]) {
   }));
 }
 
-/** Each workflow: who it moves, its states, each move (who may make it, what it asks for), each procedure. */
-export function compactWorkflows(workflows: RawWorkflow[]) {
+/** What a list of steps does, in a few words: what a screen may honestly promise about the action. */
+function does(steps: unknown): string {
+  const out: string[] = [];
+  const walk = (list: unknown) => {
+    for (const st of (Array.isArray(list) ? list : []) as Record<string, any>[]) {
+      if (st.set) out.push(`sets ${Object.keys(st.set).join(', ')}`);
+      else if (st.update) out.push(`updates ${st.update}${st.require ? ' (or refuses)' : ''}`);
+      else if (st.adjust) out.push(`adds to ${st.adjust}.${st.field}`);
+      else if (st.create) out.push(`creates a ${st.create}`);
+      else if (st.dispatch) out.push('works out the price of the trip on the server');
+      else if (st.stay) out.push('books the dates');
+      else if (st.charge) out.push('takes a card payment');
+      else if (st.transition) out.push(`moves ${st.transition.workflow ?? 'it'} by ${st.transition.action}`);
+      else if (st.notify) out.push('notifies someone');
+      else if (st.assert) out.push(`refuses unless: ${st.message}`);
+      if (st.then) walk(st.then);
+      if (st.else) walk(st.else);
+      if (st.do) walk(st.do);
+    }
+  };
+  walk(steps);
+  return [...new Set(out)].join('; ');
+}
+
+type Asks = { requireNote?: unknown; requireFields?: string[] };
+
+/** What a move refuses without, beyond its inputs. */
+const asks = ({ pre }: { pre?: Asks }) => `${pre?.requireNote ? ' · needs a note' : ''}${pre?.requireFields?.length ? ` · the record must already have: ${pre.requireFields.join(', ')}` : ''}`;
+
+/**
+ * Each workflow: who it moves, its states, each move (who may make it, what it asks for), each procedure. `effects` adds
+ * what each one really does, for the people writing the words around it. The test binder doesn't get those: it must say
+ * what should happen, not what does.
+ */
+export function compactWorkflows(workflows: RawWorkflow[], opts: { effects?: boolean } = {}) {
+  const say = (steps: unknown) => {
+    const d = opts.effects ? does(steps) : '';
+    return d ? ` · does: ${d}` : '';
+  };
   return workflows.map((w) => ({
     key: workflowKey(w),
     kind: w.kind,
@@ -51,10 +88,10 @@ export function compactWorkflows(workflows: RawWorkflow[]) {
     ...(w.principal ? { principal: w.principal } : {}),
     ...(w.states ? { states: w.states, initial: w.initial } : {}),
     ...(w.transitions?.length
-      ? { moves: w.transitions.map((t) => `${t.action}: ${[t.from].flat().join('|')} → ${t.to} by ${t.roles}${t.input ? ` · inputs ${inputs(t.input).join(', ')}` : ''}`) }
+      ? { moves: w.transitions.map((t) => `${t.action}: ${[t.from].flat().join('|')} → ${t.to} by ${t.roles}${t.input ? ` · inputs ${inputs(t.input).join(', ')}` : ''}${asks(t as { pre?: Asks })}${say((t as { effects?: unknown }).effects)}`) }
       : {}),
     ...(w.procedures?.length
-      ? { procedures: w.procedures.map((p) => `${p.name} (${p.label}) by ${p.roles}${(p as { input?: unknown }).input ? ` · inputs ${inputs((p as { input?: unknown }).input).join(', ')}` : ''}`) }
+      ? { procedures: w.procedures.map((p) => `${p.name} (${p.label}) by ${p.roles}${(p as { subject?: string }).subject ? ` · on a ${(p as { subject?: string }).subject}: needs "on"` : ''}${(p as { input?: unknown }).input ? ` · inputs ${inputs((p as { input?: unknown }).input).join(', ')}` : ''}${say((p as { steps?: unknown }).steps)}`) }
       : {}),
   }));
 }

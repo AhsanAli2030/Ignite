@@ -1,0 +1,143 @@
+{
+  "pages": [
+    {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "kind": "auth", "about": "Staff sign-in for the clinic with one-click demo cards for the manager, a doctor and the front desk"},
+    {"id": "dashboard", "surface": "clinic", "path": "/clinic", "title": "Today at the clinic", "kind": "dashboard", "about": "Landing overview for every staff role: today's appointments by state, doctors working today, no-shows this week, and shortcuts to the calendar, booking and map", "custom": true},
+    {"id": "calendar", "surface": "clinic", "path": "/clinic/calendar", "title": "Clinic calendar", "roles": "ADMIN|MANAGER|FRONT_DESK", "kind": "dashboard", "about": "Day and week calendar of all doctors' working, leave, training and blocked time with booked appointments on top, free slots visible, filter by doctor, click a free slot to start a booking", "custom": true},
+    {"id": "my-schedule", "surface": "clinic", "path": "/clinic/my-schedule", "title": "My schedule", "roles": "DOCTOR", "kind": "dashboard", "about": "The signed-in doctor's own appointments and availability for today and the week, with quick add of availability and opening an appointment", "custom": true},
+    {"id": "rota", "surface": "clinic", "path": "/clinic/rota", "title": "Availability planner", "roles": "ADMIN|MANAGER|DOCTOR", "kind": "dashboard", "about": "Week grid of who is working, on leave, training or blocked, per doctor (doctors see only their own row), with add of a new period", "custom": true},
+    {"id": "patient-map", "surface": "clinic", "path": "/clinic/map", "title": "Patient map", "roles": "ADMIN|MANAGER|DOCTOR", "kind": "dashboard", "about": "Map with the clinic at the centre and each doctor's registered patients around it, distance in km shown per patient, filter by doctor (doctors see their own patients), open a patient from a pin", "custom": true},
+    {"id": "weekly-summary", "surface": "clinic", "path": "/clinic/summary", "title": "Weekly clinic summary", "roles": "ADMIN|MANAGER", "kind": "dashboard", "about": "KPIs and charts: appointments per doctor, no-show rate, and patients by distance band from the clinic"},
+    {"id": "check-in-desk", "surface": "clinic", "path": "/clinic/check-in", "title": "Front desk", "roles": "ADMIN|MANAGER|FRONT_DESK", "kind": "inbox", "about": "Today's booked appointments in time order with one-tap check in, mark no-show and cancel with a reason", "custom": true},
+    {"id": "consulting", "surface": "clinic", "path": "/clinic/consulting", "title": "My consulting room", "roles": "DOCTOR", "kind": "inbox", "about": "The doctor's patients who have checked in today, start consultation and complete, with reason for visit and notes", "custom": true},
+    {"id": "book-appointment", "surface": "clinic", "path": "/clinic/appointments/book", "title": "Book an appointment", "roles": "ADMIN|MANAGER|FRONT_DESK", "kind": "form", "entity": "Appointment", "about": "Phone-booking flow: find the patient, pick the doctor and a free slot inside their working time, give a reason, book through the booking procedure", "lead": "Book a patient in while they are on the phone", "custom": true},
+    {"id": "appointments", "surface": "clinic", "path": "/clinic/appointments", "title": "Appointments", "kind": "list", "entity": "Appointment", "about": "All appointments, soonest first: filter by state and doctor, search by reference or patient, open one", "lead": "Every visit booked at the clinic, and where it stands", "empty": "No appointments yet. Book the first one from a phone request."},
+    {"id": "appointment", "surface": "clinic", "path": "/clinic/appointments/[id]", "title": "Appointment", "kind": "record", "entity": "Appointment", "about": "One appointment with patient, doctor, time, reason, notes, its state timeline and the moves each role may make", "lead": "Visit details and what can happen next"},
+    {"id": "appointment-edit", "surface": "clinic", "path": "/clinic/appointments/[id]/edit", "title": "Reschedule appointment", "roles": "ADMIN|MANAGER|FRONT_DESK", "kind": "form", "entity": "Appointment", "about": "Change the time, doctor, reason or notes of an appointment", "lead": "Move or amend a booked visit"},
+    {"id": "patients", "surface": "clinic", "path": "/clinic/patients", "title": "Patients", "kind": "list", "entity": "Patient", "about": "Search patients by name, number, phone or postcode; filter by registered doctor; see distance from clinic", "lead": "Everyone registered at the clinic", "empty": "No patients registered yet. Add the first patient."},
+    {"id": "patient", "surface": "clinic", "path": "/clinic/patients/[id]", "title": "Patient", "kind": "record", "entity": "Patient", "about": "One patient: contact details, address, registered doctor, distance from clinic and their appointments", "lead": "Contact details, home location and visit history"},
+    {"id": "patient-new", "surface": "clinic", "path": "/clinic/patients/new", "title": "Register patient", "roles": "ADMIN|MANAGER|FRONT_DESK", "kind": "form", "entity": "Patient", "about": "Register a new patient with address, postcode, coordinates and registered doctor", "lead": "Add a patient to the clinic's list"},
+    {"id": "patient-edit", "surface": "clinic", "path": "/clinic/patients/[id]/edit", "title": "Edit patient", "roles": "ADMIN|MANAGER|FRONT_DESK", "kind": "form", "entity": "Patient", "about": "Update a patient's contact details, address or registered doctor", "lead": "Keep contact details and location correct"},
+    {"id": "my-patients", "surface": "clinic", "path": "/clinic/my-patients", "title": "My patients", "roles": "DOCTOR", "kind": "list", "entity": "Patient", "about": "Patients registered with the signed-in doctor, with distance from clinic, search and open one", "lead": "The patients on your list", "empty": "No patients are registered with you yet."},
+    {"id": "doctors", "surface": "clinic", "path": "/clinic/doctors", "title": "Doctors", "roles": "ADMIN|MANAGER", "kind": "list", "entity": "Doctor", "about": "Every doctor with specialty, room and whether active; search and open one", "lead": "The clinical team and where they consult", "empty": "No doctors yet. Add the first doctor."},
+    {"id": "doctor", "surface": "clinic", "path": "/clinic/doctors/[id]", "title": "Doctor", "roles": "ADMIN|MANAGER", "kind": "record", "entity": "Doctor", "about": "One doctor: contact details, room, active flag, their availability periods and registered patients", "lead": "Details, availability and patient list"},
+    {"id": "doctor-new", "surface": "clinic", "path": "/clinic/doctors/new", "title": "Add doctor", "roles": "ADMIN|MANAGER", "kind": "form", "entity": "Doctor", "about": "Add a doctor with specialty, email, phone and consulting room", "lead": "Bring a new doctor onto the rota"},
+    {"id": "doctor-edit", "surface": "clinic", "path": "/clinic/doctors/[id]/edit", "title": "Edit doctor", "roles": "ADMIN|MANAGER", "kind": "form", "entity": "Doctor", "about": "Change a doctor's details, room or active flag", "lead": "Update details or retire a doctor from the rota"},
+    {"id": "availability", "surface": "clinic", "path": "/clinic/availability", "title": "Availability", "roles": "ADMIN|MANAGER|DOCTOR|FRONT_DESK", "kind": "list", "entity": "AvailabilityBlock", "about": "Working, leave, training and blocked periods per doctor; filter by kind and doctor, open or add one", "lead": "When each doctor is working, away or blocked", "empty": "No availability set. Add working hours so appointments can be booked."},
+    {"id": "availability-block", "surface": "clinic", "path": "/clinic/availability/[id]", "title": "Availability period", "kind": "record", "entity": "AvailabilityBlock", "about": "One period: doctor, start, end, kind, repeat pattern and notes", "lead": "A single working, leave, training or blocked period"},
+    {"id": "availability-new", "surface": "clinic", "path": "/clinic/availability/new", "title": "Add availability", "roles": "ADMIN|MANAGER|DOCTOR", "kind": "form", "entity": "AvailabilityBlock", "about": "Add working time, leave, training or blocked time, optionally repeating daily or weekly", "lead": "Set when a doctor can be booked or is away"},
+    {"id": "availability-edit", "surface": "clinic", "path": "/clinic/availability/[id]/edit", "title": "Edit availability", "roles": "ADMIN|MANAGER|DOCTOR", "kind": "form", "entity": "AvailabilityBlock", "about": "Change the times, kind, repeat or notes of a period", "lead": "Adjust or correct a period"},
+    {"id": "clinic-settings", "surface": "clinic", "path": "/clinic/settings", "title": "Clinic settings", "roles": "ADMIN|MANAGER", "kind": "settings", "entity": "Clinic", "about": "The clinic's name, address, postcode and coordinates used as the centre of the patient map", "lead": "Where the clinic is, for distances and the map"},
+    {"id": "notifications", "surface": "clinic", "path": "/clinic/notifications", "title": "Notifications", "kind": "inbox", "about": "The signed-in person's notifications about bookings, cancellations and changes, newest first, mark read", "lead": "What has changed on your diary", "empty": "Nothing new. Booking and cancellation updates will appear here."}
+  ],
+  "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "login"}, "clinic": {
+    "layout": "console",
+    "access": "ADMIN|MANAGER|DOCTOR|FRONT_DESK",
+    "basePath": "/clinic",
+    "home": "dashboard",
+    "menu": "clinic"
+  }},
+  "navbar": {"notifications": {"roles": "ADMIN|MANAGER|DOCTOR|FRONT_DESK", "page": "notifications"}, "account": {
+    "signedOut": [{"label": "Sign in", "page": "login", "icon": "Stethoscope"}],
+    "byRole": {
+      "ADMIN": [
+        {"label": "Today", "page": "dashboard", "icon": "CalendarCheck"},
+        {"label": "Clinic settings", "page": "clinic-settings", "icon": "Building2"}
+      ],
+      "MANAGER": [
+        {"label": "Clinic calendar", "page": "calendar", "icon": "CalendarRange"},
+        {"label": "Catchment map", "page": "patient-map", "icon": "MapPinned"},
+        {"label": "Weekly summary", "page": "weekly-summary", "icon": "ChartColumn"}
+      ],
+      "DOCTOR": [
+        {"label": "My schedule", "page": "my-schedule", "icon": "CalendarClock"},
+        {"label": "My patients", "page": "my-patients", "icon": "Users"},
+        {"label": "My consulting room", "page": "consulting", "icon": "Stethoscope"}
+      ],
+      "FRONT_DESK": [
+        {"label": "Front desk", "page": "check-in-desk", "icon": "ConciergeBell"},
+        {"label": "Book a visit", "page": "book-appointment", "icon": "CalendarPlus"},
+        {"label": "Clinic calendar", "page": "calendar", "icon": "CalendarRange"}
+      ]
+    }
+  }},
+  "footer": {"note": "© CareMap Scheduler · staff use only", "about": "Doctor availability, appointments and patient catchment for one clinic."},
+  "menus": {"clinic": [
+    {"label": "Diary", "items": [
+      {"label": "Today", "page": "dashboard", "icon": "LayoutGrid"},
+      {"label": "Clinic calendar", "page": "calendar", "icon": "CalendarRange", "roles": "ADMIN|MANAGER|FRONT_DESK"},
+      {"label": "My schedule", "page": "my-schedule", "icon": "CalendarClock", "roles": "DOCTOR"},
+      {"label": "Front desk", "page": "check-in-desk", "icon": "ConciergeBell", "roles": "ADMIN|MANAGER|FRONT_DESK", "badge": {"entity": "Appointment", "states": ["BOOKED", "CHECKED_IN"]}},
+      {"label": "Consulting room", "page": "consulting", "icon": "Stethoscope", "roles": "DOCTOR", "badge": {"entity": "Appointment", "states": ["CHECKED_IN"]}},
+      {"label": "Book a visit", "page": "book-appointment", "icon": "CalendarPlus", "roles": "ADMIN|MANAGER|FRONT_DESK"},
+      {"label": "Appointments", "page": "appointments", "icon": "ClipboardList"}
+    ]},
+    {"label": "Availability", "items": [
+      {"label": "Planner", "page": "rota", "icon": "CalendarDays", "roles": "ADMIN|MANAGER|DOCTOR"},
+      {"label": "Periods", "page": "availability", "icon": "CalendarOff"}
+    ]},
+    {"label": "People", "items": [
+      {"label": "Patients", "page": "patients", "icon": "Users", "roles": "ADMIN|MANAGER|FRONT_DESK"},
+      {"label": "My patients", "page": "my-patients", "icon": "UserRound", "roles": "DOCTOR"},
+      {"label": "Doctors", "page": "doctors", "icon": "BriefcaseMedical", "roles": "ADMIN|MANAGER"},
+      {"label": "Patient map", "page": "patient-map", "icon": "MapPinned", "roles": "ADMIN|MANAGER|DOCTOR"}
+    ]},
+    {"label": "Clinic", "items": [
+      {"label": "Weekly summary", "page": "weekly-summary", "icon": "ChartColumn", "roles": "ADMIN|MANAGER"},
+      {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"},
+      {"label": "Clinic settings", "page": "clinic-settings", "icon": "Building2", "roles": "ADMIN|MANAGER"}
+    ]}
+  ]},
+  "labels": {
+    "entities": {"Clinic": {"name": "Clinic", "plural": "Clinics", "icon": "Building2"}, "Doctor": {"name": "Doctor", "plural": "Doctors", "icon": "BriefcaseMedical"}, "Patient": {"name": "Patient", "plural": "Patients", "icon": "Users"}, "AvailabilityBlock": {"name": "Availability period", "plural": "Availability", "icon": "CalendarDays"}, "Appointment": {
+      "name": "Appointment",
+      "plural": "Appointments",
+      "icon": "CalendarCheck"
+    }},
+    "states": {"appointmentFlow": {
+      "BOOKED": {"text": "Booked", "tone": "info", "icon": "CalendarCheck"},
+      "CHECKED_IN": {"text": "Checked in", "tone": "primary", "icon": "UserCheck"},
+      "IN_CONSULTATION": {"text": "In consultation", "tone": "warning", "icon": "Stethoscope"},
+      "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"},
+      "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "CalendarX"},
+      "NO_SHOW": {"text": "No show", "tone": "danger", "icon": "UserX"}
+    }},
+    "enums": {
+      "AvailabilityBlock.kind": {"WORKING": {"text": "Working", "icon": "Briefcase"}, "LEAVE": {"text": "Leave", "icon": "Palmtree"}, "TRAINING": {"text": "Training", "icon": "GraduationCap"}, "BLOCKED": {"text": "Blocked", "icon": "Ban"}},
+      "AvailabilityBlock.repeats": {"NONE": {"text": "Does not repeat"}, "DAILY": {"text": "Every day"}, "WEEKLY": {"text": "Every week"}}
+    },
+    "fields": {"Patient.distanceFromClinicKm": "Distance from clinic (km)", "Patient.registeredDoctor": "Registered doctor", "Patient.dateOfBirth": "Date of birth", "Appointment.reason": "Reason for visit", "AvailabilityBlock.startsAt": "Starts", "AvailabilityBlock.endsAt": "Ends"}
+  },
+  "auth": {"signInPage": "login", "landing": {
+    "MANAGER": "calendar",
+    "DOCTOR": "my-schedule",
+    "FRONT_DESK": "calendar",
+    "ADMIN": "dashboard",
+    "*": "dashboard"
+  }},
+  "entities": {
+    "Clinic": {
+      "api": {"list": "ADMIN|MANAGER|DOCTOR|FRONT_DESK", "detail": "ADMIN|MANAGER|DOCTOR|FRONT_DESK", "create": "ADMIN|MANAGER", "update": "ADMIN|MANAGER"},
+      "ui": {"list": ["name", "address", "postcode"], "form": ["name", "address", "postcode", "latitude", "longitude"], "search": ["name", "postcode"]}
+    },
+    "Doctor": {
+      "api": {"list": "ADMIN|MANAGER|DOCTOR|FRONT_DESK", "detail": "ADMIN|MANAGER|DOCTOR|FRONT_DESK", "create": "ADMIN|MANAGER", "update": "ADMIN|MANAGER"},
+      "ui": {"list": ["fullName", "specialty", "room", "phone", "active"], "form": ["fullName", "specialty", "email", "phone", "room", "active"], "search": ["fullName", "specialty", "email"]}
+    },
+    "Patient": {
+      "api": {"list": "ADMIN|MANAGER|DOCTOR|FRONT_DESK", "detail": "ADMIN|MANAGER|DOCTOR|FRONT_DESK", "create": "ADMIN|MANAGER|FRONT_DESK", "update": "ADMIN|MANAGER|FRONT_DESK"},
+      "ui": {
+        "list": ["patientNumber", "fullName", "phone", "postcode", "registeredDoctor", "distanceFromClinicKm"],
+        "form": ["fullName", "dateOfBirth", "phone", "email", "address", "postcode", "latitude", "longitude", "registeredDoctor"],
+        "search": ["fullName", "patientNumber", "phone", "postcode"]
+      }
+    },
+    "AvailabilityBlock": {
+      "api": {"list": "ADMIN|MANAGER|DOCTOR|FRONT_DESK", "detail": "ADMIN|MANAGER|DOCTOR|FRONT_DESK", "create": "ADMIN|MANAGER|DOCTOR", "update": "ADMIN|MANAGER|DOCTOR", "delete": "ADMIN|MANAGER|DOCTOR"},
+      "ui": {"list": ["doctor", "kind", "startsAt", "endsAt", "repeats"], "form": ["doctor", "kind", "startsAt", "endsAt", "repeats", "notes"], "search": ["notes"], "dateField": "startsAt"}
+    },
+    "Appointment": {
+      "api": {"list": "ADMIN|MANAGER|DOCTOR|FRONT_DESK", "detail": "ADMIN|MANAGER|DOCTOR|FRONT_DESK", "create": "ADMIN|MANAGER|FRONT_DESK", "update": "ADMIN|MANAGER|FRONT_DESK"},
+      "ui": {"list": ["reference", "patient", "doctor", "startsAt", "reason", "state"], "form": ["patient", "doctor", "startsAt", "endsAt", "reason", "notes"], "search": ["reference", "reason"], "dateField": "startsAt"}
+    }
+  }
+}

@@ -11,7 +11,7 @@ still wins over both. Rules:
 - A count-dependent text (marked *plural*) can be a string or plural forms: CLDR categories (`zero`, `one`,
   `two`, `few`, `many`, `other` — `other` required) and exact counts (`"0": "No items"`).
 
-412 keys in 37 areas. The area is the block or part of the UI that shows the text.
+450 keys in 37 areas. The area is the block or part of the UI that shows the text.
 
 ## common
 
@@ -474,7 +474,7 @@ still wins over both. Rules:
 | `el.countdown.days` *plural* | one: `{n} day`<br>other: `{n} days` | `{n}` |
 | `el.countdown.hours` *plural* | one: `{n} hr`<br>other: `{n} hrs` | `{n}` |
 | `el.countdown.minutes` *plural* | one: `{n} min`<br>other: `{n} min` | `{n}` |
-| `el.countdown.underMinute` | `under a minute` |  |
+| `el.countdown.seconds` *plural* | one: `{n} sec`<br>other: `{n} sec` | `{n}` |
 | `el.countdown.done` | `Time is up` |  |
 | `el.rating.new` | `New` |  |
 | `el.rating.outOf` | `{value} out of 5` | `{value}` |
@@ -548,6 +548,44 @@ still wins over both. Rules:
 | `el.gallery.rooms` | `Rooms` |  |
 | `el.gallery.all` | `All photos` |  |
 | `el.gallery.showAll` | `Show all {count} photos` | `{count}` |
+| `el.upload.prompt` | `Choose a file, or drop it here` |  |
+| `el.upload.sending` | `Sending…` |  |
+| `el.upload.saved` | `File saved` |  |
+| `el.upload.remove` | `Remove this file` |  |
+| `el.upload.failed` | `That file couldn't be sent. Try again, or try a smaller file.` |  |
+| `el.upload.notImage` | `That is not a photo. Choose an image.` |  |
+| `el.location.asking` | `Finding your location…` |  |
+| `el.location.live` | `Sharing your location` |  |
+| `el.location.denied` | `Location is off, so you won't get ride offers` |  |
+| `el.location.unavailable` | `This device can't share its location` |  |
+| `el.location.demo` | `Using a demo location` |  |
+| `el.location.retry` | `Try again` |  |
+| `el.location.useDemo` | `Use a demo location` |  |
+| `el.schedule.label` | `Schedule` |  |
+| `el.schedule.today` | `Today` |  |
+| `el.schedule.previous` | `Previous period` |  |
+| `el.schedule.next` | `Next period` |  |
+| `el.schedule.views` | `View` |  |
+| `el.schedule.day` | `Day` |  |
+| `el.schedule.week` | `Week` |  |
+| `el.schedule.month` | `Month` |  |
+| `el.schedule.whom` | `Who` |  |
+| `el.schedule.everyone` | `Everyone` |  |
+| `el.schedule.unassigned` | `Unassigned` |  |
+| `el.schedule.away` | `Away` |  |
+| `el.schedule.fullyBooked` | `Fully booked` |  |
+| `el.schedule.freeFor` | `{time} free` | `{time}` |
+| `el.schedule.hours` | `{n} h` | `{n}` |
+| `el.schedule.minutes` | `{n} min` | `{n}` |
+| `el.schedule.bookings` *plural* | one: `{n} booking`<br>other: `{n} bookings` | `{n}` |
+| `el.schedule.freePeople` *plural* | one: `{n} of {total} free`<br>other: `{n} of {total} free` | `{n}` `{total}` |
+| `el.schedule.more` | `+{n} more` | `{n}` |
+| `el.schedule.empty` | `Nothing is booked in this period.` |  |
+| `el.schedule.overlap` | `Overlaps another booking` |  |
+| `el.schedule.legendFree` | `Free` |  |
+| `el.schedule.legendBooked` | `Booked` |  |
+| `el.map.placesSearch` | `Search places` |  |
+| `el.map.locate` | `Use my location` |  |
 | `el.map.label` | `Map` |  |
 | `el.map.place` | `A place` |  |
 | `el.map.cluster` *plural* | one: `{n} place here — zoom in`<br>other: `{n} places here — zoom in` | `{n}` |

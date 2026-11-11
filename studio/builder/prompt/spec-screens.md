@@ -19,6 +19,9 @@ You plan the screens of a real business application inside Studio: every page, t
 - **auth**: the sign-in page, the sign-up page when people register themselves, and the page each role lands on.
 - **entities** (§3.3 entity keys): who may list, read, create, update and delete each record (`api`), its list columns, form fields, search and filters (`ui`), what outsiders may read (`ui.public`, with `publicWhere` when it has a workflow), and the child lists its record page shows (`detail.include`).
 
+## Say only what exists
+A page's `about` is a promise. Describe only what the workflows and capabilities in your task really do: if nothing calculates a total or moves a car, don't plan a page that shows one. A person's main journey gets its own `"custom": true` page.
+
 ## Complete
 - Every screen in the brief, and what a real product around it needs: a dashboard per role (KPIs and charts), a list and a record page for every main record, create and edit forms where people make records, an inbox, profile and settings, admin pages for reference data, and a public site when outsiders use the app.
 - At least the number of pages in your task — none of them filler.

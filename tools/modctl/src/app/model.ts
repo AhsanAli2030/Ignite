@@ -9,6 +9,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import type { z } from 'zod';
 import { REPO } from '../manifests';
+import { applyDispatch } from './dispatch';
 import { Diagnostics, pointer, suggest } from './diagnostics';
 import {
   DataManifestSchema,
@@ -19,6 +20,7 @@ import {
   StepListSchema,
   WorkflowFileSchema,
   type CheckoutSpec,
+  type DispatchSpec,
   type EntitySpec,
   type FrontendSpec,
   type InputField,
@@ -168,6 +170,8 @@ export interface WorkflowModel {
 
 export interface ProcedureModel {
   name: string;
+  /** A checked module in specs/<app>/code/api, instead of steps. */
+  code?: string;
   kebab: string;
   label: string;
   subject?: string;
@@ -179,6 +183,17 @@ export interface ProcedureModel {
   returns: ProcedureSpec['returns'];
   ui: NonNullable<ProcedureSpec['ui']>;
   where: string;
+}
+
+/** A read's result, described as a pretend read-only entity so a view's field references are checked like any other. */
+export interface ReadModel {
+  name: string;
+  public: boolean;
+  roles: string[];
+  input: Record<string, { type: 'int' | 'string'; required: boolean }>;
+  rows: EntityModel;
+  /** The real entity a row's id names, when it has one: a choice of these rows can fill a reference to it. */
+  identifies?: string;
 }
 
 export type DurationRef = { ms: number } | { setting: string };
@@ -227,6 +242,12 @@ export interface AppModel {
   registrations: (RegistrationSpec & { where: string })[];
   /** Date-range bookings (`kind: "stay"`). */
   stay?: StaySpec & { where: string };
+  /** On-demand matching of requests to the nearest free provider (`kind: "dispatch"`). */
+  dispatch?: DispatchSpec & { where: string };
+  /** Checked TypeScript functions a step can call (`kind: "code"`). */
+  functions: Map<string, { file: string; args: string[]; returns: string; where: string }>;
+  /** Named reads: rows the server works out, which a view can list (`source: { read }`). */
+  reads: Map<string, ReadModel>;
   frontend: FrontendSpec;
   manifest: ManifestSpec;
   seed: { users?: z.infer<typeof SeedUsersSchema>; catalog?: Record<string, unknown>; scenarios?: z.infer<typeof SeedScenariosSchema> };
@@ -433,7 +454,7 @@ export function loadApp(app: string, opts: { specDir?: string; designFrom?: stri
 
 // ── normalization ─────────────────────────────────────────────────────────────
 
-const SHORTHAND_RE = /^(string|text|int|money|boolean|date|datetime)(!unique)?(\?)?(?:=(.*))?$/;
+export const SHORTHAND_RE = /^(string|text|int|money|boolean|date|datetime)(!unique)?(\?)?(?:=(.*))?$/;
 
 function parseShorthand(name: string, raw: string, d: Diagnostics, where: string): FieldModel | undefined {
   const m = SHORTHAND_RE.exec(raw);
@@ -813,6 +834,8 @@ function normalize(
   let checkout: AppModel['checkout'];
   const registrations: AppModel['registrations'] = [];
   let stay: AppModel['stay'];
+  let dispatch: AppModel['dispatch'];
+  const functions: AppModel['functions'] = new Map();
   const procedureOf = (p: ProcedureSpec, where: string): ProcedureModel => ({
     name: p.name,
     kebab: kebab(p.name),
@@ -822,7 +845,8 @@ function normalize(
     when: p.when,
     input: p.input ?? {},
     pre: p.pre ?? {},
-    steps: inline(p.steps, `${where}/steps`),
+    steps: inline(p.steps ?? [], `${where}/steps`),
+    code: p.code,
     returns: p.returns,
     ui: p.ui ?? {},
     where,
@@ -903,6 +927,14 @@ function normalize(
     } else if (spec.kind === 'stay') {
       if (stay) d.error(`${file}#`, `a second stay capability (first: ${stay.where})`);
       stay = { ...spec, where: file };
+    } else if (spec.kind === 'code') {
+      for (const fn of spec.functions ?? []) {
+        if (functions.has(fn.name)) d.error(`${file}#/functions`, `a second function named "${fn.name}"`);
+        functions.set(fn.name, { file: fn.file, args: fn.args, returns: fn.returns, where: file });
+      }
+    } else if (spec.kind === 'dispatch') {
+      if (dispatch) d.error(`${file}#`, `a second dispatch capability (first: ${dispatch.where})`);
+      dispatch = { ...spec, where: file };
     } else if (spec.kind === 'registration') {
       const same = registrations.find((r) => r.name === spec.name);
       if (same) d.error(`${file}#/name`, `a second registration named "${spec.name}" (first: ${same.where})`);
@@ -929,7 +961,7 @@ function normalize(
     e.hooks.afterDelete = inline(e.hooks.afterDelete, `${e.where}/hooks/afterDelete`);
   }
 
-  return {
+  const built: AppModel = {
     name: manifest.app.name,
     title: manifest.app.title,
     description: manifest.app.description,
@@ -954,6 +986,9 @@ function normalize(
     registration: registrations[0],
     registrations,
     stay,
+    dispatch,
+    functions,
+    reads: new Map(),
     frontend: manifest.frontend,
     manifest,
     seed,
@@ -961,6 +996,8 @@ function normalize(
     manifestFile: M,
     userInverses,
   };
+  applyDispatch(built, d);
+  return built;
 }
 
 /**

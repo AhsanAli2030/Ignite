@@ -140,6 +140,8 @@ export interface LoadSpec {
   principal?: string;
   /** With `principal`: load the full record (relations, includes), not just the profile row. */
   detail?: boolean;
+  /** Fetch it again every N seconds while the tab is visible: for a record someone else is changing. */
+  live?: number;
 }
 
 export type PageLayout = 'default' | 'wide' | 'narrow' | 'full' | 'auth';
@@ -267,7 +269,7 @@ export interface DesignSpec {
 }
 
 export interface AppSpec {
-  app: { name: string; title: string; description?: string; currency: string; locale: string };
+  app: { name: string; title: string; description?: string; currency: string; locale: string; timezone?: string; center?: [number, number] };
   brand: { name: string; tagline?: string; logoUrl?: string; logoIcon?: string };
   theme: { preset: string; font: string; mode?: 'light' | 'dark' | 'system'; radius?: 'sm' | 'md' | 'lg' | 'xl' };
   /** The manifest's `frontend.text` overrides (validated); the kit merges them over ./text-defaults.ts. */

@@ -44,7 +44,8 @@ import { PageShots } from './build-shots.ts';
 import { Checker, pointer, STUB, stubPage, type Manifest, type Owner, type Verdict } from './checker.ts';
 import { catalogCounts, compactEntities, compactWorkflows, readJson, roleWords, specOnDisk } from './context.ts';
 import { emit, log } from './events.ts';
-import { cli } from './generator.ts';
+import { cli, typeCheck } from './generator.ts';
+import { domainOf } from './behaviours.ts';
 import { designTokens, pageTitle } from './live-pages.ts';
 import { pagesPack, usableElements } from './pack.ts';
 import { isTechnicalWork } from './site/industry.ts';
@@ -1542,7 +1543,7 @@ function appContext(spec: ReturnType<typeof specOnDisk>, look: (LookFile & { see
     `## The plan: every page (id · area · path · title · roles · kind — what it is for)\n${plan.pages.map((p) => `- ${p.id} · ${p.surface} · ${p.path} · ${p.title}${p.roles ? ` · ${p.roles}` : ''} · ${p.kind}${p.entity ? ` of ${p.entity}` : ''} — ${p.about}`).join('\n')}`,
     `## Areas, navigation, menus, sign-in and labels (fixed by the plan)\n${JSON.stringify({ surfaces: plan.surfaces, navbar: plan.navbar, menus: plan.menus, auth: plan.auth, labels: plan.labels })}`,
     `## Records: fields, access and list/form keys\n${JSON.stringify(compactEntities(entities))}`,
-    `## Workflows: states, moves (who may make each, and the inputs it takes), procedures\n${JSON.stringify(compactWorkflows(Object.values(spec.files)))}`,
+    `## Workflows: states, moves (who may make each, and the inputs it takes), procedures\n${JSON.stringify(compactWorkflows(Object.values(spec.files), { effects: true }))}`,
     `## The look (approved: use it, never change it)\nTheme: ${JSON.stringify(manifest.frontend?.theme)} · brand: ${JSON.stringify(manifest.frontend?.brand)}\nNamed styles (use as "@name" in any class): ${JSON.stringify(d.styles ?? {})}\nElement presets (design.elements, by element → variant): ${JSON.stringify(presets)}${d.page ? `\nPage widths (design.page): ${JSON.stringify(d.page)}` : ''}`,
     `## Demo data (in the database already)\nSign-ins, one per role: ${spec.users.filter((u, i) => spec.users.findIndex((x) => x.role === u.role) === i).map((u) => `${u.role}: ${u.firstName} ${u.lastName} ${u.email}`).join(' · ')}\nRows: ${catalogCounts(spec.catalog)}`,
     seed ? directionText(look) : '',
@@ -2201,7 +2202,7 @@ async function change(a: Args) {
   let system = existsSync(saved) ? readFileSync(saved, 'utf8') : '';
   if (!system) {
     const look = readJson(path.join(spec.dir, 'look.json')) as { seed?: Record<string, string>; fromPerson?: boolean } | null;
-    system = `${prompt('build-pages.md')}\n\n---\n\n${pagesPack(ROOT, usableElements(spec.manifest))}\n\n---\n\n${appContext(spec, look)}`;
+    system = `${prompt('build-pages.md')}\n\n---\n\n${pagesPack(ROOT, usableElements(spec.manifest), domainOf(brief))}\n\n---\n\n${appContext(spec, look)}`;
     mkdirSync(path.dirname(saved), { recursive: true });
     writeFileSync(saved, system);
   }
@@ -2345,7 +2346,7 @@ async function main() {
 
   // one prompt for every writer, and one for every fixer: each is cached once and read by the rest
   const context = appContext(spec, look);
-  const pack = pagesPack(ROOT, usableElements(spec.manifest));
+  const pack = pagesPack(ROOT, usableElements(spec.manifest), domainOf(brief));
   const writerSystem = `${prompt('build-pages.md')}\n\n---\n\n${pack}\n\n---\n\n${context}`;
   setFixPrompts(`${pack}\n\n---\n\n${context}`);
   log(`writer prompt: ${writerSystem.length.toLocaleString()} characters`);
@@ -2467,6 +2468,15 @@ async function assembleAndGenerate(a: Args, round = 1): Promise<void> {
     fail(`The generator couldn't build the app: ${why.slice(0, 300)}`, 2, 'generator');
   }
   emit({ type: 'gate', gate: 'seed', ok: true, errors: 0, warnings: 0, detail: exists ? 'generated · demo data loaded in the Spec stage' : 'created with its demo data' });
+  // the generated code itself, compiled, before anyone is told it works
+  emit({ type: 'activity', text: 'Compiling the generated code' });
+  const typed = await typeCheck(ROOT, a.slug);
+  if (typed.timedOut.length) log(`type check: ${typed.timedOut.join(' and ')} didn't finish in time, so it says nothing either way`);
+  if (typed.errors.length) {
+    for (const e of typed.errors.slice(0, 40)) log(`type error: ${e}`);
+    emit({ type: 'gate', gate: 'check', ok: false, errors: typed.errors.length, warnings: 0, detail: typed.errors.slice(0, 3).join(' · ').slice(0, 300) });
+    fail(`The generated code doesn't compile (${typed.errors.length} error${typed.errors.length === 1 ? '' : 's'}): ${typed.errors[0].slice(0, 300)}`, 2, 'generator');
+  }
   // the pages not photographed yet get their picture, then the browser closes
   await appLiveFinish(m);
   await polishApp(a, m).catch((e: Error) => log(`polish: ${e.message}`));

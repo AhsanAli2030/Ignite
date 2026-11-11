@@ -134,6 +134,11 @@ async function main(): Promise<number> {
         only: args.kv.get('only'),
         designFrom: args.kv.get('design-from'),
         scope: args.kv.get('scope') === 'data' ? ('data' as const) : undefined,
+        strictBehaviour: flags.has('--strict-behaviour'),
+        fresh: flags.has('--fresh'),
+        out: args.kv.get('out'),
+        browser: args.kv.get('browser'),
+        headed: flags.has('--headed'),
       };
       if (args.cmd === 'app:check') return app.runAppCheck(args.name, opts);
       if (args.cmd === 'app:create') return app.runAppCreate(args.name, opts);

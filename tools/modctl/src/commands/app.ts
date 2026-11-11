@@ -57,17 +57,27 @@ export interface AppOpts {
   designFrom?: string;
   /** app:check only: `data` checks app + backend + workflows + seed, before a frontend exists. */
   scope?: 'all' | 'data';
+  /** app:test only: a throwaway database made for this run and dropped after it. */
+  fresh?: boolean;
+  /** app:test only: write the results here as JSON. */
+  out?: string;
+  /** app:test only: play the main journeys through the real screens at this web address. */
+  browser?: string;
+  headed?: boolean;
+  /** app:check only: the behaviour lints stop the build instead of warning (Studio's builds). */
+  strictBehaviour?: boolean;
 }
 
-function report(plan: { diagnostics: AppPlan['diagnostics'] }, json?: boolean): boolean {
+function report(plan: { diagnostics: AppPlan['diagnostics'] }, json?: boolean, building = false): boolean {
   const d = plan.diagnostics;
   if (json) console.log(JSON.stringify({ errors: d.errors, warnings: d.warnings }, null, 2));
   else if (d.items.length) console.log(d.format());
-  return d.ok;
+  // a mistake in the tests (acceptance.json) is for `app:check` and `app:test` to refuse: it says nothing about the app, so it never stops a build
+  return building ? d.errors.every((e) => e.where.startsWith('acceptance.json')) : d.ok;
 }
 
 export async function runAppCheck(app: string, opts: AppOpts = {}): Promise<number> {
-  const plan = planApp(app, { specDir: opts.spec, scope: opts.scope });
+  const plan = planApp(app, { specDir: opts.spec, scope: opts.scope, strictBehaviour: opts.strictBehaviour });
   const ok = report(plan, opts.json);
   if (!('model' in plan)) return 1;
   if (!opts.json) {
@@ -146,7 +156,7 @@ function printPruneResult(r: PruneResult, check: boolean): void {
 
 export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<number> {
   const plan = planApp(app, { specDir: opts.spec });
-  if (!report(plan) || !('model' in plan)) {
+  if (!report(plan, false, true) || !('model' in plan)) {
     console.error('\n✗ fix the spec first (bun run app:check ' + app + ')');
     return 1;
   }
@@ -163,7 +173,7 @@ export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<num
   const shell = await createProjectShell(app, {
     webPort: opts.webPort ?? model.webPort,
     apiPort: opts.apiPort ?? model.apiPort,
-    extraApiEnv: { APP_TIMER_INTERVAL_MS: '30000' },
+    extraApiEnv: { APP_TIMER_INTERVAL_MS: '30000', ...(model.dispatch?.simulate ? { APP_DISPATCH_SIM: 'on' } : {}) },
   });
   if (typeof shell === 'number') return shell;
 
@@ -199,7 +209,7 @@ export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<num
  */
 export async function runAppData(app: string, opts: AppOpts = {}): Promise<number> {
   const plan = planApp(app, { specDir: opts.spec, scope: 'data' });
-  if (!report(plan) || !('model' in plan)) {
+  if (!report(plan, false, true) || !('model' in plan)) {
     console.error(`\n✗ fix the spec first (bun run app:check ${app} --scope=data)`);
     return 1;
   }
@@ -207,7 +217,7 @@ export async function runAppData(app: string, opts: AppOpts = {}): Promise<numbe
   const root = join(REPO, 'gen-projects', app);
   const fresh = !existsSync(root);
   if (fresh) {
-    const shell = await createProjectShell(app, { webPort: opts.webPort ?? model.webPort, apiPort: opts.apiPort ?? model.apiPort, extraApiEnv: { APP_TIMER_INTERVAL_MS: '30000' } });
+    const shell = await createProjectShell(app, { webPort: opts.webPort ?? model.webPort, apiPort: opts.apiPort ?? model.apiPort, extraApiEnv: { APP_TIMER_INTERVAL_MS: '30000', ...(model.dispatch?.simulate ? { APP_DISPATCH_SIM: 'on' } : {}) } });
     if (typeof shell === 'number') return shell;
   }
   const result = writeOutputs(plan.files, { root, moduleName: app, force: fresh || opts.force, owner: appOwner(app), partial: true, adopt: (rel) => isPristineChassis(root, rel) });
@@ -225,7 +235,7 @@ export async function runAppData(app: string, opts: AppOpts = {}): Promise<numbe
 export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number> {
   const plan = planApp(app, { specDir: opts.spec, designFrom: opts.designFrom });
   if (opts.designFrom) console.log(`  design: ${opts.designFrom}'s design and theme, for a preview — \`app:gen ${app}\` puts ${app}'s own back`);
-  if (!report(plan) || !('model' in plan)) return 1;
+  if (!report(plan, false, true) || !('model' in plan)) return 1;
   const root = join(REPO, 'gen-projects', app);
   if (!existsSync(root)) {
     console.error(`✗ gen-projects/${app} doesn't exist — run \`bun run app:create ${app}\` first.`);
@@ -262,13 +272,14 @@ export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number
 }
 
 export async function runAppTest(app: string, opts: AppOpts = {}): Promise<number> {
-  const plan = planApp(app, { specDir: opts.spec });
+  // the data scope: the rules can be proven before a single page exists
+  const plan = planApp(app, { specDir: opts.spec, scope: opts.scope });
   if (!('model' in plan)) {
     report(plan);
     return 1;
   }
   const { runApiSuite } = await import('../app/test-runner');
-  return runApiSuite(plan.model, join(REPO, 'gen-projects', app), { only: opts.only });
+  return runApiSuite(plan.model, join(REPO, 'gen-projects', app), { only: opts.only, fresh: opts.fresh, out: opts.out, browser: opts.browser, headed: opts.headed });
 }
 
 /** Put a spec's JSON files in the house format (compact: what fits in 120 columns stays on one line). */

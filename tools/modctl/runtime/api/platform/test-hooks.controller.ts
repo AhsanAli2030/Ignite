@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { Clock } from './clock';
+import { DispatchEngine } from './dispatch';
 import { TimersService } from './timers';
 
 /**
@@ -14,6 +15,7 @@ export class TestHooksController {
   constructor(
     private clock: Clock,
     private timers: TimersService,
+    private dispatch: DispatchEngine,
     private prisma: PrismaService,
   ) {}
 
@@ -51,7 +53,8 @@ export class TestHooksController {
   @HttpCode(200)
   async runTimers(@Body() body: { asOf?: string }) {
     this.guard();
-    return this.timers.tick(body?.asOf ? new Date(body.asOf) : this.clock.now());
+    const asOf = body?.asOf ? new Date(body.asOf) : this.clock.now();
+    return { ...(await this.timers.tick(asOf)), dispatch: await this.dispatch.tick(asOf) };
   }
 
   /** Run-once markers (e.g. "seed scenarios already replayed into this database"). */

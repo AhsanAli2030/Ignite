@@ -1,0 +1,577 @@
+{
+  "gaps": [
+    {
+      "need": "Test C9: Maya tries to book the Minibus class, which is not on sale",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C12: Maya chooses Executive (4500 an hour, 1500 booking fee) for 3 hours and has not booked yet",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C13: Maya has an Executive booking for 3 hours at price 15000; the dispatcher changes Executive's hourly rate from 4500 to 5000, then Maya books Executive (1500 booking fee) for 3 hours again",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C20: An Executive booking needs a driver; Aisha drives Executive but is not taking bookings; Priya tries to assign Aisha",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: Daniel is assigned Maya's booking tomorrow 10:00 to 13:00; Aisha drives Executive, is taking bookings and is free; Priya assigns Aisha to that booking",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C42: Daniel is assigned a booking starting 10 minutes from now and Aisha tries to start the trip",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C46: Daniel is assigned Maya's booking and Maya cancels it",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C47: Maya cancels her booking that has no driver yet",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C49: Daniel tries to add time off for Aisha",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C52: Priya sets Standard's hourly rate to 3500",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C53: Standard's hourly rate is 3000; Maya and then Daniel try to change it to 100",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C54: Daniel is taking bookings and tries to turn that off himself",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C55: On Monday 16 November 3 bookings were made, all starting Wednesday 18 November: one completed at 15000, one completed at 7000, and one cancelled with a fee of 7500; Priya opens Reports",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C56: Daniel has this week a completed 3-hour booking, an assigned 2-hour booking and a cancelled 4-hour booking, and next week an assigned 5-hour booking; Priya opens Reports",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C57: Maya and then Daniel try to open Reports",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C58: Daniel has tomorrow an assigned booking 10:00 to 13:00, time off 15:00 to 16:00 and a cancelled booking 17:00 to 19:00; Daniel opens My schedule for tomorrow and Priya opens the Calendar for tomorrow",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C60: There is an assigned booking starting tomorrow and a booking needing a driver starting next week; Priya opens Bookings and the Calendar",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C63: Standard's booking fee is 1000 and Priya tries to set it to -100",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C64: Standard has 4 seats and Priya tries to set its seats to 0",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 48,
+    "failed": 7,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 69
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 5230
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 17
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 228
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 709
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 561
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 205
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 40
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 90
+      },
+      {
+        "id": "C3",
+        "name": "Maya tries to book for 1 hour",
+        "ok": true,
+        "ms": 241
+      },
+      {
+        "id": "C4",
+        "name": "Maya tries to book for 13 hours",
+        "ok": true,
+        "ms": 366
+      },
+      {
+        "id": "C5",
+        "name": "Maya tries to book for 2.5 hours",
+        "ok": true,
+        "ms": 458
+      },
+      {
+        "id": "C6",
+        "name": "Drop-off but no pickup chosen",
+        "ok": true,
+        "ms": 668
+      },
+      {
+        "id": "C7",
+        "name": "Pickup but no drop-off chosen",
+        "ok": true,
+        "ms": 865
+      },
+      {
+        "id": "C8",
+        "name": "Start 1h55m from now is refused",
+        "ok": true,
+        "ms": 559
+      },
+      {
+        "id": "C15",
+        "name": "Client-sent price and driver are ignored on a new booking",
+        "ok": true,
+        "ms": 489
+      },
+      {
+        "id": "C10",
+        "name": "Executive for 5 passengers is refused",
+        "ok": true,
+        "ms": 515
+      },
+      {
+        "id": "C11",
+        "name": "Executive for 4 passengers is saved",
+        "ok": true,
+        "ms": 934
+      },
+      {
+        "id": "C16",
+        "name": "Admin assigns a matching free driver",
+        "ok": true,
+        "ms": 782
+      },
+      {
+        "id": "C17",
+        "name": "A customer cannot assign a driver",
+        "ok": true,
+        "ms": 1034
+      },
+      {
+        "id": "C18",
+        "name": "A driver cannot assign himself",
+        "ok": true,
+        "ms": 805
+      },
+      {
+        "id": "C19",
+        "name": "A driver of another class cannot be assigned",
+        "ok": true,
+        "ms": 652
+      },
+      {
+        "id": "C21",
+        "name": "Overlapping booking for the same driver is refused",
+        "ok": true,
+        "ms": 377
+      },
+      {
+        "id": "C25",
+        "name": "Assigning a driver to a booking that overlaps another of their bookings is refused",
+        "ok": true,
+        "ms": 1013
+      },
+      {
+        "id": "C1",
+        "name": "Maya books Standard for 2 hours",
+        "ok": true,
+        "ms": 214
+      },
+      {
+        "id": "C22",
+        "name": "Back-to-back bookings for the same driver are allowed",
+        "ok": true,
+        "ms": 1069
+      },
+      {
+        "id": "C26",
+        "name": "Taking the driver off an assigned booking puts it back to needing a driver",
+        "ok": true,
+        "ms": 999
+      },
+      {
+        "id": "C2",
+        "name": "Maya books Executive for 12 hours",
+        "ok": true,
+        "ms": 312
+      },
+      {
+        "id": "C23",
+        "name": "A cancelled booking no longer blocks the driver",
+        "ok": true,
+        "ms": 399
+      },
+      {
+        "id": "C27",
+        "name": "A driver can't be assigned a booking overlapping their time off",
+        "ok": true,
+        "ms": 235
+      },
+      {
+        "id": "C28",
+        "name": "A booking starting exactly when time off ends can be assigned",
+        "ok": true,
+        "ms": 600
+      },
+      {
+        "id": "C14",
+        "name": "Booking 3 hours from 23:00 ends after midnight",
+        "ok": true,
+        "ms": 249
+      },
+      {
+        "id": "C29",
+        "name": "A customer sees only their own bookings",
+        "ok": true,
+        "ms": 955
+      },
+      {
+        "id": "C30",
+        "name": "A driver sees only their assigned bookings",
+        "ok": true,
+        "ms": 1496
+      },
+      {
+        "id": "C31",
+        "name": "An admin sees all bookings",
+        "ok": false,
+        "ms": 1097,
+        "error": "step 8 (bookingFlow.assign): expected 2xx, got 409 {\"message\":\"The driver must be taking bookings and be of the booking's vehicle class.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C32",
+        "name": "A customer cancels a booking needing a driver, more than 24h away",
+        "ok": true,
+        "ms": 373
+      },
+      {
+        "id": "C33",
+        "name": "Cancelling an assigned booking just over 24h before start costs nothing",
+        "ok": false,
+        "ms": 252,
+        "error": "step 3 (bookingFlow.assign): expected 2xx, got 409 {\"message\":\"The driver must be taking bookings and be of the booking's vehicle class.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C34",
+        "name": "Cancelling just under 24h before start costs half the price",
+        "ok": true,
+        "ms": 239
+      },
+      {
+        "id": "C35",
+        "name": "Cancelling 3 hours before start costs half the price, rounded down",
+        "ok": true,
+        "ms": 416
+      },
+      {
+        "id": "C36",
+        "name": "An admin cancelling a customer's booking 5h before start charges half",
+        "ok": true,
+        "ms": 281
+      },
+      {
+        "id": "C50",
+        "name": "Daniel tries to add time off that ends before it starts",
+        "ok": true,
+        "ms": 18
+      },
+      {
+        "id": "C51",
+        "name": "Time off overlapping an assigned booking is saved and the booking stays assigned",
+        "ok": true,
+        "ms": 450
+      },
+      {
+        "id": "C59",
+        "name": "A visitor who is not signed in cannot make a booking",
+        "ok": true,
+        "ms": 14
+      },
+      {
+        "id": "C38",
+        "name": "Sam has a booking needing a driver and Maya tries to cancel it",
+        "ok": true,
+        "ms": 588
+      },
+      {
+        "id": "C39",
+        "name": "Daniel is assigned a booking and tries to cancel it",
+        "ok": true,
+        "ms": 264
+      },
+      {
+        "id": "C61",
+        "name": "Maya's booking is Completed and Priya tries to cancel it",
+        "ok": false,
+        "ms": 283,
+        "error": "step 3 (bookingFlow.assign): expected 2xx, got 409 {\"message\":\"That driver already has a booking at that time.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C43",
+        "name": "Daniel tries to complete an assigned booking he has not started",
+        "ok": true,
+        "ms": 231
+      },
+      {
+        "id": "C62",
+        "name": "Maya's booking is Cancelled and Priya tries to assign Daniel",
+        "ok": true,
+        "ms": 411
+      },
+      {
+        "id": "C48",
+        "name": "Daniel adds time off with the reason Dentist",
+        "ok": true,
+        "ms": 49
+      },
+      {
+        "id": "C37",
+        "name": "Maya's booking is On the trip and she tries to cancel it",
+        "ok": false,
+        "ms": 354,
+        "error": "step 7 $row.cancelFee: expected 0, got null"
+      },
+      {
+        "id": "C40",
+        "name": "Daniel is assigned a booking starting 25 minutes from now and starts the trip",
+        "ok": true,
+        "ms": 274
+      },
+      {
+        "id": "C41",
+        "name": "Daniel is assigned a booking starting 35 minutes from now and tries to start the trip",
+        "ok": false,
+        "ms": 206,
+        "error": "step 3 (bookingFlow.assign): expected 2xx, got 409 {\"message\":\"That driver already has a booking at that time.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C44",
+        "name": "Daniel completes his booking that is On the trip",
+        "ok": false,
+        "ms": 290,
+        "error": "step 3 (bookingFlow.assign): expected 2xx, got 409 {\"message\":\"That driver is on time off then.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C45",
+        "name": "Daniel's booking is On the trip and Aisha tries to complete it",
+        "ok": false,
+        "ms": 787,
+        "error": "step 4 (bookingFlow.start): expected 2xx, got 409 {\"message\":\"A trip can start no earlier than 30 minutes before its start time.\",\"statusCode\":409}"
+      }
+    ]
+  },
+  "at": "2026-11-10T10:43:48.554Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/G7",
+      "message": "The test \"two new customers can't see each other's rows or anyone else's\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/G8",
+      "message": "The test \"a new customer can't open or act on somebody else's record\" failed: register: expected 2xx, got 500 {\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Booking for 1 hour is refused\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Booking for 13 hours is refused\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Booking for 2.5 hours is refused\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Drop-off without pickup is refused\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Pickup without drop-off is refused\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Customer cannot assign a driver\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Driver cannot assign himself\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"Customer cancels a booking needing a driver, far ahead\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C38",
+      "message": "The test \"Customer cannot cancel another customer's booking\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Admin assigns a driver who drives the class\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Overlapping booking cannot be assigned to the same driver\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Back-to-back booking can be assigned to the same driver\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"A cancelled booking does not block the driver\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Admin takes the driver off\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Driver with time off cannot be assigned an overlapping booking\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C28",
+      "message": "The test \"Booking starting when time off ends can be assigned\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C29",
+      "message": "The test \"Customer sees only her own bookings\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C39",
+      "message": "The test \"Driver cannot cancel an assigned booking\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C43",
+      "message": "The test \"Driver cannot complete a trip not started\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C62",
+      "message": "The test \"Cancelled booking cannot be assigned\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C51",
+      "message": "The test \"Time off overlapping an assigned booking is still saved\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C59",
+      "message": "The test \"A visitor who is not signed in cannot book\" failed: no password known for anonymous (register them first)"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Booking with passengers equal to the seats is saved\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Booking with more passengers than seats is refused\" failed: register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "driveslot",
+    "database": "driveslot_proof_mwaehc3f",
+    "passed": 0,
+    "failed": 2,
+    "results": [
+      {
+        "id": "C48",
+        "name": "Driver adds time off",
+        "ok": false,
+        "ms": 130,
+        "error": "no page offers \"addTimeOff\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C16",
+        "name": "Admin assigns a driver who drives the class",
+        "ok": false,
+        "ms": 9,
+        "error": "register:customerSignup: expected 2xx, got 404 {\"message\":\"Cannot POST /apis/v1/driveslot/account/register/customer-signup\",\"error\":\"Not Found\",\"statusCode\":404}"
+      }
+    ]
+  }
+}

@@ -147,6 +147,7 @@ export function usePageLoads(page: PageSpec, params: Record<string, string>, que
       queryFn: () => loadOne(l, params, query),
       enabled: !follows(l) || !!viewer!.user,
       retry: false,
+      refetchInterval: l.live ? l.live * 1000 : undefined,
     })),
   });
   const records: Record<string, any> = {};
@@ -160,6 +161,7 @@ export function usePageLoads(page: PageSpec, params: Record<string, string>, que
         queryFn: () => loadOne({ ...l, by: { [field]: String(value) } }, params, query),
         enabled: value !== undefined && value !== null,
         retry: false,
+        refetchInterval: l.live ? l.live * 1000 : undefined,
       };
     }),
   });

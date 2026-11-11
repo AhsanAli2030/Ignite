@@ -1,0 +1,28 @@
+{"kind": "stateMachine", "name": "offerFlow", "label": "Offer", "subject": "Offer", "initial": "PENDING", "states": ["PENDING", "ACCEPTED", "DECLINED", "EXPIRED"], "final": ["ACCEPTED", "DECLINED", "EXPIRED"], "transitions": [
+  {
+    "action": "accept",
+    "label": "Accept",
+    "from": "PENDING",
+    "to": "ACCEPTED",
+    "roles": "DRIVER|system",
+    "pre": {"where": [
+      {"test": {"$row.expiresAt": {"gt": "$now"}}, "message": "That offer has run out."},
+      {"test": {"$row.driver.approvedAt": {"isNull": false}}, "message": "You must be approved before taking rides."}
+    ]},
+    "effects": [
+      {"update": "DriverProfile", "where": {"id": "$row.driver.id", "currentRide": {"isNull": true}}, "set": {"currentRide": "$row.ride.id"}, "require": true, "message": "Finish your current ride first."},
+      {"transition": {
+        "workflow": "rideFlow",
+        "action": "assign",
+        "target": "$row.ride.id",
+        "input": {"driver": "$row.driver.id"},
+        "require": true
+      }},
+      {"set": {"respondedAt": "$now"}}
+    ],
+    "ui": {"successToast": "Ride accepted. Head to the pickup."},
+    "implements": ["R3", "R10", "R11", "R22"]
+  },
+  {"action": "decline", "label": "Decline", "from": "PENDING", "to": "DECLINED", "roles": "DRIVER", "effects": [{"set": {"respondedAt": "$now"}}], "implements": ["R9"]},
+  {"action": "expire", "label": "Expire", "from": "PENDING", "to": "EXPIRED", "roles": "system", "implements": ["R9", "R18"]}
+]}

@@ -1,0 +1,36 @@
+{
+  "app": { "name": "Swiftcab", "slug": "swiftcab", "oneLiner": "A taxi app: riders book a ride, nearby drivers accept it, and the rider can watch their car come on the map.", "audience": "People who need a ride in the city, and the drivers who take them", "locale": "en-GB", "currency": "GBP", "timezone": "Europe/London" },
+  "context": { "persona": "owner", "industry": "Ride-hailing taxi service", "scale": "One city to start with", "today": "Bookings are taken over the phone", "goals": "Riders book for themselves and see the price first; drivers get the nearby jobs; I can see everything", "depth": "standard", "depthLocked": true },
+  "roles": [
+    { "key": "rider", "label": "Rider", "description": "Books rides", "staff": false, "landsOn": "bookRide" },
+    { "key": "driver", "label": "Driver", "description": "Accepts and drives rides", "staff": false, "landsOn": "driverHome" },
+    { "key": "admin", "label": "Owner", "description": "Sees everything, approves drivers and sets prices", "staff": true, "landsOn": "operations" }
+  ],
+  "records": [
+    { "key": "ride", "label": "Ride", "description": "A trip a rider has booked", "fields": [
+      { "key": "pickup", "label": "Pickup", "type": "text", "required": true }, { "key": "dropoff", "label": "Drop-off", "type": "text", "required": true }, { "key": "fare", "label": "Fare", "type": "money", "required": true } ] },
+    { "key": "driverProfile", "label": "Driver", "description": "A driver and their car", "fields": [
+      { "key": "name", "label": "Name", "type": "text", "required": true }, { "key": "car", "label": "Car", "type": "text", "required": true }, { "key": "plate", "label": "Plate", "type": "text", "required": true } ] },
+    { "key": "rideType", "label": "Ride type", "description": "A kind of ride with its own prices", "fields": [
+      { "key": "name", "label": "Name", "type": "text", "required": true }, { "key": "pricePerKm", "label": "Price per km", "type": "money", "required": true } ] }
+  ],
+  "lifecycles": [
+    { "record": "ride", "states": [ { "key": "REQUESTED", "label": "Finding a driver" }, { "key": "ACCEPTED", "label": "Driver on the way" }, { "key": "COMPLETED", "label": "Completed", "final": true }, { "key": "CANCELLED", "label": "Cancelled", "final": true } ],
+      "moves": [ { "key": "accept", "label": "Accept", "from": ["REQUESTED"], "to": "ACCEPTED", "roles": ["driver"] }, { "key": "complete", "label": "Complete", "from": ["ACCEPTED"], "to": "COMPLETED", "roles": ["driver"] }, { "key": "cancel", "label": "Cancel", "from": ["REQUESTED", "ACCEPTED"], "to": "CANCELLED", "roles": ["rider"] } ] }
+  ],
+  "rules": [
+    { "text": "The rider sees the price before booking.", "kind": "computation" },
+    { "text": "A driver has to be approved before they can take rides.", "kind": "permission" },
+    { "text": "We keep a share of each fare as commission.", "kind": "computation" }
+  ],
+  "screens": [
+    { "key": "bookRide", "title": "Book a ride", "roles": ["rider"], "purpose": "Pick pickup and drop-off on a map, see the price, book, and watch the car come", "kind": "form" },
+    { "key": "driverHome", "title": "Driver home", "roles": ["driver"], "purpose": "Go online, get nearby ride offers, and do the trip", "kind": "dashboard" },
+    { "key": "operations", "title": "Operations", "roles": ["admin"], "purpose": "See rides and drivers, approve drivers", "kind": "dashboard" }
+  ],
+  "notifications": [ { "when": "A driver accepts a ride", "to": "The rider" } ],
+  "reports": [ { "title": "Rides and earnings", "measures": "Rides completed and fares taken", "roles": ["admin"] } ],
+  "design": { "direction": "Studio designs an original look", "palette": { "canvas": "", "ink": "", "accent": "" }, "typeface": { "heading": "", "body": "" }, "density": "comfortable", "corners": "rounded", "darkMode": true, "fromPerson": false },
+  "demo": { "personas": [ { "name": "Maya", "role": "rider", "story": "Books a ride home" }, { "name": "Daniel", "role": "driver", "story": "Drives in the evenings" }, { "name": "Priya", "role": "admin", "story": "Runs the business" } ], "volume": "small" },
+  "openQuestions": []
+}

@@ -32,7 +32,7 @@ const slug = (s: string): string =>
 /** The day / hour / minute offsets of "-45d+2h" or "now+1d@10:00", in ms (the clock time after "@" aside). */
 export function offsetMs(spec: string): number {
   let t = 0;
-  for (const m of spec.matchAll(/([+-]?\d+)([dhm])/g)) t += Number(m[1]) * { d: DAY, h: 3_600_000, m: 60_000 }[m[2] as 'd' | 'h' | 'm'];
+  for (const m of spec.matchAll(/([+-]?\d+)([dhms])(?![a-z])/g)) t += Number(m[1]) * { d: DAY, h: 3_600_000, m: 60_000, s: 1_000 }[m[2] as 'd' | 'h' | 'm' | 's'];
   return t;
 }
 
@@ -53,7 +53,7 @@ export function parseOffset(at: string | undefined): number {
 }
 
 /** A relative date in a scenario's `with` (the seed catalog's syntax). */
-const RELATIVE_DATE = /^now([+-]\d+[dhm])*(@\d{1,2}:\d{2})?$/;
+const RELATIVE_DATE = /^(now([+-]\d+[dhm])*|([+-]\d+[dhm])+)(@\d{1,2}:\d{2})?$/;
 
 export class Replayer {
   readonly sessions = new Map<string, Session>();
@@ -83,6 +83,8 @@ export class Replayer {
 
   async session(email?: string): Promise<Session> {
     if (!email) return this.admin;
+    // someone who isn't signed in
+    if (email === 'anonymous') return new Session(this.base);
     let s = this.sessions.get(email);
     if (!s) {
       s = new Session(this.base, email);
@@ -111,6 +113,7 @@ export class Replayer {
   /** Record id for `on`. */
   async target(on: string | undefined): Promise<string> {
     if (!on) throw new Error('this step needs "on"');
+    on = on.replace(/^ref:/, '');
     if (on.startsWith('$')) {
       const v = this.resolve(on);
       return typeof v === 'object' && v ? v.id : String(v);
@@ -119,7 +122,8 @@ export class Replayer {
     if (!m) throw new Error(`bad target "${on}" (expected $alias or Entity:field=value)`);
     const [, entity, field, value] = m;
     const page = ok(await this.admin.get(`${this.entityPath(entity)}?q=${encodeURIComponent(value)}&limit=50`), `find ${on}`);
-    const row = page.data.find((r: any) => String(r[field]) === value);
+    // a field the list's search doesn't cover is still found, by reading the rows
+    const row = page.data.find((r: any) => String(r[field]) === value) ?? ok(await this.admin.get(`${this.entityPath(entity)}?limit=100`), `find ${on}`).data.find((r: any) => String(r[field]) === value);
     if (!row) throw new Error(`${on} not found`);
     return row.id;
   }
@@ -154,23 +158,38 @@ export class Replayer {
     return new Intl.DateTimeFormat('en-CA', { timeZone: this.model.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
   }
 
-  async step(s: ScenarioStep): Promise<Res> {
-    if (s.at !== undefined) await this.setClock(s.at);
-    const who = await this.session(s.as);
-    const body = this.resolve(s.with ?? {});
+  /** Move the clock from where this run has it (`setClock` counts from now). */
+  async moveClock(by: string): Promise<void> {
+    this.offset += offsetMs(by);
+    ok(await this.admin.post('/platform/test/clock', { offsetMs: this.offset }), 'move clock');
+  }
+
+  /** A step's values with its relative dates ("now+2d@10:00") made real, for the inputs that are dates. */
+  withDates(s: ScenarioStep, values: Record<string, any>): Record<string, any> {
+    const body = { ...values };
     const dates = this.dateInputs(s);
     for (const [k, v] of Object.entries(body)) {
       if (!dates.has(k) || typeof v !== 'string' || !RELATIVE_DATE.test(v)) continue;
       const t = shiftedTime(v, Date.now() + this.offset);
       body[k] = dates.get(k) === 'date' ? this.day(t) : new Date(t).toISOString();
     }
+    return body;
+  }
+
+  /** The step, whatever it answers: the caller decides what counts as right. */
+  async attempt(s: ScenarioStep): Promise<Res> {
+    if (s.at !== undefined) await this.setClock(s.at);
+    const who = await this.session(s.as);
+    const body = this.withDates(s, this.resolve(s.with ?? {}));
     let res: Res;
     if (s.do === 'register' || s.do.startsWith('register:')) {
       // `register:<name>` signs up through one of several registrations
       const named = s.do.startsWith('register:') ? s.do.slice('register:'.length) : undefined;
       if (named !== undefined && !this.model.registrations.some((r) => r.name === named)) throw new Error(`unknown registration "${named}"`);
       const fresh = new Session(this.base, body.email);
-      res = await fresh.post(`/${this.model.name}/account/register${named !== undefined ? `/${kebab(named)}` : ''}`, body);
+      // the app's only or default sign-up has no name in its route
+      const viaName = named !== undefined && this.model.registrations.length > 1 && this.model.registration?.name !== named;
+      res = await fresh.post(`/${this.model.name}/account/register${viaName ? `/${kebab(named)}` : ''}`, body);
       if (res.status < 300) {
         this.sessions.set(body.email, fresh);
         this.passwords.set(body.email, body.password);
@@ -203,8 +222,8 @@ export class Replayer {
       const [wfName, action] = s.do.split('.');
       const wf = this.model.workflow.get(wfName);
       if (!wf) throw new Error(`unknown workflow ${wfName}`);
-      const { note, ...input } = body;
-      res = await who.post(`${this.entityPath(wf.subject)}/${await this.target(s.on)}/transition/${action}`, { note, input });
+      const { note, fields, ...input } = body;
+      res = await who.post(`${this.entityPath(wf.subject)}/${await this.target(s.on)}/transition/${action}`, { note, input, fields });
     } else {
       const p = this.model.procedure.get(s.do);
       if (!p) throw new Error(`unknown step "${s.do}"`);
@@ -220,6 +239,11 @@ export class Replayer {
         res = await who.post(`${this.entityPath(p.subject)}/${id}/actions/${p.kebab}`, body);
       } else res = await who.post(`/${this.model.name}/actions/${p.kebab}`, body);
     }
+    return res;
+  }
+
+  async step(s: ScenarioStep): Promise<Res> {
+    const res = await this.attempt(s);
     const expected = s.expect;
     const good = expected !== undefined ? res.status === expected : res.status >= 200 && res.status < 300;
     if (!good) throw new Error(`${s.do}${s.on ? ` on ${s.on}` : ''}: expected ${expected ?? '2xx'}, got ${res.status} ${JSON.stringify(res.body)}`);

@@ -11,6 +11,7 @@
  * (runtime/web) from the typed spec — the generator validates every reference
  * here so a bad manifest fails `app:check`, not the browser.
  */
+import { cityCentre } from '../city-centres';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type { EmitFile } from '../../gen/def';
@@ -780,7 +781,7 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
     ),
   };
   return {
-    app: { name: model.name, title: model.title, description: model.description, currency: model.currency, locale: model.locale },
+    app: { name: model.name, title: model.title, description: model.description, currency: model.currency, locale: model.locale, timezone: model.timezone, center: cityCentre(model.timezone) },
     brand: fe.brand,
     theme: fe.theme,
     design: designChoices(model),

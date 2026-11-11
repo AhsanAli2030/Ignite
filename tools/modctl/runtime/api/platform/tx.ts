@@ -7,6 +7,10 @@
 export const TX_OPTS = {
   timeout: Number(process.env.WORKFLOW_TX_TIMEOUT_MS ?? 15_000),
   maxWait: 10_000,
+  // Every read sees what has been committed by then. A step that claims a row (`update` with `require`) waits for whoever holds
+  // it; at MySQL's default (repeatable read) the reads after that wait would still see the rows as they were when the transaction
+  // began, so two people claiming the same thing could each find it free.
+  isolationLevel: 'ReadCommitted' as const,
 };
 
 const RETRYABLE = new Set(['P2034']);

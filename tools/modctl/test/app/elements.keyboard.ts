@@ -434,6 +434,48 @@ const CHECKS: Check[] = [
     },
   },
   {
+    el: 'schedule',
+    as: STUDIO,
+    async run(p, note) {
+      await open(p, '/studio/schedule');
+      // the professional one (the second on the page): a row for each driver
+      const root = p.locator('[data-el="schedule"][data-part="root"]').nth(1);
+      await until(p, async () => (await root.locator('[data-day]').count()) > 7, 'the week shows a button for each driver and day');
+      const title = root.locator('[data-part="title"]');
+      const at = () => p.evaluate(() => ({ day: (document.activeElement as HTMLElement | null)?.dataset?.day, lane: (document.activeElement as HTMLElement | null)?.dataset?.lane }));
+      const first = root.locator('[data-day][tabindex="0"]').first();
+      await first.focus();
+      const a = await at();
+      await p.keyboard.press('ArrowRight');
+      const b = await at();
+      must(a.day && b.day && b.day > a.day && b.lane === a.lane, `Arrow Right moves to the next day (${a.day} → ${b.day})`);
+      await p.keyboard.press('ArrowDown');
+      const c = await at();
+      must(c.day === b.day && c.lane !== b.lane, 'Arrow Down moves to the next row, on the same day');
+      await p.keyboard.press('ArrowUp');
+      must((await at()).lane === b.lane, 'Arrow Up moves back up');
+      await p.keyboard.press('End');
+      const end = await at();
+      await p.keyboard.press('Home');
+      const home = await at();
+      must(!!end.day && !!home.day && end.day > home.day && end.lane === home.lane, 'Home and End go to the first and last day of the row');
+      const was = await title.innerText();
+      await p.keyboard.press('PageDown');
+      await until(p, async () => (await title.innerText()) !== was, 'Page Down shows the next week');
+      await p.keyboard.press('PageUp');
+      await until(p, async () => (await title.innerText()) === was, 'Page Up comes back');
+      note(`${was}`);
+      // Enter on a day opens it as a day view
+      await p.keyboard.press('Enter');
+      await until(p, async () => (await attr(root.getByRole('button', { name: /^day$/i }), 'aria-pressed')) === 'true', 'Enter opens the day');
+      // the view buttons are real buttons
+      const month = root.getByRole('button', { name: /^month$/i });
+      await month.focus();
+      await p.keyboard.press('Enter');
+      await until(p, async () => (await attr(month, 'aria-pressed')) === 'true', 'Enter on Month shows the month');
+    },
+  },
+  {
     el: 'map',
     async run(p, note) {
       await open(p, '/places');
@@ -857,6 +899,7 @@ try {
       ...(THREAD ? [{ path: `/me/messages/${THREAD}`, as: MEMBER }] : []),
       { path: '/studio', as: STUDIO },
       { path: '/studio/charts', as: STUDIO },
+      { path: '/studio/schedule', as: STUDIO },
     ];
     for (const w of pages) {
       const p = await ctxOf(w.as).newPage();

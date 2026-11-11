@@ -58,6 +58,8 @@ export type Expr =
   | { mulDiv: [Expr, Expr, Expr]; round?: 'halfUp' | 'floor' }
   | { shift: [Expr, string | ShiftBy] }
   | { days: [Expr, Expr] }
+  /** A checked TypeScript function of this app's (a `kind: "code"` file declares it). */
+  | { call: string; args?: Expr[] }
   | { if: Predicate; then: Expr; else: Expr };
 
 /** `shift` by amounts taken from data, e.g. `{ "days": "$plan.durationDays" }`. */
@@ -86,6 +88,7 @@ export const ExprSchema: z.ZodType<Expr> = z.lazy(() =>
       ]),
     }),
     z.strictObject({ days: z.tuple([ExprSchema, ExprSchema]) }),
+    z.strictObject({ call: z.string(), args: z.array(ExprSchema).optional() }),
     z.strictObject({ if: PredicateSchema, then: ExprSchema, else: ExprSchema }),
   ]),
 ) as z.ZodType<Expr>;
@@ -108,7 +111,7 @@ export type Tone = z.infer<typeof Tone>;
 export type Step =
   | { assert: Predicate; message: string; status?: number }
   | { set: Record<string, Expr>; on?: string }
-  | { update: string; where: Predicate; set: Record<string, Expr> }
+  | { update: string; where: Predicate; set: Record<string, Expr>; require?: boolean; message?: string; status?: number }
   | { adjust: string; id: Expr; field: string; by: Expr; min?: Expr; max?: Expr; message?: string; as?: string }
   | { create: string; data: Record<string, Expr>; as?: string }
   | { find: string; id?: Expr; where?: Predicate; orderBy?: string; as: string; require?: boolean; message?: string }
@@ -137,6 +140,7 @@ export type Step =
     }
   | { charge: { amount: Expr; card: string; reference?: Expr; onSuccess: Step[]; onFailure: Step[] } }
   | { stay: StayOp; as?: string }
+  | { dispatch: DispatchOp; as?: string }
   | { use: string; with?: Record<string, unknown> };
 
 /** A `stay` step: quote a stay (`as` binds `$q`), hold or release its nights, block, open or price nights. */
@@ -148,6 +152,9 @@ export type StayOp =
   | { unblock: { listing: Expr; from: Expr; to?: Expr } }
   | { price: { listing: Expr; from: Expr; to?: Expr; price: Expr } };
 
+/** A `dispatch` step: what a trip would cost, worked out on the server, bound as `$q` (`fareCents`, `distanceM`, `durationS`). */
+export type DispatchOp = { quote: { tier: Expr; pickupLat: Expr; pickupLng: Expr; dropoffLat: Expr; dropoffLng: Expr } };
+
 export type NotifyTarget = string | { roles: string[] };
 
 const NotifyTargetSchema = z.union([z.string(), z.strictObject({ roles: z.array(z.string()).min(1) })]);
@@ -157,7 +164,7 @@ export const StepSchema: z.ZodType<Step> = z.lazy(() =>
   z.union([
     z.strictObject({ assert: PredicateSchema, message: z.string(), status: Status.optional() }),
     z.strictObject({ set: z.record(z.string(), ExprSchema), on: z.string().optional() }),
-    z.strictObject({ update: Pascal, where: PredicateSchema, set: z.record(z.string(), ExprSchema) }),
+    z.strictObject({ update: Pascal, where: PredicateSchema, set: z.record(z.string(), ExprSchema), require: z.boolean().optional(), message: z.string().optional(), status: Status.optional() }),
     z.strictObject({
       adjust: Pascal,
       id: ExprSchema,
@@ -225,6 +232,10 @@ export const StepSchema: z.ZodType<Step> = z.lazy(() =>
         onSuccess: z.array(StepSchema),
         onFailure: z.array(StepSchema),
       }),
+    }),
+    z.strictObject({
+      dispatch: z.strictObject({ quote: z.strictObject({ tier: ExprSchema, pickupLat: ExprSchema, pickupLng: ExprSchema, dropoffLat: ExprSchema, dropoffLng: ExprSchema }) }),
+      as: Ident.optional(),
     }),
     z.strictObject({
       stay: z.union([
@@ -686,9 +697,9 @@ export const QueryParamSchema = z.union([
 ]);
 
 const LoadSchema = z.union([
-  z.strictObject({ entity: Pascal, source: z.enum(['api', 'public']).optional(), by: z.record(z.string(), z.string()) }),
+  z.strictObject({ entity: Pascal, source: z.enum(['api', 'public']).optional(), by: z.record(z.string(), z.string()), live: z.number().int().min(1).max(3600).optional() }),
   /** `detail: true` loads the whole record (relations, includes), not just the profile row. */
-  z.strictObject({ principal: Pascal, detail: z.boolean().optional() }),
+  z.strictObject({ principal: Pascal, detail: z.boolean().optional(), live: z.number().int().min(1).max(3600).optional() }),
 ]);
 
 // ── views: a page's own markup (FORMAT.md §4.9; compiled by src/app/views) ─────
@@ -697,7 +708,7 @@ const ViewClass = z.string().regex(/^[^"'`\\{}\n\r]*$/, 'Tailwind classes only (
 const ViewCondSchema = z.union([z.enum(['signedIn', 'signedOut']), PredicateSchema]);
 const ClassIfSchema = z.array(z.strictObject({ when: ViewCondSchema, class: ViewClass }));
 const ViewPath = z.string().regex(/^\$[A-Za-z][A-Za-z0-9_.]*$/, 'a $path, e.g. "$page.me" or "$s"');
-const ViewSourceSchema = z.strictObject({
+const ViewEntitySourceSchema = z.strictObject({
   entity: Pascal,
   public: z.boolean().optional(),
   filter: z.strictObject({ state: z.array(Screaming).optional(), where: z.record(z.string(), z.unknown()).optional() }).optional(),
@@ -708,6 +719,12 @@ const ViewSourceSchema = z.strictObject({
   /** List params from data, e.g. `{ "guests": "$query.guests", "page": "$query.page" }` (an empty value is left out). */
   query: z.record(Ident, z.union([z.string(), z.number(), z.boolean()])).optional(),
 });
+/** Rows the server works out for this moment, not rows of a table: `dispatch.quote` prices each ride type for two points. */
+const ViewReadSourceSchema = z.strictObject({
+  read: z.string().regex(/^[a-z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*$/, '"capability.name", e.g. "dispatch.quote"'),
+  input: z.record(Ident, z.union([z.string(), z.number(), z.boolean()])).optional(),
+});
+const ViewSourceSchema = z.union([ViewEntitySourceSchema, ViewReadSourceSchema]);
 const ViewToSchema = z.union([
   z.string(),
   z.strictObject({ page: z.string(), params: z.record(z.string(), z.string()).optional(), query: z.record(z.string(), z.string()).optional(), next: z.boolean().optional() }),
@@ -849,7 +866,7 @@ export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
       empty: kids.optional(),
       loading: kids.optional(),
       /** Refetch every N seconds while the tab is visible (no spinner on refetch). */
-      live: z.number().int().min(5).max(600).optional(),
+      live: z.number().int().min(1).max(600).optional(),
       /** Keep the list scrolled to its end as rows arrive (a message thread). */
       scroll: z.literal('end').optional(),
     }),
@@ -1353,6 +1370,8 @@ export const TransitionSchema = z.strictObject({
   effects: z.array(StepSchema).optional(),
   timeout: z.strictObject({ after: Duration, since: Ident, where: PredicateSchema.optional() }).optional(),
   ui: z.strictObject({ confirm: z.string().optional(), successToast: z.string().optional(), danger: z.boolean().optional(), noteLabel: z.string().optional() }).optional(),
+  /** The ids of the app's written-down rules this carries out (Studio traces each rule to what does it). */
+  implements: z.array(z.string()).optional(),
 });
 export type TransitionSpec = z.infer<typeof TransitionSchema>;
 
@@ -1364,9 +1383,12 @@ export const ProcedureSchema = z.strictObject({
   when: z.array(Screaming).optional(),
   input: z.record(Ident, InputFieldSchema).optional(),
   pre: PreSchema.omit({ requireNote: true, requireFields: true }).optional(),
-  steps: z.array(StepSchema).min(1),
+  /** Either steps, or the name of a checked module in specs/<app>/code/api (for what steps can't say). */
+  steps: z.array(StepSchema).min(1).optional(),
+  code: Ident.optional(),
   returns: z.record(Ident, ExprSchema).optional(),
   ui: z.strictObject({ confirm: z.string().optional(), successToast: z.string().optional(), danger: z.boolean().optional() }).optional(),
+  implements: z.array(z.string()).optional(),
 });
 export type ProcedureSpec = z.infer<typeof ProcedureSchema>;
 
@@ -1534,6 +1556,94 @@ export const StayFileSchema = z.strictObject({
 });
 export type StaySpec = z.infer<typeof StayFileSchema>;
 
+/** A pair of int columns holding a place, in degrees × 1,000,000. */
+const LatLng = z.tuple([Ident, Ident]);
+
+/**
+ * On-demand dispatch (`kind: "dispatch"`, FORMAT.md §5.9): a request is offered to the nearest free provider, for a few
+ * seconds at a time, until one accepts. Offers are ordinary rows with their own state machine.
+ */
+export const DispatchFileSchema = z.strictObject({
+  $schema: z.string().optional(),
+  kind: z.literal('dispatch'),
+  name: Ident,
+  request: z.strictObject({
+    entity: Pascal,
+    tier: Ident.optional(),
+    pickup: LatLng,
+    dropoff: LatLng,
+    provider: Ident,
+    /** The state that means "looking for someone". */
+    searching: Screaming,
+    /** The date field matching started from. */
+    since: Ident,
+    /** The transition (run by the system) when nobody could be found in time. */
+    noneFound: Ident,
+    /** States in which the provider is carrying the request: the arrival time is then to the drop-off. */
+    onboard: z.array(Screaming).optional(),
+    /** The requester's "what I'm on now" link, freed when the request ends. */
+    requester: z.strictObject({ entity: Pascal, slot: Ident }).optional(),
+  }),
+  provider: z.strictObject({
+    entity: Pascal,
+    tier: Ident.optional(),
+    position: z.strictObject({ lat: Ident, lng: Ident, seenAt: Ident, heading: Ident.optional() }),
+    /** The provider's "what I'm on now" link: only someone with nothing here is offered work. */
+    slot: Ident,
+    /** The states in which a provider can be offered work. */
+    states: z.array(Screaming).min(1),
+    /** A yes/no field marking the demo's simulated providers. */
+    simulated: Ident.optional(),
+  }),
+  offer: z.strictObject({
+    entity: Pascal,
+    request: Ident,
+    provider: Ident,
+    expiresAt: Ident,
+    /** The state of an offer still waiting for an answer. */
+    pending: Screaming,
+    /** The transition (run by the system) when an offer runs out or its request has ended. */
+    expire: Ident,
+    /** The request's fields copied onto the offer, so a provider can read them before accepting: { offer field: request field }. */
+    copy: z.record(Ident, Ident).optional(),
+  }),
+  tier: z.strictObject({ entity: Pascal, base: Ident, perKm: Ident, perMin: Ident, minimum: Ident, active: Ident.optional() }),
+  match: z
+    .strictObject({
+      offerFor: Duration.optional(),
+      /** How many of the nearest providers get it at once; the first to accept takes it. */
+      batch: z.number().int().min(1).max(5).optional(),
+      radiusM: z.tuple([z.number().int().min(100), z.number().int().min(100)]).optional(),
+      widenEvery: Duration.optional(),
+      staleAfter: Duration.optional(),
+      giveUpAfter: Duration.optional(),
+    })
+    .optional(),
+  travel: z.strictObject({ roadFactorPct: z.number().int().min(100).max(300).optional(), speedKph: z.number().int().min(1).max(200).optional() }).optional(),
+  /** Where the demo data goes: the city's centre, in degrees, and the places people can search for. */
+  demo: z
+    .strictObject({
+      center: z.tuple([z.number(), z.number()]),
+      places: z.array(z.strictObject({ name: z.string(), address: z.string(), lat: z.number(), lng: z.number() })).optional(),
+    })
+    .optional(),
+  /** Demo only (off unless APP_DISPATCH_SIM=on): the actions a simulated provider takes, in order. */
+  simulate: z.strictObject({ accept: Ident, arrive: Ident, start: Ident, complete: Ident }).optional(),
+});
+export type DispatchSpec = z.infer<typeof DispatchFileSchema>;
+
+/**
+ * Small checked TypeScript modules, for what the language can't express (FORMAT.md §5.10). Each is declared here with
+ * what it takes and gives, so everything that uses it is still checked by the compiler.
+ */
+export const CodeFileSchema = z.strictObject({
+  $schema: z.string().optional(),
+  kind: z.literal('code'),
+  name: Ident,
+  functions: z.array(z.strictObject({ name: Ident, file: Ident, args: z.array(z.enum(['int', 'money', 'string', 'boolean', 'date', 'datetime'])), returns: z.enum(['int', 'money', 'string', 'boolean', 'date', 'datetime']), why: z.string().min(1) })).optional(),
+});
+export type CodeSpec = z.infer<typeof CodeFileSchema>;
+
 export const WorkflowFileSchema = z.discriminatedUnion('kind', [
   StateMachineFileSchema,
   ProceduresFileSchema,
@@ -1541,6 +1651,8 @@ export const WorkflowFileSchema = z.discriminatedUnion('kind', [
   CheckoutFileSchema,
   RegistrationFileSchema,
   StayFileSchema,
+  DispatchFileSchema,
+  CodeFileSchema,
 ]);
 export type WorkflowFile = z.infer<typeof WorkflowFileSchema>;
 
@@ -1575,3 +1687,67 @@ export const SeedScenariosSchema = z.strictObject({
   scenarios: z.array(z.strictObject({ name: z.string(), steps: z.array(ScenarioStepSchema).min(1) })),
 });
 export type ScenarioStep = z.infer<typeof ScenarioStepSchema>;
+
+/** A value a test expects: `$alias.path` compared with what the step returned (FORMAT.md §13). */
+const AcceptanceCheck = z
+  .strictObject({
+    path: z.string().regex(/^\$[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z0-9_]+)*$/, 'a saved value, as "$alias.path"'),
+    equals: z.unknown().optional(),
+    ne: z.unknown().optional(),
+    gt: z.number().optional(),
+    gte: z.number().optional(),
+    lt: z.number().optional(),
+    lte: z.number().optional(),
+    isNull: z.boolean().optional(),
+    length: z.number().int().optional(),
+    contains: z.string().optional(),
+  })
+  .refine((c) => Object.keys(c).length > 1, 'a check needs something to compare with');
+
+/** What a step answers: a status, or "refused" when the point is that it is turned down and the code is the app's choice (400, 403, 404 or 409). */
+export const Refused = z.literal('refused');
+const acceptanceOutcome = { save: Ident.optional(), expect: z.union([z.number().int(), Refused]).optional(), check: z.array(AcceptanceCheck).optional(), note: z.string().optional() };
+const AcceptanceDo = ScenarioStepSchema.omit({ each: true, expect: true, save: true, note: true }).extend(acceptanceOutcome);
+
+/**
+ * One step of an acceptance case: a scenario step with checks on what it returned; several at the same moment, of which
+ * `wins` must succeed; moving the clock; or reading a record or a list.
+ */
+export const AcceptanceStepSchema = z.union([
+  AcceptanceDo,
+  z.strictObject({ parallel: z.array(AcceptanceDo.omit({ expect: true, save: true, check: true })).min(2), wins: z.number().int().min(0), note: z.string().optional() }),
+  z.strictObject({ clock: z.string().regex(/^([+-]\d+[dhms])+$/, 'an offset from the case\'s current time, such as "+20m" or "+16s"'), note: z.string().optional() }),
+  z.strictObject({ read: Pascal, on: z.string(), as: z.string().optional(), ...acceptanceOutcome }),
+  z.strictObject({ list: Pascal, query: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(), as: z.string().optional(), ...acceptanceOutcome }),
+  /** A capability's own route, relative to the app: `reads/dispatch.quote`, `dispatch/position`. */
+  z.strictObject({ get: z.string(), query: z.record(z.string(), z.unknown()).optional(), as: z.string().optional(), ...acceptanceOutcome }),
+  z.strictObject({ post: z.string(), with: z.record(z.string(), z.unknown()).optional(), as: z.string().optional(), ...acceptanceOutcome }),
+]);
+export type AcceptanceStep = z.infer<typeof AcceptanceStepSchema>;
+
+/** Someone a case acts as: a fresh sign-up, a seeded account, or the next seeded account of a role. */
+const AcceptanceActor = z.union([
+  z.strictObject({ register: z.union([z.literal(true), Ident]), with: z.record(z.string(), z.unknown()).optional() }),
+  z.strictObject({ seed: z.string().email() }),
+  z.strictObject({ role: Screaming }),
+]);
+
+export const AcceptanceFileSchema = z.strictObject({
+  $schema: z.string().optional(),
+  /** Who every case can act as; a case's own actors are added to these. */
+  actors: z.record(Ident, AcceptanceActor).optional(),
+  cases: z
+    .array(
+      z.strictObject({
+        id: z.string().regex(/^[A-Z][A-Z0-9]*$/, 'capitals and digits, such as C7'),
+        title: z.string().min(1),
+        rules: z.array(z.string()).optional(),
+        /** Played through the real screens too (the main journeys), not only against the API. */
+        browser: z.boolean().optional(),
+        actors: z.record(Ident, AcceptanceActor).optional(),
+        steps: z.array(AcceptanceStepSchema).min(1),
+      }),
+    )
+    .min(1),
+});
+export type AcceptanceFile = z.infer<typeof AcceptanceFileSchema>;

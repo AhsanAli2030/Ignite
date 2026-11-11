@@ -1,0 +1,154 @@
+{
+  "kind": "dispatch",
+  "name": "rides",
+  "request": {
+    "entity": "Ride",
+    "tier": "rideType",
+    "pickup": [
+      "pickupLat",
+      "pickupLng"
+    ],
+    "dropoff": [
+      "dropoffLat",
+      "dropoffLng"
+    ],
+    "provider": "driver",
+    "searching": "REQUESTED",
+    "since": "searchingSince",
+    "noneFound": "noDriver",
+    "onboard": [
+      "IN_PROGRESS"
+    ],
+    "requester": {
+      "entity": "Rider",
+      "slot": "currentRide"
+    }
+  },
+  "provider": {
+    "entity": "DriverProfile",
+    "tier": "rideType",
+    "position": {
+      "lat": "lat",
+      "lng": "lng",
+      "seenAt": "seenAt",
+      "heading": "heading"
+    },
+    "slot": "currentRide",
+    "states": [
+      "ONLINE"
+    ],
+    "simulated": "isSimulated"
+  },
+  "offer": {
+    "entity": "Offer",
+    "request": "ride",
+    "provider": "driver",
+    "expiresAt": "expiresAt",
+    "pending": "PENDING",
+    "expire": "expire",
+    "copy": {
+      "pickup": "pickup",
+      "dropoff": "dropoff",
+      "fare": "fare",
+      "distanceM": "distanceM",
+      "rideTypeName": "rideTypeLabel"
+    }
+  },
+  "tier": {
+    "entity": "RideType",
+    "base": "baseCents",
+    "perKm": "pricePerKm",
+    "perMin": "perMinCents",
+    "minimum": "minCents",
+    "active": "active"
+  },
+  "match": {
+    "offerFor": "PT20S",
+    "batch": 2,
+    "radiusM": [
+      2000,
+      16000
+    ],
+    "widenEvery": "PT20S",
+    "staleAfter": "PT45S",
+    "giveUpAfter": "PT5M"
+  },
+  "travel": {
+    "roadFactorPct": 130,
+    "speedKph": 30
+  },
+  "demo": {
+    "center": [
+      51.5074,
+      -0.1278
+    ],
+    "places": [
+      {
+        "name": "King's Cross Station",
+        "address": "Euston Rd, London N1 9AL",
+        "lat": 51.5309,
+        "lng": -0.1233
+      },
+      {
+        "name": "Waterloo Station",
+        "address": "Waterloo Rd, London SE1 8SW",
+        "lat": 51.5031,
+        "lng": -0.1132
+      },
+      {
+        "name": "Tower of London",
+        "address": "St Katharine's & Wapping, London EC3N 4AB",
+        "lat": 51.5081,
+        "lng": -0.0759
+      },
+      {
+        "name": "Buckingham Palace",
+        "address": "Westminster, London SW1A 1AA",
+        "lat": 51.5014,
+        "lng": -0.1419
+      },
+      {
+        "name": "British Museum",
+        "address": "Great Russell St, London WC1B 3DG",
+        "lat": 51.5194,
+        "lng": -0.127
+      },
+      {
+        "name": "Paddington Station",
+        "address": "Praed St, London W2 1HQ",
+        "lat": 51.5154,
+        "lng": -0.1755
+      },
+      {
+        "name": "Liverpool Street Station",
+        "address": "Liverpool St, London EC2M 7PY",
+        "lat": 51.5178,
+        "lng": -0.0823
+      },
+      {
+        "name": "Tate Modern",
+        "address": "Bankside, London SE1 9TG",
+        "lat": 51.5076,
+        "lng": -0.0994
+      },
+      {
+        "name": "Victoria Station",
+        "address": "Terminus Pl, London SW1V 1JU",
+        "lat": 51.4952,
+        "lng": -0.1441
+      },
+      {
+        "name": "Camden Market",
+        "address": "Camden Lock Pl, London NW1 8AF",
+        "lat": 51.5415,
+        "lng": -0.1466
+      }
+    ]
+  },
+  "simulate": {
+    "accept": "accept",
+    "arrive": "arrive",
+    "start": "start",
+    "complete": "complete"
+  }
+}

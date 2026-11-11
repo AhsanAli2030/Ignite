@@ -4,10 +4,12 @@ import { AuthModule } from '../auth/auth.module';
 import { CheckoutEngine } from './checkout';
 import { Clock } from './clock';
 import { CrudService } from './crud';
+import { DispatchEngine } from './dispatch';
 import { PrismaExceptionFilter } from './errors';
 import { NotificationService, NotificationsController } from './notifications';
 import { PaymentGateway, SimulatedPaymentGateway } from './payments';
 import { ProcedureEngine } from './procedures';
+import { ReadsService } from './reads';
 import { RegistrationService } from './registration';
 import { AppRegistry } from './registry';
 import { Runtime } from './runtime';
@@ -40,6 +42,8 @@ import { WorkflowEngine } from './workflow';
     CrudService,
     CheckoutEngine,
     StayEngine,
+    ReadsService,
+    DispatchEngine,
     RegistrationService,
     TimersService,
     { provide: APP_FILTER, useClass: PrismaExceptionFilter },
@@ -57,6 +61,8 @@ import { WorkflowEngine } from './workflow';
     CrudService,
     CheckoutEngine,
     StayEngine,
+    ReadsService,
+    DispatchEngine,
     RegistrationService,
     TimersService,
   ],
