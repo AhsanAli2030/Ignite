@@ -64,3 +64,7 @@ list disagree, the compiler source (`tools/modctl/src/**`) is the truth — read
 30. **A personal list is a scope, not a filter.** Page `load`s have no `$user` lookup: a "My tasks" / "My orders"
     page lists the signed-in person's rows through the role's scope (§3.1) and `"scope": "own"` on its `table` or
     `cards`.
+31. **In a class string the palette is kebab-case.** The keys of `design.colors` are camelCase (`mutedForeground`,
+    `primaryForeground`), the utilities are not: `text-muted-foreground`, `text-primary-foreground`,
+    `border-b-muted-foreground`. `text-primaryForeground` is no class (the text keeps the inherited colour: a dark label
+    on a blue button). The compiler rewrites it as a backstop; spell it right.

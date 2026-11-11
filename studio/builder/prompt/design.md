@@ -17,6 +17,8 @@ own headline and words. Never use the `authForm` block or the kit's `aside` pane
 ## Set the look once (manifest `frontend.design`, FORMAT.md §4.7)
 - **colors**: background, foreground, card, muted, mutedForeground, primary, primaryForeground, accent, border —
   and a `dark` set that is designed, not inverted (warm or cool to match; AA contrast for text and the accent).
+  These keys are camelCase; in a class string the utilities are kebab-case: `text-primary-foreground`,
+  `text-muted-foreground`, never `text-primaryForeground`.
 - **typography**: a heading face and a body face from the compiler's font list (`tools/modctl/src/app/fonts.ts`)
   that suit the domain; heading weight/tracking; label case.
 - **shape** (corners, buttons, shadows), **spacing** (compact for data-heavy staff tools, comfortable for

@@ -15,6 +15,8 @@ choosing anything again. So it must be complete and finished, not a sketch.
 ```
 - **colors**: background, foreground, card, muted, mutedForeground, primary, primaryForeground, accent, border,
   and a `dark` set that is designed, not inverted (warm or cool to match; AA contrast for text and the accent).
+  These keys are camelCase; in a class string the utilities are kebab-case: `text-primary-foreground`,
+  `text-muted-foreground`, never `text-primaryForeground`.
 - **typography**: a heading and a body font from the font keys in the reference, chosen for this business;
   heading weight, case and tracking; label case.
 - **shape** (corners, buttons, shadows) and **spacing** (compact for staff tools full of data, comfortable or airy
