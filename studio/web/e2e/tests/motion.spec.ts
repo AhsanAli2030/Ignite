@@ -2199,20 +2199,20 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
     for (const s of switches) {
       await open(page, request, s.view, s.from, s.live);
       const before = await rectOf(page);
-      // when the click lands, and when the page has changed (the thumbnail is another element, or in another box), read right after the callback that makes the change (the after-frame hook,
-      // a microtask behind each callback of a frame): no frame drawn before that can show the new picture (the change is made in a task that holds the thread, and the browser goes on drawing
-      // the old one meanwhile), so until then the picture is the old one, after it the new. A callback of the NEXT frame would read it late: the change is committed at the end of the frame
-      // that made it, and behind a long callback in the next one the compositor has drawn it before this page looks (a stamp 2 ms after the frame that shows it: judged as the old picture)
+      // when the click lands, and when the page has changed (the thumbnail is another element, or in another box), read right after the callback that makes the change (the after-frame hook, a
+      // microtask behind each callback of a frame) and stamped with the time of that frame, not of the reading: no frame drawn before that can show the new picture (the change is made in a
+      // task that holds the thread, and the browser goes on drawing the old one meanwhile), so until then the picture is the old one, after it the new. The clock at the reading would come
+      // late: the work of a frame that sees the change can run long, and the compositor draws the change in a frame stamped before the page has looked (2 ms, judged as the old picture)
       await page.evaluate(AFTER_FRAME);
       await page.evaluate(([sel, r]) => {
         const w = window as unknown as AfterFrames & { __sw: { click: number; swap: number } }, me = (w.__sw = { click: 0, swap: 0 });
         const el0 = document.querySelector(sel), root0 = document.querySelector('.s-fm'), box = r as { x: number; y: number; w: number; h: number };
         document.addEventListener('click', (e) => { me.click ||= performance.timeOrigin + e.timeStamp; }, { capture: true });
-        const look = () => {
+        const look = (t: number) => {
           if (w.__sw !== me || me.swap) { w.__afterFrames!.delete(look); return; }
           if (!me.click) return;
           const el = document.querySelector(sel as string), b = el?.getBoundingClientRect();
-          if (!el || el !== el0 || document.querySelector('.s-fm') !== root0 || Math.abs(b!.left - box.x) > 0.5 || Math.abs(b!.top - box.y) > 0.5 || Math.abs(b!.width - box.w) > 0.5) me.swap = performance.timeOrigin + performance.now();
+          if (!el || el !== el0 || document.querySelector('.s-fm') !== root0 || Math.abs(b!.left - box.x) > 0.5 || Math.abs(b!.top - box.y) > 0.5 || Math.abs(b!.width - box.w) > 0.5) me.swap = performance.timeOrigin + t;
         };
         w.__afterFrames!.add(look);
         const frame = () => { if (w.__sw === me && !me.swap) requestAnimationFrame(frame); };   // (the hook runs behind the callbacks of a frame, so frames have to keep coming)
