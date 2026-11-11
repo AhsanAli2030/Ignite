@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { JobEvent, MapData, StoredJobEvent } from 'studio-shared';
-import { BuildRun, errorSentence, journey, partsOf } from './build-run';
+import { BuildRun, detailsOf, errorSentence, journey, partsOf } from './build-run';
 
 let seq = 0;
 const ev = (e: JobEvent, at = seq): StoredJobEvent => ({ ...e, seq: ++seq, at: new Date(Date.UTC(2026, 10, 6, 10, 0, at)).toISOString() } as StoredJobEvent);
@@ -163,4 +163,9 @@ test('a reason only counts while the page is failed, and is read as every reason
   expect(r.pages[0].reason).toBeUndefined();
   play(r, [page('a', 'failed', { reason: 42 })]);
   expect(r.pages[0].reason).toBeUndefined();   // not words: none
+});
+
+test('a failure card\u2019s details say a line once: a stop\u2019s error and its detail are the same words', () => {
+  expect(detailsOf('Stopped at the $0.2 cost limit', 'Stopped at the $0.2 cost limit', 'Stopped during \u201cpages\u201d.')).toBe('Stopped at the $0.2 cost limit\nStopped during \u201cpages\u201d.');
+  expect(detailsOf(null, undefined, '', 'one\ntwo', 'two\nthree')).toBe('one\ntwo\nthree');
 });
