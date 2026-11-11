@@ -24,9 +24,10 @@
 @container (max-width: 480px) { .s-build-c-in { display: none; } }
 @container (max-width: 400px) { .s-build-c-time { display: none; } }
 
-/* the body: the map fills it; Technical puts the checks and the log beside it (the split: widen, narrow or fold either) */
-.s-build-body { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; }
-@media (min-width: 761px) { .s-build-body[data-split] { grid-template-columns: var(--split-cols); } }
+/* the body: the map fills it; Technical puts the checks and the log beside it (the split: widen, narrow or fold either). The lone map's column is for a body that is not a split: a split's
+   columns are its own from 761px (frame.css, `--split-live` while the edge is held), and a rule here that matched it would be read instead of them (phones: the media block below) */
+.s-build-body { display: grid; min-height: 0; min-width: 0; }
+.s-build-body:not([data-split]) { grid-template-columns: minmax(0, 1fr); }
 .s-build-body > * { min-height: 0; min-width: 0; }
 .s-build-map { display: grid; position: relative; }
 .s-build-side { display: grid; grid-template-rows: max-content minmax(0, 1fr); min-height: 0; background: var(--surface); }

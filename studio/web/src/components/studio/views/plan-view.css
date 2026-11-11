@@ -18,9 +18,10 @@
 .s-plan-state__fail-i { color: var(--danger); }
 .s-plan-counts { margin-left: auto; }
 
-/* the body: the map fills it; in Technical the spec sits beside it (the split: widen, narrow or fold either) */
-.s-plan-body { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; }
-@media (min-width: 761px) { .s-plan-body[data-split] { grid-template-columns: var(--split-cols); } }
+/* the body: the map fills it; in Technical the spec sits beside it (the split: widen, narrow or fold either). The lone map's column is for a body that is not a split: a split's columns are
+   its own from 761px (frame.css, `--split-live` while the edge is held), and a rule here that matched it would be read instead of them (phones: the media block below) */
+.s-plan-body { display: grid; min-height: 0; min-width: 0; }
+.s-plan-body:not([data-split]) { grid-template-columns: minmax(0, 1fr); }
 .s-plan-body > * { min-height: 0; min-width: 0; }
 .s-plan-map { display: grid; position: relative; }
 .s-plan-spec { display: grid; min-height: 0; background: var(--surface); }
