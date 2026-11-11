@@ -100,6 +100,17 @@ describe.each([
   };
   const effect = (suggestion: number, p = patch) => ({ suggestion, patches: [p] });
 
+  test('a suggestion the page leaves out does not move a preview onto another answer: the indexes are the model’s own list', async () => {
+    const { tools, events } = setup();
+    await call(tools.ask, { question: 'Which one?', dimension, suggestions: ['   ', 'A', 'B'] });
+    await call(tools.previewAnswers, { effects: [effect(2)] });
+    expect(events.find((e) => e.type === 'ask')?.suggestions).toEqual(['A', 'B']);
+    const shown = events.find((e) => e.type === 'effects')?.effects as unknown[];
+    expect(shown).toHaveLength(2);
+    expect(shown[0]).toBeNull();
+    expect(shown[1]).not.toBeNull();
+  });
+
   test('preview_answers before ask is refused, and prints nothing', async () => {
     const { tools, events } = setup();
     const r = await call(tools.previewAnswers, { effects: [effect(0)] });

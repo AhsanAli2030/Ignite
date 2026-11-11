@@ -76,9 +76,10 @@ function finished(b: SiteBrief, earlier: Earlier) {
 
 /** A button must be a real answer: not a template to fill in, nor a promise of one that records nothing. */
 const NOT_AN_ANSWER = /\[[^\]]*\]|\b(?:i'?ll|i will|let me)\b.*\b(?:now|next|below|in a (?:moment|second|minute))\b|\b(?:below|here it is|pasted)\b/i;
+/** The suggestions that are shown, each with its index in the model's own list: preview_answers names a suggestion by that index. */
 function cleanSuggestions(list: string[], b: SiteBrief) {
   const ready = siteReady(b);
-  return list.map((s) => s.trim()).filter((s) => s && !NOT_AN_ANSWER.test(s) && (ready || s !== REVIEW_CHIP)).slice(0, 4);
+  return list.flatMap((s, i) => { const t = s.trim(); return t && !NOT_AN_ANSWER.test(t) && (ready || t !== REVIEW_CHIP) ? [{ t, i }] : []; }).slice(0, 4);
 }
 
 const STOP = new Set('a an the and or but of to in on for with at by from is are be it this that you your do does should would can will what who how when which there their they them we our i me my any as if so not no yes'.split(' '));
@@ -161,6 +162,7 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
   const lockedDepth = brief.context.depthLocked ? brief.context.depth : null;
   let asked = false;
   let shown: string[] = [];   // the suggestions ask sent
+  let given = 0, shownAt: number[] = [];   // the list the model gave ask (its length) and where each shown one stood in it: preview_answers names a suggestion by that index
   let recorded = 0;
 
   const updateBrief = tool(
@@ -257,7 +259,10 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
           try { brief = applySitePatch(brief, patch); recorded++; took.push(held.text); out({ type: 'brief.patch', ...patch }); } catch { /* it is gone already */ }
         }
         asked = true;
-        shown = cleanSuggestions(suggestions, brief);
+        const kept = cleanSuggestions(suggestions, brief);
+        shown = kept.map((k) => k.t);
+        shownAt = kept.map((k) => k.i);
+        given = suggestions.length;
         out({ type: 'ask', question: question.trim(), dimension, suggestions: shown, label: label ?? '', about: about ?? '' });
       }
       const lastTwo = earlier.slice(-2).map((m) => m.dimension);
@@ -278,9 +283,9 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
       previewed = true;
       // checked against the brief as it stands now, with the refusals update_brief has (the person's depth, their uploads), so each set is applied as written when its suggestion is picked
       const guard = (p: BriefPatch) => (p.path.split('.')[0] === 'assets' ? UPLOADS : keepDepth(p, lockedDepth));
-      const { effects: list, dropped } = previewEffects(brief, applySitePatch, guard, shown.length, effects);
+      const { effects: list, dropped } = previewEffects(brief, applySitePatch, guard, given, effects);
       for (const d of dropped) log(`preview: suggestion ${d.suggestion} dropped: ${d.reason}`);
-      out({ type: 'effects', effects: list });
+      out({ type: 'effects', effects: shownAt.map((i) => list[i]) });   // by place in `shown`, which is what the page reads
       return { content: [{ type: 'text', text: 'ok — the turn is over; stop here.' }] };
     },
   );
