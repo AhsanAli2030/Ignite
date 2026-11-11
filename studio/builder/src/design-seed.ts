@@ -438,37 +438,58 @@ function settings(axis: Axis, text: string): string {
   return '';
 }
 
+/** What the person themselves gave for the look: their words (when they described it), whether they named colours (the palette) and fonts (the typefaces). */
+export type Person = { words: string; colours: boolean; fonts: boolean };
+
+/** What `design` of a brief says the person gave; no design: nothing. */
+export function personOf(design?: { direction?: string; fromPerson?: boolean; palette?: { canvas?: string; ink?: string; accent?: string }; typeface?: { heading?: string; body?: string } }): Person {
+  const has = (...v: (string | undefined)[]) => v.some((x) => !!x?.trim());
+  return {
+    words: design?.fromPerson ? design.direction?.trim() ?? '' : '',
+    colours: has(design?.palette?.canvas, design?.palette?.ink, design?.palette?.accent),
+    fonts: has(design?.typeface?.heading, design?.typeface?.body),
+  };
+}
+
 /**
- * The direction as the Builder reads it, inside the build prompt (a seed without the v2 axes prints what it has). When the person described
- * the look (`fromPerson`), their words lead on the look itself, so the draw's character, colours, hue, type and shape are not offered against
- * them (a drawn "cobalt" printed beside "cream and wheat" is what the look agent followed, in the real run); only the structure they may not
- * have covered is.
+ * The drawn axes the person's own details displace: the colour strategy and signal hue when they named colours, the type when they named fonts.
+ * Their words alone (a mood, a header or footer remark) displace none: the whole seed stands, and the words lead where they speak.
  */
-export function seedPrompt(s: Partial<Record<string, string>>, fromPerson: boolean, direction: string): string {
-  const described = fromPerson && !!direction.trim();
-  const lead = described
-    ? `The person described the look they want: "${direction.trim()}". Their words lead on the look itself — its character, colours, fonts, corners and density — and none of those is drawn for this app: take the colours (design.palette) and fonts (design.typeface) the brief names exactly, take the rest from their words, and decide what the words leave unsaid yourself, from this business. The seed below covers only the structure: where they mention the header, the footer, the account control or the home page, their words win, and the seed fills only what they left open.`
+export const displaced = (p: Person): Axis[] => [...(p.colours ? (['colour', 'hue'] as const) : []), ...(p.fonts ? (['type'] as const) : [])];
+
+/**
+ * The direction as the Builder reads it, inside the build prompt (a seed without the v2 axes prints what it has). What the person gave leads:
+ * the colours and fonts they named are taken exactly and the draw's colour, hue and type are not offered against them (a drawn "cobalt" printed
+ * beside "cream and wheat" is what the look agent followed, in the real run). Their words alone leave the whole seed in, as what the words do not
+ * settle: a mood or a remark about the header does not say what colours, type, character or shape the app has.
+ */
+export function seedPrompt(s: Partial<Record<string, string>>, person: Person): string {
+  const gone = new Set<Axis>(displaced(person));
+  const gave = !!person.words || person.colours || person.fonts;
+  const named = [person.colours && 'the colours (design.palette), so no colour strategy or hue is offered', person.fonts && 'the fonts (design.typeface), so no type is offered'].filter(Boolean).join(' and ');
+  const lead = gave
+    ? `The person described the look they want${person.words ? `: "${person.words}"` : ''}.${named ? ` They named ${named}: take exactly what they named.` : ''} Their words lead on the look itself wherever they speak — mood, character, colours, fonts, corners, density, the header, the footer, the account control, the home page — and the seed below fills only what they left open: decide what neither says yourself, from this business.`
     : 'Nobody described a look: design one yourself, from this business and the seed below. The brief\'s design.density/corners/darkMode are defaults, not wishes.';
-  const line = (axis: Axis, title: string, extra = '') => (s[axis] ? `- ${title}: ${s[axis]}${extra}${settings(axis, s[axis]!)}` : '');
+  const line = (axis: Axis, title: string, extra = '') => (s[axis] && !gone.has(axis) ? `- ${title}: ${s[axis]}${extra}${settings(axis, s[axis]!)}` : '');
   const shape = [s.shape, s.density && `density: ${s.density}`].filter(Boolean).join('; ');
+  const own = [!person.colours && 'the actual colours', !person.fonts && 'fonts', 'spacing', 'arrangement and imagery'].filter(Boolean).join(', ');
+  const never = [!person.colours && 'palette', !person.fonts && 'font pair', 'header', 'footer', 'account control'].filter(Boolean).join(', ') + ' or';
   return [
     '## Design direction (drawn for this build)',
     lead,
-    !described && line('character', 'Character'),
+    line('character', 'Character', person.colours ? ' (feel and structure only: the colours are the person’s)' : ''),
     line('navigation', 'Navigation (staff areas)'),
-    !described && line('colour', 'Colour strategy'),
-    !described && line('hue', 'Signal hue family', ' (the brand’s signal colour — primary or accent — sits in this family)'),
-    !described && line('type', 'Type'),
-    !described && shape && `- Shape: ${shape}`,
+    line('colour', 'Colour strategy'),
+    line('hue', 'Signal hue family', ' (the brand’s signal colour — primary or accent — sits in this family)'),
+    line('type', 'Type'),
+    shape && `- Shape: ${shape}`,
     line('header', 'Header (public and customer areas)'),
     line('account', 'Account control'),
     line('footer', 'Footer', s.footer ? ' (staff areas: a one-line status strip or no footer)' : ''),
     line('home', 'Home page opening'),
     line('rhythm', 'Section rhythm'),
     line('signIn', 'Sign-in page'),
-    described
-      ? 'Interpret the structure for this business: choose the arrangement and imagery yourself, and the colours and fonts from the person\'s words. Never reuse a header, footer, account control or home composition from another app — this app must not look like any other app Studio has made.'
-      : 'Interpret it for this business: choose the actual colours, fonts, spacing, arrangement and imagery yourself. Never reuse a palette, font pair, header, footer, account control or home composition from another app — this app must not look like any other app Studio has made.',
+    `Interpret it for this business: choose ${own} yourself. Never reuse a ${never} home composition from another app — this app must not look like any other app Studio has made.`,
   ].filter(Boolean).join('\n');
 }
 
@@ -517,7 +538,7 @@ if (import.meta.main) {
     const d = drawSeed(seedHistory(process.cwd()));
     console.log(seedSummary(d.seed));
     console.log(JSON.stringify(d.ids));
-    console.log(`\n${seedPrompt(d.seed, false, '')}`);
+    console.log(`\n${seedPrompt(d.seed, personOf())}`);
     process.exit(0);
   }
 

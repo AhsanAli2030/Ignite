@@ -35,7 +35,7 @@ import { costStopped, def, doneTool, reply, run, setMaxCost, zodWhy, type Agent,
 import { authProblem } from './auth.ts';
 import { Checker } from './checker.ts';
 import { readJson } from './context.ts';
-import { drawSeed, seedHistory, seedIdsOf, seedPrompt, seedSummary, type DesignSeed, type SeedIds } from './design-seed.ts';
+import { displaced, drawSeed, personOf, seedHistory, seedIdsOf, seedPrompt, seedSummary, type DesignSeed, type Person, type SeedIds } from './design-seed.ts';
 import { emit, log } from './events.ts';
 import { cli, lastJson } from './generator.ts';
 import { designTokens } from './live-pages.ts';
@@ -358,14 +358,13 @@ function recordPalette(a: Args, look: z.infer<typeof LookSchema>) {
   writeFileSync(file, `${JSON.stringify({ ...was, palette, distinct: { lookRounds: lookalikeRounds } }, null, 2)}\n`);
 }
 
-/** The direction as the Spec page shows it: the person's own words first, or a fresh one, facet by facet. */
-function direction(brief: Brief, seed: DesignSeed, fromPerson: boolean) {
-  const words = brief.design.direction?.trim() ?? '';
-  const summary = fromPerson ? `the person's own — ${words.slice(0, 120)}` : seedSummary(seed);
-  // where the person left things open, the drawn header, account control, footer and home page fill them
-  const open = (['navigation', 'header', 'account', 'footer', 'home', 'signIn'] as const).filter((k) => seed[k]).map((key) => ({ key, text: seed[key]! }));
-  const facets = fromPerson ? [{ key: 'yours', text: words }, ...open] : Object.entries(seed).map(([key, text]) => ({ key, text }));
-  return { summary, fromPerson, facets };
+/** The direction as the Spec page shows it: the person's own words first (when they described the look), then the drawn axes the prompt offered, facet by facet. */
+function direction(seed: DesignSeed, person: Person) {
+  const fromPerson = !!person.words;
+  const summary = fromPerson ? `the person's own — ${person.words.slice(0, 120)}` : seedSummary(seed);
+  const gone: string[] = displaced(person);
+  const drawn = Object.entries(seed).filter(([k]) => !gone.includes(k)).map(([key, text]) => ({ key, text }));
+  return { summary, fromPerson, facets: fromPerson ? [{ key: 'yours', text: person.words }, ...drawn] : drawn };
 }
 
 /* ---------- live drafts: what each agent is writing, as far as it is complete ---------- */
@@ -711,10 +710,8 @@ async function main() {
   const briefText = `<brief>\n${JSON.stringify(brief)}\n</brief>`;
 
   // the look: a direction drawn for this app (the person's own description comes first), designed by its agent
-  const fromPerson = !!brief.design.fromPerson && !!brief.design.direction.trim();
-  const pal = brief.design.palette;
-  const face = brief.design.typeface;
-  lookPerson = { colours: !!(pal.canvas.trim() || pal.ink.trim() || pal.accent.trim()), fonts: !!(face.heading.trim() || face.body.trim()) };
+  const person = personOf(brief.design);
+  lookPerson = person;
   // a fresh direction, away from what the last apps drew (and, for "Try another look", from this app's own last
   // one); a new look keeps the navigation the screens were planned for
   const prev = a.mode === 'look' ? (readJson(path.join(specDir(a), 'look.json')) as { seedIds?: SeedIds; seed?: Record<string, string> } | null) : null;
@@ -725,11 +722,9 @@ async function main() {
     a.mode === 'look' && prevIds.navigation ? { navigation: prevIds.navigation } : {},
   );
   const designSeed = drawn.seed;
-  // the person's described look leads on colour (seedPrompt offers none of the drawn one), so the checker holds the look to no drawn hue either
-  const { hue: _hue, colour: _colour, ...structure } = drawn.ids;
-  lookIds = fromPerson ? structure : drawn.ids;
+  lookIds = drawn.ids;   // lookIssues holds the look to no hue when the person named colours (what seedPrompt did not offer), and to the drawn one when they did not
   log(`design direction: ${Object.entries(drawn.ids).map(([k, v]) => `${k}=${v}`).join(' ')}`);
-  const dir = direction(brief, designSeed, fromPerson);
+  const dir = direction(designSeed, person);
   const lookAgent: Agent = {
     name: 'look agent', model: LOOK_MODEL, effort: 'medium', maxTurns: 12, summarize: true, onDraft, onThinking,
     system: `${prompt('spec-look.md')}\n\n---\n\n${designPack(ROOT)}`, tools: lookTools(a.slug, dir.summary),
@@ -744,7 +739,7 @@ async function main() {
     const avoid = taken.length
       ? `\n\n## Looks other Studio apps already have\nNever the same font pair${lookPerson.colours ? '' : ', a palette close to one of these (primary, canvas and accent together), the same signal hue family on the same kind of canvas'}, or the theme preset of the two newest:\n${taken.map((t) => `- ${t}`).join('\n')}`
       : '';
-    return run(lookAgent, `${briefText}\n\n${seedPrompt(designSeed, fromPerson, brief.design.direction ?? '')}${avoid}\n\nDesign the look now with set_look, then call done.`, 'look')
+    return run(lookAgent, `${briefText}\n\n${seedPrompt(designSeed, person)}${avoid}\n\nDesign the look now with set_look, then call done.`, 'look')
       .then(() => (spec.look ? recordPalette(a, spec.look as z.infer<typeof LookSchema>) : undefined))
       .then(() => lane('look', spec.look ? 'done' : 'failed', spec.look ? `${dir.summary.split(' · ')[0]} · set${lookDone ? '' : ' (stopped early)'}` : 'No look yet: the build will choose one'))
       .catch((e) => { log(`look agent: ${(e as Error).message}`); lane('look', 'failed', 'No look yet: the build will choose one'); });
