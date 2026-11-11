@@ -418,6 +418,133 @@ test.describe('the splitter', () => {
   });
 });
 
+/**
+ * The edge between the map and the spec or checks panel (Plan and Build in Technical) is the hand's like the outer one. A view's own stylesheet must never
+ * out-specify the split's (frame.css reads `--split-live` for every `[data-split]`): the edge then stays put for the whole drag and fold and jumps when the state lands.
+ * A hand exactly as fast as the script says (one pointer event per animation frame), and the edge read in the frame of that event, after everything that draws in it has run (after-frame.ts).
+ */
+test.describe('the splitter inside the panel (Plan and Build, Technical)', () => {
+  const LIMITS = { plan: { lo: 560, b: 320 }, build: { lo: 480, b: 320 } };   // the map's minimum and the panel's, as each view sets them
+  const RAIL = 40;
+  type Row = { dx: number | null; left: number };
+  type Geom = { base: number; a0: number; room: number };
+  const geom = (page: Page, view: 'plan' | 'build') => page.evaluate((view): Geom => {
+    const m = document.querySelector(`.s-${view}-map`)!.getBoundingClientRect(), b = document.querySelector(`.s-${view}-body`)!.getBoundingClientRect();
+    return { base: m.left, a0: m.width, room: b.width };
+  }, view);
+  /** Presses the edge in frame 0, takes the pointer `dx[i]` from where it pressed in frame i + 1, lets go the frame after the last (`dx` is null from then on), and reads `after` more frames. */
+  const handOn = async (page: Page, view: 'plan' | 'build', dx: number[], after: number) => {
+    await page.evaluate(AFTER_FRAME);
+    return page.evaluate(([view, dx, after]) => new Promise<Row[]>((done) => {
+      const w = window as unknown as AfterFrames;
+      const h = document.querySelector<HTMLElement>(`.s-${view}-body > .k-split`)!;
+      const r0 = h.getBoundingClientRect(), x0 = r0.left + r0.width / 2, y = r0.top + 200;
+      const fire = (type: string, x: number) => h.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 9, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, isPrimary: true }));
+      const rows: (Row & { t: number })[] = [];
+      let now: number | null = 0, i = 0;
+      const hook = (t: number) => {
+        const row = { t, dx: now, left: h.getBoundingClientRect().left };
+        if (rows.length && rows[rows.length - 1].t === t) rows[rows.length - 1] = row; else rows.push(row);
+      };
+      w.__afterFrames!.add(hook);
+      const frame = () => {
+        if (i === 0) fire('pointerdown', x0);
+        else if (i <= dx.length) { now = dx[i - 1]; fire('pointermove', x0 + now); }
+        else if (i === dx.length + 1) { fire('pointerup', x0 + dx[dx.length - 1]); now = null; }
+        if (++i <= dx.length + 1 + after) { requestAnimationFrame(frame); return; }
+        requestAnimationFrame(() => requestAnimationFrame(() => { w.__afterFrames!.delete(hook); done(rows.map(({ dx, left }) => ({ dx, left }))); }));   // (the last frame's reading is made in a microtask after it)
+      };
+      requestAnimationFrame(frame);
+    }), [view, dx, after] as const);
+  };
+  /** What is wrong with where the edge was drawn in the frames the hand held it: it is the hand's 1:1 (once the hand has moved 10 px) inside the minimums; past the map's minimum it is behind the hand, short of the minimum, and moves whenever the hand does. */
+  const held = (rows: Row[], { base, a0, room }: Geom, lo: number, b: number) => {
+    const bad: string[] = [], hi = room - 1 - b;
+    let went = false;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i], prev = rows[i - 1];
+      if (r.dx === null) break;
+      went ||= Math.abs(r.dx) >= 10;
+      const to = went ? r.dx : 0, hand = a0 + to;
+      if (hand >= lo && hand <= hi) { if (Math.abs(r.left - (base + hand)) > 1) bad.push(`frame ${i}: the hand is at ${Math.round(hand)}, the edge at ${Math.round(r.left - base)}`); }
+      else if (hand < lo) {
+        if (r.left < base + hand - 1 || r.left > base + lo + 1) bad.push(`frame ${i}: the hand is at ${Math.round(hand)} (minimum ${lo}), the edge at ${Math.round(r.left - base)}`);
+        if (prev && prev.dx !== null && r.dx < prev.dx - 2 && !(r.left < prev.left - 0.01)) bad.push(`frame ${i}: the hand moved ${r.dx - prev.dx} px and the edge did not`);
+      }
+    }
+    return bad;
+  };
+  const split = (rows: Row[]) => { const at = rows.findIndex((r) => r.dx === null); return { held: rows.slice(0, at), after: rows.slice(at - 1) }; };   // `after` begins with the last held frame
+
+  for (const view of ['plan', 'build'] as const) {
+    test.describe(view, () => {
+      const { lo, b } = LIMITS[view];
+      test.beforeEach(async ({ page, request }) => {
+        await scenario(request, view === 'plan' ? 'SPEC_READY' : 'LIVE', view === 'plan' ? {} : { changes: true });
+        await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
+        await page.goto(`/p/harbour?view=${view}`);
+        await expect(page.locator(`.s-${view}-body > .k-split`)).toBeVisible();
+        await expect(page.locator(`.s-${view}-map .s-fm-board`)).toBeVisible();
+        await sleep(1800);   // the 1.6 s cooling of a page that has just been drawn is over
+        await page.mouse.move(2, 700);
+      });
+
+      test('dragged inside the minimums the edge is under the hand in every frame, and let go it stays where it was let go: no slide, no jump', async ({ page }) => {
+        const g = await geom(page, view);
+        const rows = await handOn(page, view, [0, -6, -6, -30, -50, -70, -70, -20, 10, 25, ...Array(12).fill(25)], 40);   // at rest for 12 frames before it is let go: a hand still moving to the right is a flick, and a flick folds the panel
+        expect(held(rows, g, lo, b), 'the edge follows the hand').toEqual([]);
+        expect(rows.slice(0, 4).map((r) => Math.abs(r.left - g.base - g.a0) < 0.5), 'under 10 px it has not moved').toEqual([true, true, true, true]);
+        const { held: hs, after } = split(rows), last = hs[hs.length - 1];
+        expect(Math.round(last.left - g.base - g.a0), 'it went with the hand').toBe(25);
+        expect(after.length).toBeGreaterThan(30);
+        expect(Math.max(...after.map((r) => Math.abs(r.left - last.left))), 'after the release it is where it was drawn, in every frame').toBeLessThanOrEqual(1);
+      });
+
+      test('past the minimum it rubber-bands under the hand, and let go at rest it springs back from where it is drawn, never past the minimum', async ({ page }) => {
+        const g = await geom(page, view), over = g.a0 - lo;
+        const rows = await handOn(page, view, [0, -12, -12, -over / 2, -over, -over - 20, -over - 50, -over - 80, ...Array(12).fill(-over - 80)], 90);
+        expect(held(rows, g, lo, b), 'the edge follows the hand').toEqual([]);
+        const { held: hs, after } = split(rows), last = hs[hs.length - 1];
+        expect(last.left, 'it is narrowed a little').toBeLessThan(g.base + lo - 5);
+        expect(last.left, 'but never follows all the way').toBeGreaterThan(g.base + lo - 100);
+        const back = steps(after.map((r) => r.left));
+        expect(Math.abs(back[0]), 'after the release it moves on from where it was drawn (the hand was at rest)').toBeLessThan(3);
+        expect(back.every((s) => s >= -0.01), 'it only goes one way').toBe(true);
+        expect(back.filter((s) => s > 0.5).length, 'over several frames').toBeGreaterThan(5);
+        expect(Math.max(...after.map((r) => r.left)), 'critically damped: never past the minimum').toBeLessThanOrEqual(g.base + lo + 0.5);
+        expect(after[after.length - 1].left, 'and it arrives').toBeCloseTo(g.base + lo, 0);
+      });
+
+      test('let go past half the minimum it folds from where it is drawn: the edge goes to the rail on a spring, in one direction, with no jump', async ({ page }) => {
+        const g = await geom(page, view), over = g.a0 - lo, deep = g.a0 - lo / 2 + 30;
+        const rows = await handOn(page, view, [0, -12, -12, -over / 2, -over, -deep, -deep - 40, ...Array(12).fill(-deep - 40)], 90);
+        expect(held(rows, g, lo, b), 'the edge follows the hand').toEqual([]);
+        const { held: hs, after } = split(rows), last = hs[hs.length - 1];
+        expect(last.left, 'it is held short of the minimum, not folded under the hand').toBeGreaterThan(g.base + lo - 120);
+        const go = steps(after.map((r) => r.left));
+        expect(Math.abs(go[0]), 'it begins from where it was drawn').toBeLessThan(3);
+        expect(go.every((s) => s <= 0.01), 'it only goes one way').toBe(true);
+        expect(Math.max(...go.map(Math.abs)), 'in no frame does it jump').toBeLessThan(90);
+        expect(go.filter((s) => s < -0.5).length, 'over several frames').toBeGreaterThan(5);
+        expect(Math.min(...after.map((r) => r.left)), 'and stops at the rail’s width, not under it').toBeGreaterThanOrEqual(g.base + RAIL - 0.5);
+        expect(after[after.length - 1].left, 'it arrives').toBeCloseTo(g.base + RAIL, 0);
+      });
+
+      test('a flick toward the fold folds it from where it is drawn, carrying its speed: the edge goes to the rail with no jump', async ({ page }) => {
+        const g = await geom(page, view);
+        const rows = await handOn(page, view, [0, -40, -80, -120, -160, -200, -240], 90);
+        expect(held(rows, g, lo, b), 'the edge follows the hand').toEqual([]);
+        const { after } = split(rows);
+        const go = steps(after.map((r) => r.left));
+        expect(Math.abs(go[0]), 'it begins from where it was drawn, at the speed the hand had').toBeLessThan(60);
+        expect(go.every((s) => s <= 0.01), 'it only goes one way').toBe(true);
+        expect(Math.max(...go.map(Math.abs)), 'in no frame does it jump').toBeLessThan(120);
+        expect(after[after.length - 1].left, 'it arrives at the rail').toBeCloseTo(g.base + RAIL, 0);
+      });
+    });
+  }
+});
+
 test.describe('menus and popovers', () => {
   test.beforeEach(async ({ page, request }) => {
     await scenario(request, 'LIVE');
