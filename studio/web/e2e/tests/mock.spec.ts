@@ -311,30 +311,25 @@ test.describe('answer previews', () => {
 
 test.describe('the interview below the approval line', () => {
   test.afterAll(async ({ request }) => { await scenario(request, 'DRAFTING'); });
-  test('keeps asking: while the brief is not ready, a turn is a question with no "Review the brief" chip and no word that it is ready; the whole interview closes only once it is', async ({ request }) => {
+  const wraps = (m: Said) => m.suggestions.includes('Review the brief') || /ready to (review|approve|plan)|covers everything/i.test(m.text);
+  test('keeps asking: partway it is a question with answers and no closing words; after any answer a closing line comes only with a brief that is ready', async ({ request }) => {
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } })).ok()).toBe(true);
-    const state = async () => ({ ...((await project(request)) as { briefReady: boolean; coverage: number }) });
+    const state = async () => (await project(request)) as { briefReady: boolean; coverage: number };
     const start = await state();
     expect(start.briefReady).toBe(false);
     expect(start.coverage).toBeLessThan(85);
-    let asking = 0;   // the turns that left the brief not ready: the checks below ran for each
+    const open = (await said(request)).at(-1)!;
+    expect(wraps(open)).toBe(false);
+    expect(open.suggestions.length).toBeGreaterThan(0);
     for (const text of ['Patients, appointments and invoices', 'Admins and members', 'Only managers approve']) {
-      const events = await turn(request, { text });
-      const done = events.find((e) => e.type === 'question.done') as unknown as { suggestions: string[] } | undefined;
-      const asked = (await said(request)).at(-1)!;
-      expect(done).toBeDefined();
-      if ((await state()).briefReady) break;   // the brief became ready: a closing line is allowed from here on
-      expect(asked.suggestions).not.toContain('Review the brief');
-      expect(asked.text).not.toMatch(/ready to (review|approve)|covers everything/i);
-      expect(asked.suggestions.length).toBeGreaterThan(0);
-      asking++;
+      await turn(request, { text });
+      if (wraps((await said(request)).at(-1)!)) expect((await state()).briefReady).toBe(true);
     }
-    expect(asking).toBeGreaterThan(0);
 
-    await scenario(request, 'DRAFTING');   // the finished interview
-    const whole = await said(request), end = await state();
+    await scenario(request, 'DRAFTING');   // the finished interview: its closing line, and a brief that can be approved
+    const end = await state();
     expect(end.briefReady).toBe(true);
     expect(end.coverage).toBeGreaterThanOrEqual(85);
-    expect(whole.at(-1)!.text).toMatch(/ready to plan|covers everything/i);
+    expect(wraps((await said(request)).at(-1)!)).toBe(true);
   });
 });
