@@ -31,13 +31,13 @@ import { LiveTypes } from './live-types.ts';
 import { scaffold } from './scaffold.ts';
 import { buildTail, nextBuild, tsc, type TscError } from './typecheck.ts';
 
-const WRITER_MODEL = 'claude-opus-5-5';
+const WRITER_MODEL = 'claude-sonnet-5-5'; // the user chose Sonnet 5.5 at medium effort for generation: cost and time
 const FIXER_MODEL = 'claude-sonnet-5-5';
 const MAX_WRITERS = 8;
 /** A writer's tries: after these, the final pass takes over. */
 const MAX_TRIES = 3;
 /** The composition is decided in the Plan, so most writers only implement. These parts set the standard, or have no composition. */
-const EFFORT = { implement: 'low', decide: 'medium' } as const;
+const EFFORT = { implement: 'medium', decide: 'medium' } as const;   // generation runs at medium effort (the user's choice)
 
 const kitDoc = () => readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8');
 const hash = (v: unknown) => createHash('sha1').update(JSON.stringify(v)).digest('hex').slice(0, 16);

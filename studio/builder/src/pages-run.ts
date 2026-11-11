@@ -54,7 +54,7 @@ import { adminAccess, planManifest, readScreens, screensAgent, screensFromManife
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = process.cwd();
-const WRITER = 'claude-opus-5-5'; // the user chose Opus 5.5 for the pages: the part people see
+const WRITER = 'claude-sonnet-5-5'; // the user chose Sonnet 5.5 at medium effort for generation: cost and time
 const FIXER = 'claude-sonnet-5-5'; // and Sonnet 5.5 at medium effort for the checker's findings, in parallel
 const CHANGE_MODEL = 'claude-sonnet-5-5'; // and for the Preview's changes (medium effort): speed matters there
 const WRITERS = 8; // at once: most apps' pages in one wave, about three pages a writer
@@ -1201,8 +1201,7 @@ function groupsOf(pl: ScreensPlan, lead?: string): Writer[] {
     const size = Math.ceil(pages.length / n);
     for (let i = 0; i * size < sorted.length; i++) {
       const part = sorted.slice(i * size, (i + 1) * size);
-      const careful = i === 0 || part.some((p) => CAREFUL.has(p.kind));
-      out.push({ id: `w${out.length + 1}`, label: `${areaName(s)}${n > 1 ? ` ${i + 1}/${n}` : ''}`, surface: s, pages: part, chrome: i === 0, done: false, effort: careful ? 'medium' : 'low' });
+      out.push({ id: `w${out.length + 1}`, label: `${areaName(s)}${n > 1 ? ` ${i + 1}/${n}` : ''}`, surface: s, pages: part, chrome: i === 0, done: false, effort: 'medium' });
     }
   }
   return out;

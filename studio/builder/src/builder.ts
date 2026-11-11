@@ -37,7 +37,7 @@ import { readScreens, screensFromManifest, writeScreens } from './screens-file.t
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROMPTS = path.join(HERE, '..', 'prompt');
-const MODEL = 'claude-opus-5-5'; // the user chose Opus 5.5 (high effort) for complete, well-designed apps
+const MODEL = 'claude-sonnet-5-5'; // the user chose Sonnet 5.5 at medium effort for generation: cost and time
 const CHANGE_MODEL = 'claude-sonnet-5-5'; // and Sonnet 5.5 for the Preview's live changes: speed matters there
 
 type Mode = 'build' | 'fix' | 'review' | 'change';
@@ -722,9 +722,8 @@ async function main() {
     permissionMode: 'default',
     hooks: hooks(ctx, brief),
     thinking: { type: 'adaptive' },
-    // a change is quick; a build whose data model, workflows and look were approved in the Spec stage only writes
-    // pages, and high effort spends minutes planning them all before the first one appears
-    effort: a.mode === 'change' || specLook ? 'medium' : 'high',
+    // every run is at medium effort: the user chose Sonnet 5.5 at medium for generation (cost and time)
+    effort: 'medium',
     maxTurns: a.maxTurns,
     maxBudgetUsd: a.maxCost,
     abortController: abort,

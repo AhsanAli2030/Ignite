@@ -45,9 +45,9 @@ import { lookIssues, paletteOf, recentHueBands, takenLooks } from './distinct.ts
 import { checkScreens, readScreens, screensAgent, screensTask, writeScreens, type ScreensCtx } from './screens.ts';
 
 const MODEL = 'claude-sonnet-5-5'; // the user chose Sonnet 5.5 for the Spec stage: fast, structured work
-// the look is the most visible part of an app: Opus 5.5 designed it in the build, and still does, here —
-// at medium effort, so it is ready about when the data is loaded and the Spec stage doesn't wait on it
-const LOOK_MODEL = 'claude-opus-5-5';
+// the look is the most visible part of an app, designed here at medium effort so it is ready about when the data is
+// loaded and the Spec stage doesn't wait on it; Sonnet 5.5, the user's choice for generation (cost and time)
+const LOOK_MODEL = 'claude-sonnet-5-5';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = process.cwd();
 const prompt = (name: string) => readFileSync(path.join(HERE, '..', 'prompt', name), 'utf8').replace(/^<!--.*?-->\n/, '');

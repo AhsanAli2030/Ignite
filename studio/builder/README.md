@@ -1,7 +1,7 @@
 # STUDIO Builder
 
 Turns an approved Brief into a CodeCraft spec (`specs/<slug>/`) and generates the app, by running a Claude Agent SDK
-session (`claude-opus-5-5`) inside the repo under strict guards. The STUDIO API's worker spawns it; it never runs
+session (`claude-sonnet-5-5`, medium effort) inside the repo under strict guards. The STUDIO API's worker spawns it; it never runs
 the app or the crawl itself (the worker does, then resumes it with feedback). Contract:
 `docs/superpowers/specs/2026-10-30-studio-design.md` §11.
 
@@ -10,16 +10,16 @@ the app or the crawl itself (the worker does, then resumes it with feedback). Co
 Most apps now take two runners instead of one Builder session:
 
 - **`src/spec-run.ts` — the Spec stage.**
-  - **Its agents:** a schema agent and a workflows agent (Sonnet 5.5) and a look agent (Opus 5.5) work in parallel.
+  - **Its agents:** a schema agent and a workflows agent (Sonnet 5.5) and a look agent (Sonnet 5.5) work in parallel.
     A **screens agent** (Sonnet 5.5, `src/screens.ts`) then plans every page and the way around them, into
     `specs/<slug>/screens.json`. It checks that plan with the generator, with a stub for each page.
   - **What it finishes with:** the demo data is seeded and loaded into the app's database (`app:data`).
   - **Live drafts:** every agent's work streams to the Spec page as it is written. The drafts are live-only events
     (`spec.draft`, `spec.thinking`).
 - **`src/pages-run.ts` — the build of an approved spec with its look.**
-  - **Writers:** every group of about three pages starts at once (at most eight Opus writers), two or three
-    `put_page` calls a turn. The pages people judge an app by (home, dashboards, record pages) and each area's
-    header and footer are written at medium effort, the routine ones at low. All writers share one cached system
+  - **Writers:** every group of about three pages starts at once (at most eight Sonnet 5.5 writers), two or three
+    `put_page` calls a turn. Every writer runs at medium effort
+    (the user's choice for generation: Sonnet 5.5 at medium, for cost and time). All writers share one cached system
     prompt (`prompt/build-pages.md` + `pagesPack()` + the app's context), saved as
     `studio-data/prompts/<slug>.writer.md` for the Preview's page changes.
   - **Checker:** the generator checks every piece in-process the moment it lands (`src/checker.ts`, modctl's
@@ -90,16 +90,16 @@ site is copied from is `studio/sitekit` (its reference for the writers is `KIT.m
   machine, and the rules on written code come from that fingerprint. The ten fixed families are examples and the fallback.
   `bun studio/builder/src/site/axes.ts --check` and `families.ts --check` test them.
 - **`site/plan-run.ts` (a SPEC job), where the design thinking happens:** a content agent (Sonnet 5.5) writes every page
-  and its words with `set_shell` and `put_page`, looking at each stock photo first with `view_photos`. An art director (Opus 5.5), which is shown the logo and photos, writes the
+  and its words with `set_shell` and `put_page`, looking at each stock photo first with `view_photos`. An art director (Sonnet 5.5), which is shown the logo and photos, writes the
   look and design language (`set_look`), 2–4 signature pieces (`put_piece`, real code saved to `site-specs/<slug>/pieces`,
-  checked against the kit) and the header and footer directions (`set_chrome`). A composer per page (Opus 5.5) writes each
+  checked against the kit) and the header and footer directions (`set_chrome`). A composer per page (Sonnet 5.5) writes each
   section's `composition` and `tone` (`set_composition`), starting as soon as that page's words and the language exist. All
   checked as they land and saved to `site-specs/<slug>/{plan,look}.json`. `--mode edit` patches them and recomposes only pages
   whose words changed; `--mode look` is a new art director and every composer again.
 - **`site/build-run.ts` (a BUILD job), which decides nothing:** `scaffold.ts` copies the kit to `gen-sites/<slug>`, links
   its installed packages (no install per site), writes `src/site/*` from the plan (`generate.ts`), every page's route and a
   skeleton for every section, all in about a second, and prints `site.scaffolded`, so the worker starts the site at once. Then
-  every section, the header and the footer get a writer (Opus 5.5, up to 8 at once, one cached prompt; effort constants at
+  every section, the header and the footer get a writer (Sonnet 5.5, up to 8 at once, one cached prompt; effort constants at
   the top of the file) with one tool, `put_section`, which answers in the same call: `checker.ts` (milliseconds; it also refuses what the site's family refuses; `autofix`
   repairs what has one right answer), `live-types.ts` (a warm TypeScript LanguageService, about 150 ms a file, before the file
   lands), then `inspector.ts` on the running site. When they finish, `tsc`, `next build`, all page visits and all forms run at

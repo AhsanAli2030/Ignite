@@ -38,8 +38,8 @@ import { inventFamily } from './invent.ts';
 import { chooseFamily, designRules, directionText, drawDirection, familyForContent, familyOf, history, hueName, isCream, readFullDirection, recentLooks, writeDirection, type Direction } from './seed.ts';
 
 const CONTENT_MODEL = 'claude-sonnet-5-5';
-const LOOK_MODEL = 'claude-opus-5-5';
-const COMPOSER_MODEL = 'claude-opus-5-5';
+const LOOK_MODEL = 'claude-sonnet-5-5';       // generation runs on Sonnet 5.5 at medium effort (the user's choice: cost and time)
+const COMPOSER_MODEL = 'claude-sonnet-5-5';
 const JUDGE_MODEL = 'claude-haiku-5-5';
 const MAX_PIECES = 4;
 const OBJECT = z.record(z.string(), z.unknown());
