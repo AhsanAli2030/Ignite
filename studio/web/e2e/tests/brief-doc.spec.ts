@@ -171,8 +171,21 @@ test.describe('the brief is written in place', () => {
     await expect(log(page, 'brief-events')).toHaveText('brief.patch edit.done');
   });
 
+  test('a mention the host lights while its sentence has focus is not a change: leaving the sentence sends nothing', async ({ page }) => {
+    const calls = await stub(page);
+    await open(page);
+    await words(page, 'keeps').focus();
+    // the map names `patients` (a hover, or Tab onto its node): the brief lights the mention, in the sentence the person is in
+    await words(page, 'keeps').locator('.k-mention').first().evaluate((m) => m.classList.add('is-lit'));
+    await page.keyboard.press('Escape');
+    await expect(words(page, 'keeps')).not.toBeFocused();
+    await page.waitForTimeout(400);   // what a leave would send goes within a beat
+    expect(calls.edits).toEqual([]);
+    expect(calls.patch).toEqual([]);
+  });
+
   for (const [name, edit, toast] of [
-    ['words Studio finds nothing in to record', 'nothing', 'Studio read that, but it changed nothing in the brief.'],
+    ['words Studio finds nothing in to record', 'nothing','Studio read that, but it changed nothing in the brief.'],
     ['an edit whose stream ends with neither edit.done nor an error', 'ends', 'The connection dropped. Check the brief before writing that again.'],
   ] as const) {
     test(`without a host, as in the workspace: ${name} is one sentence, and the page is built again from the brief`, async ({ page }) => {

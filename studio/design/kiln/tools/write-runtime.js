@@ -29,7 +29,7 @@
       function texts() { return $$('.k-briefpiece__text[contenteditable]'); }
       function pieceOf(p) { return p.closest('.k-briefpiece'); }
       function single(p) { return p.hasAttribute('data-single'); }
-      function sig(p) { return p.innerHTML.replace(/&nbsp;|\u00a0/g, ' ').replace(/\s+/g, ' ').trim(); }
+      function sig(p) { return p.innerHTML.replace(/&nbsp;|\u00a0/g, ' ').replace(/\s+is-lit\b/g, '').replace(/\s+/g, ' ').trim(); }   // the host lights a mention (is-lit) as the pointer or focus names it: that is not the person's change
       function empty(p) { return !p.textContent.replace(/\u00a0/g, ' ').trim() && !p.querySelector('.k-mention'); }
       function put(r) { sel.removeAllRanges(); sel.addRange(r); }
       function caret(p, end) { p.focus({ preventScroll: true }); var r = document.createRange(); r.selectNodeContents(p); r.collapse(!end); put(r); p.scrollIntoView({ block: 'nearest' }); }
