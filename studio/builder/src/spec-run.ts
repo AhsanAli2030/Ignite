@@ -725,7 +725,9 @@ async function main() {
     a.mode === 'look' && prevIds.navigation ? { navigation: prevIds.navigation } : {},
   );
   const designSeed = drawn.seed;
-  lookIds = drawn.ids;
+  // the person's described look leads on colour (seedPrompt offers none of the drawn one), so the checker holds the look to no drawn hue either
+  const { hue: _hue, colour: _colour, ...structure } = drawn.ids;
+  lookIds = fromPerson ? structure : drawn.ids;
   log(`design direction: ${Object.entries(drawn.ids).map(([k, v]) => `${k}=${v}`).join(' ')}`);
   const dir = direction(brief, designSeed, fromPerson);
   const lookAgent: Agent = {
