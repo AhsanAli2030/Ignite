@@ -2097,7 +2097,7 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
       }
       for (const [dir, to] of [['Simple to Technical', 'Technical'], ['Technical to Simple', 'Simple']] as const) {
         const say = `${view}, ${dir}`;
-        await watch(page, { thread: '.s-thread', map: `.s-${view}-map`, panel: view === 'plan' ? '.s-plan-spec' : '.s-build-side', edge: `.s-${view}-body > .k-split`, counts: `.s-${view}-counts`, head: `.s-${view}-head`, bar: '.k-topbar', composer: '.s-composer' });
+        await watch(page, { thread: '.s-thread', map: `.s-${view}-map`, panel: view === 'plan' ? '.s-plan-spec' : '.s-build-side', edge: `.s-${view}-body > .k-split`, counts: `.s-${view}-counts`, head: `.s-${view}-head`, bar: '.k-topbar', composer: '.s-composer', thumb: THUMB });
         await sleep(100);
         await detail(page, to).click();
         await expect(page.locator('html')).toHaveAttribute('data-view', to.toLowerCase());
@@ -2113,6 +2113,8 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
           expect.soft(ch.map((c) => c.i), `${say}: ${name} changed in the frame where the thread's change landed (${swap.map((c) => c.i)})`).toEqual(swap.map((c) => c.i));
           expect.soft(tracks(fs, name, 'thread'), `${say}: ${name} dips and rises with the thread`).toEqual([]);
         }
+        // one dip and never two: a thumbnail in the map is drawn with the thread in every frame, by the veil alone (a region inside the map that dipped as well would draw it at .4 of .4)
+        expect.soft(tracks(fs, 'thumb', 'thread'), `${say}: the map's thumbnail is dipped once, with the thread`).toEqual([]);
         expect.soft(changesAt(fs, 'panel', 'thread').map((c) => c.what), `${say}: the panel`).toEqual([to === 'Technical' ? 'came' : 'left']);
         expect.soft(changesAt(fs, 'edge', 'thread').map((c) => c.what), `${say}: the edge`).toEqual([to === 'Technical' ? 'came' : 'left']);
         for (const name of ['head', 'bar', 'composer']) expect.soft(new Set(fs.map((f) => f.at[name]?.o)), `${say}: ${name} stays at full opacity in every frame`).toEqual(new Set([1]));
@@ -2197,20 +2199,23 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
     for (const s of switches) {
       await open(page, request, s.view, s.from, s.live);
       const before = await rectOf(page);
-      // when the click lands, and when the page has changed (the thumbnail is another element, or in another box), read by the first frame that sees it: no frame drawn before
-      // that can show the new picture (the change is made in a task that holds the thread, and the browser goes on drawing the old one meanwhile), so until then the picture is the old one, after it the new
+      // when the click lands, and when the page has changed (the thumbnail is another element, or in another box), read right after the callback that makes the change (the after-frame hook,
+      // a microtask behind each callback of a frame): no frame drawn before that can show the new picture (the change is made in a task that holds the thread, and the browser goes on drawing
+      // the old one meanwhile), so until then the picture is the old one, after it the new. A callback of the NEXT frame would read it late: the change is committed at the end of the frame
+      // that made it, and behind a long callback in the next one the compositor has drawn it before this page looks (a stamp 2 ms after the frame that shows it: judged as the old picture)
+      await page.evaluate(AFTER_FRAME);
       await page.evaluate(([sel, r]) => {
-        const w = window as unknown as { __sw: { click: number; swap: number } }, me = (w.__sw = { click: 0, swap: 0 });
+        const w = window as unknown as AfterFrames & { __sw: { click: number; swap: number } }, me = (w.__sw = { click: 0, swap: 0 });
         const el0 = document.querySelector(sel), root0 = document.querySelector('.s-fm'), box = r as { x: number; y: number; w: number; h: number };
         document.addEventListener('click', (e) => { me.click ||= performance.timeOrigin + e.timeStamp; }, { capture: true });
-        const frame = () => {
-          if (w.__sw !== me) return;
-          if (me.click && !me.swap) {
-            const el = document.querySelector(sel as string), b = el?.getBoundingClientRect();
-            if (!el || el !== el0 || document.querySelector('.s-fm') !== root0 || Math.abs(b!.left - box.x) > 0.5 || Math.abs(b!.top - box.y) > 0.5 || Math.abs(b!.width - box.w) > 0.5) me.swap = performance.timeOrigin + performance.now();
-          }
-          requestAnimationFrame(frame);
+        const look = () => {
+          if (w.__sw !== me || me.swap) { w.__afterFrames!.delete(look); return; }
+          if (!me.click) return;
+          const el = document.querySelector(sel as string), b = el?.getBoundingClientRect();
+          if (!el || el !== el0 || document.querySelector('.s-fm') !== root0 || Math.abs(b!.left - box.x) > 0.5 || Math.abs(b!.top - box.y) > 0.5 || Math.abs(b!.width - box.w) > 0.5) me.swap = performance.timeOrigin + performance.now();
         };
+        w.__afterFrames!.add(look);
+        const frame = () => { if (w.__sw === me && !me.swap) requestAnimationFrame(frame); };   // (the hook runs behind the callbacks of a frame, so frames have to keep coming)
         requestAnimationFrame(frame);
       }, [THUMB, before] as const);
       // two squares in the map's pane, one white and one black: how the pane is drawn in a frame is (white - black) / 255 there, whatever is behind it (the screencast stamps its frames later than the page makes them, so the page's own reading of its opacity cannot be set against them)
@@ -2241,11 +2246,13 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
       // it shows the thumbnail in, and after that at the new one alone
       // In that window the picture is at the old place while that place shows anything but its bare ground (what it reads at the end, with the picture gone from it), and at the
       // new place when it does not. Taking the brighter of the two places would let a ground brighter than a dim picture (the light theme's) hide a thumbnail that is too dark.
-      const first = shots.findIndex((x) => x.t >= at.swap), bare = L[L.length - 1][0];
+      // The bare ground is read as the frame draws it: under the veil it is the ground at the map's drawn opacity plus what the veil lays over it, which is what the black square reads
+      // (the black square is veiled and nothing else); at 1 that is the ground itself. Set against the ground at full strength, a frame that already shows the new layout would read as the old picture.
+      const first = shots.findIndex((x) => x.t >= at.swap), bare = L[L.length - 1][0], bareIn = (i: number) => (s.fade ? o[i] * bare + L[i][3] : bare);
       let arrived = false;
       const seen = L.map((r, i) => {
         if (i >= first && !arrived && r[1] >= floor[i]) arrived = true;
-        return Math.round(i < first ? r[0] : arrived ? r[1] : Math.abs(r[0] - bare) > 6 ? r[0] : r[1]);
+        return Math.round(i < first ? r[0] : arrived ? r[1] : Math.abs(r[0] - bareIn(i)) > 6 ? r[0] : r[1]);
       });
       expect.soft(was, `${s.name}: a lit picture to begin with`).toBeGreaterThan(100);
       expect.soft(now, `${s.name}: and one to end with`).toBeGreaterThan(100);
