@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { lookIssues } from '../../builder/src/distinct';
-import { seedPrompt } from '../../builder/src/design-seed';
+import { displaced, personOf, seedPrompt } from '../../builder/src/design-seed';
 
 /**
  * The look agent's seed: a direction drawn for each app. The real run drew "dark technical", "duotone" and "cobalt / ultramarine" for a
@@ -26,45 +26,99 @@ const WORDS = 'Warm and cosy, like a flour-dusted bakery: cream and wheat tones'
 const LOOK_AXES = ['character', 'colour', 'hue', 'type', 'shape'] as const;
 const STRUCTURE = ['navigation', 'signIn', 'header', 'account', 'footer', 'home', 'rhythm'] as const;
 
+const none = { words: '', colours: false, fonts: false };
+const MOOD = 'Warm and cosy, like a flour-dusted bakery';
+const HEADER = 'A slim header with just the logo and a sign-in button, and a footer with the opening hours';
+const ids = (text: string, keys: readonly string[]) => keys.filter((k) => text.includes(seed[k as keyof typeof seed]));
+
+describe('what the person gave', () => {
+  test('personOf: words count only for a described look; colours and fonts come from the palette and the typefaces', () => {
+    const design = { direction: WORDS, fromPerson: true, palette: { canvas: '', ink: '  ', accent: '' }, typeface: { heading: '', body: '' } };
+    expect(personOf(design)).toEqual({ words: WORDS, colours: false, fonts: false });
+    expect(personOf({ ...design, fromPerson: false }).words).toBe('');
+    expect(personOf({ ...design, direction: '  ' }).words).toBe('');
+    expect(personOf({ ...design, palette: { canvas: '', ink: '', accent: '#C2410C' } }).colours).toBe(true);
+    expect(personOf({ ...design, typeface: { heading: '', body: 'Inter' } }).fonts).toBe(true);
+    expect(personOf(undefined)).toEqual(none);
+  });
+});
+
 describe('seedPrompt', () => {
-  test('a described look: their words lead, and the draw’s character, colour, hue, type and shape are not offered against them', () => {
-    const text = seedPrompt(seed, true, WORDS);
+  test('named colours: the draw’s colour strategy and hue are not offered, the rest of the seed is', () => {
+    const text = seedPrompt(seed, { words: WORDS, colours: true, fonts: false });
     expect(text).toContain(`"${WORDS}"`);
     expect(text).toContain('Their words lead on the look itself');
     expect(text).toContain('design.palette');
-    for (const k of LOOK_AXES) expect(text).not.toContain(seed[k]);
-    expect(text).not.toContain('density: comfortable');
-    for (const k of ['Character', 'Colour strategy', 'Signal hue family', 'Type:', 'Shape:']) expect(text).not.toContain(k);
-    expect(text).not.toContain('choose the actual colours, fonts');
+    expect(ids(text, ['colour', 'hue'])).toEqual([]);
+    expect(ids(text, ['character', 'type', 'shape', ...STRUCTURE])).toEqual(['character', 'type', 'shape', ...STRUCTURE]);
+    expect(text).toContain('(feel and structure only: the colours are the person’s)');
+    expect(text).toContain('choose fonts, spacing, arrangement and imagery yourself');
+    expect(text).not.toContain('the actual colours');
   });
 
-  test('a described look still gets the structure the draw gave, for what they left open', () => {
-    const text = seedPrompt(seed, true, WORDS);
-    for (const k of STRUCTURE) expect(text).toContain(seed[k]);
+  test('named fonts: the draw’s type is not offered, its colour, hue, character and shape are', () => {
+    const text = seedPrompt(seed, { words: '', colours: false, fonts: true });
+    expect(text).toContain('design.typeface');
+    expect(ids(text, ['type'])).toEqual([]);
+    expect(ids(text, ['character', 'colour', 'hue', 'shape', ...STRUCTURE])).toEqual(['character', 'colour', 'hue', 'shape', ...STRUCTURE]);
+    expect(text).toContain('choose the actual colours, spacing, arrangement and imagery yourself');
+    expect(text).not.toContain('(feel and structure only');
   });
 
-  test('no described look: the seed stays as it was, every axis, and the agent chooses the colours itself', () => {
-    for (const text of [seedPrompt(seed, false, ''), seedPrompt(seed, false, WORDS), seedPrompt(seed, true, '  ')]) {
-      expect(text).toContain('Nobody described a look');
-      for (const k of [...LOOK_AXES, ...STRUCTURE]) expect(text).toContain(seed[k]);
-      expect(text).toContain('Shape: softly rounded corners; density: comfortable');
-      expect(text).toContain('choose the actual colours, fonts');
-      expect(text).not.toContain('Their words lead');
-    }
+  test('named colours and fonts: only the structure, character and shape stay', () => {
+    const text = seedPrompt(seed, { words: WORDS, colours: true, fonts: true });
+    expect(ids(text, ['colour', 'hue', 'type'])).toEqual([]);
+    expect(ids(text, ['character', 'shape', ...STRUCTURE])).toEqual(['character', 'shape', ...STRUCTURE]);
+  });
+
+  test.each([['a mood alone', MOOD], ['a remark about the header and footer alone', HEADER]])('%s: the whole seed stays, and their words lead where they speak', (_, words) => {
+    const text = seedPrompt(seed, { words, colours: false, fonts: false });
+    expect(text).toContain(`"${words}"`);
+    expect(text).toContain('Their words lead on the look itself wherever they speak');
+    expect(text).toContain('the seed below fills only what they left open');
+    for (const k of [...LOOK_AXES, ...STRUCTURE]) expect(text).toContain(seed[k]);
+    expect(text).toContain('Shape: softly rounded corners; density: comfortable');
+    expect(text).toContain('choose the actual colours, fonts, spacing, arrangement and imagery yourself');
+    expect(text).not.toContain('They named');
+    expect(text).not.toContain('Nobody described a look');
+  });
+
+  test('nothing given: the seed stays as it was, every axis, and the agent chooses the colours itself', () => {
+    const text = seedPrompt(seed, none);
+    expect(text).toContain('Nobody described a look');
+    for (const k of [...LOOK_AXES, ...STRUCTURE]) expect(text).toContain(seed[k]);
+    expect(text).toContain('Shape: softly rounded corners; density: comfortable');
+    expect(text).toContain('choose the actual colours, fonts, spacing, arrangement and imagery yourself');
+    expect(text).toContain('Never reuse a palette, font pair, header');
+    expect(text).not.toContain('Their words lead');
+  });
+
+  test('displaced: colour and hue for named colours, type for named fonts, nothing for words alone', () => {
+    expect(displaced({ words: WORDS, colours: false, fonts: false })).toEqual([]);
+    expect(displaced({ words: '', colours: true, fonts: false })).toEqual(['colour', 'hue']);
+    expect(displaced({ words: '', colours: false, fonts: true })).toEqual(['type']);
+    expect(displaced({ words: '', colours: true, fonts: true })).toEqual(['colour', 'hue', 'type']);
   });
 });
 
 /**
- * The checker holds a look to the hue the draw gave (L4). The look agent is no longer offered that hue when the person described the look, so
- * the spec stage passes the checker the structure ids without it: a wheat accent is not sent back for being outside "cobalt".
+ * The checker holds a look to the hue the draw gave (L4). The look agent is offered that hue unless the person named colours, so the checker
+ * holds the look to it unless they did: a wheat accent they named is not sent back for being outside "cobalt", and a look for a brief that
+ * only had a mood is.
  */
 describe('the hue the checker holds a look to', () => {
   const wheat = { theme: {}, brand: {}, design: { colors: { primary: '#8A5A2B', background: '#FFF8E7', accent: '#D9B26F' }, styles: {}, elements: {} } };
-  const none = '/nonexistent-studio-root';
-  const l4 = (ids: Record<string, string>) => lookIssues(none, 'doughdone', wheat, { ids }).filter((i) => i.rule === 'L4');
+  const root = '/nonexistent-studio-root';
+  const l4 = (ids: Record<string, string>, person = { colours: false, fonts: false }) => lookIssues(root, 'doughdone', wheat, { ids, person }).filter((i) => i.rule === 'L4');
 
   test('a drawn hue family sends a wheat look back; with no hue drawn, nothing does', () => {
     expect(l4({ hue: 'blue' })).toHaveLength(1);
     expect(l4({ account: 'rounded-sheet' })).toEqual([]);
+  });
+
+  test('the same drawn hue does not, once the person named colours', () => {
+    expect(l4({ hue: 'blue' }, { colours: true, fonts: false })).toEqual([]);
+    expect(l4({ hue: 'blue' }, personOf({ direction: MOOD, fromPerson: true, palette: { accent: '#D9B26F' } }))).toEqual([]);
+    expect(l4({ hue: 'blue' }, personOf({ direction: MOOD, fromPerson: true }))).toHaveLength(1);   // a mood alone names no colour
   });
 });
