@@ -254,6 +254,34 @@ test.describe('the Brief view of a website', () => {
     }
   });
 
+  test('a website’s held question leaves the map, and the Still open list, when the fact it waits for is written; the others stay', async ({ page, request }) => {
+    await scenario(request, MARROW, 'DRAFTING');
+    const url = `${MOCK}/projects/${MARROW}/brief`;
+    const held = [
+      { text: 'Email address for collection orders', label: 'Order email?', about: 'page:visit', fact: 'contact.email' },
+      { text: 'Phone number for the Visit page', label: 'The phone number?', about: 'page:visit', fact: 'contact.phone' },
+      { text: 'Who answers the wholesale form?', label: 'Who answers?', about: 'page:wholesale' },
+    ];
+    try {
+      for (const q of held) expect((await request.patch(url, { data: { patches: [{ path: 'openQuestions.-', value: q }] } })).ok()).toBe(true);
+      await open(page, MARROW, '', '.s-brief-doc');
+      await expect(page.locator('.s-fm [data-note]')).toHaveCount(3);
+      await expect(page.locator('.s-brief-doc [data-line^="open-"]')).toHaveCount(3);
+
+      // the fact is written on the Brief page (the same PATCH): its question is settled, so its note and its sentence are gone
+      expect((await request.patch(url, { data: { patches: [{ path: 'contact.phone', value: '0117 496 0000' }] } })).ok()).toBe(true);
+      await page.reload();
+      await expect(page.locator('.s-brief-doc')).toBeVisible();
+      await expect(page.locator('.s-fm [data-note]')).toHaveCount(2);
+      await expect(page.locator('.s-brief-doc [data-line^="open-"] .k-briefpiece__text')).toHaveText([held[0].text, held[2].text]);
+      const stored = ((await (await request.get(url)).json()) as { data: { openQuestions: { label: string }[] } }).data.openQuestions;
+      expect(stored.map((q) => q.label)).toEqual(['Order email?', 'Who answers?']);
+    } finally {
+      await page.goto('about:blank');
+      await scenario(request, MARROW, 'DRAFTING');   // the store as the fixtures made it
+    }
+  });
+
   test('a website’s open question Studio rewrote: the server answers 409, the page is built from it, and it says so', async ({ page, request }) => {
     await scenario(request, MARROW, 'DRAFTING');
     const url = `${MOCK}/projects/${MARROW}/brief`;

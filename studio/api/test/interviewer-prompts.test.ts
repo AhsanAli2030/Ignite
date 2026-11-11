@@ -326,3 +326,17 @@ describe('the app interviewer’s closing line', () => {
     expect(text).not.toContain('When the depth target is reached (or the brief is complete)');
   });
 });
+
+/** A held question for a missing fact names the brief path of its answer (`fact`); a write to it settles the question (shared/test/settled-questions.test.ts). Both interviewers say so. */
+describe.each([
+  ['the app interviewer', 'prompt/interviewer.md', '`app.currency`'],
+  ['the website interviewer', 'prompt/site/interviewer.md', '`contact.email`'],
+])('%s and a held fact', (_, prompt, example) => {
+  test('its prompt says to give `fact` for a path left empty, that the question leaves by itself, and never to write a guess there', () => {
+    const text = builder(prompt);
+    expect(text).toContain('A question for a missing fact also has `fact`');
+    expect(text).toContain(example);
+    expect(text).toContain('the question and its note leave the map by themselves');
+    expect(text).toContain('never write a guess');
+  });
+});
