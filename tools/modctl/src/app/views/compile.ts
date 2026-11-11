@@ -132,12 +132,29 @@ function brandAccent(classes: string): string {
 /**
  * The palette's foreground utilities are kebab-case (`text-muted-foreground`, FORMAT §4.7), but the keys the look is written in
  * are camelCase (`mutedForeground`), and the model carries one into a class now and then. `text-primaryForeground` is no utility,
- * so the text keeps the inherited colour: a dark label on a blue button. Every class string is spelled right here.
+ * so the text keeps the inherited colour: a dark label on a blue button. Every class string is spelled right here, whatever is around
+ * the utility: variants (plain, `data-[state=on]:`, `[&_svg]:`, `[&:hover]:`), an important mark (`!text-…` or `text-…!`), an opacity
+ * (`/80`, `/[.8]`), a side or an offset (`border-b-`, `ring-offset-`). The key stays a lower-case word, so `text-sidebarPrimaryForeground` and
+ * `text-xForegroundy` are left as written.
  */
-const CAMEL_FOREGROUND = /^((?:[a-z0-9-]+:)*(?:bg|text|border|ring|outline|fill|stroke|from|via|to|decoration|divide|caret|placeholder|shadow)-)([a-z]+)Foreground(\/\d+)?$/;
+const CAMEL_FOREGROUND = /^(!?(?:bg|text|border(?:-[xytblrse])?|ring(?:-offset)?|outline|fill|stroke|from|via|to|decoration|divide|caret|placeholder|shadow|accent)-)([a-z]+)Foreground((?:\/(?:[\w.]+|\[[^\]]*\]|\([^)]*\)))?!?)$/;
+/** Where a class token's utility starts: after the last `:` outside brackets (a variant such as `has-[:checked]:` has its own). */
+function utilityAt(tok: string): number {
+  let depth = 0, at = 0;
+  for (let i = 0; i < tok.length; i++) {
+    const c = tok[i];
+    if (c === '[' || c === '(') depth++;
+    else if (c === ']' || c === ')') depth--;
+    else if (c === ':' && depth === 0) at = i + 1;
+  }
+  return at;
+}
 export function paletteCase(classes: string): string {
   if (!classes.includes('Foreground')) return classes;
-  return classes.split(/(\s+)/).map((tok) => tok.replace(CAMEL_FOREGROUND, '$1$2-foreground$3')).join('');
+  return classes.split(/(\s+)/).map((tok) => {
+    const at = utilityAt(tok);
+    return tok.slice(0, at) + tok.slice(at).replace(CAMEL_FOREGROUND, '$1$2-foreground$3');
+  }).join('');
 }
 
 /** Path roots a view may not rebind (each `as`, fragment params). */
