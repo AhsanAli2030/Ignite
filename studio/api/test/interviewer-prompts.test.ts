@@ -309,6 +309,29 @@ describe('the app interviewer’s closing line', () => {
     expect(events).toEqual([expect.objectContaining({ type: 'ask', suggestions: ['Add a photo option'] })]);
   });
 
+  test('with the chip left out of what is shown, each preview still lands on the answer the model meant (its indexes are its own list)', async () => {
+    const { tools, events } = setup();
+    const withAnswers = { ...wrap, suggestions: ['Review the brief', 'Answer A', 'Answer B'] };
+    expect((await call(tools.ask, withAnswers)).isError).toBe(true);
+    expect((await call(tools.ask, withAnswers)).isError).toBe(true);
+    expect((await call(tools.ask, withAnswers)).isError).toBeUndefined();
+    const rule = (text: string) => ({ path: 'rules.-', value_json: JSON.stringify({ text, kind: 'validation' }) });
+    await call(tools.previewAnswers, { effects: [{ suggestion: 1, patches: [rule('A rule')] }, { suggestion: 2, patches: [rule('B rule')] }] });
+    expect(events.find((e) => e.type === 'ask')?.suggestions).toEqual(['Answer A', 'Answer B']);
+    expect(events.find((e) => e.type === 'effects')?.effects).toEqual([
+      [{ path: 'rules.-', value: { text: 'A rule', kind: 'validation' } }],
+      [{ path: 'rules.-', value: { text: 'B rule', kind: 'validation' } }],
+    ]);
+  });
+
+  test('a preview of the chip itself is dropped, not moved onto an answer', async () => {
+    const { tools, events } = setup();
+    const withAnswers = { ...wrap, suggestions: ['Review the brief', 'Answer A'] };
+    for (let i = 0; i < 3; i++) await call(tools.ask, withAnswers);
+    await call(tools.previewAnswers, { effects: [{ suggestion: 0, patches: [{ path: 'rules.-', value_json: JSON.stringify({ text: 'x', kind: 'validation' }) }] }] });
+    expect(events.find((e) => e.type === 'effects')?.effects).toEqual([null]);
+  });
+
   test('a brief that can be approved wraps up as before, with the chip', async () => {
     const { tools, events } = setup(ready());
     const r = await call(tools.ask, wrap);

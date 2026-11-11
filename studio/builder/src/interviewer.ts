@@ -134,6 +134,7 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
   const lockedDepth = brief.context.depthLocked ? brief.context.depth : null;
   let asked = false;
   let shown: string[] = [];   // the suggestions ask sent
+  let given = 0, shownAt: number[] = [];   // the list the model gave ask (its length) and where each shown one stood in it: preview_answers names a suggestion by that index
   let recorded = 0;
 
   const updateBrief = tool(
@@ -217,7 +218,10 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
           try { brief = applyPatch(brief, patch); recorded++; took.push(held.text); out({ type: 'brief.patch', ...patch }); } catch { /* it is gone already */ }
         }
         asked = true;
-        shown = suggestions.map((s) => s.trim()).filter((s) => s && (ready || s.toLowerCase() !== REVIEW_CHIP.toLowerCase())).slice(0, 4);
+        const kept = suggestions.flatMap((s, i) => { const t = s.trim(); return t && (ready || t.toLowerCase() !== REVIEW_CHIP.toLowerCase()) ? [{ t, i }] : []; }).slice(0, 4);
+        shown = kept.map((k) => k.t);
+        shownAt = kept.map((k) => k.i);
+        given = suggestions.length;
         out({ type: 'ask', question: question.trim(), dimension, suggestions: shown, label: label ?? '', about: about ?? '' });
       }
       const lastTwo = earlier.slice(-2).map((m) => m.dimension);
@@ -238,9 +242,9 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
       if (previewed) return { content: [{ type: 'text', text: 'The previews are already sent; stop here.' }], isError: true };
       previewed = true;
       // checked against the brief as it stands now, with the refusals update_brief has, so each set is applied as written when its suggestion is picked
-      const { effects: list, dropped } = previewEffects(brief, applyPatch, (p) => keepDepth(p, lockedDepth), shown.length, effects);
+      const { effects: list, dropped } = previewEffects(brief, applyPatch, (p) => keepDepth(p, lockedDepth), given, effects);
       for (const d of dropped) log(`preview: suggestion ${d.suggestion} dropped: ${d.reason}`);
-      out({ type: 'effects', effects: list });
+      out({ type: 'effects', effects: shownAt.map((i) => list[i]) });   // by place in `shown`, which is what the page reads
       return { content: [{ type: 'text', text: 'ok — the turn is over; stop here.' }] };
     },
   );
