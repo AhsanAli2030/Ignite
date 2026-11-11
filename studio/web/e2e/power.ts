@@ -10,7 +10,7 @@ import path from 'node:path';
 export type Power = {
   /** `powerprofilesctl get`, else the CPU's `energy_performance_preference`; null: neither can be read. */
   profile: string | null;
-  /** Whether a mains supply is online; null: the machine reports no power supplies at all (a desktop, a VM), which has no battery to run on. */
+  /** Whether the machine is on outside power (a mains or USB-C supply online, or a battery that is charging or full); null: the machine reports no power supplies at all (a desktop, a VM), which has no battery to run on. */
   ac: boolean | null;
 };
 
@@ -22,9 +22,10 @@ export function powerNow(supplies = '/sys/class/power_supply', cpu = '/sys/devic
   profile ??= text(cpu);
   const all = existsSync(supplies) ? readdirSync(supplies).map((n) => path.join(supplies, n)) : [];
   const of = (type: string) => all.filter((d) => text(path.join(d, 'type')) === type);
-  const mains = of('Mains'), batteries = of('Battery');
-  // a mains supply says "online"; a machine that lists none is on AC unless its battery says it is running down
-  const ac = mains.length ? mains.some((d) => text(path.join(d, 'online')) === '1') : batteries.length ? !batteries.some((d) => text(path.join(d, 'status')) === 'Discharging') : null;
+  const outside = [...of('Mains'), ...of('USB')], batteries = of('Battery');
+  // a laptop charging over USB-C can show its Mains supply offline while the USB one is online and the battery charges: any of the three is outside power
+  const on = outside.some((d) => text(path.join(d, 'online')) === '1') || batteries.some((d) => ['Charging', 'Full'].includes(text(path.join(d, 'status')) ?? ''));
+  const ac = on ? true : outside.length || batteries.length ? false : null;
   return { profile, ac };
 }
 
