@@ -9,7 +9,7 @@ import { parsePatches, refuseChange, writeBrief } from './brief-write';
 import { PictureCache } from './pictures';
 import { PreviewService } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
-import { APPROVE_AT, DEPTHS, PROJECT_ARCHIVED, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, questionsLeft, readEffects, readInterview, siteBriefSchema, siteCoverage, siteReady, type AnswerEffects, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
+import { DEPTHS, PROJECT_ARCHIVED, applyPatch, briefReady, briefSchema, coverage, emptyBrief, emptySiteBrief, lint, questionsLeft, readEffects, readInterview, siteBriefSchema, siteCoverage, siteReady, type AnswerEffects, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
 import { UsageService } from './usage.service';
 
 /** Deep, quiet tones for a project's mark; picked from the slug so a project keeps its colour. */
@@ -178,8 +178,7 @@ export class ProjectsService implements OnModuleInit {
   }
 
   private appBriefReady(row: BriefRow) {
-    const data = this.briefData(row);
-    return coverage(data).total >= APPROVE_AT && !isBlocked(lint(data));
+    return briefReady(this.briefData(row));
   }
 
   /** A website's score always comes from its brief as it is now, so it can't go stale when the scoring changes. */

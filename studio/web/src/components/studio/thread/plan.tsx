@@ -32,6 +32,7 @@ import { PlanRun, type RunStep } from './plan-run';
 import { fresh, followJob, Line, Runs, Streamed, useQueuedWords } from './runs';
 import { queuedKey } from '@/lib/use-kept-words';
 import { SitePlanRun } from './site-plan-run';
+import { detailsOf } from './build-run';
 
 const INTRO = 'I’m planning each page where it sits on your map, starting with what the app keeps.';
 const SITE_INTRO = 'I’m writing each page where it sits on your map, and choosing the look beside it.';
@@ -291,7 +292,7 @@ function Turn({ job, run, index, next, newest, folded, project: p, setView }: { 
         <ErrorCard
           title="The plan didn’t finish" enter={run.watched}
           sentence={checked ? 'The plan didn’t pass its checks, so it can’t be built yet.' : 'Studio couldn’t finish the plan, so it can’t be built yet.'}
-          details={[run.error ?? run.outcome.summary, ...(fold?.issues.map((x) => `${x.where}: ${x.message}`) ?? [])].join('\n')}
+          details={detailsOf(run.error ?? run.outcome.summary, ...(fold?.issues.map((x) => `${x.where}: ${x.message}`) ?? []))}
           // a run that did not pass is not a version: an app's says so; a website's plan keeps its count
           context={`${site ? `plan v${index}` : 'not a version'} · ${job.status === 'CANCELLED' ? 'stopped' : job.status.toLowerCase()}`}
           onFix={plan.carryOn}

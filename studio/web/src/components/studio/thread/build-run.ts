@@ -137,6 +137,9 @@ export function journey(d: MapData): string[] {
   return [...order, ...byRow.map((n) => n.id).filter((id) => !order.includes(id))];
 }
 
+/** The lines of a failure card's technical details: each part's lines, none twice (a stop's `error` and its `stop.detail` are the same words). */
+export const detailsOf = (...parts: (string | null | undefined)[]): string => [...new Set(parts.flatMap((x) => (x ? x.split('\n') : [])).filter(Boolean))].join('\n');
+
 /**
  * The ErrorCard's sentence (needs-help.html): the page that failed and why its fixer said; else the page alone; where no page
  * failed (a limit or a restart stopped the build), why it stopped; else only that it did. Each reason is the clause the

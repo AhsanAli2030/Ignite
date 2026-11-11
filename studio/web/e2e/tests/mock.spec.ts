@@ -306,3 +306,30 @@ test.describe('answer previews', () => {
     }
   });
 });
+
+/* ---------- the closing line is for a brief that can be approved ---------- */
+
+test.describe('the interview below the approval line', () => {
+  test.afterAll(async ({ request }) => { await scenario(request, 'DRAFTING'); });
+  const wraps = (m: Said) => m.suggestions.includes('Review the brief') || /ready to (review|approve|plan)|covers everything/i.test(m.text);
+  test('keeps asking: partway it is a question with answers and no closing words; after any answer a closing line comes only with a brief that is ready', async ({ request }) => {
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING' } })).ok()).toBe(true);
+    const state = async () => (await project(request)) as { briefReady: boolean; coverage: number };
+    const start = await state();
+    expect(start.briefReady).toBe(false);
+    expect(start.coverage).toBeLessThan(85);
+    const open = (await said(request)).at(-1)!;
+    expect(wraps(open)).toBe(false);
+    expect(open.suggestions.length).toBeGreaterThan(0);
+    for (const text of ['Patients, appointments and invoices', 'Admins and members', 'Only managers approve']) {
+      await turn(request, { text });
+      if (wraps((await said(request)).at(-1)!)) expect((await state()).briefReady).toBe(true);
+    }
+
+    await scenario(request, 'DRAFTING');   // the finished interview: its closing line, and a brief that can be approved
+    const end = await state();
+    expect(end.briefReady).toBe(true);
+    expect(end.coverage).toBeGreaterThanOrEqual(85);
+    expect(wraps((await said(request)).at(-1)!)).toBe(true);
+  });
+});

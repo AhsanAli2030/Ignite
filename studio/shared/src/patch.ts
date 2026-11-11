@@ -167,7 +167,29 @@ export function parseBriefPatches(raw: unknown): BriefPatch[] {
   });
 }
 
-export const applyPatch = (brief: Brief, patch: BriefPatch): Brief => briefSchema.parse(walkPatch(brief, patch));
+/** The value at a dot path of a brief; undefined when nothing is there. */
+const valueAt = (root: unknown, path: string): unknown => path.split('.').reduce<any>((node, k) => (node == null ? undefined : node[k]), root);
+const filled = (v: unknown) => (typeof v === 'string' ? v.trim() !== '' : Array.isArray(v) ? v.length > 0 : v != null);
+
+/**
+ * `after` (the brief once `patch` is applied to `before`) without the open questions the patch settled: one that names the brief path of the
+ * fact it waits for (`fact`, "contact.email") goes when a `set` at that path, under it or over it leaves it with a value it did not have. The
+ * note it drew on the map, its sentence and its place in the count of questions left go with it. A removal never settles one (it only moves
+ * the items after it), and a question whose path was filled when it was held stays until that value is replaced.
+ */
+export function settledQuestions<T extends { openQuestions: { fact?: string }[] }>(before: T, after: T, patch: BriefPatch): T {
+  if (patch.op === 'remove') return after;
+  const p = patch.path;
+  const keep = after.openQuestions.filter((q) => {
+    const f = q.fact?.trim();
+    if (!f || !(p === f || f.startsWith(`${p}.`) || p.startsWith(`${f}.`))) return true;
+    const now = valueAt(after, f);
+    return !filled(now) || JSON.stringify(now) === JSON.stringify(valueAt(before, f));
+  });
+  return keep.length === after.openQuestions.length ? after : { ...after, openQuestions: keep };
+}
+
+export const applyPatch = (brief: Brief, patch: BriefPatch): Brief => settledQuestions(brief, briefSchema.parse(walkPatch(brief, patch)), patch);
 
 /** What each suggestion would do to the brief, by suggestion index: its patches, or null when it has none to show (item 5). */
 export type AnswerEffects = (BriefPatch[] | null)[];

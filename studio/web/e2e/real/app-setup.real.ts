@@ -37,7 +37,9 @@ test('an app from one line to an approved brief', async ({ request }) => {
     if (b.left === 0) break;
     const open = (await msgs()).filter((m) => m.role === 'STUDIO').at(-1)!;
     const at = open.effects?.findIndex((e) => e && e.length) ?? -1;
-    const body = at >= 0 && !usedPick ? { text: open.suggestions[at], pick: { message: open.id, option: at } } : { text: open.suggestions[0] ?? 'Decide for me' };
+    // "Review the brief" is no answer: the page opens the brief for it and sends nothing (NOT_ANSWERS in the thread's line.ts)
+    const answers = open.suggestions.filter((s) => s !== 'Review the brief');
+    const body = at >= 0 && !usedPick ? { text: open.suggestions[at], pick: { message: open.id, option: at } } : { text: answers[0] ?? 'Decide for me' };
     if ('pick' in body) usedPick = true;
     const res = await request.post(`${api}/${p.slug}/messages`, { data: body });
     expect(res.status()).toBe(200);

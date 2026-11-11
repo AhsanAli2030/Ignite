@@ -24,7 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { DEPTH_QUESTIONS, DIMENSIONS, applyPatch, heldTwins, briefSchema, coverage, keepDepth, lint, previewEffects, questionsLeft, spendOf, stageOf, type Brief, type BriefPatch, type DimensionKey } from 'studio-shared';
+import { APPROVE_AT, DEPTH_QUESTIONS, DIMENSIONS, applyPatch, briefReady, heldTwins, briefSchema, coverage, keepDepth, lint, previewEffects, questionsLeft, spendOf, stageOf, type Brief, type BriefPatch, type DimensionKey } from 'studio-shared';
 import { authProblem, claudeEnv } from './auth.ts';
 import { supportedFonts } from './fonts.ts';
 
@@ -71,6 +71,11 @@ function overlap(a: string, b: string) {
 const REPEAT_AT = 0.6;
 /** Questions are shown large on the page: past this they read as a wall of text. */
 const MAX_WORDS = 60;
+const REVIEW_CHIP = 'Review the brief';
+
+/** The closing line: the chip the prompt asks for ("Review the brief", exactly), or words that say the brief is ready to review or approve. */
+export const wrapsUp = (question: string, suggestions: readonly string[]) =>
+  suggestions.some((s) => s.trim().toLowerCase() === REVIEW_CHIP.toLowerCase()) || /\bready to (review|approve)\b/i.test(question);
 
 export function context(brief: Brief, version: number, transcript: Line[], answer: string, picked?: { option: number; applied: unknown[] }) {
   const cov = coverage(brief);
@@ -83,7 +88,9 @@ export function context(brief: Brief, version: number, transcript: Line[], answe
   const [lo, hi] = DEPTH_QUESTIONS[c.depth];
   // every question asked so far has its answer by now: the latest answer is the last one's
   const left = questionsLeft(brief, asked.length);
-  const togo = left ? `about ${left} more question${left === 1 ? '' : 's'} to go (the person sees this estimate)` : 'none left: the brief is ready to review';
+  const togo = left
+    ? `about ${left} more question${left === 1 ? '' : 's'} to go (the person sees this estimate); the brief is NOT ready to review yet (coverage ${cov.total}% of the ${APPROVE_AT}% it needs), so keep asking and do not wrap up, whatever the target is`
+    : 'none left: the brief is ready to review';
   return [
     `<brief version="${version}">\n${JSON.stringify(brief)}\n</brief>`,
     `<profile persona="${c.persona}" depth="${c.depth}" depthChosenByPerson="${c.depthLocked}">industry: ${c.industry || '?'} · scale: ${c.scale || '?'} · today: ${c.today || '?'} · goals: ${c.goals || '?'}</profile>`,
@@ -174,12 +181,22 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
   const earlier = o.transcript.filter((m) => m.role === 'STUDIO');
   let repeatsRejected = 0;
   let tooLongRejected = false;
+  let wrapsRejected = 0;
 
   const ask = tool(
     'ask',
     'Finish the turn: the one next question (≤ 2 sentences, plus an optional one-sentence recap when the stage changes; plain words, no preamble), the dimension it is about, and 2–4 short ready-to-send answers. Also its `label`: 2–5 words ending in "?", what the map says beside the screen it is about ("Who hears about changes?"), and what it is `about`: page:<screen key>, role:<role key> or rec:<record key> (leave it out when it is about none of them).',
     { question: z.string(), dimension: z.enum(DIMENSION_KEYS), suggestions: z.array(z.string()), label: z.string().optional(), about: z.string().optional() },
     async ({ question, dimension, suggestions, label, about }) => {
+      // The closing line is for a brief that can be approved (coverage and lint, worked out here, never by the model): below that the interview keeps asking.
+      // Sent back twice at most, so a turn always ends; then the question goes without the chip, which the page never shows (and never below the bar).
+      const ready = briefReady(brief);
+      if (!asked && !ready && wrapsUp(question, suggestions) && wrapsRejected < 2) {
+        wrapsRejected++;
+        const cov = coverage(brief), stage = stageOf(brief, cov);
+        const blocking = lint(brief).filter((x) => x.level === 'blocking').map((x) => `${x.section}: ${x.message}`);
+        return { content: [{ type: 'text', text: `The brief is not ready to review yet: coverage is ${cov.total}% and it needs ${APPROVE_AT}%${blocking.length ? `, and it has blocking problems (${blocking.slice(0, 3).join('; ')})` : ''}. Do not wrap up, say it is ready, or offer "${REVIEW_CHIP}". ${stage.focus ? `Ask about ${stage.focus} (${stage.label}) instead` : 'Ask about what is still missing instead'}, then call ask again.` }], isError: true };
+      }
       // A question that mostly repeats an earlier one is sent back (twice at most, so a turn always ends).
       const twin = earlier.find((m) => overlap(question, m.text) >= REPEAT_AT);
       if (!asked && twin && repeatsRejected < 2) {
@@ -200,7 +217,7 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
           try { brief = applyPatch(brief, patch); recorded++; took.push(held.text); out({ type: 'brief.patch', ...patch }); } catch { /* it is gone already */ }
         }
         asked = true;
-        shown = suggestions.map((s) => s.trim()).filter(Boolean).slice(0, 4);
+        shown = suggestions.map((s) => s.trim()).filter((s) => s && (ready || s.toLowerCase() !== REVIEW_CHIP.toLowerCase())).slice(0, 4);
         out({ type: 'ask', question: question.trim(), dimension, suggestions: shown, label: label ?? '', about: about ?? '' });
       }
       const lastTwo = earlier.slice(-2).map((m) => m.dimension);

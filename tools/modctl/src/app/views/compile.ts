@@ -129,6 +129,17 @@ function brandAccent(classes: string): string {
     .join('');
 }
 
+/**
+ * The palette's foreground utilities are kebab-case (`text-muted-foreground`, FORMAT §4.7), but the keys the look is written in
+ * are camelCase (`mutedForeground`), and the model carries one into a class now and then. `text-primaryForeground` is no utility,
+ * so the text keeps the inherited colour: a dark label on a blue button. Every class string is spelled right here.
+ */
+const CAMEL_FOREGROUND = /^((?:[a-z0-9-]+:)*(?:bg|text|border|ring|outline|fill|stroke|from|via|to|decoration|divide|caret|placeholder|shadow)-)([a-z]+)Foreground(\/\d+)?$/;
+export function paletteCase(classes: string): string {
+  if (!classes.includes('Foreground')) return classes;
+  return classes.split(/(\s+)/).map((tok) => tok.replace(CAMEL_FOREGROUND, '$1$2-foreground$3')).join('');
+}
+
 /** Path roots a view may not rebind (each `as`, fragment params). */
 const RESERVED_ROOTS = ['page', 'params', 'query', 'user', 'form', 'wizard', 'auth', 'now', 'result'];
 const PHRASING = new Set(['span', 'strong', 'em', 'small', 's', 'time', 'code', 'br', 'label']);
@@ -212,7 +223,7 @@ class Compiler {
    * may use other styles. Tailwind's own `@container` and `@sm:` style variants are left alone.
    */
   styleClass(value: string, where: string, stack: string[] = []): string {
-    value = brandAccent(value);
+    value = paletteCase(brandAccent(value));
     if (!value.includes('@')) return value;
     const styles = this.model.frontend.design?.styles ?? {};
     // each style's classes, in place; then later classes win where they clash with earlier ones (tailwind-merge)

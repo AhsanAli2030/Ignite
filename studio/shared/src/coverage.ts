@@ -27,6 +27,9 @@ const filled = (...xs: string[]) => xs.filter((x) => x.trim().length > 0).length
 
 export const APPROVE_AT = 85;
 
+/** Whether an app's brief can be reviewed and approved: coverage at `APPROVE_AT` and nothing blocking. One definition for the API's `briefReady`, the count of questions left, and the interviewer's wrap-up. */
+export const briefReady = (b: Brief, cov: Coverage = coverage(b)) => cov.total >= APPROVE_AT && !isBlocked(lint(b));
+
 /**
  * The interview's agenda: the order a consultant would cover things in. The interview asks within
  * the first stage that isn't done, so design and demo data come last instead of whenever their
@@ -79,7 +82,7 @@ export const DEPTH_QUESTIONS = { quick: [4, 6], standard: [8, 12], thorough: [15
  */
 export function questionsLeft(b: Brief, answered: number): number {
   const cov = coverage(b);
-  if (cov.total >= APPROVE_AT && !isBlocked(lint(b))) return 0;
+  if (briefReady(b, cov)) return 0;
   let need = 0;
   for (const s of STAGES) {
     const { open, industryOpen } = openIn(s, b, cov);

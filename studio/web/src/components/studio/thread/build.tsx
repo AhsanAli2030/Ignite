@@ -22,7 +22,7 @@ import type { Job, Project } from '@/lib/mock/studio/schemas';
 import { keys, useJobAction, useJobs, useRequestChange } from '@/lib/studio/api';
 import { actionFailed } from '@/lib/studio/failure';
 import type { View } from '@/lib/studio/views';
-import { BuildRun, errorSentence, type BuildStep, type StepSub } from './build-run';
+import { BuildRun, detailsOf, errorSentence, type BuildStep, type StepSub } from './build-run';
 import { fresh, followJob, Line, Runs, useQueuedWords } from './runs';
 import { queuedKey } from '@/lib/use-kept-words';
 import { SiteBuildRun } from './site-build-run';
@@ -201,7 +201,7 @@ function TurnBody({ turn, newest, project: p, setView }: { turn: Turn; newest: b
         <ErrorCard
           title="The build didn’t finish" enter={helped.run.watched}
           sentence={sentence}
-          details={[helped.run.error, helped.run.outcome?.stop?.detail, helped.run.outcome?.summary].filter(Boolean).join('\n')}
+          details={detailsOf(helped.run.error, helped.run.outcome?.stop?.detail, helped.run.outcome?.summary)}
           context={`build ${helped.job.number}${failedPage?.path ? ` · page ${failedPage.path}` : ''} · attempt ${ATTEMPTS - build.tries} of ${ATTEMPTS}`}
           state={card} verb={build.acting === 'retry' ? 'Trying again' : 'Fixing it'}
           work={failedPage ? `Writing the ${failedPage.title} page again` : 'Building it again'}
