@@ -679,8 +679,8 @@
        The tag is the runtime's own element: a fixed, pointer-events-none box in one role="status" region (made once, at mount), outside the clipped layer, which is aria-hidden.
        place() puts it where it puts the body, so it is never a frame behind. It sits to the right of the body, or to the left where the pane Cinder is in (the nearest
        [data-pane], else the box of its scroller, else the window) has no room, and it is out while Cinder is in the air, in a hand, or not shown. One line at a time. */
-    var region = null, tag = null, tagW = 0, tagH = 0, tagX = 0, tagY = 0, tagTimer = 0, tagNext = null, SAID = 'kiln-cinder-said', BREATH = 500, GAP = 6;   // BREATH: the quiet between two lines
-    function said() { try { return JSON.parse(localStorage.getItem(SAID) || '[]'); } catch (e) { return []; } }
+    var region = null, tag = null, tagW = 0, tagH = 0, tagX = 0, tagY = 0, tagTimer = 0, tagNext = null, tagStart = null, SAID = 'kiln-cinder-said', BREATH = 500, GAP = 6;   // BREATH: the quiet between two lines
+    function said() { try { var v = JSON.parse(localStorage.getItem(SAID) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
     function tagAt() {
       if (!tag) return;
       if (!st.shown || dragging || st.mode !== 'rest' || !st.seat) { if (tag.getAttribute('data-shown') !== 'no') tag.setAttribute('data-shown', 'no'); return; }
@@ -689,6 +689,11 @@
       tag.setAttribute('data-side', right ? 'right' : 'left');
       tag.style.transform = 'translate3d(' + Math.round(right ? tagX + 11 * s + GAP : tagX - 11 * s - GAP - tagW) + 'px,' + Math.round(tagY - 9.5 * s - tagH / 2) + 'px,0)';   // 9.5: the middle of the body's height above its base
       if (tag.getAttribute('data-shown') !== '') tag.setAttribute('data-shown', '');
+      if (tagStart) {   // the first time it is shown: a hint counts as said, and the line's time begins (a line that cannot be seen yet, in the air or in a hand, has used none)
+        var go = tagStart; tagStart = null;
+        if (go.once) try { localStorage.setItem(SAID, JSON.stringify(said().concat(go.once))); } catch (e) { /* said again next time: no harm */ }
+        tagTimer = setTimeout(tagEnd, go.ms);
+      }
     }
     function tagOut(t) { if (t) { t.setAttribute('data-shown', 'no'); t.removeAttribute('data-cinder-says'); setTimeout(function () { t.remove(); }, 160); } }   // no longer the line: out over 120 ms (the sheet), then gone
     function tagEnd() {
@@ -1476,17 +1481,17 @@
       if (kind === 'delight') return act(function () { st.happy = true; return cRM ? flash() : hopHere(26, 480, 6).then(function (ok) { return ok && wait(500); }); });
       return Promise.resolve(false);
     };
-    /* say(text, { ms, once, asked }): Cinder says text for ms (long enough to read by default). once: a hint, said one time ever in this browser, by that name, and counted when it is
-       shown, not while it waits. A line that comes while another is said waits for it to end (of those that wait, the latest is the one said) unless it was asked for (a click on Cinder):
-       that one replaces it at once. Nothing is said over the person's typing, and a line with no Cinder to say it for (the layer is hidden) is dropped. */
+    /* say(text, { ms, once, asked }): Cinder says text for ms once it is shown (long enough to read by default). once: a hint, said one time ever in this browser, by that name, and
+       counted when it is first shown, not while it waits or while Cinder is in the air. A line that comes while another is said waits for it to end (of those that wait, the latest is
+       the one said) unless it was asked for (a click on Cinder): that one replaces it at once, whatever is focused. Nothing else is said over the person's typing. A line with no one to
+       see it (no Cinder on the page, the layer hidden, the tab hidden) is dropped, and a hint is not used up by it. */
     api.say = function (text, o) {
       o = o || {};
       var a = document.activeElement, typing = a && a.matches && a.matches('textarea, input:not([type]), input[type="text"], input[type="search"]') && a.value;
-      if (!region || layer.hidden || typing) return;
+      if (!region || layer.hidden || document.hidden || (typing && !o.asked)) return;
       if (o.once && said().indexOf(o.once) >= 0) return;
       if (tag && !o.asked) { tagNext = { text: text, ms: o.ms, once: o.once }; return; }
       if (o.asked) tagNext = null;
-      if (o.once) try { localStorage.setItem(SAID, JSON.stringify(said().concat(o.once))); } catch (e) { /* said again next time: no harm */ }
       clearTimeout(tagTimer);
       if (tag) tag.remove();
       tag = document.createElement('div');
@@ -1494,11 +1499,11 @@
       tag.textContent = text;
       region.appendChild(tag);
       tagW = tag.offsetWidth; tagH = tag.offsetHeight;
+      tagStart = { ms: o.ms != null ? o.ms : Math.max(2600, 1400 + text.length * 70), once: o.once };   // about 14 characters a second, after a beat to find it; begun by tagAt, when it is first shown
       tagAt();
-      tagTimer = setTimeout(tagEnd, o.ms != null ? o.ms : Math.max(2600, 1400 + text.length * 70));   // about 14 characters a second, after a beat to find it
     };
     /* hush(): Cinder stops talking (the page it was talking about is gone). */
-    api.hush = function () { clearTimeout(tagTimer); tagNext = null; var t = tag; tag = null; tagOut(t); };
+    api.hush = function () { clearTimeout(tagTimer); tagNext = null; tagStart = null; var t = tag; tag = null; tagOut(t); };
     api.state = function () { return { x: Math.round(st.x + slack.x.value), y: Math.round(st.y + slack.y.value), mode: dragging ? 'drag' : st.mode, hover: hover, pose: pressed && st.pose === 'n' ? 'crouch' : st.pose, mood: shownMood(), look: st.look.slice(), pressed: pressed, perch: st.seat && st.seat.el, work: work, shown: st.shown, busy: busy }; };
     api.el = layer;
 

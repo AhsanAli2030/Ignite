@@ -2490,6 +2490,73 @@ test.describe('Cinder: says', () => {
     expect(await page.locator(REGION).textContent()).toBe('');
   });
 
+  test('a hint counts when it is first shown, and its time begins then: said while Cinder is in the air, it is shown after the landing for its full time', async ({ page }) => {
+    await room(page);
+    await page.evaluate(() => {
+      localStorage.removeItem('kiln-cinder-said');
+      window.Kiln.cinder.live().hush();
+      const w = window as Window & { __line?: { shown?: number; end?: number; modeAtShown?: string } }, region = document.querySelector('.k-cinder-says-region')!;
+      w.__line = {};
+      new MutationObserver(() => {
+        const tag = region.querySelector('.k-cinder-says'), now = performance.now();
+        if (tag?.getAttribute('data-shown') === '' && w.__line!.shown == null) { w.__line!.shown = now; w.__line!.modeAtShown = window.Kiln.cinder.live().state().mode; }
+        if (tag && !tag.hasAttribute('data-cinder-says') && w.__line!.end == null) w.__line!.end = now;
+      }).observe(region, { attributes: true, subtree: true, childList: true });
+    });
+    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.getElementById('C')!, { mood: 'listening' }); });
+    await page.waitForFunction(() => window.Kiln.cinder.live().state().mode === 'air');
+    await say(page, 'Pick one, or write your own', { once: 'mid', ms: 1500 });
+    expect(await saying(page).getAttribute('data-shown'), 'not shown in the air').toBe('no');
+    expect(await page.evaluate(() => localStorage.getItem('kiln-cinder-said')), 'not counted while it cannot be seen').toBeNull();
+    await still(page);
+    await expect(saying(page)).toHaveAttribute('data-shown', '');
+    expect(await page.evaluate(() => localStorage.getItem('kiln-cinder-said')), 'counted when it is shown').toContain('mid');
+    await expect.poll(() => page.evaluate(() => (window as Window & { __line?: { end?: number } }).__line!.end != null), { timeout: 5000 }).toBe(true);
+    const line = await page.evaluate(() => (window as Window & { __line?: { shown?: number; end?: number; modeAtShown?: string } }).__line!);
+    expect(line.modeAtShown, 'first shown at rest').toBe('rest');
+    expect(line.end! - line.shown!, 'for its full time, from when it was first shown').toBeGreaterThan(1400);
+    expect(line.end! - line.shown!).toBeLessThan(1800);
+    await say(page, 'Pick one, or write your own', { once: 'mid' });
+    await sleep(300);
+    expect(await page.locator(REGION).textContent(), 'said once ever').toBe('');
+  });
+
+  test('a line that comes while the tab is hidden is dropped, and a hint is not used up by it, nor by a waiting line that starts there', async ({ page }) => {
+    await room(page);
+    await page.evaluate(() => { localStorage.removeItem('kiln-cinder-said'); window.Kiln.cinder.live().hush(); });
+    await visibility(page, true);
+    await say(page, 'Pick one, or write your own', { once: 'hid', ms: 900 });
+    await sleep(300);
+    expect(await page.locator(REGION).textContent(), 'nothing said to a hidden tab').toBe('');
+    expect(await page.evaluate(() => localStorage.getItem('kiln-cinder-said')), 'the hint is not used up').toBeNull();
+    await visibility(page, false);
+    // a line that waits, and whose turn comes while the tab is hidden
+    await page.evaluate(() => { const c = window.Kiln.cinder.live(); c.say('First', { ms: 700 }); c.say('Second', { ms: 700, once: 'queued' }); });
+    await expect(page.locator(REGION)).toHaveText('First');
+    await visibility(page, true);
+    await sleep(1800);
+    expect(await page.locator(REGION).textContent(), 'the waiting line did not start in a hidden tab').toBe('');
+    expect(await page.evaluate(() => localStorage.getItem('kiln-cinder-said')), 'its hint is not used up').toBeNull();
+    await visibility(page, false);
+    await say(page, 'Pick one, or write your own', { once: 'hid', ms: 5000 });
+    await expect(page.locator(REGION)).toHaveText('Pick one, or write your own');
+    expect(await page.evaluate(() => localStorage.getItem('kiln-cinder-said'))).toContain('hid');
+    await page.evaluate(() => window.Kiln.cinder.live().hush());
+  });
+
+  test('a line the person asked for is said whatever is focused; nothing else is said over words in the composer', async ({ page }) => {
+    await room(page);
+    await page.evaluate(() => { window.Kiln.cinder.live().hush(); const t = document.querySelector<HTMLTextAreaElement>('textarea')!; t.focus(); t.value = 'half a sentence'; });
+    await say(page, 'Over typing', { ms: 5000 });
+    await sleep(300);
+    expect(await page.locator(REGION).textContent(), 'nobody asked for it: not over typing').toBe('');
+    await say(page, '62% covered, about 4 to go', { ms: 5000, asked: true });
+    await expect(page.locator(REGION)).toHaveText('62% covered, about 4 to go');
+    await expect(saying(page)).toHaveAttribute('data-shown', '');
+    expect(await page.evaluate(() => document.activeElement?.tagName), 'the focus stayed in the composer').toBe('TEXTAREA');
+    await page.evaluate(() => window.Kiln.cinder.live().hush());
+  });
+
   test('a screen reader hears it: the region the runtime makes is one role="status", outside the layer, there before the first line, and its text is the line', async ({ page }) => {
     await room(page);
     const region = page.locator(REGION);
