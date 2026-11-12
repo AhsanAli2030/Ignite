@@ -5,6 +5,9 @@ import type { InterviewEvent } from '../src/studio/shared';
 
 /** A run's events are kept while it runs, and a little after, for a page that arrives in the middle (a reload, a second tab, a new project's first load). */
 const delta = (text: string): InterviewEvent => ({ type: 'question.delta', text });
+const done = (id = 'm1'): InterviewEvent => ({ type: 'question.done', id, dimension: 'rules', suggestions: [] });
+const effects = (id = 'm1'): InterviewEvent => ({ type: 'question.effects', id, effects: [] } as unknown as InterviewEvent);
+const kinds = (got: InterviewEvent[]) => got.map((e) => e.type);
 const words = (got: InterviewEvent[]) => got.map((e) => (e as { text: string }).text);
 
 function setup() {
@@ -68,6 +71,56 @@ test('live is the kind of the run under way, and null once it has ended', () => 
   expect(runs.live('p1')).toBe('edit');
   run.end();
   expect(runs.live('p1')).toBeNull();
+});
+
+test('a run stops counting as under way at its question (or an edit’s end), and begin still throws before that', () => {
+  const { runs } = setup();
+  const run = runs.begin('p1', 'turn');
+  run.emit(delta('a'));
+  expect(runs.live('p1')).toBe('turn');
+  expect(() => runs.begin('p1', 'edit')).toThrow();
+  run.emit(done());
+  expect(runs.live('p1')).toBeNull();
+  const edit = runs.begin('p2', 'edit');
+  edit.emit({ type: 'brief.patch', path: 'x', value: 1 } as unknown as InterviewEvent);
+  expect(runs.live('p2')).toBe('edit');
+  edit.emit({ type: 'edit.done', applied: 1 });
+  expect(runs.live('p2')).toBeNull();
+});
+
+test('a settled run still tells its followers its previews until it ends, to a page that arrives after the question too', () => {
+  const { runs, log, follow } = setup();
+  const run = runs.begin('p1', 'turn');
+  const early = follow();
+  run.emit(delta('a'));
+  run.emit(done());
+  const late = follow();   // a page that loads between the question and the previews
+  run.emit(effects());
+  expect(kinds(early.got)).toEqual(['question.delta', 'question.done', 'question.effects']);
+  expect(kinds(late.got)).toEqual(['question.delta', 'question.done', 'question.effects']);
+  expect(log).not.toContain('end');
+  run.end();
+  expect(log.filter((l) => l === 'end')).toHaveLength(2);
+});
+
+test('a run begun over a settled one ends the old one’s followers, gets none of its later events, and is not ended by its end', () => {
+  const { runs, log, follow } = setup();
+  const first = runs.begin('p1', 'turn');
+  first.emit(delta('a'));
+  first.emit(done('m1'));
+  const old = follow();
+  const second = runs.begin('p1', 'turn');
+  expect(log).toEqual(['event', 'event', 'end']);   // the old follower: its two events, then the end
+  const fresh = follow();
+  first.emit(effects('m1'));   // the first run's previews, late
+  second.emit(delta('b'));
+  first.end();   // the first run's own end
+  expect(runs.live('p1')).toBe('turn');
+  expect(words(fresh.got)).toEqual(['b']);
+  expect(kinds(old.got)).toEqual(['question.delta', 'question.done']);
+  expect(log.filter((l) => l === 'end')).toHaveLength(1);   // the fresh follower is not ended
+  second.end();
+  expect(log.filter((l) => l === 'end')).toHaveLength(2);
 });
 
 test('a follower that has gone gets nothing more, and the end of the run does not reach it', () => {
@@ -163,6 +216,24 @@ test('the asking page closing does not cancel the turn: a follower gets the rest
   expect(words(got)).toEqual(['Which', ' clinics?']);
   expect([ended, runs.live('p1'), questions, signal?.aborted ?? false]).toEqual([true, null, ['Which clinics?'], false]);
   expect(words(asker.frames())).toEqual(['Which']);   // nothing is written to the closed stream
+});
+
+test('an answer right after the question is not refused, though the first turn is still writing its previews', async () => {
+  let release = () => {};
+  const gate = new Promise<void>((r) => { release = r; });
+  const { c, runs, stored } = controller(async (_p, emit) => { emit(delta('Which')); emit(done()); await gate; emit(effects()); });
+  const first = response();
+  const one = c.answer(user, 'harbour', { text: 'one' }, {} as never, first.res);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(runs.live('p1')).toBeNull();
+  const two = c.answer(user, 'harbour', { text: 'two' }, {} as never, response().res);   // no 409
+  await new Promise((r) => setTimeout(r, 0));
+  expect(runs.live('p1')).toBeNull();   // the second turn has said its question too
+  release();
+  await Promise.all([one, two]);
+  expect(stored).toEqual(['one', 'two']);
+  expect(kinds(first.frames())).toEqual(['question.delta', 'question.done', 'question.effects']);   // the first page still hears its own previews
+  await c.edit(user, 'harbour', { text: 'cut it' }, response().res);
 });
 
 test('the stream route is the run’s events and then its end, and a project with no run ends at once with nothing', async () => {

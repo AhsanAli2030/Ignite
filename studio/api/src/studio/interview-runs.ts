@@ -6,12 +6,15 @@ export type RunKind = 'opening' | 'turn' | 'edit';
 /** How long a finished run's events are kept, so a page that arrives just after the end still sees how it went. */
 export const KEEP_MS = 5000;
 
-type Run = { kind: RunKind; events: InterviewEvent[]; followers: Set<{ on: (e: InterviewEvent) => void; onEnd: () => void }>; endedAt: number | null };
+type Run = { kind: RunKind; events: InterviewEvent[]; followers: Set<{ on: (e: InterviewEvent) => void; onEnd: () => void }>; settled: boolean; endedAt: number | null };
 
 /**
  * The interview runs that are under way, one per project, with every event each has said so far. A page that arrives in the middle
  * of a run (a reload, a second tab, a new project's first load) follows it: it gets the events from the start, then the live ones,
  * then the end. Kept in memory only, and a run is dropped `KEEP_MS` after it ends.
+ *
+ * A run outlives its question: the previews go on being written for seconds after `question.done`. It stops counting as under way at
+ * the question (or at `edit.done`), so the person can answer at once, but it keeps telling its followers until it ends.
  */
 @Injectable()
 export class InterviewRuns {
@@ -24,32 +27,41 @@ export class InterviewRuns {
     for (const [id, r] of this.runs) if (r.endedAt !== null && this.now() - r.endedAt >= KEEP_MS) this.runs.delete(id);
   }
 
-  /** Starts the project's run; throws when one is already under way. `emit` keeps an event and tells the followers; `end` closes them. */
+  /** Ends the run once: its followers are told, and nothing it says or ends later counts. */
+  private finish(run: Run) {
+    if (run.endedAt !== null) return;
+    run.endedAt = this.now();
+    const followers = [...run.followers];
+    run.followers.clear();
+    for (const f of followers) f.onEnd();
+  }
+
+  /**
+   * Starts the project's run; throws when one is under way (not yet at its question). A run that has said its question but is still
+   * writing previews is ended and replaced. `emit` keeps an event and tells the followers; `end` closes them.
+   */
   begin(projectId: string, kind: RunKind) {
     if (this.live(projectId)) throw new Error('A run is already under way for this project');
-    const run: Run = { kind, events: [], followers: new Set(), endedAt: null };
+    const old = this.runs.get(projectId);
+    if (old) this.finish(old);
+    const run: Run = { kind, events: [], followers: new Set(), settled: false, endedAt: null };
     this.runs.set(projectId, run);
     return {
       emit: (e: InterviewEvent) => {
         if (run.endedAt !== null) return;
         run.events.push(e);
+        if (e.type === 'question.done' || e.type === 'edit.done') run.settled = true;
         for (const f of [...run.followers]) f.on(e);
       },
-      end: () => {
-        if (run.endedAt !== null) return;
-        run.endedAt = this.now();
-        const followers = [...run.followers];
-        run.followers.clear();
-        for (const f of followers) f.onEnd();
-      },
+      end: () => this.finish(run),
     };
   }
 
-  /** The kind of the run under way for the project, or null. */
+  /** The kind of the run under way for the project (one that has not yet said its question), or null. */
   live(projectId: string): RunKind | null {
     this.sweep();
     const r = this.runs.get(projectId);
-    return r && r.endedAt === null ? r.kind : null;
+    return r && r.endedAt === null && !r.settled ? r.kind : null;
   }
 
   /**
