@@ -36,11 +36,11 @@ async function main() {
   const line = i > -1 ? process.argv[i + 1]?.trim() : '';
   if (!line) process.exit(1);
   if (authProblem()) process.exit(1);
-  const unset = modelProblem(['PLAN'], ['GENERATE']);
+  const unset = modelProblem(['PLAN'], ['SMALL']);
   if (unset) { out({ type: 'error', message: unset }); process.exit(1); }
   for await (const m of query({
     prompt: line.slice(0, 1200),
-    options: { model: model('PLAN'), systemPrompt: process.argv.indexOf('--kind') > -1 && process.argv[process.argv.indexOf('--kind') + 1] === 'site' ? SITE_SYSTEM : SYSTEM, tools: [], settingSources: [], maxTurns: 1, effort: effort('GENERATE'), env: claudeEnv() },
+    options: { model: model('PLAN'), systemPrompt: process.argv.indexOf('--kind') > -1 && process.argv[process.argv.indexOf('--kind') + 1] === 'site' ? SITE_SYSTEM : SYSTEM, tools: [], settingSources: [], maxTurns: 1, effort: effort('SMALL'), env: claudeEnv() },
   })) {
     if (m.type !== 'result') continue;
     out({ type: 'usage', turns: m.num_turns, costUsd: m.total_cost_usd, spend: spendOf(m.modelUsage) });

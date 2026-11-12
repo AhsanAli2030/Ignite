@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { effort, model, modelProblem } from '../../builder/src/models';
+import { effort, model, modelLabel, modelProblem } from '../../builder/src/models';
 import { estimateCost, priceOf } from '../src/studio/shared';
 
 /** Which model and effort each part of Studio runs on comes from the environment alone, and one that is missing is named. */
@@ -11,14 +11,15 @@ afterEach(() => { for (const k of Object.keys(process.env)) if (!(k in saved)) d
 const ROLES = ['INTERVIEW', 'PLAN', 'BUILD', 'FIX', 'CHANGE', 'JUDGE'] as const;
 const setAll = () => {
   for (const r of ROLES) process.env[`STUDIO_MODEL_${r}`] = `model-${r.toLowerCase()}`;
-  Object.assign(process.env, { STUDIO_EFFORT_INTERVIEW: 'medium', STUDIO_EFFORT_GENERATE: 'low' });
+  Object.assign(process.env, { STUDIO_EFFORT_INTERVIEW: 'medium', STUDIO_EFFORT_GENERATE: 'high', STUDIO_EFFORT_SMALL: 'low' });
 };
 
 test('a role gets the model set for it, and an effort group its level', () => {
   setAll();
   expect(model('PLAN')).toBe('model-plan');
-  expect(effort('GENERATE')).toBe('low');
-  expect(modelProblem([...ROLES], ['INTERVIEW', 'GENERATE'])).toBeNull();
+  expect(effort('GENERATE')).toBe('high');
+  expect(effort('SMALL')).toBe('low');
+  expect(modelProblem([...ROLES], ['INTERVIEW', 'GENERATE', 'SMALL'])).toBeNull();
 });
 
 test('a model that is not set is named, with where to set it, and stops the run before it starts', () => {
@@ -34,8 +35,18 @@ test('an effort that is not one of the five levels is refused, not passed on', (
   process.env.STUDIO_EFFORT_GENERATE = 'fast';
   expect(() => effort('GENERATE')).toThrow('not one of low, medium, high, xhigh, max');
   expect(modelProblem([], ['GENERATE'])).toContain('STUDIO_EFFORT_GENERATE');
+  delete process.env.STUDIO_EFFORT_SMALL;
+  expect(modelProblem([], ['SMALL'])).toBe('STUDIO_EFFORT_SMALL is not set. Put it in studio/api/.env (see .env.example).');
+  expect(() => effort('SMALL')).toThrow('STUDIO_EFFORT_SMALL is not set');
   delete process.env.STUDIO_EFFORT_INTERVIEW;
   expect(modelProblem([], ['INTERVIEW'])).toBe('STUDIO_EFFORT_INTERVIEW is not set. Put it in studio/api/.env (see .env.example).');
+});
+
+test('a model id is labelled the way people read it, and one that cannot be read is left as it is', () => {
+  expect(modelLabel('claude-sonnet-5-5')).toBe('Sonnet 5.5');
+  expect(modelLabel('claude-haiku-5-5')).toBe('Haiku 5.5');
+  expect(modelLabel('some-local-model')).toBe('some-local-model');
+  expect(modelLabel('')).toBe('');
 });
 
 test('a model with no price has no cost, not another model’s', () => {

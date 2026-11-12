@@ -450,7 +450,7 @@ async function rateFamilies(ctx: Ctx): Promise<Record<string, number>> {
     scores = a.scores;
     return reply('ok — finished; stop here.');
   }));
-  const agent: Agent = { name: 'family judge', model: model('JUDGE'), effort: effort('GENERATE'), maxTurns: 3, system: prompt('plan-family.md'), tools: [rate] };
+  const agent: Agent = { name: 'family judge', model: model('JUDGE'), effort: effort('SMALL'), maxTurns: 3, system: prompt('plan-family.md'), tools: [rate] };
   const { site, voice, design, motion } = ctx.brief;
   const who = { name: site.name, what: site.oneLiner, type: site.type, audience: site.audience, mainAction: site.primaryAction, voice, ...(design.fromPerson ? { lookInThePersonsWords: design.direction } : {}), imagery: design.imagery, motion: motion.level, pages: ctx.brief.pages.map((p) => p.title) };
   const text = `<organisation>\n${JSON.stringify(who)}\n</organisation>\n\n<families>\n${FAMILIES.map((f) => `- ${f.id}: ${f.name}. ${f.idea} Suits: ${f.suits}`).join('\n')}\n</families>\n\nRate every family.`;
@@ -576,7 +576,7 @@ async function main() {
   need('dir');
   const mode = arg('mode') ?? 'build';
   setMaxCost(Number(arg('max-cost') ?? 8));
-  const problem = authProblem() ?? modelProblem(['PLAN', 'JUDGE'], ['GENERATE']);
+  const problem = authProblem() ?? modelProblem(['PLAN', 'JUDGE'], ['GENERATE', 'SMALL']);
   if (problem) { emit({ type: 'error', message: problem, phase: 'plan' }); process.exit(1); }
 
   const brief = readBrief(briefFile);

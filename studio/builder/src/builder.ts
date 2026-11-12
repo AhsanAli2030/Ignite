@@ -8,7 +8,7 @@
  *        [--page <path> --assets <file> --history <file>]
  *
  * `change`: a change the person asked for in the Preview (the request in --feedback), applied to the
- * running app — a fresh Sonnet session that edits the spec and runs app:gen without --seed. `--page`: the page
+ * running app — a fresh session of the change model that edits the spec and runs app:gen without --seed. `--page`: the page
  * the person is looking at; `--assets`: the images they attached (named in the task, never shown to this session);
  * `--history`: the conversation so far (the worker's history.json). It is the fallback
  * for apps the page writers' change agent can't change (pages-run.ts --mode change).

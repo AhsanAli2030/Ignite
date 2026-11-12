@@ -11,8 +11,8 @@ test('the browser a person pointed Studio at reaches every child, since the buil
 });
 
 test('the model and effort each part of Studio runs on reach every child, since the builder reads them and refuses to start without', () => {
-  Object.assign(process.env, { STUDIO_MODEL_PLAN: 'a-model', STUDIO_EFFORT_GENERATE: 'medium' });
-  expect(childEnv()).toMatchObject({ STUDIO_MODEL_PLAN: 'a-model', STUDIO_EFFORT_GENERATE: 'medium' });
+  Object.assign(process.env, { STUDIO_MODEL_PLAN: 'a-model', STUDIO_EFFORT_GENERATE: 'medium', STUDIO_EFFORT_SMALL: 'low' });
+  expect(childEnv()).toMatchObject({ STUDIO_MODEL_PLAN: 'a-model', STUDIO_EFFORT_GENERATE: 'medium', STUDIO_EFFORT_SMALL: 'low' });
 });
 
 test('Studio’s own database, secrets and keys do not', () => {

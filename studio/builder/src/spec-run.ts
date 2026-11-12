@@ -1,7 +1,7 @@
 /**
  * STUDIO Spec runner — the Spec stage: the data model, the workflows, the look and the screens of an approved
  * Brief, written by Claude Agent SDK sessions **in parallel** (a schema agent and a workflows agent, then a
- * screens agent, on Sonnet 5.5; a look agent on Opus 5.5), then checked by the generator, seeded with demo data
+ * screens agent, then a look agent, all on the plan model), then checked by the generator, seeded with demo data
  * (no AI: app:autoseed) and loaded into the app's database (app:data).
  *
  *   bun studio/builder/src/spec-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir>

@@ -1,13 +1,13 @@
 /**
  * STUDIO page writers — the Build of an approved spec that has its look: every page of the screens plan
- * (specs/<slug>/screens.json, approved in the Spec stage) written by Opus writers at the same time, each piece
+ * (specs/<slug>/screens.json, approved in the Spec stage) written by the build model's writers at the same time, each piece
  * (a page, a shared view, an area's header and footer, the 404 page) checked by the generator in-process the
  * moment it lands (checker.ts). What it refuses with one right answer is repaired in code (autofix.ts); the rest
- * by short Sonnet sessions (medium effort; Opus for a last try) in parallel while the writers go on. A piece still
+ * by short sessions of the fix model (the build model for a last try) in parallel while the writers go on. A piece still
  * failing after its fixes stops the build at once. Then the manifest is assembled and the app generated with
  * `app:gen` — no seed: the Spec stage loaded the demo data into the app's database.
  *
- * `--mode change`: a change from the Preview's chat, made by one Sonnet session (medium effort) with the writers'
+ * `--mode change`: a change from the Preview's chat, made by one session of the change model with the writers'
  * tools and a few of its own (new and removed pages, menus, wording, the look, "this needs new data"), from the
  * build's saved prompt. It is told the page the person is looking at (`--page`), the images they attached
  * (`--assets`: it is shown up to four, and told every one's `/media/<file>`) and the conversation so far
@@ -38,7 +38,7 @@ import { fingerprint, type StopKind } from 'studio-shared';
 import { accountProps, completeSeed, optionOf, seedHistory, type SeedIds } from './design-seed.ts';
 import { otherStructures } from './distinct.ts';
 import { authProblem } from './auth.ts';
-import { effort, model as modelFor, modelProblem } from './models.ts';
+import { effort, model as modelFor, modelLabel, modelProblem } from './models.ts';
 import { normalizePhotos, repair } from './autofix.ts';
 import { ChangeShots, type ShotPage } from './change-shots.ts';
 import { PageShots } from './build-shots.ts';
@@ -761,7 +761,7 @@ function pumpFixers() {
 function fixerLane() {
   const on = [...pieces.values()].filter((p) => p.fixing);
   lane('fixer', {
-    label: 'Fixer', model: 'Sonnet 5.5', state: on.length ? 'working' : [...pieces.values()].some((p) => p.attempts) ? 'done' : 'waiting',
+    label: 'Fixer', model: modelLabel(modelFor('FIX')), state: on.length ? 'working' : [...pieces.values()].some((p) => p.attempts) ? 'done' : 'waiting',
     text: on.length ? `Fixing ${on.map(labelOf).join(', ')}` : `${[...pieces.values()].filter((p) => p.attempts).length} pieces repaired`,
   });
 }
@@ -770,7 +770,8 @@ function fixerLane() {
 async function fixPiece(p: Piece) {
   const last = !changing && p.attempts > 2;
   const by = `fixer:${p.attempts}`;
-  announce({ ...p, by: last ? 'Opus' : 'Sonnet' });
+  const modelId = modelFor(last ? 'BUILD' : 'FIX');
+  announce({ ...p, by: modelLabel(modelId).split(' ')[0] });
   // one tool for every kind of piece, so every fixer session reads the same cached prompt
   const put = def(tool('put_fixed', 'Put the piece back fixed, whole: the page, view fragment, header-and-footer object or 404 node list itself (not a string). The reply says whether the checker accepts it.', { piece: NODES }, async ({ piece }) => {
     if (p.kind === 'page') {
@@ -794,7 +795,7 @@ async function fixPiece(p: Piece) {
   }));
   let why: string | undefined;   // the fixer's `stuck`: the cause outside the piece, in the app owner's words
   const agent: Agent = {
-    name: 'fixer', model: modelFor(last ? 'BUILD' : 'FIX'), effort: effort('GENERATE'), maxTurns: 8,
+    name: 'fixer', model: modelId, effort: effort('GENERATE'), maxTurns: 8,
     system: last ? fixSystem.opus : fixSystem.sonnet,
     tools: [put, fixDoneTool((_, said) => { why = cleanReason(said); })],
     ...(fixWarmed ? {} : { onStart: fixWarm }),
@@ -1255,7 +1256,7 @@ function activity() {
 }
 
 async function write(w: Writer, system: string, onStart?: () => void) {
-  lane(w.id, { label: w.label, model: 'Opus 5.5', state: 'working', text: `Starting on ${w.pages.length} page${w.pages.length === 1 ? '' : 's'}` });
+  lane(w.id, { label: w.label, model: modelLabel(modelFor('BUILD')), state: 'working', text: `Starting on ${w.pages.length} page${w.pages.length === 1 ? '' : 's'}` });
   const agent: Agent = {
     name: `writer ${w.id.slice(1)}`, model: modelFor('BUILD'), effort: effort('GENERATE'), maxTurns: w.pages.length * 2 + 8,
     // an hour: the Preview's page changes start from this same prompt (saved by main)
@@ -1943,7 +1944,7 @@ async function end(code: number): Promise<never> {
 }
 
 /**
- * A change to a running app that the page writers built: one Sonnet session (medium effort) with the writers' tools
+ * A change to a running app that the page writers built: one session of the change model with the writers' tools
  * and the change's own, from the build's prompt byte for byte (cached for an hour, so the next change within the
  * hour reads it). It answers questions, sends data changes to the Spec page, and changes pages, menus, words and
  * the look; each piece is checked like the build's, and the running app is regenerated (no seed) as soon as
@@ -2113,7 +2114,7 @@ async function main() {
   const found = readScreens(ROOT, a.slug);
   if (found) plan = adminAccess(found, manifest.backend.roles ?? []);
   else {
-    lane('screens', { label: 'Screens agent', model: 'Sonnet 5.5', state: 'working', text: 'Planning every page and menu' });
+    lane('screens', { label: 'Screens agent', model: modelLabel(modelFor('PLAN')), state: 'working', text: 'Planning every page and menu' });
     const got: { plan?: ScreensPlan } = {};
     const agent = screensAgent(ROOT, { brief, checker, base: () => manifest, users }, { onPlan: (p) => { got.plan = p; } });
     await run(agent, screensTask(brief, manifest.backend.roles ?? [], manifest.backend.entities, Object.values(spec.files), look?.seed?.navigation ?? 'a console with a grouped side menu for staff, and a top header for everyone else', manifest.backend.groups, look?.seed?.account), 'screens');
@@ -2124,7 +2125,7 @@ async function main() {
   }
   for (const p of plan.pages) emit({ type: 'build.page', op: 'put', id: p.id, title: p.title, path: p.path, surface: p.surface, ...(p.roles ? { roles: p.roles } : {}), sketch: [], state: 'planned' });
   checkerLane();
-  lane('fixer', { label: 'Fixer', model: 'Sonnet 5.5', state: 'waiting', text: 'Repairs what the checker finds' });
+  lane('fixer', { label: 'Fixer', model: modelLabel(modelFor('FIX')), state: 'waiting', text: 'Repairs what the checker finds' });
 
   // one prompt for every writer, and one for every fixer: each is cached once and read by the rest
   const context = appContext(spec, look);
@@ -2167,7 +2168,7 @@ async function main() {
     if (!plan.surfaces[s]) continue;
     writers.push({ id: `w${writers.length + 1}`, label: `${areaName(s)} header`, surface: s, pages: [], chrome: true, done: false });
   }
-  for (const w of writers) lane(w.id, { label: w.label, model: 'Opus 5.5', state: 'waiting', text: `${w.pages.length} page${w.pages.length === 1 ? '' : 's'}` });
+  for (const w of writers) lane(w.id, { label: w.label, model: modelLabel(modelFor('BUILD')), state: 'waiting', text: `${w.pages.length} page${w.pages.length === 1 ? '' : 's'}` });
   // the first writer's request writes the prompt cache; the rest start once it streams, and read it
   let warm: () => void = () => {};
   const warmed = new Promise<void>((resolve) => { warm = resolve; setTimeout(resolve, 15_000); });
