@@ -3,7 +3,7 @@
  * pieces (lead lines, one question sentence, answers with a second line), what Studio thinks on the way, and a wait of real length. Off unless a test
  * or the demo asks for it (`_scenario` with `pace`), so every other mock run keeps its short script.
  */
-import type { DimensionKey } from 'studio-shared';
+import type { DimensionKey, SiteDimensionKey } from 'studio-shared';
 
 export type Pace = 'real' | 'slow';
 const g = globalThis as unknown as { __studioPace?: Record<string, Pace> };
@@ -82,6 +82,41 @@ const REAL: Partial<Record<DimensionKey, Shaped>> = {
   },
 };
 
+/**
+ * A website's questions the same way, for the four its scripted interviewer asks first (`site/interviewer.ts`): the rest keep the script's own, which is still a long
+ * sentence, so the page's fallback for a question that runs long is what shows.
+ */
+const SITE: Partial<Record<SiteDimensionKey, Shaped>> = {
+  purpose: {
+    think: ['A visitor decides in seconds whether to stay', 'One clear next step is better than a menu of them'],
+    lead: [],
+    q: 'What should a visitor do before they leave?',
+    s: [{ t: 'Get in touch', d: 'A short form sends you the enquiry' }, { t: 'Book a visit', d: 'They pick a time that suits them' }, { t: 'Buy something' }],
+    label: 'The one thing to do?',
+  },
+  audience: {
+    think: ['People arrive from a search or a recommendation', 'What they hope to find first decides the top of the page'],
+    lead: ['Someone searches for you on their phone at lunch.'],
+    q: 'What are they hoping to find in the first ten seconds?',
+    s: [{ t: 'Where you are and when you open' }, { t: 'What you do and what it costs' }, { t: 'Photos of the work', d: 'Before any words' }],
+    label: 'What do they look for?',
+  },
+  pages: {
+    think: ['A small site needs few pages', 'Each one should answer a question a visitor has'],
+    lead: ['The home page is there already.'],
+    q: 'Which other pages do people need?',
+    s: [{ t: 'About, Services and Contact', d: 'Who you are, what you do, how to reach you' }, { t: 'Work and Contact', d: 'Show the work, then a way to ask' }],
+    label: 'Which other pages?',
+  },
+  voice: {
+    think: ['The words are most of the site', 'A tone is easier to pick than to describe'],
+    lead: [],
+    q: 'How should the site sound when it talks to people?',
+    s: [{ t: 'Warm and plain', d: 'Like a good neighbour' }, { t: 'Formal and precise', d: 'Like a letter from a firm' }, { t: 'Playful' }],
+    label: 'How should it sound?',
+  },
+};
+
 /** What the interviewer says it wrote down for an answer about `dim`, as it would write it live: a few words, Cinder's to say. */
 const NOTES: Partial<Record<DimensionKey, string>> = {
   roles: 'Added to who uses it',
@@ -96,7 +131,7 @@ const NOTES: Partial<Record<DimensionKey, string>> = {
 };
 export const noteFor = (dim: string | null | undefined): string | undefined => (dim ? NOTES[dim as DimensionKey] : undefined);
 
-/** The question about `dim` in its real shape, when the prototype has one written. */
-export const shaped = (dim: string): Shaped | undefined => REAL[dim as DimensionKey];
+/** The question about `dim` of an app (or of a website) in its real shape, when the prototype has one written. */
+export const shaped = (dim: string, site = false): Shaped | undefined => (site ? SITE[dim as SiteDimensionKey] : REAL[dim as DimensionKey]);
 /** What Studio thinks when the script has nothing written for the turn. */
 export const READING = ['Reading it against what the brief already says', 'Looking for what is still missing'];

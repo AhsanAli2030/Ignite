@@ -175,7 +175,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const gen = useRef(0);       // a newer trip for Cinder makes the older one stop where it is
   const cycling = useRef(false);
   const previewing = shownMap !== data;   // the board is drawn for a preview: Cinder keeps to where it is
-  const busy = !!iv.turn || !!p?.thinking;   // Studio is reading an answer, or writing the opening question
+  const busy = iv.reading;   // Studio is reading an answer (this page's own, or a run it follows), or writing the opening question
   const note = iv.turn?.note ?? '';   // what Studio says it wrote down for this answer, when it says so
   const latest = useRef({ open: iv.open, brief, data, answering: iv.answering, site, previewing, busy, note });
   useEffect(() => { latest.current = { open: iv.open, brief, data, answering: iv.answering, site, previewing, busy, note }; });

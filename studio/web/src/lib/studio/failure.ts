@@ -8,6 +8,15 @@ import { z } from 'zod';
 /** The words a failed call carries when the API gave none (the status in brackets): never shown to a person. */
 export const NO_WORDS = 'Request failed';
 
+/** What the API says (a 409) when an answer or a change to the brief comes while Studio is still reading the last one: the words are given back to the person with these. */
+export const STUDIO_BUSY = 'Studio is still reading your last answer.';
+
+/** Whether `e` is that refusal. */
+export const isBusy = (e: unknown) => {
+  const { status, message } = (e ?? {}) as { status?: unknown; message?: unknown };
+  return status === 409 && message === STUDIO_BUSY;
+};
+
 /** Copying to the clipboard was refused (no permission, or a page that is not secure). */
 export const COPY_DENIED = 'Copying isn’t allowed here.';
 

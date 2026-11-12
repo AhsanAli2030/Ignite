@@ -13,7 +13,7 @@ const PAGES = [
 ];
 const MOCK = '/api/mock/studio';
 const READS = [
-  '/projects', '/projects/harbour', '/projects/harbour/brief', '/projects/harbour/messages', '/projects/harbour/jobs', '/projects/harbour/spec', '/projects/harbour/spec/model',
+  '/projects', '/projects/harbour', '/projects/harbour/brief', '/projects/harbour/messages', '/projects/harbour/interview/events', '/projects/harbour/jobs', '/projects/harbour/spec', '/projects/harbour/spec/model',
   '/projects/harbour/spec/file?path=README.md', '/projects/harbour/assets', '/projects/harbour/usage', '/projects/marrowgrain/site', '/projects/ateliertejo/site/outbox',
   '/admin/settings', '/admin/containers', '/jobs/none', '/jobs/none/qa', '/jobs/none/events',
   '/app-preview/harbour', '/app-shot/harbour', '/site-preview/ateliertejo', '/site-shot/ateliertejo',
@@ -21,7 +21,7 @@ const READS = [
 const WRITES: [string, string][] = [
   ['POST', '/jobs/none/cancel'], ['POST', '/jobs/none/continue'], ['POST', '/jobs/none/retry'],
   ['POST', '/projects/none/changes'], ['POST', '/projects/none/changes/none/undo'], ['POST', '/projects/none/assets'], ['DELETE', '/projects/none/assets/none'], ['PATCH', '/projects/none/assets/none'],
-  ['POST', '/projects/none/messages'], ['POST', '/projects/none/brief/approve'], ['POST', '/projects/none/brief/edits'], ['PATCH', '/projects/none/brief'],
+  ['POST', '/projects'], ['POST', '/projects/none/messages'], ['POST', '/projects/none/brief/approve'], ['POST', '/projects/none/brief/edits'], ['PATCH', '/projects/none/brief'],
   ['POST', '/projects/none/spec/approve'], ['POST', '/projects/none/spec/edit'], ['POST', '/projects/none/spec/look'], ['POST', '/projects/none/preview/wake'],
   ['PATCH', '/projects/none'], ['POST', '/admin/containers/none/stop'], ['POST', '/site-preview/none/__forms/none'],
 ];

@@ -14,6 +14,11 @@
  * A turn ends when Studio's question is done, not when its run is: the options unlock at once, and the stream is read on, detached, for what
  * each answer would do to the brief (`question.effects`), which the brief and the map preview (`preview`, `ghost`) while the person points
  * at an answer. A stream that drops after the question is no failure: the question is saved, and the previews come with the next read.
+ *
+ * A run this page did not start (a new project's opening question, a turn another tab sent, a page loaded in the middle of one) is followed: the project says
+ * `thinking`, the page opens the run's events (`followInterview`: from its start, then live) and reads them as it reads a turn of its own (`read`), so the thought line,
+ * the brief, the map and Cinder come alive with no code of their own. Until then the open question is not answerable, and an answer sent meanwhile is refused (409).
+ * A stream that cannot be opened leaves the poll: the thread says Studio is reading until the project stops saying so.
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
@@ -24,10 +29,10 @@ import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { Question, useAnswerKeys } from '@/components/kiln/question';
 import { toast } from '@/components/kiln/toast';
 import type { Message, Project } from '@/lib/mock/studio/schemas';
-import { keys, sendAnswer, useApproveBrief, useBrief, useMessages, useSiteBrief } from '@/lib/studio/api';
+import { followInterview, keys, sendAnswer, useApproveBrief, useBrief, useMessages, useSiteBrief } from '@/lib/studio/api';
 import { Notice } from '@/components/kiln/notice';
 import { Waiting } from '@/components/studio/states/states';
-import { actionFailed, approveFailed, loadFailed } from '@/lib/studio/failure';
+import { STUDIO_BUSY, actionFailed, approveFailed, loadFailed } from '@/lib/studio/failure';
 import { readOf } from '@/lib/studio/reads';
 import { composerMode, type View } from '@/lib/studio/views';
 import { isDecide, lineOf, readThread, samePatch, shortOf, taskOf, type Line } from './line';
@@ -76,6 +81,9 @@ function applied(brief: Brief | SiteBrief, e: Parameters<typeof patchOfEvent>[0]
 }
 
 
+/** Which of `from`'s suggestions `text` is, when it is a pick of one: how the server names a pick. -1: the words were typed, or are the page's own "Decide for me". */
+const pickOf = (text: string, picked: number | undefined, from: Line | null) => (picked !== undefined && from && from.options[picked] === text ? from.at[picked] : -1);
+
 /** `giveBack`: words the page could not keep (a sentence that did not save) go back to the composer. */
 export function useInterviewHost(slug: string, p: Project | undefined, giveBack: (text: string) => void) {
   const qc = useQueryClient();
@@ -86,20 +94,33 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
   /** The answer being pointed at (or picked): the question's id and the option's place in its list. */
   const [preview, setPreview] = useState<{ id: string; i: number } | null>(null);
   const [thought, setThought] = useState<Thought | null>(null);
+  /** This page's own turn has ended, and the project has not yet said it is quiet: what it says of Studio reading is the tail of that turn (the previews), not a run to follow. */
+  const [spent, setSpent] = useState(false);
   const chain = useRef<Promise<boolean>>(Promise.resolve(true));
   const thread = readThread(messages ?? []);
+  // what the thread says while Studio reads a run this page is not part of: the idea when the conversation has no question yet, else an answer
+  const waitTask = messages?.some((m) => m.role === 'STUDIO') ? 'Reading your answer' : 'Reading your idea';
+  const thinking = !!p?.thinking;
+  /** Studio is reading a run this page did not start (and has not joined, or could not): nothing is answerable meanwhile. */
+  const away = thinking && !spent && !turn;
   const answering = !!p && composerMode(p) === 'answer';
-  const open = !turn && answering && thread.last?.options.length ? thread.last : null;
-  const latest = useRef({ last: thread.last, kind: p?.kind });
-  useEffect(() => { latest.current = { last: thread.last, kind: p?.kind }; });
+  const open = !turn && !away && answering && thread.last?.options.length ? thread.last : null;
+  const latest = useRef({ last: thread.last, kind: p?.kind, waitTask });
+  useEffect(() => { latest.current = { last: thread.last, kind: p?.kind, waitTask }; });
+  const following = useRef(false);   // a run this page joined is being read, and has not asked its question yet
+  const tried = useRef(false);   // this run has been followed, or could not be: not again until the project says it is quiet
+  const inRead = useRef(false);   // a run is being read (this page's own, or one it joined)
+  const aborter = useRef<AbortController | null>(null);
+  useEffect(() => () => aborter.current?.abort(), []);
 
   // Studio writes the opening question after the project is made: fetch it, and what it filled in, once it is there
-  const thinking = !!p?.thinking;
   const was = useRef(thinking);
   useEffect(() => {
     if (was.current && !thinking) for (const k of [keys.messages(slug), keys.brief(slug)]) void qc.invalidateQueries({ queryKey: k });
     was.current = thinking;
   }, [thinking, qc, slug]);
+  useEffect(() => { if (!thinking) tried.current = false; }, [thinking]);
+  if (spent && !turn && p && !thinking) setSpent(false);   // the project has read quiet since the turn: the next run it says is not that one's
 
   /** What each answer of a question would do to the brief arrived: it is in the messages from now on (the server stored it before it sent it, so a read in flight cannot take it back out). */
   const keepEffects = (e: Extract<InterviewEvent, { type: 'question.effects' }>) => {
@@ -114,12 +135,21 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     } catch { /* a drop after the question: it is saved, and the previews come with the next read of the messages */ }
   };
 
-  const run = async (text: string, picked?: number) => {
-    const from = latest.current.last;
+  /**
+   * Reads one run of Studio's as a turn: what it thinks, the brief it writes, what it says before the question, the question. The one reader for the page's own
+   * answer (`run`) and for a run it joined (`follow`). `you`: the person's words, which join the thread as the question steps back; none for a run this page did not
+   * start (the words are in the conversation already, and a failure of it is not this page's to toast). `from`: the question being answered. `task`: the thread's first words.
+   * Resolves whether the run went well.
+   */
+  const read = async (stream: AsyncGenerator<InterviewEvent>, start: { you: string; picked?: number; from: Line | null; task: string }) => {
+    const { you, picked, from } = start, own = !!you;
     // a picked option is named to the server by its place among the suggestions; only when it is the answer it says it is
-    const at = picked !== undefined && from && from.options[picked] === text ? from.at[picked] : -1;
+    const at = pickOf(you, picked, from);
     const t0 = Date.now();
-    setTurn({ you: text, picked, folded: false, patches: 0, off: false, said: '', asked: null, from, task: 'Reading your answer', thought: '', secs: null, note: '' });
+    inRead.current = true;
+    if (own) setSpent(true);
+    else following.current = true;
+    setTurn({ you, picked, folded: !own, patches: 0, off: false, said: '', asked: null, from, task: start.task, thought: '', secs: null, note: '' });
     // what the thread says Studio is doing: the latest event's words, a piece's name held long enough to be read, and after a long wait that it is long
     let namedAt = 0, pending = 0, lastThought = '';
     const say = (task: string, hold = false) => {
@@ -129,13 +159,14 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
       if (wait) pending = window.setTimeout(set, wait); else set();
     };
     const spoke = () => { clearTimeout(pending); return Math.max(1, Math.round((Date.now() - t0) / 1000)); };
+    // a run joined in the middle may be past its question: the brief the server has then has the run's patches already, and applying them again would write them twice
+    const saved = () => { const m = qc.getQueryData<Message[]>(keys.messages(slug))?.at(-1); return !own && m?.role === 'STUDIO' && m.suggestions.length > 0; };
     setPreview(at >= 0 && from ? { id: from.id, i: picked! } : null);   // a pick keeps its preview until its patches land; typed words never have one
-    const fold = window.setTimeout(() => setTurn((t) => t && { ...t, folded: true }), 160);   // the pick shows, then steps back
+    const fold = own ? window.setTimeout(() => setTurn((t) => t && { ...t, folded: true }), 160) : 0;   // the pick shows, then steps back
     const site = latest.current.kind === 'SITE';
     let brief: Brief | SiteBrief | null = qc.getQueryData<{ data: Brief | SiteBrief }>(keys.brief(slug))?.data ?? null;
     let ok = true, unsaved = false, seen = 0, why: unknown;
     try {
-      const stream = sendAnswer(slug, text, at >= 0 && from ? { pick: { message: from.id, option: at } } : {});
       for (let r = await stream.next(); !r.done; r = await stream.next()) {
         const e = r.value;
         if (e.type === 'brief.patch') {
@@ -145,7 +176,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
           if (patch) say(taskOf(patch), true);
           const note = typeof e.note === 'string' ? e.note.trim() : '';
           if (note && note.length <= NOTE_MAX) setTurn((t) => t && { ...t, note });   // one that runs long is not Cinder's kind of line: the page's own fact is said
-          if (brief) { const next = applied(brief, e, site); if (next !== brief) setLive((brief = next)); }
+          if (brief && !saved()) { const next = applied(brief, e, site); if (next !== brief) setLive((brief = next)); }
         } else if (e.type === 'interview.thinking') { if (e.text.trim()) { lastThought = e.text.trim(); say(lastThought); setTurn((t) => t && { ...t, thought: lastThought }); } }
         else if (e.type === 'question.delta') { const secs = spoke(); setTurn((t) => t && { ...t, folded: true, said: t.said + e.text, secs: t.secs ?? secs }); }
         else if (e.type === 'question.done') {
@@ -153,6 +184,8 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
           // with its pieces the question is `text` and what streamed was said before it; without, what streamed is the question
           setTurn((t) => t && { ...t, folded: true, secs: t.secs ?? secs, asked: lineOf({ id: e.id, text: e.text ?? t.said, lead: e.lead, details: e.details, suggestions: e.suggestions, label: e.label, about: e.about }) });
           setThought((was) => (lastThought ? { id: e.id, secs: was?.id === e.id ? was.secs : secs, sum: lastThought } : null));
+          following.current = false;   // the question is here: an answer to it is this page's own
+          setSpent(true);   // and what the project says of Studio reading from now is the tail of this run (the previews), not another to follow
           void drain(stream);   // the turn is over here: the run goes on writing the previews, and the next pick never waits for them
           break;
         } else if (e.type === 'error') { ok = false; unsaved = e.code === 'unsaved'; }
@@ -161,15 +194,39 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
       ok = false;
       why = e;
     }
+    following.current = false;
+    inRead.current = false;
     clearTimeout(fold);
     clearTimeout(pending);
-    if (!ok) toast.error(unsaved ? BRIEF_UNSAVED : actionFailed(why, INTERVIEW_READ_FAILED));   // unsaved: what was shown live is taken back when the brief is read again below
+    if (!ok && own) toast.error(unsaved ? BRIEF_UNSAVED : actionFailed(why, INTERVIEW_READ_FAILED));   // unsaved: what was shown live is taken back when the brief is read again below
     await Promise.all([keys.messages(slug), keys.brief(slug), keys.project(slug)].map((k) => qc.invalidateQueries({ queryKey: k })));
     setTurn(null);
     setLive(null);
     setPreview((p) => (p && from && p.id === from.id ? null : p));   // the answered question's preview ends with it; one the pointer has since made on the next question stays
     return ok;
   };
+
+  /** The page's own answer: sent to Studio, and read as it comes. */
+  const run = async (text: string, picked?: number) => {
+    if (following.current) {   // Studio is reading another run here, which the server would refuse this for (409): say so without disturbing what is shown
+      toast.error(STUDIO_BUSY);
+      return false;
+    }
+    const from = latest.current.last, at = pickOf(text, picked, from);
+    return read(sendAnswer(slug, text, at >= 0 && from ? { pick: { message: from.id, option: at } } : {}), { you: text, picked, from, task: 'Reading your answer' });
+  };
+
+  /** A run this page did not start, from its first event: what is already saved is read again first, so that the run's patches are counted once. Not seen to the end is not a failure: the poll goes on. */
+  const follow = async () => {
+    tried.current = true;
+    const ctl = (aborter.current = new AbortController());
+    await Promise.all([keys.messages(slug), keys.brief(slug)].map((k) => qc.invalidateQueries({ queryKey: k })));
+    if (!ctl.signal.aborted && !inRead.current) await read(followInterview(slug, ctl.signal), { you: '', from: null, task: latest.current.waitTask });   // not over an answer of this page's own, sent in the meantime
+  };
+  useEffect(() => {
+    if (away && messages && !tried.current) void follow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follow reads refs
+  }, [away, !!messages]);
 
   /**
    * Words the person wrote into the brief, read by Studio as a change to it: the brief and the map change as it records them (`live`),
@@ -205,6 +262,11 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     turn,
     /** The Brief as Studio is writing it, while a turn streams. */
     live,
+    /** Studio is reading: a turn this page is part of (its own, or a run it joined), or a run it has not joined (yet). */
+    reading: !!turn || away,
+    /** Studio is reading a run this page did not start and is not part of: nothing is answerable, and the thread says what it is reading. */
+    away,
+    waitTask,
     /** The question waiting for an answer to pick. */
     open,
     /** What Studio thought before the question `id`, while that question is on the page. */
@@ -247,7 +309,7 @@ const PLANNING: string[] = ['SPECCING', 'SPEC_READY', 'SPEC_FAILED'];
 
 /** The interview's part of the thread. */
 export function Interview({ project: p, setView }: { project: Project | undefined; setView: (v: View) => void }) {
-  const { slug, thread, turn: t, open, answering, ask, setPreview, read, thought } = useInterview();
+  const { slug, thread, turn: t, open, answering, ask, setPreview, read, thought, away, waitTask } = useInterview();
   const approve = useApproveBrief(slug);
   // what the interview left undecided goes to the plan with the approval: the card says how much (the Brief's own read: no request of its own)
   const card = p?.status === 'DRAFTING' && p.briefReady, site = p?.kind === 'SITE';
@@ -258,7 +320,7 @@ export function Interview({ project: p, setView }: { project: Project | undefine
   useAnswerKeys(open?.options.length ?? 0, (i) => { if (open) void ask(open.options[i], i); }, !!open);
 
   // the answer joins the fold as soon as the question steps back (unless the transcript has it already)
-  const answered = t?.folded && t.from && thread.last?.id === t.from.id ? [...thread.answered, { q: shortOf(t.from), a: t.you }] : thread.answered;
+  const answered = t?.folded && t.you && t.from && thread.last?.id === t.from.id ? [...thread.answered, { q: shortOf(t.from), a: t.you }] : thread.answered;
   const line = t ? (t.folded ? t.asked : t.from) : thread.last;
   const streaming = !!t?.folded && !t.asked;
 
@@ -276,12 +338,12 @@ export function Interview({ project: p, setView }: { project: Project | undefine
           ? <>{thread.first && <YouMsg text={thread.first} />}<div className="flex flex-col">{answered.map((x, i) => <Answered key={i} q={x.q} a={x.a} onClick={p?.briefApproved ? () => setView('brief') : undefined} />)}</div></>
           : <AnsweredFold items={answered}>{thread.first && <YouMsg text={thread.first} />}</AnsweredFold>
         : thread.first && <YouMsg text={thread.first} />}
-      {t?.folded && !t.from && <YouMsg text={t.you} />}
-      {streaming || (p?.thinking && !t)
+      {t?.folded && !t.from && t.you && <YouMsg text={t.you} />}
+      {streaming || (away && !t)
         // Studio is reading: what it is doing, in words that change only when it does something; then what it says before the question, as it is said
         ? (
           <div className="s-turn">
-            {(!t?.said || t.thought) && <StudioLine tight think={{ state: t?.said ? 'done' : 'live', task: t ? t.task : 'Reading your idea', secs: t?.secs ?? 1, sum: t?.thought || undefined }} />}
+            {(!t?.said || t.thought) && <StudioLine tight think={{ state: t?.said ? 'done' : 'live', task: t ? t.task : waitTask, secs: t?.secs ?? 1, sum: t?.thought || undefined }} />}
             {t?.said && <div className="s-lead">{t.said.split('\n').map((l, i, all) => <StudioLine key={i} text={l} streaming={i === all.length - 1} />)}</div>}
           </div>
         )

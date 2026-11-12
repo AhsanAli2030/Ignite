@@ -81,7 +81,7 @@ const moodOf = (p: Project) =>
   isWorking(p) ? 'working'
   : p.status === 'FAILED' || p.status === 'SPEC_FAILED' ? 'help'
   : p.status === 'STOPPED' || p.status === 'ARCHIVED' ? 'asleep'
-  : p.status === 'DRAFTING' ? 'listening'
+  : p.status === 'DRAFTING' ? (p.thinking ? 'working' : 'listening')   // while it reads an answer, or writes the opening question, it is at work
   : 'idle';
 
 /**
@@ -298,7 +298,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
               <StaleNotice thing={threadStale.thing} read={threadStale.read} />
               <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}{changeThread}{held.map((h) => <YouMsg key={h.key} text={h.text} />)}</Thread>
               <div className="s-composer" data-cinder-scope>
-                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && interview.turn ? 'Add more. Studio reads it next' : mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
+                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && interview.turn?.you ? 'Add more. Studio reads it next' : mode === 'answer' && !interview.open && !interview.reading ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
               </div>
             </>,
           }}

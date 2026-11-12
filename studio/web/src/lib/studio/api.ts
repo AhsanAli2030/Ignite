@@ -642,6 +642,16 @@ export const sendAnswer = (slug: string, text: string, opts: { signal?: AbortSig
   streamed(`/projects/${slug}/messages`, text, opts.signal, opts.pick ? { pick: opts.pick } : {});
 
 /**
+ * Follows the interview run under way for the project (its opening, or a turn another page or tab started) and yields its events: all it has sent so far, then
+ * what comes, until it ends. With no run it ends at once. A page reads it as it reads its own turn.
+ */
+export async function* followInterview(slug: string, signal?: AbortSignal): AsyncGenerator<InterviewEvent> {
+  const res = await authed(`${BASE}/projects/${slug}/interview/events`, { signal });
+  if (!res.ok) throw new StudioError('Studio’s interview could not be followed', res.status);
+  for await (const f of frames(res)) yield f as InterviewEvent;
+}
+
+/**
  * Sends words the person wrote into the brief (a sentence of their own, "Take out: …") and yields the events of their being read:
  * `brief.patch` and `coverage`, then `edit.done`. It is not an answer: no question comes back, no message is made.
  */

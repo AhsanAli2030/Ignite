@@ -449,6 +449,17 @@ export function createProject(line: string): Project {
   return projectView(s.projects[s.projects.length - 1]);
 }
 
+/** For tests: a project made since the seed goes away, with its brief and messages, as if it had never been made (the seed's own projects stay). */
+export function forgetProject(slug: string): boolean {
+  const s = db(), i = s.projects.findIndex((p) => p.slug === slug && Date.parse(p.createdAt) > s.seededAt);
+  if (i < 0) return false;
+  s.projects.splice(i, 1);
+  delete s.briefs[slug];
+  delete s.messages[slug];
+  s.jobs = s.jobs.filter((j) => j.slug !== slug);
+  return true;
+}
+
 /** Edit the working Brief: the latest version while unapproved, or a new version after approval. */
 export function patchBrief(slug: string, patches: BriefPatch[] | { data: Brief }): BriefVersion {
   const s = db();

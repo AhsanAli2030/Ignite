@@ -1,6 +1,7 @@
 import { mockRoute, notFound, ok } from '../../_lib';
 import { getProject, projectRow, seenProject } from '@/lib/mock/studio/store';
 import { getSite, rememberOrigin, seenSite, siteRow } from '@/lib/mock/studio/site/store';
+import { live } from '@/lib/mock/studio/runs';
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -10,7 +11,9 @@ export const GET = mockRoute(async (req: Request, { params }: Ctx) => {
   seenSite(slug);
   seenProject(slug);
   const p = getSite(slug) ?? getProject(slug);
-  return p ? ok(p) : notFound('No such project');
+  // Studio is reading while its opening or a turn goes on (an edit is not a wait: it has no thought line)
+  const run = live(slug);
+  return p ? ok(run === 'opening' || run === 'turn' ? { ...p, thinking: true } : p) : notFound('No such project');
 });
 
 export const PATCH = mockRoute(async (req: Request, { params }: Ctx) => {
