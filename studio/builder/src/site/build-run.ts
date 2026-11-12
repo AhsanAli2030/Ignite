@@ -20,6 +20,7 @@ import { cleanReason, siteBriefSchema, type PlanPage, type StopKind, type PlanSe
 import { abort, costStopped, def, reply, run, setMaxCost, type Agent, type AnyTool } from '../agent.ts';
 import { authProblem } from '../auth.ts';
 import { emit, log } from '../events.ts';
+import { effort, model, modelProblem } from '../models.ts';
 import { stopIn, writeStop } from '../stop.ts';
 import { KIT_DIR, arg, need, pageFile, prompt, readAssets, readDirection, readLook, readPlan, siteDir, specDir, writeAtomic } from './common.ts';
 import { loadCheckContext } from './checker.ts';
@@ -31,13 +32,9 @@ import { LiveTypes } from './live-types.ts';
 import { scaffold } from './scaffold.ts';
 import { buildTail, nextBuild, tsc, type TscError } from './typecheck.ts';
 
-const WRITER_MODEL = 'claude-sonnet-5-5'; // the user chose Sonnet 5.5 at medium effort for generation: cost and time
-const FIXER_MODEL = 'claude-sonnet-5-5';
 const MAX_WRITERS = 8;
 /** A writer's tries: after these, the final pass takes over. */
 const MAX_TRIES = 3;
-/** The composition is decided in the Plan, so most writers only implement. These parts set the standard, or have no composition. */
-const EFFORT = { implement: 'medium', decide: 'medium' } as const;   // generation runs at medium effort (the user's choice)
 
 const kitDoc = () => readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8');
 const hash = (v: unknown) => createHash('sha1').update(JSON.stringify(v)).digest('hex').slice(0, 16);
@@ -46,7 +43,7 @@ const pageEvent = (p: { path: string; title: string }, state: SitePageState, ext
 
 /** One thing a writer writes: a section of a page, or the header or footer. */
 type Part = {
-  page: string; id: string; title: string; file: string; component: string; signature: string; effort: 'low' | 'medium';
+  page: string; id: string; title: string; file: string; component: string; signature: string;
   /** Where to look at it on the running site. */
   at: string; target: string;
   stub: string; ask: string;
@@ -75,7 +72,6 @@ function systemPrompt(ctx: Ctx, config: string): string {
 }
 
 function sectionPart(p: PlanPage, s: PlanSection, i: number, header = ''): Part {
-  const key = p.path === '/' && i === 0;
   const near = (x: PlanSection | undefined) => (x ? `${x.kind} on ${x.tone}: ${x.heading.slice(0, 60)}` : 'none');
   const name = componentName(s.id);
   const ask = [
@@ -86,7 +82,7 @@ function sectionPart(p: PlanPage, s: PlanSection, i: number, header = ''): Part 
   ].join('\n\n');
   return {
     page: p.path, id: s.id, title: s.heading.slice(0, 70) || s.kind, file: sectionFile(p.key, s.id), component: name, ask,
-    signature: hash(s), effort: key || !s.composition ? EFFORT.decide : EFFORT.implement,
+    signature: hash(s),
     at: p.path, target: s.id, stub: sectionStubSource(s),
   };
 }
@@ -94,7 +90,7 @@ function sectionPart(p: PlanPage, s: PlanSection, i: number, header = ''): Part 
 function chromeParts(ctx: Ctx): Part[] {
   const home = ctx.plan.pages[0]?.path ?? '/';
   const part = (id: 'header' | 'footer', component: string, title: string, direction: string, stub: string): Part => ({
-    page: 'chrome', id, title, file: `src/site/chrome/${id}.tsx`, component, effort: EFFORT.decide, at: home, target: id, stub,
+    page: 'chrome', id, title, file: `src/site/chrome/${id}.tsx`, component, at: home, target: id, stub,
     signature: hash(direction),
     ask: `Write the site's ${id}: \`src/site/chrome/${id}.tsx\`, exporting \`${component}\`.\n\n<direction>\n${direction || `Follow the design direction's ${id} line.`}\n</direction>`,
   });
@@ -140,7 +136,7 @@ async function writePart(ctx: Ctx, t: Part, system: string, saved: () => void, o
     partEvent(t, 'ready');
     return reply(r.fixed.length ? `ok — repaired ${r.fixed.join(', ')}; finished, stop here.` : 'ok — finished; stop here.');
   }));
-  const agent: Agent = { name: `writer ${t.page === 'chrome' ? t.id : `${t.page} ${t.id}`}`, model: WRITER_MODEL, effort: t.effort, maxTurns: MAX_TRIES + 3, system, tools: [putSection], onStart };
+  const agent: Agent = { name: `writer ${t.page === 'chrome' ? t.id : `${t.page} ${t.id}`}`, model: model('BUILD'), effort: effort('GENERATE'), maxTurns: MAX_TRIES + 3, system, tools: [putSection], onStart };
   partEvent(t, 'writing');
   try {
     await run(agent, t.ask, `${t.page}:${t.id}`);
@@ -214,7 +210,7 @@ async function fix(ctx: Ctx, id: string, problems: string, focus: string[]): Pro
   let finished = false;
   let why: string | undefined;
   const agent: Agent = {
-    name: `fixer ${id}`, model: FIXER_MODEL, effort: 'medium', maxTurns: 24,
+    name: `fixer ${id}`, model: model('FIX'), effort: effort('GENERATE'), maxTurns: 24,
     system: `${prompt('build-fix.md')}\n\n# The kit\n${kitDoc()}`,
     tools: fixerTools(ctx, (stuck) => { finished = true; why = cleanReason(stuck); }),
   };
@@ -382,7 +378,7 @@ async function main() {
   stopIn(dir);   // why it stops (stop.json), for the worker
   const webPort = Number(need('web-port'));
   setMaxCost(Number(arg('max-cost') ?? 8));
-  const problem = authProblem();
+  const problem = authProblem() ?? modelProblem(['BUILD', 'FIX'], ['GENERATE']);
   if (problem) { emit({ type: 'error', message: problem, phase: 'scaffold' }); process.exit(1); }
   const plan = readPlan(slug);
   const look = readLook(slug);

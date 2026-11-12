@@ -270,15 +270,20 @@ export type TokenTotals = { input: number; output: number; cacheRead: number; ca
  * USD per million tokens, as the Agent SDK prices its calls (its cache writes live an hour, at twice the input
  * price), so a running estimate lands on the figure the SDK reports when the call ends.
  */
-export const PRICES: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number }> = {
+export type Price = { input: number; output: number; cacheRead: number; cacheWrite: number };
+export const PRICES: Record<string, Price> = {
   'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 8 },
   'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 4 },
   'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.2 },
 };
 
-/** The API-equivalent cost of one call's usage (the Messages API's `usage` object), with its model's prices. */
-export function estimateCost(model: string, u: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }): number {
-  const p = PRICES[model] ?? PRICES['claude-opus-5-5'];
+/** A model's prices, or null for one Studio has no price for (its cost is then unknown, not a guess). */
+export const priceOf = (model: string): Price | null => PRICES[model] ?? null;
+
+/** The API-equivalent cost of one call's usage (the Messages API's `usage` object), with its model's prices; null when the model has no price. */
+export function estimateCost(model: string, u: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }): number | null {
+  const p = priceOf(model);
+  if (!p) return null;
   return ((u.input_tokens ?? 0) * p.input + (u.output_tokens ?? 0) * p.output + (u.cache_read_input_tokens ?? 0) * p.cacheRead + (u.cache_creation_input_tokens ?? 0) * p.cacheWrite) / 1e6;
 }
 

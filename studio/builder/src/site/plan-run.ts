@@ -29,6 +29,7 @@ import { authProblem } from '../auth.ts';
 import { hexLab } from '../design-seed.ts';
 import { emit, log } from '../events.ts';
 import { supportedFonts } from '../fonts.ts';
+import { effort, model, modelProblem } from '../models.ts';
 import { partialJson } from '../partial-json.ts';
 import { KIT_DIR, ROOT, arg, briefText, need, prompt, readAssets, readBrief, readLook, readPlan, specDir, writeAtomic, writeLook, writePlan } from './common.ts';
 import { checkFile, loadCheckContext, type CheckCtx } from './checker.ts';
@@ -37,10 +38,6 @@ import { FAMILIES, type Family } from './families.ts';
 import { inventFamily } from './invent.ts';
 import { chooseFamily, designRules, directionText, drawDirection, familyForContent, familyOf, history, hueName, isCream, readFullDirection, recentLooks, writeDirection, type Direction } from './seed.ts';
 
-const CONTENT_MODEL = 'claude-sonnet-5-5';
-const LOOK_MODEL = 'claude-sonnet-5-5';       // generation runs on Sonnet 5.5 at medium effort (the user's choice: cost and time)
-const COMPOSER_MODEL = 'claude-sonnet-5-5';
-const JUDGE_MODEL = 'claude-haiku-5-5';
 const MAX_PIECES = 4;
 const OBJECT = z.record(z.string(), z.unknown());
 const FIX_ROUNDS = 2;
@@ -164,7 +161,7 @@ type Ctx = {
 };
 
 const lane = (id: 'content' | 'look', state: 'waiting' | 'working' | 'done' | 'failed', text?: string) =>
-  emit({ type: 'build.agent', id, label: id === 'content' ? 'Pages and words' : 'Art director', model: id === 'content' ? CONTENT_MODEL : LOOK_MODEL, state, text });
+  emit({ type: 'build.agent', id, label: id === 'content' ? 'Pages and words' : 'Art director', model: model('PLAN'), state, text });
 
 /** What an agent is reasoning, as a sentence or two: the live line under its lane. */
 const thinking = (agent: string) => (text: string) => emit({ type: 'site.thinking', agent, text: text.slice(-600) });
@@ -362,7 +359,7 @@ async function composersFinished(ctx: Ctx) {
 async function composer(ctx: Ctx, key: string) {
   const first = ctx.plan.pages.find((p) => p.key === key)!;
   const id = `compose-${key}`;
-  const say = (state: 'working' | 'done' | 'failed', text: string) => emit({ type: 'build.agent', id, label: `Layout: ${first.title}`, model: COMPOSER_MODEL, state, text });
+  const say = (state: 'working' | 'done' | 'failed', text: string) => emit({ type: 'build.agent', id, label: `Layout: ${first.title}`, model: model('PLAN'), state, text });
   const words = wordsOf(first);
   let finished = false;
   const set = def(tool('set_composition', 'Every section\'s composition and tone.', { sections: z.array(z.object({ id: z.string(), composition: z.string(), tone: z.string() })) }, async ({ sections }) => {
@@ -386,7 +383,7 @@ async function composer(ctx: Ctx, key: string) {
     finished = true;
     return reply('ok — finished; stop here.');
   }));
-  const agent: Agent = { name: `composer ${key}`, model: COMPOSER_MODEL, effort: 'medium', maxTurns: 6, system: prompt('plan-compose.md'), tools: [set], summarize: true, onThinking: thinking(id) };
+  const agent: Agent = { name: `composer ${key}`, model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 6, system: prompt('plan-compose.md'), tools: [set], summarize: true, onThinking: thinking(id) };
   const look = ctx.look!;
   const pieces = [...ctx.pieces.keys()].map((f) => f.replace(/\.tsx$/, '')).join(', ');
   const text = [
@@ -453,7 +450,7 @@ async function rateFamilies(ctx: Ctx): Promise<Record<string, number>> {
     scores = a.scores;
     return reply('ok — finished; stop here.');
   }));
-  const agent: Agent = { name: 'family judge', model: JUDGE_MODEL, effort: 'low', maxTurns: 3, system: prompt('plan-family.md'), tools: [rate] };
+  const agent: Agent = { name: 'family judge', model: model('JUDGE'), effort: effort('GENERATE'), maxTurns: 3, system: prompt('plan-family.md'), tools: [rate] };
   const { site, voice, design, motion } = ctx.brief;
   const who = { name: site.name, what: site.oneLiner, type: site.type, audience: site.audience, mainAction: site.primaryAction, voice, ...(design.fromPerson ? { lookInThePersonsWords: design.direction } : {}), imagery: design.imagery, motion: motion.level, pages: ctx.brief.pages.map((p) => p.title) };
   const text = `<organisation>\n${JSON.stringify(who)}\n</organisation>\n\n<families>\n${FAMILIES.map((f) => `- ${f.id}: ${f.name}. ${f.idea} Suits: ${f.suits}`).join('\n')}\n</families>\n\nRate every family.`;
@@ -491,7 +488,7 @@ async function contentAgent(ctx: Ctx) {
   let summary = '';
   let said = false;
   const agent: Agent = {
-    name: 'content agent', model: CONTENT_MODEL, effort: 'medium', maxTurns: 40, system: prompt('plan-content.md'),
+    name: 'content agent', model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 40, system: prompt('plan-content.md'),
     tools: contentTools(ctx, {
       onDone: (s) => { summary = s; },
       // what the plan says about its own choices: told once, as it is finished; no line at all when the agent said nothing
@@ -535,7 +532,7 @@ async function lookAgent(ctx: Ctx, extra = '') {
   const pics = assetsForLook(ctx.slug, ctx.assets);
   let summary = '';
   const agent: Agent = {
-    name: 'art director', model: LOOK_MODEL, effort: 'medium', maxTurns: 20,
+    name: 'art director', model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 20,
     system: `${prompt('plan-look.md')}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}\n\n# The kit your pieces are written on\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`,
     tools: lookTools(ctx, (s) => { summary = s; }),
     images: pics.images,
@@ -557,7 +554,7 @@ async function lookAgent(ctx: Ctx, extra = '') {
 async function editAgent(ctx: Ctx, request: string) {
   let summary = '';
   const agent: Agent = {
-    name: 'plan editor', model: CONTENT_MODEL, effort: 'medium', maxTurns: 30,
+    name: 'plan editor', model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 30,
     system: `${prompt('plan-edit.md')}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}`,
     tools: [...contentTools(ctx, { onDone: (s) => { summary = s; } }), ...lookTools(ctx, () => undefined, { withDone: false }).filter((t) => (t as { name: string }).name === 'adjust_look')],
     onDraft: draftLane,
@@ -579,7 +576,7 @@ async function main() {
   need('dir');
   const mode = arg('mode') ?? 'build';
   setMaxCost(Number(arg('max-cost') ?? 8));
-  const problem = authProblem();
+  const problem = authProblem() ?? modelProblem(['PLAN', 'JUDGE'], ['GENERATE']);
   if (problem) { emit({ type: 'error', message: problem, phase: 'plan' }); process.exit(1); }
 
   const brief = readBrief(briefFile);

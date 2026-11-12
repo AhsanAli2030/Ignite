@@ -12,6 +12,7 @@ import { z } from 'zod';
 import type { Brief, RawEntity, RawRole, RawWorkflow, ScreensPlan } from 'studio-shared';
 import { def, doneTool, reply, zodWhy, type Agent } from './agent.ts';
 import { log } from './events.ts';
+import { effort, model } from './models.ts';
 import { Checker, pointer, stubPage, type Manifest, type Problem } from './checker.ts';
 import { compactEntities, compactWorkflows, demoAccounts, roleWords, type SeedUser } from './context.ts';
 import { screensPack } from './pack.ts';
@@ -21,7 +22,6 @@ import { PLAN_ENTITY_KEYS, ScreensSchema } from './screens-file.ts';
 export { PLAN_ENTITY_KEYS, ScreensSchema, readScreens, screensFile, screensFromManifest, writeScreens } from './screens-file.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const MODEL = 'claude-sonnet-5-5'; // the Spec stage's agents are Sonnet 5.5: fast, structured work
 
 const DEFAULT_THEME = { preset: 'default', font: 'inter' };
 
@@ -257,8 +257,8 @@ export function screensAgent(root: string, ctx: ScreensCtx, on: { onPlan: (plan:
   };
   const agent: Agent = {
     name: 'screens agent',
-    model: MODEL,
-    effort: 'medium',
+    model: model('PLAN'),
+    effort: effort('GENERATE'),
     maxTurns: 16,
     system: `${prompt('spec-screens.md')}\n\n---\n\n${screensPack(root)}`,
     tools: [

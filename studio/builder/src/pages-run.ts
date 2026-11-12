@@ -38,6 +38,7 @@ import { fingerprint, type StopKind } from 'studio-shared';
 import { accountProps, completeSeed, optionOf, seedHistory, type SeedIds } from './design-seed.ts';
 import { otherStructures } from './distinct.ts';
 import { authProblem } from './auth.ts';
+import { effort, model as modelFor, modelProblem } from './models.ts';
 import { normalizePhotos, repair } from './autofix.ts';
 import { ChangeShots, type ShotPage } from './change-shots.ts';
 import { PageShots } from './build-shots.ts';
@@ -54,12 +55,9 @@ import { adminAccess, planManifest, readScreens, screensAgent, screensFromManife
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = process.cwd();
-const WRITER = 'claude-sonnet-5-5'; // the user chose Sonnet 5.5 at medium effort for generation: cost and time
-const FIXER = 'claude-sonnet-5-5'; // and Sonnet 5.5 at medium effort for the checker's findings, in parallel
-const CHANGE_MODEL = 'claude-sonnet-5-5'; // and for the Preview's changes (medium effort): speed matters there
 const WRITERS = 8; // at once: most apps' pages in one wave, about three pages a writer
 const FIXERS = 3;
-/** The pages people judge an app by: written at medium effort; the routine ones (lists, forms, settings) at low. */
+/** The pages people judge an app by: they are written first; the routine ones (lists, forms, settings) after them. */
 const CAREFUL = new Set(['home', 'dashboard', 'record']);
 const prompt = (name: string) => readFileSync(path.join(HERE, '..', 'prompt', name), 'utf8').replace(/^<!--.*?-->\n/, '');
 
@@ -524,7 +522,7 @@ const NOT_FOUND = FrontendSchema.shape.notFound;
 /* ---------- the tools ---------- */
 
 /** A writer's pages; `surface` "*" (a change) may set any area's header and footer. */
-type Writer = { id: string; label: string; surface: string; pages: ScreenPage[]; chrome: boolean; done: boolean; effort: 'low' | 'medium'; summary?: string };
+type Writer = { id: string; label: string; surface: string; pages: ScreenPage[]; chrome: boolean; done: boolean; summary?: string };
 
 const OBJECT = z.record(z.string(), z.unknown());
 const NODES = z.union([z.array(z.unknown()), OBJECT]);
@@ -768,11 +766,11 @@ function fixerLane() {
   });
 }
 
-/** One short session on one piece: Sonnet twice, then Opus once (a change: Sonnet every time), all at medium effort. */
+/** One short session on one piece: the fix model twice, then the build model once (a change: the fix model every time). */
 async function fixPiece(p: Piece) {
-  const model = changing || p.attempts <= 2 ? FIXER : WRITER;
+  const last = !changing && p.attempts > 2;
   const by = `fixer:${p.attempts}`;
-  announce({ ...p, by: model === FIXER ? 'Sonnet' : 'Opus' });
+  announce({ ...p, by: last ? 'Opus' : 'Sonnet' });
   // one tool for every kind of piece, so every fixer session reads the same cached prompt
   const put = def(tool('put_fixed', 'Put the piece back fixed, whole: the page, view fragment, header-and-footer object or 404 node list itself (not a string). The reply says whether the checker accepts it.', { piece: NODES }, async ({ piece }) => {
     if (p.kind === 'page') {
@@ -796,8 +794,8 @@ async function fixPiece(p: Piece) {
   }));
   let why: string | undefined;   // the fixer's `stuck`: the cause outside the piece, in the app owner's words
   const agent: Agent = {
-    name: 'fixer', model, effort: 'medium', maxTurns: 8,
-    system: model === FIXER ? fixSystem.sonnet : fixSystem.opus,
+    name: 'fixer', model: modelFor(last ? 'BUILD' : 'FIX'), effort: effort('GENERATE'), maxTurns: 8,
+    system: last ? fixSystem.opus : fixSystem.sonnet,
     tools: [put, fixDoneTool((_, said) => { why = cleanReason(said); })],
     ...(fixWarmed ? {} : { onStart: fixWarm }),
   };
@@ -1040,8 +1038,8 @@ async function ladder() {
     const bySurface = new Map<string, ScreenPage[]>();
     for (const pg of rewrite) bySurface.set(pg.surface, [...(bySurface.get(pg.surface) ?? []), pg]);
     const writers: Writer[] = [];
-    for (const [sf, pages] of bySurface) writers.push({ id: `r${writers.length + 1}`, label: `${areaName(sf)} (a fresh try)`, surface: sf, pages, chrome: heads.includes(sf), done: false, effort: 'medium' });
-    for (const sf of heads) if (!bySurface.has(sf)) writers.push({ id: `r${writers.length + 1}`, label: `${areaName(sf)} header (a fresh try)`, surface: sf, pages: [], chrome: true, done: false, effort: 'medium' });
+    for (const [sf, pages] of bySurface) writers.push({ id: `r${writers.length + 1}`, label: `${areaName(sf)} (a fresh try)`, surface: sf, pages, chrome: heads.includes(sf), done: false });
+    for (const sf of heads) if (!bySurface.has(sf)) writers.push({ id: `r${writers.length + 1}`, label: `${areaName(sf)} header (a fresh try)`, surface: sf, pages: [], chrome: true, done: false });
     log(`ladder: a fresh rewrite of ${rewrite.length} page(s) and ${heads.length} header(s)`);
     emit({ type: 'note', text: `Writing ${rewrite.length + heads.length} piece${rewrite.length + heads.length === 1 ? '' : 's'} again that didn't pass the first time` });
     await Promise.all(writers.map((w) => write(w, writerPrompt)));
@@ -1201,7 +1199,7 @@ function groupsOf(pl: ScreensPlan, lead?: string): Writer[] {
     const size = Math.ceil(pages.length / n);
     for (let i = 0; i * size < sorted.length; i++) {
       const part = sorted.slice(i * size, (i + 1) * size);
-      out.push({ id: `w${out.length + 1}`, label: `${areaName(s)}${n > 1 ? ` ${i + 1}/${n}` : ''}`, surface: s, pages: part, chrome: i === 0, done: false, effort: 'medium' });
+      out.push({ id: `w${out.length + 1}`, label: `${areaName(s)}${n > 1 ? ` ${i + 1}/${n}` : ''}`, surface: s, pages: part, chrome: i === 0, done: false });
     }
   }
   return out;
@@ -1259,7 +1257,7 @@ function activity() {
 async function write(w: Writer, system: string, onStart?: () => void) {
   lane(w.id, { label: w.label, model: 'Opus 5.5', state: 'working', text: `Starting on ${w.pages.length} page${w.pages.length === 1 ? '' : 's'}` });
   const agent: Agent = {
-    name: `writer ${w.id.slice(1)}`, model: WRITER, effort: w.effort, maxTurns: w.pages.length * 2 + 8,
+    name: `writer ${w.id.slice(1)}`, model: modelFor('BUILD'), effort: effort('GENERATE'), maxTurns: w.pages.length * 2 + 8,
     // an hour: the Preview's page changes start from this same prompt (saved by main)
     cache: '1h',
     system, tools: writerTools(w), onDraft: draftOf(w), onStart,
@@ -2001,10 +1999,10 @@ async function change(a: Args) {
   shots = new ChangeShots({ job: a.job, dir: a.dir, webPort: a.webPort, apiPort: a.apiPort, users: seeded, rolesFor: rolesFor(original) });
 
   designNotes = new DesignNotes(ROOT, a.slug, readJson(path.join(spec.dir, 'look.json')) as LookFile, log);
-  const w: Writer = { id: 'change', label: 'Change', surface: '*', pages: plan.pages, chrome: true, done: false, effort: 'medium' };
+  const w: Writer = { id: 'change', label: 'Change', surface: '*', pages: plan.pages, chrome: true, done: false };
   const tools = [...writerTools(w).filter((t) => t.name !== 'done'), ...changeTools(w)].map(stepped);
   await run({
-    name: 'change', model: CHANGE_MODEL, effort: 'medium', summarize: true, cache: '1h', maxTurns: 40, system, tools,
+    name: 'change', model: modelFor('CHANGE'), effort: effort('GENERATE'), summarize: true, cache: '1h', maxTurns: 40, system, tools,
     onDraft: changeDraft(),
     onThinking: (text) => emit({ type: 'change.thinking', text }),
     onSay: (text) => {
@@ -2079,7 +2077,7 @@ async function main() {
   const a = parseArgs(process.argv.slice(2));
   stopIn(a.dir);
   setMaxCost(a.maxCost);
-  const problem = authProblem();
+  const problem = authProblem() ?? modelProblem(a.mode === 'change' ? ['CHANGE', 'FIX'] : ['BUILD', 'FIX', 'PLAN'], ['GENERATE']);
   if (problem) fail(problem, 1, 'setup');
   try {
     brief = briefSchema.parse(JSON.parse(readFileSync(a.brief, 'utf8')));
@@ -2167,7 +2165,7 @@ async function main() {
   for (const s of new Set(plan.pages.map((p) => p.surface))) {
     if (pieces.has(pieceKey('chrome', s)) || writers.some((w) => w.surface === s && w.chrome)) continue;
     if (!plan.surfaces[s]) continue;
-    writers.push({ id: `w${writers.length + 1}`, label: `${areaName(s)} header`, surface: s, pages: [], chrome: true, done: false, effort: 'medium' });
+    writers.push({ id: `w${writers.length + 1}`, label: `${areaName(s)} header`, surface: s, pages: [], chrome: true, done: false });
   }
   for (const w of writers) lane(w.id, { label: w.label, model: 'Opus 5.5', state: 'waiting', text: `${w.pages.length} page${w.pages.length === 1 ? '' : 's'}` });
   // the first writer's request writes the prompt cache; the rest start once it streams, and read it
@@ -2183,7 +2181,7 @@ async function main() {
   for (let round = 0; round < 2 && !abort.signal.aborted; round++) {
     const left = plan.pages.filter((p) => !pieces.has(pieceKey('page', p.id)));
     if (!left.length) break;
-    const extra: Writer = { id: `w${writers.length + 1 + round}`, label: round ? 'The rest (again)' : 'The rest', surface: left[0].surface, pages: left, chrome: false, done: false, effort: 'medium' };
+    const extra: Writer = { id: `w${writers.length + 1 + round}`, label: round ? 'The rest (again)' : 'The rest', surface: left[0].surface, pages: left, chrome: false, done: false };
     await write(extra, writerSystem);
     await settle();
   }

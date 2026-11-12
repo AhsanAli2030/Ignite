@@ -21,7 +21,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { query, type HookCallback, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { attachmentsNote, briefSchema, dataFingerprint, estimateCost, spendOf, type Brief, type GateKey, type PhaseKey, type RawEntity, type RawWorkflow, type SpecModel, type StepVerb, type TokenTotals } from 'studio-shared';
+import { attachmentsNote, briefSchema, dataFingerprint, estimateCost, priceOf, spendOf, type Brief, type GateKey, type PhaseKey, type RawEntity, type RawWorkflow, type SpecModel, type StepVerb, type TokenTotals } from 'studio-shared';
 import { drawDesignSeed, personOf, seedPrompt, seedSummary, type DesignSeed } from './design-seed.ts';
 import { PageAnnouncer, decodeContent, decodeKey } from './live-pages.ts';
 
@@ -30,6 +30,7 @@ let pages: PageAnnouncer | null = null;
 import { emit, firstSentence, log, parseCheck, parseSeed, responseText, type BuilderEvent } from './events.ts';
 import { checkTool, TOOLS, type GuardContext } from './guard.ts';
 import { authProblem, claudeAuth, claudeEnv } from './auth.ts';
+import { effort, model as modelFor, modelProblem } from './models.ts';
 import { referencePack } from './pack.ts';
 import { quality, type Quality } from './quality.ts';
 import { readAttached } from './uploads.ts';
@@ -37,8 +38,6 @@ import { readScreens, screensFromManifest, writeScreens } from './screens-file.t
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROMPTS = path.join(HERE, '..', 'prompt');
-const MODEL = 'claude-sonnet-5-5'; // the user chose Sonnet 5.5 at medium effort for generation: cost and time
-const CHANGE_MODEL = 'claude-sonnet-5-5'; // and Sonnet 5.5 for the Preview's live changes: speed matters there
 
 type Mode = 'build' | 'fix' | 'review' | 'change';
 type Args = {
@@ -535,7 +534,7 @@ function onMessage(m: SDKMessage, sessionSeen: { id?: string }) {
     const u = (m.message.usage ?? {}) as unknown as Record<string, number | undefined>;
     const before = priced.get(id);
     if (!before) state.turns++;
-    const now = { cost: estimateCost(model, u), input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 };
+    const now = { cost: estimateCost(model, u) ?? 0, input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 };
     priced.set(id, now);
     state.cost += now.cost - (before?.cost ?? 0);
     state.pending += now.cost - (before?.cost ?? 0);
@@ -574,8 +573,8 @@ function onMessage(m: SDKMessage, sessionSeen: { id?: string }) {
 
 /** This run's mode: its spend is labelled with it (a build, a fix round, a visual review, a change). */
 let runMode: Mode = 'build';
-/** The model running, for pricing its usage as it streams. */
-let model = MODEL;
+/** The model running, for pricing its usage as it streams; set once `main` knows the mode. */
+let model = '';
 /** A resumed session reports the cost of its earlier runs again in its result. */
 let resumed = false;
 const priced = new Map<string, { cost: number } & TokenTotals>();
@@ -663,7 +662,6 @@ async function main() {
   const ctx: GuardContext = { root, slug: a.slug, frozen: a.frozen, mode: a.mode };
   const manifest = path.join(root, 'specs', a.slug, `${a.slug}.manifest.json`);
   runMode = a.mode;
-  model = a.mode === 'change' ? CHANGE_MODEL : MODEL;
   resumed = !!a.resume;
   replying = a.mode === 'change' ? { manifest, before: readOr(manifest) } : null;
   pages = new PageAnnouncer(root, { exact: a.mode === 'change' });
@@ -671,8 +669,12 @@ async function main() {
   if (a.mode === 'change') pages.prime(manifest);
   if (a.dryRun) return dryRun(a, ctx), 0;
 
-  const problem = authProblem();
+  const role = a.mode === 'change' ? 'CHANGE' : 'BUILD';
+  const problem = authProblem() ?? modelProblem([role], ['GENERATE']);
   if (problem) fail(problem);
+  model = modelFor(role);
+  // a model with no price adds nothing to the running estimate: the SDK's own total, when the run ends, is what counts
+  if (!priceOf(model)) log(`cost unknown: no price for ${model}`);
   log(`Claude access: ${claudeAuth() === 'subscription' ? 'the Claude subscription logged in on this machine' : 'ANTHROPIC_API_KEY'}`);
   // The brief scales the quality targets in every mode; build mode needs it to exist.
   const brief = a.mode === 'build' ? loadBrief(a.brief) : existsSync(a.brief) ? loadBrief(a.brief) : null;
@@ -722,8 +724,7 @@ async function main() {
     permissionMode: 'default',
     hooks: hooks(ctx, brief),
     thinking: { type: 'adaptive' },
-    // every run is at medium effort: the user chose Sonnet 5.5 at medium for generation (cost and time)
-    effort: 'medium',
+    effort: effort('GENERATE'),
     maxTurns: a.maxTurns,
     maxBudgetUsd: a.maxCost,
     abortController: abort,

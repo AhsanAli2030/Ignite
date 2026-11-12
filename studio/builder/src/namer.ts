@@ -10,8 +10,8 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { spendOf } from 'studio-shared';
 import { authProblem, claudeEnv } from './auth.ts';
+import { effort, model, modelProblem } from './models.ts';
 
-const MODEL = 'claude-sonnet-5-5';
 const SYSTEM = `You name software products. Given what someone wants to build, reply with one product name and nothing else.
 - One to three words, easy to say and remember, and specific to what it does or who it serves.
 - Never the first words of their sentence, never a bare "App", "Website", "Platform", "System" or "Portal".
@@ -36,9 +36,11 @@ async function main() {
   const line = i > -1 ? process.argv[i + 1]?.trim() : '';
   if (!line) process.exit(1);
   if (authProblem()) process.exit(1);
+  const unset = modelProblem(['PLAN'], ['GENERATE']);
+  if (unset) { out({ type: 'error', message: unset }); process.exit(1); }
   for await (const m of query({
     prompt: line.slice(0, 1200),
-    options: { model: MODEL, systemPrompt: process.argv.indexOf('--kind') > -1 && process.argv[process.argv.indexOf('--kind') + 1] === 'site' ? SITE_SYSTEM : SYSTEM, tools: [], settingSources: [], maxTurns: 1, effort: 'low', env: claudeEnv() },
+    options: { model: model('PLAN'), systemPrompt: process.argv.indexOf('--kind') > -1 && process.argv[process.argv.indexOf('--kind') + 1] === 'site' ? SITE_SYSTEM : SYSTEM, tools: [], settingSources: [], maxTurns: 1, effort: effort('GENERATE'), env: claudeEnv() },
   })) {
     if (m.type !== 'result') continue;
     out({ type: 'usage', turns: m.num_turns, costUsd: m.total_cost_usd, spend: spendOf(m.modelUsage) });

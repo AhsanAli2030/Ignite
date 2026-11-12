@@ -33,6 +33,7 @@ import {
 import { DesignSchema, EntitySchema, FrontendSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
 import { costStopped, def, doneTool, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
 import { authProblem } from './auth.ts';
+import { effort, model, modelProblem } from './models.ts';
 import { Checker } from './checker.ts';
 import { readJson } from './context.ts';
 import { displaced, drawSeed, personOf, seedHistory, seedIdsOf, seedPrompt, seedSummary, type DesignSeed, type Person, type SeedIds } from './design-seed.ts';
@@ -44,10 +45,6 @@ import { partialJson } from './partial-json.ts';
 import { lookIssues, paletteOf, recentHueBands, takenLooks } from './distinct.ts';
 import { checkScreens, readScreens, screensAgent, screensTask, writeScreens, type ScreensCtx } from './screens.ts';
 
-const MODEL = 'claude-sonnet-5-5'; // the user chose Sonnet 5.5 for the Spec stage: fast, structured work
-// the look is the most visible part of an app, designed here at medium effort so it is ready about when the data is
-// loaded and the Spec stage doesn't wait on it; Sonnet 5.5, the user's choice for generation (cost and time)
-const LOOK_MODEL = 'claude-sonnet-5-5';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = process.cwd();
 const prompt = (name: string) => readFileSync(path.join(HERE, '..', 'prompt', name), 'utf8').replace(/^<!--.*?-->\n/, '');
@@ -692,7 +689,7 @@ async function finishScreens(a: Args, brief: Brief, agent: Agent | null) {
 async function main() {
   const a = parseArgs(process.argv.slice(2));
   setMaxCost(a.maxCost);
-  const problem = authProblem();
+  const problem = authProblem() ?? modelProblem(['PLAN'], ['GENERATE']);
   if (problem) fail(problem);
   let brief: Brief;
   try {
@@ -703,10 +700,10 @@ async function main() {
   mkdirSync(a.dir, { recursive: true });
   emit({ type: 'phase', phase: 'plan', label: 'Reading the brief' });
 
-  const schemaAgent: Agent = { name: 'schema agent', model: MODEL, system: `${prompt('spec-schema.md')}\n\n---\n\n${dataPack(ROOT)}`, tools: [], maxTurns: 60 };
-  const workflowsAgent: Agent = { name: 'workflows agent', model: MODEL, system: `${prompt('spec-workflows.md')}\n\n---\n\n${workflowPack(ROOT)}`, tools: [], maxTurns: 60, onDraft };
+  const schemaAgent: Agent = { name: 'schema agent', model: model('PLAN'), system: `${prompt('spec-schema.md')}\n\n---\n\n${dataPack(ROOT)}`, tools: [], maxTurns: 60 };
+  const workflowsAgent: Agent = { name: 'workflows agent', model: model('PLAN'), system: `${prompt('spec-workflows.md')}\n\n---\n\n${workflowPack(ROOT)}`, tools: [], maxTurns: 60, onDraft };
   // the editor's prompt is the same for every edit of every app, minutes apart: cached for an hour
-  const editor: Agent = { name: 'editor', model: MODEL, cache: '1h', system: `${prompt('spec-edit.md')}\n\n---\n\n${dataPack(ROOT)}\n\n---\n\n${workflowPack(ROOT)}\n\n---\n\n${designPack(ROOT)}`, tools: [], maxTurns: 40, onDraft };
+  const editor: Agent = { name: 'editor', model: model('PLAN'), cache: '1h', system: `${prompt('spec-edit.md')}\n\n---\n\n${dataPack(ROOT)}\n\n---\n\n${workflowPack(ROOT)}\n\n---\n\n${designPack(ROOT)}`, tools: [], maxTurns: 40, onDraft };
   const briefText = `<brief>\n${JSON.stringify(brief)}\n</brief>`;
 
   // the look: a direction drawn for this app (the person's own description comes first), designed by its agent
@@ -726,7 +723,7 @@ async function main() {
   log(`design direction: ${Object.entries(drawn.ids).map(([k, v]) => `${k}=${v}`).join(' ')}`);
   const dir = direction(designSeed, person);
   const lookAgent: Agent = {
-    name: 'look agent', model: LOOK_MODEL, effort: 'medium', maxTurns: 12, summarize: true, onDraft, onThinking,
+    name: 'look agent', model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 12, summarize: true, onDraft, onThinking,
     system: `${prompt('spec-look.md')}\n\n---\n\n${designPack(ROOT)}`, tools: lookTools(a.slug, dir.summary),
   };
   lookAgent.tools.push(doneTool(() => (lookDone = true)));

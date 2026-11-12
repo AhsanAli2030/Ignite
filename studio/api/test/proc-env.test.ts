@@ -10,6 +10,11 @@ test('the browser a person pointed Studio at reaches every child, since the buil
   expect(childEnv().STUDIO_CHROME).toBe('/opt/chrome/chrome');
 });
 
+test('the model and effort each part of Studio runs on reach every child, since the builder reads them and refuses to start without', () => {
+  Object.assign(process.env, { STUDIO_MODEL_PLAN: 'a-model', STUDIO_EFFORT_GENERATE: 'medium' });
+  expect(childEnv()).toMatchObject({ STUDIO_MODEL_PLAN: 'a-model', STUDIO_EFFORT_GENERATE: 'medium' });
+});
+
 test('Studio’s own database, secrets and keys do not', () => {
   Object.assign(process.env, { DATABASE_URL: 'mysql://root:root@localhost/studio', JWT_ACCESS_SECRET: 's', ANTHROPIC_API_KEY: 'k', PORT: '3201' });
   const env = childEnv({ EXTRA: '1' });

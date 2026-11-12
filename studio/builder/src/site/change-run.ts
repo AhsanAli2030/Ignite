@@ -19,6 +19,7 @@ import { costStopped, def, reply, run, setMaxCost, zodWhy, type Agent } from '..
 import { authProblem } from '../auth.ts';
 import { emit, log } from '../events.ts';
 import { supportedFonts } from '../fonts.ts';
+import { effort, model, modelProblem } from '../models.ts';
 import { partialJson } from '../partial-json.ts';
 import { launch, newContext, shoot } from '../shoot.ts';
 import { KIT_DIR, ROOT, arg, need, pageFile, prompt, readAssets, readLook, readPlan, siteDir, specDir, writeAtomic } from './common.ts';
@@ -27,7 +28,6 @@ import { SiteFiles, Snapshot } from './files.ts';
 import { syncAssets, writeGenerated } from './scaffold.ts';
 import { tsc } from './typecheck.ts';
 
-const MODEL = 'claude-sonnet-5-5';
 const MAX_SHOTS = 4;
 const OBJECT = z.record(z.string(), z.unknown());
 
@@ -145,7 +145,7 @@ const deepMerge = (a: unknown, b: unknown): unknown => {
 
 async function main() {
   setMaxCost(Number(arg('max-cost') ?? 4));
-  const problem = authProblem();
+  const problem = authProblem() ?? modelProblem(['CHANGE'], ['GENERATE']);
   if (problem) { emit({ type: 'error', message: problem, phase: 'pages' }); process.exit(1); }
   const p0 = readPlan(slug);
   const l0 = readLook(slug);
@@ -294,7 +294,7 @@ async function main() {
   }
 
   const agent: Agent = {
-    name: 'change agent', model: MODEL, effort: 'medium', maxTurns: 40, summarize: true,
+    name: 'change agent', model: model('CHANGE'), effort: effort('GENERATE'), maxTurns: 40, summarize: true,
     system: `${prompt('change.md')}\n\n# The kit\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`,
     tools,
     onSay: (text) => emit({ type: 'say', text }),

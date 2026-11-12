@@ -11,13 +11,13 @@ import { MOTION_EFFECTS, type SiteAsset, type SiteBrief } from 'studio-shared';
 import { def, reply, run, type Agent } from '../agent.ts';
 import { log } from '../events.ts';
 import { supportedFonts } from '../fonts.ts';
+import { effort, model } from '../models.ts';
 import { KIT_DIR, ROOT, prompt } from './common.ts';
 import { AXES, MIN_DIFFERENT, axesText, closest, fingerprintText, isFingerprint, rulesFrom, tooClose, type Fingerprint } from './axes.ts';
 import { FAMILIES, type Family } from './families.ts';
 import type { Direction } from './seed.ts';
 import { fingerprintOf, history, recentLooks } from './seed.ts';
 
-const MODEL = 'claude-sonnet-5-5'; // the user chose Sonnet 5.5 at medium effort for generation: cost and time
 /** Refused for being too close this many times, the furthest attempt stands: a site always gets made. */
 const TRIES = 3;
 const TONES = ['canvas', 'surface', 'ink', 'accent'] as const;
@@ -91,7 +91,7 @@ export async function inventFamily(slug: string, brief: SiteBrief, assets: SiteA
   }));
 
   const system = `${prompt('plan-family-invent.md').replace('{{AXES}}', axesText())}\n\n## Fonts\n${fontLine}\n\n# Two families as examples of the standard expected. Don't copy them\n${examples(past.length)}\n\n# The kit\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`;
-  const agent: Agent = { name: 'family inventor', model: MODEL, effort: 'medium', maxTurns: TRIES + 4, system, tools: [set] };
+  const agent: Agent = { name: 'family inventor', model: model('PLAN'), effort: effort('GENERATE'), maxTurns: TRIES + 4, system, tools: [set] };
   const unique = [...new Map(prints.map((p) => [fingerprintText(p), p])).keys()];
   const used = [...new Set(past.slice(0, 8).flatMap((d) => (d.ids?.font ? [d.ids.font] : [])))];
   const accents = recentLooks(slug).slice(0, 4).map((r) => r.look.palette.light.accent);

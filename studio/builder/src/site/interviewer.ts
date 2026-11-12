@@ -25,9 +25,9 @@ import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/cla
 import { z } from 'zod';
 import { SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, applySitePatch, heldTwins, keepDepth, previewEffects, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, spendOf, type BriefPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { authProblem, claudeEnv } from '../auth.ts';
+import { effort, model, modelProblem } from '../models.ts';
 import { supportedFonts } from '../fonts.ts';
 
-const MODEL = 'claude-sonnet-5-5'; // fast chat turns: the user chose Sonnet 5.5 for speed
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SYSTEM = readFileSync(path.join(HERE, '..', '..', 'prompt', 'site', 'interviewer.md'), 'utf8').replace(/^<!--.*?-->\n/, '') +
   `\n\n## Fonts\nOnly these typefaces exist; when the person names one, record the closest key as written here in design.typeface: ${supportedFonts(process.cwd()).join(', ')}.`;
@@ -297,7 +297,7 @@ async function main() {
   const i = process.argv.indexOf('--input');
   if (i === -1 || !process.argv[i + 1]) { log('usage: site/interviewer.ts --input <file.json>'); process.exit(1); }
   if (modeAt !== -1 && !edit) { log('usage: site/interviewer.ts --input <file.json> [--mode edit]'); process.exit(1); }
-  const problem = authProblem();
+  const problem = authProblem() ?? modelProblem(['INTERVIEW'], ['INTERVIEW']);
   if (problem) { out({ type: 'error', message: problem }); process.exit(1); }
 
   const raw = JSON.parse(readFileSync(process.argv[i + 1], 'utf8'));
@@ -309,7 +309,7 @@ async function main() {
   for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => abort.abort());
 
   const options: Options = {
-    model: MODEL,
+    model: model('INTERVIEW'),
     cwd: process.cwd(),
     settingSources: [], // no CLAUDE.md, no project settings: the interviewer's rules are its own
     systemPrompt: edit ? SYSTEM + EDIT_ADDENDUM : SYSTEM,
@@ -320,7 +320,7 @@ async function main() {
     strictMcpConfig: true,
     permissionMode: 'default',
     thinking: { type: 'adaptive' },
-    effort: 'medium', // sharper, industry-aware questions; a few seconds slower per turn
+    effort: effort('INTERVIEW'),
     maxTurns: edit ? 4 : 10,
     abortController: abort,
     env: claudeEnv(),

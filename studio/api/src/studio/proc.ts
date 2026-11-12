@@ -10,7 +10,8 @@ export type Running = { child: ChildProcess; done: Promise<number> };
 
 /**
  * What a child may inherit from this process: the shell basics, never Studio's own .env, and where the browser is (`STUDIO_CHROME`: the builder's
- * pictures and a website's page checks launch it, and its default is a macOS path, so on any other machine every child needs to be told).
+ * pictures and a website's page checks launch it, and its default is a macOS path, so on any other machine every child needs to be told),
+ * and which model and effort each part of Studio runs on (`STUDIO_MODEL_*`, `STUDIO_EFFORT_*`: the builder reads them, and none is a secret).
  */
 const INHERIT = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR', 'TERM', 'STUDIO_CHROME'];
 
@@ -23,7 +24,7 @@ const INHERIT = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR', '
 export function childEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(process.env)) {
-    if (v !== undefined && (INHERIT.includes(k) || k.startsWith('LC_'))) env[k] = v;
+    if (v !== undefined && (INHERIT.includes(k) || k.startsWith('LC_') || k.startsWith('STUDIO_MODEL_') || k.startsWith('STUDIO_EFFORT_'))) env[k] = v;
   }
   return { ...env, ...extra };
 }

@@ -6,9 +6,10 @@
  */
 import { createSdkMcpServer, query, tool, type Options, type SdkMcpToolDefinition } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { estimateCost, PRICES, spendOf, type ModelSpend, type TokenTotals } from 'studio-shared';
+import { estimateCost, priceOf, spendOf, type ModelSpend, type TokenTotals } from 'studio-shared';
 import { claudeEnv } from './auth.ts';
 import { emit, log } from './events.ts';
+import { effort } from './models.ts';
 
 /* ---------- tools ---------- */
 
@@ -137,6 +138,9 @@ function logged(a: Agent): AnyTool[] {
   }));
 }
 
+/** The models this process has said it cannot price, so each is said once. */
+const unpriced = new Set<string>();
+
 type Usage = Record<string, number | undefined> & { cache_creation?: { ephemeral_5m_input_tokens?: number; ephemeral_1h_input_tokens?: number } };
 
 /** One query of an agent; resumes its session when it has one. Throws a readable error when stopped. */
@@ -152,7 +156,7 @@ export async function run(a: Agent, text: string, runId: string) {
     strictMcpConfig: true,
     permissionMode: 'default',
     thinking: a.summarize ? { type: 'adaptive', display: 'summarized' } : { type: 'adaptive' },
-    effort: a.effort ?? 'medium',
+    effort: a.effort ?? effort('GENERATE'),
     maxTurns: a.maxTurns,
     abortController: abort,
     includePartialMessages: true, // live drafts, and a heartbeat for Studio's stall watchdog
@@ -180,11 +184,16 @@ export async function run(a: Agent, text: string, runId: string) {
       w5m: Math.max(before?.w5m ?? 0, u.cache_creation?.ephemeral_5m_input_tokens ?? 0),
       w1h: Math.max(before?.w1h ?? 0, u.cache_creation?.ephemeral_1h_input_tokens ?? 0),
     };
-    // PRICES has the hour's write rate (2× input); a 5-minute write costs 1.25× input
-    const price = PRICES[a.model] ?? PRICES['claude-opus-5-5'];
+    // the prices have the hour's write rate (2× input); a 5-minute write costs 1.25× input. A model with no price
+    // adds nothing to the running estimate: the SDK's own total, when the query ends, is what the project is charged.
+    const price = priceOf(a.model);
+    if (!price && !unpriced.has(a.model)) {
+      unpriced.add(a.model);
+      log(`cost unknown: no price for ${a.model}`);
+    }
     const now = {
       ...tokens, ...ttl,
-      cost: estimateCost(a.model, { input_tokens: tokens.input, output_tokens: tokens.output, cache_read_input_tokens: tokens.cacheRead, cache_creation_input_tokens: tokens.cacheWrite }) - (ttl.w5m * (price.cacheWrite - 1.25 * price.input)) / 1e6,
+      cost: price ? (estimateCost(a.model, { input_tokens: tokens.input, output_tokens: tokens.output, cache_read_input_tokens: tokens.cacheRead, cache_creation_input_tokens: tokens.cacheWrite }) ?? 0) - (ttl.w5m * (price.cacheWrite - 1.25 * price.input)) / 1e6 : 0,
     };
     priced.set(id, now);
     estimate += now.cost - (before?.cost ?? 0);
