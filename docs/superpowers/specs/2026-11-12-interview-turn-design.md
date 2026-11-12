@@ -94,7 +94,7 @@ Motion: the task text swaps with a 200 ms opacity cross-fade and 2 px blur, `--e
 - **Truthful mood.** `working` whenever Studio is thinking: a turn, and the opening (idle today).
 - **No travel on send.** It works where it already waits: the question's note on the map, or the composer, directly under the thought line.
 - **Paced by real events.** It glances at each new thought (`attend`), hops to each piece as it is written (built), nods when the question lands (built), then waits by the new question (built). A quiet stream is a quiet Cinder.
-- It never speaks. Reduced motion: moods only.
+- It says a few words (Part 3). Reduced motion: moods only, and its tag appears with no scale.
 
 ### What makes it true
 

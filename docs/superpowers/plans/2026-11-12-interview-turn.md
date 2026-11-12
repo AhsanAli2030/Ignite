@@ -71,8 +71,8 @@ Role of each constant today: interviewers → `INTERVIEW`; namer, spec (`MODEL`,
   - `THOUGHT_MAX = 120`, `NOTE_MAX = 48`
   - `sayable(text: unknown, max: number): string | null` — trimmed text, or null when it is not a string, is empty, is longer than `max`, contains `<` or `` ` ``, or matches `/update_brief|preview_answers|\bask tool\b|\btools?\b|\bschema\b|\bjson\b|\bpatch(es)?\b|\blint\b|\bdimension\b|\bcoverage\b|\benum\b|\blifecycles?\b/i`
   - `lastSentence(text: string): string` — the newest whole sentence (ends in `.`, `?` or `!`), `''` when there is none yet
-  - `readLead(raw: unknown): string[] | null` — a list of 1–3 non-empty strings, else null
-  - `readDetails(raw: unknown, count: number): (string | null)[] | null` — a list of exactly `count` entries, each a non-empty string or null, with at least one string; else null
+  - `readAskLead(raw: unknown): string[] | null` — a list of 1–3 non-empty strings, else null
+  - `readAskDetails(raw: unknown, count: number): (string | null)[] | null` — a list of exactly `count` entries, each a non-empty string or null, with at least one string; else null
   - `overLimit(piece: { lead?: string[]; question: string; suggestions: { label: string; detail?: string }[] }): string | null` — the first limit broken, as a sentence the model can act on ("The question is 31 words; ask it in at most 18."), else null
   - `Message` rows gain `lead Json?` and `details Json?` (schema text in the spec).
 
@@ -109,7 +109,7 @@ Role of each constant today: interviewers → `INTERVIEW`; namer, spec (`MODEL`,
 - Test: `api/test/interview-turn.test.ts`
 
 **Interfaces:**
-- Consumes: the lines of Task 3; `sayable`, `readLead`, `readDetails`, `THOUGHT_MAX`, `NOTE_MAX` (Task 2).
+- Consumes: the lines of Task 3; `sayable`, `readAskLead`, `readAskDetails`, `THOUGHT_MAX`, `NOTE_MAX` (Task 2).
 - Produces: the `InterviewEvent` stream of the spec's UI Contract; `addMessage(projectId, m)` where `m` may carry `lead?: string[]` and `details?: (string | null)[]`; `Asked = { question, lead, dimension, suggestions, details, label, about }`.
 
 - [ ] **Step 1: Write the checks** in `interview-turn.test.ts` (it drives `run` with a fake interviewer process): a `thinking` line "Two directors sign above $10,000." is emitted as `interview.thinking`; one that says "I will call update_brief" is not emitted; a patch line with `note: 'Noted as a rule'` is emitted with the note, and with a 60-character note it is emitted without one; an `ask` line with a lead streams the lead lines through `question.delta` (joined by `\n`), saves a message whose `text` is the question, `lead` and `details` are the lists, and emits `question.done` with `text`, `lead`, `details`; an `ask` line with no lead streams nothing and still emits `text`; a stored message whose `lead` is `"x"` is served with `lead: null` (Review Focus 2).
