@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Message as MessageRow, Project as ProjectRow } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { applyPick, askedOf, hookChain, noteOf, questionHooks, sayAsked, thoughtOf, transcriptOf, type Asked as AskedOf, type AnswerPick, type Hooks } from '../interview-ask';
+import { applyPick, askedOf, detailOf, hookChain, noteOf, questionHooks, sayAsked, thoughtOf, transcriptOf, type Asked as AskedOf, type AnswerPick, type Hooks } from '../interview-ask';
 import { InterviewError, saveTurn } from '../interview-error';
 import { REPO, SITE_INTERVIEWER_ENTRY, claudeChildEnv, claudeProblem } from '../paths';
 import { killGroup, spawnGroup } from '../proc';
@@ -122,6 +122,8 @@ export class SiteInterviewService {
 
     const rows = await this.prisma.message.findMany({ where: { projectId: project.id }, orderBy: { createdAt: 'asc' } });
     const answer = [...rows].reverse().find((m) => m.role === 'PERSON')?.text ?? project.oneLiner ?? '';
+    // the second line of the suggestion the answer is, when it is one as written (a pick, or the same words typed): the question is the message just before the answer
+    const answerDetail = detailOf(rows[rows.map((m) => m.role).lastIndexOf('PERSON') - 1], answer);
     const picked = await applyPick(this.prisma, rows, pick ?? null, (patches) => this.sites.writeBrief(project, { patches }), emit, (why) => this.log.warn(`a picked suggestion's effects did not apply for ${project.slug}: ${why}`));
     const cur = await this.projects.latestBrief(project.id);
     if (!cur) throw new InterviewError('This project has no brief');
@@ -137,7 +139,7 @@ export class SiteInterviewService {
       emit,
       log: (why) => this.log.warn(`${why} (${project.slug})`),
     });
-    const got = await this.run(project, { brief, version: cur.version, transcript, answer, ...(picked ? { picked } : {}) }, [], label, 'Send your answer again.', emit, signal, asking.hooks);
+    const got = await this.run(project, { brief, version: cur.version, transcript, answer, ...(answerDetail ? { answerDetail } : {}), ...(picked ? { picked } : {}) }, [], label, 'Send your answer again.', emit, signal, asking.hooks);
     const msg = asking.message;
     if (msg) return msg;   // the turn stands from the question on
     if (got.aborted) throw new InterviewError('The answer was cancelled.');

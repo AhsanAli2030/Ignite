@@ -185,16 +185,58 @@ describe('what Studio says while it works, and the question in pieces', () => {
     expect(got.at(-1)).toMatchObject({ text: FIRST_QUESTION.text });
   });
 
-  test('the interviewer gets each question’s lead in the transcript, and a picked answer’s detail', async () => {
-    const question = { ...msg('STUDIO', 'Who signs?', 1, 'rules'), suggestions: ['One', 'Two'], lead: ['Two directors sign above $10,000.'], details: [null, 'Both must sign'], effects: [null, [patch]] as unknown };
-    const rows = [msg('PERSON', 'Bookings for six clinics', 0), question, msg('PERSON', 'Two', 2)];
-    rows[2] = { ...rows[2], text: 'Two' };
-    const w = world('APP', rows, emptyBrief());
-    await w.svc().turn(w.project, events().emit, undefined, { message: 'm1', option: 1 });
-    const input = run.started[0].input as { transcript: { lead?: string[] }[]; picked?: { option: number; detail?: string } };
+  /** A question with a lead and a second line for its second answer, and the person's answer to it. */
+  const questioned = (answer: string, effects: unknown = null) => [
+    msg('PERSON', 'Bookings for six clinics', 0),
+    { ...msg('STUDIO', 'Who signs?', 1, 'rules'), suggestions: ['One', 'Two'], lead: ['Two directors sign above $10,000.'], details: [null, 'Both must sign'], effects },
+    msg('PERSON', answer, 2),
+  ];
+  type Input = { transcript: { lead?: string[]; detail?: string }[]; picked?: { option: number; detail?: string }; answerDetail?: string };
+
+  test('the interviewer gets each question’s lead in the transcript', async () => {
+    const w = world('APP', questioned('Two'), emptyBrief());
+    await w.svc().turn(w.project, events().emit);
+    const input = run.started[0].input as Input;
     expect(input.transcript[1].lead).toEqual(['Two directors sign above $10,000.']);
     expect(input.transcript[0]).not.toHaveProperty('lead');
-    expect(input.picked).toMatchObject({ option: 1, detail: 'Both must sign' });
+  });
+
+  test('a picked answer sends its detail as answerDetail whether or not its effects applied; picked itself has none', async () => {
+    const effect = { path: patch.path, value: patch.value };
+    const applied = world('APP', questioned('Two', [null, [effect]]), emptyBrief());
+    await applied.svc().turn(applied.project, events().emit, undefined, { message: 'm1', option: 1 });
+    const withEffects = run.started[0].input as Input;
+    expect(withEffects.picked).toEqual({ option: 1, applied: [effect] });   // the effects applied, and no detail rides on picked
+    expect(withEffects.answerDetail).toBe('Both must sign');
+
+    const bare = world('APP', questioned('Two'), emptyBrief());   // a pick whose effects were never stored
+    await bare.svc().turn(bare.project, events().emit, undefined, { message: 'm1', option: 1 });
+    const noEffects = run.started[1].input as Input;
+    expect(noEffects.picked).toBeUndefined();
+    expect(noEffects.answerDetail).toBe('Both must sign');
+  });
+
+  test('a typed answer that is not a suggestion as written, or whose suggestion has no second line, sends no answerDetail', async () => {
+    const typed = world('APP', questioned('Two, but one for small amounts'), emptyBrief());
+    await typed.svc().turn(typed.project, events().emit);
+    const plain = world('APP', questioned('One'), emptyBrief());   // a suggestion, with no second line
+    await plain.svc().turn(plain.project, events().emit);
+    const opening = world('APP', [msg('PERSON', 'Bookings for six clinics', 0)], emptyBrief());   // no question before it
+    await opening.svc().turn(opening.project, events().emit);
+    for (const r of run.started) expect(r.input).not.toHaveProperty('answerDetail');
+    expect(run.started).toHaveLength(3);
+  });
+
+  test('a past picked answer in the transcript carries its detail, in a turn and in an edit', async () => {
+    const rows = [...questioned('Two'), msg('STUDIO', 'Who is told?', 3), msg('PERSON', 'The manager', 4)];
+    const w = world('APP', rows, emptyBrief());
+    await w.svc().turn(w.project, events().emit);
+    const input = run.started[0].input as Input;
+    expect(input.transcript.map((m) => m.detail)).toEqual([undefined, undefined, 'Both must sign', undefined]);
+    expect(input.answerDetail).toBeUndefined();   // the latest answer, "The manager", is not a suggestion
+
+    await w.svc().edit(w.project, 'Take out: nothing', events().emit);
+    expect((run.started[1].input as Input).transcript.map((m) => m.detail)).toEqual([undefined, undefined, 'Both must sign', undefined, undefined]);
   });
 
   test('a stored lead or details that are not a lead or details are served as null, a good one as it is', () => {
@@ -239,6 +281,15 @@ describe('SiteInterviewService.turn', () => {
     expect(got.find((e) => e.type === 'brief.patch')).toMatchObject({ note: 'Noted who it is for' });
     expect(got.at(-1)).toMatchObject({ text: 'Which pages do people need?', lead: ['Most visitors are neighbours.'], details: ['Who you are', null] });
     expect(w.created[0]).toMatchObject({ lead: ['Most visitors are neighbours.'], details: ['Who you are', null] });
+  });
+
+  test('a website’s turn sends the picked answer’s detail the same way', async () => {
+    const question = { ...msg('STUDIO', 'Which pages?', 1, 'pages'), suggestions: ['About', 'Contact'], details: ['Who you are', null] };
+    const w = world('SITE', [msg('PERSON', 'A site for a bakery', 0), question, msg('PERSON', 'About', 2)], emptySiteBrief());
+    await w.svc().turn(w.project, events().emit, undefined, { message: 'm1', option: 0 });
+    const input = run.started[0].input as { answerDetail?: string; picked?: unknown };
+    expect(input.answerDetail).toBe('Who you are');
+    expect(input.picked).toBeUndefined();
   });
 
   test('the same label and ref, over a website’s pages; a label without a ref, and a ref without a label, are kept as they come', async () => {

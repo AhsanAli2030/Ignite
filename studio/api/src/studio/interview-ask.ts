@@ -33,11 +33,18 @@ export function askedOf<D extends string>(e: Record<string, unknown>, question: 
   return { question, lead: readAskLead(e.lead) ?? [], dimension, suggestions, details, ...cleanAsk(e) };
 }
 
-/** What a transcript line tells the interviewer: who said it, its words, and for Studio's questions the lead said before them. */
-export function transcriptOf(rows: Pick<MessageRow, 'role' | 'text' | 'dimension' | 'lead'>[]) {
-  return rows.map((m) => {
-    const lead = readAskLead(m.lead);
-    return { role: m.role, text: m.text, dimension: m.dimension, ...(lead ? { lead } : {}) };
+/** The second line of the suggestion of `question` whose label is exactly `answer` (stored, read with `readAskDetails`); null when it has none: the question has no details, the answer is not one of its suggestions as written, or that suggestion has no second line. */
+export function detailOf(question: { suggestions: unknown; details: unknown } | undefined, answer: string): string | null {
+  const suggestions = Array.isArray(question?.suggestions) ? (question!.suggestions as unknown[]) : [];
+  const at = suggestions.indexOf(answer);
+  return at < 0 ? null : (readAskDetails(question!.details, suggestions.length)?.[at] ?? null);
+}
+
+/** What a transcript line tells the interviewer: who said it, its words, for Studio's questions the lead said before them, and for a person's answer that picked a suggestion the second line it had (`detailOf` the question just before it). */
+export function transcriptOf(rows: Pick<MessageRow, 'role' | 'text' | 'dimension' | 'lead' | 'suggestions' | 'details'>[]) {
+  return rows.map((m, i) => {
+    const lead = readAskLead(m.lead), detail = m.role === 'PERSON' ? detailOf(rows[i - 1], m.text) : null;
+    return { role: m.role, text: m.text, dimension: m.dimension, ...(lead ? { lead } : {}), ...(detail ? { detail } : {}) };
   });
 }
 
@@ -69,13 +76,13 @@ export function readPick(raw: unknown): AnswerPick | null {
  * the answer replies to is the latest STUDIO message and `pick.message`, the answer's words are that message's suggestion as written, its
  * stored effects have a set for it, and the brief takes that set (`write`: a conflict, a refusal or a busy brief makes it not apply, which
  * is no error). Then the patches are emitted at once and the message's effects are cleared, so a retry of a turn that failed does not
- * apply them twice. Returns what was applied (and the second line the picked suggestion had, as `detail`), or null: the answer is then read as typed, as it always was.
+ * apply them twice. Returns what was applied, or null: the answer is then read as typed, as it always was.
  * `rows`: the project's messages in order, the answer (the person's last message) last.
  */
 export async function applyPick(
-  db: Pick<PrismaService, 'message'>, rows: Pick<MessageRow, 'id' | 'role' | 'text' | 'suggestions' | 'effects' | 'details'>[], pick: AnswerPick | null,
+  db: Pick<PrismaService, 'message'>, rows: Pick<MessageRow, 'id' | 'role' | 'text' | 'suggestions' | 'effects'>[], pick: AnswerPick | null,
   write: (patches: BriefPatch[]) => Promise<unknown>, emit: (e: InterviewEvent) => void, log: (why: string) => void,
-): Promise<{ option: number; applied: BriefPatch[]; detail?: string } | null> {
+): Promise<{ option: number; applied: BriefPatch[] } | null> {
   const answer = rows.at(-1), question = rows.at(-2);
   if (!pick || answer?.role !== 'PERSON' || question?.role !== 'STUDIO' || question.id !== pick.message) return null;
   const suggestions = Array.isArray(question.suggestions) ? (question.suggestions as string[]) : [];
@@ -90,8 +97,7 @@ export async function applyPick(
   }
   for (const p of applied) emit({ type: 'brief.patch', ...p });
   await db.message.update({ where: { id: question.id }, data: { effects: Prisma.DbNull } });
-  const detail = readAskDetails(question.details, suggestions.length)?.[pick.option];
-  return { option: pick.option, applied, ...(detail ? { detail } : {}) };
+  return { option: pick.option, applied };
 }
 
 /** What a turn does the moment the interviewer says it: `ask` gets the question and the patches written so far, `effects` what each suggestion would do. */
