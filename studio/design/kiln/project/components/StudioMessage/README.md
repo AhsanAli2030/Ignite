@@ -45,6 +45,8 @@ Technical adds the mono meta line in the summary and the page path on the chip. 
 - `k-msg--folded`: a fold of earlier turns (a button, and a summary that opens the turns): the opened summary keeps their full width and edges.
 - `k-msg--tight`: a thought that sits close to what follows it: no gap under a thought with no words under it (steps, a card follow), and words under a closed summary 4px closer.
 - A `k-steps` placed in the summary (`k-msg__sum-body > .k-steps`) sits in its column: its glyphs line up with the thought's chevron.
+- `k-turn`: one turn of a conversation, top to bottom: the thought, what is said before the question, the question. A column with 12px between its parts (closer than two turns are). Inside it the thought has no gap under it, and its live form may take two lines (the dot sits 1px down, the task wraps and is cut after the second, `text-wrap: pretty`); each new task comes in over 200ms (`ease-out`) from opacity 0 and a 2px blur, and with reduced motion it just changes.
+- `k-lead`: the lines said before a question, one `k-msg` each, a column with 8px between them.
 
 
 ## Markup

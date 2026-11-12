@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
+import { cn } from '@/lib/utils';
 import { Icon } from './icon';
 
 export type AnsweredItem = {
@@ -13,9 +14,9 @@ export type AnsweredItem = {
 /**
  * The questions already answered, folded into one disclosure ("6 answers", Kiln's `k-msg__done` on a `k-msg`) over one
  * `k-answered` line each: the question in `text-muted` (cut with an ellipsis, tooltip holds it) and the answer under it.
- * `children` come first inside it (the person's opening words).
+ * `children` come first inside it (the person's opening words). `full` shows each question whole, up to two lines (see `Answered`).
  */
-export function AnsweredFold({ items, onOpen, children }: { items: AnsweredItem[]; onOpen?: (i: number, item: AnsweredItem) => void; children?: ReactNode }) {
+export function AnsweredFold({ items, onOpen, full, children }: { items: AnsweredItem[]; onOpen?: (i: number, item: AnsweredItem) => void; full?: boolean; children?: ReactNode }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   return (
@@ -32,7 +33,7 @@ export function AnsweredFold({ items, onOpen, children }: { items: AnsweredItem[
         <div className="k-msg__clip">
           <div className="-mx-2 mb-2 flex flex-col gap-1">
             {children}
-            {items.map((it, i) => <Answered key={i} q={it.q} a={it.a} onClick={onOpen && (() => onOpen(i, it))} />)}
+            {items.map((it, i) => <Answered key={i} full={full} q={it.q} a={it.a} onClick={onOpen && (() => onOpen(i, it))} />)}
           </div>
         </div>
       </div>
@@ -42,9 +43,9 @@ export function AnsweredFold({ items, onOpen, children }: { items: AnsweredItem[
 
 /**
  * One answered question as a line: a check, the question, the answer. With `onClick` it is a button (it opens what the answer
- * wrote); without, plain text.
+ * wrote); without, plain text. `full` (Kiln's `k-answered--full`) shows the question whole, up to two lines, not cut to one: for a question that has no short form of its own.
  */
-export function Answered({ q, a, onClick }: { q: string; a: string; onClick?: () => void }) {
+export function Answered({ q, a, full, onClick }: { q: string; a: string; full?: boolean; onClick?: () => void }) {
   const inner = <><Icon name="check" size="sm" /><span><span className="k-answered__q" data-trunc="">{q}</span><span className="k-answered__a">{a}</span></span></>;
-  return onClick ? <button type="button" className="k-answered" onClick={onClick}>{inner}</button> : <div className="k-answered cursor-default hover:bg-transparent">{inner}</div>;
+  return onClick ? <button type="button" className={cn('k-answered', full && 'k-answered--full')} onClick={onClick}>{inner}</button> : <div className={cn('k-answered', full && 'k-answered--full', 'cursor-default hover:bg-transparent')}>{inner}</div>;
 }

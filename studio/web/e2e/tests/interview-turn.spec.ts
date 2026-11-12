@@ -66,7 +66,7 @@ test.describe('the interview turn', () => {
         const ask = document.querySelector('.s-thread .k-question__title')?.textContent ?? '';
         out.push({
           think: th?.querySelector('.k-msg__think .k-msg__task')?.textContent?.trim() ?? '',
-          lead: [...(th?.querySelectorAll('.s-lead .k-msg') ?? [])].map((m) => m.textContent ?? '').join('').trim(),
+          lead: [...(th?.querySelectorAll('.k-lead .k-msg') ?? [])].map((m) => m.textContent ?? '').join('').trim(),
           ask: !!ask,
         });
         if (ask.startsWith('What does it pass through')) { clearInterval(t); resolve(out); }
@@ -87,7 +87,7 @@ test.describe('the interview turn', () => {
     await page.keyboard.press('1');
     await expect(title(page)).toHaveText(NEXT, { timeout: 20_000 });
     // the lead is said before the question, a line each
-    await expect(thread(page).locator('.s-lead .k-msg')).toHaveText('An appointment starts when it is booked.');
+    await expect(thread(page).locator('.k-lead .k-msg')).toHaveText('An appointment starts when it is booked.');
     const h = (await title(page).boundingBox())!.height, line = parseFloat(await title(page).evaluate((el) => getComputedStyle(el).lineHeight));
     expect((await thread(page).boundingBox())!.width).toBeLessThanOrEqual(420);
     expect(Math.round(h / line)).toBeLessThanOrEqual(3);
@@ -327,11 +327,11 @@ test.describe('the interview turn', () => {
       await open(page);
       await input(page).fill('Text them a new time');
       await input(page).press('Enter');
-      await expect(thread(page).locator('.s-lead .k-msg')).toContainText('An appointment starts when');   // two deltas, said
+      await expect(thread(page).locator('.k-lead .k-msg')).toContainText('An appointment starts when');   // two deltas, said
       await expect(task(page).or(thread(page).locator('.k-msg__think'))).toBeVisible();
       cut.release();   // the socket is cut here
       await expect(page.locator('.k-toast')).toHaveCount(1);
-      await expect(thread(page).locator('.s-lead', { hasText: 'An appointment starts when' })).toHaveCount(0);
+      await expect(thread(page).locator('.k-lead', { hasText: 'An appointment starts when' })).toHaveCount(0);
       await expect(thread(page).locator('.k-msg__think')).toHaveCount(0);
       await expect(input(page)).toHaveValue('Text them a new time');
       await expect(title(page)).toHaveText('When a patient misses an appointment, what should happen?');

@@ -351,23 +351,23 @@ export function Interview({ project: p, setView }: { project: Project | undefine
         ? !p?.briefApproved || (PLANNING.includes(p.status) && answered.length <= LISTED)
           // while the plan is made and waits for its approval, a few answers are listed as site-plan.html lists them (each opens the Brief); more, and every later stage, fold into one line
           // and while the interview goes on every answer stays in sight, with what was asked: what a person said is never put away while they are still saying it
-          ? <>{thread.first && <YouMsg text={thread.first} />}<div className="flex flex-col">{answered.map((x, i) => <Answered key={i} q={x.q} a={x.a} onClick={p?.briefApproved ? () => setView('brief') : undefined} />)}</div></>
-          : <AnsweredFold items={answered}>{thread.first && <YouMsg text={thread.first} />}</AnsweredFold>
+          ? <>{thread.first && <YouMsg text={thread.first} />}<div className="flex flex-col">{answered.map((x, i) => <Answered key={i} full q={x.q} a={x.a} onClick={p?.briefApproved ? () => setView('brief') : undefined} />)}</div></>
+          : <AnsweredFold full items={answered}>{thread.first && <YouMsg text={thread.first} />}</AnsweredFold>
         : thread.first && <YouMsg text={thread.first} />}
       {t?.folded && !t.from && t.you && <YouMsg text={t.you} />}
       {streaming || (away && !t && !probing)
         // Studio is reading: what it is doing, in words that change only when it does something; then what it says before the question, as it is said
         ? (
-          <div className="s-turn">
+          <div className="k-turn">
             {(!t?.said || (t.thought && t.you)) && <StudioLine tight think={{ state: t?.said ? 'done' : 'live', task: t ? t.task : waitTask, secs: t?.secs ?? 1, sum: t?.thought || undefined }} />}
-            {t?.said && <div className="s-lead">{t.said.split('\n').map((l, i, all) => <StudioLine key={i} text={l} streaming={i === all.length - 1} />)}</div>}
+            {t?.said && <div className="k-lead">{t.said.split('\n').map((l, i, all) => <StudioLine key={i} text={l} streaming={i === all.length - 1} />)}</div>}
           </div>
         )
         : line && !p?.briefApproved && (answering && line.options.length
           ? (
-            <div className="s-turn" key={line.id}>
+            <div className="k-turn" key={line.id}>
               {thought?.id === line.id && <StudioLine tight think={{ state: 'done', task: '', secs: thought.secs, sum: thought.sum }} />}
-              {(line.preface || line.lead.length > 0) && <div className="s-lead">{[line.preface, ...line.lead].filter(Boolean).map((l, i) => <StudioLine key={i} text={l} />)}</div>}
+              {(line.preface || line.lead.length > 0) && <div className="k-lead">{[line.preface, ...line.lead].filter(Boolean).map((l, i) => <StudioLine key={i} text={l} />)}</div>}
               <Question className="s-ask" title={line.text} options={line.options.map((o, i) => ({ t: o, d: line.details[i] ?? undefined, quiet: isDecide(o) }))} onPick={(i) => void ask(line.options[i], i)} onPreview={(i) => setPreview(i === null ? null : { id: line.id, i })} locked={(!!t && !t.asked) || probing} picked={t && !t.asked ? (t.picked ?? null) : null} enter={line === t?.asked} />
             </div>
           )

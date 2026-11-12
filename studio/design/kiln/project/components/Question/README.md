@@ -15,6 +15,9 @@ A question asks one thing about the person's business and offers two to five ans
 - **Answered:** the choice takes a 1.5px `ink` edge and a check; the others step back to 45% opacity while Studio writes it into the brief.
 - **Collapsed:** the question leaves (fade and 4px rise, `dur-exit`) and a `k-answered` line takes its place: the question on one line in `text-muted` (truncated, full text in the tooltip) and the answer below. Click it to change the answer.
 
+## Variants
+- `k-answered--full` on the `k-answered` line: the question is shown whole, up to two lines, and cut after the second (not after one). For a question that has no short form of its own.
+
 ## Motion
 Choosing never animates: keys and clicks land at once. The next question's answers enter staggered 35ms apart (`dur-enter`, `ease-out`).
 

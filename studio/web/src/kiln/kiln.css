@@ -450,6 +450,7 @@ textarea.k-input { height: auto; min-height: 76px; padding: 8px 10px; resize: ve
 @media (hover: hover) and (pointer: fine) { .k-answered:hover, .k-answered.is-hover { background: var(--surface-hover); } }
 .k-answered > .k-i { margin-top: 2px; color: var(--text-muted); }
 .k-answered__q { display: block; color: var(--text-muted); font-size: 13px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* one line; the full question is in the tooltip */
+.k-answered--full .k-answered__q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }   /* a question shown whole takes two lines, not one cut after a few words */
 .k-answered__a { display: block; color: var(--text); }
 
 /* ---------- specimen layout (previews only) ---------- */
@@ -599,6 +600,19 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
 .k-msg__chip .k-i { color: var(--text-muted); }
 /* the page name (and its path in Technical) truncates; the tooltip holds it whole */
 .k-msg__page { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* one turn of a conversation, top to bottom: what Studio thought, what it says before the question, the question. Closer together than two turns are */
+.k-turn { display: flex; flex-direction: column; gap: 12px; }
+.k-turn > .k-msg > .k-msg__think { margin-bottom: 0; }
+/* the lines said before a question, a line each */
+.k-lead { display: flex; flex-direction: column; gap: 8px; }
+/* a thought is a sentence, and a conversation is narrow: in a turn the live one takes two lines before it is cut */
+.k-turn .k-msg__live { align-items: start; }
+.k-turn .k-msg__dot { margin-top: 1px; }
+.k-turn .k-msg__task { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: pretty; }
+/* what Studio is doing changes every second or two: the new words come in out of a slight blur, so the line reads as one thing changing, not two swapping */
+@keyframes k-msg-task-in { from { opacity: 0; filter: blur(2px); } }
+.k-turn .k-msg__task { animation: k-msg-task-in 200ms var(--ease-out); }
 .k-msg__path { margin-left: 6px; color: var(--text-muted); font: 400 11px/16px var(--font-mono); }
 .k-msg__chip:not(.k-msg__chip--static):active, .k-msg__chip.is-active { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) { .k-msg__chip:not(.k-msg__chip--static):hover, .k-msg__chip.is-hover { background: var(--surface-hover); color: var(--text); } }
@@ -688,6 +702,8 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
 .k-approval[data-state="done"] { grid-template-rows: 0fr 1fr; background: transparent; box-shadow: inset 0 0 0 1px transparent, 0 4px 16px -4px transparent; }
 .k-approval[data-state="done"] .k-approval__full { opacity: 0; filter: blur(2px); visibility: hidden; transition-delay: 0s, 0s, var(--dur-base); }
 .k-approval[data-state="done"] .k-approval__done { opacity: 1; filter: none; visibility: visible; transition-delay: 0s; }
+/* cards that are done are a thread's history, one line each: two in a row read as a list, not as two turns (4px apart, against the thread's 20px between turns) */
+.k-approval[data-state="done"] + .k-approval[data-state="done"] { margin-top: -16px; }
 
 /* =====================================================================
    ChangeCard
@@ -886,6 +902,7 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
    ===================================================================== */
 @media (prefers-reduced-motion: reduce) {
   .k-msg__caret, .k-msg__dot .k-live { animation: none; }
+  .k-turn .k-msg__task { animation: none; }
   .k-msg__done .k-i, .k-err__more .k-i { transition: none; }
   .k-msg__sum, .k-err__raw, .k-step__subwrap, .k-change__foot, .k-approval, .k-err, .k-notice-slot { transition-property: opacity, background-color, box-shadow; }
   .k-msg__done:active, .k-msg__chip:active, .k-step__link:active, .k-change__page:active, .k-err__more:active, .k-notice__action:active { transform: none !important; }

@@ -18,6 +18,7 @@ Set with `data-state`.
 - **waiting:** as above.
 - **approving:** the primary swaps to a check and "Approved" with `Kiln.swap` and holds for a beat.
 - **done:** the card folds to one `k-answered` line ("Plan approved · 6 screens") that opens what was approved. Ground, edge and shadow fade out. A long line truncates with an ellipsis.
+- Two **done** cards in a row read as one list, not as two turns: the second sits 4px under the first (`margin-top: -16px` against the thread's 20px between turns).
 - Buttons take the Button states; the card adds none.
 
 ## Motion
