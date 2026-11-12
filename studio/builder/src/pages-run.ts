@@ -683,7 +683,7 @@ function writerTools(w: Writer): AnyTool[] {
 const fixQueue: string[] = [];
 const fixRuns = new Set<Promise<void>>();
 let fixers = 0;
-let fixSystem = { sonnet: '', opus: '' };
+let fixSystem = '';
 
 function queueFix(p: Piece) {
   if (!fixQueue.includes(p.key)) fixQueue.push(p.key);
@@ -796,7 +796,7 @@ async function fixPiece(p: Piece) {
   let why: string | undefined;   // the fixer's `stuck`: the cause outside the piece, in the app owner's words
   const agent: Agent = {
     name: 'fixer', model: modelId, effort: effort('GENERATE'), maxTurns: 8,
-    system: last ? fixSystem.opus : fixSystem.sonnet,
+    system: fixSystem,
     tools: [put, fixDoneTool((_, said) => { why = cleanReason(said); })],
     ...(fixWarmed ? {} : { onStart: fixWarm }),
   };
@@ -1988,7 +1988,7 @@ async function change(a: Args) {
     writeFileSync(saved, system);
   }
   const rest = system.slice(system.indexOf('\n\n---\n\n') + 7);
-  fixSystem = { sonnet: `${prompt('build-fix.md')}\n\n---\n\n${rest}`, opus: `${prompt('build-fix.md')}\n\n---\n\n${rest}` };
+  fixSystem = `${prompt('build-fix.md')}\n\n---\n\n${rest}`;
 
   const at = a.page?.replace(/[\u0000-\u001f]/g, '').slice(0, 300) || undefined;
   lookingAt = at ? pageAtPath(at) : null;
@@ -2131,7 +2131,7 @@ async function main() {
   const context = appContext(spec, look);
   const pack = pagesPack(ROOT);
   const writerSystem = `${prompt('build-pages.md')}\n\n---\n\n${pack}\n\n---\n\n${context}`;
-  fixSystem = { sonnet: `${prompt('build-fix.md')}\n\n---\n\n${pack}\n\n---\n\n${context}`, opus: `${prompt('build-fix.md')}\n\n---\n\n${pack}\n\n---\n\n${context}` };
+  fixSystem = `${prompt('build-fix.md')}\n\n---\n\n${pack}\n\n---\n\n${context}`;
   log(`writer prompt: ${writerSystem.length.toLocaleString()} characters`);
   // the Preview's page changes start from this prompt, byte for byte, so their first request reads this cache
   const saved = path.join(ROOT, 'studio-data', 'prompts', `${a.slug}.writer.md`);

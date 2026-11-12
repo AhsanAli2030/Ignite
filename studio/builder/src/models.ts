@@ -30,7 +30,7 @@ export function effort(group: EffortGroup): Effort {
   return v as Effort;
 }
 
-/** A model id as people read it: its family and version ("Sonnet 5.5"). An id this cannot read comes back as it is. */
+/** A model id as people read it: its family and version, capitalised and dotted. An id this cannot read comes back as it is. */
 export function modelLabel(id: string): string {
   const m = /^claude-([a-z]+)-(\d+)-(\d+)$/.exec(id);
   return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : id;

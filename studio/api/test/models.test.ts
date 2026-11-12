@@ -55,8 +55,8 @@ test('a model with no price has no cost, not another model’s', () => {
   expect(estimateCost('claude-sonnet-5-5', { input_tokens: 1_000_000 })).toBeGreaterThan(0);
 });
 
-test('no model name is written in the builder or the API, outside the price table', () => {
+test('no model name, id or family, is written in the builder or the API (the price table is in studio/shared)', () => {
   const here = import.meta.dir;
-  const found = spawnSync('grep', ['-rnE', 'claude-(opus|sonnet|haiku|fable)', path.join(here, '../../builder/src'), path.join(here, '../src')], { encoding: 'utf8' });
+  const found = spawnSync('grep', ['-rniE', 'claude-(opus|sonnet|haiku|fable)|opus|sonnet|haiku|fable', path.join(here, '../../builder/src'), path.join(here, '../src')], { encoding: 'utf8' });
   expect(found.stdout).toBe('');
 });
