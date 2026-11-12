@@ -2368,7 +2368,6 @@ test.describe('Cinder: says', () => {
     expect(flight.length, 'it hopped').toBeGreaterThan(15);
     const on = fs.filter((f) => f.shown === '');
     for (const f of on) {
-      if (f === flight[0]) continue;                     // the frame that takes off: the mode is the air's, the body has not left its perch yet, and the tag goes with the body's first frame of air
       expect(f.mode, 'a tag that is shown is shown at rest').toBe('rest');
       expect(f.side).toBe('right');
       expect(Math.abs(beside(f)), `the tag is ${GAP} px off the body's edge in the frame that draws the body (${f.left} for a base at ${f.bx})`).toBeLessThanOrEqual(1);
@@ -2379,15 +2378,22 @@ test.describe('Cinder: says', () => {
     expect(on.some((f) => Math.abs(f.bx - ax) < 3), 'beside Cinder at A').toBe(true);
     expect(on.filter((f) => Math.abs(f.bx - bx) < 3).length, 'beside Cinder at B, from the landing').toBeGreaterThan(10);
     // out while it is in the air: told to go (shown "no") in the first frame of the air, and drawn as nothing from 130 ms in (out over 120 ms)
-    for (const f of flight.slice(1)) expect(f.shown, 'out in the air').toBe('no');
+    for (const f of fs.filter((q) => q.mode !== 'rest')) expect(f.shown, `out in every frame that is not at rest, the first of the air included (frame at ${Math.round(f.t - fs[0].t)} ms, ${f.mode})`).toBe('no');
+    // and back only once it rests: the first frame the tag is shown after the flight is a frame at rest, at or after the landing
+    const landed = fs.findIndex((f, i) => f.mode === 'rest' && fs[i - 1]?.mode === 'air');
+    expect(landed, 'it landed').toBeGreaterThan(0);
+    const back = fs.findIndex((f, i) => i >= landed && f.shown === '');
+    expect(back, 'the tag comes back').toBeGreaterThanOrEqual(landed);
+    for (const f of fs.slice(fs.indexOf(flight[0]), landed)) expect(f.shown, 'out from the push-off until it has landed').toBe('no');
     for (const f of flight.filter((q) => q.t - flight[0].t > 130)) expect(f.op, 'drawn as nothing').toBeLessThan(0.02);
     await page.evaluate(() => window.Kiln.cinder.live().hush());
   });
 
-  test('carried, the tag is out; put down, it is back beside Cinder', async ({ page }) => {
+  test('carried, the tag is out; put down, it is back beside Cinder, and only once it rests: no frame shows it in a hand or in the air', async ({ page }) => {
     await room(page);
     await say(page, 'Updated', { ms: 20_000 });
     await expect(saying(page)).toHaveAttribute('data-shown', '');
+    await recordTag(page);
     const g = await grab(page);
     await glide(page, g.at, [g.at[0] + 140, g.at[1] - 80], 12, 12);
     await sleep(300);
@@ -2398,6 +2404,16 @@ test.describe('Cinder: says', () => {
     await still(page);
     await sleep(500);
     await expect(saying(page)).toHaveAttribute('data-shown', '');
+    const fs = await stopTag(page);
+    expect(fs.some((f) => f.mode === 'drag') && fs.some((f) => f.mode === 'air'), 'it was carried and it fell').toBe(true);
+    for (const f of fs) {
+      if (f.mode === 'rest') continue;
+      expect(f.shown, `out in every frame in a hand or in the air (${f.mode} at ${Math.round(f.t - fs[0].t)} ms)`).toBe('no');
+    }
+    const on = fs.filter((f) => f.shown === '');
+    for (const f of on) { expect(f.mode, 'shown only at rest').toBe('rest'); expect(Math.abs(beside(f)), 'and beside the body in that frame').toBeLessThanOrEqual(1); }
+    const lastNotRest = fs.map((f) => f.mode).lastIndexOf('air'), back = fs.findIndex((f, i) => i > lastNotRest && f.shown === '');
+    expect(back, 'it comes back after the fall, once it rests').toBeGreaterThan(lastNotRest);
     const [bx, side] = await page.evaluate((anchor) => {
       const m = new DOMMatrix(getComputedStyle(document.querySelector('.k-cinder-live__body')!).transform), t = new DOMMatrix(getComputedStyle(document.querySelector('[data-cinder-says]')!).transform);
       return [m.m41 + anchor[0], t.m41] as const;

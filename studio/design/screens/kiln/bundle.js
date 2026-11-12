@@ -976,7 +976,7 @@
           x0 = cx0 + sc[0]; y0 = cy0 + sc[1]; h = launch(x0, y0).h;
         }
       } else if (inBox && !o.v) h = boxedH(seat.el, y0, d0.y, h, !!o.inPlace);
-      st.mode = 'air'; st.lean = 0; flying = { seat: seat, box: inBox, v: o.v ? o.v.slice() : null };
+      st.mode = 'air'; st.lean = 0; flying = { seat: seat, box: inBox, v: o.v ? o.v.slice() : null }; tagAt();   // (the tag is out from the moment it is in the air)
       var ok = await anim(TC + ms, function (P, dt) {
         var T = P * (TC + ms), inC = T < TC, p = TC ? Math.max(0, (T - TC) / ms) : P;   // T ms into the push and the arc; p: how far along the arc
         if (inC && s0 && s0.el.isConnected) { var q = seatPt(s0); cox = q.x - q0.x; coy = q.y - q0.y; if (o.from && o.from.isConnected) src = rect(o.from); }   // as at rest, a perch that moves carries it
@@ -1109,7 +1109,7 @@
     function pickUp() {
       cut(); dragging = true; dozing = false; pressed = false; onward = false;
       st.x += slack.x.value; st.y += slack.y.value; slack.set(0, 0);   // what was left of an easing is where it is now
-      st.mode = 'drag'; st.pose = 'stretch'; st.off = [0, 0]; st.squint = false; st.ground = null; flying = null;
+      st.mode = 'drag'; st.pose = 'stretch'; st.off = [0, 0]; st.squint = false; st.ground = null; flying = null; tagAt();
       down.ox = st.x - down.x; down.oy = st.y - down.y;              // the grab, from where it is drawn now: whatever moved it since the press, nothing snaps
       hang.set(0); hang.to(2 * s);
       document.documentElement.style.cursor = 'grabbing'; hit.style.cursor = 'grabbing';
@@ -1128,7 +1128,7 @@
       var v = track.velocity(performance.now()), sp = Math.hypot(v[0], v[1]);
       if (sp < 60) v = [0, 0];                             // a hand that hardly moved lets go at rest
       v = [cClamp(v[0], -4000, 4000), cClamp(v[1], -4000, 4000)];       // the hand's speed, as it is: up it goes on up (fall flies the climb under gravity and the band's spring)
-      dragging = false; st.lean = 0; hang.set(0); st.mode = 'air';        // st.y already holds the hang: it lets go from where it is drawn
+      dragging = false; st.lean = 0; hang.set(0); st.mode = 'air'; tagAt();        // st.y already holds the hang: it lets go from where it is drawn (and the tag stays out until it rests)
       var target = landing(st.x + M.project(v[0]), st.y + M.project(v[1]));    // where its speed would take it, not just where it is
       if (!target) { var kept = st.seat && st.seat.el.isConnected && st.seat; if (!kept) { st.mode = 'rest'; return; } target = { el: kept.el, px: kept.px }; }   // nowhere to land: back where it was picked up
       target = seatFor(target.el, target.px); heldUntil = Date.now() + 1500; flying = { seat: target }; path = [[st.x, st.y]];
@@ -1220,7 +1220,7 @@
         return walk(want);
       }
       var xs = sway(x0, u[0], T, Math.hypot(u[0], vy) > 0.4);
-      st.mode = 'air'; st.pose = 'stretch'; st.look = [0, 1];
+      st.mode = 'air'; st.pose = 'stretch'; st.look = [0, 1]; tagAt();
       var ok = await anim(T, function (p, dt) {
         adopt(seat);
         var t = p * T, f = (vy * t + g * t * t / 2) / den, d = seatPt(seat), r = rect(seat.el);
