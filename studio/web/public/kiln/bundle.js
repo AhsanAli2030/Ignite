@@ -699,6 +699,8 @@
     }
     function tagOut(t) { if (t) { t.setAttribute('data-shown', 'no'); t.removeAttribute('data-cinder-says'); setTimeout(function () { t.remove(); }, 160); } }   // no longer the line: out over 120 ms (the sheet), then gone
     function tagEnd(stale) {      // the line has been said (it goes out, and the one that waited comes after a breath), or, stale: it was never shown, so it is simply gone and the next starts at once
+      clearTimeout(tagTimer);      // whichever timer brought us here, no other is left to end a line that is not this one
+      if (!tag) return;
       var t = tag, waiting = tagNext; tag = null; tagNext = null; tagStart = null;
       if (stale === true) t.remove(); else tagOut(t);
       if (waiting) tagTimer = setTimeout(function () { api.say(waiting.text, { ms: waiting.ms, once: waiting.once }); }, stale === true ? 0 : BREATH);

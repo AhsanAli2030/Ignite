@@ -2550,6 +2550,69 @@ test.describe('Cinder: says', () => {
     await page.evaluate(() => window.Kiln.cinder.live().hush());
   });
 
+  // The stale drop that comes through the tag's own check (Cinder rests after the line's 3 s, and the timer that drops it has not fired yet): the clock is put past the line's
+  // age while Cinder is carried, so it is the first draw at rest that finds the line stale. The timer that was set for it must not outlive it.
+  const pastThreeSeconds = (page: Page) => page.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 4000; });
+  const heardLines = (page: Page) => page.evaluate(() => {
+    const w = window as Window & { __heard?: string[] }, region = document.querySelector('.k-cinder-says-region')!;
+    w.__heard = [];
+    new MutationObserver(() => { const tag = region.querySelector('[data-cinder-says][data-shown=""]'); if (tag && w.__heard![w.__heard!.length - 1] !== tag.textContent) w.__heard!.push(tag.textContent ?? ''); }).observe(region, { attributes: true, subtree: true, childList: true });
+  });
+  const heard = (page: Page) => page.evaluate(() => (window as Window & { __heard?: string[] }).__heard!);
+  async function carried(page: Page) {
+    const g = await grab(page);
+    await glide(page, g.at, [g.at[0] + 140, g.at[1] - 80], 12, 12);
+    await sleep(300);
+    expect((await state(page)).mode).toBe('drag');
+  }
+
+  test('a stale line dropped by the first draw at rest leaves no timer behind: no error when its own timer is due, the line is never shown, and a line said after is shown for its full time', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await room(page);
+    await page.evaluate(() => { localStorage.removeItem('kiln-cinder-said'); window.Kiln.cinder.live().hush(); });
+    await heardLines(page);
+    await carried(page);
+    await say(page, 'Longer than usual, still going', { once: 'late', ms: 1500 });
+    const said = Date.now();
+    await pastThreeSeconds(page);
+    await page.mouse.up();
+    await still(page);
+    await sleep(Math.max(0, 3600 - (Date.now() - said)));                  // past the 3 s at which the line's own timer is due
+    expect(await page.locator(REGION).textContent(), 'the stale line is gone').toBe('');
+    expect(await heard(page), 'and was never shown').toEqual([]);
+    expect(await page.evaluate(() => localStorage.getItem('kiln-cinder-said')), 'no hint used').toBeNull();
+    expect(errors, 'no error when the dropped line\'s timer is due').toEqual([]);
+    await say(page, 'Updated', { ms: 1500 });
+    await expect(saying(page)).toHaveAttribute('data-shown', '');
+    await sleep(1200);
+    await expect(page.locator(REGION), 'shown for its full time, not cut by what was left behind').toHaveText('Updated');
+    await expect(page.locator(REGION)).toHaveText('', { timeout: 3000 });
+    expect(await heard(page)).toEqual(['Updated']);
+    expect(errors).toEqual([]);
+  });
+
+  test('a stale line dropped by the first draw at rest does not cut the line that waited behind it when its own timer is due', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await room(page);
+    await page.evaluate(() => { localStorage.removeItem('kiln-cinder-said'); window.Kiln.cinder.live().hush(); });
+    await heardLines(page);
+    await carried(page);
+    await say(page, 'Longer than usual, still going', { once: 'late', ms: 1500 });
+    const said = Date.now();
+    await say(page, 'Updated', { ms: 8000 });
+    await pastThreeSeconds(page);
+    await page.mouse.up();
+    await still(page);
+    await expect(saying(page)).toHaveAttribute('data-shown', '');
+    await sleep(Math.max(0, 3800 - (Date.now() - said)));                  // past the 3 s at which the stale line's own timer was due
+    await expect(page.locator(REGION), 'the line behind it is still being said').toHaveText('Updated');
+    await expect(saying(page)).toHaveAttribute('data-shown', '');
+    expect(await heard(page), 'only the line behind it was shown').toEqual(['Updated']);
+    expect(await page.evaluate(() => localStorage.getItem('kiln-cinder-said')), 'the stale line used no hint').toBeNull();
+    expect(errors).toEqual([]);
+    await page.evaluate(() => window.Kiln.cinder.live().hush());
+  });
+
   test('a line that is waiting when the layer hides is gone: it is not said when the layer shows again', async ({ page }) => {
     await room(page);
     await page.evaluate(() => { localStorage.removeItem('kiln-cinder-said'); window.Kiln.cinder.live().hush(); });
