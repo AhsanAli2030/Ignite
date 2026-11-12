@@ -3,12 +3,16 @@
  *
  *   bun studio/builder/src/interviewer.ts --input <file.json> [--mode edit]
  *
- * The input file is { brief, version, transcript: [{role, text, dimension?}], answer }. The model gets two tools,
+ * The input file is { brief, version, transcript: [{role, text, dimension?, lead?, detail?}], answer, answerDetail?, picked? } (`lead`: the lines a question
+ * said before it; `detail` and `answerDetail`: the second line of the suggestion an answer is, for a past answer and for the latest). The model gets two tools,
  * update_brief and ask; this script applies patches to its own copy of the Brief (studio-shared) so
  * the tool result can report coverage and lint, and prints NDJSON on stdout for the API to persist
  * and relay:
- *   {type:'brief.patch', path, value | op:'remove', match?} · {type:'coverage', ...} · {type:'ask', question, dimension, suggestions, label, about}
+ *   {type:'brief.patch', path, value | op:'remove', match?, note?} · {type:'coverage', ...}
+ *   {type:'ask', question, lead, dimension, suggestions, details, label, about}
  *   {type:'usage', turns, costUsd, spend} · {type:'error', message}
+ * `note` is on the first patch of an update_brief that gave one: a few words saying what was written down. A question comes in pieces (`lead`:
+ * short lines before it; `suggestions`: the labels of the answers, and `details` their second lines, null for none).
  * After `ask` the model calls preview_answers once: for each suggestion, the patches it would make if the person sent that suggestion as written
  * (checked here against the brief as it stands, so each is applied as written when the suggestion is picked): {type:'effects', effects: (BriefPatch[] | null)[]}.
  * update_brief is closed once ask has been called.
@@ -24,7 +28,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { APPROVE_AT, DEPTH_QUESTIONS, DIMENSIONS, applyPatch, briefReady, heldTwins, briefSchema, coverage, keepDepth, lint, previewEffects, questionsLeft, spendOf, stageOf, type Brief, type BriefPatch, type DimensionKey } from 'studio-shared';
+import { APPROVE_AT, ASK_LIMITS, DEPTH_QUESTIONS, DIMENSIONS, NOTE_MAX, applyPatch, briefReady, heldTwins, briefSchema, coverage, keepDepth, lint, overLimit, previewEffects, questionsLeft, sayable, spendOf, stageOf, type Brief, type BriefPatch, type DimensionKey } from 'studio-shared';
 import { authProblem, claudeEnv } from './auth.ts';
 import { effort, model, modelProblem } from './models.ts';
 import { supportedFonts } from './fonts.ts';
@@ -45,10 +49,13 @@ const log = (m: string) => process.stderr.write(`[interviewer] ${m}\n`);
 const baseInput = z.object({
   brief: z.unknown(),
   version: z.number(),
-  transcript: z.array(z.object({ role: z.string(), text: z.string(), dimension: z.string().nullable().optional() })),
+  transcript: z.array(z.object({ role: z.string(), text: z.string(), dimension: z.string().nullable().optional(), lead: z.array(z.string()).nullish(), detail: z.string().nullish() })),
 });
-/** `picked`: the answer is a suggestion the person picked, and its effect (these patches) is already in `brief` (the API applied it before this run). */
-const inputSchema = baseInput.extend({ answer: z.string(), picked: z.object({ option: z.number(), applied: z.array(z.unknown()) }).optional() });
+/**
+ * `picked`: the answer is a suggestion the person picked, and its effect (these patches) is already in `brief` (the API applied it before this run).
+ * `answerDetail`: the second line of the suggestion the answer is, when it had one (picked or not).
+ */
+const inputSchema = baseInput.extend({ answer: z.string(), answerDetail: z.string().nullish(), picked: z.object({ option: z.number(), applied: z.array(z.unknown()) }).optional() });
 const editInputSchema = baseInput.extend({ edit: z.string().min(1), open: z.string().nullable() });
 type Line = z.infer<typeof inputSchema>['transcript'][number];
 
@@ -69,15 +76,22 @@ function overlap(a: string, b: string) {
 }
 
 const REPEAT_AT = 0.6;
-/** Questions are shown large on the page: past this they read as a wall of text. */
-const MAX_WORDS = 60;
 const REVIEW_CHIP = 'Review the brief';
 
-/** The closing line: the chip the prompt asks for ("Review the brief", exactly), or words that say the brief is ready to review or approve. */
+/** What an `update_brief` note may say to the person: plain words, at most `ASK_LIMITS.noteWords` of them and `NOTE_MAX` characters; `null` for one that is not. */
+const noteOf = (note: string | undefined) => { const n = sayable(note, NOTE_MAX); return n && n.split(/\s+/).length <= ASK_LIMITS.noteWords ? n : null; };
+
+/** The closing line: the chip the prompt asks for ("Review the brief", exactly), or words (in the lead or the question) that say the brief is ready to review or approve. */
 export const wrapsUp = (question: string, suggestions: readonly string[]) =>
   suggestions.some((s) => s.trim().toLowerCase() === REVIEW_CHIP.toLowerCase()) || /\bready to (review|approve)\b/i.test(question);
 
-export function context(brief: Brief, version: number, transcript: Line[], answer: string, picked?: { option: number; applied: unknown[] }) {
+/** An answer as the model reads it: its words, and the second line of the suggestion it is, when it had one. */
+const said = (text: string, detail?: string | null) => (detail ? `${text} (${detail})` : text);
+
+/** The transcript as the model reads it: each question with the lines it said before it, each answer with its second line. */
+const told = (transcript: Line[]) => transcript.map((m) => (m.role === 'STUDIO' ? `Studio [${m.dimension ?? '?'}]: ${[...(m.lead ?? []), m.text].join(' ')}` : `Person: ${said(m.text, m.detail)}`)).join('\n');
+
+export function context(brief: Brief, version: number, transcript: Line[], answer: string, picked?: { option: number; applied: unknown[] }, answerDetail?: string | null) {
   const cov = coverage(brief);
   const items = lint(brief);
   const stage = stageOf(brief, cov);
@@ -98,8 +112,8 @@ export function context(brief: Brief, version: number, transcript: Line[], answe
     `<progress>${asked.length} question${asked.length === 1 ? '' : 's'} asked so far; ${togo}; target for ${c.depth} depth${c.depthLocked ? ' (chosen by the person — keep it)' : ''} is ${lo}–${hi}. Last asked about: ${recent}.</progress>`,
     `<coverage total="${cov.total}%">${dims}.</coverage>`,
     `<lint>${items.length ? items.map((i) => `${i.level}: ${i.section} — ${i.message}`).join('\n') : 'none'}</lint>`,
-    `<transcript>\n${transcript.map((m) => (m.role === 'STUDIO' ? `Studio [${m.dimension ?? '?'}]: ${m.text}` : `Person: ${m.text}`)).join('\n')}\n</transcript>`,
-    `<latest_answer>\n${answer}\n</latest_answer>`,
+    `<transcript>\n${told(transcript)}\n</transcript>`,
+    `<latest_answer>\n${said(answer, answerDetail)}\n</latest_answer>`,
     ...(picked ? [`<picked option="${picked.option + 1}">The person picked this suggestion; its effect is already in the brief (${JSON.stringify(picked.applied)}); record only what it implies beyond that.</picked>`] : []),
     'Record what the latest answer tells you with update_brief, then call ask with the next question, then preview_answers.',
   ].join('\n\n');
@@ -116,7 +130,7 @@ function editContext(brief: Brief, version: number, transcript: Line[], change: 
     `<profile persona="${c.persona}" depth="${c.depth}">industry: ${c.industry || '?'} · scale: ${c.scale || '?'} · today: ${c.today || '?'} · goals: ${c.goals || '?'}</profile>`,
     `<coverage total="${cov.total}%">${dims}.</coverage>`,
     `<lint>${items.length ? items.map((i) => `${i.level}: ${i.section} — ${i.message}`).join('\n') : 'none'}</lint>`,
-    `<transcript>\n${transcript.map((m) => (m.role === 'STUDIO' ? `Studio [${m.dimension ?? '?'}]: ${m.text}` : `Person: ${m.text}`)).join('\n')}\n</transcript>`,
+    `<transcript>\n${told(transcript)}\n</transcript>`,
     `<open_question>${open ?? 'none'}</open_question>`,
     `<edit>\n${change}\n</edit>`,
     'Record what the edit tells you with update_brief, then stop. “Take out: …” means remove that sentence: a patch with op "remove", its path and its words as match. Don’t ask anything.',
@@ -133,18 +147,20 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
   // A depth the person picked is theirs: patches may not change it.
   const lockedDepth = brief.context.depthLocked ? brief.context.depth : null;
   let asked = false;
-  let shown: string[] = [];   // the suggestions ask sent
+  let shown: string[] = [];   // the labels of the suggestions ask sent
   let given = 0, shownAt: number[] = [];   // the list the model gave ask (its length) and where each shown one stood in it: preview_answers names a suggestion by that index
   let recorded = 0;
 
   const updateBrief = tool(
     'update_brief',
-    'Apply changes to the Brief. A patch sets the value at a dot path ("-" appends to an array; value_json is the new value as JSON text), or with op "remove" takes out the list item at the path whose words are `match` (a rule’s text, a notification’s trigger, a question), or an object key; with no match it takes out the item at that index. Returns the new coverage, the current interview stage and its focus, and any lint problems.',
-    { patches: z.array(z.object({ path: z.string().min(1), op: z.enum(['set', 'remove']).optional(), value_json: z.string().optional(), match: z.string().optional() })) },
-    async ({ patches }) => {
+    `Apply changes to the Brief. A patch sets the value at a dot path ("-" appends to an array; value_json is the new value as JSON text), or with op "remove" takes out the list item at the path whose words are \`match\` (a rule’s text, a notification’s trigger, a question), or an object key; with no match it takes out the item at that index. Also an optional \`note\`: at most ${ASK_LIMITS.noteWords} words, in the person’s words, saying what you just wrote down ("Noted as a rule"); the person sees it. Returns the new coverage, the current interview stage and its focus, and any lint problems.`,
+    { patches: z.array(z.object({ path: z.string().min(1), op: z.enum(['set', 'remove']).optional(), value_json: z.string().optional(), match: z.string().optional() })), note: z.string().optional() },
+    async ({ patches, note }) => {
       if (asked) return { content: [{ type: 'text', text: 'The question is asked, so the Brief is closed for this turn. Call preview_answers, or stop.' }], isError: true };
       const rejected: { path: string; reason: string }[] = [];
       let applied = 0;
+      // A note that is too long or is not plain words is left out (the patches are not): it is never a reason to send the call back.
+      let owed = noteOf(note);
       for (const p of patches) {
         const removing = p.op === 'remove';
         let value: unknown;
@@ -159,7 +175,8 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
           brief = applyPatch(brief, patch);
           applied++;
           recorded++;
-          out({ type: 'brief.patch', ...patch });
+          out({ type: 'brief.patch', ...patch, ...(owed ? { note: owed } : {}) });
+          owed = null;
         } catch (e) {
           const why = e instanceof z.ZodError ? e.issues.slice(0, 3).map((x) => `${x.path.join('.')}: ${x.message}`).join('; ') : (e as Error).message;
           rejected.push({ path: p.path, reason: why.slice(0, 300) });
@@ -186,13 +203,14 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
 
   const ask = tool(
     'ask',
-    'Finish the turn: the one next question (≤ 2 sentences, plus an optional one-sentence recap when the stage changes; plain words, no preamble), the dimension it is about, and 2–4 short ready-to-send answers. Also its `label`: 2–5 words ending in "?", what the map says beside the screen it is about ("Who hears about changes?"), and what it is `about`: page:<screen key>, role:<role key> or rec:<record key> (leave it out when it is about none of them).',
-    { question: z.string(), dimension: z.enum(DIMENSION_KEYS), suggestions: z.array(z.string()), label: z.string().optional(), about: z.string().optional() },
-    async ({ question, dimension, suggestions, label, about }) => {
+    `Finish the turn: the one next question, written in pieces. \`lead\` (optional): up to ${ASK_LIMITS.leadLines} short lines of at most ${ASK_LIMITS.leadWords} words each, said before the question (what you just wrote down, the case, or what you propose). \`question\`: one sentence of at most ${ASK_LIMITS.questionWords} words, about one topic. The \`dimension\` it is about. \`suggestions\`: 2–${ASK_LIMITS.suggestionsMax} ready-to-send answers, each a \`label\` of at most ${ASK_LIMITS.labelWords} words and, only when it helps, a \`detail\` (a second line of at most ${ASK_LIMITS.detailWords} words saying what the answer means). Plain words, no preamble. Also its \`label\`: 2–5 words ending in "?", what the map says beside the screen it is about ("Who hears about changes?"), and what it is \`about\`: page:<screen key>, role:<role key> or rec:<record key> (leave it out when it is about none of them).`,
+    { lead: z.array(z.string()).optional(), question: z.string(), dimension: z.enum(DIMENSION_KEYS), suggestions: z.array(z.object({ label: z.string(), detail: z.string().optional() })), label: z.string().optional(), about: z.string().optional() },
+    async ({ lead: leadIn, question, dimension, suggestions, label, about }) => {
+      const lead = (leadIn ?? []).map((l) => l.trim()).filter(Boolean);
       // The closing line is for a brief that can be approved (coverage and lint, worked out here, never by the model): below that the interview keeps asking.
       // Sent back twice at most, so a turn always ends; then the question goes without the chip, which the page never shows (and never below the bar).
       const ready = briefReady(brief);
-      if (!asked && !ready && wrapsUp(question, suggestions) && wrapsRejected < 2) {
+      if (!asked && !ready && wrapsUp([...lead, question].join(' '), suggestions.map((s) => s.label)) && wrapsRejected < 2) {
         wrapsRejected++;
         const cov = coverage(brief), stage = stageOf(brief, cov);
         const blocking = lint(brief).filter((x) => x.level === 'blocking').map((x) => `${x.section}: ${x.message}`);
@@ -204,10 +222,11 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
         repeatsRejected++;
         return { content: [{ type: 'text', text: `That repeats an earlier question ("${twin.text.slice(0, 160)}"), which is already answered. Ask about something else, then call ask again.` }], isError: true };
       }
-      const length = question.trim().split(/\s+/).length;
-      if (!asked && length > MAX_WORDS && !tooLongRejected) {
+      // A piece over its limit is sent back once, with which and by how much; the next ask goes through whatever it says, so a turn always ends.
+      const over = overLimit({ lead, question, suggestions });
+      if (!asked && over && !tooLongRejected) {
         tooLongRejected = true;
-        return { content: [{ type: 'text', text: `That question is ${length} words; keep it under ${MAX_WORDS} (at most three sentences). Drop the details the person doesn't need to decide — the brief already records them — and call ask again.` }], isError: true };
+        return { content: [{ type: 'text', text: over }], isError: true };
       }
       const took: string[] = [];
       if (!asked && question.trim()) {
@@ -218,11 +237,11 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
           try { brief = applyPatch(brief, patch); recorded++; took.push(held.text); out({ type: 'brief.patch', ...patch }); } catch { /* it is gone already */ }
         }
         asked = true;
-        const kept = suggestions.flatMap((s, i) => { const t = s.trim(); return t && (ready || t.toLowerCase() !== REVIEW_CHIP.toLowerCase()) ? [{ t, i }] : []; }).slice(0, 4);
+        const kept = suggestions.flatMap((s, i) => { const t = s.label.trim(); return t && (ready || t.toLowerCase() !== REVIEW_CHIP.toLowerCase()) ? [{ t, d: s.detail?.trim() || null, i }] : []; }).slice(0, ASK_LIMITS.suggestionsMax);
         shown = kept.map((k) => k.t);
         shownAt = kept.map((k) => k.i);
         given = suggestions.length;
-        out({ type: 'ask', question: question.trim(), dimension, suggestions: shown, label: label ?? '', about: about ?? '' });
+        out({ type: 'ask', question: question.trim(), lead, dimension, suggestions: shown, details: kept.map((k) => k.d), label: label ?? '', about: about ?? '' });
       }
       const lastTwo = earlier.slice(-2).map((m) => m.dimension);
       const note = lastTwo.length === 2 && lastTwo.every((d) => d === dimension) ? ' (Note: that is the third question in a row on this topic; move on next time.)' : '';
@@ -260,7 +279,7 @@ async function main() {
   if (problem) { out({ type: 'error', message: problem }); process.exit(1); }
 
   const raw = JSON.parse(readFileSync(process.argv[i + 1], 'utf8'));
-  const input = edit ? { ...editInputSchema.parse(raw), answer: '', picked: undefined } : { ...inputSchema.parse(raw), edit: '', open: null };
+  const input = edit ? { ...editInputSchema.parse(raw), answer: '', answerDetail: undefined, picked: undefined } : { ...inputSchema.parse(raw), edit: '', open: null };
   const initial = briefSchema.parse(input.brief);
   const tools = interviewTools({ brief: initial, transcript: input.transcript, out, log });
 
@@ -287,7 +306,7 @@ async function main() {
 
   let failed = false;
   try {
-    const prompt = edit ? editContext(initial, input.version, input.transcript, input.edit, input.open) : context(initial, input.version, input.transcript, input.answer, input.picked);
+    const prompt = edit ? editContext(initial, input.version, input.transcript, input.edit, input.open) : context(initial, input.version, input.transcript, input.answer, input.picked, input.answerDetail);
     for await (const m of query({ prompt, options })) {
       if (m.type === 'result') {
         out({ type: 'usage', turns: m.num_turns, costUsd: m.total_cost_usd, spend: spendOf(m.modelUsage) });

@@ -5,7 +5,7 @@ import { context as appContext, interviewTools as appTools } from '../../builder
 import { context as siteContext, interviewTools as siteTools } from '../../builder/src/site/interviewer';
 import { BRIEFS } from '../../web/src/lib/mock/studio/fixtures';
 import { SITES } from '../../web/src/lib/mock/studio/site/fixtures';
-import { APPROVE_AT, briefReady, coverage, emptyBrief, emptySiteBrief } from '../src/studio/shared';
+import { APPROVE_AT, ASK_LIMITS, briefReady, coverage, emptyBrief, emptySiteBrief, overLimit } from '../src/studio/shared';
 
 type ToolsIn = Parameters<typeof appTools>[0];
 
@@ -41,7 +41,7 @@ describe.each([
   test('its ask tool takes a label and what the question is about, both optional, and prints them with the question', () => {
     const text = builder(source);
     expect(text).toContain('label: z.string().optional(), about: z.string().optional()');
-    expect(text).toMatch(/out\(\{ type: 'ask', question: question\.trim\(\), dimension, suggestions: [^}]*label: label \?\? '', about: about \?\? '' \}\)/);
+    expect(text).toMatch(/out\(\{ type: 'ask', question: question\.trim\(\), lead, dimension, suggestions: [^}]*details: [^}]*label: label \?\? '', about: about \?\? '' \}\)/);
   });
 });
 
@@ -87,6 +87,8 @@ describe.each([
 type Tools = { updateBrief: { handler: (a: never, x: unknown) => Promise<Reply> }; ask: { handler: (a: never, x: unknown) => Promise<Reply> }; previewAnswers: { handler: (a: never, x: unknown) => Promise<Reply> }; asked: boolean; recorded: number };
 type Reply = { content: { text: string }[]; isError?: boolean };
 const say = (r: Reply) => r.content[0].text;
+/** Answers as `ask` takes them: a label each, no second line. */
+const opts = (...labels: string[]) => labels.map((label) => ({ label }));
 const call = <A,>(t: { handler: (a: never, x: unknown) => Promise<Reply> }, args: A) => t.handler(args as never, {});
 
 describe.each([
@@ -96,13 +98,13 @@ describe.each([
   const setup = (transcript: ToolsIn['transcript'] = []) => {
     const events: Record<string, unknown>[] = [], logs: string[] = [];
     const tools = make({ brief: brief() as never, transcript, out: (e) => { events.push(e); }, log: (m) => { logs.push(m); } });
-    return { tools, events, logs, ask: () => call(tools.ask, { question: 'Which one?', dimension, suggestions: ['A', 'B', 'C'] }) };
+    return { tools, events, logs, ask: () => call(tools.ask, { question: 'Which one?', dimension, suggestions: opts('A', 'B', 'C') }) };
   };
   const effect = (suggestion: number, p = patch) => ({ suggestion, patches: [p] });
 
   test('a suggestion the page leaves out does not move a preview onto another answer: the indexes are the model’s own list', async () => {
     const { tools, events } = setup();
-    await call(tools.ask, { question: 'Which one?', dimension, suggestions: ['   ', 'A', 'B'] });
+    await call(tools.ask, { question: 'Which one?', dimension, suggestions: opts('   ', 'A', 'B') });
     await call(tools.previewAnswers, { effects: [effect(2)] });
     expect(events.find((e) => e.type === 'ask')?.suggestions).toEqual(['A', 'B']);
     const shown = events.find((e) => e.type === 'effects')?.effects as unknown[];
@@ -174,7 +176,7 @@ describe.each([
     locked.context.depthLocked = true;
     const events: Record<string, unknown>[] = [], logs: string[] = [];
     const tools = make({ brief: locked as never, transcript: [], out: (e) => { events.push(e); }, log: (m) => { logs.push(m); } });
-    await call(tools.ask, { question: 'Which one?', dimension, suggestions: ['A'] });
+    await call(tools.ask, { question: 'Which one?', dimension, suggestions: opts('A') });
     await call(tools.previewAnswers, { effects: [{ suggestion: 0, patches: [{ path: 'context.depth', value_json: '"thorough"' }] }] });
     expect((events.find((e) => e.type === 'effects')!.effects as unknown[])).toEqual([null]);
     expect(logs).toEqual(['preview: suggestion 0 dropped: "context.depth": the person chose this depth; keep it']);
@@ -188,7 +190,7 @@ describe('the website interviewer’s closing line', () => {
     const events: Record<string, unknown>[] = [];
     return { events, tools: siteTools({ brief: ready(), transcript: earlier, out: (e) => { events.push(e); }, log: () => undefined }) };
   };
-  const wrap = { question: 'Home, Coffees, Wholesale and Visit are planned. The brief is ready to review.', dimension: 'pages', suggestions: ['Anything'] };
+  const wrap = { question: 'Home, Coffees, Wholesale and Visit are planned. The brief is ready to review.', dimension: 'pages', suggestions: opts('Anything') };
 
   test('a finished interview asks nothing: a question is sent back once, then the closing line offers only "Review the brief", and there is nothing to preview', async () => {
     const { tools, events } = setup();
@@ -198,11 +200,119 @@ describe('the website interviewer’s closing line', () => {
     expect(events).toEqual([]);
     const closing = await call(tools.ask, wrap);
     expect(say(closing)).toBe('ok — the turn is over; stop here.');   // not "call preview_answers"
-    expect(events).toEqual([{ type: 'ask', question: wrap.question, dimension: 'pages', suggestions: ['Review the brief'] }]);
+    expect(events).toEqual([{ type: 'ask', question: wrap.question, lead: [], dimension: 'pages', suggestions: ['Review the brief'], details: [null] }]);
     expect(tools.previewed).toBe(true);
     const preview = await call(tools.previewAnswers, { effects: [{ suggestion: 0, patches: [{ path: 'site.audience', value_json: '"x"' }] }] });
     expect(preview.isError).toBe(true);
     expect(events).toHaveLength(1);   // no effects event
+  });
+});
+
+/**
+ * A question reaches the page in pieces (a lead, one question, answers with an optional second line) and a brief change may carry a short note.
+ * The tools hold the limits the page is built for: a question over one is sent back once per turn, then the turn goes on. The same limits are in both prompts.
+ */
+const words = (n: number) => Array.from({ length: n }, () => 'word').join(' ');
+
+describe.each([
+  ['the app interviewer', 'rules', () => emptyBrief(), (o: ToolsIn) => appTools(o) as unknown as Tools, [{ path: 'rules.-', value_json: JSON.stringify({ text: 'No double bookings', kind: 'validation' }) }, { path: 'rules.-', value_json: JSON.stringify({ text: 'No late bookings', kind: 'validation' }) }]],
+  ['the website interviewer', 'pages', () => emptySiteBrief(), (o: ToolsIn) => siteTools(o) as unknown as Tools, [{ path: 'site.audience', value_json: '"Locals"' }, { path: 'site.name', value_json: '"Marrow"' }]],
+] as const)('the pieces of %s', (_, dimension, brief, make, patches) => {
+  const setup = () => {
+    const events: Record<string, unknown>[] = [];
+    return { events, tools: make({ brief: brief() as never, transcript: [], out: (e) => { events.push(e); }, log: () => undefined }) };
+  };
+  const asks = (events: Record<string, unknown>[]) => events.filter((e) => e.type === 'ask');
+
+  test('a question over a limit is sent back once with the limit it broke, and the same call again is accepted and printed once', async () => {
+    const { tools, events } = setup();
+    const long = { question: words(30), dimension, suggestions: opts('A', 'B') };
+    const first = await call(tools.ask, long);
+    expect(first.isError).toBe(true);
+    expect(say(first)).toBe(overLimit({ question: long.question, suggestions: long.suggestions }));
+    expect(say(first)).toBe('The question is 30 words; ask it in at most 18.');
+    expect(events).toEqual([]);
+    const second = await call(tools.ask, long);
+    expect(second.isError).toBeUndefined();
+    expect(asks(events)).toHaveLength(1);
+  });
+
+  test('the send-back is once per turn, whichever piece was long: a lead line over its limit, then an answer over its limit, goes through', async () => {
+    const { tools, events } = setup();
+    const first = await call(tools.ask, { lead: [words(21)], question: 'Which one?', dimension, suggestions: opts('A', 'B') });
+    expect(say(first)).toBe('Lead line 1 is 21 words; say it in at most 20.');
+    const second = await call(tools.ask, { question: 'Which one?', dimension, suggestions: opts(words(9), 'B') });
+    expect(second.isError).toBeUndefined();
+    expect(asks(events)).toHaveLength(1);
+  });
+
+  test('a question within the limits is accepted at once, with its lead, its answers’ labels and their second lines printed, one entry each', async () => {
+    const { tools, events } = setup();
+    await call(tools.ask, { lead: ['A.'], question: 'Which one?', dimension, suggestions: [{ label: 'Yes', detail: 'It waits' }, { label: 'No' }], label: 'Which?', about: '' });
+    expect(events).toEqual([{ type: 'ask', question: 'Which one?', lead: ['A.'], dimension, suggestions: ['Yes', 'No'], details: ['It waits', null], label: 'Which?', about: '' }]);
+  });
+
+  test('empty lead lines are not printed, a question with no lead prints an empty one, and a blank answer takes its second line with it', async () => {
+    const { tools, events } = setup();
+    await call(tools.ask, { lead: ['  A.  ', ' '], question: 'Which one?', dimension, suggestions: [{ label: ' ', detail: 'Gone' }, { label: 'B', detail: ' Kept ' }, { label: 'C', detail: ' ' }] });
+    expect(asks(events)[0]).toMatchObject({ lead: ['A.'], suggestions: ['B', 'C'], details: ['Kept', null] });
+    const other = setup();
+    await call(other.tools.ask, { question: 'Which one?', dimension, suggestions: opts('A', 'B') });
+    expect(asks(other.events)[0]).toMatchObject({ lead: [], details: [null, null] });
+  });
+
+  test('update_brief with a note prints it on the first patch line only', async () => {
+    const { tools, events } = setup();
+    const r = await call(tools.updateBrief, { patches, note: 'Noted as a rule' });
+    expect(r.isError).toBe(false);
+    const printed = events.filter((e) => e.type === 'brief.patch');
+    expect(printed).toHaveLength(2);
+    expect(printed[0].note).toBe('Noted as a rule');
+    expect('note' in printed[1]).toBe(false);
+  });
+
+  test('a note that is too long, in words or in characters, is not printed, and the patches are, without it', async () => {
+    for (const note of [words(ASK_LIMITS.noteWords + 1), 'x'.repeat(49), '  ']) {
+      const { tools, events } = setup();
+      const r = await call(tools.updateBrief, { patches, note });
+      expect(r.isError).toBe(false);
+      const printed = events.filter((e) => e.type === 'brief.patch');
+      expect(printed).toHaveLength(2);
+      expect(printed.some((e) => 'note' in e)).toBe(false);
+    }
+    const { tools, events } = setup();
+    await call(tools.updateBrief, { patches });
+    expect(events.filter((e) => e.type === 'brief.patch').some((e) => 'note' in e)).toBe(false);
+  });
+});
+
+describe.each([
+  ['the app interviewer', 'prompt/interviewer.md', (t: ToolsIn['transcript'], answer: string, detail?: string) => appContext(emptyBrief(), 1, t, answer, undefined, detail)],
+  ['the website interviewer', 'prompt/site/interviewer.md', (t: ToolsIn['transcript'], answer: string, detail?: string) => siteContext(emptySiteBrief(), 1, t, answer, undefined, detail)],
+])('what %s reads and is told', (_, prompt, context) => {
+  test('a question in its transcript has its lead before it, and a past answer reads as its words with its second line', () => {
+    const said = context([
+      { role: 'STUDIO', text: 'Should it wait?', dimension: 'rules', lead: ['A $15,000 request.', 'One director is away.'] },
+      { role: 'USER', text: 'It waits', detail: 'The manager gets a reminder after 3 days' },
+      { role: 'STUDIO', text: 'Who is told?', dimension: 'rules' },
+      { role: 'USER', text: 'The owner', detail: null },
+    ], 'Yes');
+    expect(said).toContain('Studio [rules]: A $15,000 request. One director is away. Should it wait?');
+    expect(said).toContain('Person: It waits (The manager gets a reminder after 3 days)');
+    expect(said).toContain('Studio [rules]: Who is told?\nPerson: The owner\n');
+  });
+
+  test('the latest answer reads as its words with its second line, from answerDetail, and as its words alone without one', () => {
+    expect(context([], 'Yes', 'It waits')).toContain('<latest_answer>\nYes (It waits)\n</latest_answer>');
+    expect(context([], 'Yes')).toContain('<latest_answer>\nYes\n</latest_answer>');
+  });
+
+  test('its prompt says one question per turn and the limits the tools hold', () => {
+    const text = builder(prompt);
+    const L = ASK_LIMITS;
+    expect(text).toContain('One question per turn.');
+    for (const phrase of [`up to ${L.leadLines} short lines`, `at most ${L.leadWords} words`, `at most ${L.questionWords} words`, `${2} to ${L.suggestionsMax} answers`, `at most ${L.labelWords} words`, `at most ${L.detailWords} words`, `at most ${L.noteWords} words`]) expect(text).toContain(phrase);
+    expect(text).not.toContain('at most two sentences');
   });
 });
 
@@ -246,7 +356,7 @@ describe.each([
 
   test('a held question with the asked one’s label and subject is removed by its words before the question is sent, and the model is told; another stays', async () => {
     const { tools, events, left } = setup();
-    const r = await call(tools.ask, { question: 'Do bakers each get their own named jobs, or does any baker pick up the next one?', dimension, suggestions: ['A', 'B'], label: 'Assigned or first come?', about: 'page:todaysChecklist' });
+    const r = await call(tools.ask, { question: 'Do bakers each get their own named jobs, or does any baker pick up the next one?', dimension, suggestions: opts('A', 'B'), label: 'Assigned or first come?', about: 'page:todaysChecklist' });
     expect(events.map((e) => e.type)).toEqual(['brief.patch', 'ask']);
     expect(events[0]).toEqual({ type: 'brief.patch', op: 'remove', path: 'openQuestions', match: held[0].text });
     expect(left()).toEqual([held[1]]);
@@ -258,7 +368,7 @@ describe.each([
   test('the same label about something else, or another label about the same thing, is a different question and stays, and the model is told nothing', async () => {
     for (const asked of [{ label: 'Assigned or first come?', about: 'page:ownerDashboard' }, { label: 'Who gets which job?', about: 'page:todaysChecklist' }, {}]) {
       const { tools, events, left } = setup();
-      const r = await call(tools.ask, { question: 'Which?', dimension, suggestions: ['A'], ...asked });
+      const r = await call(tools.ask, { question: 'Which?', dimension, suggestions: opts('A'), ...asked });
       expect(events.map((e) => e.type)).toEqual(['ask']);
       expect(left()).toEqual(held);
       expect(say(r)).not.toContain('Took');
@@ -277,7 +387,7 @@ test('the app prompt says the question asked now is not held', () => {
 describe('the app interviewer’s closing line', () => {
   const below = () => { const b = structuredClone(BRIEFS.tidemark); b.rules = []; return b; };   // coverage 83: the real run's
   const ready = () => structuredClone(BRIEFS.tidemark);                                          // coverage 93
-  const wrap = { question: 'Tidemark will track jobs and invoices. Is anything missing, or is it ready to review and approve?', dimension: 'purpose' as const, suggestions: ['Review the brief', 'Add a photo option'] };
+  const wrap = { question: 'Tidemark will track jobs and invoices. Is anything missing, or is it ready to review and approve?', dimension: 'purpose' as const, suggestions: opts('Review the brief', 'Add a photo option') };
   const setup = (brief = below()) => {
     const events: Record<string, unknown>[] = [];
     return { events, tools: appTools({ brief, transcript: [], out: (e) => { events.push(e); }, log: () => undefined }) as unknown as Tools };
@@ -301,12 +411,12 @@ describe('the app interviewer’s closing line', () => {
   });
 
   test('the chip alone and the words alone are each a wrap-up; a plain question is not', async () => {
-    for (const w of [{ ...wrap, question: 'What time do you open?' }, { ...wrap, suggestions: ['Add a photo option'] }]) {
+    for (const w of [{ ...wrap, question: 'What time do you open?' }, { ...wrap, suggestions: opts('Add a photo option') }]) {
       const { tools } = setup();
       expect((await call(tools.ask, w)).isError).toBe(true);
     }
     const { tools, events } = setup();
-    const plain = await call(tools.ask, { question: 'What time do you open?', dimension: 'rules', suggestions: ['7am', '8am'] });
+    const plain = await call(tools.ask, { question: 'What time do you open?', dimension: 'rules', suggestions: opts('7am', '8am') });
     expect(plain.isError).toBeUndefined();
     expect(events).toEqual([expect.objectContaining({ type: 'ask', suggestions: ['7am', '8am'] })]);
   });
@@ -322,7 +432,7 @@ describe('the app interviewer’s closing line', () => {
 
   test('with the chip left out of what is shown, each preview still lands on the answer the model meant (its indexes are its own list)', async () => {
     const { tools, events } = setup();
-    const withAnswers = { ...wrap, suggestions: ['Review the brief', 'Answer A', 'Answer B'] };
+    const withAnswers = { ...wrap, suggestions: opts('Review the brief', 'Answer A', 'Answer B') };
     expect((await call(tools.ask, withAnswers)).isError).toBe(true);
     expect((await call(tools.ask, withAnswers)).isError).toBe(true);
     expect((await call(tools.ask, withAnswers)).isError).toBeUndefined();
@@ -337,7 +447,7 @@ describe('the app interviewer’s closing line', () => {
 
   test('a preview of the chip itself is dropped, not moved onto an answer', async () => {
     const { tools, events } = setup();
-    const withAnswers = { ...wrap, suggestions: ['Review the brief', 'Answer A'] };
+    const withAnswers = { ...wrap, suggestions: opts('Review the brief', 'Answer A') };
     for (let i = 0; i < 3; i++) await call(tools.ask, withAnswers);
     await call(tools.previewAnswers, { effects: [{ suggestion: 0, patches: [{ path: 'rules.-', value_json: JSON.stringify({ text: 'x', kind: 'validation' }) }] }] });
     expect(events.find((e) => e.type === 'effects')?.effects).toEqual([null]);
