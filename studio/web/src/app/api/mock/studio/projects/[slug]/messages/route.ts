@@ -6,6 +6,7 @@ import { REVIEW, effectsFor, interviewTurn } from '@/lib/mock/studio/interviewer
 import { addSiteMessage, isSite, latest as latestSite, patchSiteBrief, siteMessages } from '@/lib/mock/studio/site/store';
 import { siteEffectsFor, siteInterviewTurn } from '@/lib/mock/studio/site/interviewer';
 import type { Message } from '@/lib/mock/studio/schemas';
+import { READING, noteFor, paceOf, shaped, type Pace } from '@/lib/mock/studio/real-shape';
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -75,7 +76,7 @@ function picked<B>(k: Kind<B>, asked: Message | undefined, text: string, pick: u
  * One interview turn, streamed. A picked suggestion's stored effects go in first and are sent at once; then the brief patches the answer makes, the next question
  * word by word, and `question.done`. The previews follow it, a beat later, as the interviewer writes them after asking: `question.effects`, stored on the message.
  */
-async function turn<B>(k: Kind<B>, req: Request) {
+async function turn<B>(k: Kind<B>, req: Request, pace?: Pace) {
   const { text: said, pick } = (await req.json().catch(() => ({}))) as { text?: string; pick?: unknown };
   const text = said?.trim();
   if (!text) return bad('Write an answer first');
@@ -85,26 +86,38 @@ async function turn<B>(k: Kind<B>, req: Request) {
   if (chosen) { k.save(chosen); k.keep(asked!.id, null); }   // applied now: a retry does not apply them twice
   const turn = k.turn(k.brief(), asked?.dimension ?? null, text, k.closing(asked), chosen ? [] : undefined);
 
+  // the prototype's pace (real-shape.ts): the question in its pieces, what Studio thinks on the way, and a wait as long as the real one
+  const real = pace && turn.suggestions[0] !== REVIEW ? shaped(turn.dimension) : undefined;
+  const q = real ? { text: real.q, suggestions: real.s.map((x) => x.t), lead: real.lead, details: real.s.map((x) => x.d ?? null), label: real.label } : { text: turn.question, suggestions: turn.suggestions, lead: undefined, details: undefined, label: turn.label };
+  const x = pace === 'slow' ? 4 : 1;
+  // what the interviewer says it wrote down goes with the first patch of the answer (the real one writes it with `update_brief`)
+  let note = pace ? noteFor(asked?.dimension) : undefined;
+  const noted = () => { const n = note; note = undefined; return n ? { note: n } : {}; };
+
   return sse(async (send) => {
-    for (const p of chosen ?? []) send({ type: 'brief.patch', ...p });
-    await sleep(chosen ? 300 : 500);
+    for (const p of chosen ?? []) send({ type: 'brief.patch', ...p, ...noted() });
+    if (pace) {
+      await sleep(1400 * x);
+      for (const text of real?.think ?? READING) { send({ type: 'interview.thinking', text }); await sleep(2400 * x); }
+    } else await sleep(chosen ? 300 : 500);
     const applied = turn.patches.filter((p) => { try { k.save([p]); return true; } catch { return false; } });
     for (const p of applied) {
-      send({ type: 'brief.patch', ...p });
-      await sleep(160);
+      send({ type: 'brief.patch', ...p, ...noted() });
+      await sleep(pace ? 700 : 160);
     }
     send({ type: 'coverage', ...k.coverage(k.brief()) });
-    await sleep(300);
-    const words = turn.question.split(/(\s+)/);
-    for (let i = 0; i < words.length; i += 2) {
+    await sleep(pace ? 900 : 300);
+    // what streams is what is said before the question when it has pieces (a line each), else the question itself
+    const words = (q.lead ? q.lead.join('\n') : q.text).split(/(\s+)/);
+    for (let i = 0; i < words.length && words[0]; i += 2) {
       send({ type: 'question.delta', text: words.slice(i, i + 2).join('') });
       await sleep(28);
     }
-    const msg = k.add({ role: 'STUDIO', text: turn.question, dimension: turn.dimension, suggestions: turn.suggestions, label: turn.label || null, about: turn.about || null });
-    send({ type: 'question.done', id: msg.id, dimension: turn.dimension, suggestions: turn.suggestions, label: turn.label, about: turn.about });
+    const msg = k.add({ role: 'STUDIO', text: q.text, dimension: turn.dimension, suggestions: q.suggestions, label: q.label || null, about: turn.about || null, lead: q.lead, details: q.details });
+    send({ type: 'question.done', id: msg.id, dimension: turn.dimension, suggestions: q.suggestions, label: q.label, about: turn.about, ...(q.lead ? { text: q.text, lead: q.lead, details: q.details } : {}) });
     // the interviewer writes what each answer would do after it has asked: the question is already on the page
     await sleep(350);
-    const effects = k.effects(k.brief(), turn.dimension, turn.suggestions);
+    const effects = k.effects(k.brief(), turn.dimension, q.suggestions);
     if (!effects.some(Boolean)) return;
     k.keep(msg.id, effects);
     send({ type: 'question.effects', id: msg.id, effects });
@@ -113,6 +126,6 @@ async function turn<B>(k: Kind<B>, req: Request) {
 
 export const POST = mockRoute(async (req: Request, { params }: Ctx) => {
   const { slug } = await params;
-  if (isSite(slug)) return latestSite(slug) ? turn(site(slug), req) : notFound('No such project');
-  return latestBrief(slug) ? turn(app(slug), req) : notFound('No such project');
+  if (isSite(slug)) return latestSite(slug) ? turn(site(slug), req, paceOf(slug)) : notFound('No such project');
+  return latestBrief(slug) ? turn(app(slug), req, paceOf(slug)) : notFound('No such project');
 });

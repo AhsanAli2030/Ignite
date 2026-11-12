@@ -1,5 +1,6 @@
 import { bad, mockRoute, ok } from '../_lib';
 import { projectStatus } from '@/lib/mock/studio/schemas';
+import { setPace } from '@/lib/mock/studio/real-shape';
 import { setPreviewIdle, setScenario } from '@/lib/mock/studio/store';
 import { isSite, rememberOrigin, setSiteIdle, setSiteScenario } from '@/lib/mock/studio/site/store';
 
@@ -9,13 +10,14 @@ import { isSite, rememberOrigin, setSiteIdle, setSiteScenario } from '@/lib/mock
  */
 export const POST = mockRoute(async (req: Request) => {
   rememberOrigin(req.url);
-  const { slug, status, idle, play, from, at, changes, noForms, rekey, longNames, finished, stop, onePlan } = (await req.json().catch(() => ({}))) as { slug?: string; status?: string; idle?: boolean; play?: boolean; from?: number; at?: number; changes?: boolean; noForms?: boolean; rekey?: boolean; longNames?: boolean; finished?: boolean; stop?: string; onePlan?: boolean };
+  const { slug, status, idle, play, from, at, changes, noForms, rekey, longNames, finished, stop, onePlan, pace } = (await req.json().catch(() => ({}))) as { pace?: string; slug?: string; status?: string; idle?: boolean; play?: boolean; from?: number; at?: number; changes?: boolean; noForms?: boolean; rekey?: boolean; longNames?: boolean; finished?: boolean; stop?: string; onePlan?: boolean };
   if (slug && status === undefined && typeof idle === 'boolean') {
     const r = isSite(slug) ? setSiteIdle(slug, idle) : setPreviewIdle(slug, idle);
     return typeof r === 'string' ? bad(r) : ok(r);
   }
   const parsed = projectStatus.safeParse(status);
   if (!slug || !parsed.success) return bad(`Send { slug, status } with a status from ${projectStatus.options.join(', ')}`);
+  setPace(slug, pace === 'real' || pace === 'slow' ? pace : undefined);   // the interview at the real interviewer's shape and speed (real-shape.ts); any other call puts it back
   const r = isSite(slug)
     ? setSiteScenario(slug, parsed.data, { play: !!play, from: Number(from) || 0, changes: !!changes, at: at == null ? undefined : Number(at), noForms: !!noForms, rekey: !!rekey, longNames: !!longNames, finished: !!finished })
     : setScenario(slug, parsed.data, !!play, Number(from) || 0, !!changes, at == null ? undefined : Number(at), !!finished, stop === 'cost' || stop === 'time' ? stop : undefined, !!onePlan);

@@ -329,10 +329,17 @@ export const INTERVIEW_RUN_GRACE_MS = 5_000;
 export type InterviewEvent =
   | { type: 'question.delta'; text: string }
   /** `label` and `about`: what the map says of the question and what it is about (a mention ref), '' for none (item 6). */
-  | { type: 'question.done'; id: string; dimension: DimensionKey; suggestions: string[]; label?: string; about?: string }
+  /**
+   * `text`, `lead` and `details`: the question as its pieces (the question sentence; the short lines said before it, which `question.delta` streamed; and each
+   * suggestion's second line, null for none). Without them the question is the words `question.delta` streamed, as before.
+   */
+  | { type: 'question.done'; id: string; dimension: DimensionKey; suggestions: string[]; label?: string; about?: string; text?: string; lead?: string[]; details?: (string | null)[] }
+  /** What Studio is thinking while it reads an answer, in its own words: live, never stored. */
+  | { type: 'interview.thinking'; text: string }
   /** What each suggestion of the question `id` would do to the brief (item 5): sent after `question.done`, once, while the interviewer is still writing, when it has any. */
   | { type: 'question.effects'; id: string; effects: AnswerEffects }
-  | ({ type: 'brief.patch' } & BriefPatch)   // a set, or a removal by its words (`patchOfEvent` reads it)
+  /** `note`: what the interviewer would tell the person it just wrote down, in a few words (Cinder says it); without one the page says a plain fact of its own. */
+  | ({ type: 'brief.patch'; note?: string } & BriefPatch)   // a set, or a removal by its words (`patchOfEvent` reads it)
   | { type: 'coverage'; total: number; byDimension: Record<DimensionKey, number>; weakest: DimensionKey | null }
   /** An edit the person wrote into the brief was read and saved (`POST /brief/edits`): `applied` patches. It ends the stream, as `question.done` ends a turn's. */
   | { type: 'edit.done'; applied: number }

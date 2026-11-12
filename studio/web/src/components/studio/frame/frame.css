@@ -12,7 +12,28 @@
 @media (prefers-reduced-motion: reduce) { .s-thread { scroll-behavior: auto; } }
 .s-thread > :first-child { margin-top: auto; }   /* every workspace screen: the thread sits at the bottom */
 .s-body[data-ws-view="app"] .s-thread > :first-child { margin-top: 0; }   /* but a running app's thread is a history that reads from the top: a short one bottom-anchored leaves a band of air above its first line */
+/* approvals that are done are the thread's history, one line each: two in a row read as a list, not as two turns */
+.s-thread > .k-approval[data-state="done"] + .k-approval[data-state="done"] { margin-top: -16px; }
 .s-ask { padding: 0 8px; }   /* a question in the thread lines up with the words above it */
+/* one turn of the interview, top to bottom: what Studio thought, what it says before the question, the question. Closer together than two turns are */
+.s-turn { display: flex; flex-direction: column; gap: 12px; }
+.s-turn > .k-msg > .k-msg__think { margin-bottom: 0; }
+.s-lead { display: flex; flex-direction: column; gap: 8px; }
+/* a thought is a sentence, and the conversation is narrow: it takes two lines before it is cut */
+.s-turn .k-msg__live { align-items: start; }
+.s-turn .k-msg__dot { margin-top: 1px; }
+.s-turn .k-msg__task { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: pretty; }
+/* what Studio is doing changes every second or two: the new words come in out of a slight blur, so the line reads as one thing changing, not two swapping */
+@keyframes s-task-in { from { opacity: 0; filter: blur(2px); } }
+.s-turn .k-msg__task { animation: s-task-in 200ms var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .s-turn .k-msg__task { animation: none; } }
+/* "Decide for me" hands the choice over; it is not one of the answers: apart from them, with no box until it is pointed at */
+.s-ask .k-option[data-quiet] { margin-top: 4px; background: transparent; box-shadow: none; }
+.s-ask .k-option[data-quiet] .k-option__title { color: var(--text-secondary); font-weight: 400; }
+@media (hover: hover) and (pointer: fine) { .s-ask .k-option[data-quiet]:hover:not(:disabled) { background: var(--surface-hover); box-shadow: none; } .s-ask .k-option[data-quiet]:hover .k-option__title { color: var(--text); } }
+.s-ask .k-option[data-quiet][aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
+/* an answered question with no short form of its own takes two lines, not one cut after six words */
+.s-thread .k-answered__q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 .s-panel { min-height: 0; min-width: 0; display: grid; }
 .s-panel > * { grid-area: 1 / 1; min-height: 0; min-width: 0; }
 
@@ -42,3 +63,18 @@
 .s-wordmark:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { .s-wordmark:active { transform: none; } }
 
+
+/* what Cinder says (cinder-says.tsx): a small tag beside it, in the mono its numbers use, above Cinder's own layer and under every popover */
+.s-says-region { position: fixed; inset: 0 auto auto 0; z-index: calc(var(--layer-cinder, 30) + 1); pointer-events: none; }
+.s-says {
+  position: absolute; left: 0; top: 0; max-width: 220px; padding: 4px 8px; border-radius: var(--radius-md); background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text); font: 400 12px/16px var(--font-mono); white-space: nowrap;
+}
+/* it comes out of Cinder: from the side it is on, a few pixels, and it leaves faster than it came */
+.s-says { transition: opacity 120ms ease; }
+.s-says[data-shown="no"] { opacity: 0; }
+.s-says[data-shown=""] { animation: s-says-in 180ms var(--ease-out); }
+.s-says[data-side="right"] { transform-origin: 0 50%; }
+.s-says[data-side="left"] { transform-origin: 100% 50%; }
+@keyframes s-says-in { from { opacity: 0; scale: .96; } }
+@media (prefers-reduced-motion: reduce) { .s-says[data-shown=""] { animation: none; } }

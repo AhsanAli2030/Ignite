@@ -9,6 +9,8 @@ export type QuestionOption = {
   t: string;
   /** What the answer will change, in the first person ("I'll add it to their next invoice."). */
   d?: string;
+  /** Not an answer but a way past the question ("Decide for me"): set apart from the answers, and quieter. */
+  quiet?: boolean;
 };
 
 const TYPING = 'input, textarea, select, [contenteditable]';
@@ -38,6 +40,7 @@ export function useAnswerKeys(count: number, onPick: (i: number) => void, enable
  * Kiln Question: one thing asked about the person's business, two to five answers to tap (typing stays available in the
  * composer). `picked` is the chosen answer and `locked` freezes the list while Studio writes it down (the others step back).
  * `enter`: the title and answers rise in, 35ms apart, as the next question does. The keys 1–N are `useAnswerKeys`.
+ * `title` may be '': what Studio said was too long to be one, and is read above the answers at reading size.
  * `onPreview`: the answer being pointed at (interview-v2's `wanted`): the option under the pointer, else the focused one, else null. The gaps
  * between options keep the last one; leaving the list, or focus leaving the options, ends it. A locked list previews nothing.
  */
@@ -61,7 +64,8 @@ export function Question({ title, options, onPick, onPreview, locked, picked, me
     const el = root.current;
     if (!enter || !el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const rise = (e: Element, delay: number) => e.animate({ opacity: [0, 1], transform: ['translateY(4px)', 'none'] }, { duration: 220, delay, easing: 'cubic-bezier(.23, 1, .32, 1)', fill: 'backwards' });
-    rise(el.querySelector('.k-question__title')!, 0);
+    const title = el.querySelector('.k-question__title');
+    if (title) rise(title, 0);
     el.querySelectorAll('.k-option').forEach((o, i) => rise(o, 40 + i * 35));
   }, [enter]);
 
@@ -82,11 +86,11 @@ export function Question({ title, options, onPick, onPreview, locked, picked, me
   return (
     <div className={cn('k-question', className)} ref={root}>
       {meta && <div className="k-question__meta"><span>{meta.part}</span><span>·</span><span className="k-num">{meta.of}</span></div>}
-      <h2 className="k-question__title">{title}</h2>
+      {title && <h2 className="k-question__title">{title}</h2>}
       <div className="k-options" data-locked={locked ? '' : undefined} onPointerLeave={() => { over.current = null; preview(); }}>
         {options.map((o, i) => (
           <button
-            key={i} type="button" className="k-option" aria-pressed={picked === i} onClick={() => { if (!locked) onPick(i); }}
+            key={i} type="button" className="k-option" data-quiet={o.quiet ? '' : undefined} aria-pressed={picked === i} onClick={() => { if (!locked) onPick(i); }}
             onPointerEnter={(e) => { if (e.pointerType === 'touch') return; over.current = i; preview(); }}
             onFocus={() => preview()}
             onBlur={(e) => { if (!(e.relatedTarget as Element | null)?.closest?.('.k-option')) preview(); }}

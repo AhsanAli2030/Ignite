@@ -20,7 +20,9 @@ const eventsSource = readFileSync(path.join(import.meta.dirname, '..', '..', '..
 const constant = (name: string) => Number(new RegExp(`${name} = ([\\d_]+)`).exec(eventsSource)![1].replaceAll('_', ''));
 const INTERVIEW_TURN_LIMIT_MS = constant('INTERVIEW_TURN_LIMIT_MS'), INTERVIEW_RUN_GRACE_MS = constant('INTERVIEW_RUN_GRACE_MS');
 const thread = (page: Page) => page.locator('.s-thread');
-const fold = (page: Page) => thread(page).locator('.k-msg__done');
+const fold = (page: Page) => thread(page).locator('.k-msg__done', { hasText: /answers?$/ });   // the thought line has a disclosure of its own
+/** What was asked and answered so far: listed in the thread while the interview goes on (folded only once the brief is approved). */
+const answers = (page: Page) => thread(page).locator('.k-answered').filter({ has: page.locator('.k-answered__q') });
 const question = (page: Page) => thread(page).locator('.k-question');
 const doc = (page: Page) => page.locator('.s-brief-doc');
 const node = (page: Page, id: string) => page.locator(`.s-fm [data-node="${id}"]`);
@@ -51,7 +53,7 @@ test.describe('the Brief view', () => {
     await scenario(request, 'DRAFTING');
     const calls = await asking(page, request, { answered: 7, patch: ANSWER_PHYSIO, hold: 800 });
     await open(page);
-    await expect(fold(page)).toHaveText('7 answers');
+    await expect(answers(page)).toHaveCount(7);
     await expect(question(page).locator('.k-question__title')).toHaveText('What should a physio see first each morning?');
     await expect(question(page).locator('.k-option__title')).toHaveText(['Today’s patients, in order', 'Their week', 'Notes still to write', 'Decide for me']);
     await expect(node(page, 'my-day')).toHaveCount(0);
@@ -59,8 +61,8 @@ test.describe('the Brief view', () => {
 
     await page.keyboard.press('1');
     await expect.poll(() => calls.messages).toEqual(['Today’s patients, in order']);
-    await expect(fold(page)).toHaveText('8 answers');
-    await expect(thread(page).locator('.k-msg--streaming')).toBeVisible();   // Studio's line, the ember caret while it writes
+    await expect(answers(page)).toHaveCount(8);
+    await expect(thread(page).locator('.k-msg__think[data-state="live"] .k-msg__task')).toHaveText(/\S/);   // while Studio reads, the thread says what it is doing: never a caret alone
     await expect(question(page)).toHaveCount(0);
 
     // the brief gains its sentence (and says it once, politely); the map fires the screen, then it cools
@@ -90,14 +92,13 @@ test.describe('the Brief view', () => {
     await input.press('Enter');
     await expect.poll(() => calls.messages).toEqual(['Calm, like a good waiting room']);
     await expect(input).toHaveValue('');
-    await expect(fold(page)).toHaveText('6 answers');
+    await expect(answers(page)).toHaveCount(6);
     await expect(question(page).locator('.k-question__title')).toHaveText('When a patient misses an appointment, what should happen?');
-    await fold(page).click();
     await expect(thread(page).locator('.k-answered').last()).toContainText('Calm, like a good waiting room');
-    await expect(thread(page).locator('.k-msg__sum .k-msg--you')).toContainText('Bookings for our six physio clinics');
+    await expect(thread(page).locator('.k-msg--you')).toContainText('Bookings for our six physio clinics');
     // nothing says which sentence an answer wrote: the lines are text, not buttons, with no hover ground
-    await expect(thread(page).locator('.k-msg__sum button.k-answered')).toHaveCount(0);
-    const line = thread(page).locator('.k-msg__sum .k-answered').first();
+    await expect(thread(page).locator('button.k-answered').filter({ has: page.locator('.k-answered__q') })).toHaveCount(0);
+    const line = answers(page).first();
     await line.hover();
     await expect(line).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(line).toHaveCSS('cursor', 'default');
@@ -122,11 +123,11 @@ test.describe('the Brief view', () => {
     await input.press('Enter');
     await expect(page.locator('.k-toast')).toHaveText('Studio isn’t answering. Try again when it is back.');   // the connection failed: that is what happened, and it is what is said
     await expect(input).toHaveValue('Text them a new time');
-    await expect(fold(page)).toHaveText('6 answers');
+    await expect(answers(page)).toHaveCount(6);
     await expect(question(page).locator('.k-question__title')).toHaveText('When a patient misses an appointment, what should happen?');
     await input.press('Enter');
     await expect.poll(() => calls.messages).toEqual(['Text them a new time', 'Text them a new time']);
-    await expect(fold(page)).toHaveText('7 answers');
+    await expect(answers(page)).toHaveCount(7);
     await expect(question(page).locator('.k-question__title')).toHaveText('What should a physio see first each morning?');
     await expect(page.locator('.k-toast')).toHaveCount(1);
   });
@@ -397,7 +398,7 @@ test.describe('the Brief view', () => {
     await expect(title).toHaveText('What should a physio see first each morning?');
     expect(await question(page).locator('.k-option__title').allTextContents()).toEqual(options);
     expect(await asked!.evaluate((el) => el.isConnected)).toBe(true);
-    await expect(fold(page)).toHaveText('7 answers');
+    await expect(answers(page)).toHaveCount(7);
     expect(await thread(page).innerText()).toBe(lines);
     await expect(question(page).locator('.k-option').first()).toBeEnabled();   // still answerable
     // the conversation is not read again: an edit is not part of it
@@ -442,7 +443,7 @@ test.describe('the Brief view', () => {
     expect(calls.edits).toEqual([]);        // not interleaved with the answer
     await expect(words).toContainText('and referrals');   // kept on the page
     await expect.poll(() => calls.edits, { timeout: 6000 }).toEqual(['It keeps patients, appointments, clinics and invoices and referrals.']);
-    await expect(fold(page)).toHaveText('8 answers');
+    await expect(answers(page)).toHaveCount(8);
     await expect(doc(page).locator('.k-briefpiece__text', { hasText: 'Studio’s reading' })).toHaveCount(1);   // what it recorded
     await expect(page.locator('.k-toast')).toHaveCount(0);
   });
@@ -570,7 +571,7 @@ test.describe('the Brief view', () => {
     await page.waitForTimeout(300);
     expect(calls.messages).toEqual([]);
     await expect(question(page).locator('.k-option[aria-pressed="true"]')).toHaveCount(0);
-    await expect(fold(page)).toHaveText('6 answers');
+    await expect(answers(page)).toHaveCount(6);
     expect(page.url()).toBe(url);
     expect(navigations).toBe(0);
   });

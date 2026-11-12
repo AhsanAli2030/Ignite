@@ -1,5 +1,6 @@
 'use client';
 
+import { CinderSays } from '@/components/studio/cinder-says';
 import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -273,6 +274,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     <Ctx.Provider value={ws}><InterviewContext.Provider value={interview}><PlanContext.Provider value={plan}><BuildContext.Provider value={build}><ChangeContext.Provider value={change}>
       <div className="s-app">
         <TopBar onSearch={() => setCmdk(true)} />
+        <CinderSays />
         <div className="s-note s-note--frame" aria-live="polite">
           <NoticeSlot open={!online || (!!error && !!p && !lost)}>
             {!online ? <Notice kind="warning" className="s-note__item">{OFFLINE_SENTENCE}</Notice> : error && p && !lost && (
@@ -296,7 +298,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
               <StaleNotice thing={threadStale.thing} read={threadStale.read} />
               <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}{changeThread}{held.map((h) => <YouMsg key={h.key} text={h.text} />)}</Thread>
               <div className="s-composer" data-cinder-scope>
-                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
+                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && interview.turn ? 'Add more. Studio reads it next' : mode === 'answer' && !interview.open ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
               </div>
             </>,
           }}

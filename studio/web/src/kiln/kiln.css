@@ -809,6 +809,11 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
 .k-err[data-state="fixed"] { grid-template-rows: 0fr 1fr; background: transparent; box-shadow: inset 0 0 0 1px transparent; }
 .k-err[data-state="fixed"] .k-err__full { opacity: 0; filter: blur(2px); visibility: hidden; transition-delay: 0s, 0s, var(--dur-base); }
 .k-err[data-state="fixed"] .k-err__done { opacity: 1; filter: none; visibility: visible; transition-delay: 0s; }
+/* A folded card is as tall as the one line it shows. By the grid spec the hidden part in the 0fr row still sizes the 1fr row beside it (Firefox and Safari do
+   this; Chrome does not), which left the line in a box as tall as the open card. So once the fold has played, the hidden part is given no height of its own. */
+.k-approval__full, .k-err__full { max-height: 1000px; transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear 0s, max-height 0s linear 0s; }
+.k-approval[data-state="done"] .k-approval__full, .k-err[data-state="fixed"] .k-err__full { max-height: 0; transition-delay: 0s, 0s, var(--dur-base), var(--dur-enter); }
+@media (prefers-reduced-motion: reduce) { .k-approval[data-state="done"] .k-approval__full, .k-err[data-state="fixed"] .k-err__full { transition-delay: 0s; } }
 
 /* =====================================================================
    Toast

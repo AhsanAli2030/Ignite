@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { lineOf, readThread, samePatch } from './line';
+import { lineOf, readThread, samePatch, shortOf, taskOf } from './line';
 
 const set = [{ path: 'rules.-', value: { text: 'A', kind: 'validation' } }];
 const msg = (suggestions: string[], effects?: unknown) => ({ id: 'm1', text: 'What next?', suggestions, label: 'Next?', about: 'page:today', effects });
@@ -78,5 +78,34 @@ describe('samePatch', () => {
     expect(samePatch({ path: 'a', value: 1 }, { path: 'b', value: 1 })).toBe(false);
     expect(samePatch({ path: 'a', value: { x: [1, 2] } }, { path: 'a', value: { x: [2, 1] } })).toBe(false);
     expect(samePatch({ op: 'remove', path: 'rules.0' }, { path: 'rules.0', value: 1 })).toBe(false);
+  });
+});
+
+describe('a question in its pieces: one sentence at title size, the rest read before it', () => {
+  const q = (text: string, extra: object = {}) => lineOf({ id: 'm1', text, suggestions: ['A', 'B'], ...extra });
+  const CASE = 'A $15,000 request: the first director signs off, and the second is on leave for a week. The request has been waiting since Monday and the requester has asked twice.';
+  test('the interviewer’s pieces are kept: the question is the title, its lead and each answer’s second line go with it ("Decide for me" has none)', () => {
+    const l = q('Should it wait?', { lead: ['The second director is on leave.'], details: ['For a week', null] });
+    expect(l).toMatchObject({ text: 'Should it wait?', said: 'Should it wait?', lead: ['The second director is on leave.'], details: ['For a week', null, null] });
+  });
+  test('an old question that runs long gives its last sentence as the title when that asks something, and the rest is read before it', () => {
+    const l = q(`${CASE} Should it wait, or can the manager reassign it to another director?`);
+    expect(l.text).toBe('Should it wait, or can the manager reassign it to another director?');
+    expect(l.lead).toEqual([CASE]);
+    expect(l.said).toContain('Should it wait');   // the map still knows it by everything that was said
+  });
+  test('one with no question of its own to lift out ("…Right?") has no title: all of it is read at reading size, and the fold calls it by its label', () => {
+    const l = q(`${CASE} Right?`, { label: 'Second sign-off?' });
+    expect(l.text).toBe('');
+    expect(l.lead).toEqual([`${CASE} Right?`]);
+    expect(shortOf(l)).toBe('Second sign-off?');
+  });
+  test('a line with nothing to pick is not a question: it is said whole, however long', () => {
+    expect(lineOf({ id: 'm1', text: `${CASE} Right?`, suggestions: [] }).text).toBe(`${CASE} Right?`);
+  });
+  test('what the thread says of a patch: the piece by its name, and plain words for what has none', () => {
+    expect(taskOf({ path: 'screens.-', value: { title: 'Approvals' } })).toBe('Adding the Approvals screen');
+    expect(taskOf({ path: 'app.oneLiner', value: 'x' })).toBe('Writing it into the brief');
+    expect(taskOf({ op: 'remove', path: 'rules.2' })).toBe('Taking it out of the brief');
   });
 });

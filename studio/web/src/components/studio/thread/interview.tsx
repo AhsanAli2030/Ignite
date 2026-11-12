@@ -16,7 +16,7 @@
  * at an answer. A stream that drops after the question is no failure: the question is saved, and the previews come with the next read.
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, Fragment, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { BRIEF_UNSAVED, INTERVIEW_READ_FAILED, applyPatch, applySitePatch, patchOfEvent, type Brief, type BriefPatch, type InterviewEvent, type SiteBrief } from 'studio-shared';
 import { Answered, AnsweredFold } from '@/components/kiln/answered';
 import { ApprovalCard } from '@/components/kiln/approval';
@@ -30,7 +30,7 @@ import { Waiting } from '@/components/studio/states/states';
 import { actionFailed, approveFailed, loadFailed } from '@/lib/studio/failure';
 import { readOf } from '@/lib/studio/reads';
 import { composerMode, type View } from '@/lib/studio/views';
-import { lineOf, readThread, samePatch, type Line } from './line';
+import { isDecide, lineOf, readThread, samePatch, shortOf, taskOf, type Line } from './line';
 import { readEdit, type EditOutcome } from './read-edit';
 
 export type { Line };
@@ -51,7 +51,22 @@ type Turn = {
   asked: Line | null;
   /** What was being answered. */
   from: Line | null;
+  /** What Studio is doing right now, in a few words: reading, a thought of its own, the piece of the brief it is writing. */
+  task: string;
+  /** Its last thought, in its own words ('' when it had none): what "Thought for Ns" opens to. */
+  thought: string;
+  /** How long it thought before it spoke, in seconds; null until it speaks. */
+  secs: number | null;
+  /** What Studio says it wrote down, in a few words, when it says so ('' when it does not): Cinder's to say, in place of the page's own plain fact. */
+  note: string;
 };
+
+/** The longest line Cinder says for Studio: a few words. */
+const NOTE_MAX = 48;
+/** A piece's name stays this long, so a batch of patches does not flicker through the line. */
+const NAME_MS = 600;
+/** What Studio thought before a question, kept beside it while it is the open one (it is not stored: a reload has none). */
+type Thought = { id: string; secs: number; sum: string };
 
 /** `brief` with a streamed patch applied; a patch that does not apply leaves it as it is (the server's copy comes when the stream ends). */
 function applied(brief: Brief | SiteBrief, e: Parameters<typeof patchOfEvent>[0], site: boolean): Brief | SiteBrief {
@@ -70,6 +85,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
   const [live, setLive] = useState<Brief | SiteBrief | null>(null);
   /** The answer being pointed at (or picked): the question's id and the option's place in its list. */
   const [preview, setPreview] = useState<{ id: string; i: number } | null>(null);
+  const [thought, setThought] = useState<Thought | null>(null);
   const chain = useRef<Promise<boolean>>(Promise.resolve(true));
   const thread = readThread(messages ?? []);
   const answering = !!p && composerMode(p) === 'answer';
@@ -102,7 +118,17 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     const from = latest.current.last;
     // a picked option is named to the server by its place among the suggestions; only when it is the answer it says it is
     const at = picked !== undefined && from && from.options[picked] === text ? from.at[picked] : -1;
-    setTurn({ you: text, picked, folded: false, patches: 0, off: false, said: '', asked: null, from });
+    const t0 = Date.now();
+    setTurn({ you: text, picked, folded: false, patches: 0, off: false, said: '', asked: null, from, task: 'Reading your answer', thought: '', secs: null, note: '' });
+    // what the thread says Studio is doing: the latest event's words, a piece's name held long enough to be read, and after a long wait that it is long
+    let namedAt = 0, pending = 0, lastThought = '';
+    const say = (task: string, hold = false) => {
+      clearTimeout(pending);
+      const wait = hold ? Math.max(0, namedAt + NAME_MS - Date.now()) : 0;
+      const set = () => { if (hold) namedAt = Date.now(); setTurn((t) => t && { ...t, task }); };
+      if (wait) pending = window.setTimeout(set, wait); else set();
+    };
+    const spoke = () => { clearTimeout(pending); return Math.max(1, Math.round((Date.now() - t0) / 1000)); };
     setPreview(at >= 0 && from ? { id: from.id, i: picked! } : null);   // a pick keeps its preview until its patches land; typed words never have one
     const fold = window.setTimeout(() => setTurn((t) => t && { ...t, folded: true }), 160);   // the pick shows, then steps back
     const site = latest.current.kind === 'SITE';
@@ -116,10 +142,17 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
           const want = at >= 0 ? from?.effects[picked!]?.[seen++] : undefined, patch = patchOfEvent(e);
           const off = !want || !patch || !samePatch(patch, want);   // the previewed answer's patches come first, as written
           setTurn((t) => t && { ...t, patches: t.patches + 1, off: t.off || off });
+          if (patch) say(taskOf(patch), true);
+          const note = typeof e.note === 'string' ? e.note.trim() : '';
+          if (note && note.length <= NOTE_MAX) setTurn((t) => t && { ...t, note });   // one that runs long is not Cinder's kind of line: the page's own fact is said
           if (brief) { const next = applied(brief, e, site); if (next !== brief) setLive((brief = next)); }
-        } else if (e.type === 'question.delta') setTurn((t) => t && { ...t, folded: true, said: t.said + e.text });
+        } else if (e.type === 'interview.thinking') { if (e.text.trim()) { lastThought = e.text.trim(); say(lastThought); setTurn((t) => t && { ...t, thought: lastThought }); } }
+        else if (e.type === 'question.delta') { const secs = spoke(); setTurn((t) => t && { ...t, folded: true, said: t.said + e.text, secs: t.secs ?? secs }); }
         else if (e.type === 'question.done') {
-          setTurn((t) => t && { ...t, folded: true, asked: lineOf({ id: e.id, text: t.said, suggestions: e.suggestions, label: e.label, about: e.about }) });
+          const secs = spoke();
+          // with its pieces the question is `text` and what streamed was said before it; without, what streamed is the question
+          setTurn((t) => t && { ...t, folded: true, secs: t.secs ?? secs, asked: lineOf({ id: e.id, text: e.text ?? t.said, lead: e.lead, details: e.details, suggestions: e.suggestions, label: e.label, about: e.about }) });
+          setThought((was) => (lastThought ? { id: e.id, secs: was?.id === e.id ? was.secs : secs, sum: lastThought } : null));
           void drain(stream);   // the turn is over here: the run goes on writing the previews, and the next pick never waits for them
           break;
         } else if (e.type === 'error') { ok = false; unsaved = e.code === 'unsaved'; }
@@ -129,6 +162,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
       why = e;
     }
     clearTimeout(fold);
+    clearTimeout(pending);
     if (!ok) toast.error(unsaved ? BRIEF_UNSAVED : actionFailed(why, INTERVIEW_READ_FAILED));   // unsaved: what was shown live is taken back when the brief is read again below
     await Promise.all([keys.messages(slug), keys.brief(slug), keys.project(slug)].map((k) => qc.invalidateQueries({ queryKey: k })));
     setTurn(null);
@@ -173,6 +207,8 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     live,
     /** The question waiting for an answer to pick. */
     open,
+    /** What Studio thought before the question `id`, while that question is on the page. */
+    thought,
     /** The answer being pointed at or picked (its question's id, and its place in `options`), and how it is set. */
     preview,
     setPreview,
@@ -211,7 +247,7 @@ const PLANNING: string[] = ['SPECCING', 'SPEC_READY', 'SPEC_FAILED'];
 
 /** The interview's part of the thread. */
 export function Interview({ project: p, setView }: { project: Project | undefined; setView: (v: View) => void }) {
-  const { slug, thread, turn: t, open, answering, ask, setPreview, read } = useInterview();
+  const { slug, thread, turn: t, open, answering, ask, setPreview, read, thought } = useInterview();
   const approve = useApproveBrief(slug);
   // what the interview left undecided goes to the plan with the approval: the card says how much (the Brief's own read: no request of its own)
   const card = p?.status === 'DRAFTING' && p.briefReady, site = p?.kind === 'SITE';
@@ -222,7 +258,7 @@ export function Interview({ project: p, setView }: { project: Project | undefine
   useAnswerKeys(open?.options.length ?? 0, (i) => { if (open) void ask(open.options[i], i); }, !!open);
 
   // the answer joins the fold as soon as the question steps back (unless the transcript has it already)
-  const answered = t?.folded && t.from && thread.last?.id === t.from.id ? [...thread.answered, { q: t.from.text, a: t.you }] : thread.answered;
+  const answered = t?.folded && t.from && thread.last?.id === t.from.id ? [...thread.answered, { q: shortOf(t.from), a: t.you }] : thread.answered;
   const line = t ? (t.folded ? t.asked : t.from) : thread.last;
   const streaming = !!t?.folded && !t.asked;
 
@@ -234,16 +270,29 @@ export function Interview({ project: p, setView }: { project: Project | undefine
   return (
     <>
       {answered.length > 0
-        ? p?.briefApproved && PLANNING.includes(p.status) && answered.length <= LISTED
+        ? !p?.briefApproved || (PLANNING.includes(p.status) && answered.length <= LISTED)
           // while the plan is made and waits for its approval, a few answers are listed as site-plan.html lists them (each opens the Brief); more, and every later stage, fold into one line
-          ? <>{thread.first && <YouMsg text={thread.first} />}<div className="flex flex-col">{answered.map((x, i) => <Answered key={i} q={x.q} a={x.a} onClick={() => setView('brief')} />)}</div></>
+          // and while the interview goes on every answer stays in sight, with what was asked: what a person said is never put away while they are still saying it
+          ? <>{thread.first && <YouMsg text={thread.first} />}<div className="flex flex-col">{answered.map((x, i) => <Answered key={i} q={x.q} a={x.a} onClick={p?.briefApproved ? () => setView('brief') : undefined} />)}</div></>
           : <AnsweredFold items={answered}>{thread.first && <YouMsg text={thread.first} />}</AnsweredFold>
         : thread.first && <YouMsg text={thread.first} />}
       {t?.folded && !t.from && <YouMsg text={t.you} />}
       {streaming || (p?.thinking && !t)
-        ? <StudioLine text={t?.said ?? ''} streaming />
+        // Studio is reading: what it is doing, in words that change only when it does something; then what it says before the question, as it is said
+        ? (
+          <div className="s-turn">
+            {(!t?.said || t.thought) && <StudioLine tight think={{ state: t?.said ? 'done' : 'live', task: t ? t.task : 'Reading your idea', secs: t?.secs ?? 1, sum: t?.thought || undefined }} />}
+            {t?.said && <div className="s-lead">{t.said.split('\n').map((l, i, all) => <StudioLine key={i} text={l} streaming={i === all.length - 1} />)}</div>}
+          </div>
+        )
         : line && !p?.briefApproved && (answering && line.options.length
-          ? <Fragment key={line.id}>{line.preface && <StudioLine text={line.preface} />}<Question className="s-ask" title={line.text} options={line.options.map((o) => ({ t: o }))} onPick={(i) => void ask(line.options[i], i)} onPreview={(i) => setPreview(i === null ? null : { id: line.id, i })} locked={!!t && !t.asked} picked={t && !t.asked ? (t.picked ?? null) : null} enter={line === t?.asked} /></Fragment>
+          ? (
+            <div className="s-turn" key={line.id}>
+              {thought?.id === line.id && <StudioLine tight think={{ state: 'done', task: '', secs: thought.secs, sum: thought.sum }} />}
+              {(line.preface || line.lead.length > 0) && <div className="s-lead">{[line.preface, ...line.lead].filter(Boolean).map((l, i) => <StudioLine key={i} text={l} />)}</div>}
+              <Question className="s-ask" title={line.text} options={line.options.map((o, i) => ({ t: o, d: line.details[i] ?? undefined, quiet: isDecide(o) }))} onPick={(i) => void ask(line.options[i], i)} onPreview={(i) => setPreview(i === null ? null : { id: line.id, i })} locked={!!t && !t.asked} picked={t && !t.asked ? (t.picked ?? null) : null} enter={line === t?.asked} />
+            </div>
+          )
           : <StudioLine key={line.id} text={line.text} />)}
       {p?.briefApproved ? (
         <ApprovalCard kind="brief" state="done" title="The brief is ready to plan" facts={null} done={{ rest: <>version <span className="k-num">{p.briefVersion}</span></> }} onApprove={() => {}} onOpen={() => setView('brief')} />

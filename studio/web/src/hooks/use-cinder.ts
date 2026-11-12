@@ -7,6 +7,8 @@ export type CinderApi = KilnCinderLive;
 
 let live: CinderApi | null = null;
 const subs = new Set<() => void>();
+/** The page's live Cinder right now, for what follows it from outside React's render (what it says). */
+export const cinderNow = () => live;
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 
 /**

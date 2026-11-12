@@ -1,0 +1,102 @@
+/**
+ * The interview as the real interviewer writes and paces it, for the prototype of the turn (spec 2026-11-12-interview-turn-design): a question in its
+ * pieces (lead lines, one question sentence, answers with a second line), what Studio thinks on the way, and a wait of real length. Off unless a test
+ * or the demo asks for it (`_scenario` with `pace`), so every other mock run keeps its short script.
+ */
+import type { DimensionKey } from 'studio-shared';
+
+export type Pace = 'real' | 'slow';
+const g = globalThis as unknown as { __studioPace?: Record<string, Pace> };
+export const paceOf = (slug: string): Pace | undefined => g.__studioPace?.[slug];
+export const setPace = (slug: string, pace: Pace | undefined) => {
+  const all = (g.__studioPace ??= {});
+  if (pace) all[slug] = pace; else delete all[slug];
+};
+
+export type Shaped = { think: string[]; lead: string[]; q: string; s: { t: string; d?: string }[]; label: string };
+
+/** Harbour Clinics' questions as the real interviewer shapes them: one case, one question, answers of a few words with what each means. */
+const REAL: Partial<Record<DimensionKey, Shaped>> = {
+  roles: {
+    think: ['Six clinics means front desks and physios', 'Patients may want to book for themselves'],
+    lead: [],
+    q: 'Who will use it?',
+    s: [{ t: 'Front desk, physios and patients', d: 'Patients book online; staff sign in' }, { t: 'Staff only', d: 'Patients phone the clinic' }],
+    label: 'Who will use it?',
+  },
+  records: {
+    think: ['A clinic runs on its diary', 'Bookings and money are the two things it cannot lose'],
+    lead: [],
+    q: 'What are the main things it keeps track of?',
+    s: [{ t: 'Patients, appointments and invoices' }, { t: 'Customers, orders and invoices' }],
+    label: 'What does it keep?',
+  },
+  lifecycles: {
+    think: ['An appointment has a clear start: it is booked', 'The open part is what counts as done'],
+    lead: ['An appointment starts when it is booked.'],
+    q: 'What does it pass through before it is done?',
+    s: [{ t: 'Booked → Checked in → Seen', d: 'Or cancelled or missed along the way' }, { t: 'Open → Done', d: 'Nothing in between' }],
+    label: 'Start to finish?',
+  },
+  rules: {
+    think: ['Physios work across clinics, so a clash is the likely failure', 'A missed appointment is a slot the clinic still pays for'],
+    lead: ['A patient books 9:00 on Friday and does not come.'],
+    q: 'What should happen to a missed appointment?',
+    s: [{ t: 'Charge a £20 fee', d: 'It goes on their next invoice' }, { t: 'Ask them to rebook', d: 'No fee; the front desk gets a reminder to call' }, { t: 'Flag them after two', d: 'The front desk sees the flag when they book again' }],
+    label: 'Missed appointments?',
+  },
+  screens: {
+    think: ['The front desk starts before the first patient', 'By then most of the day is already decided'],
+    lead: ['The front desk opens the app at 7:45, before the first patient.'],
+    q: 'What should they see first?',
+    s: [{ t: 'Today’s appointments', d: 'For their clinic, in time order' }, { t: 'Who needs a call', d: 'Unconfirmed bookings and missed patients' }, { t: 'The week ahead', d: 'Every physio, every room' }],
+    label: 'Their first screen?',
+  },
+  notifications: {
+    think: ['The front desk works from Today, so they see most changes', 'A physio in a treatment room is not looking at a screen'],
+    lead: ['A patient cancels at 8:40 for a 9:00 slot.'],
+    q: 'Who needs to hear about it straight away?',
+    s: [{ t: 'The physio', d: 'A message on their phone' }, { t: 'The front desk', d: 'So they can offer the slot to someone waiting' }, { t: 'Both' }],
+    label: 'Who hears about changes?',
+  },
+  reports: {
+    think: ['Six clinics, one ops manager', 'They compare clinics with each other, not single days'],
+    lead: ['The ops manager looks across all six clinics at the end of the month.'],
+    q: 'What should that view measure?',
+    s: [{ t: 'Missed appointments by clinic', d: 'With the fees charged' }, { t: 'How full each physio was', d: 'Booked hours against open hours' }, { t: 'Money in by clinic', d: 'Paid and unpaid invoices' }],
+    label: 'What to measure?',
+  },
+  design: {
+    think: ['Patients see one page, on a phone', 'Staff look at everything else all day'],
+    lead: ['Patients see the booking page. Staff see the rest all day.'],
+    q: 'What should Harbour Clinics feel like?',
+    s: [{ t: 'Calm and focused', d: 'Light, one accent colour, dense tables for staff' }, { t: 'Rugged, for a busy desk', d: 'High contrast and big targets' }, { t: 'Premium and quiet', d: 'Warm paper tones and serif headings' }],
+    label: 'What should it feel like?',
+  },
+  demo: {
+    think: ['A demo needs one person for each role', 'And enough bookings to fill a week'],
+    lead: ['I would add four people: one at the front desk, two physios and an ops manager.', 'And a month of bookings across two clinics.'],
+    q: 'Shall I invent them for the demo?',
+    s: [{ t: 'Yes, invent them' }, { t: 'Use my team’s first names', d: 'I will ask for them next' }],
+    label: 'Invent demo people?',
+  },
+};
+
+/** What the interviewer says it wrote down for an answer about `dim`, as it would write it live: a few words, Cinder's to say. */
+const NOTES: Partial<Record<DimensionKey, string>> = {
+  roles: 'Added to who uses it',
+  records: 'Added to what it keeps',
+  lifecycles: 'Mapped from start to finish',
+  rules: 'Noted as a rule',
+  screens: 'Set as their first screen',
+  notifications: 'They will get a message',
+  reports: 'Added to the monthly view',
+  design: 'Look set',
+  demo: 'Demo people added',
+};
+export const noteFor = (dim: string | null | undefined): string | undefined => (dim ? NOTES[dim as DimensionKey] : undefined);
+
+/** The question about `dim` in its real shape, when the prototype has one written. */
+export const shaped = (dim: string): Shaped | undefined => REAL[dim as DimensionKey];
+/** What Studio thinks when the script has nothing written for the turn. */
+export const READING = ['Reading it against what the brief already says', 'Looking for what is still missing'];

@@ -34,7 +34,7 @@ export function StudioLine({ text, streaming, think, tight }: { text?: string; s
         <>
           <div className="k-msg__think" data-state={think.state}>
             <span className="k-msg__layer k-msg__layer--live">
-              <span className="k-msg__live"><span className="k-msg__dot"><span className="k-live" /></span><span className="k-msg__task">{think.task}</span></span>
+              <span className="k-msg__live"><span className="k-msg__dot"><span className="k-live" /></span><span key={think.task} className="k-msg__task">{think.task}</span></span>
             </span>
             <span className="k-msg__layer k-msg__layer--done">
               <button type="button" className="k-msg__done" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>

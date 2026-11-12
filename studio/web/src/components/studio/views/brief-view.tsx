@@ -24,6 +24,7 @@ import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useInterview, type Line } from '@/components/studio/thread/interview';
 import type { CinderApi } from '@/hooks/use-cinder';
+import { say } from '@/components/studio/cinder-says';
 import { useSplits } from '@/hooks/use-split';
 import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { useBrief, useSiteBrief } from '@/lib/studio/api';
@@ -37,6 +38,13 @@ const SPLIT_AT = 820;   // a narrower panel (a ~1100px window) opens with the ma
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const shown = (el: Element | null | undefined): el is Element => !!el && el.getClientRects().length > 0;
 const typing = () => !!document.querySelector<HTMLTextAreaElement>('.k-composer__input')?.value.trim();
+/** How long a turn usually takes at most: past it Cinder says so. */
+const SLOW_MS = 25_000;
+/** What Cinder says of the pieces an answer touched on the map: how many are new, else how many changed. */
+const wrote = (n: number, fresh: number, site: boolean) => {
+  const thing = site ? 'page' : 'screen';
+  return fresh ? (fresh === 1 ? `New ${thing}` : `${fresh} new ${thing}s`) : n === 1 ? 'Updated' : `${n} updated`;
+};
 /** Home is the composer, or the folded conversation's rail: called again while home is out of sight, Cinder would show where it was. */
 const atHome = (c: CinderApi) => !!c.state().perch?.matches('.k-composer, .k-rail__foot');
 /** What Cinder keeps clear of on the map, besides the perch itself: screens, notes, lane names and verbs. */
@@ -140,7 +148,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const read = useRead(site ? siteView : appView);
   const splits = useSplits();
   const brief: AnyBrief | undefined = p ? iv.live ?? view?.data : undefined;   // until the project says which it is, there is no brief to draw
-  const { text: qText, label: qLabel, about: qAbout } = iv.open ?? { text: '', label: '', about: '' };   // the question waiting for an answer: by its words, so a new Line of the same one redraws nothing
+  const { said: qText, label: qLabel, about: qAbout } = iv.open ?? { said: '', label: '', about: '' };   // the question waiting for an answer: by its words, so a new Line of the same one redraws nothing
   const asked = useMemo(() => (qText ? { text: qText, label: qLabel, about: qAbout } : null), [qText, qLabel, qAbout]);
   const data = useMemo(() => (brief ? briefMap(brief, site, asked) : null), [brief, site, asked]);
   // the answer being pointed at: the brief with its patches applied (none that apply, or none that change anything, is no preview)
@@ -167,8 +175,10 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const gen = useRef(0);       // a newer trip for Cinder makes the older one stop where it is
   const cycling = useRef(false);
   const previewing = shownMap !== data;   // the board is drawn for a preview: Cinder keeps to where it is
-  const latest = useRef({ open: iv.open, brief, data, answering: iv.answering, site, previewing });
-  useEffect(() => { latest.current = { open: iv.open, brief, data, answering: iv.answering, site, previewing }; });
+  const busy = !!iv.turn || !!p?.thinking;   // Studio is reading an answer, or writing the opening question
+  const note = iv.turn?.note ?? '';   // what Studio says it wrote down for this answer, when it says so
+  const latest = useRef({ open: iv.open, brief, data, answering: iv.answering, site, previewing, busy, note });
+  useEffect(() => { latest.current = { open: iv.open, brief, data, answering: iv.answering, site, previewing, busy, note }; });
 
   /**
    * Where Cinder waits (interview-v2's `waitBy`): the open question's note, else the screen the question is about, each only when Cinder can
@@ -180,12 +190,13 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     const free = (id: string | null) => { const el = id ? m.node(id) : null; return el && shown(el) && perchFree(el, m.root) ? el : null; };
     return free(d.notes?.some((n) => n.id === 'q-open') ? 'note:q-open' : null) ?? free(nodeAbout(open, b, d, isSite));
   };
+  const noteSaid = useRef('');   // the note Cinder has said: once, at the piece or where it is
   const sat = useRef<Element | null | undefined>(undefined);   // what Cinder was last sent to wait by (null: home); undefined before the first time
 
   /** Cinder waits beside what `aim` finds, listening; with none, or the person typing, at home. */
   const waitBy = () => {
-    const { open, answering } = latest.current;
-    if (!cinder || !answering || cycling.current) return;
+    const { open, answering, busy } = latest.current;
+    if (!cinder || !answering || cycling.current || busy) return;   // while Studio reads an answer it works where it is: it is not waiting
     ++gen.current;
     const el = aim();
     sat.current = el;
@@ -195,7 +206,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   };
 
   /** Screens a change touched: the ember edge for a beat, Cinder working on the first, then the slow cool, a nod, and back to waiting. */
-  const fire = async (ids: string[]) => {
+  const fire = async (ids: string[], fresh = 0) => {
     const m = map.current;
     if (!m) return;
     const g = ++gen.current, el = m.node(ids[0]), lead = !!cinder && latest.current.answering;
@@ -204,11 +215,13 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     cycling.current = lead;
     if (lead) cinder!.mood('working');
     const landed = lead && shown(el) ? await cinder!.work(el) : false;
+    // at the piece, what the answer did to it: in Studio's own words when it gave some, else the plain fact the page has
+    if (landed && g === gen.current) { noteSaid.current = latest.current.note; say(latest.current.note || wrote(ids.length, fresh, latest.current.site)); }
     await sleep(landed ? 700 : 1100);
     for (const [id, k] of heat.current) if (k === g) { map.current?.state(id, 'planned'); heat.current.delete(id); }   // a screen fired again since stays hot
     setHotIds(new Set(heat.current.keys()));
     if (!lead || g !== gen.current) return;   // Cinder has gone somewhere newer
-    cinder!.mood(latest.current.open ? 'listening' : 'idle');
+    cinder!.mood(latest.current.busy ? 'working' : latest.current.open ? 'listening' : 'idle');   // it wrote one piece; while Studio is still reading, it is still at work
     await cinder!.react('nod');
     if (g !== gen.current) return;
     cycling.current = false;
@@ -305,18 +318,61 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     const before = was.current;
     was.current = now;
     const touched = before ? [...now].filter(([id, n]) => before.get(id) !== n).map(([id]) => id) : [];
-    if (touched.length) void fire(touched);
+    if (touched.length) void fire(touched, touched.filter((id) => !before!.has(id)).length);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fire reads refs
   }, [data]);
 
   // Studio is reading an answer: it works; when it asked the next question without touching the map, it waits by that question
-  const turning = !!iv.turn;
   useEffect(() => {
-    if (!cinder || !iv.answering) return;
-    if (turning) cinder.mood('working');
-    else if (!cycling.current) waitBy();
+    if (!cinder) return;
+    if (busy) cinder.mood('working');   // the opening question too: its mood says what Studio is doing
+    else if (iv.answering && !cycling.current) waitBy();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- waitBy reads refs
-  }, [turning, iv.open?.id]);
+  }, [cinder, busy, iv.open?.id]);
+
+  // each thought of Studio's lands in the thread, just above home: from there Cinder looks up at it
+  const thinks = iv.turn?.thought;
+  useEffect(() => {
+    const line = thinks ? document.querySelector('.s-thread .k-msg__think[data-state="live"]') : null;
+    if (cinder && line && atHome(cinder)) cinder.attend(line, 1400);
+  }, [cinder, thinks]);
+
+  /* ---- what Cinder says (cinder-says.tsx): what the person may want to know about the screen, live from Studio when it says so, else a fact the page has ---- */
+  // what Studio wrote down that touched no screen on the map has no piece to be said at: Cinder says it where it is
+  useEffect(() => {
+    if (!note) return;
+    const t = window.setTimeout(() => { if (noteSaid.current !== note) { noteSaid.current = note; say(note); } }, 1500);
+    return () => clearTimeout(t);
+  }, [note]);
+  // while Studio reads: how long that usually takes (said once ever), and when it is taking longer than that
+  useEffect(() => {
+    if (!busy) return;
+    const usual = window.setTimeout(() => say('Usually 10 to 20 seconds', { once: 'wait' }), 900);
+    const slow = window.setTimeout(() => say('Longer than usual, still going', { ms: 5000 }), SLOW_MS);
+    return () => { clearTimeout(usual); clearTimeout(slow); };
+  }, [busy]);
+  // the first question a person ever sees: how to answer it (once ever)
+  const asks = !!iv.open && !busy;
+  useEffect(() => {
+    if (!asks) return;
+    const t = window.setTimeout(() => say('Pick one, or write your own', { once: 'pick' }), 2200);
+    return () => clearTimeout(t);
+  }, [asks]);
+  // the brief has enough in it to be planned: said when that happens while the person is here
+  const enough = !!p && p.status === 'DRAFTING' && p.briefReady, hadEnough = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!p || (enough && busy)) return;   // not while Studio is still reading: it says so when the question is asked
+    if (hadEnough.current === false && enough) say('Enough to plan now');
+    hadEnough.current = enough;
+  }, [p, enough, busy]);
+  // asked (a click on it), it says where the brief stands
+  const stand = useRef('');
+  useEffect(() => { stand.current = !p || p.status !== 'DRAFTING' ? '' : enough ? 'Enough to plan now' : view?.left != null ? `${p.coverage}% covered, about ${view.left} to go` : `${p.coverage}% covered`; });
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => { if (stand.current && (e.target as Element).closest?.('.k-cinder-live__hit')) say(stand.current, { asked: true }); };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, []);
 
   // a beat after the page settles, Cinder goes to sit by the question; typing brings it home; a pane that folds or opens moves it
   useEffect(() => {

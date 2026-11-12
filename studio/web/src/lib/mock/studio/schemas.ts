@@ -64,6 +64,10 @@ export const messageSchema = z.object({
    * `readEffects`, so a malformed one is no preview rather than a broken thread.
    */
   effects: z.custom<AnswerEffects>().nullable().default(null),
+  /** The short lines Studio said before the question (what it wrote down, the case it asks about); null on a message from before questions had pieces. */
+  lead: z.array(z.string()).nullish(),
+  /** Each suggestion's second line, by index: what the answer means, null for none. */
+  details: z.array(z.string().nullable()).nullish(),
   createdAt: z.string(),
 });
 
