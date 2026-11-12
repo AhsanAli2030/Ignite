@@ -2521,6 +2521,54 @@ test.describe('Cinder: says', () => {
     expect(await page.locator(REGION).textContent(), 'said once ever').toBe('');
   });
 
+  test('a line that waits more than 3 s to be shown is stale: dropped, never said, no hint used up; the line behind it starts with its own 3 s; a line said after is shown normally', async ({ page }) => {
+    await room(page);
+    await page.evaluate(() => { localStorage.removeItem('kiln-cinder-said'); window.Kiln.cinder.live().hush(); });
+    const g = await grab(page);
+    await glide(page, g.at, [g.at[0] + 140, g.at[1] - 80], 12, 12);
+    await sleep(300);
+    expect((await state(page)).mode).toBe('drag');
+    await say(page, 'Longer than usual, still going', { once: 'late', ms: 1500 });
+    await say(page, 'Behind it', { ms: 1500 });                      // waits behind the one that cannot be shown
+    expect(await saying(page).getAttribute('data-shown'), 'not shown in a hand').toBe('no');
+    await sleep(3400);                                                // still carried: the first line is 3 s old, and gone; the one behind it has had 0.4 s of its own
+    expect(await page.evaluate(() => document.querySelector('.k-cinder-says-region')!.textContent), 'the stale line is gone; the next is the line now').toBe('Behind it');
+    expect(await page.evaluate(() => localStorage.getItem('kiln-cinder-said')), 'its hint is not used up').toBeNull();
+    expect(await saying(page).getAttribute('data-shown'), 'still in a hand').toBe('no');
+    await page.mouse.up();
+    await still(page);
+    await expect(saying(page)).toHaveAttribute('data-shown', '');       // the line behind it, shown after the landing: it waited less than its own 3 s
+    await expect(page.locator(REGION)).toHaveText('Behind it');
+    await expect(page.locator(REGION)).toHaveText('', { timeout: 4000 });
+    // and a line that was stale is never said afterwards, whenever Cinder rests
+    await sleep(500);
+    expect(await page.locator(REGION).textContent()).toBe('');
+    await say(page, 'Pick one, or write your own', { once: 'late', ms: 1500 });
+    await expect(page.locator(REGION)).toHaveText('Pick one, or write your own');
+    await expect(saying(page)).toHaveAttribute('data-shown', '');
+    expect(await page.evaluate(() => localStorage.getItem('kiln-cinder-said')), 'counted now that it is shown').toContain('late');
+    await page.evaluate(() => window.Kiln.cinder.live().hush());
+  });
+
+  test('a line that is waiting when the layer hides is gone: it is not said when the layer shows again', async ({ page }) => {
+    await room(page);
+    await page.evaluate(() => { localStorage.removeItem('kiln-cinder-said'); window.Kiln.cinder.live().hush(); });
+    const g = await grab(page);
+    await glide(page, g.at, [g.at[0] + 140, g.at[1] - 80], 12, 12);
+    await sleep(300);
+    await say(page, 'Longer than usual, still going', { once: 'route', ms: 5000 });
+    expect(await saying(page).getAttribute('data-shown'), 'waiting: Cinder is in a hand').toBe('no');
+    await page.evaluate(() => { document.querySelector<HTMLElement>('.k-cinder-layer')!.hidden = true; });       // the page goes
+    await expect(page.locator(SAYS), 'gone with the page').toHaveCount(0);
+    await sleep(600);
+    await page.evaluate(() => { document.querySelector<HTMLElement>('.k-cinder-layer')!.hidden = false; });      // the next page's Cinder
+    await page.mouse.up();
+    await still(page);
+    await sleep(1500);
+    expect(await page.locator(REGION).textContent(), 'a line about one page is not said on another').toBe('');
+    expect(await page.evaluate(() => localStorage.getItem('kiln-cinder-said')), 'no hint used').toBeNull();
+  });
+
   test('a line that comes while the tab is hidden is dropped, and a hint is not used up by it, nor by a waiting line that starts there', async ({ page }) => {
     await room(page);
     await page.evaluate(() => { localStorage.removeItem('kiln-cinder-said'); window.Kiln.cinder.live().hush(); });

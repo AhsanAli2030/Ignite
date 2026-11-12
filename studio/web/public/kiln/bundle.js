@@ -679,11 +679,12 @@
        The tag is the runtime's own element: a fixed, pointer-events-none box in one role="status" region (made once, at mount), outside the clipped layer, which is aria-hidden.
        place() puts it where it puts the body, so it is never a frame behind. It sits to the right of the body, or to the left where the pane Cinder is in (the nearest
        [data-pane], else the box of its scroller, else the window) has no room, and it is out while Cinder is in the air, in a hand, or not shown. One line at a time. */
-    var region = null, tag = null, tagW = 0, tagH = 0, tagX = 0, tagY = 0, tagTimer = 0, tagNext = null, tagStart = null, SAID = 'kiln-cinder-said', BREATH = 500, GAP = 6;   // BREATH: the quiet between two lines
+    var region = null, tag = null, tagW = 0, tagH = 0, tagX = 0, tagY = 0, tagTimer = 0, tagNext = null, tagStart = null, SAID = 'kiln-cinder-said', BREATH = 500, GAP = 6, WAIT = 3000;   // BREATH: the quiet between two lines. WAIT: a line is about the screen as it is now, so one that could not be shown within 3 s (Cinder in a hand, out of sight) is stale and is dropped, not said late
     function said() { try { var v = JSON.parse(localStorage.getItem(SAID) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
     function tagAt() {
       if (!tag) return;
       if (!st.shown || dragging || st.mode !== 'rest' || !st.seat) { if (tag.getAttribute('data-shown') !== 'no') tag.setAttribute('data-shown', 'no'); return; }
+      if (tagStart && Date.now() >= tagStart.until) { tagEnd(true); return; }   // it waited too long to be shown: dropped, never said, no hint used
       var pane = st.seat.el.closest('[data-pane]'), lim = pane ? rect(pane).right : (boxOf(st.seat.el) || { r: innerWidth }).r;
       var right = tagX + 11 * s + GAP + tagW <= lim - 8;   // 11 sprite pixels: half the body's width
       tag.setAttribute('data-side', right ? 'right' : 'left');
@@ -692,13 +693,15 @@
       if (tagStart) {   // the first time it is shown: a hint counts as said, and the line's time begins (a line that cannot be seen yet, in the air or in a hand, has used none)
         var go = tagStart; tagStart = null;
         if (go.once) try { localStorage.setItem(SAID, JSON.stringify(said().concat(go.once))); } catch (e) { /* said again next time: no harm */ }
+        clearTimeout(tagTimer);   // (the one that drops a line nobody has seen)
         tagTimer = setTimeout(tagEnd, go.ms);
       }
     }
     function tagOut(t) { if (t) { t.setAttribute('data-shown', 'no'); t.removeAttribute('data-cinder-says'); setTimeout(function () { t.remove(); }, 160); } }   // no longer the line: out over 120 ms (the sheet), then gone
-    function tagEnd() {
-      var t = tag, waiting = tagNext; tag = null; tagNext = null; tagOut(t);
-      if (waiting) tagTimer = setTimeout(function () { api.say(waiting.text, { ms: waiting.ms, once: waiting.once }); }, BREATH);
+    function tagEnd(stale) {      // the line has been said (it goes out, and the one that waited comes after a breath), or, stale: it was never shown, so it is simply gone and the next starts at once
+      var t = tag, waiting = tagNext; tag = null; tagNext = null; tagStart = null;
+      if (stale === true) t.remove(); else tagOut(t);
+      if (waiting) tagTimer = setTimeout(function () { api.say(waiting.text, { ms: waiting.ms, once: waiting.once }); }, stale === true ? 0 : BREATH);
     }
     function animated() { var m = shownMood(); return m === 'working' || m === 'asleep' || (m === 'done' && cTick - c.t0 < 20) || c.puffs.length; }
     function key() { return [st.pose, st.lean, st.look, st.off, hover && st.mode === 'rest', pressed, shownMood(), blinking(), st.squint, st.happy, animated() && !cRM ? cTick : 0].join('|'); }
@@ -1405,6 +1408,7 @@
     new MutationObserver(function () {
       clearTimeout(hideTimer);
       if (layer.hidden) {
+        api.hush();      // a line about one page is never said on another
         fadeAway();
         hideTimer = setTimeout(function () { if (layer.hidden) layer.style.visibility = 'hidden'; }, fadeMs() + 40);
         return;
@@ -1499,7 +1503,8 @@
       tag.textContent = text;
       region.appendChild(tag);
       tagW = tag.offsetWidth; tagH = tag.offsetHeight;
-      tagStart = { ms: o.ms != null ? o.ms : Math.max(2600, 1400 + text.length * 70), once: o.once };   // about 14 characters a second, after a beat to find it; begun by tagAt, when it is first shown
+      tagStart = { ms: o.ms != null ? o.ms : Math.max(2600, 1400 + text.length * 70), once: o.once, until: Date.now() + WAIT };   // about 14 characters a second, after a beat to find it; begun by tagAt, when it is first shown (within WAIT, else dropped)
+      tagTimer = setTimeout(function () { tagEnd(true); }, WAIT);
       tagAt();
     };
     /* hush(): Cinder stops talking (the page it was talking about is gone). */
