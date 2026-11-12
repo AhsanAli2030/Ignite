@@ -204,8 +204,11 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     if (!ok && own && !dropped) toast.error(unsaved ? BRIEF_UNSAVED : said || actionFailed(why, INTERVIEW_READ_FAILED));   // unsaved: what was shown live is taken back when the brief is read again below
     await Promise.all([keys.messages(slug), keys.brief(slug), keys.project(slug)].map((k) => qc.invalidateQueries({ queryKey: k })));
     if (dropped) {
-      // the answer is saved and Studio is still reading it: the words are not put back, and the page follows the run; when the run is gone the answer was lost with it
-      if (qc.getQueryData<Project>(keys.project(slug))?.thinking) ok = true;
+      // the answer is saved, so the words are not put back when Studio read it (its question, a new one, is the conversation's last message) or is still reading it (the page follows
+      // the run); only when the run is gone with no question was the answer lost with it
+      const last = qc.getQueryData<Message[]>(keys.messages(slug))?.at(-1);
+      const asked = last?.role === 'STUDIO' && last.id !== from?.id;   // the run reached its question: the answer was read
+      if (asked || qc.getQueryData<Project>(keys.project(slug))?.thinking) ok = true;
       else toast.error(actionFailed(why, INTERVIEW_READ_FAILED));
     }
     setTurn(null);
@@ -235,7 +238,10 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     const ctl = (aborter.current = new AbortController());
     await qc.invalidateQueries({ queryKey: keys.brief(slug) });
     await qc.invalidateQueries({ queryKey: keys.messages(slug) });
-    if (ctl.signal.aborted || inRead.current) return;   // not over an answer of this page's own, sent in the meantime
+    if (ctl.signal.aborted || inRead.current) {   // not over an answer of this page's own, sent in the meantime
+      tried.current = false;   // that answer may be refused (409): the run is then still to be followed
+      return;
+    }
     const last = qc.getQueryData<Message[]>(keys.messages(slug))?.at(-1);
     if (last?.role === 'STUDIO' && last.suggestions.length > 0) {
       setSpent(true);   // the question is on the page and answerable: what the project says of Studio reading is the tail of that run

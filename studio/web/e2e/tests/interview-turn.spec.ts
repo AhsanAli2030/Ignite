@@ -463,6 +463,35 @@ test.describe('the interview turn', () => {
     }
   });
 
+  test('the stream drops after Studio has asked its next question, before the page saw it: the answer was read, so no toast, nothing put back, and the next question is open', async ({ page, request }) => {
+    await harbour(request);
+    const cut = await held([
+      { type: 'interview.thinking', text: 'An appointment has a clear start: it is booked' },
+      { type: 'question.delta', text: 'An appointment ' },
+    ], [], { drop: true });
+    try {
+      await page.route(MESSAGES, (route) => (route.request().method() === 'POST' ? route.continue({ url: cut.url }) : route.fallback()));
+      await open(page);
+      await input(page).fill('Text them a new time');
+      await input(page).press('Enter');
+      await expect(thread(page).locator('.k-lead .k-msg')).toContainText('An appointment');
+      // the server read the answer while the page held a copy of its stream, and has asked: the run is over by the time the socket is cut
+      expect((await request.post(`${MOCK}/projects/harbour/messages`, { data: { text: 'Text them a new time' } })).ok()).toBe(true);
+      const next = ((await (await request.get(`${MOCK}/projects/harbour/messages`)).json()) as { text: string }[]).at(-1)!.text;
+      cut.release();   // the socket is cut here
+      await expect(title(page)).toHaveText(next);
+      await expect(question(page).locator('.k-option').first()).toBeEnabled();
+      await expect(page.locator('.k-toast')).toHaveCount(0);
+      await expect(input(page)).toHaveValue('');
+      await expect(rows(page).filter({ hasText: 'Text them a new time' })).toHaveCount(1);   // the answer is in the thread, once
+      await page.waitForTimeout(1500);
+      await expect(page.locator('.k-toast')).toHaveCount(0);
+      await expect(input(page)).toHaveValue('');
+    } finally {
+      await cut.close();
+    }
+  });
+
   test('the stream drops while the lead is said and the run is gone: the lead and the thought are gone, one toast, the answer is back in the composer, Cinder listens', async ({ page, request }) => {
     await harbour(request);
     const cut = await held([
