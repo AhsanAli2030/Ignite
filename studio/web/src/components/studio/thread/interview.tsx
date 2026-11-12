@@ -17,7 +17,8 @@
  *
  * A run this page did not start (a new project's opening question, a turn another tab sent, a page loaded in the middle of one) is followed: the project says
  * `thinking`, the page opens the run's events (`followInterview`: from its start, then live) and reads them as it reads a turn of its own (`read`), so the thought line,
- * the brief, the map and Cinder come alive with no code of their own. Until then the open question is not answerable, and an answer sent meanwhile is refused (409).
+ * the brief, the map and Cinder come alive with no code of their own. Until then the open question is not answerable (held, locked, while the page finds out whether
+ * that run has asked it already; when it has, only its previews are taken from the stream), and an answer sent meanwhile is refused (409).
  * A stream that cannot be opened leaves the poll: the thread says Studio is reading until the project stops saying so.
  */
 import { useQueryClient } from '@tanstack/react-query';
@@ -111,7 +112,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
   const tried = useRef(false);   // this run has been followed, or could not be: not again until the project says it is quiet
   const inRead = useRef(false);   // a run is being read (this page's own, or one it joined)
   const aborter = useRef<AbortController | null>(null);
-  useEffect(() => () => aborter.current?.abort(), []);
+  useEffect(() => () => { aborter.current?.abort(); tried.current = false; }, []);   // leaving ends what is followed; a page mounted again (React's strict mode runs the effects twice in development) follows again
 
   // Studio writes the opening question after the project is made: fetch it, and what it filled in, once it is there
   const was = useRef(thinking);
@@ -183,7 +184,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
           const secs = spoke();
           // with its pieces the question is `text` and what streamed was said before it; without, what streamed is the question
           setTurn((t) => t && { ...t, folded: true, secs: t.secs ?? secs, asked: lineOf({ id: e.id, text: e.text ?? t.said, lead: e.lead, details: e.details, suggestions: e.suggestions, label: e.label, about: e.about }) });
-          setThought((was) => (lastThought ? { id: e.id, secs: was?.id === e.id ? was.secs : secs, sum: lastThought } : null));
+          setThought((was) => (lastThought && own ? { id: e.id, secs: was?.id === e.id ? was.secs : secs, sum: lastThought } : null));   // a followed run's seconds are not known: no row says a number it does not have
           following.current = false;   // the question is here: an answer to it is this page's own
           setSpent(true);   // and what the project says of Studio reading from now is the tail of this run (the previews), not another to follow
           void drain(stream);   // the turn is over here: the run goes on writing the previews, and the next pick never waits for them
@@ -216,12 +217,25 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     return read(sendAnswer(slug, text, at >= 0 && from ? { pick: { message: from.id, option: at } } : {}), { you: text, picked, from, task: 'Reading your answer' });
   };
 
-  /** A run this page did not start, from its first event: what is already saved is read again first, so that the run's patches are counted once. Not seen to the end is not a failure: the poll goes on. */
+  /**
+   * A run this page did not start. What the server has saved is read first (the brief, then the conversation: a brief read after the conversation could already hold what
+   * the run saved while the conversation says it has not, and the run's patches would be written twice). When the conversation already ends on Studio's question the run has
+   * been asked its question: nothing of it is shown again, and only its previews are taken from the stream. Else it is read from its first event. Not seen to the end is
+   * not a failure: the poll goes on.
+   */
   const follow = async () => {
     tried.current = true;
     const ctl = (aborter.current = new AbortController());
-    await Promise.all([keys.messages(slug), keys.brief(slug)].map((k) => qc.invalidateQueries({ queryKey: k })));
-    if (!ctl.signal.aborted && !inRead.current) await read(followInterview(slug, ctl.signal), { you: '', from: null, task: latest.current.waitTask });   // not over an answer of this page's own, sent in the meantime
+    await qc.invalidateQueries({ queryKey: keys.brief(slug) });
+    await qc.invalidateQueries({ queryKey: keys.messages(slug) });
+    if (ctl.signal.aborted || inRead.current) return;   // not over an answer of this page's own, sent in the meantime
+    const last = qc.getQueryData<Message[]>(keys.messages(slug))?.at(-1);
+    if (last?.role === 'STUDIO' && last.suggestions.length > 0) {
+      setSpent(true);   // the question is on the page and answerable: what the project says of Studio reading is the tail of that run
+      await drain(followInterview(slug, ctl.signal));
+      return;
+    }
+    await read(followInterview(slug, ctl.signal), { you: '', from: null, task: latest.current.waitTask });
   };
   useEffect(() => {
     if (away && messages && !tried.current) void follow();
@@ -323,6 +337,8 @@ export function Interview({ project: p, setView }: { project: Project | undefine
   const answered = t?.folded && t.you && t.from && thread.last?.id === t.from.id ? [...thread.answered, { q: shortOf(t.from), a: t.you }] : thread.answered;
   const line = t ? (t.folded ? t.asked : t.from) : thread.last;
   const streaming = !!t?.folded && !t.asked;
+  // a run goes on that this page has not joined, and it shows a question: the question is held (locked) while the page finds out whether that run has asked it yet, and is not replaced by the thought line to come back
+  const probing = away && !t && !!thread.last?.options.length;
 
   if (read) {   // the conversation is not there yet, or could not be read: the thread says so (the person's own words are in the composer, untouched)
     return read.error
@@ -339,11 +355,11 @@ export function Interview({ project: p, setView }: { project: Project | undefine
           : <AnsweredFold items={answered}>{thread.first && <YouMsg text={thread.first} />}</AnsweredFold>
         : thread.first && <YouMsg text={thread.first} />}
       {t?.folded && !t.from && t.you && <YouMsg text={t.you} />}
-      {streaming || (away && !t)
+      {streaming || (away && !t && !probing)
         // Studio is reading: what it is doing, in words that change only when it does something; then what it says before the question, as it is said
         ? (
           <div className="s-turn">
-            {(!t?.said || t.thought) && <StudioLine tight think={{ state: t?.said ? 'done' : 'live', task: t ? t.task : waitTask, secs: t?.secs ?? 1, sum: t?.thought || undefined }} />}
+            {(!t?.said || (t.thought && t.you)) && <StudioLine tight think={{ state: t?.said ? 'done' : 'live', task: t ? t.task : waitTask, secs: t?.secs ?? 1, sum: t?.thought || undefined }} />}
             {t?.said && <div className="s-lead">{t.said.split('\n').map((l, i, all) => <StudioLine key={i} text={l} streaming={i === all.length - 1} />)}</div>}
           </div>
         )
@@ -352,7 +368,7 @@ export function Interview({ project: p, setView }: { project: Project | undefine
             <div className="s-turn" key={line.id}>
               {thought?.id === line.id && <StudioLine tight think={{ state: 'done', task: '', secs: thought.secs, sum: thought.sum }} />}
               {(line.preface || line.lead.length > 0) && <div className="s-lead">{[line.preface, ...line.lead].filter(Boolean).map((l, i) => <StudioLine key={i} text={l} />)}</div>}
-              <Question className="s-ask" title={line.text} options={line.options.map((o, i) => ({ t: o, d: line.details[i] ?? undefined, quiet: isDecide(o) }))} onPick={(i) => void ask(line.options[i], i)} onPreview={(i) => setPreview(i === null ? null : { id: line.id, i })} locked={!!t && !t.asked} picked={t && !t.asked ? (t.picked ?? null) : null} enter={line === t?.asked} />
+              <Question className="s-ask" title={line.text} options={line.options.map((o, i) => ({ t: o, d: line.details[i] ?? undefined, quiet: isDecide(o) }))} onPick={(i) => void ask(line.options[i], i)} onPreview={(i) => setPreview(i === null ? null : { id: line.id, i })} locked={(!!t && !t.asked) || probing} picked={t && !t.asked ? (t.picked ?? null) : null} enter={line === t?.asked} />
             </div>
           )
           : <StudioLine key={line.id} text={line.text} />)}

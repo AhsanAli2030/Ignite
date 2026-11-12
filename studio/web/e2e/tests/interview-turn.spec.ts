@@ -10,6 +10,8 @@ import { test, expect, held, SIGNED_IN } from '../fixtures';
 const MOCK = '/api/mock/studio';
 const MESSAGES = /\/api\/mock\/studio\/projects\/harbour\/messages$/;
 const BUSY = 'Studio is still reading your last answer.';
+const PROJECT = /\/api\/mock\/studio\/projects\/harbour$/;
+const EVENTS = /\/interview\/events$/;
 const thread = (page: Page) => page.locator('.s-thread');
 const question = (page: Page) => thread(page).locator('.k-question');
 const title = (page: Page) => question(page).locator('.k-question__title');
@@ -105,12 +107,12 @@ test.describe('the interview turn', () => {
     await page.goto(`/p/${slug}`);
     await expect(question(page)).toBeVisible();
     await expect(rows(page)).toHaveCount(0);
+    let asked = await title(page).textContent();
     for (let n = 1; n <= 4; n++) {
-      await expect(question(page).locator('.k-option').first()).toBeEnabled();
-      await page.waitForTimeout(500);   // a run is under way until its previews are written
-      await page.keyboard.press('1');
+      await question(page).locator('.k-option').first().click();   // the moment the question is there: its run is over once it has been said
       await expect(rows(page)).toHaveCount(n);
-      await expect(question(page).locator('.k-question__title')).not.toHaveText('', { timeout: 10_000 });
+      await expect(title(page)).not.toHaveText(asked!, { timeout: 10_000 });   // the next question, not the one that stepped back
+      asked = await title(page).textContent();
     }
     await expect(rows(page)).toHaveCount(4);
     await expect(thread(page).locator('.k-msg--you').first()).toContainText('Bookings for dog groomers');
@@ -163,8 +165,13 @@ test.describe('the interview turn', () => {
     await page.waitForTimeout(2000);
 
     const second = await context.newPage();
-    const posts: string[] = [];
-    second.on('request', (r) => { if (r.method() === 'POST') posts.push(r.url()); });
+    await second.addInitScript(() => {   // a followed run has no "Thought for Ns": its seconds are not known
+      const w = window as unknown as { __done: boolean };
+      w.__done = false;
+      setInterval(() => { if (document.querySelector('.s-thread .k-msg__think[data-state="done"]')) w.__done = true; }, 30);
+    });
+    const posts: string[] = [], joined: string[] = [];
+    second.on('request', (r) => { if (r.method() === 'POST') posts.push(r.url()); if (EVENTS.test(r.url())) joined.push(r.url()); });
     await second.goto('/p/harbour');
     await expect(task(second)).toHaveText(/\S/);   // Studio's thought, from the start of the run
     await expect(question(second)).toHaveCount(0);   // nothing to answer while Studio is reading
@@ -189,8 +196,97 @@ test.describe('the interview turn', () => {
     await expect(title(second)).toHaveText(NEXT, { timeout: 20_000 });
     await expect(title(page)).toHaveText(NEXT, { timeout: 20_000 });
     await expect(question(second).locator('.k-option').first()).toBeEnabled();
-    await expect(second.locator('.s-thread .k-msg__think[data-state="live"]')).toHaveCount(0);
+    await expect(second.locator('.s-thread .k-msg__think')).toHaveCount(0);
+    expect(await second.evaluate(() => (window as unknown as { __done: boolean }).__done)).toBe(false);
     await expect(rows(second)).toHaveCount(7);
+    expect(joined).toHaveLength(1);   // it opened the run's events once, in the development server too (React's strict mode runs the page's effects twice there), and did not poll
+    await expect(page.locator('.s-thread .k-msg__think[data-state="done"]')).toContainText('Thought for');   // the page that read it as its own turn knows how long it took
+  });
+
+  test('a pick made the moment the next question appears is accepted: a run is over once its question is said, and the page does not follow its own turn', async ({ page, request }) => {
+    await harbour(request, 'real');
+    const events: string[] = [];
+    page.on('request', (r) => { if (EVENTS.test(r.url())) events.push(r.url()); });
+    await open(page);
+    await page.keyboard.press('1');
+    await expect(title(page)).toHaveText(NEXT, { timeout: 20_000 });
+    const second = page.waitForResponse((r) => r.request().method() === 'POST' && MESSAGES.test(r.url()));
+    await question(page).locator('.k-option').first().click();   // while the run is still writing its previews
+    expect((await second).status()).toBe(200);
+    await expect(rows(page)).toHaveCount(8);
+    await expect(page.locator('.k-toast')).toHaveCount(0);
+    await expect(task(page)).toBeVisible();   // Studio is reading the new answer
+    expect(events).toEqual([]);
+  });
+
+  test('the page does not follow its own turn, however long the project goes on saying thinking after the question', async ({ page, request }) => {
+    await harbour(request);
+    let sent = false;
+    const events: string[] = [];
+    await page.route(PROJECT, async (route) => {   // as if the server kept saying it after the question: the project is thinking from the answer on, and never says it is done
+      const res = await route.fetch();
+      await route.fulfill({ response: res, json: sent ? { ...(await res.json()), thinking: true } : await res.json() });
+    });
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && MESSAGES.test(r.url())) sent = true;
+      if (EVENTS.test(r.url())) events.push(r.url());
+    });
+    await open(page);
+    await page.keyboard.press('1');
+    await expect(title(page)).not.toHaveText('When a patient misses an appointment, what should happen?', { timeout: 15_000 });
+    const next = await title(page).textContent();
+    await page.waitForTimeout(4000);   // the project is read again, twice, and still says thinking
+    expect(events).toEqual([]);
+    await expect(title(page)).toHaveText(next!);   // the question stays, and is answerable
+    await expect(question(page).locator('.k-option').first()).toBeEnabled();
+    await expect(thread(page).locator('.k-msg__think[data-state="live"]')).toHaveCount(0);
+  });
+
+  test('a page that joins a run whose question is already saved keeps the question: only its previews are taken from the stream', async ({ page, request }) => {
+    await harbour(request);
+    // a turn that has been through its question (the run is kept a moment after it ends), and a project that still says thinking, as the poll that joined it did
+    expect((await request.post(`${MOCK}/projects/harbour/messages`, { data: { text: 'Charge a £20 fee' } })).ok()).toBe(true);
+    const next = ((await (await request.get(`${MOCK}/projects/harbour/messages`)).json()) as { text: string }[]).at(-1)!.text;
+    await page.route(PROJECT, async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, json: { ...(await res.json()), thinking: true } });
+    });
+    const events: string[] = [];
+    page.on('request', (r) => { if (EVENTS.test(r.url())) events.push(r.url()); });
+    await page.addInitScript(() => {
+      const w = window as unknown as { __seen: { question: boolean; gone: boolean; thought: boolean } };
+      w.__seen = { question: false, gone: false, thought: false };
+      setInterval(() => {
+        const ask = !!document.querySelector('.s-thread .k-question'), thought = !!document.querySelector('.s-thread .k-msg__think');
+        if (ask) w.__seen.question = true; else if (w.__seen.question) w.__seen.gone = true;
+        if (thought) w.__seen.thought = true;
+      }, 30);
+    });
+    await page.goto('/p/harbour');
+    await expect(title(page)).toHaveText(next);
+    await expect.poll(() => events.length).toBe(1);   // joined: the previews are read from it
+    await page.waitForTimeout(2500);
+    const seen = await page.evaluate(() => (window as unknown as { __seen: object }).__seen);
+    expect(seen).toEqual({ question: true, gone: false, thought: false });   // never replaced by "Reading your answer", never said again
+    await expect(question(page).locator('.k-option').first()).toBeEnabled();
+    expect(events.length).toBe(1);
+    await expect(page.locator('.k-toast')).toHaveCount(0);
+  });
+
+  test('a page mounted with a run already known to be under way (back from Home) follows it, in the development server too', async ({ page, request }) => {
+    await harbour(request, 'real');
+    const events: string[] = [];
+    page.on('request', (r) => { if (EVENTS.test(r.url())) events.push(r.url()); });
+    const turn = request.post(`${MOCK}/projects/harbour/messages`, { data: { text: 'Charge a £20 fee' } });   // a turn another tab sent: it runs for the seconds below
+    await page.goto('/p/harbour');
+    await expect(task(page)).toBeVisible();
+    await expect.poll(() => events.length).toBe(1);
+    await page.getByRole('button', { name: 'All projects' }).click();
+    await page.locator('a.k-ptile').filter({ hasText: 'Harbour Clinics' }).first().click();   // the project is in the page's cache, saying thinking: the page is mounted with it
+    await expect(task(page)).toBeVisible();
+    await expect.poll(() => events.length).toBe(2);   // it follows again: React's strict mode runs the page's effects twice there, which must not leave it polling
+    await expect(title(page)).toHaveText(NEXT, { timeout: 20_000 });
+    await turn;
   });
 
   test('a 409 from the server gives the words back to the composer, with its sentence', async ({ page, request }) => {
@@ -249,10 +345,13 @@ test.describe('the interview turn', () => {
   test('a new project’s first wait: Studio reads the idea, Cinder works, the first sentences of the brief come before the first question', async ({ page, request }) => {
     const { slug, thinking } = await newProject(request, 'Bookings for dog groomers', 'real');
     expect(thinking).toBe(true);
+    const joined: string[] = [];
+    page.on('request', (r) => { if (EVENTS.test(r.url())) joined.push(r.url()); });
     await page.goto(`/p/${slug}`);
     await expect(task(page)).toHaveText('Reading your idea');
     await expect(question(page)).toHaveCount(0);
     await expect.poll(() => mood(page)).toBe('working');
+    await expect.poll(() => joined.length).toBe(1);   // it follows the opening, and does not poll for it
     // what Studio writes while it reads comes into the brief before it asks
     const sentence = page.locator('.s-brief-doc .k-briefpiece__text', { hasText: /^Bookings for dog groomers\.$/ });   // the idea, written up as a sentence
     await expect(sentence).toBeVisible({ timeout: 15_000 });
