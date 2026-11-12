@@ -1,0 +1,61 @@
+/**
+ * What the interviewer may say. A question reaches the page in pieces (a lead, the question, the answers and a second line for each),
+ * and each piece has a limit so the page reads like a person talking, not a form. These limits and readers are the one place that
+ * decides it: the builder tells the model, the API checks what it sent, and the page keeps its line short with the same numbers.
+ */
+export const ASK_LIMITS = { leadLines: 3, leadWords: 20, questionWords: 18, suggestionsMax: 4, labelWords: 8, detailWords: 16, noteWords: 8 } as const;
+
+/** The longest thought shown ("Thought for 12s"), in characters. */
+export const THOUGHT_MAX = 120;
+/** The longest line Cinder says for Studio ("Wrote down the two signers"), in characters: a few words. */
+export const NOTE_MAX = 48;
+
+/** Words the interviewer's own machinery goes by: a thought or note that says one is about how Studio works, not about the person's app. */
+const SHOP_TALK = /update_brief|preview_answers|\bask tool\b|\btools?\b|\bschema\b|\bjson\b|\bpatch(es)?\b|\blint\b|\bdimension\b|\bcoverage\b|\benum\b|\blifecycles?\b/i;
+
+/** A thought or note that is fit to show: trimmed, and not empty, too long, markup, code or shop talk. `null` otherwise, and the page says nothing. */
+export function sayable(text: unknown, max: number): string | null {
+  if (typeof text !== 'string') return null;
+  const t = text.trim();
+  return t === '' || t.length > max || /[<`]/.test(t) || SHOP_TALK.test(t) ? null : t;
+}
+
+/** The newest whole sentence of a text that is still arriving (ends in `.`, `?` or `!`, then a space or the end); '' while there is none yet. */
+export function lastSentence(text: string): string {
+  return text.match(/\S[\s\S]*?[.?!](?=\s|$)/g)?.at(-1) ?? '';
+}
+
+/** A non-empty string, trimmed; `undefined` for anything else. */
+const text = (x: unknown) => (typeof x === 'string' && x.trim() !== '' ? x.trim() : undefined);
+
+/** The lines said before a question: 1 to `ASK_LIMITS.leadLines` non-empty strings, else `null` (a question with no lead). */
+export function readAskLead(raw: unknown): string[] | null {
+  const lines = Array.isArray(raw) ? raw.map(text) : [];
+  return lines.length >= 1 && lines.length <= ASK_LIMITS.leadLines && lines.every((x) => x !== undefined) ? (lines as string[]) : null;
+}
+
+/** The second line of each answer, by index: exactly `count` entries, each a non-empty string or `null`, at least one a string; else `null`. */
+export function readAskDetails(raw: unknown, count: number): (string | null)[] | null {
+  if (!Array.isArray(raw) || raw.length !== count || !raw.every((x) => x === null || text(x) !== undefined)) return null;
+  const details = raw.map((x) => (x === null ? null : text(x)!));
+  return details.some((x) => x !== null) ? details : null;
+}
+
+const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
+
+/** The first limit a question breaks, as a sentence the model can act on ("The question is 31 words; ask it in at most 18."); `null` when it is within all of them. */
+export function overLimit(piece: { lead?: string[]; question: string; suggestions: { label: string; detail?: string }[] }): string | null {
+  const L = ASK_LIMITS;
+  const lead = piece.lead ?? [];
+  if (lead.length > L.leadLines) return `The lead is ${lead.length} lines; say it in at most ${L.leadLines}.`;
+  for (const [i, line] of lead.entries()) {
+    if (wordCount(line) > L.leadWords) return `Lead line ${i + 1} is ${wordCount(line)} words; say it in at most ${L.leadWords}.`;
+  }
+  if (wordCount(piece.question) > L.questionWords) return `The question is ${wordCount(piece.question)} words; ask it in at most ${L.questionWords}.`;
+  if (piece.suggestions.length > L.suggestionsMax) return `There are ${piece.suggestions.length} answers; give at most ${L.suggestionsMax}.`;
+  for (const [i, s] of piece.suggestions.entries()) {
+    if (wordCount(s.label) > L.labelWords) return `Answer ${i + 1} is ${wordCount(s.label)} words; label it in at most ${L.labelWords}.`;
+    if (s.detail && wordCount(s.detail) > L.detailWords) return `The detail of answer ${i + 1} is ${wordCount(s.detail)} words; say it in at most ${L.detailWords}.`;
+  }
+  return null;
+}

@@ -115,6 +115,10 @@ model Message {
   about       String?
   /// What each suggestion would do to the brief, by index (a list of patch lists, null where one has none): written by the interviewer after the question, shown as a preview on hover, applied when the suggestion is picked.
   effects     Json?
+  /// The short lines Studio said before the question, in order (a list of strings); null on a message from before questions had pieces.
+  lead        Json?
+  /// Each suggestion's second line, by index (a list of strings and nulls, the shape of `effects`); null when none has one.
+  details     Json?
   createdAt   DateTime    @default(now())
 
   @@index([projectId, createdAt])

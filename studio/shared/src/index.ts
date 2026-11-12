@@ -15,3 +15,4 @@ export * from './map';
 export * from './assets';
 export * from './image-info';
 export * from './settings';
+export * from './interview-say';

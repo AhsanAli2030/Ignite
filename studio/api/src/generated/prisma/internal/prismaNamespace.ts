@@ -1198,6 +1198,8 @@ export const MessageScalarFieldEnum = {
   label: 'label',
   about: 'about',
   effects: 'effects',
+  lead: 'lead',
+  details: 'details',
   createdAt: 'createdAt'
 } as const
 
