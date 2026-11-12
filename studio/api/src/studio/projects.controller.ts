@@ -59,18 +59,17 @@ export class ProjectsController {
 
   /**
    * Streams a run to the request that started it: every event goes to the run's followers and to this stream, what goes wrong is sent
-   * as an `error` event, and the run ends with the stream. `signal` aborts when the page goes (a route may ignore it).
+   * as an `error` event, and the run ends with the stream. The page closing does not cancel the run (a page that reloads follows it
+   * through the run's own stream); a write to a closed stream is dropped, and the service's time limit still ends a run that hangs.
    */
-  private async pipeRun(res: Response, run: ReturnType<InterviewRuns['begin']>, go: (emit: (e: InterviewEvent) => void, signal: AbortSignal) => Promise<unknown>) {
+  private async pipeRun(res: Response, run: ReturnType<InterviewRuns['begin']>, go: (emit: (e: InterviewEvent) => void) => Promise<unknown>) {
     const sse = openSse(res);
-    const ctrl = new AbortController();
-    sse.onClose(() => ctrl.abort());
     const emit = (e: InterviewEvent) => {
       run.emit(e);
       sse.send(e);
     };
     try {
-      await go(emit, ctrl.signal);
+      await go(emit);
     } catch (e) {
       emit(interviewErrorEvent(e));
     } finally {
@@ -140,7 +139,7 @@ export class ProjectsController {
     return this.projects.messages(user, slug);
   }
 
-  /** One interview turn, streamed as server-sent InterviewEvents. `pick`: the answer is a suggestion of the question it replies to (see `applyPick`). */
+  /** One interview turn, streamed as server-sent InterviewEvents. The page closing does not cancel it: the question is still asked and saved, and a page that comes back follows it. `pick`: the answer is a suggestion of the question it replies to (see `applyPick`). */
   @Post(':slug/messages')
   async answer(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>, @Req() req: Request, @Res() res: Response) {
     const p = await this.projects.find(user, slug);
@@ -155,7 +154,7 @@ export class ProjectsController {
       run.end();
       throw e;
     }
-    await this.pipeRun(res, run, (emit, signal) => (p.kind === 'SITE' ? this.siteInterview : this.interview).turn(p, emit, signal, readPick(body?.pick)));
+    await this.pipeRun(res, run, (emit) => (p.kind === 'SITE' ? this.siteInterview : this.interview).turn(p, emit, undefined, readPick(body?.pick)));
     void req;
   }
 

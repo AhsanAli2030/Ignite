@@ -86,14 +86,16 @@ test('a follower that has gone gets nothing more, and the end of the run does no
 const user = { id: 'u1', role: 'USER' } as never;
 const STILL = 'Studio is still reading your last answer.';
 
-function controller() {
+type Turn = (p: unknown, emit: (e: InterviewEvent) => void, signal?: AbortSignal) => Promise<unknown>;
+
+function controller(turn?: Turn) {
   const { runs } = setup();
   const stored: string[] = [];
   const gate = { open: () => {}, wait: undefined as Promise<void> | undefined };
   const projects = { find: async () => ({ id: 'p1', slug: 'harbour', kind: 'APP', archived: false }), answer: async (_id: string, text: string) => { stored.push(text); } };
   const interview = {
     ready: () => true,
-    turn: async (_p: unknown, emit: (e: InterviewEvent) => void) => { emit(delta('hello')); await gate.wait; },
+    turn: turn ?? (async (_p: unknown, emit: (e: InterviewEvent) => void) => { emit(delta('hello')); await gate.wait; }),
     edit: async (_p: unknown, _t: string, emit: (e: InterviewEvent) => void) => { emit({ type: 'edit.done', applied: 0 }); },
   };
   const c = new ProjectsController(projects as never, interview as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, runs);
@@ -101,8 +103,9 @@ function controller() {
 }
 const response = () => {
   const chunks: string[] = [];
-  const res = { status() {}, setHeader() {}, flushHeaders() {}, write: (c: string) => { chunks.push(c); }, end: () => {}, on() {} };
-  return { res: res as never, frames: () => chunks.filter((c) => c.startsWith('data:')).map((c) => JSON.parse(c.slice(6)) as InterviewEvent) };
+  const closers: (() => void)[] = [];
+  const res = { status() {}, setHeader() {}, flushHeaders() {}, write: (c: string) => { chunks.push(c); }, end: () => {}, on: (ev: string, fn: () => void) => { if (ev === 'close') closers.push(fn); } };
+  return { res: res as never, close: () => closers.forEach((f) => f()), frames: () => chunks.filter((c) => c.startsWith('data:')).map((c) => JSON.parse(c.slice(6)) as InterviewEvent) };
 };
 
 test('an answer or an edit while a run is under way is 409 with Studio’s sentence, and the answer is not stored', async () => {
@@ -133,6 +136,33 @@ test('an answer is a run of its own: its events reach the page that asked and a 
   expect(frames().map((e) => e.type)).toEqual(['question.delta']);
   expect([ended, runs.live('p1')]).toEqual([true, null]);
   await c.edit(user, 'harbour', { text: 'cut it' }, response().res);   // not 409: the run has ended
+});
+
+test('the asking page closing does not cancel the turn: a follower gets the rest and the end, and the question is stored', async () => {
+  let release = () => {};
+  const gate = new Promise<void>((r) => { release = r; });
+  const questions: string[] = [];
+  let signal: AbortSignal | undefined;
+  const { c, runs } = controller(async (_p, emit, s) => {
+    signal = s;
+    emit(delta('Which'));
+    await gate;
+    if (s?.aborted) throw new Error('The answer was cancelled.');   // as the real turn does
+    emit(delta(' clinics?'));
+    questions.push('Which clinics?');   // the turn's question, saved
+  });
+  const asker = response();
+  const answering = c.answer(user, 'harbour', { text: 'yes' }, {} as never, asker.res);
+  await new Promise((r) => setTimeout(r, 0));
+  const got: InterviewEvent[] = [];
+  let ended = false;
+  runs.follow('p1', (e) => got.push(e), () => { ended = true; });   // a second tab
+  asker.close();   // the asking page reloads
+  release();
+  await answering;
+  expect(words(got)).toEqual(['Which', ' clinics?']);
+  expect([ended, runs.live('p1'), questions, signal?.aborted ?? false]).toEqual([true, null, ['Which clinics?'], false]);
+  expect(words(asker.frames())).toEqual(['Which']);   // nothing is written to the closed stream
 });
 
 test('the stream route is the run’s events and then its end, and a project with no run ends at once with nothing', async () => {
