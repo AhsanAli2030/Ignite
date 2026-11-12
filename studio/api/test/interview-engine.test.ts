@@ -82,6 +82,8 @@ describe('the Claude API engine', () => {
     const [first, second] = sent;
     expect(first).toMatchObject({ model: 'model-interview', stream: true, thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: 'medium' }, messages: [{ role: 'user', content: 'Hello' }] });
     expect(first.system).toEqual([{ type: 'text', text: 'Be brief.', cache_control: { type: 'ephemeral', ttl: '1h' } }]);
+    expect(first.cache_control).toEqual({ type: 'ephemeral', ttl: '1h' });   // the conversation so far is cached too, not only the system prompt and the tools
+    expect(second.cache_control).toEqual({ type: 'ephemeral', ttl: '1h' });   // on the turn that carries the tool's result as well
     expect(first.tools).toMatchObject([{ name: 'note', description: 'Writes a note.', input_schema: { type: 'object', properties: { text: { type: 'string' } } } }]);
     expect(first.tool_choice).toBeUndefined();   // the model chooses
     expect(first.thread).toBeUndefined();

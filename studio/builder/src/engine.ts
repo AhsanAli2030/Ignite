@@ -107,6 +107,9 @@ export async function runClaudeApi(r: EngineRun, client: Anthropic = new Anthrop
       // The cache point on the system prompt covers the tools too (they come first in a request), so both are read from the cache on the turns after the
       // first. An hour, not five minutes: a person takes their time between answers, and it is the price the shared table has for a cache write.
       system: [{ type: 'text', text: r.system, cache_control: { type: 'ephemeral', ttl: '1h' } }],
+      // The top-level cache point is placed by the API on the last block of the request, and moves on as the run goes: the brief, the transcript and each tool
+      // result so far are read from the cache on every model turn after the one that wrote them. The same hour as the system prompt's, which has to be the longer or equal.
+      cache_control: { type: 'ephemeral', ttl: '1h' },
       tools,
       messages: [{ role: 'user', content: r.prompt }],
       thread: false,   // the whole conversation goes with each turn: no beta feature the person did not ask for
