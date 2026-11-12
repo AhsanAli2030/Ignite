@@ -317,6 +317,7 @@ test.describe('the interview turn', () => {
     await expect(title(page)).toHaveText(NEXT);
     await expect(second.locator('.k-toast')).toHaveCount(1);   // the one sentence, and no other
     expect(joined).toHaveLength(1);
+    await second.unrouteAll({ behavior: 'ignoreErrors' });   // its poll may be in flight when the test ends: that is not the next test's error
   });
 
   test('a page that joins a turn that began with a pick shows every brief sentence once: the pick’s patches are in the brief it reads, and are not applied again', async ({ page, context, request }) => {
