@@ -30,7 +30,7 @@ import {
   baseTables, briefSchema, deriveContract, roleName, workflowKey,
   type Brief, type Contract, type DesignSource, type DesignTokens, type LaneKey, type LaneState, type RawEntity, type RawField, type RawRole, type RawWorkflow, type ScreensPlan,
 } from 'studio-shared';
-import { DesignSchema, EntitySchema, FrontendSchema, ViewNodeSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
+import { BackendSchema, DesignSchema, EntitySchema, FrontendSchema, ViewNodeSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
 import { codeProblems } from '../../../tools/modctl/src/app/code-modules.ts';
 import { SHORTHAND_RE } from '../../../tools/modctl/src/app/model.ts';
 import { appIndustryNotes } from './site/industry.ts';
@@ -41,13 +41,14 @@ import { binderAgent, binderExample, binderTask, demoDataSummary, domainNotes, d
 import { Checker } from './checker.ts';
 import { compactWorkflows, readJson } from './context.ts';
 import { drawSeed, seedHistory, seedIdsOf, seedPrompt, seedSummary, type DesignSeed, type SeedIds } from './design-seed.ts';
+import { dropMislinked, knownNames, mergeNames, missingNames, namerAgent, namerTask, type Nameable, type SeedNames } from './demo-names.ts';
 import { emit, log } from './events.ts';
 import { cli, lastJson } from './generator.ts';
 import { designTokens } from './live-pages.ts';
 import { mergeScopes, ownedByOf, ownershipScopes, type RoleScope } from './ownership.ts';
 import { behaviourExample, dataPack, designPack, workflowPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
-import { contrastProblems, lookIssues, paletteOf, recentHueBands, takenLooks } from './distinct.ts';
+import { contrastProblems, lookIssues, paletteOf, pinDrawnVariants, recentHueBands, takenLooks } from './distinct.ts';
 import { checkScreens, readScreens, screensAgent, screensTask, writeScreens, type ScreensCtx } from './screens.ts';
 
 const MODEL = 'claude-sonnet-5-5'; // the user chose Sonnet 5.5 for the Spec stage: fast, structured work
@@ -104,6 +105,8 @@ const spec = {
   needs: [] as Need[],
   /** Entities whose rows other signed-in people are meant to see: left out of row ownership. */
   shared: new Set<string>(),
+  /** Chat between people (`backend.chat`), when the brief has people talking to each other. */
+  chat: null as Record<string, unknown> | null,
   contract: null as Contract | null,
   /** The app's look (frontend theme, brand and design), once the look agent has set one. */
   look: null as Look | null,
@@ -140,7 +143,9 @@ function checkEntity(raw: unknown): { ok: true; entity: RawEntity; warnings: str
   if (!r.success) return { ok: false, why: zodWhy(r.error) };
   const e = r.data as unknown as RawEntity;
   // screens are the screens agent's: a ui block written by the data side would only constrain them (an edit keeps an existing one)
-  if (e.ui !== undefined && !spec.entities.get(e.model)?.ui) return { ok: false, why: 'leave out "ui": the screens agent decides lists, forms and what is public' };
+  // the one ui key the data side owns: a hand-kept order (a board's cards) is part of the data
+  const onlyRank = e.ui !== undefined && typeof e.ui === 'object' && e.ui !== null && Object.keys(e.ui).every((k) => k === 'rank');
+  if (e.ui !== undefined && !onlyRank && !spec.entities.get(e.model)?.ui) return { ok: false, why: 'leave out "ui" (only "ui": { "rank": true } is yours, for records people put in order): the screens agent decides lists, forms and what is public' };
   if (RESERVED_MODELS.has(e.model)) return { ok: false, why: `${e.model} is a model the app already has; pick another name` };
   const reserved = Object.keys(e.fields).filter((f) => RESERVED_FIELDS.has(f));
   if (reserved.length) return { ok: false, why: `${reserved.join(', ')} ${reserved.length === 1 ? 'is' : 'are'} added by the generator; remove ${reserved.length === 1 ? 'it' : 'them'}` };
@@ -266,6 +271,24 @@ function schemaTools(by: 'schema' | 'editor'): AnyTool[] {
         if (!plannedModels().has(model)) return reply(`There is no entity ${model}.`, true);
         spec.shared.add(model);
         log(`row ownership: ${model} is shared (${why})`);
+        return reply({ ok: true });
+      },
+    )),
+    def(tool(
+      'set_chat',
+      'Turn on chat between people (`backend.chat`): { direct?: [role expression, or [roleA, roleB]], groups?: role expression, records?: [{ entity, members: ["$row.<path to a User id>"], staff?: role expression }], calls?: boolean, files?: boolean }. Use it when the brief has people messaging each other or about a record (a customer and their provider, a team). Pass null to turn it off.',
+      { chat: z.union([OBJECT, z.null()]) },
+      async ({ chat }) => {
+        if (chat === null) {
+          spec.chat = null;
+          return reply({ ok: true, chat: 'off' });
+        }
+        const r = BackendSchema.shape.chat.safeParse(chat);
+        if (!r.success) return reply(`Rejected: ${zodWhy(r.error)}`, true);
+        const missing = (r.data?.records ?? []).filter((x) => !plannedModels().has(x.entity)).map((x) => x.entity);
+        if (missing.length) return reply(`Rejected: no entity ${missing.join(', ')}. Put the entity first.`, true);
+        spec.chat = r.data as Record<string, unknown>;
+        log(`chat: ${JSON.stringify(spec.chat)}`);
         return reply({ ok: true });
       },
     )),
@@ -577,6 +600,20 @@ function readSpec(a: Args) {
   }
 }
 
+/**
+ * A Studio app's ADMIN is staff on every staff page, so it is staff in the app's conversations too: a writer left it
+ * out of a record's chat, and the admin met "you're not in this conversation" on that record's own page. Only plain
+ * role lists ("LEAD|PLANNER") are added to.
+ */
+function adminInChat(chat: Record<string, unknown>): Record<string, unknown> {
+  const add = (expr: unknown) => (typeof expr === 'string' && /^[A-Z][A-Z0-9_]*(\|[A-Z][A-Z0-9_]*)*$/.test(expr) && !expr.split('|').includes('ADMIN') ? `${expr}|ADMIN` : expr);
+  const c = structuredClone(chat) as { records?: { staff?: unknown }[]; groups?: unknown; direct?: unknown[] };
+  if (Array.isArray(c.records)) c.records = c.records.map((r) => ({ ...r, staff: r.staff === undefined ? 'ADMIN' : add(r.staff) }));
+  if (c.groups !== undefined) c.groups = add(c.groups);
+  if (Array.isArray(c.direct) && typeof c.direct[0] === 'string') c.direct = [add(c.direct[0]), ...c.direct.slice(1)];
+  return c;
+}
+
 /** The manifest as it would be written now: app + backend from memory, the look, every other key a build added. */
 function manifestOf(a: Args, brief: Brief) {
   const file = path.join(specDir(a), `${a.slug}.manifest.json`);
@@ -589,7 +626,7 @@ function manifestOf(a: Args, brief: Brief) {
   const scopes = a.mode === 'build'
     ? ownershipScopes(owners)
     : mergeScopes(ownershipScopes(owners), prev?.backend?.scopes as RoleScope[] | undefined, ownershipScopes({ ...owners, entities: (prev?.backend?.entities ?? []) as RawEntity[] }), entities, spec.shared);
-  return {
+  const m = {
     ...(prev ?? {}),
     version: 2,
     app: {
@@ -602,10 +639,17 @@ function manifestOf(a: Args, brief: Brief) {
       timezone: brief.app.timezone || 'UTC',
       dev: { webPort: a.webPort, apiPort: a.apiPort },
     },
-    backend: { ...(prev?.backend ?? {}), roles: spec.roles, ...(scopes.length ? { scopes } : {}), entities },
+    backend: { ...(prev?.backend ?? {}), roles: spec.roles, ...(scopes.length ? { scopes } : {}), entities, ...(spec.chat ? { chat: adminInChat(spec.chat) } : {}) },
     // the look, chosen here so the build only writes pages (a frontend a build already wrote keeps its pages)
     ...(spec.look ? { frontend: { ...(prev?.frontend ?? {}), ...spec.look, ...signatureViews(prev?.frontend?.views) } } : {}),
   };
+  // the layouts of the complex elements the app can use are the draw's, set here: the look is written before the
+  // backend says which of them the app has, so the look writer can't be held to them
+  if (m.frontend?.design && Object.keys(lookIds).length) {
+    m.frontend.design = structuredClone(m.frontend.design);
+    pinDrawnVariants(lookIds, m, { stateful: spec.workflows.size > 0 });
+  }
+  return m;
 }
 
 /**
@@ -655,8 +699,15 @@ async function seed(a: Args, brief: Brief, final: boolean) {
   const people = brief.demo.personas.map((p) => ({ role: /^admin(istrator)?s?$/i.test(p.role) ? 'ADMIN' : roleName(p.role), name: p.name }));
   const peopleFile = path.join(a.dir, 'people.json');
   writeFileSync(peopleFile, JSON.stringify(people));
-  const r = await cli(['app:autoseed', a.slug, '--json', `--volume=${brief.demo.volume}`, `--people=${peopleFile}`]);
-  const j = lastJson(r.out);
+  // the names and titles come from seed/names.json, which the namer fills for whatever is new
+  const autoseed = () => cli(['app:autoseed', a.slug, '--json', `--volume=${brief.demo.volume}`, `--people=${peopleFile}`]);
+  let r = await autoseed();
+  let j = lastJson(r.out);
+  if (r.code === 0 && j?.nameable && (await nameDemo(a, brief, people, j.nameable))) {
+    lane('seed', 'working', final ? 'Seeding the final model' : 'Seeding a first draft');
+    r = await autoseed();
+    j = lastJson(r.out);
+  }
   if (r.code !== 0 || !j) {
     lane('seed', 'failed', 'The demo data could not be generated');
     log(`autoseed failed: ${(r.out + r.err).slice(-600)}`);
@@ -664,6 +715,34 @@ async function seed(a: Args, brief: Brief, final: boolean) {
   }
   emit({ type: 'spec.seed', counts: j.counts, rows: j.rows, users: j.users, demo: j.demo, skipped: j.skipped ?? {}, final });
   lane('seed', final ? 'done' : 'working', `${j.rows} rows · ${j.users} people`);
+  return true;
+}
+
+/**
+ * The demo rows' names and titles in the business's own words, for the fields that have none yet (one short call;
+ * a failure costs only the words: the generator's own stay). Kept with the spec, so every reseed reads the same.
+ */
+async function nameDemo(a: Args, brief: Brief, people: { role: string; name: string }[], nameable: Nameable): Promise<boolean> {
+  const file = path.join(specDir(a), 'seed', 'names.json');
+  // names that no longer fit the rows' links go first (a seed with none of them is right; one with them, wrong)
+  const kept = dropMislinked(nameable, (readJson(file) as SeedNames | null) ?? {});
+  if (kept.dropped.length) {
+    log(`namer: links changed, writing again: ${kept.dropped.join(', ')}`);
+    writeFileSync(file, `${JSON.stringify(kept.names, null, 2)}\n`);
+  }
+  const have = kept.names;
+  const ask = missingNames(nameable, have, people);
+  if (!Object.keys(ask).length || costStopped() || abort.signal.aborted) return kept.dropped.length > 0;
+  lane('seed', 'working', 'Naming the demo records in the business’s own words');
+  let got: SeedNames = {};
+  const known = knownNames(nameable, ask, have);
+  await run(namerAgent(MODEL, prompt('spec-names.md'), nameable, ask, have, (n) => { got = mergeNames(got, n); }), namerTask(`<brief>\n${JSON.stringify(brief)}\n</brief>`, ask, known), 'names')
+    .catch((e) => log(`namer: ${(e as Error).message}`));
+  const named = Object.values(got).reduce((n, fields) => n + Object.keys(fields).length, 0);
+  log(`namer: ${named} list${named === 1 ? '' : 's'} of names`);
+  if (!named) return false;
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(mergeNames(have, got), null, 2)}\n`);
   return true;
 }
 

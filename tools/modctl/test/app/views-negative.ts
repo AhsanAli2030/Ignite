@@ -401,6 +401,64 @@ const cases: Case[] = [
     where: /volt\.manifest\.json#\/frontend\/surfaces\/desk\/chrome\/header\/\d+/,
     message: /desk: \S+ sees 9 links in this header row, and a header holds at most 7/,
   },
+  // ── complex elements: board, gantt, files, chat ───────────────────────────
+  {
+    name: 'a board over an entity with no workflow and no enum to make columns of',
+    mutate: (d) => add(d, 'desk-today', { el: 'board', source: { entity: 'Coach' } }),
+    where: at('desk-today'),
+    message: /Coach has no workflow: say which enum field the columns are/,
+  },
+  {
+    name: 'a board column that is not a state',
+    mutate: (d) => add(d, 'desk-today', { el: 'board', source: { entity: 'ClassSession' }, columns: ['NOPE'] }),
+    where: at('desk-today', '/columns/0'),
+    message: /"NOPE" is not one of/,
+  },
+  {
+    name: 'a gantt that starts on a text field',
+    mutate: (d) => add(d, 'desk-today', { el: 'gantt', source: { entity: 'Coach' }, start: 'name' }),
+    where: at('desk-today', '/start'),
+    message: /Coach\.name is not a date field/,
+  },
+  {
+    name: 'gantt lanes with nothing to name a lane',
+    mutate: (d) => add(d, 'desk-today', { el: 'gantt', variant: 'lanes', source: { entity: 'ClassSession' }, start: 'startsAt', end: 'endsAt' }),
+    where: at('desk-today'),
+    message: /lanes need `group`/,
+  },
+  {
+    name: 'files on a record whose entity takes none',
+    mutate: (d) => add(d, 'desk-session', { el: 'attachments', record: '$page.session' }),
+    where: at('desk-session'),
+    message: /ClassSession takes no files/,
+  },
+  {
+    name: 'a chat in an app that has no chat',
+    mutate: (d) => add(d, 'desk-today', { el: 'chat' }),
+    where: at('desk-today'),
+    message: /this app has no chat: add `backend\.chat`/,
+  },
+  {
+    name: 'a hand-kept order on a number field',
+    mutate: (d) => (d.backend.entities.find((e: Json) => e.model === 'ClassSession').ui = { ...(d.backend.entities.find((e: Json) => e.model === 'ClassSession').ui ?? {}), rank: 'capacity' }),
+    where: /volt\.manifest\.json#\/backend\/entities\/\d+\/ui\/rank$/,
+    message: /must be an optional string field/,
+  },
+  {
+    name: 'a loop check on a field that is not a relation',
+    mutate: (d) => (d.backend.entities.find((e: Json) => e.model === 'Booking').invariants = [{ acyclic: { from: 'className', to: 'session' } }]),
+    where: /volt\.manifest\.json#\/backend\/entities\/\d+\/invariants\/0\/acyclic\/from$/,
+    message: /Booking has no relation "className"/,
+  },
+  {
+    name: 'a record chat for an entity the chat doesn\'t cover',
+    mutate: (d) => {
+      d.backend.chat = { direct: ['@STAFF'], records: [{ entity: 'Booking', members: ['$row.member.user'] }] };
+      add(d, 'desk-session', { el: 'chat', record: '$page.session' });
+    },
+    where: at('desk-session', '/record'),
+    message: /ClassSession has no chat/,
+  },
   // ── new elements ───────────────────────────────────────────────────────────
   {
     name: 'a site header whose tabs name a menu that does not exist',
@@ -659,6 +717,15 @@ const valid: Clean[] = [
     },
     file: 'web/src/app-gen/views/pages/login.tsx',
     expect: /<ElFormFields v=\{v\} form=\{f\} fields=\{\[\{ name: "email", kind: "email", label: "Email", required: true \}, \{ name: "password", kind: "password", label: "Password", required: true \}\]\} submit=\{"Sign in"\} \/>/,
+  },
+  {
+    name: 'a board over a workflow and a gantt over a dated entity compile to their kit elements',
+    mutate: (d) => {
+      add(d, 'desk-today', { el: 'board', source: { entity: 'Booking' }, as: 'b', title: '{$b.className}', due: '$b.sessionStartsAt' });
+      add(d, 'desk-today', { el: 'gantt', source: { entity: 'ClassSession' }, start: 'startsAt', end: 'endsAt', group: 'room' });
+    },
+    file: 'web/src/app-gen/views/pages/desk-today.tsx',
+    expect: /^(?=[\s\S]*import \{ ElBoard \} from '@\/appkit\/el-board';)(?=[\s\S]*<ElBoard v=\{v\})(?=[\s\S]*import \{ ElGantt \} from '@\/appkit\/el-gantt';)/,
   },
   {
     name: 'nine links in a side menu are fine (only a header row has a limit)',

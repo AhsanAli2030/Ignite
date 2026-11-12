@@ -1,0 +1,4851 @@
+{
+  "version": 2,
+  "app": {
+    "name": "drawingboardstudio",
+    "title": "Drawing Room",
+    "description": "A small architecture practice runs its projects, shares drawings with clients, and talks to them by message and video",
+    "currency": "GBP",
+    "locale": "en-GB",
+    "timezone": "Europe/London",
+    "dev": {
+      "webPort": 5388,
+      "apiPort": 5389
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "PRINCIPAL",
+        "label": "Principal architect",
+        "staff": true
+      },
+      {
+        "name": "ARCHITECT",
+        "label": "Architect",
+        "staff": true
+      },
+      {
+        "name": "CLIENT",
+        "label": "Client",
+        "staff": false
+      }
+    ],
+    "scopes": [
+      {
+        "role": "CLIENT",
+        "principal": "Client",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Project",
+            "via": "client"
+          },
+          {
+            "entity": "Phase",
+            "through": "project"
+          },
+          {
+            "entity": "PhaseDependency",
+            "through": "phase"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "Client",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "optional": true,
+            "unique": true
+          },
+          "fullName": "string",
+          "email": "string!unique",
+          "phone": "string?"
+        },
+        "api": {
+          "list": "ADMIN|PRINCIPAL|ARCHITECT",
+          "detail": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT",
+          "create": "ADMIN|PRINCIPAL",
+          "update": "ADMIN|PRINCIPAL",
+          "delete": "ADMIN"
+        },
+        "ui": {
+          "list": [
+            "fullName",
+            "email",
+            "phone"
+          ],
+          "form": [
+            "fullName",
+            "email",
+            "phone"
+          ],
+          "search": [
+            "fullName",
+            "email"
+          ]
+        },
+        "detail": {
+          "include": {
+            "projects": [
+              "code",
+              "name",
+              "targetDate"
+            ]
+          }
+        }
+      },
+      {
+        "model": "Project",
+        "label": [
+          "code",
+          "name"
+        ],
+        "fields": {
+          "code": "string!unique",
+          "name": "string",
+          "client": {
+            "relation": "Client",
+            "onDelete": "Restrict",
+            "inverse": "projects"
+          },
+          "leadArchitect": {
+            "relation": "User",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "ledProjects"
+          },
+          "address": "string",
+          "description": "text?",
+          "startDate": "date",
+          "targetDate": "date"
+        },
+        "system": [
+          "code"
+        ],
+        "numbering": {
+          "field": "code",
+          "prefix": "PRJ-",
+          "pad": 4,
+          "start": 1
+        },
+        "attachments": {
+          "accept": [
+            "image",
+            "pdf",
+            "office"
+          ],
+          "maxMb": 50
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.targetDate": {
+                "gte": "$row.startDate"
+              }
+            },
+            "message": "Target completion can't be before the start"
+          }
+        ],
+        "api": {
+          "list": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT",
+          "detail": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT",
+          "create": "ADMIN|PRINCIPAL",
+          "update": "ADMIN|PRINCIPAL",
+          "delete": "ADMIN"
+        },
+        "ui": {
+          "list": [
+            "code",
+            "name",
+            "client",
+            "leadArchitect",
+            "targetDate"
+          ],
+          "form": [
+            "name",
+            "client",
+            "leadArchitect",
+            "address",
+            "description",
+            "startDate",
+            "targetDate"
+          ],
+          "search": [
+            "name",
+            "code",
+            "address"
+          ]
+        },
+        "detail": {
+          "include": {
+            "phases": [
+              "title",
+              "owner",
+              "startDate",
+              "endDate",
+              "progress"
+            ]
+          }
+        }
+      },
+      {
+        "model": "Phase",
+        "label": [
+          "title"
+        ],
+        "fields": {
+          "title": "string",
+          "project": {
+            "relation": "Project",
+            "onDelete": "Restrict",
+            "inverse": "phases"
+          },
+          "owner": {
+            "relation": "User",
+            "onDelete": "Restrict",
+            "inverse": "ownedPhases"
+          },
+          "startDate": "date",
+          "endDate": "date",
+          "progress": "int=0",
+          "sharedAt": "datetime?",
+          "signedOffAt": "datetime?",
+          "revisionNote": "text?"
+        },
+        "system": [
+          "sharedAt",
+          "signedOffAt",
+          "revisionNote"
+        ],
+        "ui": {
+          "list": [
+            "title",
+            "project",
+            "owner",
+            "startDate",
+            "endDate",
+            "progress"
+          ],
+          "form": [
+            "title",
+            "project",
+            "owner",
+            "startDate",
+            "endDate",
+            "progress"
+          ],
+          "search": [
+            "title"
+          ],
+          "dateField": "startDate"
+        },
+        "attachments": {
+          "accept": [
+            "image",
+            "pdf",
+            "office"
+          ],
+          "maxMb": 50
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.endDate": {
+                "gte": "$row.startDate"
+              }
+            },
+            "message": "A phase can't end before it starts"
+          },
+          {
+            "test": {
+              "all": [
+                {
+                  "$row.progress": {
+                    "gte": 0
+                  }
+                },
+                {
+                  "$row.progress": {
+                    "lte": 100
+                  }
+                }
+              ]
+            },
+            "message": "Progress is between 0 and 100"
+          }
+        ],
+        "api": {
+          "list": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT",
+          "detail": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT",
+          "create": "ADMIN|PRINCIPAL|ARCHITECT",
+          "update": "ADMIN|PRINCIPAL|ARCHITECT",
+          "delete": "ADMIN|PRINCIPAL"
+        }
+      },
+      {
+        "model": "PhaseDependency",
+        "fields": {
+          "phase": {
+            "relation": "Phase",
+            "onDelete": "Cascade",
+            "inverse": "waitsOn"
+          },
+          "blocker": {
+            "relation": "Phase",
+            "onDelete": "Cascade",
+            "inverse": "holdsUp"
+          }
+        },
+        "unique": [
+          [
+            "phase",
+            "blocker"
+          ]
+        ],
+        "invariants": [
+          {
+            "test": {
+              "$row.phase": {
+                "ne": "$row.blocker"
+              }
+            },
+            "message": "A phase can't wait on itself"
+          },
+          {
+            "acyclic": {
+              "from": "phase",
+              "to": "blocker"
+            }
+          }
+        ],
+        "api": {
+          "list": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT",
+          "detail": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT",
+          "create": "ADMIN|PRINCIPAL|ARCHITECT",
+          "update": "ADMIN|PRINCIPAL|ARCHITECT",
+          "delete": "ADMIN|PRINCIPAL|ARCHITECT"
+        },
+        "ui": {
+          "list": [
+            "phase",
+            "blocker"
+          ],
+          "form": [
+            "phase",
+            "blocker"
+          ]
+        }
+      }
+    ],
+    "chat": {
+      "direct": [
+        "ADMIN|PRINCIPAL|ARCHITECT"
+      ],
+      "records": [
+        {
+          "entity": "Project",
+          "members": [
+            "$row.client.user",
+            "$row.leadArchitect"
+          ],
+          "staff": "ADMIN|PRINCIPAL|ARCHITECT"
+        }
+      ],
+      "calls": true,
+      "files": true
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "graphite",
+      "font": "onest",
+      "mode": "dark",
+      "radius": "lg"
+    },
+    "brand": {
+      "name": "Drawing Room",
+      "tagline": "Every sheet, every phase, one conversation",
+      "logoIcon": "Ruler"
+    },
+    "design": {
+      "colors": {
+        "background": "#DDE9E8",
+        "foreground": "#0F2228",
+        "primary": "#C2360A",
+        "primaryForeground": "#FFFFFF",
+        "card": "#F2F8F7",
+        "muted": "#C9DAD8",
+        "mutedForeground": "#456066",
+        "accent": "#D4400F",
+        "border": "#B9CCC7",
+        "dark": {
+          "background": "#0E1A1F",
+          "foreground": "#EEF2EE",
+          "primary": "#FF5A3C",
+          "primaryForeground": "#1A0B07",
+          "card": "#14252B",
+          "muted": "#1B3038",
+          "mutedForeground": "#A9BCC0",
+          "accent": "#FF6A4D",
+          "border": "#2C444C"
+        }
+      },
+      "typography": {
+        "heading": "epilogue",
+        "body": "onest",
+        "headingWeight": 600,
+        "headingCase": "normal",
+        "headingTracking": "tight",
+        "labels": "upper",
+        "scale": "large"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "rounded",
+        "shadows": "soft"
+      },
+      "spacing": "comfortable",
+      "header": {
+        "layout": "classic",
+        "logo": "mark"
+      },
+      "footer": {
+        "tone": "light"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "light"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "whisperBox": "bg-card border border-border rounded-xl shadow-sm",
+        "whisperRule": "border-b border-border",
+        "tightHeadline": "font-bold tracking-tight text-foreground",
+        "warmBand": "bg-muted text-foreground",
+        "quietText": "text-muted-foreground",
+        "ruledRow": "flex items-center justify-between gap-4 border-b border-border",
+        "statusPill": "inline-flex items-center rounded-full bg-primary-soft text-primary text-xs font-semibold",
+        "figureLine": "text-title font-bold tracking-tight text-foreground",
+        "pageSheet": "bg-card border border-border rounded-xl",
+        "actionLink": "text-primary font-medium hover:underline",
+        "softButton": "bg-muted text-foreground rounded-md font-medium",
+        "metricCard": "bg-card border border-border rounded-xl shadow-sm",
+        "sheetRef": "font-mono text-xs uppercase tracking-[0.2em] text-muted-foreground",
+        "bigSentence": "text-display font-bold tracking-tight text-foreground leading-[1.05]",
+        "dimension": "font-mono text-sm tabular-nums text-muted-foreground"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "title": "font-bold tracking-tight text-foreground",
+            "lead": "text-muted-foreground"
+          }
+        },
+        "field": {
+          "variant": "stacked",
+          "parts": {
+            "label": "font-medium text-foreground",
+            "control": "border border-border bg-background rounded-md",
+            "hint": "text-muted-foreground"
+          }
+        },
+        "card": {
+          "variant": "stacked",
+          "parts": {
+            "root": "bg-card border border-border rounded-xl shadow-sm",
+            "title": "font-bold text-foreground",
+            "meta": "text-muted-foreground"
+          }
+        },
+        "status": {
+          "variant": "pill",
+          "parts": {
+            "root": "bg-primary-soft text-primary font-semibold text-xs"
+          }
+        },
+        "dataTable": {
+          "variant": "rows",
+          "parts": {
+            "root": "border border-border rounded-xl bg-card",
+            "row": "border-b border-border"
+          }
+        },
+        "figures": {
+          "variant": "inline",
+          "parts": {
+            "value": "font-bold tracking-tight text-foreground",
+            "label": "text-muted-foreground"
+          }
+        },
+        "brand": {
+          "variant": "inline",
+          "parts": {
+            "wordmark": "font-bold tracking-tight text-foreground"
+          }
+        },
+        "navLinks": {
+          "variant": "plain",
+          "parts": {
+            "link": "font-medium text-foreground hover:text-primary"
+          }
+        },
+        "accountMenu": {
+          "variant": "face",
+          "face": "circle",
+          "panel": "dropdown",
+          "signedOut": "links"
+        },
+        "footerLinks": {
+          "variant": "columns",
+          "parts": {
+            "title": "font-semibold text-foreground",
+            "line": "text-muted-foreground hover:text-foreground"
+          }
+        },
+        "chat": {
+          "variant": "split"
+        },
+        "board": {
+          "variant": "lanes"
+        },
+        "gantt": {
+          "variant": "roadmap"
+        },
+        "notificationCenter": {
+          "variant": "feed"
+        },
+        "attachments": {
+          "variant": "list"
+        }
+      },
+      "page": {
+        "wide": "max-w-7xl mx-auto px-6 py-12",
+        "narrow": "max-w-xl mx-auto px-6 py-10"
+      }
+    },
+    "auth": {
+      "signInPage": "login",
+      "landing": {
+        "CLIENT": "my-project",
+        "PRINCIPAL": "studio-board",
+        "ARCHITECT": "studio-board",
+        "ADMIN": "studio-board",
+        "*": "home"
+      },
+      "demoAccounts": [
+        {
+          "label": "Nora Rahman · Admin",
+          "email": "norarahman@drawingboardstudio.dev",
+          "password": "demo1234"
+        },
+        {
+          "label": "Ruth Owens · Principal architect",
+          "email": "ruthowens@drawingboardstudio.dev",
+          "password": "demo1234"
+        },
+        {
+          "label": "Tomas Jensen · Architect",
+          "email": "tomasjensen@drawingboardstudio.dev",
+          "password": "demo1234"
+        },
+        {
+          "label": "Ines Okafor · Client",
+          "email": "inesokafor@drawingboardstudio.dev",
+          "password": "demo1234"
+        }
+      ]
+    },
+    "surfaces": {
+      "site": {
+        "layout": "storefront",
+        "access": "public",
+        "basePath": "/",
+        "home": "home",
+        "chrome": {
+          "class": "bg-background text-foreground",
+          "header": [
+            {
+              "el": "headerBar",
+              "variant": "autoHide",
+              "class": "border-b border-border bg-background",
+              "children": [
+                {
+                  "el": "div",
+                  "class": "mx-auto flex h-14 max-w-7xl items-stretch px-6",
+                  "children": [
+                    {
+                      "el": "div",
+                      "class": "flex flex-1 items-center gap-4",
+                      "children": [
+                        {
+                          "el": "brand"
+                        },
+                        {
+                          "el": "span",
+                          "class": "@sheetRef hidden border-l border-border pl-4 lg:inline",
+                          "text": "Architects, London"
+                        }
+                      ]
+                    },
+                    {
+                      "el": "navLinks",
+                      "variant": "underline",
+                      "class": "flex items-center text-sm",
+                      "label": "Site",
+                      "links": [
+                        {
+                          "label": "Front page",
+                          "to": "home",
+                          "exact": true
+                        },
+                        {
+                          "label": "The practice",
+                          "to": "practice"
+                        },
+                        {
+                          "label": "My project",
+                          "to": "my-project",
+                          "roles": "CLIENT"
+                        },
+                        {
+                          "label": "Studio board",
+                          "to": "studio-board",
+                          "roles": "ADMIN|PRINCIPAL|ARCHITECT"
+                        }
+                      ]
+                    },
+                    {
+                      "el": "div",
+                      "class": "flex flex-1 items-center justify-end gap-3",
+                      "children": [
+                        {
+                          "el": "themeToggle",
+                          "variant": "icon"
+                        },
+                        {
+                          "el": "accountMenu",
+                          "variant": "face",
+                          "face": "circle",
+                          "panel": "dropdown",
+                          "signedOut": "links"
+                        },
+                        {
+                          "el": "mobileNav",
+                          "side": "right",
+                          "variant": "full",
+                          "theme": true
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "footer": [
+            {
+              "el": "footer",
+              "class": "border-t border-border bg-background",
+              "children": [
+                {
+                  "el": "div",
+                  "class": "mx-auto max-w-7xl px-6 pt-12 pb-8",
+                  "children": [
+                    {
+                      "el": "footerLinks",
+                      "variant": "columns",
+                      "columns": [
+                        {
+                          "title": "The practice",
+                          "lines": [
+                            {
+                              "label": "How we work",
+                              "to": "practice"
+                            },
+                            {
+                              "label": "Front page",
+                              "to": "home"
+                            }
+                          ]
+                        },
+                        {
+                          "title": "Clients",
+                          "lines": [
+                            {
+                              "label": "Sign in",
+                              "to": "login",
+                              "when": "signedOut"
+                            },
+                            {
+                              "label": "My project",
+                              "to": "my-project",
+                              "roles": "CLIENT"
+                            },
+                            {
+                              "label": "Drawings",
+                              "to": "my-drawings",
+                              "roles": "CLIENT"
+                            },
+                            {
+                              "label": "Talk to the architects",
+                              "to": "my-messages",
+                              "roles": "CLIENT"
+                            }
+                          ]
+                        },
+                        {
+                          "title": "The studio",
+                          "lines": [
+                            {
+                              "label": "Studio board",
+                              "to": "studio-board",
+                              "roles": "ADMIN|PRINCIPAL|ARCHITECT"
+                            },
+                            {
+                              "label": "Programme",
+                              "to": "programme",
+                              "roles": "ADMIN|PRINCIPAL|ARCHITECT"
+                            },
+                            {
+                              "label": "Architects sign in on the same page",
+                              "when": "signedOut"
+                            }
+                          ]
+                        },
+                        {
+                          "title": "Write to us",
+                          "lines": [
+                            {
+                              "label": "studio@drawingroom.co.uk",
+                              "href": "mailto:studio@drawingroom.co.uk"
+                            },
+                            {
+                              "label": "Monday to Friday, 9 to 6"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "el": "div",
+                  "class": "mx-auto max-w-7xl px-6 pb-10",
+                  "children": [
+                    {
+                      "el": "div",
+                      "class": "grid border border-border md:grid-cols-[auto_1fr_auto]",
+                      "children": [
+                        {
+                          "el": "div",
+                          "class": "flex items-center border-b border-border px-5 py-4 md:border-b-0 md:border-r",
+                          "children": [
+                            {
+                              "el": "brand",
+                              "variant": "name"
+                            }
+                          ]
+                        },
+                        {
+                          "el": "p",
+                          "class": "@quietText border-b border-border px-5 py-4 text-sm md:border-b-0 md:border-r",
+                          "text": "Six architects designing house extensions, loft conversions and small buildings, with every drawing kept on the client's project."
+                        },
+                        {
+                          "el": "div",
+                          "class": "flex items-center px-5 py-4",
+                          "children": [
+                            {
+                              "el": "smallPrint",
+                              "variant": "stacked",
+                              "class": "@sheetRef"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "studio": {
+        "layout": "console",
+        "access": "ADMIN|PRINCIPAL|ARCHITECT",
+        "basePath": "/studio",
+        "home": "studio-board",
+        "menu": "studio",
+        "chrome": {
+          "main": "min-h-screen",
+          "header": [
+            {
+              "el": "sideBar",
+              "variant": "toggle",
+              "label": "Studio",
+              "children": [
+                {
+                  "el": "div",
+                  "class": "px-4 pt-6 pb-5 @whisperRule",
+                  "children": [
+                    {
+                      "el": "brand",
+                      "label": "Studio"
+                    }
+                  ]
+                },
+                {
+                  "el": "navLinks",
+                  "variant": "list",
+                  "menu": "studio",
+                  "label": "Studio sections",
+                  "class": "flex-1 px-2 py-4"
+                },
+                {
+                  "el": "div",
+                  "class": "flex items-center justify-between gap-2 border-t border-border px-4 py-4",
+                  "children": [
+                    {
+                      "el": "accountMenu",
+                      "variant": "face",
+                      "face": "circle",
+                      "panel": "dropdown",
+                      "align": "start"
+                    },
+                    {
+                      "el": "themeToggle",
+                      "variant": "icon"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "el": "headerBar",
+              "variant": "sticky",
+              "class": "md:hidden bg-background",
+              "children": [
+                {
+                  "el": "div",
+                  "class": "flex items-center justify-between gap-3 px-4 py-3 @whisperRule",
+                  "children": [
+                    {
+                      "el": "mobileNav",
+                      "menu": "studio",
+                      "label": "Studio",
+                      "theme": true
+                    },
+                    {
+                      "el": "brand",
+                      "variant": "name"
+                    },
+                    {
+                      "el": "accountMenu",
+                      "variant": "face",
+                      "face": "circle",
+                      "panel": "dropdown"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "footer": [
+            {
+              "el": "footer",
+              "class": "border-t border-border px-6 py-3 font-mono text-xs uppercase tracking-widest text-muted-foreground",
+              "children": [
+                {
+                  "el": "smallPrint",
+                  "variant": "inline",
+                  "note": "Studio sheets · internal to the practice"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "client": {
+        "layout": "account",
+        "access": "CLIENT",
+        "basePath": "/my",
+        "home": "my-project",
+        "menu": "client",
+        "chrome": {
+          "class": "bg-background",
+          "main": "min-h-[70vh]",
+          "header": [
+            {
+              "el": "headerBar",
+              "variant": "sticky",
+              "class": "bg-background border-b border-border",
+              "children": [
+                {
+                  "el": "div",
+                  "class": "mx-auto flex h-14 max-w-7xl items-center justify-between gap-6 px-6",
+                  "children": [
+                    {
+                      "el": "div",
+                      "class": "flex items-center gap-3",
+                      "children": [
+                        {
+                          "el": "mobileNav",
+                          "menu": "client",
+                          "label": "Your project"
+                        },
+                        {
+                          "el": "brand",
+                          "variant": "inline"
+                        }
+                      ]
+                    },
+                    {
+                      "el": "navLinks",
+                      "menu": "client",
+                      "variant": "plain",
+                      "label": "Your project",
+                      "class": "text-xs"
+                    },
+                    {
+                      "el": "div",
+                      "class": "flex items-center gap-3",
+                      "children": [
+                        {
+                          "el": "bell"
+                        },
+                        {
+                          "el": "accountMenu",
+                          "variant": "face",
+                          "face": "circle",
+                          "panel": "dropdown",
+                          "signedOut": "links"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "footer": [
+            {
+              "el": "footer",
+              "class": "border-t border-border mt-16",
+              "children": [
+                {
+                  "el": "div",
+                  "class": "mx-auto grid max-w-7xl gap-10 px-6 py-12 md:grid-cols-4",
+                  "children": [
+                    {
+                      "el": "div",
+                      "class": "space-y-3",
+                      "children": [
+                        {
+                          "el": "brand",
+                          "variant": "name"
+                        },
+                        {
+                          "el": "p",
+                          "class": "@quietText text-sm max-w-xs",
+                          "text": "A small architecture practice designing house extensions and small buildings, one client at a time."
+                        }
+                      ]
+                    },
+                    {
+                      "el": "footerLinks",
+                      "variant": "columns",
+                      "class": "md:col-span-3",
+                      "columns": [
+                        {
+                          "title": "Your project",
+                          "lines": [
+                            {
+                              "label": "My project",
+                              "to": "my-project"
+                            },
+                            {
+                              "label": "Phases",
+                              "to": "my-phases"
+                            },
+                            {
+                              "label": "Drawings",
+                              "to": "my-drawings"
+                            }
+                          ]
+                        },
+                        {
+                          "title": "Talk",
+                          "lines": [
+                            {
+                              "label": "Messages",
+                              "to": "my-messages"
+                            },
+                            {
+                              "label": "Notifications",
+                              "to": "my-inbox"
+                            }
+                          ]
+                        },
+                        {
+                          "title": "The practice",
+                          "lines": [
+                            {
+                              "label": "How we work",
+                              "to": "practice"
+                            },
+                            {
+                              "label": "My details",
+                              "to": "my-profile"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "el": "div",
+                  "class": "mx-auto max-w-7xl border-t border-border px-6 py-5",
+                  "children": [
+                    {
+                      "el": "smallPrint",
+                      "variant": "inline"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "navbar": {
+      "links": [
+        {
+          "label": "The practice",
+          "page": "practice"
+        }
+      ],
+      "notifications": {
+        "roles": "CLIENT",
+        "page": "my-inbox"
+      },
+      "account": {
+        "signedOut": [
+          {
+            "label": "Sign in",
+            "page": "login",
+            "icon": "PencilRuler"
+          }
+        ],
+        "byRole": {
+          "CLIENT": [
+            {
+              "label": "My project",
+              "page": "my-project",
+              "icon": "House"
+            },
+            {
+              "label": "Drawings",
+              "page": "my-drawings",
+              "icon": "Ruler"
+            },
+            {
+              "label": "Talk to the architects",
+              "page": "my-messages",
+              "icon": "MessageSquareText"
+            },
+            {
+              "label": "My details",
+              "page": "my-profile",
+              "icon": "IdCard"
+            }
+          ],
+          "PRINCIPAL": [
+            {
+              "label": "Studio board",
+              "page": "studio-board",
+              "icon": "Kanban"
+            },
+            {
+              "label": "Programme",
+              "page": "programme",
+              "icon": "GanttChart"
+            },
+            {
+              "label": "Messages",
+              "page": "studio-messages",
+              "icon": "MessagesSquare"
+            },
+            {
+              "label": "Settings",
+              "page": "studio-settings",
+              "icon": "Settings"
+            }
+          ],
+          "ARCHITECT": [
+            {
+              "label": "Studio board",
+              "page": "studio-board",
+              "icon": "Kanban"
+            },
+            {
+              "label": "My projects",
+              "page": "projects",
+              "icon": "DraftingCompass"
+            },
+            {
+              "label": "Messages",
+              "page": "studio-messages",
+              "icon": "MessagesSquare"
+            },
+            {
+              "label": "Settings",
+              "page": "studio-settings",
+              "icon": "Settings"
+            }
+          ],
+          "ADMIN": [
+            {
+              "label": "Studio board",
+              "page": "studio-board",
+              "icon": "Kanban"
+            },
+            {
+              "label": "Clients",
+              "page": "clients",
+              "icon": "Users"
+            },
+            {
+              "label": "Settings",
+              "page": "studio-settings",
+              "icon": "Settings"
+            }
+          ]
+        }
+      }
+    },
+    "footer": {
+      "note": "© Drawing Room architects",
+      "about": "A small architecture practice designing house extensions and small buildings.",
+      "columns": [
+        {
+          "title": "Practice",
+          "links": [
+            {
+              "label": "The practice",
+              "page": "practice"
+            },
+            {
+              "label": "Sign in",
+              "page": "login"
+            }
+          ]
+        }
+      ]
+    },
+    "menus": {
+      "studio": [
+        {
+          "label": "Work",
+          "items": [
+            {
+              "label": "Studio board",
+              "page": "studio-board",
+              "icon": "Kanban",
+              "badge": {
+                "entity": "Phase",
+                "states": [
+                  "WITH_CLIENT"
+                ]
+              }
+            },
+            {
+              "label": "Overview",
+              "page": "studio-dashboard",
+              "icon": "LayoutGrid"
+            },
+            {
+              "label": "Programme",
+              "page": "programme",
+              "icon": "GanttChart"
+            },
+            {
+              "label": "Phases",
+              "page": "phases",
+              "icon": "Layers"
+            }
+          ]
+        },
+        {
+          "label": "Practice",
+          "items": [
+            {
+              "label": "Projects",
+              "page": "projects",
+              "icon": "DraftingCompass"
+            },
+            {
+              "label": "Clients",
+              "page": "clients",
+              "icon": "Users"
+            }
+          ]
+        },
+        {
+          "label": "Talk",
+          "items": [
+            {
+              "label": "Messages",
+              "page": "studio-messages",
+              "icon": "MessagesSquare"
+            },
+            {
+              "label": "Notifications",
+              "page": "studio-inbox",
+              "icon": "Bell",
+              "badge": "unread"
+            },
+            {
+              "label": "Settings",
+              "page": "studio-settings",
+              "icon": "Settings"
+            }
+          ]
+        }
+      ],
+      "client": [
+        {
+          "label": "Your project",
+          "items": [
+            {
+              "label": "My project",
+              "page": "my-project",
+              "icon": "House"
+            },
+            {
+              "label": "Overview",
+              "page": "my-overview",
+              "icon": "LayoutGrid"
+            },
+            {
+              "label": "Phases",
+              "page": "my-phases",
+              "icon": "Layers",
+              "badge": {
+                "entity": "Phase",
+                "states": [
+                  "WITH_CLIENT"
+                ]
+              }
+            },
+            {
+              "label": "Drawings",
+              "page": "my-drawings",
+              "icon": "Ruler"
+            }
+          ]
+        },
+        {
+          "label": "Talk",
+          "items": [
+            {
+              "label": "Messages",
+              "page": "my-messages",
+              "icon": "MessageSquareText"
+            },
+            {
+              "label": "Notifications",
+              "page": "my-inbox",
+              "icon": "Bell",
+              "badge": "unread"
+            },
+            {
+              "label": "My details",
+              "page": "my-profile",
+              "icon": "IdCard"
+            }
+          ]
+        }
+      ]
+    },
+    "labels": {
+      "entities": {
+        "Client": {
+          "name": "Client",
+          "plural": "Clients",
+          "icon": "Users"
+        },
+        "Project": {
+          "name": "Project",
+          "plural": "Projects",
+          "icon": "DraftingCompass"
+        },
+        "Phase": {
+          "name": "Phase",
+          "plural": "Phases",
+          "icon": "Layers"
+        },
+        "PhaseDependency": {
+          "name": "Dependency",
+          "plural": "Dependencies",
+          "icon": "GitBranch"
+        }
+      },
+      "states": {
+        "phaseFlow": {
+          "PLANNED": {
+            "text": "Planned",
+            "tone": "muted",
+            "icon": "CalendarClock"
+          },
+          "IN_PROGRESS": {
+            "text": "In progress",
+            "tone": "info",
+            "icon": "PencilRuler"
+          },
+          "WITH_CLIENT": {
+            "text": "With the client",
+            "tone": "warning",
+            "customerText": "Waiting for your review",
+            "icon": "Eye"
+          },
+          "SIGNED_OFF": {
+            "text": "Signed off",
+            "tone": "success",
+            "customerText": "Agreed",
+            "icon": "BadgeCheck"
+          }
+        }
+      },
+      "fields": {
+        "Phase.startDate": "Starts",
+        "Phase.endDate": "Ends",
+        "Phase.progress": "Progress (%)",
+        "Project.targetDate": "Target completion",
+        "Project.startDate": "Starts"
+      }
+    },
+    "pages": [
+      {
+        "id": "home",
+        "surface": "site",
+        "path": "/",
+        "title": "Drawing Room",
+        "layout": "full",
+        "view": [
+          {
+            "el": "band",
+            "tone": "canvas",
+            "pad": "lg",
+            "width": "wide",
+            "children": [
+              {
+                "el": "div",
+                "class": "space-y-10 py-10 md:py-16",
+                "children": [
+                  {
+                    "el": "drawing",
+                    "viewBox": "0 0 240 24",
+                    "height": 24,
+                    "label": "A scale bar, one to fifty",
+                    "shapes": [
+                      {
+                        "kind": "rect",
+                        "x": 1,
+                        "y": 6,
+                        "width": 40,
+                        "height": 8,
+                        "fill": "foreground"
+                      },
+                      {
+                        "kind": "rect",
+                        "x": 41,
+                        "y": 6,
+                        "width": 40,
+                        "height": 8,
+                        "fill": "none",
+                        "stroke": "foreground",
+                        "strokeWidth": 1
+                      },
+                      {
+                        "kind": "rect",
+                        "x": 81,
+                        "y": 6,
+                        "width": 40,
+                        "height": 8,
+                        "fill": "foreground"
+                      },
+                      {
+                        "kind": "rect",
+                        "x": 121,
+                        "y": 6,
+                        "width": 40,
+                        "height": 8,
+                        "fill": "none",
+                        "stroke": "foreground",
+                        "strokeWidth": 1
+                      },
+                      {
+                        "kind": "text",
+                        "x": 170,
+                        "y": 14,
+                        "text": "1:50",
+                        "size": 10,
+                        "fill": "mark"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "grid gap-10 md:grid-cols-[3fr_1fr] md:items-end",
+                    "children": [
+                      {
+                        "el": "h1",
+                        "class": "@bigSentence",
+                        "text": "We are six architects who draw kitchen extensions, loft conversions and small new buildings, and we keep every drawing where the person living in it can see it."
+                      },
+                      {
+                        "el": "div",
+                        "class": "space-y-3 border-l border-border pl-5",
+                        "children": [
+                          {
+                            "el": "p",
+                            "class": "@sheetRef",
+                            "text": "Clients and the studio"
+                          },
+                          {
+                            "el": "a",
+                            "to": "login",
+                            "class": "@actionLink inline-flex items-center gap-2 text-lg",
+                            "children": [
+                              "Sign in to your project",
+                              {
+                                "el": "icon",
+                                "icon": "ArrowRight"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "el": "band",
+            "tone": "surface",
+            "pad": "lg",
+            "width": "wide",
+            "label": "What we design",
+            "children": [
+              {
+                "el": "div",
+                "class": "grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-4",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "space-y-2 border-t border-border pt-5",
+                    "children": [
+                      {
+                        "el": "p",
+                        "class": "@sheetRef",
+                        "text": "Type A"
+                      },
+                      {
+                        "el": "h3",
+                        "class": "text-xl font-semibold",
+                        "text": "Rear and side extensions"
+                      },
+                      {
+                        "el": "p",
+                        "class": "@quietText",
+                        "text": "Kitchens that open to the garden, wraparounds on Victorian terraces."
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "space-y-2 border-t border-border pt-5",
+                    "children": [
+                      {
+                        "el": "p",
+                        "class": "@sheetRef",
+                        "text": "Type B"
+                      },
+                      {
+                        "el": "h3",
+                        "class": "text-xl font-semibold",
+                        "text": "Loft and roof conversions"
+                      },
+                      {
+                        "el": "p",
+                        "class": "@quietText",
+                        "text": "Dormers, mansards, and a stair that doesn't eat the landing below."
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "space-y-2 border-t border-border pt-5",
+                    "children": [
+                      {
+                        "el": "p",
+                        "class": "@sheetRef",
+                        "text": "Type C"
+                      },
+                      {
+                        "el": "h3",
+                        "class": "text-xl font-semibold",
+                        "text": "Small new buildings"
+                      },
+                      {
+                        "el": "p",
+                        "class": "@quietText",
+                        "text": "Garden studios, an annexe for a parent moving closer, a house on an awkward plot."
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "space-y-2 border-t border-border pt-5",
+                    "children": [
+                      {
+                        "el": "p",
+                        "class": "@sheetRef",
+                        "text": "Type D"
+                      },
+                      {
+                        "el": "h3",
+                        "class": "text-xl font-semibold",
+                        "text": "Reworking the inside"
+                      },
+                      {
+                        "el": "p",
+                        "class": "@quietText",
+                        "text": "Moving walls, stairs and bathrooms so a house suits how you live now."
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "el": "band",
+            "tone": "canvas",
+            "pad": "lg",
+            "width": "wide",
+            "label": "The drawing register",
+            "children": [
+              {
+                "el": "div",
+                "class": "grid gap-10 md:grid-cols-[1fr_2fr]",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "space-y-4",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "class": "text-title @tightHeadline",
+                        "text": "Five phases, the same order on every project"
+                      },
+                      {
+                        "el": "a",
+                        "to": "practice",
+                        "class": "@actionLink",
+                        "text": "How each phase works"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "table",
+                    "class": "w-full border-t border-border text-left",
+                    "children": [
+                      {
+                        "el": "tbody",
+                        "children": [
+                          {
+                            "el": "tr",
+                            "class": "@whisperRule",
+                            "children": [
+                              {
+                                "el": "td",
+                                "class": "py-5 pr-4 font-mono tabular-nums text-muted-foreground",
+                                "text": "01"
+                              },
+                              {
+                                "el": "td",
+                                "class": "py-5 pr-4 text-lg font-semibold",
+                                "text": "Survey"
+                              },
+                              {
+                                "el": "td",
+                                "class": "@quietText hidden py-5 md:table-cell",
+                                "text": "Measured plans of the house as it stands"
+                              }
+                            ]
+                          },
+                          {
+                            "el": "tr",
+                            "class": "@whisperRule",
+                            "children": [
+                              {
+                                "el": "td",
+                                "class": "py-5 pr-4 font-mono tabular-nums text-muted-foreground",
+                                "text": "02"
+                              },
+                              {
+                                "el": "td",
+                                "class": "py-5 pr-4 text-lg font-semibold",
+                                "text": "Concept design"
+                              },
+                              {
+                                "el": "td",
+                                "class": "@quietText hidden py-5 md:table-cell",
+                                "text": "Sketch plans, talked over on a video review"
+                              }
+                            ]
+                          },
+                          {
+                            "el": "tr",
+                            "class": "@whisperRule",
+                            "children": [
+                              {
+                                "el": "td",
+                                "class": "py-5 pr-4 font-mono tabular-nums text-muted-foreground",
+                                "text": "03"
+                              },
+                              {
+                                "el": "td",
+                                "class": "py-5 pr-4 text-lg font-semibold",
+                                "text": "Planning application"
+                              },
+                              {
+                                "el": "td",
+                                "class": "@quietText hidden py-5 md:table-cell",
+                                "text": "What the council decides on"
+                              }
+                            ]
+                          },
+                          {
+                            "el": "tr",
+                            "class": "@whisperRule",
+                            "children": [
+                              {
+                                "el": "td",
+                                "class": "py-5 pr-4 font-mono tabular-nums text-muted-foreground",
+                                "text": "04"
+                              },
+                              {
+                                "el": "td",
+                                "class": "py-5 pr-4 text-lg font-semibold",
+                                "text": "Technical drawings"
+                              },
+                              {
+                                "el": "td",
+                                "class": "@quietText hidden py-5 md:table-cell",
+                                "text": "Details for building control and the builder"
+                              }
+                            ]
+                          },
+                          {
+                            "el": "tr",
+                            "children": [
+                              {
+                                "el": "td",
+                                "class": "py-5 pr-4 font-mono tabular-nums text-muted-foreground",
+                                "text": "05"
+                              },
+                              {
+                                "el": "td",
+                                "class": "py-5 pr-4 text-lg font-semibold",
+                                "text": "Tender"
+                              },
+                              {
+                                "el": "td",
+                                "class": "@quietText hidden py-5 md:table-cell",
+                                "text": "One set for builders to price side by side"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "el": "band",
+            "tone": "surface",
+            "pad": "md",
+            "width": "narrow",
+            "label": "For clients",
+            "children": [
+              {
+                "el": "p",
+                "class": "text-lede leading-relaxed",
+                "text": "Signed in, a client sees their own project: each phase and where it has got to, the drawings on it, and one conversation with the architects that turns into a video call when there's a plan to talk over. When a phase is shared with you, send it back with a note on what to change, or the principal signs it off."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "practice",
+        "surface": "site",
+        "path": "/practice",
+        "title": "The practice",
+        "layout": "full",
+        "view": [
+          {
+            "el": "band",
+            "tone": "canvas",
+            "pad": "lg",
+            "width": "wide",
+            "children": [
+              {
+                "el": "div",
+                "class": "grid gap-10 py-8 md:grid-cols-[2fr_1fr] md:items-end",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "space-y-6",
+                    "children": [
+                      {
+                        "el": "p",
+                        "class": "@sheetRef",
+                        "text": "Sheet 02 — how we work"
+                      },
+                      {
+                        "el": "h1",
+                        "class": "@bigSentence",
+                        "text": "Six architects, one room, and about twenty projects on the boards."
+                      }
+                    ]
+                  },
+                  {
+                    "el": "div",
+                    "class": "flex justify-start md:justify-end",
+                    "children": [
+                      {
+                        "el": "use",
+                        "view": "titleBlock"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "el": "band",
+            "tone": "surface",
+            "pad": "lg",
+            "width": "narrow",
+            "label": "Who we are",
+            "children": [
+              {
+                "el": "div",
+                "class": "space-y-5 text-lede leading-relaxed",
+                "children": [
+                  {
+                    "el": "p",
+                    "text": "Ruth Owens leads the practice. She plans every project with the architect who will draw it, reviews the work as it goes, and signs each phase off before the next one starts."
+                  },
+                  {
+                    "el": "p",
+                    "class": "@quietText",
+                    "text": "Each project has one client and a lead architect who stays with it from the first survey to the day builders send their prices. You always know whose desk your drawings are on."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "el": "band",
+            "tone": "canvas",
+            "pad": "lg",
+            "width": "wide",
+            "label": "The phases",
+            "children": [
+              {
+                "el": "div",
+                "class": "space-y-8",
+                "children": [
+                  {
+                    "el": "h2",
+                    "class": "text-title @tightHeadline",
+                    "text": "From survey to tender"
+                  },
+                  {
+                    "el": "dl",
+                    "class": "border-t border-border",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "grid gap-2 border-b border-border py-6 md:grid-cols-[6rem_14rem_1fr]",
+                        "children": [
+                          {
+                            "el": "dt",
+                            "class": "font-mono text-sm tabular-nums text-muted-foreground",
+                            "text": "01"
+                          },
+                          {
+                            "el": "dt",
+                            "class": "font-semibold",
+                            "text": "Survey"
+                          },
+                          {
+                            "el": "dd",
+                            "class": "@quietText",
+                            "text": "A measured survey of the house and site. The existing plans and elevations go on your project as the starting sheets."
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid gap-2 border-b border-border py-6 md:grid-cols-[6rem_14rem_1fr]",
+                        "children": [
+                          {
+                            "el": "dt",
+                            "class": "font-mono text-sm tabular-nums text-muted-foreground",
+                            "text": "02"
+                          },
+                          {
+                            "el": "dt",
+                            "class": "font-semibold",
+                            "text": "Concept design"
+                          },
+                          {
+                            "el": "dd",
+                            "class": "@quietText",
+                            "text": "Two or three ways of arranging the space, narrowed to one with you, usually over a video review with the drawings open."
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid gap-2 border-b border-border py-6 md:grid-cols-[6rem_14rem_1fr]",
+                        "children": [
+                          {
+                            "el": "dt",
+                            "class": "font-mono text-sm tabular-nums text-muted-foreground",
+                            "text": "03"
+                          },
+                          {
+                            "el": "dt",
+                            "class": "font-semibold",
+                            "text": "Planning application"
+                          },
+                          {
+                            "el": "dd",
+                            "class": "@quietText",
+                            "text": "The drawings, design statement and forms the council needs. Some projects fall under permitted development and skip straight on."
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid gap-2 border-b border-border py-6 md:grid-cols-[6rem_14rem_1fr]",
+                        "children": [
+                          {
+                            "el": "dt",
+                            "class": "font-mono text-sm tabular-nums text-muted-foreground",
+                            "text": "04"
+                          },
+                          {
+                            "el": "dt",
+                            "class": "font-semibold",
+                            "text": "Technical drawings"
+                          },
+                          {
+                            "el": "dd",
+                            "class": "@quietText",
+                            "text": "Sections, details and specifications for building control and for whoever builds it."
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "grid gap-2 border-b border-border py-6 md:grid-cols-[6rem_14rem_1fr]",
+                        "children": [
+                          {
+                            "el": "dt",
+                            "class": "font-mono text-sm tabular-nums text-muted-foreground",
+                            "text": "05"
+                          },
+                          {
+                            "el": "dt",
+                            "class": "font-semibold",
+                            "text": "Tender"
+                          },
+                          {
+                            "el": "dd",
+                            "class": "@quietText",
+                            "text": "Builders price one set of drawings, so their prices can be compared line by line."
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "el": "p",
+                    "class": "@quietText text-sm",
+                    "text": "Each phase has its own dates, and a phase that waits on another can't start before it is done. We plan the whole programme this way, so a late phase shows straight away what it holds up."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "el": "band",
+            "tone": "surface",
+            "pad": "lg",
+            "width": "default",
+            "label": "Following your project",
+            "children": [
+              {
+                "el": "div",
+                "class": "grid gap-12 md:grid-cols-[1fr_1fr]",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "space-y-4",
+                    "children": [
+                      {
+                        "el": "p",
+                        "class": "@sheetRef",
+                        "text": "For clients"
+                      },
+                      {
+                        "el": "h2",
+                        "class": "text-title @tightHeadline",
+                        "text": "What you see when you sign in"
+                      },
+                      {
+                        "el": "p",
+                        "class": "@quietText leading-relaxed",
+                        "text": "Your own project and nothing else. No more phoning to ask where things are."
+                      }
+                    ]
+                  },
+                  {
+                    "el": "accordion",
+                    "type": "single",
+                    "variant": "plain",
+                    "defaultOpen": 0,
+                    "items": [
+                      {
+                        "title": "Where each phase has got to",
+                        "icon": "Layers",
+                        "children": [
+                          {
+                            "el": "p",
+                            "class": "@quietText",
+                            "text": "Every phase in order, with its dates and how far along it is: planned, in progress, waiting for your review, or agreed."
+                          }
+                        ]
+                      },
+                      {
+                        "title": "The drawings and documents",
+                        "icon": "Ruler",
+                        "children": [
+                          {
+                            "el": "p",
+                            "class": "@quietText",
+                            "text": "PDFs, images and CAD exports are kept on the project, grouped by phase, to look at and download whenever you like."
+                          }
+                        ]
+                      },
+                      {
+                        "title": "Reviewing a phase",
+                        "icon": "Eye",
+                        "children": [
+                          {
+                            "el": "p",
+                            "class": "@quietText",
+                            "text": "When an architect shares a phase with you, you get a notification. If something needs changing, send it back with a note saying what. When it's right, the principal signs it off."
+                          }
+                        ]
+                      },
+                      {
+                        "title": "Talking to the architects",
+                        "icon": "Video",
+                        "children": [
+                          {
+                            "el": "p",
+                            "class": "@quietText",
+                            "text": "One conversation with the people working on your project. Design reviews happen there too, as a video call with the drawings on screen."
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "el": "band",
+            "tone": "canvas",
+            "pad": "md",
+            "width": "wide",
+            "children": [
+              {
+                "el": "div",
+                "class": "flex flex-wrap items-baseline justify-between gap-4 border-t border-border pt-8",
+                "children": [
+                  {
+                    "el": "p",
+                    "class": "text-lg",
+                    "text": "Already a client of the practice?"
+                  },
+                  {
+                    "el": "a",
+                    "to": "login",
+                    "class": "@actionLink inline-flex items-center gap-2",
+                    "children": [
+                      "Sign in to your project",
+                      {
+                        "el": "icon",
+                        "icon": "ArrowRight"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "login",
+        "surface": "site",
+        "path": "/sign-in",
+        "title": "Sign in",
+        "layout": "auth",
+        "view": [
+          {
+            "el": "div",
+            "class": "mx-auto w-full max-w-sm space-y-8 px-6 py-16",
+            "children": [
+              {
+                "el": "div",
+                "class": "space-y-4",
+                "children": [
+                  {
+                    "el": "brand"
+                  },
+                  {
+                    "el": "p",
+                    "class": "@quietText",
+                    "text": "Clients follow their project here; the architects run the studio from the same door."
+                  }
+                ]
+              },
+              {
+                "el": "form",
+                "action": {
+                  "auth": "signIn"
+                },
+                "class": "space-y-5",
+                "children": [
+                  {
+                    "el": "field",
+                    "name": "email",
+                    "label": "Email",
+                    "autoComplete": "email"
+                  },
+                  {
+                    "el": "field",
+                    "name": "password",
+                    "label": "Password",
+                    "autoComplete": "current-password"
+                  },
+                  {
+                    "el": "error"
+                  },
+                  {
+                    "el": "button",
+                    "action": "submit",
+                    "class": "w-full",
+                    "text": "Sign in",
+                    "pendingText": "Opening the drawings…"
+                  }
+                ]
+              },
+              {
+                "el": "div",
+                "class": "space-y-2 border-t border-border pt-6",
+                "children": [
+                  {
+                    "el": "p",
+                    "class": "@sheetRef",
+                    "text": "Demo accounts"
+                  },
+                  {
+                    "el": "each",
+                    "source": "$auth.demoAccounts",
+                    "as": "d",
+                    "tag": "div",
+                    "class": "divide-y divide-border",
+                    "children": [
+                      {
+                        "el": "button",
+                        "action": {
+                          "signInAs": "$d"
+                        },
+                        "class": "flex w-full items-baseline justify-between gap-3 py-2 text-left text-sm hover:text-primary",
+                        "children": [
+                          {
+                            "el": "span",
+                            "class": "font-medium",
+                            "text": "{$d.label}"
+                          },
+                          {
+                            "el": "span",
+                            "class": "@quietText text-xs",
+                            "text": "{$d.description}"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "studio-dashboard",
+        "surface": "studio",
+        "path": "/studio/overview",
+        "title": "Studio overview",
+        "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+        "layout": "wide",
+        "view": [
+          {
+            "el": "div",
+            "class": "flex items-start justify-between gap-6 @whisperRule pb-6",
+            "children": [
+              {
+                "el": "div",
+                "children": [
+                  {
+                    "el": "p",
+                    "class": "font-mono text-xs uppercase tracking-widest text-muted-foreground",
+                    "text": "Sheet 00 · Morning digest · {date:$now}"
+                  },
+                  {
+                    "el": "h1",
+                    "class": "text-display @tightHeadline mt-3",
+                    "text": "Good morning, {$user.firstName}."
+                  }
+                ]
+              },
+              {
+                "el": "use",
+                "view": "titleBlock"
+              }
+            ]
+          },
+          {
+            "el": "div",
+            "class": "text-title leading-snug max-w-4xl py-10 text-foreground",
+            "children": [
+              "The studio has ",
+              {
+                "el": "stat",
+                "class": "font-mono text-accent tabular-nums",
+                "source": {
+                  "entity": "Phase",
+                  "filter": {
+                    "state": [
+                      "IN_PROGRESS"
+                    ]
+                  }
+                }
+              },
+              " phases on the boards, ",
+              {
+                "el": "stat",
+                "class": "font-mono text-accent tabular-nums",
+                "source": {
+                  "entity": "Phase",
+                  "filter": {
+                    "state": [
+                      "WITH_CLIENT"
+                    ]
+                  }
+                }
+              },
+              " sitting with clients for review, and ",
+              {
+                "el": "stat",
+                "class": "font-mono tabular-nums",
+                "source": {
+                  "entity": "Phase",
+                  "filter": {
+                    "state": [
+                      "PLANNED"
+                    ]
+                  }
+                }
+              },
+              " still to start. ",
+              {
+                "el": "stat",
+                "class": "font-mono tabular-nums",
+                "source": {
+                  "entity": "Phase",
+                  "filter": {
+                    "state": [
+                      "SIGNED_OFF"
+                    ]
+                  }
+                }
+              },
+              " have been signed off so far."
+            ]
+          },
+          {
+            "el": "section",
+            "class": "border-t border-border py-8",
+            "children": [
+              {
+                "el": "div",
+                "class": "flex items-baseline justify-between gap-4 mb-4",
+                "children": [
+                  {
+                    "el": "h2",
+                    "class": "text-xl @tightHeadline",
+                    "text": "With clients — waiting on a decision"
+                  },
+                  {
+                    "el": "a",
+                    "to": "studio-board",
+                    "class": "@actionLink text-sm",
+                    "text": "Open the board"
+                  }
+                ]
+              },
+              {
+                "el": "dataTable",
+                "source": {
+                  "entity": "Phase",
+                  "filter": {
+                    "state": [
+                      "WITH_CLIENT"
+                    ]
+                  },
+                  "sort": "endDate:asc",
+                  "limit": 20
+                },
+                "as": "p",
+                "columns": [
+                  {
+                    "label": "Phase",
+                    "value": "{$p.title}"
+                  },
+                  {
+                    "label": "Project",
+                    "value": "{$p.project}",
+                    "hide": "sm"
+                  },
+                  {
+                    "label": "Shared",
+                    "value": "{relative:$p.sharedAt}",
+                    "hide": "md"
+                  },
+                  {
+                    "label": "State",
+                    "status": "$p.state"
+                  }
+                ],
+                "to": {
+                  "page": "phase",
+                  "params": {
+                    "id": "$p.id"
+                  }
+                },
+                "empty": "Nothing is waiting with a client. Share a finished phase from the board when it is ready.",
+                "caption": "Phases with clients"
+              }
+            ]
+          },
+          {
+            "el": "section",
+            "class": "border-t border-border py-8",
+            "children": [
+              {
+                "el": "h2",
+                "class": "text-xl @tightHeadline",
+                "text": "On the boards, by end date"
+              },
+              {
+                "el": "p",
+                "class": "@quietText text-sm mt-1 mb-4",
+                "text": "Phases in progress, the soonest due first. Anything past its end date is marked in red."
+              },
+              {
+                "el": "each",
+                "tag": "ul",
+                "source": {
+                  "entity": "Phase",
+                  "filter": {
+                    "state": [
+                      "IN_PROGRESS"
+                    ]
+                  },
+                  "sort": "endDate:asc",
+                  "limit": 12
+                },
+                "as": "p",
+                "empty": [
+                  {
+                    "el": "emptyState",
+                    "icon": "PencilRuler",
+                    "title": "No phase is in progress",
+                    "text": "Start a planned phase from the studio board.",
+                    "action": {
+                      "label": "Studio board",
+                      "to": "studio-board"
+                    },
+                    "variant": "plain"
+                  }
+                ],
+                "children": [
+                  {
+                    "el": "li",
+                    "class": "@ruledRow py-4",
+                    "children": [
+                      {
+                        "el": "a",
+                        "to": {
+                          "page": "phase",
+                          "params": {
+                            "id": "$p.id"
+                          }
+                        },
+                        "class": "min-w-0 hover:underline",
+                        "children": [
+                          {
+                            "el": "strong",
+                            "class": "font-semibold",
+                            "text": "{$p.title}"
+                          },
+                          {
+                            "el": "span",
+                            "class": "block font-mono text-xs uppercase tracking-wider text-muted-foreground",
+                            "text": "{$p.project}"
+                          }
+                        ]
+                      },
+                      {
+                        "el": "div",
+                        "class": "flex items-center gap-6 shrink-0",
+                        "children": [
+                          {
+                            "el": "span",
+                            "class": "font-mono text-sm tabular-nums text-muted-foreground",
+                            "text": "{$p.progress}%"
+                          },
+                          {
+                            "el": "span",
+                            "class": "font-mono text-sm tabular-nums",
+                            "classIf": [
+                              {
+                                "when": {
+                                  "$p.endDate": {
+                                    "lt": "$now"
+                                  }
+                                },
+                                "class": "text-accent font-semibold"
+                              }
+                            ],
+                            "text": "ends {date:$p.endDate}"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "el": "section",
+            "class": "border-t border-border py-8 grid gap-10 md:grid-cols-2",
+            "children": [
+              {
+                "el": "div",
+                "children": [
+                  {
+                    "el": "h2",
+                    "class": "text-xl @tightHeadline mb-4",
+                    "text": "Starting this week"
+                  },
+                  {
+                    "el": "each",
+                    "tag": "ul",
+                    "source": {
+                      "entity": "Phase",
+                      "filter": {
+                        "state": [
+                          "PLANNED"
+                        ]
+                      },
+                      "range": {
+                        "days": 7
+                      },
+                      "sort": "startDate:asc",
+                      "limit": 10
+                    },
+                    "as": "p",
+                    "empty": [
+                      {
+                        "el": "p",
+                        "class": "@quietText text-sm",
+                        "text": "No phase is due to start in the next seven days. The programme shows what comes after."
+                      }
+                    ],
+                    "children": [
+                      {
+                        "el": "li",
+                        "class": "@ruledRow py-3",
+                        "children": [
+                          {
+                            "el": "a",
+                            "to": {
+                              "page": "phase",
+                              "params": {
+                                "id": "$p.id"
+                              }
+                            },
+                            "class": "hover:underline",
+                            "text": "{$p.title} — {$p.project}"
+                          },
+                          {
+                            "el": "span",
+                            "class": "font-mono text-xs uppercase tracking-wider text-muted-foreground shrink-0",
+                            "text": "{weekday:$p.startDate}"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "div",
+                "children": [
+                  {
+                    "el": "h2",
+                    "class": "text-xl @tightHeadline mb-4",
+                    "text": "Nearest target completions"
+                  },
+                  {
+                    "el": "each",
+                    "tag": "ul",
+                    "source": {
+                      "entity": "Project",
+                      "sort": "targetDate:asc",
+                      "limit": 6
+                    },
+                    "as": "j",
+                    "empty": [
+                      {
+                        "el": "p",
+                        "class": "@quietText text-sm",
+                        "text": "No projects yet. Add one from the projects list."
+                      }
+                    ],
+                    "children": [
+                      {
+                        "el": "li",
+                        "class": "@ruledRow py-3",
+                        "children": [
+                          {
+                            "el": "a",
+                            "to": {
+                              "page": "project",
+                              "params": {
+                                "id": "$j.id"
+                              }
+                            },
+                            "class": "hover:underline",
+                            "children": [
+                              {
+                                "el": "span",
+                                "class": "font-mono text-xs text-muted-foreground mr-2",
+                                "text": "{$j.code}"
+                              },
+                              "{$j.name}"
+                            ]
+                          },
+                          {
+                            "el": "span",
+                            "class": "font-mono text-xs uppercase tracking-wider shrink-0",
+                            "text": "{date:$j.targetDate}"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "el": "section",
+            "class": "border-t border-border py-8",
+            "children": [
+              {
+                "el": "chart",
+                "type": "funnel",
+                "group": "state",
+                "source": {
+                  "entity": "Phase",
+                  "limit": 100
+                },
+                "field": "count",
+                "title": "Every phase, by where it stands"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "studio-board",
+        "surface": "studio",
+        "path": "/studio",
+        "title": "Studio board",
+        "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+        "layout": "wide",
+        "view": [
+          {
+            "el": "div",
+            "class": "flex items-center justify-between gap-6 pb-4 border-b border-border",
+            "children": [
+              {
+                "el": "h1",
+                "class": "text-display @tightHeadline",
+                "text": "Studio board"
+              },
+              {
+                "el": "use",
+                "view": "titleBlock"
+              }
+            ]
+          },
+          {
+            "el": "board",
+            "variant": "lanes",
+            "source": {
+              "entity": "Phase"
+            },
+            "as": "p",
+            "title": "{$p.title}",
+            "to": {
+              "page": "phase",
+              "params": {
+                "id": "$p.id"
+              }
+            },
+            "class": "mt-6"
+          },
+          {
+            "el": "section",
+            "class": "mt-12 pt-6 border-t border-border",
+            "children": [
+              {
+                "el": "h2",
+                "class": "text-title @tightHeadline mb-4",
+                "text": "Waiting on a decision"
+              },
+              {
+                "el": "dataTable",
+                "source": {
+                  "entity": "Phase",
+                  "filter": {
+                    "state": [
+                      "WITH_CLIENT"
+                    ]
+                  },
+                  "sort": "sharedAt:asc",
+                  "limit": 12
+                },
+                "as": "w",
+                "columns": [
+                  {
+                    "label": "Phase",
+                    "value": "{$w.title}"
+                  },
+                  {
+                    "label": "Project",
+                    "value": "{$w.project}"
+                  },
+                  {
+                    "label": "Shared",
+                    "value": "{date:$w.sharedAt}",
+                    "hide": "sm"
+                  },
+                  {
+                    "label": "State",
+                    "status": "$w.state"
+                  }
+                ],
+                "to": {
+                  "page": "phase",
+                  "params": {
+                    "id": "$w.id"
+                  }
+                },
+                "empty": "No phase is with a client. Share one from the In progress row when its drawings are ready."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "programme",
+        "surface": "studio",
+        "path": "/studio/programme",
+        "title": "Programme",
+        "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+        "layout": "wide",
+        "view": [
+          {
+            "el": "pageHeader",
+            "eyebrow": "Sheet 02 · Programme · All phases",
+            "title": "Programme",
+            "lead": "Each project's phases on one timeline. Arrows show what waits on what; a red arrow means a phase is due to start before the one it waits on has finished."
+          },
+          {
+            "el": "gantt",
+            "variant": "roadmap",
+            "source": {
+              "entity": "Phase"
+            },
+            "as": "t",
+            "start": "startDate",
+            "end": "endDate",
+            "group": "project",
+            "progress": "$t.progress",
+            "links": {
+              "entity": "PhaseDependency",
+              "from": "phase",
+              "to": "blocker"
+            },
+            "to": {
+              "page": "phase",
+              "params": {
+                "id": "$t.id"
+              }
+            }
+          },
+          {
+            "el": "section",
+            "class": "mt-12 pt-6 border-t border-border",
+            "children": [
+              {
+                "el": "h2",
+                "class": "text-title @tightHeadline mb-2",
+                "text": "With clients now"
+              },
+              {
+                "el": "p",
+                "class": "@quietText mb-4",
+                "text": "Phases shared for review. They wait on the client, or on a sign-off from the principal."
+              },
+              {
+                "el": "dataTable",
+                "source": {
+                  "entity": "Phase",
+                  "filter": {
+                    "state": [
+                      "WITH_CLIENT"
+                    ]
+                  },
+                  "sort": "endDate:asc",
+                  "limit": 20
+                },
+                "as": "r",
+                "columns": [
+                  {
+                    "label": "Phase",
+                    "value": "{$r.title}"
+                  },
+                  {
+                    "label": "Project",
+                    "value": "{$r.project}"
+                  },
+                  {
+                    "label": "Ends",
+                    "value": "{date:$r.endDate}",
+                    "align": "end"
+                  },
+                  {
+                    "label": "State",
+                    "status": "$r.state"
+                  }
+                ],
+                "to": {
+                  "page": "phase",
+                  "params": {
+                    "id": "$r.id"
+                  }
+                },
+                "empty": "Nothing is with a client at the moment. Phases appear here once they are shared."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "projects",
+        "surface": "studio",
+        "path": "/studio/projects",
+        "title": "Projects",
+        "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+        "layout": "wide",
+        "query": {
+          "q": "string"
+        },
+        "view": [
+          {
+            "el": "pageHeader",
+            "lead": "Every live project and the client it is for",
+            "actions": [
+              {
+                "label": "New project",
+                "to": "project-new",
+                "icon": "Plus"
+              }
+            ]
+          },
+          {
+            "el": "div",
+            "class": "grid min-w-0 gap-8",
+            "children": [
+              {
+                "el": "form",
+                "action": {
+                  "query": "projects"
+                },
+                "initial": {
+                  "q": "$query.q"
+                },
+                "class": "flex max-w-md gap-2",
+                "children": [
+                  {
+                    "el": "input",
+                    "name": "q",
+                    "type": "text",
+                    "label": "Search projects",
+                    "placeholder": "Search projects"
+                  },
+                  {
+                    "el": "button",
+                    "action": "submit",
+                    "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted",
+                    "text": "Search"
+                  }
+                ]
+              },
+              {
+                "el": "dataTable",
+                "variant": "rows",
+                "source": {
+                  "entity": "Project",
+                  "limit": 50,
+                  "query": {
+                    "q": "$query.q"
+                  }
+                },
+                "as": "r",
+                "columns": [
+                  {
+                    "label": "Code",
+                    "value": "{$r.code}"
+                  },
+                  {
+                    "label": "Name",
+                    "value": "{$r.name}"
+                  },
+                  {
+                    "label": "Client",
+                    "value": "{$r.client}",
+                    "hide": "sm"
+                  },
+                  {
+                    "label": "Target completion",
+                    "value": "{date:$r.targetDate}",
+                    "hide": "sm"
+                  }
+                ],
+                "to": {
+                  "page": "project",
+                  "params": {
+                    "id": "$r.id"
+                  }
+                },
+                "caption": "Projects",
+                "empty": "No projects yet. Add the first one and give it its phases."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "project",
+        "surface": "studio",
+        "path": "/studio/projects/[id]",
+        "title": "{$page.p.name}",
+        "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+        "layout": "wide",
+        "load": {
+          "p": {
+            "entity": "Project",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "view": [
+          {
+            "el": "a",
+            "to": "projects",
+            "class": "inline-flex items-center gap-2 text-sm @quietText hover:underline",
+            "children": [
+              {
+                "el": "icon",
+                "icon": "ArrowLeft"
+              },
+              "All projects"
+            ]
+          },
+          {
+            "el": "article",
+            "class": "@pageSheet mt-4",
+            "children": [
+              {
+                "el": "div",
+                "class": "flex flex-wrap items-start justify-between gap-6 p-8 @whisperRule",
+                "children": [
+                  {
+                    "el": "div",
+                    "children": [
+                      {
+                        "el": "p",
+                        "class": "font-mono text-xs uppercase tracking-widest text-muted-foreground",
+                        "text": "Sheet {$page.p.code} · {$page.p.address}"
+                      },
+                      {
+                        "el": "h1",
+                        "class": "text-display @tightHeadline mt-3",
+                        "text": "{$page.p.name}"
+                      },
+                      {
+                        "el": "p",
+                        "class": "text-lede @quietText mt-3 max-w-2xl",
+                        "when": {
+                          "$page.p.description": {
+                            "isNull": false
+                          }
+                        },
+                        "text": "{$page.p.description}"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "use",
+                    "view": "titleBlock"
+                  }
+                ]
+              },
+              {
+                "el": "facts",
+                "record": "$page.p",
+                "fields": [
+                  "client",
+                  "address",
+                  "startDate",
+                  "targetDate"
+                ],
+                "variant": "list",
+                "class": "px-8 py-2"
+              },
+              {
+                "el": "div",
+                "class": "flex flex-wrap items-center gap-3 border-t border-border px-8 py-5",
+                "children": [
+                  {
+                    "el": "a",
+                    "roles": "ADMIN|PRINCIPAL",
+                    "to": {
+                      "page": "project-edit",
+                      "params": {
+                        "id": "$page.p.id"
+                      }
+                    },
+                    "class": "@softButton px-4 py-2 text-sm",
+                    "text": "Edit the project"
+                  },
+                  {
+                    "el": "a",
+                    "to": "phase-new",
+                    "class": "@actionLink text-sm",
+                    "text": "Add a phase"
+                  },
+                  {
+                    "el": "a",
+                    "to": "programme",
+                    "class": "@actionLink text-sm",
+                    "text": "See it on the programme"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "el": "section",
+            "class": "mt-12",
+            "children": [
+              {
+                "el": "h2",
+                "class": "text-title @tightHeadline mb-4",
+                "text": "Phases"
+              },
+              {
+                "el": "dataTable",
+                "source": {
+                  "entity": "Phase",
+                  "filter": {
+                    "where": {
+                      "project": "$page.p.id"
+                    }
+                  },
+                  "sort": "startDate:asc",
+                  "limit": 50
+                },
+                "as": "ph",
+                "columns": [
+                  {
+                    "label": "Phase",
+                    "value": "{$ph.title}"
+                  },
+                  {
+                    "label": "Dates",
+                    "value": "{date:$ph.startDate} – {date:$ph.endDate}",
+                    "hide": "sm"
+                  },
+                  {
+                    "label": "Progress",
+                    "value": "{$ph.progress}%",
+                    "align": "end"
+                  },
+                  {
+                    "label": "State",
+                    "status": "$ph.state"
+                  }
+                ],
+                "to": {
+                  "page": "phase",
+                  "params": {
+                    "id": "$ph.id"
+                  }
+                },
+                "empty": "No phases yet. Add the survey as the first phase to start the programme.",
+                "caption": "Phases of this project"
+              }
+            ]
+          },
+          {
+            "el": "section",
+            "class": "mt-12 border-t border-border pt-8",
+            "children": [
+              {
+                "el": "h2",
+                "class": "text-title @tightHeadline",
+                "text": "Drawings and documents"
+              },
+              {
+                "el": "p",
+                "class": "@quietText text-sm mt-1 mb-4",
+                "text": "Everything kept here is visible to the client on their project page."
+              },
+              {
+                "el": "attachments",
+                "record": "$page.p",
+                "title": "On this project"
+              }
+            ]
+          },
+          {
+            "el": "section",
+            "class": "mt-12 border-t border-border pt-8",
+            "children": [
+              {
+                "el": "h2",
+                "class": "text-title @tightHeadline mb-4",
+                "text": "Conversation with the client"
+              },
+              {
+                "el": "chat",
+                "record": "$page.p",
+                "title": "{$page.p.name}"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "project-new",
+        "surface": "studio",
+        "path": "/studio/projects/new",
+        "title": "New project",
+        "roles": "ADMIN|PRINCIPAL",
+        "layout": "narrow",
+        "view": [
+          {
+            "el": "pageHeader",
+            "back": {
+              "to": "projects",
+              "label": "Projects"
+            },
+            "lead": "Start a project for a client"
+          },
+          {
+            "el": "block",
+            "block": {
+              "type": "form",
+              "entity": "Project",
+              "mode": "create",
+              "fields": [
+                "name",
+                "client",
+                "leadArchitect",
+                "address",
+                "description",
+                "startDate",
+                "targetDate"
+              ],
+              "onSuccess": {
+                "page": "projects"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-edit",
+        "surface": "studio",
+        "path": "/studio/projects/[id]/edit",
+        "title": "Edit project",
+        "roles": "ADMIN|PRINCIPAL",
+        "layout": "narrow",
+        "load": {
+          "r": {
+            "entity": "Project",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "view": [
+          {
+            "el": "pageHeader",
+            "back": {
+              "to": "projects",
+              "label": "Projects"
+            },
+            "lead": "Change a project's details"
+          },
+          {
+            "el": "block",
+            "block": {
+              "type": "form",
+              "entity": "Project",
+              "mode": "edit",
+              "record": "r",
+              "fields": [
+                "name",
+                "client",
+                "leadArchitect",
+                "address",
+                "description",
+                "startDate",
+                "targetDate"
+              ],
+              "onSuccess": {
+                "page": "projects"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "phases",
+        "surface": "studio",
+        "path": "/studio/phases",
+        "title": "Phases",
+        "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+        "layout": "wide",
+        "query": {
+          "q": "string"
+        },
+        "view": [
+          {
+            "el": "pageHeader",
+            "lead": "Every phase of work across all projects",
+            "actions": [
+              {
+                "label": "New phase",
+                "to": "phase-new",
+                "icon": "Plus"
+              }
+            ]
+          },
+          {
+            "el": "div",
+            "class": "grid min-w-0 gap-8",
+            "children": [
+              {
+                "el": "form",
+                "action": {
+                  "query": "phases"
+                },
+                "initial": {
+                  "q": "$query.q"
+                },
+                "class": "flex max-w-md gap-2",
+                "children": [
+                  {
+                    "el": "input",
+                    "name": "q",
+                    "type": "text",
+                    "label": "Search phases",
+                    "placeholder": "Search phases"
+                  },
+                  {
+                    "el": "button",
+                    "action": "submit",
+                    "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted",
+                    "text": "Search"
+                  }
+                ]
+              },
+              {
+                "el": "dataTable",
+                "variant": "rows",
+                "source": {
+                  "entity": "Phase",
+                  "sort": "startDate:desc",
+                  "limit": 50,
+                  "query": {
+                    "q": "$query.q"
+                  }
+                },
+                "as": "r",
+                "columns": [
+                  {
+                    "label": "Title",
+                    "value": "{$r.title}"
+                  },
+                  {
+                    "label": "Project",
+                    "value": "{$r.project}"
+                  },
+                  {
+                    "label": "Starts",
+                    "value": "{date:$r.startDate}",
+                    "hide": "sm"
+                  },
+                  {
+                    "label": "Ends",
+                    "value": "{date:$r.endDate}",
+                    "hide": "sm"
+                  },
+                  {
+                    "label": "Status",
+                    "status": "$r.state",
+                    "align": "end"
+                  }
+                ],
+                "to": {
+                  "page": "phase",
+                  "params": {
+                    "id": "$r.id"
+                  }
+                },
+                "caption": "Phases",
+                "empty": "No phases yet. Plan a project's phases to see them here."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "phase",
+        "surface": "studio",
+        "path": "/studio/phases/[id]",
+        "title": "Phase",
+        "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+        "layout": "wide",
+        "load": {
+          "r": {
+            "entity": "Phase",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "view": [
+          {
+            "el": "pageHeader",
+            "back": {
+              "to": "phases",
+              "label": "Phases"
+            },
+            "title": "{$page.r.title}",
+            "lead": "Dates, owner, what it waits on and its drawings",
+            "actions": [
+              {
+                "label": "Edit",
+                "to": {
+                  "page": "phase-edit",
+                  "params": {
+                    "id": "$page.r.id"
+                  }
+                },
+                "icon": "Pencil",
+                "variant": "outline"
+              }
+            ],
+            "children": [
+              {
+                "el": "status",
+                "value": "$page.r.state",
+                "size": "md"
+              }
+            ]
+          },
+          {
+            "el": "div",
+            "class": "grid min-w-0 gap-8",
+            "children": [
+              {
+                "el": "block",
+                "block": {
+                  "type": "workflowActions",
+                  "record": "r",
+                  "workflow": "phaseFlow"
+                }
+              },
+              {
+                "el": "block",
+                "block": {
+                  "type": "record",
+                  "record": "r"
+                }
+              },
+              {
+                "el": "attachments",
+                "record": "$page.r"
+              },
+              {
+                "el": "block",
+                "block": {
+                  "type": "timeline",
+                  "record": "r",
+                  "workflow": "phaseFlow",
+                  "title": "History"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "phase-new",
+        "surface": "studio",
+        "path": "/studio/phases/new",
+        "title": "New phase",
+        "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+        "layout": "narrow",
+        "view": [
+          {
+            "el": "pageHeader",
+            "back": {
+              "to": "phases",
+              "label": "Phases"
+            },
+            "lead": "Plan a stage of a project's work"
+          },
+          {
+            "el": "block",
+            "block": {
+              "type": "form",
+              "entity": "Phase",
+              "mode": "create",
+              "fields": [
+                "title",
+                "project",
+                "owner",
+                "startDate",
+                "endDate",
+                "progress"
+              ],
+              "onSuccess": {
+                "page": "phases"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "phase-edit",
+        "surface": "studio",
+        "path": "/studio/phases/[id]/edit",
+        "title": "Edit phase",
+        "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+        "layout": "narrow",
+        "load": {
+          "r": {
+            "entity": "Phase",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "view": [
+          {
+            "el": "pageHeader",
+            "back": {
+              "to": "phases",
+              "label": "Phases"
+            },
+            "lead": "Change dates, owner or progress"
+          },
+          {
+            "el": "block",
+            "block": {
+              "type": "form",
+              "entity": "Phase",
+              "mode": "edit",
+              "record": "r",
+              "fields": [
+                "title",
+                "project",
+                "owner",
+                "startDate",
+                "endDate",
+                "progress"
+              ],
+              "onSuccess": {
+                "page": "phases"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "clients",
+        "surface": "studio",
+        "path": "/studio/clients",
+        "title": "Clients",
+        "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+        "layout": "wide",
+        "query": {
+          "q": "string"
+        },
+        "view": [
+          {
+            "el": "pageHeader",
+            "lead": "The people and households we design for",
+            "actions": [
+              {
+                "label": "New client",
+                "to": "client-new",
+                "icon": "Plus"
+              }
+            ]
+          },
+          {
+            "el": "div",
+            "class": "grid min-w-0 gap-8",
+            "children": [
+              {
+                "el": "form",
+                "action": {
+                  "query": "clients"
+                },
+                "initial": {
+                  "q": "$query.q"
+                },
+                "class": "flex max-w-md gap-2",
+                "children": [
+                  {
+                    "el": "input",
+                    "name": "q",
+                    "type": "text",
+                    "label": "Search clients",
+                    "placeholder": "Search clients"
+                  },
+                  {
+                    "el": "button",
+                    "action": "submit",
+                    "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted",
+                    "text": "Search"
+                  }
+                ]
+              },
+              {
+                "el": "dataTable",
+                "variant": "rows",
+                "source": {
+                  "entity": "Client",
+                  "limit": 50,
+                  "query": {
+                    "q": "$query.q"
+                  }
+                },
+                "as": "r",
+                "columns": [
+                  {
+                    "label": "Full name",
+                    "value": "{$r.fullName}"
+                  },
+                  {
+                    "label": "Email",
+                    "value": "{$r.email}"
+                  },
+                  {
+                    "label": "Phone",
+                    "value": "{$r.phone}",
+                    "hide": "sm"
+                  }
+                ],
+                "to": {
+                  "page": "client",
+                  "params": {
+                    "id": "$r.id"
+                  }
+                },
+                "caption": "Clients",
+                "empty": "No clients yet. Add a client before starting their project."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "client",
+        "surface": "studio",
+        "path": "/studio/clients/[id]",
+        "title": "Client",
+        "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+        "layout": "wide",
+        "load": {
+          "r": {
+            "entity": "Client",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "view": [
+          {
+            "el": "pageHeader",
+            "back": {
+              "to": "clients",
+              "label": "Clients"
+            },
+            "title": "{$page.r.fullName}",
+            "lead": "Contact details and their projects",
+            "actions": [
+              {
+                "label": "Edit",
+                "to": {
+                  "page": "client-edit",
+                  "params": {
+                    "id": "$page.r.id"
+                  }
+                },
+                "icon": "Pencil",
+                "variant": "outline"
+              }
+            ]
+          },
+          {
+            "el": "div",
+            "class": "grid min-w-0 gap-8",
+            "children": [
+              {
+                "el": "block",
+                "block": {
+                  "type": "record",
+                  "record": "r"
+                }
+              },
+              {
+                "el": "block",
+                "block": {
+                  "type": "related",
+                  "record": "r",
+                  "include": "projects",
+                  "columns": [
+                    "code",
+                    "name",
+                    "targetDate"
+                  ],
+                  "title": "Projects"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "client-new",
+        "surface": "studio",
+        "path": "/studio/clients/new",
+        "title": "New client",
+        "roles": "ADMIN|PRINCIPAL",
+        "layout": "narrow",
+        "view": [
+          {
+            "el": "pageHeader",
+            "back": {
+              "to": "clients",
+              "label": "Clients"
+            },
+            "lead": "Add a person or household"
+          },
+          {
+            "el": "block",
+            "block": {
+              "type": "form",
+              "entity": "Client",
+              "mode": "create",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "onSuccess": {
+                "page": "clients"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "client-edit",
+        "surface": "studio",
+        "path": "/studio/clients/[id]/edit",
+        "title": "Edit client",
+        "roles": "ADMIN|PRINCIPAL",
+        "layout": "narrow",
+        "load": {
+          "r": {
+            "entity": "Client",
+            "by": {
+              "id": "$param.id"
+            }
+          }
+        },
+        "view": [
+          {
+            "el": "pageHeader",
+            "back": {
+              "to": "clients",
+              "label": "Clients"
+            },
+            "lead": "Update contact details"
+          },
+          {
+            "el": "block",
+            "block": {
+              "type": "form",
+              "entity": "Client",
+              "mode": "edit",
+              "record": "r",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "onSuccess": {
+                "page": "clients"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "studio-messages",
+        "surface": "studio",
+        "path": "/studio/messages",
+        "title": "Messages",
+        "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+        "layout": "wide",
+        "view": [
+          {
+            "el": "pageHeader"
+          },
+          {
+            "el": "chat",
+            "height": "h-[40rem]"
+          }
+        ]
+      },
+      {
+        "id": "studio-inbox",
+        "surface": "studio",
+        "path": "/studio/notifications",
+        "title": "Notifications",
+        "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+        "layout": "wide",
+        "view": [
+          {
+            "el": "pageHeader"
+          },
+          {
+            "el": "notificationCenter",
+            "limit": 30
+          }
+        ]
+      },
+      {
+        "id": "studio-settings",
+        "surface": "studio",
+        "path": "/studio/settings",
+        "title": "Settings",
+        "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+        "layout": "narrow",
+        "view": [
+          {
+            "el": "pageHeader",
+            "eyebrow": "Sheet 09 · Your account",
+            "title": "Settings",
+            "lead": "The account you sign in to the studio with."
+          },
+          {
+            "el": "facts",
+            "class": "mt-6",
+            "items": [
+              {
+                "label": "Name",
+                "value": "{$user.fullName}",
+                "icon": "IdCard"
+              },
+              {
+                "label": "Email",
+                "value": "{$user.email}",
+                "icon": "AtSign"
+              }
+            ]
+          },
+          {
+            "el": "section",
+            "class": "mt-10 pt-6 border-t border-border",
+            "children": [
+              {
+                "el": "h2",
+                "class": "text-title @tightHeadline",
+                "text": "How the screens look"
+              },
+              {
+                "el": "p",
+                "class": "@quietText mt-1 mb-4",
+                "text": "Ink on a dark sheet, or a light one for printing and daylight."
+              },
+              {
+                "el": "themeToggle",
+                "variant": "segmented"
+              }
+            ]
+          },
+          {
+            "el": "section",
+            "class": "mt-10 pt-6 border-t border-border",
+            "children": [
+              {
+                "el": "h2",
+                "class": "text-title @tightHeadline",
+                "text": "News from projects"
+              },
+              {
+                "el": "p",
+                "class": "@quietText mt-1 mb-4",
+                "text": "Phases sent back by clients and phases signed off arrive in your notifications."
+              },
+              {
+                "el": "a",
+                "to": "studio-inbox",
+                "class": "@actionLink",
+                "text": "Open notifications"
+              }
+            ]
+          },
+          {
+            "el": "div",
+            "class": "mt-12 pt-6 border-t border-border",
+            "children": [
+              {
+                "el": "button",
+                "action": "signOut",
+                "class": "@softButton px-4 py-2",
+                "text": "Sign out of the studio"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "my-overview",
+        "surface": "client",
+        "path": "/my/overview",
+        "title": "Overview",
+        "roles": "CLIENT",
+        "layout": "wide",
+        "view": [
+          {
+            "el": "each",
+            "source": {
+              "entity": "Project",
+              "sort": "startDate:desc",
+              "limit": 1
+            },
+            "as": "p",
+            "tag": "section",
+            "class": "space-y-6 pb-10 border-b border-border",
+            "empty": [
+              {
+                "el": "emptyState",
+                "icon": "DraftingCompass",
+                "title": "Your project isn't set up yet",
+                "text": "The practice will add it once your first survey is booked. Ask them in Messages if you're waiting.",
+                "action": {
+                  "label": "Talk to the architects",
+                  "to": "my-messages"
+                }
+              }
+            ],
+            "children": [
+              {
+                "el": "div",
+                "class": "flex items-center gap-4",
+                "children": [
+                  {
+                    "el": "use",
+                    "view": "titleBlock"
+                  },
+                  {
+                    "el": "p",
+                    "class": "@sheetRef",
+                    "text": "{$p.code} · {$p.address}"
+                  }
+                ]
+              },
+              {
+                "el": "h1",
+                "class": "@tightHeadline text-display max-w-4xl",
+                "text": "{$p.name} is aiming to be finished by {date:$p.targetDate}."
+              },
+              {
+                "el": "figures",
+                "variant": "inline",
+                "items": [
+                  {
+                    "label": "phases signed off",
+                    "entity": "Phase",
+                    "state": [
+                      "SIGNED_OFF"
+                    ]
+                  },
+                  {
+                    "label": "in progress with the architects",
+                    "entity": "Phase",
+                    "state": [
+                      "IN_PROGRESS"
+                    ]
+                  },
+                  {
+                    "label": "waiting for your review",
+                    "entity": "Phase",
+                    "state": [
+                      "WITH_CLIENT"
+                    ],
+                    "to": {
+                      "page": "my-phases"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "el": "section",
+            "class": "py-10 border-b border-border space-y-5",
+            "children": [
+              {
+                "el": "h2",
+                "class": "@tightHeadline text-title",
+                "text": "Waiting for you"
+              },
+              {
+                "el": "each",
+                "source": {
+                  "entity": "Phase",
+                  "filter": {
+                    "state": [
+                      "WITH_CLIENT"
+                    ]
+                  },
+                  "sort": "sharedAt:asc",
+                  "limit": 20
+                },
+                "as": "w",
+                "tag": "ul",
+                "live": 30,
+                "class": "border-t border-border",
+                "empty": [
+                  {
+                    "el": "p",
+                    "class": "@quietText",
+                    "text": "Nothing needs your eyes today. When the architects share a phase, it appears here and you'll get a notification."
+                  }
+                ],
+                "children": [
+                  {
+                    "el": "li",
+                    "class": "@ruledRow py-5 border-l-2 border-accent pl-5",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "space-y-1",
+                        "children": [
+                          {
+                            "el": "a",
+                            "class": "text-lg font-semibold hover:underline",
+                            "to": {
+                              "page": "my-phase",
+                              "params": {
+                                "id": "$w.id"
+                              }
+                            },
+                            "text": "{$w.title}"
+                          },
+                          {
+                            "el": "p",
+                            "class": "@dimension",
+                            "text": "Shared {relative:$w.sharedAt}"
+                          }
+                        ]
+                      },
+                      {
+                        "el": "a",
+                        "class": "@actionLink text-sm",
+                        "to": {
+                          "page": "my-phase",
+                          "params": {
+                            "id": "$w.id"
+                          }
+                        },
+                        "text": "Review the drawings"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "el": "section",
+            "class": "py-10 space-y-5",
+            "children": [
+              {
+                "el": "h2",
+                "class": "@tightHeadline text-title",
+                "text": "On the drawing board now"
+              },
+              {
+                "el": "each",
+                "source": {
+                  "entity": "Phase",
+                  "filter": {
+                    "state": [
+                      "IN_PROGRESS"
+                    ]
+                  },
+                  "sort": "endDate:asc",
+                  "limit": 20
+                },
+                "as": "i",
+                "tag": "ul",
+                "class": "grid gap-x-12 md:grid-cols-2",
+                "empty": [
+                  {
+                    "el": "p",
+                    "class": "@quietText",
+                    "text": "No phase is being worked on right now. The next one starts on the date in your phase list."
+                  }
+                ],
+                "children": [
+                  {
+                    "el": "li",
+                    "class": "@whisperRule py-4 space-y-2",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "flex items-baseline justify-between gap-4",
+                        "children": [
+                          {
+                            "el": "a",
+                            "class": "font-medium hover:underline",
+                            "to": {
+                              "page": "my-phase",
+                              "params": {
+                                "id": "$i.id"
+                              }
+                            },
+                            "text": "{$i.title}"
+                          },
+                          {
+                            "el": "span",
+                            "class": "@dimension",
+                            "text": "until {date:$i.endDate}"
+                          }
+                        ]
+                      },
+                      {
+                        "el": "meter",
+                        "value": "$i.progress",
+                        "max": 100,
+                        "format": "percent",
+                        "size": "sm",
+                        "tone": "primary"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "my-project",
+        "surface": "client",
+        "path": "/my",
+        "title": "My project",
+        "roles": "CLIENT",
+        "layout": "wide",
+        "view": [
+          {
+            "el": "each",
+            "source": {
+              "entity": "Project",
+              "sort": "startDate:desc",
+              "limit": 1
+            },
+            "as": "p",
+            "tag": "div",
+            "class": "space-y-12",
+            "empty": [
+              {
+                "el": "emptyState",
+                "icon": "DraftingCompass",
+                "title": "Your project isn't set up yet",
+                "text": "The practice adds it once your first survey is booked. Ask them in Messages if you're waiting.",
+                "action": {
+                  "label": "Talk to the architects",
+                  "to": "my-messages"
+                },
+                "variant": "dashed"
+              }
+            ],
+            "children": [
+              {
+                "el": "article",
+                "class": "@pageSheet p-8 md:p-12 space-y-10",
+                "children": [
+                  {
+                    "el": "header",
+                    "class": "flex flex-wrap items-start justify-between gap-6",
+                    "children": [
+                      {
+                        "el": "div",
+                        "class": "space-y-3",
+                        "children": [
+                          {
+                            "el": "p",
+                            "class": "@sheetRef",
+                            "text": "Sheet {$p.code} · {$p.address}"
+                          },
+                          {
+                            "el": "h1",
+                            "class": "@tightHeadline text-display",
+                            "text": "{$p.name}"
+                          },
+                          {
+                            "el": "p",
+                            "class": "text-lede @quietText max-w-2xl",
+                            "when": {
+                              "$p.description": {
+                                "isNull": false
+                              }
+                            },
+                            "text": "{$p.description}"
+                          }
+                        ]
+                      },
+                      {
+                        "el": "use",
+                        "view": "titleBlock"
+                      }
+                    ]
+                  },
+                  {
+                    "el": "facts",
+                    "record": "$p",
+                    "fields": [
+                      "address",
+                      "startDate",
+                      "targetDate"
+                    ],
+                    "variant": "list"
+                  },
+                  {
+                    "el": "section",
+                    "class": "space-y-4",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "class": "@tightHeadline text-title",
+                        "text": "The phases, in order"
+                      },
+                      {
+                        "el": "each",
+                        "source": {
+                          "entity": "Phase",
+                          "filter": {
+                            "where": {
+                              "project": "$p"
+                            }
+                          },
+                          "sort": "startDate:asc",
+                          "limit": 50
+                        },
+                        "as": "ph",
+                        "tag": "ol",
+                        "live": 60,
+                        "class": "border-t border-border",
+                        "empty": [
+                          {
+                            "el": "p",
+                            "class": "@quietText py-4",
+                            "text": "The architects haven't planned the phases yet. They'll appear here, starting with the survey."
+                          }
+                        ],
+                        "children": [
+                          {
+                            "el": "li",
+                            "class": "@ruledRow py-4",
+                            "children": [
+                              {
+                                "el": "div",
+                                "class": "space-y-1",
+                                "children": [
+                                  {
+                                    "el": "a",
+                                    "class": "font-semibold hover:underline",
+                                    "to": {
+                                      "page": "my-phase",
+                                      "params": {
+                                        "id": "$ph.id"
+                                      }
+                                    },
+                                    "text": "{$ph.title}"
+                                  },
+                                  {
+                                    "el": "p",
+                                    "class": "@dimension",
+                                    "text": "{date:$ph.startDate} – {date:$ph.endDate} · {$ph.progress}%"
+                                  }
+                                ]
+                              },
+                              {
+                                "el": "div",
+                                "children": [
+                                  {
+                                    "el": "status",
+                                    "value": "$ph.state",
+                                    "audience": "customer",
+                                    "variant": "text"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "el": "footer",
+                    "class": "flex flex-wrap gap-6 border-t border-border pt-6",
+                    "children": [
+                      {
+                        "el": "a",
+                        "class": "@actionLink",
+                        "to": "my-drawings",
+                        "text": "All drawings by phase"
+                      },
+                      {
+                        "el": "a",
+                        "class": "@actionLink",
+                        "to": "my-phases",
+                        "text": "Dates and progress"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "section",
+                "class": "space-y-4",
+                "children": [
+                  {
+                    "el": "h2",
+                    "class": "@tightHeadline text-title",
+                    "text": "Drawings to look at"
+                  },
+                  {
+                    "el": "attachments",
+                    "record": "$p",
+                    "title": "Drawings and documents",
+                    "readOnly": true
+                  }
+                ]
+              },
+              {
+                "el": "section",
+                "class": "space-y-4",
+                "children": [
+                  {
+                    "el": "h2",
+                    "class": "@tightHeadline text-title",
+                    "text": "Talk to the architects"
+                  },
+                  {
+                    "el": "p",
+                    "class": "@quietText max-w-2xl",
+                    "text": "Ask about a drawing here, or start a video call from the conversation's header for a design review."
+                  },
+                  {
+                    "el": "chat",
+                    "record": "$p"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "my-phases",
+        "surface": "client",
+        "path": "/my/phases",
+        "title": "Phases",
+        "roles": "CLIENT",
+        "layout": "wide",
+        "view": [
+          {
+            "el": "pageHeader",
+            "eyebrow": "YOUR PROJECT · PHASES",
+            "title": "Every stage of the work, in order",
+            "lead": "Anything marked waiting for your review needs a look from you."
+          },
+          {
+            "el": "section",
+            "class": "mt-8",
+            "children": [
+              {
+                "el": "h2",
+                "class": "@tightHeadline text-title",
+                "text": "Waiting for you"
+              },
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "mt-4",
+                "source": {
+                  "entity": "Phase",
+                  "filter": {
+                    "state": [
+                      "WITH_CLIENT"
+                    ]
+                  },
+                  "sort": "endDate:asc",
+                  "limit": 20
+                },
+                "as": "w",
+                "live": 30,
+                "empty": [
+                  {
+                    "el": "p",
+                    "class": "@quietText py-4",
+                    "text": "Nothing is waiting for your review. We'll let you know when the architects share a phase."
+                  }
+                ],
+                "children": [
+                  {
+                    "el": "a",
+                    "to": {
+                      "page": "my-phase",
+                      "params": {
+                        "id": "$w.id"
+                      }
+                    },
+                    "class": "@ruledRow py-5",
+                    "children": [
+                      {
+                        "el": "span",
+                        "class": "text-lg font-semibold",
+                        "text": "{$w.title}"
+                      },
+                      {
+                        "el": "span",
+                        "class": "font-mono text-xs uppercase tracking-widest text-accent",
+                        "text": "Review by {date:$w.endDate}"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "el": "section",
+            "class": "mt-14",
+            "children": [
+              {
+                "el": "h2",
+                "class": "@tightHeadline text-title mb-4",
+                "text": "All phases"
+              },
+              {
+                "el": "dataTable",
+                "source": {
+                  "entity": "Phase",
+                  "sort": "startDate:asc",
+                  "limit": 50
+                },
+                "as": "p",
+                "columns": [
+                  {
+                    "label": "Phase",
+                    "value": "{$p.title}"
+                  },
+                  {
+                    "label": "Dates",
+                    "value": "{date:$p.startDate} – {date:$p.endDate}",
+                    "hide": "sm"
+                  },
+                  {
+                    "label": "Progress",
+                    "value": "{$p.progress}%",
+                    "align": "end",
+                    "hide": "sm"
+                  },
+                  {
+                    "label": "Where it is",
+                    "status": "$p.state"
+                  }
+                ],
+                "to": {
+                  "page": "my-phase",
+                  "params": {
+                    "id": "$p.id"
+                  }
+                },
+                "empty": "Your project's phases will appear here once the architects plan them.",
+                "caption": "Phases"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "my-phase",
+        "surface": "client",
+        "path": "/my/phases/[id]",
+        "title": "{$page.ph.title}",
+        "roles": "CLIENT",
+        "layout": "wide",
+        "load": {
+          "ph": {
+            "entity": "Phase",
+            "by": {
+              "id": "$param.id"
+            },
+            "live": 30
+          }
+        },
+        "view": [
+          {
+            "el": "a",
+            "class": "@sheetRef hover:underline",
+            "to": "my-phases",
+            "text": "← All phases"
+          },
+          {
+            "el": "article",
+            "class": "@pageSheet mt-6 p-8 md:p-12 space-y-10",
+            "children": [
+              {
+                "el": "header",
+                "class": "flex flex-wrap items-start justify-between gap-6",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "space-y-3",
+                    "children": [
+                      {
+                        "el": "p",
+                        "class": "@sheetRef",
+                        "text": "{$page.ph.project} · {date:$page.ph.startDate} – {date:$page.ph.endDate}"
+                      },
+                      {
+                        "el": "h1",
+                        "class": "@tightHeadline text-display",
+                        "text": "{$page.ph.title}"
+                      },
+                      {
+                        "el": "div",
+                        "children": [
+                          {
+                            "el": "status",
+                            "value": "$page.ph.state",
+                            "audience": "customer",
+                            "size": "lg"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "el": "use",
+                    "view": "titleBlock"
+                  }
+                ]
+              },
+              {
+                "el": "div",
+                "class": "grid gap-10 md:grid-cols-[2fr_1fr]",
+                "children": [
+                  {
+                    "el": "facts",
+                    "record": "$page.ph",
+                    "fields": [
+                      "startDate",
+                      "endDate",
+                      "sharedAt",
+                      "signedOffAt"
+                    ],
+                    "variant": "list"
+                  },
+                  {
+                    "el": "meter",
+                    "value": "$page.ph.progress",
+                    "max": 100,
+                    "format": "percent",
+                    "variant": "ring",
+                    "label": "Drawn so far",
+                    "tone": "primary"
+                  }
+                ]
+              },
+              {
+                "el": "section",
+                "class": "flex gap-6 border-t border-border pt-6",
+                "when": {
+                  "$page.ph.revisionNote": {
+                    "isNull": false
+                  }
+                },
+                "children": [
+                  {
+                    "el": "use",
+                    "view": "redPenCloud"
+                  },
+                  {
+                    "el": "div",
+                    "class": "space-y-2",
+                    "children": [
+                      {
+                        "el": "p",
+                        "class": "@sheetRef",
+                        "text": "Your last note to the architects"
+                      },
+                      {
+                        "el": "blockquote",
+                        "class": "text-lede",
+                        "text": "{$page.ph.revisionNote}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "section",
+                "class": "space-y-3",
+                "children": [
+                  {
+                    "el": "h2",
+                    "class": "@tightHeadline text-title",
+                    "text": "Waits on"
+                  },
+                  {
+                    "el": "each",
+                    "source": {
+                      "entity": "PhaseDependency",
+                      "filter": {
+                        "where": {
+                          "phase": "$page.ph"
+                        }
+                      },
+                      "limit": 20
+                    },
+                    "as": "d",
+                    "tag": "ul",
+                    "class": "border-t border-border",
+                    "empty": [
+                      {
+                        "el": "p",
+                        "class": "@quietText",
+                        "text": "Nothing: this phase can go ahead on its own."
+                      }
+                    ],
+                    "children": [
+                      {
+                        "el": "li",
+                        "class": "@ruledRow py-3",
+                        "children": [
+                          {
+                            "el": "a",
+                            "class": "hover:underline",
+                            "to": {
+                              "page": "my-phase",
+                              "params": {
+                                "id": "$d.blocker.id"
+                              }
+                            },
+                            "text": "{$d.blocker}"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "el": "section",
+                "class": "space-y-4",
+                "children": [
+                  {
+                    "el": "h2",
+                    "class": "@tightHeadline text-title",
+                    "text": "Drawings for this phase"
+                  },
+                  {
+                    "el": "attachments",
+                    "record": "$page.ph",
+                    "title": "Drawings and documents",
+                    "readOnly": true
+                  }
+                ]
+              },
+              {
+                "el": "section",
+                "class": "border-t-2 border-accent pt-6 space-y-4",
+                "when": {
+                  "$page.ph.state": "WITH_CLIENT"
+                },
+                "children": [
+                  {
+                    "el": "h2",
+                    "class": "@tightHeadline text-title",
+                    "text": "Your review"
+                  },
+                  {
+                    "el": "p",
+                    "class": "max-w-2xl",
+                    "text": "If something should change, send the phase back with a note saying what. The phase's architect and the principal are told at once, and it goes back into progress."
+                  },
+                  {
+                    "el": "p",
+                    "class": "@quietText max-w-2xl",
+                    "text": "Happy with it? Say so in Messages: the principal architect signs phases off."
+                  },
+                  {
+                    "el": "div",
+                    "class": "flex flex-wrap gap-4",
+                    "children": [
+                      {
+                        "el": "button",
+                        "action": {
+                          "transition": "phaseFlow.revise",
+                          "record": "$page.ph"
+                        },
+                        "text": "Send back for changes",
+                        "pendingText": "Sending…"
+                      },
+                      {
+                        "el": "a",
+                        "class": "@actionLink self-center",
+                        "to": "my-messages",
+                        "text": "Talk to the architects"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "el": "section",
+            "class": "mt-12 space-y-4",
+            "children": [
+              {
+                "el": "h2",
+                "class": "@tightHeadline text-title",
+                "text": "What has happened so far"
+              },
+              {
+                "el": "block",
+                "block": {
+                  "type": "timeline",
+                  "record": "ph",
+                  "workflow": "phaseFlow",
+                  "audience": "customer"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "my-drawings",
+        "surface": "client",
+        "path": "/my/drawings",
+        "title": "Drawings",
+        "roles": "CLIENT",
+        "layout": "wide",
+        "view": [
+          {
+            "el": "pageHeader",
+            "eyebrow": "YOUR PROJECT · SHEETS",
+            "title": "Drawings and documents",
+            "lead": "Everything the architects have put on your project, phase by phase. Open any file to view it or download it."
+          },
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-10 space-y-14",
+            "source": {
+              "entity": "Phase",
+              "sort": "startDate:asc",
+              "limit": 50
+            },
+            "as": "p",
+            "empty": [
+              {
+                "el": "emptyState",
+                "icon": "Ruler",
+                "title": "No drawings yet",
+                "text": "Drawings appear here as each phase gets under way.",
+                "action": {
+                  "label": "See your phases",
+                  "to": "my-phases"
+                }
+              }
+            ],
+            "children": [
+              {
+                "el": "section",
+                "children": [
+                  {
+                    "el": "div",
+                    "class": "@ruledRow pb-3",
+                    "children": [
+                      {
+                        "el": "h2",
+                        "class": "@tightHeadline text-title",
+                        "text": "{$p.title}"
+                      },
+                      {
+                        "el": "div",
+                        "children": [
+                          {
+                            "el": "status",
+                            "value": "$p.state",
+                            "audience": "customer"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "el": "attachments",
+                    "record": "$p",
+                    "readOnly": true,
+                    "title": "Files"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "my-messages",
+        "surface": "client",
+        "path": "/my/messages",
+        "title": "Messages",
+        "roles": "CLIENT",
+        "layout": "wide",
+        "view": [
+          {
+            "el": "pageHeader"
+          },
+          {
+            "el": "chat",
+            "height": "h-[40rem]"
+          }
+        ]
+      },
+      {
+        "id": "my-inbox",
+        "surface": "client",
+        "path": "/my/notifications",
+        "title": "Notifications",
+        "roles": "CLIENT",
+        "layout": "wide",
+        "view": [
+          {
+            "el": "pageHeader"
+          },
+          {
+            "el": "notificationCenter",
+            "limit": 30
+          }
+        ]
+      },
+      {
+        "id": "my-profile",
+        "surface": "client",
+        "path": "/my/profile",
+        "title": "Profile",
+        "roles": "CLIENT",
+        "layout": "narrow",
+        "view": [
+          {
+            "el": "pageHeader",
+            "eyebrow": "MY DETAILS",
+            "title": "Your details"
+          },
+          {
+            "el": "facts",
+            "class": "mt-6",
+            "items": [
+              {
+                "label": "Name",
+                "value": "{$user.fullName}",
+                "icon": "IdCard"
+              },
+              {
+                "label": "Email",
+                "value": "{$user.email}",
+                "icon": "Mail"
+              }
+            ]
+          },
+          {
+            "el": "p",
+            "class": "@quietText mt-6",
+            "text": "To change your name or email, send the architects a message and they will update your record."
+          },
+          {
+            "el": "div",
+            "class": "mt-4 flex items-center gap-6",
+            "children": [
+              {
+                "el": "a",
+                "to": "my-messages",
+                "class": "@actionLink",
+                "text": "Message the architects"
+              },
+              {
+                "el": "themeToggle",
+                "variant": "segmented"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "views": {
+      "titleBlock": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "rect",
+              "x": 10,
+              "y": 14,
+              "width": 76,
+              "height": 68,
+              "rx": 2,
+              "fill": "none",
+              "stroke": "border",
+              "strokeWidth": 2.5
+            },
+            {
+              "kind": "line",
+              "x1": 10,
+              "y1": 62,
+              "x2": 86,
+              "y2": 62,
+              "stroke": "border",
+              "strokeWidth": 2.5
+            },
+            {
+              "kind": "line",
+              "x1": 52,
+              "y1": 62,
+              "x2": 52,
+              "y2": 82,
+              "stroke": "border",
+              "strokeWidth": 2.5
+            },
+            {
+              "kind": "line",
+              "x1": 18,
+              "y1": 72,
+              "x2": 42,
+              "y2": 72,
+              "stroke": "muted",
+              "strokeWidth": 3,
+              "round": true
+            },
+            {
+              "kind": "circle",
+              "cx": 69,
+              "cy": 72,
+              "r": 4,
+              "fill": "primary"
+            }
+          ]
+        }
+      ],
+      "redPenCloud": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "path",
+              "d": "M18 52 C10 40 24 28 34 34 C38 22 56 22 60 34 C72 28 88 40 78 52 C86 64 70 76 60 68 C54 80 38 80 34 68 C22 76 8 64 18 52 Z",
+              "fill": "none",
+              "stroke": "primary",
+              "strokeWidth": 3,
+              "round": true
+            },
+            {
+              "kind": "line",
+              "x1": 36,
+              "y1": 52,
+              "x2": 60,
+              "y2": 52,
+              "stroke": "muted",
+              "strokeWidth": 3,
+              "round": true
+            }
+          ]
+        }
+      ]
+    },
+    "notFound": [
+      {
+        "el": "section",
+        "class": "mx-auto max-w-3xl px-6 py-24 space-y-6",
+        "children": [
+          {
+            "el": "use",
+            "view": "titleBlock"
+          },
+          {
+            "el": "p",
+            "class": "@sheetRef",
+            "text": "Sheet 404 — not in this set"
+          },
+          {
+            "el": "h1",
+            "class": "@bigSentence",
+            "text": "This sheet isn't in the drawing set."
+          },
+          {
+            "el": "p",
+            "class": "text-lede @quietText max-w-xl",
+            "text": "It may have been renamed or withdrawn. The front page and the notes on how the practice works are where they always were."
+          },
+          {
+            "el": "div",
+            "class": "flex flex-wrap gap-6 pt-4",
+            "children": [
+              {
+                "el": "a",
+                "to": "home",
+                "class": "@actionLink",
+                "text": "Back to the front page"
+              },
+              {
+                "el": "a",
+                "to": "practice",
+                "class": "@actionLink",
+                "text": "How the practice works"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

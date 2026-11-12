@@ -1,0 +1,583 @@
+{
+  "version": 2,
+  "app": {
+    "name": "huddlespace",
+    "title": "Huddlespace",
+    "description": "Wanted to create a Teams like website where people can contact each other etc",
+    "currency": "USD",
+    "locale": "en-GB",
+    "timezone": "UTC",
+    "dev": {
+      "webPort": 5384,
+      "apiPort": 5385
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "MEMBER",
+        "label": "Member",
+        "staff": true,
+        "description": "Chats in direct messages and channels, joins calls, edits their profile"
+      }
+    ],
+    "entities": [
+      {
+        "model": "Profile",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "SetNull",
+            "optional": true,
+            "unique": true
+          },
+          "name": "string",
+          "email": "string!unique",
+          "jobTitle": "string?",
+          "presence": {
+            "values": [
+              "ONLINE",
+              "AWAY",
+              "BUSY",
+              "OFFLINE"
+            ],
+            "default": "OFFLINE"
+          },
+          "avatar": "string?",
+          "invitedAt": "datetime=now",
+          "acceptedAt": "datetime?",
+          "deactivatedAt": "datetime?",
+          "deactivationNote": "text?"
+        },
+        "system": [
+          "invitedAt",
+          "acceptedAt",
+          "deactivatedAt"
+        ],
+        "api": {
+          "list": "MEMBER|ADMIN",
+          "detail": "MEMBER|ADMIN",
+          "create": "ADMIN",
+          "update": "MEMBER|ADMIN"
+        }
+      },
+      {
+        "model": "Channel",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string!unique",
+          "topic": "text?",
+          "visibility": {
+            "values": [
+              "PUBLIC",
+              "PRIVATE"
+            ],
+            "default": "PUBLIC"
+          },
+          "createdBy": {
+            "relation": "Profile",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "channelsCreated"
+          },
+          "archivedAt": "datetime?"
+        },
+        "system": [
+          "archivedAt"
+        ],
+        "api": {
+          "list": "MEMBER|ADMIN",
+          "detail": "MEMBER|ADMIN",
+          "create": "ADMIN",
+          "update": "ADMIN"
+        }
+      },
+      {
+        "model": "ChannelMember",
+        "label": [
+          "channel",
+          "profile"
+        ],
+        "fields": {
+          "channel": {
+            "relation": "Channel",
+            "onDelete": "Cascade",
+            "inverse": "members"
+          },
+          "profile": {
+            "relation": "Profile",
+            "onDelete": "Cascade",
+            "inverse": "memberships"
+          },
+          "joinedAt": "datetime=now"
+        },
+        "system": [
+          "joinedAt"
+        ],
+        "unique": [
+          [
+            "channel",
+            "profile"
+          ]
+        ],
+        "api": {
+          "list": "MEMBER|ADMIN",
+          "detail": "MEMBER|ADMIN",
+          "create": "MEMBER|ADMIN",
+          "delete": "MEMBER|ADMIN"
+        }
+      },
+      {
+        "model": "Message",
+        "label": [
+          "body"
+        ],
+        "fields": {
+          "channel": {
+            "relation": "Channel",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "messages"
+          },
+          "recipient": {
+            "relation": "Profile",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "messagesReceived"
+          },
+          "sender": {
+            "relation": "Profile",
+            "onDelete": "Restrict",
+            "inverse": "messagesSent"
+          },
+          "body": "text",
+          "sentAt": "datetime=now",
+          "editedAt": "datetime?",
+          "deleted": "boolean=false",
+          "deletedAt": "datetime?"
+        },
+        "system": [
+          "sentAt",
+          "editedAt",
+          "deletedAt"
+        ],
+        "api": {
+          "list": "MEMBER|ADMIN",
+          "detail": "MEMBER|ADMIN",
+          "create": "MEMBER|ADMIN",
+          "update": "MEMBER|ADMIN",
+          "delete": "ADMIN"
+        },
+        "invariants": [
+          {
+            "test": {
+              "any": [
+                {
+                  "all": [
+                    {
+                      "$row.channel": {
+                        "isNull": true
+                      }
+                    },
+                    {
+                      "$row.recipient": {
+                        "isNull": false
+                      }
+                    }
+                  ]
+                },
+                {
+                  "all": [
+                    {
+                      "$row.channel": {
+                        "isNull": false
+                      }
+                    },
+                    {
+                      "$row.recipient": {
+                        "isNull": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "message": "A message belongs to either a channel or a direct recipient, not both and not neither."
+          }
+        ]
+      },
+      {
+        "model": "Call",
+        "label": [
+          "title"
+        ],
+        "fields": {
+          "title": "string?",
+          "startedBy": {
+            "relation": "Profile",
+            "onDelete": "Restrict",
+            "inverse": "callsStarted"
+          },
+          "channel": {
+            "relation": "Channel",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "calls"
+          },
+          "startedAt": "datetime=now",
+          "endedAt": "datetime?",
+          "durationMinutes": "int?"
+        },
+        "system": [
+          "startedAt",
+          "endedAt",
+          "durationMinutes"
+        ],
+        "api": {
+          "list": "MEMBER|ADMIN",
+          "detail": "MEMBER|ADMIN",
+          "create": "MEMBER|ADMIN"
+        }
+      },
+      {
+        "model": "CallParticipant",
+        "label": [
+          "call",
+          "profile"
+        ],
+        "fields": {
+          "call": {
+            "relation": "Call",
+            "onDelete": "Cascade",
+            "inverse": "participants"
+          },
+          "profile": {
+            "relation": "Profile",
+            "onDelete": "Restrict",
+            "inverse": "callParticipations"
+          },
+          "joinedAt": "datetime=now"
+        },
+        "system": [
+          "joinedAt"
+        ],
+        "unique": [
+          [
+            "call",
+            "profile"
+          ]
+        ],
+        "api": {
+          "list": "MEMBER|ADMIN",
+          "detail": "MEMBER|ADMIN",
+          "create": "MEMBER|ADMIN"
+        }
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {
+      "preset": "modern-minimal",
+      "font": "ibm-plex-sans",
+      "mode": "dark",
+      "radius": "sm"
+    },
+    "brand": {
+      "name": "Huddlespace",
+      "tagline": "Your whole company, one switchboard",
+      "logoIcon": "MessagesSquare"
+    },
+    "design": {
+      "colors": {
+        "background": "#E1E6EC",
+        "foreground": "#131920",
+        "primary": "#22303F",
+        "primaryForeground": "#FFFFFF",
+        "card": "#F4F6F9",
+        "muted": "#D3DAE2",
+        "mutedForeground": "#434D5A",
+        "accent": "#B35600",
+        "border": "#BFC8D3",
+        "dark": {
+          "background": "#0D1218",
+          "foreground": "#E3E8EE",
+          "primary": "#FF7A2E",
+          "primaryForeground": "#1A0C03",
+          "card": "#141B23",
+          "muted": "#1B242F",
+          "mutedForeground": "#95A2B1",
+          "accent": "#FF8C45",
+          "border": "#283341"
+        }
+      },
+      "typography": {
+        "heading": "ibm-plex-sans",
+        "body": "ibm-plex-sans",
+        "headingWeight": 600,
+        "headingCase": "normal",
+        "headingTracking": "tight",
+        "labels": "upper",
+        "scale": "standard"
+      },
+      "shape": {
+        "corners": "square",
+        "buttons": "square",
+        "shadows": "none"
+      },
+      "spacing": "compact",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "dark"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "dark"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "switchboard": "grid grid-cols-1 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] border border-border divide-y md:divide-y-0 md:divide-x divide-border",
+        "lampRow": "flex items-center gap-3 px-3 py-2 border-b border-border hover:bg-muted text-sm",
+        "lampLit": "inline-block h-2 w-2 rounded-full bg-accent shadow-[0_0_8px_var(--ds-accent)]",
+        "lampDark": "inline-block h-2 w-2 rounded-full border border-muted-foreground",
+        "wireLog": "font-mono text-xs text-muted-foreground leading-relaxed",
+        "timecode": "font-mono text-[11px] tabular-nums text-muted-foreground",
+        "channelTag": "font-mono text-xs text-accent before:content-['#'] before:mr-0.5",
+        "callRing": "inline-flex items-center gap-2 border border-accent px-2 py-0.5 font-mono text-[11px] uppercase tracking-widest text-accent",
+        "rosterGroup": "border-t border-border pt-4 mt-6 first:mt-0",
+        "rosterCount": "font-mono text-[11px] uppercase tracking-widest text-muted-foreground",
+        "titleStrip": "flex items-center justify-between gap-4 border-b border-border px-4 py-3 bg-background",
+        "leadLamp": "font-mono tabular-nums text-6xl md:text-7xl font-semibold tracking-tight text-foreground",
+        "dispatchNote": "text-xs text-muted-foreground border-l-2 border-accent pl-3",
+        "hairlineRule": "border-t border-border my-6",
+        "statusStrip": "flex items-center gap-4 border-t border-border px-4 py-1.5 font-mono text-[11px] text-muted-foreground",
+        "switchboardBg": "hs-switchboard-bg min-h-screen flex items-center justify-center p-4",
+        "catalogueIndex": "grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-1 text-xs text-muted-foreground",
+        "homeLeadTile": "md:col-span-2 md:row-span-2 border border-border bg-card p-6 flex flex-col justify-end gap-3",
+        "homeTile": "border border-border bg-card p-4 flex flex-col gap-2"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "split",
+          "parts": {
+            "root": "border-b border-border",
+            "eyebrow": "font-mono text-[11px] uppercase tracking-widest text-accent",
+            "title": "text-2xl font-semibold tracking-tight",
+            "lead": "text-sm text-muted-foreground"
+          }
+        },
+        "field": {
+          "variant": "stacked",
+          "parts": {
+            "label": "font-mono text-[11px] uppercase tracking-widest text-muted-foreground",
+            "control": "bg-card border-border",
+            "hint": "text-xs text-muted-foreground"
+          }
+        },
+        "card": {
+          "variant": "compact",
+          "parts": {
+            "root": "bg-card border border-border",
+            "title": "text-sm font-semibold",
+            "meta": "font-mono text-xs text-muted-foreground"
+          }
+        },
+        "status": {
+          "variant": "dot",
+          "parts": {
+            "text": "font-mono text-xs uppercase tracking-wider"
+          }
+        },
+        "emptyState": {
+          "variant": "plain",
+          "parts": {
+            "icon": "text-accent",
+            "title": "text-base font-semibold",
+            "text": "text-sm text-muted-foreground"
+          }
+        },
+        "dataTable": {
+          "variant": "lined",
+          "parts": {
+            "head": "font-mono text-[11px] uppercase tracking-widest text-muted-foreground",
+            "row": "border-b border-border hover:bg-muted",
+            "cell": "text-sm py-2"
+          }
+        },
+        "tabs": {
+          "variant": "underline",
+          "parts": {
+            "tab": "text-xs uppercase tracking-widest data-[state=active]:text-accent",
+            "count": "font-mono text-[10px] text-muted-foreground"
+          }
+        },
+        "thread": {
+          "variant": "flat",
+          "parts": {
+            "time": "font-mono text-[11px] text-muted-foreground",
+            "day": "font-mono text-[11px] uppercase tracking-widest text-muted-foreground border-b border-border",
+            "system": "font-mono text-xs text-muted-foreground italic"
+          }
+        },
+        "figures": {
+          "variant": "lead",
+          "parts": {
+            "label": "font-mono text-[11px] uppercase tracking-widest text-muted-foreground",
+            "value": "font-mono tabular-nums text-foreground",
+            "delta": "font-mono text-xs text-accent"
+          }
+        },
+        "brand": {
+          "variant": "inline",
+          "parts": {
+            "mark": "text-accent",
+            "wordmark": "font-semibold tracking-tight text-foreground"
+          }
+        },
+        "navLinks": {
+          "variant": "plain",
+          "parts": {
+            "link": "text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground data-[state=active]:text-accent",
+            "badge": "bg-primary text-primary-foreground font-mono text-[10px]"
+          }
+        },
+        "accountMenu": {
+          "variant": "icon",
+          "parts": {
+            "trigger": "text-foreground hover:text-accent",
+            "panel": "bg-card text-foreground border border-border",
+            "item": "text-sm",
+            "signOut": "text-accent"
+          },
+          "face": "none",
+          "panel": "dropdown",
+          "signedOut": "menu"
+        },
+        "mobileNav": {
+          "variant": "full",
+          "parts": {
+            "panel": "bg-background text-foreground",
+            "link": "text-4xl sm:text-6xl font-semibold tracking-tight text-foreground hover:text-accent",
+            "foot": "border-t border-border text-muted-foreground",
+            "note": "font-mono text-xs text-muted-foreground"
+          },
+          "show": "always"
+        },
+        "headerBar": {
+          "variant": "sticky",
+          "parts": {
+            "root": "bg-background border-b border-border text-foreground"
+          }
+        },
+        "sideBar": {
+          "variant": "rail",
+          "parts": {
+            "panel": "bg-card text-foreground border-r border-border",
+            "toggle": "text-muted-foreground hover:text-accent"
+          }
+        }
+      },
+      "page": {
+        "wide": "max-w-7xl mx-auto px-4 sm:px-6 py-6",
+        "narrow": "max-w-xl mx-auto px-4 sm:px-6 py-8"
+      },
+      "customCss": [
+        ".hs-switchboard-bg{background-color:var(--background);background-image:radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--ds-accent) 35%, transparent) 1px, transparent 1.5px);background-size:22px 22px;}",
+        "@keyframes hs-ring{0%{transform:scale(.6);opacity:.9}100%{transform:scale(1.6);opacity:0}}",
+        ".hs-ring{animation:hs-ring 1.6s ease-out infinite;transform-origin:center;}"
+      ]
+    },
+    "views": {
+      "presenceLamp": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 48,
+              "r": 40,
+              "fill": "none",
+              "stroke": "border",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 48,
+              "r": 26,
+              "fill": "none",
+              "stroke": "mark",
+              "strokeWidth": 2,
+              "opacity": 0.5
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 48,
+              "r": 14,
+              "fill": "mark"
+            }
+          ]
+        }
+      ],
+      "huddleRing": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 48,
+              "r": 8,
+              "fill": "mark"
+            },
+            {
+              "kind": "path",
+              "d": "M30 30 A26 26 0 0 0 30 66",
+              "fill": "none",
+              "stroke": "mark",
+              "strokeWidth": 3,
+              "round": true
+            },
+            {
+              "kind": "path",
+              "d": "M66 30 A26 26 0 0 1 66 66",
+              "fill": "none",
+              "stroke": "mark",
+              "strokeWidth": 3,
+              "round": true
+            },
+            {
+              "kind": "path",
+              "d": "M18 18 A42 42 0 0 0 18 78",
+              "fill": "none",
+              "stroke": "muted",
+              "strokeWidth": 2,
+              "round": true
+            },
+            {
+              "kind": "path",
+              "d": "M78 18 A42 42 0 0 1 78 78",
+              "fill": "none",
+              "stroke": "muted",
+              "strokeWidth": 2,
+              "round": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -509,7 +509,7 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       roles: roles(model, s.roles, d, `${W}#/frontend/menus/${id}/${si}`),
       items: s.items.map((it, ii) => {
         if (it.page) checkPageLink(it.page, known, d, `${W}#/frontend/menus/${id}/${si}/items/${ii}`);
-        if (it.badge && it.badge !== 'unread') {
+        if (it.badge && it.badge !== 'unread' && it.badge !== 'chat') {
           const e = model.entity.get(it.badge.entity);
           if (!e?.workflow) d.error(`${W}#/frontend/menus/${id}/${si}/items/${ii}/badge`, `${it.badge.entity} needs a workflow for a state badge`);
           for (const s2 of it.badge.states) if (e?.states && !e.states.includes(s2)) d.error(`${W}#/frontend/menus/${id}/${si}/items/${ii}/badge`, `"${s2}" is not a ${e.name} state`);
@@ -691,6 +691,9 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
         booleans: e.fields.filter((f) => f.type === 'boolean').map((f) => f.name),
         fks: e.fields.filter((f) => f.type === 'relation').map((f) => f.fk!),
       },
+      ...(e.ui.rank ? { rank: e.ui.rank } : {}),
+      // what a record's files may be, for the attachments element's limits (the API enforces them)
+      ...(e.attachments ? { attachments: { accept: e.attachments.accept, maxMb: e.attachments.maxMb ?? 20, max: e.attachments.max } } : {}),
     };
     const inc: Json = {};
     for (const key of Object.keys(e.detailInclude)) {
@@ -830,6 +833,8 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
     includes,
     workflows,
     procedures,
+    // chat: what the element may offer (groups, calls, files); the API checks every one again
+    ...(model.chat ? { chat: { groups: model.chat.groups, calls: model.chat.calls, files: model.chat.files, records: model.chat.records.map((r) => r.entity) } } : {}),
     checkout: model.checkout ? checkoutSpec(model) : undefined,
     // the stay capability's resource (calendars, quotes and search read it)
     ...(model.stay ? { stay: { entity: model.stay.resource.entity } } : {}),
@@ -1265,6 +1270,29 @@ function checkoutSpec(model: AppModel): Json {
   };
 }
 
+/**
+ * Same-origin proxy for record and chat files (`/apis/v1/attachments/:id/file`): the browser sends this app's cookie here,
+ * and the API decides who may read the file. A private cache, because the answer depends on who asked.
+ */
+const ATTACHMENT_PROXY = `const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const download = new URL(request.url).searchParams.get('download') === '1' ? '?download=1' : '';
+  const upstream = await fetch(\`\${API_URL}/apis/v1/attachments/\${encodeURIComponent(id)}/file\${download}\`, {
+    headers: { cookie: request.headers.get('cookie') ?? '' },
+    cache: 'no-store',
+  });
+  if (!upstream.ok || !upstream.body) return new Response(null, { status: upstream.status });
+  const headers = new Headers({ 'cache-control': 'private, max-age=300', 'x-content-type-options': 'nosniff' });
+  for (const h of ['content-type', 'content-length', 'content-disposition', 'content-security-policy']) {
+    const v = upstream.headers.get(h);
+    if (v) headers.set(h, v);
+  }
+  return new Response(upstream.body, { headers });
+}
+`;
+
 export function emitAppWeb(model: AppModel, d: Diagnostics): EmitFile[] {
   const spec = buildSpec(model, d);
   const files: EmitFile[] = [
@@ -1275,6 +1303,7 @@ export function emitAppWeb(model: AppModel, d: Diagnostics): EmitFile[] {
     { path: 'web/src/app-gen/icons.ts', contents: iconsFile(model, d) },
     { path: 'web/src/app-gen/design.css', contents: designCss(model) },
     { path: 'web/src/app/layout.tsx', contents: rootLayout(model) },
+    { path: 'web/src/app/api/attachments/[id]/route.ts', contents: ATTACHMENT_PROXY },
   ];
   const surfaces = new Set<string>();
   const route = (surface: string, path: string) => {

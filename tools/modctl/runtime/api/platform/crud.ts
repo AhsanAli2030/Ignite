@@ -1,10 +1,13 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { AttachmentService } from './attachments';
+import { RANK_MAX, between, spread } from './rank';
 import { AppRegistry } from './registry';
 import { Runtime } from './runtime';
 import { ScopeService } from './scope';
 import { TX_OPTS, withTxRetry } from './tx';
 import type { Actor, EntityMeta, Paginated, StepCtx, Tx } from './types';
+import { WorkflowEngine } from './workflow';
 
 type Query = Record<string, string | undefined>;
 type Op = 'list' | 'detail' | 'create' | 'update' | 'delete' | 'options';
@@ -32,6 +35,8 @@ export class CrudService {
     private registry: AppRegistry,
     private scope: ScopeService,
     private rt: Runtime,
+    private workflows: WorkflowEngine,
+    private files: AttachmentService,
   ) {}
 
   private db(tx: Tx | PrismaService, meta: EntityMeta): any {
@@ -134,7 +139,13 @@ export class CrudService {
     for (const f of meta.facets.booleans) {
       if (q[f] === 'true' || q[f] === 'false') and.push({ [f]: q[f] === 'true' });
     }
-    for (const fk of meta.facets.fks) if (q[fk]) and.push({ [fk]: q[fk] });
+    // one id, or a comma list (the links of the tasks a chart shows)
+    for (const fk of meta.facets.fks) {
+      const ids = csv(q[fk]);
+      if (ids.length > 200) throw new BadRequestException({ message: `at most 200 ${fk} values`, statusCode: 400 });
+      if (ids.length === 1) and.push({ [fk]: ids[0] });
+      else if (ids.length > 1) and.push({ [fk]: { in: ids } });
+    }
     for (const k of meta.facets.keys ?? []) {
       const raw = q[k];
       if (!raw) continue;
@@ -147,7 +158,17 @@ export class CrudService {
     Object.assign(range, this.dateRange(q));
     // a calendar asks for the days it shows by the field that places a row on it (a booking's start), whatever the entity's date field is
     const by = typeof q.rangeBy === 'string' && ['date', 'datetime'].includes(String(meta.fields[q.rangeBy]?.type)) ? q.rangeBy : dateField;
-    if (Object.keys(range).length) and.push({ [by]: range });
+    const end = typeof q.rangeEnd === 'string' && q.rangeEnd ? q.rangeEnd : undefined;
+    if (end && !['date', 'datetime'].includes(String(meta.fields[end]?.type))) throw new BadRequestException({ message: `rangeEnd must be a date field`, statusCode: 400 });
+    if (Object.keys(range).length && end) {
+      // what overlaps the window: it starts before the window ends and ends after it starts (an open end counts
+      // from its start; a required end can't be open, and Prisma refuses `null` on it)
+      if (range.lte) and.push({ [by]: { lte: range.lte } });
+      if (range.gte) {
+        const ends = { [end]: { gte: range.gte } };
+        and.push(meta.fields[end]?.optional ? { OR: [ends, { AND: [{ [end]: null }, { [by]: { gte: range.gte } }] }] } : ends);
+      }
+    } else if (Object.keys(range).length) and.push({ [by]: range });
     if (q.period && q.period !== 'all') and.push({ [dateField]: { gte: this.periodStart(q.period) } });
     if (actor && q.own === '1' && meta.audit) and.push({ createdById: actor.id });
     and.push(...this.declaredFilters(meta, q, false));
@@ -229,7 +250,11 @@ export class CrudService {
   }
 
   private page(q: Query) {
-    const limit = Math.min(Math.max(Number(q.limit) || 20, 1), 100);
+    // a calendar, a chart or a board column over a bounded window may read up to 500 rows; anything else pages at 100
+    const from = q.from ? new Date(q.from).getTime() : NaN;
+    const to = q.to ? new Date(q.to).getTime() : NaN;
+    const bounded = Number.isFinite(from) && Number.isFinite(to) && to >= from && to - from <= 400 * 86_400_000;
+    const limit = Math.min(Math.max(Number(q.limit) || 20, 1), bounded ? 500 : 100);
     const page = Math.max(Number(q.page) || 1, 1);
     return { limit, page, skip: (page - 1) * limit };
   }
@@ -312,6 +337,9 @@ export class CrudService {
     // stamped inside the transaction below — so it isn't required from the client.
     const scoped = this.scope.isScoped(meta, actor) ? meta.scopes[actor.role] : undefined;
     const input: Record<string, unknown> = { ...((body ?? {}) as Record<string, unknown>) };
+    // files a create form staged before the record existed (the `attachments` element in a form)
+    const stage = typeof input._stage === 'string' && input._stage ? input._stage : undefined;
+    delete input._stage;
     if (scoped && scoped.fk !== 'id' && !scoped.through) input[scoped.fk] = 'owner';
     const parsed = meta.createSchema.safeParse(input);
     if (!parsed.success) throw new BadRequestException({ message: zodMessage(parsed.error), statusCode: 400 });
@@ -328,12 +356,16 @@ export class CrudService {
           data.updatedById = actor.system ? null : actor.id;
         }
         data.createdAt = this.rt.now();
+        // a new card goes to the end of the hand-kept order
+        if (meta.rank && data[meta.rank] == null) data[meta.rank] = await this.lastRank(tx, meta);
         const row = await this.db(tx, meta).create({ data });
         await this.rt.created(tx, actor, meta.name, row.id);
+        this.rt.touched(meta.name);
         const c = this.ctx(tx, actor, row);
         // a hook can fill in what the row is judged on (an end time from a duration): the invariants read the finished row
         await meta.hooks?.afterWrite?.(c);
         await meta.invariants?.create?.(c);
+        if (stage && meta.attachments) await this.files.claim(tx, actor, stage, meta.name, row.id);
         const fresh = await this.db(tx, meta).findUnique({ where: { id: row.id }, include: this.relationInclude(meta) });
         return this.decorate(meta, fresh);
       }, TX_OPTS),
@@ -357,6 +389,7 @@ export class CrudService {
         await this.scope.assertCanSee(tx, meta, existing, actor);
         if (meta.audit) data.updatedById = actor.system ? null : actor.id;
         const row = await this.db(tx, meta).update({ where: { id }, data });
+        this.rt.touched(meta.name);
         const c = this.ctx(tx, actor, row);
         await meta.hooks?.afterWrite?.(c);
         await meta.invariants?.update?.(c);
@@ -376,7 +409,86 @@ export class CrudService {
         const c = this.ctx(tx, actor, existing);
         await meta.invariants?.delete?.(c);
         await this.db(tx, meta).delete({ where: { id } });
+        if (meta.attachments) await this.files.dropFor(tx, { entity: meta.name, recordId: id });
+        this.rt.touched(meta.name);
         await meta.hooks?.afterDelete?.(c);
+      }, TX_OPTS),
+    );
+  }
+
+  // ── hand-kept order (a board) ─────────────────────────────────────────────
+
+  private async lastRank(tx: Tx, meta: EntityMeta): Promise<string> {
+    const last = await this.db(tx, meta).findFirst({ where: { [meta.rank!]: { not: null } }, orderBy: [{ [meta.rank!]: 'desc' }], select: { [meta.rank!]: true } });
+    return between((last?.[meta.rank!] as string | undefined) ?? null, null);
+  }
+
+  /** Every row of the entity gets a fresh, evenly spread key in its current order (at most a few thousand rows). */
+  private async respread(tx: Tx, meta: EntityMeta): Promise<void> {
+    const rank = meta.rank!;
+    const rows: { id: string }[] = await this.db(tx, meta).findMany({ select: { id: true }, orderBy: [{ [rank]: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }], take: 5000 });
+    const keys = spread(rows.length);
+    for (const [i, r] of rows.entries()) await this.db(tx, meta).update({ where: { id: r.id }, data: { [rank]: keys[i] } });
+  }
+
+  /**
+   * A card dropped on a board: the transition it asks for (checked as if pressed), a field it sets (a column that is an enum),
+   * and its place between the cards above (`after`) and below (`before`), in one transaction. A refusal moves nothing.
+   */
+  async move(meta: EntityMeta, actor: Actor, id: string, body: unknown) {
+    const rank = meta.rank;
+    if (!rank) throw new NotFoundException();
+    const b = (body ?? {}) as { after?: unknown; before?: unknown; transition?: unknown; set?: unknown };
+    const idOrNull = (v: unknown, name: string): string | null => {
+      if (v === undefined || v === null || v === '') return null;
+      if (typeof v !== 'string') throw new BadRequestException({ message: `${name} must be a record id`, statusCode: 400 });
+      return v;
+    };
+    const after = idOrNull(b.after, 'after');
+    const before = idOrNull(b.before, 'before');
+    const t = b.transition as { action?: unknown; note?: unknown; input?: unknown; fields?: unknown } | undefined;
+    if (t !== undefined && (typeof t !== 'object' || typeof t?.action !== 'string')) throw new BadRequestException({ message: 'transition needs an action', statusCode: 400 });
+    let set: Record<string, unknown> | undefined;
+    if (b.set !== undefined) {
+      if (!meta.access.update.includes(actor.role) || !meta.updateSchema) throw new ForbiddenException({ message: 'You are not allowed to do that', statusCode: 403 });
+      const parsed = (meta.updateSchema as unknown as { partial: () => { safeParse: (x: unknown) => { success: boolean; data?: unknown; error?: unknown } } }).partial().safeParse(b.set);
+      if (!parsed.success) throw new BadRequestException({ message: zodMessage(parsed.error), statusCode: 400 });
+      set = Object.fromEntries(Object.entries(parsed.data as Record<string, unknown>).filter(([k, v]) => v !== undefined && !meta.system.includes(k)));
+    }
+    // reordering alone is for whoever may change the record or move it along its flow
+    const movers = new Set([...meta.access.update, ...(this.registry.workflowFor(meta.name)?.transitions.filter((x) => x.http).flatMap((x) => x.roles) ?? [])]);
+    if (!movers.has(actor.role)) throw new ForbiddenException({ message: 'You are not allowed to do that', statusCode: 403 });
+    return withTxRetry(() =>
+      this.prisma.$transaction(async (tx) => {
+        const db = this.db(tx, meta);
+        const existing = await db.findUnique({ where: { id } });
+        if (!existing) throw new NotFoundException({ message: `${meta.name} not found`, statusCode: 404 });
+        await this.scope.assertCanSee(tx, meta, existing, actor);
+        if (t) await this.workflows.httpInTx(tx, meta.name, id, t.action as string, actor, { note: t.note, input: t.input, fields: t.fields });
+        if (set && Object.keys(set).length) {
+          if (meta.audit) set.updatedById = actor.system ? null : actor.id;
+          await db.update({ where: { id }, data: set });
+        }
+        const keyOf = async (other: string | null): Promise<string | null | undefined> => {
+          if (!other) return null;
+          const r = await db.findUnique({ where: { id: other }, select: { id: true, [rank]: true } });
+          if (!r) throw new BadRequestException({ message: `${other} is not a ${meta.name}`, statusCode: 400 });
+          return r[rank] as string | null | undefined;
+        };
+        let lo = await keyOf(after);
+        let hi = await keyOf(before);
+        // an unranked neighbour, keys out of order (two moves crossed) or keys grown long: spread them all again first
+        if ((after && !lo) || (before && !hi) || (lo && hi && lo >= hi) || (lo?.length ?? 0) > RANK_MAX || (hi?.length ?? 0) > RANK_MAX) {
+          await this.respread(tx, meta);
+          lo = await keyOf(after);
+          hi = await keyOf(before);
+          if (lo && hi && lo >= hi) throw new BadRequestException({ message: `"after" must come before "before"`, statusCode: 400 });
+        }
+        if (after || before) await db.update({ where: { id }, data: { [rank]: between(lo, hi) } });
+        else if (!existing[rank]) await db.update({ where: { id }, data: { [rank]: await this.lastRank(tx, meta) } });
+        this.rt.touched(meta.name);
+        const fresh = await db.findUnique({ where: { id }, include: this.relationInclude(meta) });
+        return this.decorate(meta, fresh);
       }, TX_OPTS),
     );
   }

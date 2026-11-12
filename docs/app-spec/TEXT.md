@@ -11,7 +11,7 @@ still wins over both. Rules:
 - A count-dependent text (marked *plural*) can be a string or plural forms: CLDR categories (`zero`, `one`,
   `two`, `few`, `many`, `other` — `other` required) and exact counts (`"0": "No items"`).
 
-451 keys in 37 areas. The area is the block or part of the UI that shows the text.
+639 keys in 37 areas. The area is the block or part of the UI that shows the text.
 
 ## common
 
@@ -562,6 +562,194 @@ still wins over both. Rules:
 | `el.location.demo` | `Using a demo location` |  |
 | `el.location.retry` | `Try again` |  |
 | `el.location.useDemo` | `Use a demo location` |  |
+| `el.notify.title` | `Notifications` |  |
+| `el.notify.unreadCount` *plural* | one: `{n} unread`<br>other: `{n} unread` | `{n}` |
+| `el.notify.show` | `Show` |  |
+| `el.notify.all` | `All` |  |
+| `el.notify.unread` | `Unread` |  |
+| `el.notify.kinds` | `Kinds` |  |
+| `el.notify.everything` | `Everything` |  |
+| `el.notify.general` | `General` |  |
+| `el.notify.markAllRead` | `Mark all read` |  |
+| `el.notify.markRead` | `Mark as read` |  |
+| `el.notify.markUnread` | `Mark as unread` |  |
+| `el.notify.remove` | `Remove` |  |
+| `el.notify.removed` | `Notification removed` |  |
+| `el.notify.undo` | `Undo` |  |
+| `el.notify.today` | `Today` |  |
+| `el.notify.yesterday` | `Yesterday` |  |
+| `el.notify.empty` | `You're all caught up.` |  |
+| `el.notify.noUnread` | `Nothing unread.` |  |
+| `el.notify.showAll` | `Show all` |  |
+| `el.notify.error` | `Notifications couldn't load.` |  |
+| `el.notify.retry` | `Try again` |  |
+| `el.notify.more` | `Show older` |  |
+| `el.notify.open` | `Open` |  |
+| `el.notify.pick` | `Choose a notification to read it here.` |  |
+| `el.notify.shown` *plural* | one: `{n} notification shown`<br>other: `{n} notifications shown` | `{n}` |
+| `el.notify.keys` | `Arrow keys move between notifications. Enter opens one, R marks it read or unread, Delete removes it.` |  |
+| `el.files.title` | `Files` |  |
+| `el.files.add` | `Add files` |  |
+| `el.files.drop` | `Drop files here, or browse` |  |
+| `el.files.dropOrBrowse` | `Drop files here or browse` |  |
+| `el.files.limits` | `{kinds}, up to {mb} MB each, {max} at most` | `{kinds}` `{mb}` `{max}` |
+| `el.files.kindImage` | `Images` |  |
+| `el.files.kindPdf` | `PDFs` |  |
+| `el.files.kindOffice` | `Office documents` |  |
+| `el.files.kindText` | `Text files` |  |
+| `el.files.kindArchive` | `Archives` |  |
+| `el.files.kindMedia` | `Audio and video` |  |
+| `el.files.kindAny` | `Any file` |  |
+| `el.files.bytes` | `{n} B` | `{n}` |
+| `el.files.kb` | `{n} KB` | `{n}` |
+| `el.files.mb` | `{n} MB` | `{n}` |
+| `el.files.none` | `No files yet.` |  |
+| `el.files.loading` | `Loading files…` |  |
+| `el.files.loadFailed` | `The files couldn't load.` |  |
+| `el.files.sending` | `Sending` |  |
+| `el.files.progress` | `Sending {name}` | `{name}` |
+| `el.files.added` | `{name} added` | `{name}` |
+| `el.files.removed` | `{name} removed` | `{name}` |
+| `el.files.failed` | `That file couldn't be added.` |  |
+| `el.files.offline` | `The connection dropped. Try again.` |  |
+| `el.files.tooMany` | `At most {max} files here.` | `{max}` |
+| `el.files.tooBig` | `{name} is larger than {mb} MB.` | `{name}` `{mb}` |
+| `el.files.wrongType` | `{name} isn't a kind of file you can add here.` | `{name}` |
+| `el.files.duplicate` | `{name} is already here.` | `{name}` |
+| `el.files.retry` | `Try {name} again` | `{name}` |
+| `el.files.cancel` | `Stop sending {name}` | `{name}` |
+| `el.files.download` | `Download {name}` | `{name}` |
+| `el.files.downloadShort` | `Download` |  |
+| `el.files.remove` | `Remove {name}` | `{name}` |
+| `el.files.removeShort` | `Remove` |  |
+| `el.files.view` | `Look at {name}` | `{name}` |
+| `el.files.previous` | `Previous picture` |  |
+| `el.files.next` | `Next picture` |  |
+| `el.files.position` *plural* | one: `{at} of {n}`<br>other: `{at} of {n}` | `{at}` `{n}` |
+| `el.board.card` | `card` |  |
+| `el.board.keys` | `Space picks a card up; the arrow keys move it between columns and places; Space puts it down; Escape puts it back. Enter opens it.` |  |
+| `el.board.lifted` | `{card} picked up.` | `{card}` |
+| `el.board.over` | `{column}, place {position}` | `{column}` `{position}` |
+| `el.board.dropped` | `{card} put back where it was.` | `{card}` |
+| `el.board.cancelled` | `{card} put back.` | `{card}` |
+| `el.board.moved` | `{card} moved to {column}.` | `{card}` `{column}` |
+| `el.board.noWay` | `A card can't go from {from} to {to}.` | `{from}` `{to}` |
+| `el.board.notAllowed` | `You can't move this card there.` |  |
+| `el.board.overLimit` | `{column} is over its limit of {n}.` | `{column}` `{n}` |
+| `el.board.limit` | `A limit of {n}` | `{n}` |
+| `el.board.moveTo` | `Move to…` |  |
+| `el.board.which` | `Which move?` |  |
+| `el.board.empty` | `Nothing here` |  |
+| `el.board.noLane` | `No one` |  |
+| `el.board.due` | `due {date}` | `{date}` |
+| `el.board.progress` | `{n}% done` | `{n}` |
+| `el.board.add` | `New {thing}` | `{thing}` |
+| `el.board.more` *plural* | one: `Show {n} more`<br>other: `Show {n} more` | `{n}` |
+| `el.gantt.today` | `Today` |  |
+| `el.gantt.starts` | `Starts` |  |
+| `el.gantt.ends` | `Ends` |  |
+| `el.gantt.progress` | `Done` |  |
+| `el.gantt.now` | `Today` |  |
+| `el.gantt.earlier` | `Earlier` |  |
+| `el.gantt.later` | `Later` |  |
+| `el.gantt.zoom` | `Zoom` |  |
+| `el.gantt.day` | `Days` |  |
+| `el.gantt.week` | `Weeks` |  |
+| `el.gantt.month` | `Months` |  |
+| `el.gantt.quarter` | `Quarters` |  |
+| `el.gantt.critical` | `Critical path` |  |
+| `el.gantt.none` | `None` |  |
+| `el.gantt.empty` | `Nothing is planned in this window.` |  |
+| `el.gantt.done` | `{n}% done` | `{n}` |
+| `el.gantt.late` | `starts before what it waits on ends` |  |
+| `el.gantt.bar` | `movable bar` |  |
+| `el.gantt.moved` | `{name} now runs {from} to {to}.` | `{name}` `{from}` `{to}` |
+| `el.gantt.hint` | `Drag a bar to move it, or its ends to change its dates. With a bar focused, Alt + ← → moves it a day; add Shift to change its end.` |  |
+| `el.chat.title` | `Messages` |  |
+| `el.chat.new` | `New conversation` |  |
+| `el.chat.search` | `Search conversations` |  |
+| `el.chat.none` | `No conversations yet.` |  |
+| `el.chat.noMatch` | `No conversation matches.` |  |
+| `el.chat.older` | `Show older` |  |
+| `el.chat.untitled` | `Conversation` |  |
+| `el.chat.you` | `You` |  |
+| `el.chat.removedShort` | `Removed` |  |
+| `el.chat.removed` | `This message was removed.` |  |
+| `el.chat.callShort` | `A call` |  |
+| `el.chat.pick` | `Choose a conversation, or start one.` |  |
+| `el.chat.noAccess` | `You aren't in this conversation.` |  |
+| `el.chat.back` | `Back to conversations` |  |
+| `el.chat.details` | `People and files` |  |
+| `el.chat.people` *plural* | one: `{n} person`<br>other: `{n} people` | `{n}` |
+| `el.chat.online` | `Online` |  |
+| `el.chat.away` | `Away` |  |
+| `el.chat.sharedFiles` | `Files` |  |
+| `el.chat.noFiles` | `Nothing shared yet.` |  |
+| `el.chat.typing` *plural* | one: `{names} is typing…`<br>other: `{names} are typing…` | `{names}` `{n}` |
+| `el.chat.voiceCall` | `Voice call` |  |
+| `el.chat.videoCall` | `Video call` |  |
+| `el.chat.messages` | `Messages` |  |
+| `el.chat.first` | `Say hello.` |  |
+| `el.chat.today` | `Today` |  |
+| `el.chat.yesterday` | `Yesterday` |  |
+| `el.chat.newer` | `New messages` |  |
+| `el.chat.react` | `React with {emoji}` | `{emoji}` |
+| `el.chat.more` | `More` |  |
+| `el.chat.reply` | `Reply` |  |
+| `el.chat.edit` | `Edit` |  |
+| `el.chat.edited` | `edited` |  |
+| `el.chat.editing` | `Editing your message` |  |
+| `el.chat.remove` | `Remove` |  |
+| `el.chat.failed` | `Not sent. Try again` |  |
+| `el.chat.sending` | `Sending…` |  |
+| `el.chat.seenBy` | `Seen by {names}` | `{names}` |
+| `el.chat.cancel` | `Cancel` |  |
+| `el.chat.waitFiles` | `Wait for the files to finish sending.` |  |
+| `el.chat.placeholder` | `Write a message` |  |
+| `el.chat.send` | `Send` |  |
+| `el.chat.save` | `Save` |  |
+| `el.chat.findPeople` | `Find someone` |  |
+| `el.chat.noPeople` | `No one to talk to here.` |  |
+| `el.chat.unpick` | `Take {name} out` | `{name}` |
+| `el.chat.groupName` | `Name the group (optional)` |  |
+| `el.chat.start` | `Start talking` |  |
+| `el.chat.startGroup` | `Start the group` |  |
+| `el.chat.unreadCount` *plural* | one: `{n} unread`<br>other: `{n} unread` | `{n}` |
+| `el.chat.launcherUnread` *plural* | one: `Messages, {n} unread`<br>other: `Messages, {n} unread` | `{n}` |
+| `el.call.incomingVideo` | `{name} is video calling` | `{name}` |
+| `el.call.incomingVoice` | `{name} is calling` | `{name}` |
+| `el.call.videoRinging` | `Video call` |  |
+| `el.call.voiceRinging` | `Voice call` |  |
+| `el.call.accept` | `Answer` |  |
+| `el.call.decline` | `Decline` |  |
+| `el.call.declined` | `The call was declined.` |  |
+| `el.call.already` | `You are already in a call.` |  |
+| `el.call.offline` | `Calls need a live connection. Try again in a moment.` |  |
+| `el.call.noMic` | `Your microphone couldn't be used. The call goes on without it.` |  |
+| `el.call.noCam` | `Your camera couldn't be used.` |  |
+| `el.call.noDevice` | `That device couldn't be used.` |  |
+| `el.call.window` | `Call {title}` | `{title}` |
+| `el.call.ringing` | `Ringing…` |  |
+| `el.call.waiting` | `Waiting for someone to answer…` |  |
+| `el.call.people` *plural* | one: `{n} in the call`<br>other: `{n} in the call` | `{n}` |
+| `el.call.you` | `You` |  |
+| `el.call.muted` | `Muted` |  |
+| `el.call.screen` | `screen` |  |
+| `el.call.mute` | `Mute` |  |
+| `el.call.unmute` | `Unmute` |  |
+| `el.call.camOff` | `Turn the camera off` |  |
+| `el.call.camOn` | `Turn the camera on` |  |
+| `el.call.share` | `Share your screen` |  |
+| `el.call.stopShare` | `Stop sharing` |  |
+| `el.call.devices` | `Microphone and camera` |  |
+| `el.call.microphone` | `Microphone` |  |
+| `el.call.camera` | `Camera` |  |
+| `el.call.done` | `Done` |  |
+| `el.call.hangup` | `Hang up` |  |
+| `el.call.spotlight` | `Spotlight` |  |
+| `el.call.grid` | `Grid` |  |
+| `el.call.minimise` | `Make small` |  |
+| `el.call.expand` | `Make large` |  |
 | `el.schedule.label` | `Schedule` |  |
 | `el.schedule.today` | `Today` |  |
 | `el.schedule.previous` | `Previous period` |  |

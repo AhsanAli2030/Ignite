@@ -1,0 +1,60 @@
+{
+  "kind": "stateMachine",
+  "name": "todoFlow",
+  "label": "To-do",
+  "subject": "Todo",
+  "initial": "OPEN",
+  "states": ["OPEN", "ARRANGING", "WITH_COUPLE", "BOOKED"],
+  "final": ["BOOKED"],
+  "transitions": [
+    {
+      "action": "begin",
+      "label": "Start arranging",
+      "from": "OPEN",
+      "to": "ARRANGING",
+      "roles": "PLANNER|LEAD",
+      "pre": {"where": [
+        {"test": {"$row.dueDate": {"gte": "$row.startDate"}}, "message": "A to-do can't be due before it starts."}
+      ]},
+      "effects": [{"set": {"progress": 10}}]
+    },
+    {"action": "ask", "label": "Ask the couple", "from": "ARRANGING", "to": "WITH_COUPLE", "roles": "PLANNER|LEAD", "effects": [
+      {"set": {"progress": 75}},
+      {"find": "Wedding", "id": "$row.wedding", "as": "w"},
+      {"find": "Couple", "id": "$w.couple", "as": "c"},
+      {"notify": {
+        "to": "$c.user",
+        "title": "{title} waits for your decision",
+        "link": "ourWedding",
+        "kind": "decisions"
+      }}
+    ]},
+    {
+      "action": "rethink",
+      "label": "Not quite",
+      "from": "WITH_COUPLE",
+      "to": "ARRANGING",
+      "roles": "COUPLE|LEAD",
+      "pre": {"requireNote": "Tell your planner what isn't right"},
+      "effects": [
+        {"set": {"progress": 50}},
+        {"notify": {
+          "to": {"roles": ["PLANNER", "LEAD"]},
+          "title": "{title} was sent back",
+          "body": "{$note}",
+          "kind": "approvals"
+        }}
+      ],
+      "ui": {"noteLabel": "What isn't right"}
+    },
+    {"action": "book", "label": "Book it", "from": "WITH_COUPLE", "to": "BOOKED", "roles": "COUPLE|LEAD", "effects": [
+      {"set": {"decidedAt": "$now", "progress": 100}},
+      {"notify": {"to": {"roles": ["PLANNER", "LEAD"]}, "title": "{title} is booked", "kind": "approvals"}}
+    ]}
+  ],
+  "procedures": [
+    {"name": "setProgress", "label": "Update progress", "subject": "Todo", "roles": "PLANNER|LEAD", "when": ["OPEN", "ARRANGING", "WITH_COUPLE"], "input": {"progress": {"type": "int", "required": true, "min": 0, "max": 100, "label": "Progress (%)"}}, "steps": [{"set": {"progress": "$input.progress"}}], "ui": {
+      "successToast": "Progress updated."
+    }}
+  ]
+}

@@ -6,6 +6,10 @@ import { Clock } from './clock';
 import { CrudService } from './crud';
 import { DispatchEngine } from './dispatch';
 import { PrismaExceptionFilter } from './errors';
+import { AttachmentService, AttachmentsController } from './attachments';
+import { CallService, CallsController } from './calls';
+import { ChatController, ChatService } from './chat';
+import { LiveBus, LiveController } from './live';
 import { NotificationService, NotificationsController } from './notifications';
 import { PaymentGateway, SimulatedPaymentGateway } from './payments';
 import { ProcedureEngine } from './procedures';
@@ -28,10 +32,14 @@ import { WorkflowEngine } from './workflow';
 @Global()
 @Module({
   imports: [AuthModule],
-  controllers: [NotificationsController, TestHooksController],
+  controllers: [NotificationsController, LiveController, AttachmentsController, ChatController, CallsController, TestHooksController],
   providers: [
     Clock,
     AppRegistry,
+    LiveBus,
+    AttachmentService,
+    ChatService,
+    CallService,
     NotificationService,
     SequenceService,
     { provide: PaymentGateway, useClass: SimulatedPaymentGateway },
@@ -51,6 +59,9 @@ import { WorkflowEngine } from './workflow';
   exports: [
     Clock,
     AppRegistry,
+    LiveBus,
+    AttachmentService,
+    ChatService,
     NotificationService,
     SequenceService,
     PaymentGateway,

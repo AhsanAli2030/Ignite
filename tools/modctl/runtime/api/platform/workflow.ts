@@ -80,6 +80,20 @@ export class WorkflowEngine {
     );
   }
 
+  /** The same checks as `http`, inside a transaction someone else holds (a board's move: the transition and the new place commit together). */
+  async httpInTx(tx: Tx, entity: string, id: string, action: string, actor: Actor, body: { note?: unknown; fields?: unknown; input?: unknown }) {
+    const wf = this.wfFor(entity);
+    const t = wf.transitions.find((x) => x.action === action);
+    if (!t || !t.http) throw new NotFoundException({ message: `No action "${action}"`, statusCode: 404 });
+    if (!t.roles.includes(actor.role)) throw new ForbiddenException({ message: 'You are not allowed to do that', statusCode: 403 });
+    return this.applyInTx(tx, wf, id, action, actor, {
+      note: typeof body?.note === 'string' ? body.note : null,
+      fields: (body?.fields as Record<string, unknown>) ?? undefined,
+      input: (body?.input as Record<string, unknown>) ?? undefined,
+      depth: 0,
+    });
+  }
+
   async applyInTx(tx: Tx, wf: WorkflowDef, id: string, action: string, actor: Actor, opts: ApplyOpts): Promise<any> {
     const t = wf.transitions.find((x) => x.action === action);
     if (!t) throw new InternalServerErrorException(`unknown action ${wf.name}.${action}`);
@@ -129,6 +143,7 @@ export class WorkflowEngine {
     await wf.pre[action]?.(ctx);
 
     const { count } = await db.updateMany({ where: { id, state: row.state }, data: { state: t.to } });
+    this.rt.touched(meta.name);
     if (count === 0) throw new ConflictException({ message: `${meta.name} changed concurrently — please retry`, statusCode: 409 });
     await this.rt.event(tx, actor, {
       workflow: wf.name,

@@ -108,6 +108,10 @@ export interface EntityMeta {
   /** Declared list filters (`ui.filters`): query param → field, comparison and type; `public` ones apply to public reads too. */
   filters?: Record<string, { field: string; op: 'eq' | 'gte' | 'lte' | 'in'; type: string; public?: boolean }>;
   invariants?: { create?: Behaviour; update?: Behaviour; delete?: Behaviour };
+  /** The field that keeps a hand-made order (`ui.rank`). */
+  rank?: string;
+  /** Files on a record: what may be added, and by whom. */
+  attachments?: { accept: readonly string[]; maxMb?: number; max: number; add: readonly string[]; remove: 'uploader' | readonly string[] };
   hooks?: { afterWrite?: Behaviour; afterDelete?: Behaviour };
 }
 

@@ -639,7 +639,8 @@ class Compiler {
     const sideAt = headerNodes.findIndex(isSide);
     const side = sideAt >= 0 ? part('side', [headerNodes[sideAt]], `${where}/header/${sideAt}`) : undefined;
     const header = part('header', side ? headerNodes.filter((n) => !isSide(n)) : headerNodes, `${where}/header`);
-    const footer = part('footer', (ch.footer ?? []) as ViewChild[], `${where}/footer`);
+    const dock = this.dockChat(surface.access, access, ch);
+    const footer = part('footer', [...((ch.footer ?? []) as ViewChild[]), ...(dock ? [dock] : [])], `${where}/footer`);
     for (const k of ['useChrome', 'useBare', 'SurfaceGuard']) f.kit.add(k);
     const frame = side
       ? [
@@ -682,6 +683,21 @@ class Compiler {
       '',
     ].join('\n');
     return { file: f.source([root]), layout, name };
+  }
+
+  /**
+   * An app whose look chose the docked chat (`design.elements.chat.variant: "dock"`) has it in the corner of every
+   * signed-in area its people can talk in, the unread count on its button, unless the area's chrome places a chat
+   * itself: the dock is a launcher on every page, and a messages page alone left it on one.
+   */
+  private dockChat(surfaceAccess: string, access: string[] | undefined, ch: ChromeSpec): ViewChild | undefined {
+    const c = this.model.chat;
+    const preset = (this.model.frontend.design?.elements as Record<string, { variant?: unknown } | undefined> | undefined)?.chat;
+    if (!c || preset?.variant !== 'dock' || surfaceAccess === 'public') return undefined;
+    if (JSON.stringify([ch.header ?? [], ch.footer ?? []]).includes('"el":"chat"')) return undefined;
+    // anyone can be in a record's conversation; otherwise only the roles the chat lets talk
+    const talk = new Set([...c.direct.flatMap((d) => [...d.a, ...d.b]), ...c.groups, ...c.records.flatMap((r) => r.staff)]);
+    return c.records.length || !access || access.some((r) => talk.has(r)) ? ({ el: 'chat', variant: 'dock' } as ViewChild) : undefined;
   }
 
   /** The 404 page: the manifest's own markup if it has one, inside the public surface's chrome. */
@@ -1025,7 +1041,10 @@ class Compiler {
     const at = `${this.W}#/frontend/design/elements/${String(n.el)}`;
     const { parts: presetParts, class: presetClass, ...defaults } = preset;
     const join = (...xs: unknown[]) => twJoin(...xs.filter((x): x is string => typeof x === 'string')) || undefined;
-    const out: Record<string, unknown> = { ...defaults, ...n };
+    // a look's settings (a zoom, a density) go with the variant it chose: a use that picks another variant keeps the
+    // look's colours and shapes (parts, class) but not those settings
+    const otherVariant = typeof n.variant === 'string' && typeof defaults.variant === 'string' && n.variant !== defaults.variant;
+    const out: Record<string, unknown> = otherVariant ? { ...n } : { ...defaults, ...n };
     if (typeof presetClass === 'string') out.class = join(this.styleClass(presetClass, `${at}/class`), n.class);
     if (presetParts && typeof presetParts === 'object') {
       const merged: Record<string, string> = {};
@@ -1206,6 +1225,9 @@ class Compiler {
     if (n.el === 'field') return this.fieldWidget(f, node, scope, where);
     if (n.el === 'featureList') return this.featureListWidget(f, node, scope, where);
     if (n.el === 'facts') node = this.factsItems(f, node, scope, where);
+    // a docked chat floats in the corner from an area's chrome (on every page); written in a page it is that page's own
+    // panel: a messages page whose app drew the dock showed nothing but a button in the corner
+    if (n.el === 'chat' && node.place === undefined) node = { ...node, place: scope.chrome ? 'corner' : 'inline' };
     // a page's heading is the page's title unless it says otherwise
     if (n.el === 'pageHeader' && node.title === undefined) {
       if (scope.page) node = { ...node, title: scope.page.title };
@@ -1284,6 +1306,68 @@ class Compiler {
       const e = b?.ty.k === 'scalar' && b.ty.t === 'state' ? b.ty.entity : undefined;
       if (b && !e) this.d.error(`${where}/${stateProp}`, `${raw} is not a workflow state (a status shows a record's "state")`);
       if (e?.workflow) attrs.push(`workflow=${q(e.workflow)}`);
+    }
+    if (n.el === 'chat') {
+      const c = this.model.chat;
+      if (!c) this.d.error(where, 'this app has no chat: add `backend.chat` (who may talk to whom)');
+      const e = ctx.rows?.record;
+      if (e) {
+        if (c && !c.records.some((r) => r.entity === e.name)) this.d.error(`${where}/record`, `${e.name} has no chat: add { "entity": "${e.name}", "members": [...] } to backend.chat.records`);
+        attrs.push(`entity=${q(e.name)}`);
+      }
+      if (node.place !== undefined && node.variant !== 'dock') this.d.warn(`${where}/place`, '`place` is for the dock variant');
+    }
+    if (n.el === 'board') {
+      const e = ctx.sources?.source?.entity;
+      if (e) {
+        const enumField = (name: unknown) => typeof name === 'string' && e.field.get(name)?.type === 'enum';
+        if (node.by !== undefined && !enumField(node.by)) this.d.error(`${where}/by`, `${e.name}.${String(node.by)} is not an enum field: its values are the columns`);
+        if (node.by === undefined && !e.workflow) this.d.error(where, `${e.name} has no workflow: say which enum field the columns are (\`by\`)`);
+        const keys = node.by !== undefined ? (e.field.get(String(node.by))?.values ?? []) : (e.states ?? []);
+        for (const [i, c] of ((node.columns as string[] | undefined) ?? []).entries()) if (!keys.includes(c)) this.d.error(`${where}/columns/${i}`, `"${c}" is not one of ${keys.join(', ')}`);
+        if (node.tag !== undefined && !enumField(node.tag)) this.d.error(`${where}/tag`, `${e.name}.${String(node.tag)} is not an enum field`);
+        if (node.lanes !== undefined && !e.field.get(String(node.lanes))) this.d.error(`${where}/lanes`, `${e.name} has no field "${String(node.lanes)}"`);
+        if (node.variant === 'swimlanes' && node.lanes === undefined) this.d.error(where, 'swimlanes need `lanes`: the field that groups the cards');
+        for (const k of Object.keys((node.wip as Record<string, unknown> | undefined) ?? {})) if (!keys.includes(k)) this.d.error(`${where}/wip/${k}`, `"${k}" is not a column`);
+        if (!e.ui.rank) this.d.warn(where, `${e.name} keeps no hand-made order, so cards can move between columns but not up or down: add "ui": { "rank": true }`);
+      }
+    }
+    if (n.el === 'gantt') {
+      const e = ctx.sources?.source?.entity;
+      if (e) {
+        const dateField = (name: unknown, key: string) => {
+          if (name === undefined) return;
+          const f = e.field.get(String(name));
+          if (!f || !['date', 'datetime'].includes(f.type)) this.d.error(`${where}/${key}`, `${e.name}.${String(name)} is not a date field`);
+        };
+        dateField(node.start, 'start');
+        dateField(node.end, 'end');
+        if (node.group !== undefined && !e.field.get(String(node.group))) this.d.error(`${where}/group`, `${e.name} has no field "${String(node.group)}"`);
+        if (node.variant === 'lanes' && node.group === undefined) this.d.error(where, 'lanes need `group`: the field that names each lane');
+        if (node.color !== undefined && e.field.get(String(node.color))?.type !== 'enum') this.d.error(`${where}/color`, `${e.name}.${String(node.color)} is not an enum field`);
+        const l = node.links as { entity?: string; from?: string; to?: string } | undefined;
+        if (l?.entity) {
+          const le = this.model.entity.get(l.entity);
+          if (!le) this.d.error(`${where}/links/entity`, `unknown entity "${l.entity}"`);
+          else
+            for (const k of ['from', 'to'] as const) {
+              const f = le.field.get(String(l[k]));
+              if (!f || f.type !== 'relation' || f.target !== e.name) this.d.error(`${where}/links/${k}`, `${le.name}.${String(l[k])} must be a relation to ${e.name}`);
+            }
+          if (le && !le.acyclic.length) this.d.warn(`${where}/links`, `${le.name} doesn't refuse loops: add { "acyclic": { "from": "${l.from}", "to": "${l.to}" } } to its invariants`);
+        }
+      }
+    }
+    if (n.el === 'attachments') {
+      // the record's entity, so the element knows its rules and the API what the files belong to
+      const fromRow = ctx.rows?.record;
+      const named = typeof node.entity === 'string' ? this.model.entity.get(node.entity) : undefined;
+      if (typeof node.entity === 'string' && !named) this.d.error(`${where}/entity`, `unknown entity "${node.entity}"`);
+      const e = named ?? fromRow;
+      if (!node.record && !node.name) this.d.error(where, 'attachments show a `record`\'s files, or carry a create form\'s files in `name`');
+      if (node.name && !node.record && !node.entity) this.d.error(where, 'in a create form, say which entity the new record is (`entity`)');
+      if (e && !e.attachments) this.d.error(where, `${e.name} takes no files: give it "attachments" (FORMAT.md, entities)`);
+      if (e && !named) attrs.push(`entity=${q(e.name)}`);
     }
     if (n.el === 'schedule') {
       const e = ctx.sources?.source?.entity;
@@ -2350,7 +2434,9 @@ class Compiler {
     const say = 'auth' in n.action ? '' : ', say: run.wording';
     hooks.push(`const f = useViewForm({ required: ${required}, submit: ${submit}${say}${done && !('auth' in n.action) ? `, done: ${done.obj}` : ''}${initial ? `, initial: ${initial}` : ''} });`);
     if (!('auth' in n.action)) this.offer(n.action, 'form', scope);
-    const hook = actionKey(n.action) ? [`data-cc-action=${q(actionKey(n.action)!)}`, ...(act.run?.record ? [`data-cc-record={${act.run.record}?.id}`] : [])] : [];
+    // the record a form acts on may be one of its own inputs (`x.plan` inside submit): outside submit that is the form's value
+    const marked = act.run?.record?.replace(/^x\b/, 'f.values');
+    const hook = actionKey(n.action) ? [`data-cc-action=${q(actionKey(n.action)!)}`, ...(marked ? [`data-cc-record={${marked}?.id}`] : [])] : [];
     const body = wrap('form', ['onSubmit={f.submit}', 'noValidate', ...hook, ...this.className(f, n.class, n.classIf, scope, where)], kids);
     return [this.component(f, n.name ?? ('auth' in n.action ? n.action.auth : 'form'), scope, hooks, [], body)];
   }

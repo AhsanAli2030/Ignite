@@ -497,6 +497,127 @@ const CHECKS: Check[] = [
     },
   },
   {
+    el: 'notificationCenter',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio/notifications');
+      const root = p.locator('[data-el="notificationCenter"][data-part="root"]').first();
+      const items = root.locator('[data-part="item"]:visible');
+      await until(p, async () => (await items.count()) >= 2, 'the notifications are listed', 10_000);
+      await items.first().focus();
+      must(await focused(items.first()), 'Tab reaches the first notification');
+      await p.keyboard.press('ArrowDown');
+      await until(p, async () => focused(items.nth(1)), 'Arrow Down moves to the next');
+      await p.keyboard.press('Home');
+      await until(p, async () => focused(items.first()), 'Home goes to the first');
+      const state = () => items.first().getAttribute('data-state');
+      const was = await state();
+      await p.keyboard.press('r');
+      await until(p, async () => (await state()) !== was, 'R marks it read or unread', 6000);
+      await items.first().focus();
+      await p.keyboard.press('r');
+      await until(p, async () => (await state()) === was, 'R again puts it back', 6000);
+    },
+  },
+  {
+    el: 'attachments',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio/files');
+      // the create form's drop area (staged files: nothing is added to a real record)
+      const zone = p.locator('form [data-el="attachments"][data-part="zone"]').first();
+      await zone.scrollIntoViewIfNeeded();
+      await zone.focus();
+      must(await focused(zone), 'Tab reaches the drop area');
+      const chooser = p.waitForEvent('filechooser', { timeout: 5000 });
+      await p.keyboard.press('Enter');
+      const fc = await chooser.catch(() => null);
+      must(!!fc, 'Enter opens the file picker');
+      const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000000000200015e2b6b6f0000000049454e44ae426082', 'hex');
+      await fc!.setFiles({ name: 'keyboard-check.png', mimeType: 'image/png', buffer: png });
+      const chip = p.locator('form [data-el="attachments"][data-part="chip"]', { hasText: 'keyboard-check.png' });
+      await until(p, async () => (await chip.count()) > 0, 'the file is sent and shown', 10_000);
+      const remove = chip.getByRole('button', { name: /Remove keyboard-check\.png/ });
+      await remove.focus();
+      await p.keyboard.press('Enter');
+      await until(p, async () => (await chip.count()) === 0, 'its remove button works from the keyboard', 8000);
+    },
+  },
+  {
+    el: 'board',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio/board');
+      const board = p.locator('[data-el="board"][data-part="root"]').nth(1);
+      const col = board.locator('[data-drop-col="DOING"]');
+      const titles = () => col.locator('[data-drag-id] [data-part="title"]').allInnerTexts();
+      await until(p, async () => (await titles()).length >= 2, 'the column has cards', 10_000);
+      const before = await titles();
+      const first = col.locator('[data-drag-id]').first();
+      await first.focus();
+      await p.keyboard.press('Escape');
+      await p.keyboard.press(' ');
+      await until(p, async () => (await first.getAttribute('aria-selected')) === 'true', 'Space picks the card up');
+      await p.keyboard.press('Escape');
+      await until(p, async () => (await first.getAttribute('aria-selected')) === 'false', 'Escape puts it back');
+      await first.focus();
+      await p.keyboard.press(' ');
+      await p.keyboard.press('ArrowDown');
+      await p.keyboard.press(' ');
+      await until(p, async () => (await titles())[1] === before[0], 'Space, Arrow Down, Space moves it one place down', 8000);
+      const moved = col.locator('[data-drag-id]').nth(1);
+      await moved.focus();
+      await p.keyboard.press(' ');
+      await p.keyboard.press('ArrowUp');
+      await p.keyboard.press(' ');
+      await until(p, async () => (await titles())[0] === before[0], 'and back up the same way', 8000);
+    },
+  },
+  {
+    el: 'gantt',
+    as: STUDIO,
+    async run(p) {
+      await open(p, '/studio/timeline');
+      const root = p.locator('[data-el="gantt"][data-part="root"]').first();
+      const bar = root.locator('[data-part="bar"][aria-label^="Print run"]');
+      await until(p, async () => (await bar.count()) > 0, 'the bars are drawn', 10_000);
+      const label = () => bar.getAttribute('aria-label');
+      const was = await label();
+      await bar.focus();
+      must(await focused(bar), 'Tab reaches a bar');
+      await p.keyboard.press('Alt+ArrowRight');
+      await until(p, async () => (await label()) !== was, 'Alt + Arrow Right moves it a day', 8000);
+      await bar.focus();
+      await p.keyboard.press('Alt+ArrowLeft');
+      await until(p, async () => (await label()) === was, 'Alt + Arrow Left moves it back', 8000);
+    },
+  },
+  {
+    el: 'chat',
+    as: STUDIO,
+    async run(p) {
+      // nothing is really sent: the send is answered here
+      await p.route('**/apis/v1/chat/conversations/*/messages', async (route) => {
+        if (route.request().method() !== 'POST') return route.continue();
+        await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 'kb', createdAt: new Date().toISOString() }) });
+      });
+      await open(p, '/studio/messages');
+      const root = p.locator('[data-el="chat"][data-part="root"]').first();
+      const input = root.locator('[data-part="input"]');
+      await until(p, async () => (await input.count()) > 0, 'a conversation is open with its composer', 10_000);
+      await input.focus();
+      must(await focused(input), 'Tab reaches the composer');
+      await p.keyboard.type('Keyboard check');
+      await p.keyboard.press('Shift+Enter');
+      await p.keyboard.type('second line');
+      must((await input.inputValue()).includes('\n'), 'Shift + Enter adds a line');
+      await p.keyboard.press('Enter');
+      await until(p, async () => (await input.inputValue()) === '', 'Enter sends it');
+      await until(p, async () => (await root.locator('[data-part="message"]', { hasText: 'second line' }).count()) > 0, 'and it shows at once');
+      await p.unroute('**/apis/v1/chat/conversations/*/messages');
+    },
+  },
+  {
     el: 'map',
     async run(p, note) {
       await open(p, '/places');
@@ -921,6 +1042,11 @@ try {
       { path: '/studio', as: STUDIO },
       { path: '/studio/charts', as: STUDIO },
       { path: '/studio/schedule', as: STUDIO },
+      { path: '/studio/notifications', as: STUDIO },
+      { path: '/studio/files', as: STUDIO },
+      { path: '/studio/board', as: STUDIO },
+      { path: '/studio/timeline', as: STUDIO },
+      { path: '/studio/messages', as: STUDIO },
     ];
     for (const w of pages) {
       const p = await ctxOf(w.as).newPage();

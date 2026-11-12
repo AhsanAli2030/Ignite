@@ -1,0 +1,103 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment",
+  "subject": "Appointment",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "BOOKED", "CHECKED_IN", "IN_CONSULTATION", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {
+      "action": "confirm",
+      "label": "Confirm booking",
+      "from": "REQUESTED",
+      "to": "BOOKED",
+      "roles": "RECEPTIONIST|DOCTOR",
+      "effects": [
+        {"adjust": "DoctorProfile", "id": "$row.doctor", "field": "bookingSeq", "by": 1, "min": 0, "message": "Could not reserve the doctor's calendar."},
+        {
+          "find": "Appointment",
+          "where": {"doctor": "$row.doctor", "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN", "IN_CONSULTATION"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "The doctor already has an appointment in that time."},
+        {"set": {"confirmedAt": "$now"}},
+        {"notify": {
+          "to": "$row.patient.user",
+          "title": "Your visit on {datetime:startsAt} is confirmed",
+          "link": "myAppointments",
+          "kind": "appointments"
+        }}
+      ],
+      "implements": ["R4", "R5"]
+    },
+    {"action": "checkIn", "label": "Check in", "from": "BOOKED", "to": "CHECKED_IN", "roles": "RECEPTIONIST", "effects": [{"set": {"checkedInAt": "$now"}}]},
+    {"action": "startConsultation", "label": "Start consultation", "from": "CHECKED_IN", "to": "IN_CONSULTATION", "roles": "DOCTOR"},
+    {"action": "complete", "label": "Complete", "from": "IN_CONSULTATION", "to": "COMPLETED", "roles": "DOCTOR", "effects": [{"set": {"completedAt": "$now"}}]},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["REQUESTED", "BOOKED"],
+      "to": "CANCELLED",
+      "roles": "RECEPTIONIST|DOCTOR|PATIENT",
+      "pre": {"requireNote": "Why is this visit being cancelled?"},
+      "effects": [
+        {"set": {"cancelledAt": "$now", "cancelReason": "$note"}},
+        {"notify": {
+          "to": "$row.patient.user",
+          "title": "Your visit on {datetime:startsAt} was cancelled",
+          "body": "{$note}",
+          "link": "myAppointments",
+          "kind": "appointments"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this appointment?", "danger": true},
+      "implements": ["R3"]
+    },
+    {"action": "markNoShow", "label": "Mark no-show", "from": "BOOKED", "to": "NO_SHOW", "roles": "RECEPTIONIST"}
+  ],
+  "procedures": [
+    {
+      "name": "requestAppointment",
+      "label": "Request a visit",
+      "roles": "PATIENT",
+      "input": {"doctor": {"type": "ref", "entity": "DoctorProfile", "required": true, "label": "Doctor"}, "startsAt": {"type": "datetime", "required": true, "label": "Preferred start"}, "durationMinutes": {"type": "int", "min": 5, "max": 240, "label": "Minutes", "default": 20}, "visitType": {"type": "enumOf", "of": "Appointment.visitType", "required": true, "label": "Visit type"}, "reason": {
+        "type": "text",
+        "label": "Reason for visit"
+      }},
+      "steps": [
+        {
+          "create": "Appointment",
+          "data": {"patient": "$actor.patient.id", "doctor": "$input.doctor", "startsAt": "$input.startsAt", "durationMinutes": "$input.durationMinutes", "endsAt": {"shift": ["$input.startsAt", {"minutes": "$input.durationMinutes"}]}, "visitType": "$input.visitType", "reason": "$input.reason"},
+          "as": "a"
+        },
+        {"notify": {
+          "to": {"roles": ["RECEPTIONIST"]},
+          "title": "New appointment request for {datetime:$input.startsAt}",
+          "link": "requests",
+          "kind": "requests"
+        }}
+      ],
+      "returns": {"id": "$a.id", "message": "Request sent. The front desk will confirm it."},
+      "implements": ["R4"]
+    },
+    {
+      "name": "bookAppointment",
+      "label": "Book a visit",
+      "roles": "RECEPTIONIST",
+      "input": {"patient": {"type": "ref", "entity": "Patient", "required": true, "label": "Patient"}, "doctor": {"type": "ref", "entity": "DoctorProfile", "required": true, "label": "Doctor"}, "startsAt": {"type": "datetime", "required": true, "label": "Start"}, "durationMinutes": {"type": "int", "min": 5, "max": 240, "label": "Minutes", "default": 20}, "visitType": {"type": "enumOf", "of": "Appointment.visitType", "required": true, "label": "Visit type"}, "reason": {
+        "type": "text",
+        "label": "Reason for visit"
+      }},
+      "steps": [
+        {
+          "create": "Appointment",
+          "data": {"patient": "$input.patient", "doctor": "$input.doctor", "startsAt": "$input.startsAt", "durationMinutes": "$input.durationMinutes", "endsAt": {"shift": ["$input.startsAt", {"minutes": "$input.durationMinutes"}]}, "visitType": "$input.visitType", "reason": "$input.reason"},
+          "as": "a"
+        }
+      ],
+      "returns": {"id": "$a.id", "message": "Appointment created; confirm it to book the slot."}
+    }
+  ]
+}

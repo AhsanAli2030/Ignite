@@ -100,6 +100,14 @@ function qualityProblems(plan: ScreensPlan, ctx: ScreensCtx, entities: RawEntity
   for (const role of roleWords(roles).map((r) => r.name)) {
     if (!plan.pages.some((p) => p.kind === 'dashboard' && (!p.roles || p.roles.split('|').includes(role)))) out.push(`${role} has no dashboard (kind "dashboard" with KPIs and charts)`);
   }
+  // people who may message each other need somewhere to do it: a messages page in each area they work in
+  const chat = (ctx.base()?.backend as { chat?: { direct?: unknown[]; records?: unknown[] } } | undefined)?.chat;
+  if (chat && (chat.direct?.length || chat.records?.length)) {
+    for (const [id, area] of Object.entries(plan.surfaces)) {
+      if (area.layout === 'storefront' || (area as { access?: string }).access === 'public') continue;
+      if (!plan.pages.some((p) => p.surface === id && p.kind === 'messages')) out.push(`the app has chat: area "${id}" needs a page of kind "messages" (its conversations, and video calls when they're on)`);
+    }
+  }
   const signIn = plan.pages.find((p) => p.id === plan.auth.signInPage);
   if (signIn && signIn.kind !== 'auth') out.push(`the sign-in page "${signIn.id}" has kind "auth"`);
   // a staff or customer area's navigation is a side menu when it has this many links: say so now, not after the pages are written

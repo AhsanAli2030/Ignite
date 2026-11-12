@@ -149,9 +149,12 @@ function formRecipe(p: ScreenPage, c: Ctx, axis: string | undefined) {
   return { ...base(p), layout: 'narrow', ...load, view: [head, form] };
 }
 
-function recordRecipe(p: ScreenPage, c: Ctx, axis: string | undefined) {
+function recordRecipe(p: ScreenPage, c: Ctx, axis: string | undefined, extra: { talk: boolean } = { talk: false }) {
   const id = param(p);
   if (!id || axis === 'object') return null;
+  // a record with its own conversation shows it, and one that takes files shows them (each in the app's drawn layout)
+  const talk = extra.talk ? [{ el: 'chat', record: '$page.r', height: 'h-[28rem]' }] : [];
+  const files = c.e.attachments ? [{ el: 'attachments', record: '$page.r' }] : [];
   const titleField = c.e.label?.[0] ?? 'id';
   const head = {
     el: 'pageHeader',
@@ -166,16 +169,19 @@ function recordRecipe(p: ScreenPage, c: Ctx, axis: string | undefined) {
   const details = block({ type: 'record', record: 'r' });
   const related = Object.entries((c.e.detail?.include ?? {}) as Record<string, string[]>).filter(([, cols]) => Array.isArray(cols) && cols.length).map(([name, cols]) => block({ type: 'related', record: 'r', include: name, columns: cols, title: humanize(name) }));
   const load = { load: { r: { entity: p.entity, by: { [id]: `$param.${id}` } } } };
-  if (axis === 'side-actions') return { ...base(p), layout: 'wide', ...load, view: [head, split([details, ...related], [...moves, ...history])] };
-  if (axis === 'opening-band') return { ...base(p), layout: 'wide', ...load, view: [{ el: 'band', tone: 'surface', pad: 'sm', class: 'mb-8 rounded-xl', children: [head, ...moves] }, stack([details, ...related, ...history])] };
-  if (axis === 'timeline' && c.flow) return { ...base(p), layout: 'wide', ...load, view: [head, stack([...moves, split([...history, ...related], [details], 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]')])] };
-  return { ...base(p), layout: 'wide', ...load, view: [head, stack([...moves, details, ...related, ...history])] };
+  if (axis === 'side-actions') return { ...base(p), layout: 'wide', ...load, view: [head, split([details, ...related, ...talk], [...moves, ...files, ...history])] };
+  if (axis === 'opening-band') return { ...base(p), layout: 'wide', ...load, view: [{ el: 'band', tone: 'surface', pad: 'sm', class: 'mb-8 rounded-xl', children: [head, ...moves] }, stack([details, ...files, ...related, ...talk, ...history])] };
+  if (axis === 'timeline' && c.flow) return { ...base(p), layout: 'wide', ...load, view: [head, stack([...moves, split([...history, ...related], [details, ...files], 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'), ...talk])] };
+  return { ...base(p), layout: 'wide', ...load, view: [head, stack([...moves, details, ...files, ...related, ...talk, ...history])] };
 }
 
 /** The page written by code, or null when a writer should do it. */
 export function recipeFor(p: ScreenPage, i: RecipeInput): Json | null {
   if (p.custom) return null;
-  if (p.kind === 'inbox') return { ...base(p), layout: 'narrow', view: [{ el: 'pageHeader', ...(p.lead ? { lead: p.lead } : {}) }, block({ type: 'notifications', limit: 30 })] };
+  // the notification centre, in the layout drawn for this app (design.elements.notificationCenter)
+  if (p.kind === 'inbox') return { ...base(p), layout: 'wide', view: [{ el: 'pageHeader', ...(p.lead ? { lead: p.lead } : {}) }, { el: 'notificationCenter', limit: 30 }] };
+  // the conversations, in the layout drawn for this app (design.elements.chat)
+  if (p.kind === 'messages' && i.manifest?.backend?.chat) return { ...base(p), layout: 'wide', view: [{ el: 'pageHeader', ...(p.lead ? { lead: p.lead } : {}) }, { el: 'chat', height: 'h-[40rem]' }] };
   const area = i.plan.surfaces[p.surface] as { layout?: string; home?: string } | undefined;
   if (!area || area.home === p.id || !p.entity) return null;
   const c = context(p, i);
@@ -204,7 +210,7 @@ export function recipeFor(p: ScreenPage, i: RecipeInput): Json | null {
   }
   // an address with an id that doesn't end in /edit is a step (move, check in, reschedule), not the record's own form
   if (p.kind === 'form') return !params(p) || isEdit(p) ? formRecipe(p, c, i.axes.form) : null;
-  if (p.kind === 'record') return params(p) === 1 ? recordRecipe(p, c, i.axes.record) : null;
+  if (p.kind === 'record') return params(p) === 1 ? recordRecipe(p, c, i.axes.record, { talk: !!(i.manifest?.backend?.chat?.records as { entity: string }[] | undefined)?.some((r) => r.entity === p.entity) }) : null;
   return null;
 }
 

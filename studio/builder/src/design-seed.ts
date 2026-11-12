@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WIDGETS, type WidgetSpec } from '../../../tools/modctl/src/app/views/widgets.ts';
 
-export type Axis = 'character' | 'navigation' | 'colour' | 'hue' | 'type' | 'shape' | 'density' | 'signIn' | 'header' | 'footer' | 'account' | 'home' | 'rhythm' | 'dashboard' | 'list' | 'record' | 'form';
+export type Axis = 'character' | 'navigation' | 'colour' | 'hue' | 'type' | 'shape' | 'density' | 'signIn' | 'header' | 'footer' | 'account' | 'home' | 'rhythm' | 'dashboard' | 'list' | 'record' | 'form' | 'chat' | 'board' | 'plan' | 'inbox' | 'files';
 type V1Axis = 'character' | 'navigation' | 'colour' | 'type' | 'shape' | 'density' | 'signIn';
 
 /** A kit element (and, optionally, its variant and literal props) an option can only be drawn with. */
@@ -191,6 +191,35 @@ const ALL: Record<Axis, readonly Option[]> = {
     o('timeline', 'timeline first', 'the record’s history is the spine of the page: a timeline down the middle, with the actions on the step they belong to'),
     o('object', 'the object itself', 'the record drawn as the thing it is in this business (a ticket, a receipt, a job card, a dispatch note), using the look’s signature, its actions under it'),
   ],
+  // the complex elements: each app that has one draws its own layout of it, so two apps never show the same one
+  chat: [
+    o('split', 'conversations beside', 'conversations listed beside the open one, messages as bubbles (`chat`, split)', { needs: [{ el: 'chat', variant: 'split' }] }),
+    o('stacked', 'one column', 'one column: the conversations, then one of them with a way back, messages as lines with names (`chat`, stacked)', { needs: [{ el: 'chat', variant: 'stacked' }] }),
+    o('rail', 'faces rail', 'a rail of faces, the conversation, and a column of its people and files (`chat`, rail)', { needs: [{ el: 'chat', variant: 'rail' }] }),
+    o('dock', 'docked panel', 'a button in the corner with the unread count that opens a panel (`chat`, dock), on every page of the area', { needs: [{ el: 'chat', variant: 'dock' }] }),
+  ],
+  board: [
+    o('columns', 'columns', 'columns side by side with cards stacked in them (`board`, columns)', { needs: [{ el: 'board', variant: 'columns' }] }),
+    o('lanes', 'a row per stage', 'a row for each stage with its cards running across (`board`, lanes)', { needs: [{ el: 'board', variant: 'lanes' }] }),
+    o('list', 'folded sections', 'one folded section per stage, cards as compact rows (`board`, list)', { needs: [{ el: 'board', variant: 'list' }] }),
+  ],
+  plan: [
+    o('table', 'table beside the bars', 'a table of the records beside their bars (`gantt`, table)', { needs: [{ el: 'gantt', variant: 'table' }] }),
+    o('roadmap', 'roadmap', 'a roadmap: bands per group with their span rolled up, slim bars named beside them, milestones as diamonds (`gantt`, roadmap)', { needs: [{ el: 'gantt', variant: 'roadmap' }] }),
+    o('lanes', 'packed lanes', 'one row per group (a person, a project) with its bars packed in side by side and named inside them (`gantt`, lanes)', { needs: [{ el: 'gantt', variant: 'lanes' }] }),
+  ],
+  inbox: [
+    o('list', 'by day', 'notifications as rows grouped by day (`notificationCenter`, list)', { needs: [{ el: 'notificationCenter', variant: 'list' }] }),
+    o('feed', 'timeline', 'notifications as a timeline down the middle, entries taking turns either side (`notificationCenter`, feed)', { needs: [{ el: 'notificationCenter', variant: 'feed' }] }),
+    o('cards', 'tiles', 'notifications as tiles by category (`notificationCenter`, cards)', { needs: [{ el: 'notificationCenter', variant: 'cards' }] }),
+    o('split', 'reading pane', 'notifications beside a reading pane (`notificationCenter`, split)', { needs: [{ el: 'notificationCenter', variant: 'split' }] }),
+  ],
+  files: [
+    o('list', 'file table', 'files as a table with who added them (`attachments`, list)', { needs: [{ el: 'attachments', variant: 'list' }] }),
+    o('grid', 'thumbnails', 'files as thumbnails with a viewer (`attachments`, grid)', { needs: [{ el: 'attachments', variant: 'grid' }] }),
+    o('dropzone', 'drop area', 'a large drop area with the limits, files as chips (`attachments`, dropzone)', { needs: [{ el: 'attachments', variant: 'dropzone' }] }),
+    o('inline', 'paperclip', 'a paperclip and chips (`attachments`, inline), for a narrow column', { needs: [{ el: 'attachments', variant: 'inline' }] }),
+  ],
   form: [
     o('narrow', 'one narrow column', 'one narrow column with no frame round it; the main button at the end, with one sentence on what happens next'),
     o('beside', 'what happens beside', 'the form in the wider column and, beside it, a narrow note of what happens next and what is needed'),
@@ -200,13 +229,14 @@ const ALL: Record<Axis, readonly Option[]> = {
 };
 
 /** The order a seed is drawn in: an axis is checked for clashes against the ones drawn before it. */
-export const DRAW_ORDER: readonly Axis[] = ['character', 'colour', 'hue', 'type', 'shape', 'density', 'navigation', 'signIn', 'header', 'account', 'footer', 'home', 'rhythm', 'dashboard', 'list', 'record', 'form'];
+export const DRAW_ORDER: readonly Axis[] = ['character', 'colour', 'hue', 'type', 'shape', 'density', 'navigation', 'signIn', 'header', 'account', 'footer', 'home', 'rhythm', 'dashboard', 'list', 'record', 'form', 'chat', 'board', 'plan', 'inbox', 'files'];
 
 /** How each axis is named in prompts and on the Spec page. */
 export const AXIS_LABEL: Record<Axis, string> = {
   character: 'Character', navigation: 'Navigation', colour: 'Colour', hue: 'Hue', type: 'Type', shape: 'Shape', density: 'Density',
   signIn: 'Sign-in', header: 'Header', footer: 'Footer', account: 'Account control', home: 'Home page', rhythm: 'Section rhythm',
   dashboard: 'Dashboard', list: 'Lists', record: 'Records', form: 'Forms',
+  chat: 'Conversations', board: 'Boards', plan: 'Plans (gantt)', inbox: 'Notifications', files: 'Files',
 };
 
 /** Does the generator have what this option asks for? Literal props are checked against their listed values. */
@@ -359,9 +389,17 @@ function clashes(chosen: SeedIds, axis: Axis, id: string): boolean {
   return CLASHES.some(([a, x, b, ys]) => (a === axis && x === id && ys.includes(chosen[b] ?? '')) || (b === axis && ys.includes(id) && chosen[a] === x));
 }
 
-/** The draws that may not repeat an option: the last min(6, options − 2) apps (shape and density: the last one). */
+/** The axes that choose a complex element's layout: each has only a few, so an app takes one the last apps didn't. */
+const ELEMENT_AXES: readonly Axis[] = ['chat', 'board', 'plan', 'inbox', 'files'];
+
+/**
+ * The draws that may not repeat an option: the last min(6, options − 2) apps (shape and density: the last one; a
+ * complex element's layout: every other option goes before one comes back, so apps made one after another never
+ * show the same chat, board, plan, inbox or files).
+ */
 export function windowOf(axis: Axis): number {
   if (axis === 'shape' || axis === 'density') return 1;
+  if (ELEMENT_AXES.includes(axis)) return Math.max(1, AXES[axis].length - 1);
   return Math.max(1, Math.min(6, AXES[axis].length - 2));
 }
 
@@ -494,6 +532,12 @@ export function seedPrompt(s: Partial<Record<string, string>>, fromPerson: boole
     line('list', 'Lists'),
     line('record', 'Record pages'),
     line('form', 'Forms'),
+    // only when the app has them: the writer presets each one's variant in design.elements
+    line('chat', 'Conversations (if the app has chat)'),
+    line('board', 'Boards (if work moves through states)'),
+    line('plan', 'Plans with dates (if records have a start and an end)'),
+    line('inbox', 'Notifications page'),
+    line('files', 'Files on records (if records take files)'),
     'Interpret it for this business: choose the actual colours, fonts, spacing, arrangement and imagery yourself. Never reuse a palette, font pair, header, footer, account control or home composition from another app — this app must not look like any other app Studio has made.',
   ].filter(Boolean).join('\n');
 }

@@ -5,7 +5,7 @@
  */
 
 /** What a page is for: the screens agent's word for it, and what the quality bar counts. */
-export const PAGE_KINDS = ['home', 'list', 'record', 'dashboard', 'form', 'auth', 'content', 'inbox', 'settings'] as const;
+export const PAGE_KINDS = ['home', 'list', 'record', 'dashboard', 'form', 'auth', 'content', 'inbox', 'messages', 'settings'] as const;
 export type PageKind = (typeof PAGE_KINDS)[number];
 
 /** A planned page: where it lives and what it is for, in one line. */

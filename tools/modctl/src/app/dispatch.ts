@@ -28,6 +28,7 @@ function rowsEntity(name: string, fields: { name: string; type: FieldType; value
     ui: { list: [], form: [], search: [], public: [], filters: {} },
     detailInclude: {},
     invariants: [],
+    acyclic: [],
     hooks: { afterWrite: [], afterDelete: [] },
     scopes: new Map(),
     spec: {} as EntitySpec,

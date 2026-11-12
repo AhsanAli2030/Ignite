@@ -206,8 +206,14 @@ export const StepSchema: z.ZodType<Step> = z.lazy(() =>
         title: z.string(),
         body: z.string().optional(),
         link: z.string().optional(),
+        /** A category the person can filter by in the notification centre ("approvals", "messages"). */
+        kind: z.string().regex(/^[a-z][a-zA-Z0-9-]{0,39}$/).optional(),
       }),
     }),
+    /** Say something in a record's chat (`backend.chat.records`), as the app: "Your driver is on the way". */
+    z.strictObject({ chat: z.strictObject({ say: z.string().min(1), on: z.string().optional() }) }),
+    /** Files a form staged before the record existed (an `attachments` element's token) become that record's. */
+    z.strictObject({ attach: z.strictObject({ stage: ExprSchema, to: z.string() }) }),
     z.strictObject({
       aggregate: z.strictObject({
         entity: Pascal,
@@ -307,18 +313,42 @@ export const EntitySchema = z.strictObject({
       publicKey: Ident.optional(),
       /** Query params the list endpoints accept: `?minPrice=` → `{ field: "nightlyCents", op: "gte" }`. */
       filters: z.record(Ident, z.strictObject({ field: Ident, op: z.enum(['eq', 'gte', 'lte', 'in']) })).optional(),
+      /**
+       * A hand-kept order (a board's cards): `true` adds a system field `rank`, or name a `string?` field. Rows sort by it and
+       * `POST /<entities>/:id/move` places one between two others.
+       */
+      rank: z.union([z.literal(true), Ident]).optional(),
     })
+    .optional(),
+  /** Files on a record (`attachments` element): `true` for images and PDFs, or the rules. */
+  attachments: z
+    .union([
+      z.literal(true),
+      z.strictObject({
+        accept: z.array(z.enum(['image', 'pdf', 'office', 'text', 'archive', 'media'])).min(1).optional(),
+        maxMb: z.number().int().min(1).max(200).optional(),
+        max: z.number().int().min(1).max(200).optional(),
+        /** who may add files (default: the roles that may update the record, and its owner) */
+        add: RoleExpr.optional(),
+        /** who may remove one (default: whoever added it, and the roles that may update the record) */
+        remove: z.union([z.literal('uploader'), RoleExpr]).optional(),
+      }),
+    ])
     .optional(),
   publicWhere: PredicateSchema.optional(),
   detail: z.strictObject({ include: z.record(Ident, z.array(Ident)) }).optional(),
   invariants: z
     .array(
-      z.strictObject({
-        on: z.array(z.enum(['create', 'update', 'delete'])).min(1).optional(),
-        test: PredicateSchema,
-        message: z.string(),
-        status: Status.optional(),
-      }),
+      z.union([
+        z.strictObject({
+          on: z.array(z.enum(['create', 'update', 'delete'])).min(1).optional(),
+          test: PredicateSchema,
+          message: z.string(),
+          status: Status.optional(),
+        }),
+        /** A link between two rows of one entity (a task waiting on a task) may never close a loop. */
+        z.strictObject({ acyclic: z.strictObject({ from: Ident, to: Ident }), message: z.string().optional() }),
+      ]),
     )
     .optional(),
   hooks: z
@@ -352,6 +382,21 @@ export const BackendSchema = z.strictObject({
     .optional(),
   settings: z.record(Ident, SettingSchema).optional(),
   entities: z.array(EntitySchema).min(1),
+  /**
+   * Chat between people (the `chat` element). `direct`: who may start a conversation with whom — a role expression for
+   * roles that talk among themselves, or a pair for two sides. `groups`: who may start a group. `records`: a chat on each
+   * record of an entity for the people on it (`members`: paths to User ids) and staff who may see it. `calls`: voice and
+   * video calls and screen sharing, up to four people.
+   */
+  chat: z
+    .strictObject({
+      direct: z.array(z.union([RoleExpr, z.tuple([RoleExpr, RoleExpr])])).optional(),
+      groups: RoleExpr.optional(),
+      records: z.array(z.strictObject({ entity: Pascal, members: z.array(z.string().regex(/^\$row\./, '"$row.<path to a User id>"')).min(1), staff: RoleExpr.optional() })).optional(),
+      calls: z.union([z.boolean(), z.strictObject({ video: z.boolean().optional(), screen: z.boolean().optional() })]).optional(),
+      files: z.union([z.boolean(), z.strictObject({ accept: z.array(z.enum(['image', 'pdf', 'office', 'text', 'archive', 'media'])).min(1).optional(), maxMb: z.number().int().min(1).max(200).optional() })]).optional(),
+    })
+    .optional(),
 });
 export type BackendSpec = z.infer<typeof BackendSchema>;
 
@@ -801,7 +846,8 @@ function widgetProps(props: Record<string, WidgetProp>, kids: z.ZodType): Record
         t = z.strictObject(widgetProps(k.of, kids));
         break;
       case 'record':
-        t = z.record(z.string(), z.string());
+        // names to words, or to numbers (a limit per column)
+        t = z.record(z.string(), z.union([z.string(), z.number()]));
         break;
       case 'table':
         t = z.array(z.union([z.record(z.string(), z.string()), z.array(z.string())]));
@@ -1074,7 +1120,7 @@ const MenuItemSchema = z.strictObject({
   icon: z.string().optional(),
   roles: RoleExpr.optional(),
   /** a count beside it: the rows of an entity in some states, or "unread" (the signed-in user's unread notifications) */
-  badge: z.union([z.strictObject({ entity: Pascal, states: z.array(Screaming).min(1) }), z.literal('unread')]).optional(),
+  badge: z.union([z.strictObject({ entity: Pascal, states: z.array(Screaming).min(1) }), z.literal('unread'), z.literal('chat')]).optional(),
 });
 
 const NavLinkSchema = z.strictObject({ label: z.string(), page: z.string(), query: z.record(z.string(), z.string()).optional(), icon: IconName.optional() });

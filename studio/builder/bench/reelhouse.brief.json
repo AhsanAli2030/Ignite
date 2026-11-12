@@ -1,0 +1,348 @@
+{
+  "app": {
+    "name": "Reelhouse",
+    "slug": "reelhouse",
+    "oneLiner": "A small video production company plans every production, shares cuts with the brands it films for, and reviews them together by message and video",
+    "audience": "The producers and editors, and the brand clients who commission the films",
+    "locale": "en-GB",
+    "currency": "GBP",
+    "timezone": "Europe/London"
+  },
+  "context": {
+    "persona": "owner",
+    "industry": "Video production company making brand films and adverts",
+    "scale": "Two producers, five editors and camera crew, about fifteen productions a year, each for one client",
+    "today": "Schedules sit in a spreadsheet, cuts go out as download links by email, and feedback comes back in long email threads",
+    "goals": "Every production's tasks planned in order with what waits on what, the scripts, storyboards and cuts kept on the production, and each client reviewing cuts and talking to the team, including video review calls",
+    "depth": "standard",
+    "depthLocked": true
+  },
+  "roles": [
+    {
+      "key": "producer",
+      "label": "Producer",
+      "description": "Plans productions, runs the schedule and approves work before the client sees it",
+      "staff": true,
+      "landsOn": "productionBoard"
+    },
+    {
+      "key": "editor",
+      "label": "Editor",
+      "description": "Works the tasks of their productions and uploads cuts and files",
+      "staff": true,
+      "landsOn": "productionBoard"
+    },
+    {
+      "key": "client",
+      "label": "Client",
+      "description": "A brand that commissioned a film: follows its production, reviews cuts and talks to the team",
+      "staff": false,
+      "landsOn": "myProduction"
+    }
+  ],
+  "records": [
+    {
+      "key": "client",
+      "label": "Client",
+      "description": "A brand the company makes films for",
+      "fields": [
+        {
+          "key": "company",
+          "label": "Company",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "contactName",
+          "label": "Contact",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "Email",
+          "type": "email",
+          "required": true
+        }
+      ]
+    },
+    {
+      "key": "production",
+      "label": "Production",
+      "description": "A film made for one client; its scripts, storyboards and cuts (video files, PDFs, images) are kept on it for the client to review",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "client",
+          "label": "Client",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "client",
+            "many": false
+          }
+        },
+        {
+          "key": "shootDate",
+          "label": "Shoot day",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "deliveryDate",
+          "label": "Delivery",
+          "type": "date",
+          "required": true
+        }
+      ]
+    },
+    {
+      "key": "task",
+      "label": "Task",
+      "description": "One piece of a production's work (script, storyboard, casting, shoot, rough cut, colour grade, sound mix, delivery), with dates, progress and the tasks it waits on; the editor attaches what it produces",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Task",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "production",
+          "label": "Production",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "production",
+            "many": false
+          }
+        },
+        {
+          "key": "startDate",
+          "label": "Starts",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "endDate",
+          "label": "Ends",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "progress",
+          "label": "Progress (%)",
+          "type": "number",
+          "required": false
+        },
+        {
+          "key": "dependsOn",
+          "label": "Waits on",
+          "type": "relation",
+          "required": false,
+          "relation": {
+            "to": "task",
+            "many": true
+          }
+        }
+      ]
+    }
+  ],
+  "lifecycles": [
+    {
+      "record": "task",
+      "states": [
+        {
+          "key": "TODO",
+          "label": "To do"
+        },
+        {
+          "key": "IN_PROGRESS",
+          "label": "In progress"
+        },
+        {
+          "key": "IN_REVIEW",
+          "label": "With the client"
+        },
+        {
+          "key": "APPROVED",
+          "label": "Approved",
+          "final": true
+        }
+      ],
+      "moves": [
+        {
+          "key": "start",
+          "label": "Start",
+          "from": [
+            "TODO"
+          ],
+          "to": "IN_PROGRESS",
+          "roles": [
+            "editor",
+            "producer"
+          ]
+        },
+        {
+          "key": "send",
+          "label": "Send to the client",
+          "from": [
+            "IN_PROGRESS"
+          ],
+          "to": "IN_REVIEW",
+          "roles": [
+            "producer"
+          ]
+        },
+        {
+          "key": "changes",
+          "label": "Ask for changes",
+          "from": [
+            "IN_REVIEW"
+          ],
+          "to": "IN_PROGRESS",
+          "roles": [
+            "client",
+            "producer"
+          ],
+          "needsNote": true
+        },
+        {
+          "key": "approve",
+          "label": "Approve",
+          "from": [
+            "IN_REVIEW"
+          ],
+          "to": "APPROVED",
+          "roles": [
+            "client",
+            "producer"
+          ]
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "text": "A task can't end before it starts, and a task can't wait on itself or on a task that waits on it.",
+      "kind": "validation"
+    },
+    {
+      "text": "Only a producer sends work to the client; the client approves it or asks for changes with a note.",
+      "kind": "permission"
+    },
+    {
+      "text": "A client sees only their own productions: the tasks, the files and the conversation.",
+      "kind": "permission"
+    }
+  ],
+  "screens": [
+    {
+      "key": "productionBoard",
+      "title": "Production board",
+      "roles": [
+        "producer",
+        "editor"
+      ],
+      "purpose": "Every task of every production by where it is, dragged along as the work moves",
+      "kind": "board"
+    },
+    {
+      "key": "schedule",
+      "title": "Schedule",
+      "roles": [
+        "producer",
+        "editor"
+      ],
+      "purpose": "All tasks on a timeline with what waits on what, to see what slips and what it holds up",
+      "kind": "calendar"
+    },
+    {
+      "key": "productions",
+      "title": "Productions",
+      "roles": [
+        "producer",
+        "editor"
+      ],
+      "purpose": "The productions, each with its tasks, its files and its conversation with the client",
+      "kind": "list"
+    },
+    {
+      "key": "myProduction",
+      "title": "My production",
+      "roles": [
+        "client"
+      ],
+      "purpose": "The client's production: where each task is, the cuts to review, and a conversation (and video review calls) with the team",
+      "kind": "record"
+    },
+    {
+      "key": "messages",
+      "title": "Messages",
+      "roles": [
+        "producer",
+        "editor",
+        "client"
+      ],
+      "purpose": "Conversations within the team and with clients, with video calls for reviews",
+      "kind": "list"
+    }
+  ],
+  "notifications": [
+    {
+      "when": "A task is sent to the client",
+      "to": "The client"
+    },
+    {
+      "when": "The client asks for changes",
+      "to": "The producer and the editors"
+    },
+    {
+      "when": "A task is approved",
+      "to": "The producers"
+    }
+  ],
+  "reports": [],
+  "design": {
+    "direction": "Studio designs an original look",
+    "palette": {
+      "canvas": "",
+      "ink": "",
+      "accent": ""
+    },
+    "typeface": {
+      "heading": "",
+      "body": ""
+    },
+    "density": "compact",
+    "corners": "sharp",
+    "darkMode": true,
+    "fromPerson": false
+  },
+  "demo": {
+    "personas": [
+      {
+        "name": "Maya",
+        "role": "producer",
+        "story": "Runs the schedule; checks each morning what slipped and what it holds up."
+      },
+      {
+        "name": "Felix",
+        "role": "editor",
+        "story": "Cuts three productions at once and uploads rough cuts for review."
+      },
+      {
+        "name": "Grace",
+        "role": "client",
+        "story": "Marketing lead at a coffee brand; reviews the cuts and joins video review calls."
+      }
+    ],
+    "volume": "medium"
+  },
+  "openQuestions": []
+}

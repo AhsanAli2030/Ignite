@@ -1516,6 +1516,11 @@ function directionText(look: (LookFile & { seed?: Record<string, string> | null 
     line('Lists', seed.list),
     line('Record pages', seed.record),
     line('Forms', seed.form),
+    line('Conversations', seed.chat),
+    line('Boards', seed.board),
+    line('Plans with dates', seed.plan),
+    line('Notifications page', seed.inbox),
+    line('Files on records', seed.files),
     words ? '' : line('Character', seed.character),
   ].filter(Boolean).join('\n');
 }

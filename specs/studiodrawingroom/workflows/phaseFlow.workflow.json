@@ -1,0 +1,59 @@
+{"kind": "stateMachine", "name": "phaseFlow", "label": "Phase", "subject": "Phase", "initial": "PLANNED", "states": ["PLANNED", "IN_PROGRESS", "WITH_CLIENT", "SIGNED_OFF"], "final": ["SIGNED_OFF"], "transitions": [
+  {"action": "start", "label": "Start", "from": ["PLANNED"], "to": "IN_PROGRESS", "roles": "ARCHITECT|PRINCIPAL", "effects": [
+    {"if": {"$row.owner": {"isNull": true}}, "then": [{"set": {"owner": "$actor.id"}}]}
+  ]},
+  {"action": "share", "label": "Share with the client", "from": ["IN_PROGRESS"], "to": "WITH_CLIENT", "roles": "ARCHITECT|PRINCIPAL", "effects": [
+    {"set": {"sharedAt": "$now"}},
+    {"find": "Project", "id": "$row.project", "as": "proj"},
+    {"find": "Client", "id": "$proj.client", "as": "cl"},
+    {"notify": {
+      "to": "$cl.user",
+      "title": "{title} is ready for you to review",
+      "link": "myProject",
+      "kind": "approvals"
+    }},
+    {"chat": {"say": "{title} has been shared with you for review.", "on": "$proj"}}
+  ]},
+  {
+    "action": "revise",
+    "label": "Back for changes",
+    "from": ["WITH_CLIENT"],
+    "to": "IN_PROGRESS",
+    "roles": "PRINCIPAL|CLIENT",
+    "pre": {"requireNote": "What needs to change?"},
+    "effects": [
+      {"set": {"changeNote": "$note"}},
+      {"if": {"$row.owner": {"isNull": false}}, "then": [
+        {"notify": {
+          "to": "$row.owner",
+          "title": "{title} was sent back",
+          "body": "{$note}",
+          "link": "studioBoard",
+          "kind": "approvals"
+        }}
+      ]},
+      {"notify": {
+        "to": {"roles": ["PRINCIPAL"]},
+        "title": "{title} was sent back for changes",
+        "body": "{$note}",
+        "link": "studioBoard",
+        "kind": "approvals"
+      }}
+    ],
+    "ui": {"noteLabel": "Changes needed"}
+  },
+  {
+    "action": "signOff",
+    "label": "Sign off",
+    "from": ["WITH_CLIENT"],
+    "to": "SIGNED_OFF",
+    "roles": "PRINCIPAL",
+    "effects": [
+      {"set": {"signedOffAt": "$now", "progress": 100}},
+      {"if": {"$row.owner": {"isNull": false}}, "then": [
+        {"notify": {"to": "$row.owner", "title": "{title} was signed off", "link": "studioBoard", "kind": "approvals"}}
+      ]}
+    ],
+    "ui": {"confirm": "Sign off this phase?"}
+  }
+]}

@@ -1,0 +1,998 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Ever After Planning",
+      "kind": "home",
+      "about": "Public front door of the studio: a short story of how the three planners plan each wedding in order, with a Sign in link for couples and planners",
+      "custom": true
+    },
+    {
+      "id": "about",
+      "surface": "site",
+      "path": "/about",
+      "title": "The studio",
+      "kind": "content",
+      "about": "Who the planners are and how the studio works with one couple per wedding"
+    },
+    {
+      "id": "how-we-work",
+      "surface": "site",
+      "path": "/how-we-work",
+      "title": "How we plan",
+      "kind": "content",
+      "about": "Explains that every to-do is arranged in order, then handed to the couple to decide, and that contracts, quotes and ideas sit on the wedding"
+    },
+    {
+      "id": "privacy",
+      "surface": "site",
+      "path": "/privacy",
+      "title": "Privacy",
+      "kind": "content",
+      "about": "How couples' details and wedding files are kept and who at the studio can see them"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for planners and couples; couples are invited by their planner so there is no self sign-up"
+    },
+    {
+      "id": "our-wedding",
+      "surface": "couple",
+      "path": "/our-wedding",
+      "title": "Our wedding",
+      "roles": "COUPLE",
+      "kind": "record",
+      "entity": "Wedding",
+      "about": "The couple's own wedding: date, venue and budget, the to-dos waiting on their decision first, then what is arranged, with its to-dos and quotes",
+      "lead": "Your day, your planner and everything arranged so far",
+      "custom": true
+    },
+    {
+      "id": "couple-dashboard",
+      "surface": "couple",
+      "path": "/our-wedding/overview",
+      "title": "At a glance",
+      "roles": "COUPLE",
+      "kind": "dashboard",
+      "about": "Days to go, how many to-dos are booked versus still being arranged, decisions waiting on the couple and a progress chart of their to-dos"
+    },
+    {
+      "id": "couple-todos",
+      "surface": "couple",
+      "path": "/our-wedding/todos",
+      "title": "Our to-dos",
+      "roles": "COUPLE",
+      "kind": "list",
+      "entity": "Todo",
+      "about": "All to-dos of the couple's wedding with state, dates and progress, filtered by state",
+      "lead": "Everything to arrange for your wedding, in order",
+      "empty": "Your planner hasn't added any to-dos yet; they will appear here as planning starts."
+    },
+    {
+      "id": "couple-todo",
+      "surface": "couple",
+      "path": "/our-wedding/todos/[id]",
+      "title": "To-do",
+      "roles": "COUPLE",
+      "kind": "record",
+      "entity": "Todo",
+      "about": "One to-do with its dates, progress, quotes attached and the buttons to book it or send it back to the planner with a note",
+      "lead": "What is being arranged and what your planner needs from you"
+    },
+    {
+      "id": "couple-decisions",
+      "surface": "couple",
+      "path": "/our-wedding/decisions",
+      "title": "Waiting on you",
+      "roles": "COUPLE",
+      "kind": "list",
+      "entity": "Todo",
+      "about": "Only to-dos in Couple to decide, so the couple can open each one and book it or send it back",
+      "lead": "Decisions your planner is waiting for",
+      "empty": "Nothing needs deciding right now. We'll tell you when your planner has something for you."
+    },
+    {
+      "id": "couple-quotes",
+      "surface": "couple",
+      "path": "/our-wedding/quotes",
+      "title": "Quotes",
+      "roles": "COUPLE",
+      "kind": "list",
+      "entity": "Quote",
+      "about": "Supplier quotes attached to the couple's to-dos, with supplier, amount and valid-until date",
+      "lead": "Supplier quotes your planner has gathered",
+      "empty": "No quotes have been shared yet."
+    },
+    {
+      "id": "couple-quote",
+      "surface": "couple",
+      "path": "/our-wedding/quotes/[id]",
+      "title": "Quote",
+      "roles": "COUPLE",
+      "kind": "record",
+      "entity": "Quote",
+      "about": "A quote with its supplier, amount, notes, validity and the to-do it belongs to",
+      "lead": "One supplier's quote for a to-do"
+    },
+    {
+      "id": "couple-messages",
+      "surface": "couple",
+      "path": "/our-wedding/messages",
+      "title": "Messages",
+      "roles": "COUPLE",
+      "kind": "messages",
+      "about": "The couple's conversation with their planner"
+    },
+    {
+      "id": "couple-inbox",
+      "surface": "couple",
+      "path": "/our-wedding/notifications",
+      "title": "Updates",
+      "roles": "COUPLE",
+      "kind": "inbox",
+      "about": "Notices such as a to-do waiting on the couple's decision"
+    },
+    {
+      "id": "couple-settings",
+      "surface": "couple",
+      "path": "/our-wedding/settings",
+      "title": "Your details",
+      "roles": "COUPLE",
+      "kind": "settings",
+      "about": "The couple's profile, contact details and password",
+      "lead": "How the studio reaches you"
+    },
+    {
+      "id": "planning-board",
+      "surface": "studio",
+      "path": "/studio",
+      "title": "Planning board",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "dashboard",
+      "about": "Every to-do of every wedding in columns Not started, Arranging, Couple to decide and Booked, moved along with the state buttons; filter by wedding or planner",
+      "custom": true
+    },
+    {
+      "id": "studio-dashboard",
+      "surface": "studio",
+      "path": "/studio/overview",
+      "title": "Studio overview",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "dashboard",
+      "about": "KPIs for to-dos overdue, waiting on couples and booked this month, weddings coming up, and charts of to-dos by state and weddings by month"
+    },
+    {
+      "id": "timeline",
+      "surface": "studio",
+      "path": "/studio/timeline",
+      "title": "Timeline",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "dashboard",
+      "about": "All to-dos on a timeline up to each wedding day with what waits on what, late ones highlighted",
+      "custom": true
+    },
+    {
+      "id": "weddings",
+      "surface": "studio",
+      "path": "/studio/weddings",
+      "title": "Weddings",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "list",
+      "entity": "Wedding",
+      "about": "Weddings by date with couple, venue and planner; search and filter by planner",
+      "lead": "Every wedding the studio is planning",
+      "empty": "No weddings yet. Add the first one for a couple."
+    },
+    {
+      "id": "wedding",
+      "surface": "studio",
+      "path": "/studio/weddings/[id]",
+      "title": "Wedding",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "record",
+      "entity": "Wedding",
+      "about": "A wedding with couple, venue, date and budget, its to-dos and their quotes",
+      "lead": "One wedding with its to-dos and quotes",
+      "custom": true
+    },
+    {
+      "id": "wedding-new",
+      "surface": "studio",
+      "path": "/studio/weddings/new",
+      "title": "New wedding",
+      "roles": "ADMIN|LEAD",
+      "kind": "form",
+      "entity": "Wedding",
+      "about": "Create a wedding for a couple with venue, date, planner and budget",
+      "lead": "Set up a couple's wedding"
+    },
+    {
+      "id": "wedding-edit",
+      "surface": "studio",
+      "path": "/studio/weddings/[id]/edit",
+      "title": "Edit wedding",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "form",
+      "entity": "Wedding",
+      "about": "Edit the wedding's venue, date, planner and budget",
+      "lead": "Change the details of this wedding"
+    },
+    {
+      "id": "todos",
+      "surface": "studio",
+      "path": "/studio/todos",
+      "title": "To-dos",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "list",
+      "entity": "Todo",
+      "about": "All to-dos with wedding, dates, state and progress; filter by state and due date",
+      "lead": "Every to-do across all weddings",
+      "empty": "No to-dos yet. Add one to a wedding."
+    },
+    {
+      "id": "todo",
+      "surface": "studio",
+      "path": "/studio/todos/[id]",
+      "title": "To-do",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "record",
+      "entity": "Todo",
+      "about": "One to-do with its state moves (start, ask the couple, book), any note the couple sent back, and its quotes",
+      "lead": "Dates, progress, quotes and the next move"
+    },
+    {
+      "id": "todo-new",
+      "surface": "studio",
+      "path": "/studio/todos/new",
+      "title": "New to-do",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "form",
+      "entity": "Todo",
+      "about": "Create a to-do for a wedding with start and due dates",
+      "lead": "Add something to arrange for a wedding"
+    },
+    {
+      "id": "todo-edit",
+      "surface": "studio",
+      "path": "/studio/todos/[id]/edit",
+      "title": "Edit to-do",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "form",
+      "entity": "Todo",
+      "about": "Edit a to-do's title, description, dates and progress",
+      "lead": "Change dates or progress"
+    },
+    {
+      "id": "couples",
+      "surface": "studio",
+      "path": "/studio/couples",
+      "title": "Couples",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "list",
+      "entity": "Couple",
+      "about": "Couples with names, email and phone, searchable",
+      "lead": "The couples who hired the studio",
+      "empty": "No couples yet. Add the first couple."
+    },
+    {
+      "id": "couple",
+      "surface": "studio",
+      "path": "/studio/couples/[id]",
+      "title": "Couple",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "record",
+      "entity": "Couple",
+      "about": "A couple's contact details and the weddings planned for them",
+      "lead": "Contact details and their wedding"
+    },
+    {
+      "id": "couple-new",
+      "surface": "studio",
+      "path": "/studio/couples/new",
+      "title": "New couple",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "form",
+      "entity": "Couple",
+      "about": "Create a couple with names, email and phone",
+      "lead": "Add a couple to the studio"
+    },
+    {
+      "id": "couple-edit",
+      "surface": "studio",
+      "path": "/studio/couples/[id]/edit",
+      "title": "Edit couple",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "form",
+      "entity": "Couple",
+      "about": "Edit a couple's names, email and phone",
+      "lead": "Update contact details"
+    },
+    {
+      "id": "suppliers",
+      "surface": "studio",
+      "path": "/studio/suppliers",
+      "title": "Suppliers",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "list",
+      "entity": "Supplier",
+      "about": "Suppliers by category with contact details; filter by category",
+      "lead": "Venues, caterers, florists and others the studio quotes from",
+      "empty": "No suppliers yet. Add one to attach quotes."
+    },
+    {
+      "id": "supplier",
+      "surface": "studio",
+      "path": "/studio/suppliers/[id]",
+      "title": "Supplier",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "record",
+      "entity": "Supplier",
+      "about": "A supplier's category, contact details and quotes given",
+      "lead": "Contact details and quotes from this supplier"
+    },
+    {
+      "id": "supplier-new",
+      "surface": "studio",
+      "path": "/studio/suppliers/new",
+      "title": "New supplier",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "form",
+      "entity": "Supplier",
+      "about": "Create a supplier with category and contact details",
+      "lead": "Add a supplier"
+    },
+    {
+      "id": "quotes",
+      "surface": "studio",
+      "path": "/studio/quotes",
+      "title": "Quotes",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "list",
+      "entity": "Quote",
+      "about": "All quotes with supplier, to-do, amount and valid-until date; filter by supplier",
+      "lead": "Supplier quotes attached to to-dos",
+      "empty": "No quotes yet. Attach one from a to-do."
+    },
+    {
+      "id": "quote",
+      "surface": "studio",
+      "path": "/studio/quotes/[id]",
+      "title": "Quote",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "record",
+      "entity": "Quote",
+      "about": "A quote with supplier, to-do, amount, notes and validity",
+      "lead": "One quote"
+    },
+    {
+      "id": "quote-new",
+      "surface": "studio",
+      "path": "/studio/quotes/new",
+      "title": "New quote",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "form",
+      "entity": "Quote",
+      "about": "Create a quote for a to-do from a supplier with amount and validity",
+      "lead": "Attach a supplier's quote to a to-do"
+    },
+    {
+      "id": "studio-messages",
+      "surface": "studio",
+      "path": "/studio/messages",
+      "title": "Messages",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "messages",
+      "about": "Conversations between planners and with couples"
+    },
+    {
+      "id": "studio-inbox",
+      "surface": "studio",
+      "path": "/studio/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "inbox",
+      "about": "Notices such as a couple sending a to-do back or booking one"
+    },
+    {
+      "id": "studio-settings",
+      "surface": "studio",
+      "path": "/studio/settings",
+      "title": "Settings",
+      "roles": "ADMIN|LEAD|PLANNER",
+      "kind": "settings",
+      "about": "The signed-in planner's profile and password",
+      "lead": "Your profile and password"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "couple": {
+      "layout": "account",
+      "access": "COUPLE",
+      "basePath": "/our-wedding",
+      "home": "our-wedding",
+      "menu": "couple"
+    },
+    "studio": {
+      "layout": "console",
+      "access": "ADMIN|LEAD|PLANNER",
+      "basePath": "/studio",
+      "home": "planning-board",
+      "menu": "studio"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Heart"
+        }
+      ],
+      "byRole": {
+        "COUPLE": [
+          {
+            "label": "Our wedding",
+            "page": "our-wedding",
+            "icon": "HeartHandshake"
+          },
+          {
+            "label": "Waiting on you",
+            "page": "couple-decisions",
+            "icon": "CircleHelp"
+          },
+          {
+            "label": "Quotes",
+            "page": "couple-quotes",
+            "icon": "ReceiptText"
+          },
+          {
+            "label": "Your planner",
+            "page": "couple-messages",
+            "icon": "MessageCircleHeart"
+          },
+          {
+            "label": "Your details",
+            "page": "couple-settings",
+            "icon": "Settings"
+          }
+        ],
+        "PLANNER": [
+          {
+            "label": "Planning board",
+            "page": "planning-board",
+            "icon": "KanbanSquare"
+          },
+          {
+            "label": "My weddings",
+            "page": "weddings",
+            "icon": "Cake"
+          },
+          {
+            "label": "Messages",
+            "page": "studio-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Settings",
+            "page": "studio-settings",
+            "icon": "Settings"
+          }
+        ],
+        "LEAD": [
+          {
+            "label": "Planning board",
+            "page": "planning-board",
+            "icon": "KanbanSquare"
+          },
+          {
+            "label": "Timeline",
+            "page": "timeline",
+            "icon": "GanttChart"
+          },
+          {
+            "label": "Weddings",
+            "page": "weddings",
+            "icon": "Cake"
+          },
+          {
+            "label": "Messages",
+            "page": "studio-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Settings",
+            "page": "studio-settings",
+            "icon": "Settings"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Studio overview",
+            "page": "studio-dashboard",
+            "icon": "ChartNoAxesCombined"
+          },
+          {
+            "label": "Planning board",
+            "page": "planning-board",
+            "icon": "KanbanSquare"
+          },
+          {
+            "label": "Weddings",
+            "page": "weddings",
+            "icon": "Cake"
+          },
+          {
+            "label": "Settings",
+            "page": "studio-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Ever After Planning",
+    "about": "A small wedding planning studio: every to-do in order, every quote and idea kept on the wedding.",
+    "columns": [
+      {
+        "title": "Studio",
+        "links": [
+          {
+            "label": "The studio",
+            "page": "about"
+          },
+          {
+            "label": "How we plan",
+            "page": "how-we-work"
+          },
+          {
+            "label": "Privacy",
+            "page": "privacy"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "studio": [
+      {
+        "label": "Planning",
+        "items": [
+          {
+            "label": "Planning board",
+            "page": "planning-board",
+            "icon": "KanbanSquare",
+            "badge": {
+              "entity": "Todo",
+              "states": [
+                "WITH_COUPLE"
+              ]
+            }
+          },
+          {
+            "label": "Timeline",
+            "page": "timeline",
+            "icon": "GanttChart"
+          },
+          {
+            "label": "Overview",
+            "page": "studio-dashboard",
+            "icon": "ChartNoAxesCombined"
+          },
+          {
+            "label": "To-dos",
+            "page": "todos",
+            "icon": "ListChecks"
+          }
+        ]
+      },
+      {
+        "label": "Weddings",
+        "items": [
+          {
+            "label": "Weddings",
+            "page": "weddings",
+            "icon": "Cake"
+          },
+          {
+            "label": "Couples",
+            "page": "couples",
+            "icon": "Users"
+          },
+          {
+            "label": "Quotes",
+            "page": "quotes",
+            "icon": "ReceiptText"
+          },
+          {
+            "label": "Suppliers",
+            "page": "suppliers",
+            "icon": "Store"
+          }
+        ]
+      },
+      {
+        "label": "Talk",
+        "items": [
+          {
+            "label": "Messages",
+            "page": "studio-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Notifications",
+            "page": "studio-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "studio-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ],
+    "couple": [
+      {
+        "label": "Our wedding",
+        "items": [
+          {
+            "label": "Our wedding",
+            "page": "our-wedding",
+            "icon": "HeartHandshake"
+          },
+          {
+            "label": "At a glance",
+            "page": "couple-dashboard",
+            "icon": "Sparkles"
+          },
+          {
+            "label": "Waiting on you",
+            "page": "couple-decisions",
+            "icon": "CircleHelp",
+            "badge": {
+              "entity": "Todo",
+              "states": [
+                "WITH_COUPLE"
+              ]
+            }
+          },
+          {
+            "label": "Our to-dos",
+            "page": "couple-todos",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Quotes",
+            "page": "couple-quotes",
+            "icon": "ReceiptText"
+          }
+        ]
+      },
+      {
+        "label": "Talk",
+        "items": [
+          {
+            "label": "Your planner",
+            "page": "couple-messages",
+            "icon": "MessageCircleHeart"
+          },
+          {
+            "label": "Updates",
+            "page": "couple-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Your details",
+            "page": "couple-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Couple": {
+        "name": "Couple",
+        "plural": "Couples",
+        "icon": "Users"
+      },
+      "Supplier": {
+        "name": "Supplier",
+        "plural": "Suppliers",
+        "icon": "Store"
+      },
+      "Wedding": {
+        "name": "Wedding",
+        "plural": "Weddings",
+        "icon": "Cake"
+      },
+      "Todo": {
+        "name": "To-do",
+        "plural": "To-dos",
+        "icon": "ListChecks"
+      },
+      "Quote": {
+        "name": "Quote",
+        "plural": "Quotes",
+        "icon": "ReceiptText"
+      }
+    },
+    "states": {
+      "todoFlow": {
+        "OPEN": {
+          "text": "Not started",
+          "tone": "muted",
+          "customerText": "Not started yet",
+          "icon": "Circle"
+        },
+        "ARRANGING": {
+          "text": "Arranging",
+          "tone": "info",
+          "customerText": "Your planner is arranging this",
+          "icon": "Hammer"
+        },
+        "WITH_COUPLE": {
+          "text": "Couple to decide",
+          "tone": "warning",
+          "customerText": "Waiting on you",
+          "icon": "CircleHelp"
+        },
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "success",
+          "customerText": "Booked",
+          "icon": "CheckCheck"
+        }
+      }
+    },
+    "enums": {
+      "Supplier.category": {
+        "VENUE": {
+          "text": "Venue",
+          "icon": "Landmark"
+        },
+        "CATERING": {
+          "text": "Catering",
+          "icon": "UtensilsCrossed"
+        },
+        "FLORIST": {
+          "text": "Florist",
+          "icon": "Flower2"
+        },
+        "MUSIC": {
+          "text": "Music",
+          "icon": "Music"
+        },
+        "PHOTO": {
+          "text": "Photography",
+          "icon": "Camera"
+        },
+        "STATIONERY": {
+          "text": "Stationery",
+          "icon": "Mail"
+        },
+        "OTHER": {
+          "text": "Other",
+          "icon": "Ellipsis"
+        }
+      }
+    },
+    "fields": {
+      "Wedding.weddingDate": "Wedding day",
+      "Todo.startDate": "Starts",
+      "Todo.dueDate": "Due",
+      "Todo.progress": "Progress (%)",
+      "Todo.rethinkNote": "Couple's note"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "COUPLE": "our-wedding",
+      "ADMIN": "planning-board",
+      "LEAD": "planning-board",
+      "PLANNER": "planning-board",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Couple": {
+      "api": {
+        "list": "ADMIN|LEAD|PLANNER",
+        "detail": "ADMIN|LEAD|PLANNER|COUPLE",
+        "create": "ADMIN|LEAD|PLANNER",
+        "update": "ADMIN|LEAD|PLANNER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "names",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "names",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "names",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "weddings": [
+            "title",
+            "venue",
+            "weddingDate"
+          ]
+        }
+      }
+    },
+    "Supplier": {
+      "api": {
+        "list": "ADMIN|LEAD|PLANNER",
+        "detail": "ADMIN|LEAD|PLANNER",
+        "create": "ADMIN|LEAD|PLANNER",
+        "update": "ADMIN|LEAD|PLANNER",
+        "delete": "ADMIN|LEAD"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "category",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "name",
+          "category",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "quotes": [
+            "reference",
+            "amount",
+            "validUntil"
+          ]
+        }
+      }
+    },
+    "Wedding": {
+      "api": {
+        "list": "ADMIN|LEAD|PLANNER|COUPLE",
+        "detail": "ADMIN|LEAD|PLANNER|COUPLE",
+        "create": "ADMIN|LEAD",
+        "update": "ADMIN|LEAD|PLANNER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "title",
+          "couple",
+          "venue",
+          "weddingDate",
+          "planner"
+        ],
+        "form": [
+          "title",
+          "couple",
+          "planner",
+          "venue",
+          "weddingDate",
+          "budget"
+        ],
+        "search": [
+          "code",
+          "title",
+          "venue"
+        ],
+        "dateField": "weddingDate"
+      },
+      "detail": {
+        "include": {
+          "todos": [
+            "title",
+            "startDate",
+            "dueDate",
+            "progress"
+          ]
+        }
+      }
+    },
+    "Todo": {
+      "api": {
+        "list": "ADMIN|LEAD|PLANNER|COUPLE",
+        "detail": "ADMIN|LEAD|PLANNER|COUPLE",
+        "create": "ADMIN|LEAD|PLANNER",
+        "update": "ADMIN|LEAD|PLANNER",
+        "delete": "ADMIN|LEAD"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "wedding",
+          "startDate",
+          "dueDate",
+          "progress"
+        ],
+        "form": [
+          "title",
+          "wedding",
+          "description",
+          "startDate",
+          "dueDate",
+          "progress"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "dueDate"
+      },
+      "detail": {
+        "include": {
+          "quotes": [
+            "reference",
+            "supplier",
+            "amount",
+            "validUntil"
+          ]
+        }
+      }
+    },
+    "Quote": {
+      "api": {
+        "list": "ADMIN|LEAD|PLANNER|COUPLE",
+        "detail": "ADMIN|LEAD|PLANNER|COUPLE",
+        "create": "ADMIN|LEAD|PLANNER",
+        "update": "ADMIN|LEAD|PLANNER",
+        "delete": "ADMIN|LEAD"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "todo",
+          "supplier",
+          "amount",
+          "validUntil"
+        ],
+        "form": [
+          "todo",
+          "supplier",
+          "amount",
+          "validUntil",
+          "notes"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    }
+  }
+}

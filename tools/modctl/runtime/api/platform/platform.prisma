@@ -10,11 +10,16 @@ model Notification {
   link      String?
   entity    String?
   recordId  String?
+  /// a category the person can filter by (notify.kind)
+  kind      String?   @db.VarChar(40)
+  /// who caused it (a User id; no relation, so removing that person keeps the history)
+  actorId   String?
   readAt    DateTime?
   createdAt DateTime  @default(now())
 
   @@index([userId, readAt])
   @@index([userId, createdAt])
+  @@index([userId, kind])
 }
 
 model AppSequence {

@@ -7,6 +7,11 @@
  * Output: seed/users.json (one person per role, plus a user per row for entities that belong to a
  * user, e.g. Patient.user) and seed/catalog.json (rows by natural key, or a fixed `id` when the entity
  * has no unique string field). Scenarios are left alone.
+ *
+ * The words people read (a row's name, title, a line about it) come from lists that suit any business, so a
+ * wedding planner's tasks would read "Set up the new workstation". `names` (seed/names.json: entity → field →
+ * values, written for the business, e.g. by Studio) replaces them in order; every other value stays as it was.
+ * `nameable` in the result lists the fields that drew from the lists, so a caller knows which to ask for.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,7 +31,11 @@ export interface AutoseedOpts {
   /** Names for the demo user of each role (Studio passes the brief's personas). */
   people?: { role: string; name: string }[];
   password?: string;
+  /** Values for the fields people read, by entity and field (seed/names.json), used in order instead of the word lists. */
+  names?: SeedNames;
 }
+
+export type SeedNames = Record<string, Record<string, string[]>>;
 
 export interface AutoseedResult {
   users: SeedUser[];
@@ -34,6 +43,12 @@ export interface AutoseedResult {
   counts: Record<string, number>;
   /** Entities left out, and why. */
   skipped: Record<string, string>;
+  /**
+   * The fields filled from the word lists, by entity: how many rows, which fields are long text, the role of the
+   * people who sign in that its rows belong to (the first row is that role's demo person's), and, for each relation
+   * to another entity listed here, the row (by index, -1 for none) each row points at.
+   */
+  nameable: Record<string, { rows: number; fields: string[]; long?: string[]; owner?: string; links?: Record<string, { record: string; rows: number[] }> }>;
 }
 
 const ROWS: Record<Volume, number> = { small: 6, medium: 14, large: 36 };
@@ -177,6 +192,46 @@ function boundsOf(e: EntityModel, name: string): { min?: number; max?: number } 
   return out;
 }
 
+/** A relative date in minutes from today's midnight ("now+3d@10:30"); null for anything else. */
+function relMinutes(v: unknown): number | null {
+  const m = typeof v === 'string' ? /^now([+-]\d+)d(?:@(\d\d):(\d\d))?$/.exec(v) : null;
+  return m ? Number(m[1]) * 1440 + (m[2] ? Number(m[2]) * 60 + Number(m[3]) : 0) : null;
+}
+
+/**
+ * A row's dates agree with the entity's own tests that compare two of them (`$row.dueOn` at least `$row.startsOn`). The
+ * dates are drawn one by one, so about a third of the rows broke the app's rules, and the app then refused every
+ * edit to them ("can't be due before it starts") until someone fixed the dates by hand. Swapped when wrong; a strict
+ * test the swap leaves equal moves the later date a day on.
+ */
+function orderDates(row: Row, e: EntityModel): void {
+  for (const inv of e.invariants ?? []) {
+    const test = (inv as { test?: Record<string, unknown> }).test;
+    if (!test || typeof test !== 'object') continue;
+    for (const [lhs, cond] of Object.entries(test)) {
+      const a = /^\$row\.(\w+)$/.exec(lhs)?.[1];
+      if (!a || !cond || typeof cond !== 'object') continue;
+      for (const [op, rhs] of Object.entries(cond as Record<string, unknown>)) {
+        const b = typeof rhs === 'string' ? /^\$row\.(\w+)$/.exec(rhs)?.[1] : undefined;
+        if (!b || !['gte', 'gt', 'lte', 'lt'].includes(op)) continue;
+        const [late, early] = op === 'gte' || op === 'gt' ? [a, b] : [b, a];
+        const strict = op === 'gt' || op === 'lt';
+        const holds = () => {
+          const l = relMinutes(row[late]);
+          const x = relMinutes(row[early]);
+          return l === null || x === null || (strict ? l > x : l >= x);
+        };
+        if (holds()) continue;
+        [row[late], row[early]] = [row[early], row[late]];
+        if (!holds()) {
+          const m = /^now([+-]\d+)d(@\d\d:\d\d)?$/.exec(String(row[late]))!;
+          row[late] = rel(Number(m[1]) + 1, m[2]?.slice(1));
+        }
+      }
+    }
+  }
+}
+
 const TIER_NAMES = ['Standard', 'Comfort', 'Premium', 'Priority', 'Express', 'Plus'];
 
 /** What a customer picks between reads as a real choice, in words that suit any on-demand business. */
@@ -284,6 +339,7 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
 
   const catalog: Record<string, Row[]> = {};
   const skipped: Record<string, string> = {};
+  const nameable: AutoseedResult['nameable'] = {};
 
   for (const e of order(model)) {
     // a request or an offer only exists because someone asked: it can't be made up and still obey the rules
@@ -346,6 +402,7 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
     };
 
     const stamps = stream(`${model.name}:${e.name}:stamps`);
+    const copies = e.fields.flatMap((f) => { const c = copyOf(e, f, model); return c ? [[f, c] as const] : []; });
     const rows: Row[] = [];
     for (let i = 0; i < count; i++) {
       const row: Row = {};
@@ -403,6 +460,9 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
         if (f.optional && !must.has(f.name) && !always.has(`${e.name}.${f.name}`) && !(booked && (START_MOMENT.test(f.name.toLowerCase()) || END_MOMENT.test(f.name.toLowerCase()))) && !r.chance(0.8)) continue;
         if (f.default !== undefined && r.chance(0.5)) continue;
         let v = f === hoursField ? hoursValue : value(f, { r, i, who, person, thing, Label, model, e, offset, span, startClock, lasts, owner });
+        // the business's own words for it, in order (drawn after the list's, so every other value stays the same)
+        const given = typeof v === 'string' && wordsField(f, person) ? opts.names?.[e.name]?.[f.name]?.filter((x) => typeof x === 'string' && x.trim()) : undefined;
+        if (given?.length) v = clip(given[rows.length % given.length], f);
         if (typeof v === 'number' && f !== hoursField && (f.type === 'int' || f.type === 'money')) {
           const b = boundsOf(e, f.name);
           // only a value outside what the entity allows is replaced
@@ -411,6 +471,11 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
           if ((b.min !== undefined && v < b.min) || (b.max !== undefined && v > b.max)) v = r.int(Math.ceil(lo), Math.floor(hi));
         }
         if (v !== undefined) row[f.name] = unique(f, v, i);
+      }
+      // a copy of a related row's words says what that row says (a reservation of "Harbour Loft" reads "Harbour Loft")
+      for (const [f, c] of copies) {
+        const v = row[f.name] === undefined ? undefined : copied(c, row, catalog, users, model);
+        if (v !== undefined) row[f.name] = unique(f, clip(v, f), i);
       }
       // derived after the rest: a slug from the row's own name or title
       for (const f of e.fields) {
@@ -433,22 +498,50 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
           if (parent?.length) row[n] = parent[(i + attempt + r.int(0, parent.length - 1)) % parent.length][naturalKey(model.entity.get(f.target!)!) ?? 'id'];
         }
       }
-      if (clash() >= 0) continue;
+      // links that may not close a loop (`acyclic`) always point from a later row to an earlier one, so they never do
+      let loops = false;
+      for (const a of e.acyclic) {
+        const ff = e.field.get(a.from);
+        const tf = e.field.get(a.to);
+        if (ff?.type !== 'relation' || tf?.type !== 'relation' || ff.target !== tf.target) continue;
+        const pool = catalog[ff.target!] ?? [];
+        const k = naturalKey(model.entity.get(ff.target!)!) ?? 'id';
+        const ia = pool.findIndex((x) => x[k] === row[a.from]);
+        const ib = pool.findIndex((x) => x[k] === row[a.to]);
+        if (ia < 0 || ib < 0) continue;
+        if (ia === ib) loops = true;
+        else if (ia < ib) [row[a.from], row[a.to]] = [row[a.to], row[a.from]];
+      }
+      if (loops || clash() >= 0) continue;
       groups.forEach((g, gi) => { const k = groupKey(g, row, e); if (k !== null) taken[gi].add(k); });
       if (states.length) row.state = states[rows.length % states.length];
       if (states.length && wf) stampRow(row, wf, e, stamps);
+      orderDates(row, e);
       if (!key) row.id = `seed-${slugify(words(e.name))}-${rows.length + 1}`;
       else if (row[key] === undefined) row[key] = unique(e.field.get(key)!, `${slugify(Label)}-${rows.length + 1}`, i);
       rows.push(row);
     }
     separateOverlaps(e, rows, catalog, model);
     catalog[e.name] = rows;
+    const wordy = e.fields.filter((f) => wordsField(f, person) && !copies.some(([x]) => x === f) && rows.some((x) => typeof x[f.name] === 'string')).map((f) => f.name);
+    const long = wordy.filter((n) => e.field.get(n)?.type === 'text');
+    // which row of a named parent each row belongs to (by index; names never change which), so its words can name its own
+    const links: Record<string, { record: string; rows: number[] }> = {};
+    for (const f of e.fields) {
+      if (f.type !== 'relation' || f.external || f.target === e.name || !nameable[f.target!]) continue;
+      const t = model.entity.get(f.target!)!;
+      const tk = naturalKey(t) ?? 'id';
+      const pool = catalog[t.name] ?? [];
+      const at = rows.map((row) => pool.findIndex((p) => p[tk] === row[f.name]));
+      if (at.some((x) => x >= 0)) links[f.name] = { record: t.name, rows: at };
+    }
+    if (wordy.length) nameable[e.name] = { rows: rows.length, fields: wordy, ...(long.length ? { long } : {}), ...(userRel && role ? { owner: role } : {}), ...(Object.keys(links).length ? { links } : {}) };
   }
 
   seedDispatch(model, catalog, users);
   planValues(model, catalog);
   const counts = Object.fromEntries(Object.entries(catalog).map(([k, v]) => [k, v.length]));
-  return { users, catalog, counts, skipped };
+  return { users, catalog, counts, skipped, nameable };
 }
 
 /**
@@ -548,6 +641,65 @@ type Ctx = {
 
 const START_MOMENT = /^starts?(at|time)?$/;
 const END_MOMENT = /^ends?(at|time)?$/;
+
+/**
+ * A field `value` fills with made-up words from the lists (a name, a title, a company, a line about the row): words
+ * written for the business may replace them. An email, a phone, a person's name, an address, a code or a link stays.
+ */
+function wordsField(f: FieldModel, person: boolean): boolean {
+  if (f.type !== 'string' && f.type !== 'text') return false;
+  const n = f.name.toLowerCase();
+  if (/slug/.test(n) || n === 'status' || n === 'size' || n.endsWith('icon')) return false;
+  if (['firstname', 'givenname', 'lastname', 'surname', 'familyname'].includes(n) || (n === 'name' && person)) return false;
+  return !has(n, 'email', 'phone', 'mobile', 'tel', 'fullname', 'contactname', 'displayname', 'address', 'street', 'city', 'town', 'postcode', 'postalcode', 'zip', 'country',
+    'image', 'photo', 'avatar', 'logo', 'picture', 'cover', 'thumbnail', 'url', 'src', 'website', 'link', 'sku', 'code', 'reference', 'ref', 'colour', 'color', 'language', 'tags', 'keywords', 'currency');
+}
+/** A given name or line, cut to what its column holds. */
+const clip = (s: string, f: FieldModel) => s.trim().slice(0, f.type === 'text' ? 2000 : 180);
+
+/**
+ * A field that copies what a related row says (`listingTitle` beside `listing`, `productName` beside `product`,
+ * `guestName` beside a guest who signs in): which relation, and which of its fields ('name' of a person is their
+ * account's, or their first and last names).
+ */
+type Copy = { via: FieldModel; field: string };
+function copyOf(e: EntityModel, f: FieldModel, model: AppModel): Copy | undefined {
+  if (f.type !== 'string' && f.type !== 'text') return undefined;
+  for (const r of e.fields) {
+    if (r.type !== 'relation' || r.target === e.name || f.name.length <= r.name.length || !f.name.startsWith(r.name)) continue;
+    const rest = f.name.slice(r.name.length);
+    if (rest[0] !== rest[0].toUpperCase()) continue; // listingTitle, not listings
+    const field = rest[0].toLowerCase() + rest.slice(1);
+    const named = /^(full)?name$/.test(field);
+    if (r.external) {
+      if (named) return { via: r, field: 'name' };
+      continue;
+    }
+    const t = model.entity.get(r.target!);
+    if (!t) continue;
+    if (t.field.get(field)) return { via: r, field };
+    if (named && (t.field.has('firstName') || t.fields.some((x) => x.type === 'relation' && x.external && x.unique))) return { via: r, field: 'name' };
+  }
+  return undefined;
+}
+function copied(c: Copy, row: Row, catalog: Record<string, Row[]>, users: SeedUser[], model: AppModel): string | undefined {
+  const at = row[c.via.name];
+  if (at === undefined || at === null) return undefined;
+  const person = (email: unknown) => {
+    const u = users.find((x) => x.email === email);
+    return u ? `${u.firstName} ${u.lastName}` : undefined;
+  };
+  if (c.via.external) return person(at);
+  const t = model.entity.get(c.via.target!)!;
+  const parent = catalog[t.name]?.find((p) => p[naturalKey(t) ?? 'id'] === at);
+  if (!parent) return undefined;
+  const v = parent[c.field];
+  if (typeof v === 'string' || typeof v === 'number') return String(v);
+  if (c.field !== 'name') return undefined;
+  if (typeof parent.firstName === 'string') return [parent.firstName, parent.lastName].filter((x) => typeof x === 'string').join(' ');
+  const account = t.fields.find((x) => x.type === 'relation' && x.external && x.unique);
+  return account ? person(parent[account.name]) : undefined;
+}
 
 function value(f: FieldModel, c: Ctx): unknown {
   const { r, i, who } = c;

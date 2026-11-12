@@ -1,0 +1,744 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Reelhouse",
+      "kind": "home",
+      "about": "Front door of the production company: who we are, how reviewing a film works, and a Sign in button for crew and clients"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for producers, editors and client teams, with one-click demo accounts"
+    },
+    {
+      "id": "studio-dashboard",
+      "surface": "studio",
+      "path": "/studio/overview",
+      "title": "Studio overview",
+      "kind": "dashboard",
+      "about": "KPIs and charts: tasks by state, tasks ending this week, productions due for delivery soon, work waiting with clients"
+    },
+    {
+      "id": "production-board",
+      "surface": "studio",
+      "path": "/studio",
+      "title": "Production board",
+      "roles": "PRODUCER|EDITOR|ADMIN",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Board of every task of every production in columns To do, In progress, With the client and Approved; drag a card along to move it, filter by production or assignee",
+      "lead": "Every task of every production, by where the work is",
+      "empty": "No tasks yet. Plan a production and add its first task.",
+      "custom": true
+    },
+    {
+      "id": "schedule",
+      "surface": "studio",
+      "path": "/studio/schedule",
+      "title": "Schedule",
+      "roles": "PRODUCER|EDITOR|ADMIN",
+      "kind": "list",
+      "entity": "Task",
+      "about": "All tasks on a timeline by start and end date with progress, showing which task waits on which so a slipping task and what it holds up stand out",
+      "lead": "What is planned when, and what waits on what",
+      "empty": "Nothing scheduled yet. Add tasks with start and end dates.",
+      "custom": true
+    },
+    {
+      "id": "productions",
+      "surface": "studio",
+      "path": "/studio/productions",
+      "title": "Productions",
+      "roles": "PRODUCER|EDITOR|ADMIN",
+      "kind": "list",
+      "entity": "Production",
+      "about": "Every production with its client, shoot day and delivery date; search by title or code, open one",
+      "lead": "Every film we are making, and for whom",
+      "empty": "No productions yet. Start one for a client."
+    },
+    {
+      "id": "production",
+      "surface": "studio",
+      "path": "/studio/productions/[id]",
+      "title": "Production",
+      "roles": "PRODUCER|EDITOR|ADMIN",
+      "kind": "record",
+      "entity": "Production",
+      "about": "One production: brief, client, dates, its tasks with state and progress, and the files and conversation with the client",
+      "lead": "The brief, the tasks and the talk with the client in one place",
+      "custom": true
+    },
+    {
+      "id": "production-new",
+      "surface": "studio",
+      "path": "/studio/productions/new",
+      "title": "New production",
+      "roles": "PRODUCER|ADMIN",
+      "kind": "form",
+      "entity": "Production",
+      "about": "Create a production for a client with title, producer, brief, shoot day and delivery date",
+      "lead": "Set up a new film for a client"
+    },
+    {
+      "id": "production-edit",
+      "surface": "studio",
+      "path": "/studio/productions/[id]/edit",
+      "title": "Edit production",
+      "roles": "PRODUCER|ADMIN",
+      "kind": "form",
+      "entity": "Production",
+      "about": "Change a production's title, producer, brief or dates",
+      "lead": "Update the details of this film"
+    },
+    {
+      "id": "tasks",
+      "surface": "studio",
+      "path": "/studio/tasks",
+      "title": "Tasks",
+      "roles": "PRODUCER|EDITOR|ADMIN",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Table of all tasks with production, assignee, dates, progress and state; filter by state and production, search by title",
+      "lead": "Every piece of work across all productions",
+      "empty": "No tasks yet. Add the first task to a production."
+    },
+    {
+      "id": "task",
+      "surface": "studio",
+      "path": "/studio/tasks/[id]",
+      "title": "Task",
+      "roles": "PRODUCER|EDITOR|ADMIN",
+      "kind": "record",
+      "entity": "Task",
+      "about": "One task: dates, progress, assignee, the tasks it waits on, the change note from the client, and moves Start, Send to the client, Approve and Ask for changes for those allowed",
+      "lead": "Where this piece of work stands and what it waits on"
+    },
+    {
+      "id": "task-new",
+      "surface": "studio",
+      "path": "/studio/tasks/new",
+      "title": "New task",
+      "roles": "PRODUCER|ADMIN",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Add a task to a production with assignee, dates and description",
+      "lead": "Plan another piece of work"
+    },
+    {
+      "id": "task-edit",
+      "surface": "studio",
+      "path": "/studio/tasks/[id]/edit",
+      "title": "Edit task",
+      "roles": "PRODUCER|EDITOR|ADMIN",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Change a task's dates, assignee, description or progress",
+      "lead": "Adjust the plan or report progress"
+    },
+    {
+      "id": "dependencies",
+      "surface": "studio",
+      "path": "/studio/dependencies",
+      "title": "Dependencies",
+      "roles": "PRODUCER|ADMIN",
+      "kind": "list",
+      "entity": "TaskDependency",
+      "about": "Which task waits on which; add or remove a link",
+      "lead": "Every task and the task it waits on",
+      "empty": "No task waits on another yet. Link tasks to show the order of work."
+    },
+    {
+      "id": "clients",
+      "surface": "studio",
+      "path": "/studio/clients",
+      "title": "Clients",
+      "roles": "PRODUCER|EDITOR|ADMIN",
+      "kind": "list",
+      "entity": "Client",
+      "about": "The brands we film for with contact and email; search by company or contact",
+      "lead": "The brands who commission our films",
+      "empty": "No clients yet. Add the first brand."
+    },
+    {
+      "id": "client",
+      "surface": "studio",
+      "path": "/studio/clients/[id]",
+      "title": "Client",
+      "roles": "PRODUCER|EDITOR|ADMIN",
+      "kind": "record",
+      "entity": "Client",
+      "about": "One client: contact details and their productions",
+      "lead": "Who they are and what we are making for them"
+    },
+    {
+      "id": "client-new",
+      "surface": "studio",
+      "path": "/studio/clients/new",
+      "title": "New client",
+      "roles": "PRODUCER|ADMIN",
+      "kind": "form",
+      "entity": "Client",
+      "about": "Add a brand with company, contact name and email",
+      "lead": "Register a new brand"
+    },
+    {
+      "id": "client-edit",
+      "surface": "studio",
+      "path": "/studio/clients/[id]/edit",
+      "title": "Edit client",
+      "roles": "PRODUCER|ADMIN",
+      "kind": "form",
+      "entity": "Client",
+      "about": "Change a client's company, contact or email",
+      "lead": "Keep the client's details current"
+    },
+    {
+      "id": "studio-messages",
+      "surface": "studio",
+      "path": "/studio/messages",
+      "title": "Messages",
+      "kind": "messages",
+      "about": "Conversations within the team and with clients, with video calls for reviews"
+    },
+    {
+      "id": "studio-notifications",
+      "surface": "studio",
+      "path": "/studio/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Changes asked for by clients and tasks approved, newest first"
+    },
+    {
+      "id": "studio-settings",
+      "surface": "studio",
+      "path": "/studio/settings",
+      "title": "Settings",
+      "kind": "settings",
+      "about": "Your profile, password and notification preferences",
+      "lead": "Your account and how we reach you"
+    },
+    {
+      "id": "my-production",
+      "surface": "client",
+      "path": "/my",
+      "title": "My production",
+      "roles": "CLIENT",
+      "kind": "record",
+      "entity": "Production",
+      "about": "The client's production: where each task is, the cuts and files to review with approve or ask-for-changes with a note, and the conversation and video review calls with the team",
+      "lead": "Follow your film, review the cuts and talk to us",
+      "custom": true
+    },
+    {
+      "id": "my-overview",
+      "surface": "client",
+      "path": "/my/overview",
+      "title": "Overview",
+      "kind": "dashboard",
+      "about": "Counts of tasks by state and delivery date of your productions, and what is waiting for your review"
+    },
+    {
+      "id": "my-productions",
+      "surface": "client",
+      "path": "/my/productions",
+      "title": "My productions",
+      "roles": "CLIENT",
+      "kind": "list",
+      "entity": "Production",
+      "about": "Your productions with shoot day and delivery date; open one",
+      "lead": "Every film we are making for you",
+      "empty": "No productions yet. Your producer will set one up."
+    },
+    {
+      "id": "my-tasks",
+      "surface": "client",
+      "path": "/my/tasks",
+      "title": "Tasks to review",
+      "roles": "CLIENT",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Tasks of your productions with their state; those with you are marked for review",
+      "lead": "What we have sent you and what is still in progress",
+      "empty": "Nothing has been sent to you yet."
+    },
+    {
+      "id": "my-task",
+      "surface": "client",
+      "path": "/my/tasks/[id]",
+      "title": "Task",
+      "roles": "CLIENT",
+      "kind": "record",
+      "entity": "Task",
+      "about": "One task: dates, progress, attached cuts, and Approve or Ask for changes with a note when it is with you",
+      "lead": "Review this piece of work"
+    },
+    {
+      "id": "my-messages",
+      "surface": "client",
+      "path": "/my/messages",
+      "title": "Messages",
+      "kind": "messages",
+      "about": "Your conversation with the team, with video calls for reviews"
+    },
+    {
+      "id": "my-notifications",
+      "surface": "client",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "When work is sent to you for review, newest first"
+    },
+    {
+      "id": "my-settings",
+      "surface": "client",
+      "path": "/my/settings",
+      "title": "Settings",
+      "kind": "settings",
+      "about": "Your profile, password and notification preferences",
+      "lead": "Your account and how we reach you"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "studio": {
+      "layout": "console",
+      "access": "PRODUCER|EDITOR|ADMIN",
+      "basePath": "/studio",
+      "home": "production-board",
+      "menu": "studio"
+    },
+    "client": {
+      "layout": "account",
+      "access": "CLIENT",
+      "basePath": "/my",
+      "home": "my-production",
+      "menu": "client"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Home",
+        "page": "home"
+      }
+    ],
+    "notifications": {
+      "roles": "PRODUCER|EDITOR|ADMIN|CLIENT",
+      "page": "studio-notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Clapperboard"
+        }
+      ],
+      "byRole": {
+        "PRODUCER": [
+          {
+            "label": "Production board",
+            "page": "production-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "Schedule",
+            "page": "schedule",
+            "icon": "GanttChart"
+          },
+          {
+            "label": "Settings",
+            "page": "studio-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "EDITOR": [
+          {
+            "label": "My cutting room",
+            "page": "production-board",
+            "icon": "Scissors"
+          },
+          {
+            "label": "Schedule",
+            "page": "schedule",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "Settings",
+            "page": "studio-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Studio overview",
+            "page": "studio-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "Building2"
+          },
+          {
+            "label": "Settings",
+            "page": "studio-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "CLIENT": [
+          {
+            "label": "My film",
+            "page": "my-production",
+            "icon": "Film"
+          },
+          {
+            "label": "Cuts to review",
+            "page": "my-tasks",
+            "icon": "MonitorPlay"
+          },
+          {
+            "label": "Messages",
+            "page": "my-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Settings",
+            "page": "my-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Reelhouse",
+    "about": "A small production company making brand films, reviewed together.",
+    "columns": [
+      {
+        "title": "Reelhouse",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "studio": [
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "Board",
+            "page": "production-board",
+            "icon": "Kanban",
+            "badge": {
+              "entity": "Task",
+              "states": [
+                "IN_REVIEW"
+              ]
+            }
+          },
+          {
+            "label": "Schedule",
+            "page": "schedule",
+            "icon": "GanttChart"
+          },
+          {
+            "label": "Overview",
+            "page": "studio-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Tasks",
+            "page": "tasks",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Dependencies",
+            "page": "dependencies",
+            "icon": "Workflow",
+            "roles": "PRODUCER|ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "Films",
+        "items": [
+          {
+            "label": "Productions",
+            "page": "productions",
+            "icon": "Clapperboard"
+          },
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "Building2"
+          }
+        ]
+      },
+      {
+        "label": "Talk",
+        "items": [
+          {
+            "label": "Messages",
+            "page": "studio-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Notifications",
+            "page": "studio-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "studio-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    ],
+    "client": [
+      {
+        "label": "Your film",
+        "items": [
+          {
+            "label": "My production",
+            "page": "my-production",
+            "icon": "Film"
+          },
+          {
+            "label": "Overview",
+            "page": "my-overview",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Productions",
+            "page": "my-productions",
+            "icon": "Clapperboard"
+          },
+          {
+            "label": "Tasks to review",
+            "page": "my-tasks",
+            "icon": "MonitorPlay",
+            "badge": {
+              "entity": "Task",
+              "states": [
+                "IN_REVIEW"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Talk",
+        "items": [
+          {
+            "label": "Messages",
+            "page": "my-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "my-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Client": {
+        "name": "Client",
+        "plural": "Clients",
+        "icon": "Building2"
+      },
+      "Production": {
+        "name": "Production",
+        "plural": "Productions",
+        "icon": "Clapperboard"
+      },
+      "Task": {
+        "name": "Task",
+        "plural": "Tasks",
+        "icon": "ListChecks"
+      },
+      "TaskDependency": {
+        "name": "Dependency",
+        "plural": "Dependencies",
+        "icon": "Workflow"
+      }
+    },
+    "states": {
+      "taskFlow": {
+        "TODO": {
+          "text": "To do",
+          "tone": "muted",
+          "icon": "Circle"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "info",
+          "icon": "Clapperboard"
+        },
+        "IN_REVIEW": {
+          "text": "With the client",
+          "tone": "warning",
+          "customerText": "Ready for your review",
+          "icon": "MonitorPlay"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "customerText": "Approved by you",
+          "icon": "BadgeCheck"
+        }
+      }
+    },
+    "fields": {
+      "Task.progress": "Progress (%)",
+      "Production.deliveryDate": "Delivery",
+      "Production.shootDate": "Shoot day"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "PRODUCER": "production-board",
+      "EDITOR": "production-board",
+      "ADMIN": "studio-dashboard",
+      "CLIENT": "my-production",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Client": {
+      "api": {
+        "list": "PRODUCER|EDITOR|ADMIN",
+        "detail": "PRODUCER|EDITOR|ADMIN",
+        "create": "PRODUCER|ADMIN",
+        "update": "PRODUCER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "company",
+          "contactName",
+          "email"
+        ],
+        "form": [
+          "company",
+          "contactName",
+          "email"
+        ],
+        "search": [
+          "company",
+          "contactName",
+          "email"
+        ]
+      }
+    },
+    "Production": {
+      "api": {
+        "list": "PRODUCER|EDITOR|ADMIN|CLIENT",
+        "detail": "PRODUCER|EDITOR|ADMIN|CLIENT",
+        "create": "PRODUCER|ADMIN",
+        "update": "PRODUCER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "title",
+          "client",
+          "shootDate",
+          "deliveryDate"
+        ],
+        "form": [
+          "title",
+          "client",
+          "producer",
+          "brief",
+          "shootDate",
+          "deliveryDate"
+        ],
+        "search": [
+          "code",
+          "title"
+        ]
+      }
+    },
+    "Task": {
+      "api": {
+        "list": "PRODUCER|EDITOR|ADMIN|CLIENT",
+        "detail": "PRODUCER|EDITOR|ADMIN|CLIENT",
+        "create": "PRODUCER|ADMIN",
+        "update": "PRODUCER|EDITOR|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "production",
+          "assignee",
+          "startDate",
+          "endDate",
+          "progress"
+        ],
+        "form": [
+          "title",
+          "production",
+          "assignee",
+          "description",
+          "startDate",
+          "endDate",
+          "progress"
+        ],
+        "search": [
+          "title"
+        ]
+      }
+    },
+    "TaskDependency": {
+      "api": {
+        "list": "PRODUCER|EDITOR|ADMIN",
+        "detail": "PRODUCER|EDITOR|ADMIN",
+        "create": "PRODUCER|ADMIN",
+        "update": "PRODUCER|ADMIN",
+        "delete": "PRODUCER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "task",
+          "blocker"
+        ],
+        "form": [
+          "task",
+          "blocker"
+        ]
+      }
+    }
+  }
+}

@@ -99,6 +99,27 @@ export interface ScopeBinding {
 /** A role's row ownership, once read: never a straight-to-the-account one (those live only on their entities). */
 export type RoleScope = NonNullable<ManifestSpec['backend']['scopes']>[number] & { userField: string };
 
+export type TestInvariant = Extract<NonNullable<EntitySpec['invariants']>[number], { test: unknown }>;
+
+export interface AttachmentRules {
+  accept: string[];
+  maxMb?: number;
+  max: number;
+  /** roles that may add files; empty means the roles that may update the record (and its owner) */
+  add: string[];
+  /** 'uploader', or the roles that may remove anyone's file (the uploader always may) */
+  remove: 'uploader' | string[];
+}
+
+export interface ChatModel {
+  direct: { a: string[]; b: string[] }[];
+  groups: string[];
+  records: { entity: string; members: string[]; staff: string[]; where: string }[];
+  calls: { video: boolean; screen: boolean } | null;
+  files: { accept: string[]; maxMb: number };
+  where: string;
+}
+
 export interface EntityModel {
   name: string;
   delegate: string; // prisma client delegate: orderLine
@@ -123,10 +144,16 @@ export interface EntityModel {
     publicKey?: string;
     /** Declared list filters: query param → field and comparison. */
     filters: Record<string, { field: string; op: 'eq' | 'gte' | 'lte' | 'in' }>;
+    /** The field that keeps a hand-made order (a board's cards), when there is one. */
+    rank?: string;
   };
   publicWhere?: Predicate;
   detailInclude: Record<string, string[]>;
-  invariants: NonNullable<EntitySpec['invariants']>;
+  invariants: TestInvariant[];
+  /** Links between two rows of this entity that may never close a loop: `from` and `to` are relations to one entity. */
+  acyclic: { from: string; to: string; message: string }[];
+  /** Files on a record, and who may add and remove them. */
+  attachments?: AttachmentRules;
   hooks: { afterWrite: Step[]; afterDelete: Step[] };
   workflow?: string;
   states?: string[];
@@ -242,6 +269,8 @@ export interface AppModel {
   registrations: (RegistrationSpec & { where: string })[];
   /** Date-range bookings (`kind: "stay"`). */
   stay?: StaySpec & { where: string };
+  /** Chat between people (`backend.chat`), with roles expanded. */
+  chat?: ChatModel;
   /** On-demand matching of requests to the nearest free provider (`kind: "dispatch"`). */
   dispatch?: DispatchSpec & { where: string };
   /** Checked TypeScript functions a step can call (`kind: "code"`). */
@@ -258,7 +287,7 @@ export interface AppModel {
 }
 
 export const CHASSIS_ROLES = ['ADMIN', 'USER'];
-export const RESERVED_MODELS = ['User', 'RefreshToken', 'Notification', 'AppSequence', 'WorkflowEvent', 'Role', 'Option'];
+export const RESERVED_MODELS = ['User', 'RefreshToken', 'Notification', 'AppSequence', 'WorkflowEvent', 'Role', 'Option', 'AppAttachment', 'ChatConversation', 'ChatMember', 'ChatMessage', 'ChatReaction'];
 export const RESERVED_FIELDS = ['id', 'state', 'createdAt', 'updatedAt', 'createdById', 'updatedById'];
 
 // ── loading ───────────────────────────────────────────────────────────────────
@@ -613,8 +642,16 @@ function normalize(
         });
       }
     }
+    // a hand-kept order: the field is the compiler's to add when the spec only says `rank: true` (or names one it lacks)
+    const rankName = spec.ui?.rank === true ? 'rank' : spec.ui?.rank;
+    if (rankName) {
+      const have = fields.find((f) => f.name === rankName);
+      if (!have) fields.push({ name: rankName, type: 'string', optional: true, unique: false, system: true });
+      else if (have.type !== 'string' || !have.optional) d.error(`${where}/ui/rank`, `"${rankName}" keeps an order: it must be an optional string field ("string?"), or leave it out and the compiler adds it`);
+    }
     const field = new Map(fields.map((f) => [f.name, f]));
     const system = new Set(spec.system ?? []);
+    if (rankName) system.add(rankName);
     for (const s of system) {
       const f = field.get(s);
       if (!f) d.error(`${where}/system`, `unknown field "${s}"`);
@@ -659,10 +696,24 @@ function normalize(
         public: spec.ui?.public ?? [],
         publicKey: spec.ui?.publicKey ?? (field.get('slug')?.unique ? 'slug' : undefined),
         filters: spec.ui?.filters ?? {},
+        rank: rankName,
       },
       publicWhere: spec.publicWhere,
       detailInclude: spec.detail?.include ?? {},
-      invariants: spec.invariants ?? [],
+      invariants: (spec.invariants ?? []).filter((x): x is TestInvariant => 'test' in x),
+      acyclic: (spec.invariants ?? []).flatMap((x) => ('acyclic' in x ? [{ ...x.acyclic, message: x.message ?? 'That would make a loop' }] : [])),
+      attachments: spec.attachments
+        ? (() => {
+            const a = spec.attachments === true ? {} : spec.attachments;
+            return {
+              accept: a.accept ?? ['image', 'pdf'],
+              maxMb: a.maxMb,
+              max: a.max ?? 20,
+              add: a.add ? roleList(a.add, `${where}/attachments/add`) : [],
+              remove: a.remove === undefined || a.remove === 'uploader' ? ('uploader' as const) : roleList(a.remove, `${where}/attachments/remove`),
+            };
+          })()
+        : undefined,
       hooks: { afterWrite: spec.hooks?.afterWrite ?? [], afterDelete: spec.hooks?.afterDelete ?? [] },
       scopes: new Map(),
       spec,
@@ -701,6 +752,19 @@ function normalize(
       target.inverses.push(inv);
       if (f.onDelete === 'SetNull' && !f.optional) d.error(fw, 'onDelete SetNull requires an optional relation');
     }
+  }
+
+  // a loop check reads two relations to one entity; files on a record read who may add them
+  for (const e of entities) {
+    for (const [i, a] of e.acyclic.entries()) {
+      const w = `${e.where}/invariants`;
+      const from = e.field.get(a.from);
+      const to = e.field.get(a.to);
+      if (!from || from.type !== 'relation') d.error(`${w}/${i}/acyclic/from`, `${e.name} has no relation "${a.from}"`);
+      if (!to || to.type !== 'relation') d.error(`${w}/${i}/acyclic/to`, `${e.name} has no relation "${a.to}"`);
+      if (from?.target && to?.target && from.target !== to.target) d.error(`${w}/${i}/acyclic`, `"${a.from}" and "${a.to}" must point at the same entity (${from.target} and ${to.target} differ)`);
+    }
+    if (e.ui.rank && e.expose === 'none') d.warn(`${e.where}/ui/rank`, `${e.name} has no API, so nothing can move it`);
   }
 
   // scopes
@@ -995,6 +1059,25 @@ function normalize(
     specDir,
     manifestFile: M,
     userInverses,
+    chat: be.chat
+      ? (() => {
+          const c = be.chat!;
+          const w = `${M}#/backend/chat`;
+          const files = c.files === false ? { accept: [], maxMb: 0 } : c.files === true || c.files === undefined ? { accept: ['image', 'pdf', 'office', 'text'], maxMb: 20 } : { accept: c.files.accept ?? ['image', 'pdf', 'office', 'text'], maxMb: c.files.maxMb ?? 20 };
+          const calls = c.calls === undefined || c.calls === false ? null : c.calls === true ? { video: true, screen: true } : { video: c.calls.video ?? true, screen: c.calls.screen ?? true };
+          return {
+            direct: (c.direct ?? []).map((r, i) => (Array.isArray(r) ? { a: roleList(r[0], `${w}/direct/${i}/0`), b: roleList(r[1], `${w}/direct/${i}/1`) } : { a: roleList(r, `${w}/direct/${i}`), b: roleList(r, `${w}/direct/${i}`) })),
+            groups: c.groups ? roleList(c.groups, `${w}/groups`) : [],
+            records: (c.records ?? []).map((r, i) => {
+              if (!entity.has(r.entity)) d.error(`${w}/records/${i}/entity`, `unknown entity "${r.entity}"`);
+              return { entity: r.entity, members: r.members, staff: r.staff ? roleList(r.staff, `${w}/records/${i}/staff`) : [], where: `${w}/records/${i}` };
+            }),
+            calls,
+            files,
+            where: w,
+          };
+        })()
+      : undefined,
   };
   applyDispatch(built, d);
   return built;

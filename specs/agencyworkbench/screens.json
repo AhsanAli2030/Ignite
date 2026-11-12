@@ -1,0 +1,159 @@
+{
+  "pages": [
+    {"id": "home", "surface": "site", "path": "/", "title": "Shipyard", "kind": "home", "about": "Front door of the agency's workbench: what Shipyard is for, with sign-in for the team and for clients following their product"},
+    {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "kind": "auth", "about": "Sign in for the team and for clients, with one-click demo accounts"},
+    {"id": "my-product", "surface": "client", "path": "/my", "title": "My product", "roles": "CLIENT", "kind": "record", "entity": "Product", "about": "The client's product: its tickets grouped by stage, those waiting for the client to test with Ship it / Not right yet (with a note), kick-off and launch dates", "lead": "Where each ticket of your app is, and what is ready for you to test", "custom": true},
+    {"id": "my-dashboard", "surface": "client", "path": "/my/overview", "title": "Overview", "roles": "CLIENT", "kind": "dashboard", "about": "KPIs for the client's own product: tickets by stage, ready to test, shipped this month, days to launch; chart of tickets shipped over time"},
+    {"id": "my-tickets", "surface": "client", "path": "/my/tickets", "title": "Tickets", "roles": "CLIENT", "kind": "list", "entity": "Ticket", "about": "The client's tickets with kind, stage, due date and progress; filter by stage and kind, search by title", "lead": "Every feature, bug and chore of your product", "empty": "No tickets yet — the team will add them as your product is planned."},
+    {"id": "my-ticket", "surface": "client", "path": "/my/tickets/[id]", "title": "Ticket", "roles": "CLIENT", "kind": "record", "entity": "Ticket", "about": "One ticket: dates, progress, notes from the team, and the Ship it / Not right yet moves when it is in client testing", "lead": "Where this piece of work stands"},
+    {"id": "my-testing", "surface": "client", "path": "/my/testing", "title": "Ready to test", "roles": "CLIENT", "kind": "list", "entity": "Ticket", "about": "Tickets in client testing for the client's product, open one to ship it or send it back", "lead": "Work the team has finished and is waiting for you to try", "empty": "Nothing to test right now. You'll be notified when a ticket is ready."},
+    {"id": "my-messages", "surface": "client", "path": "/my/messages", "title": "Messages", "roles": "CLIENT", "kind": "messages", "about": "The client's conversation with the agency team about their product"},
+    {"id": "my-inbox", "surface": "client", "path": "/my/notifications", "title": "Notifications", "roles": "CLIENT", "kind": "inbox", "about": "Alerts such as a ticket being ready to test"},
+    {"id": "my-profile", "surface": "client", "path": "/my/profile", "title": "Profile", "roles": "CLIENT", "kind": "settings", "about": "The client's name, email and password", "lead": "Your contact details and preferences"},
+    {"id": "sprint-board", "surface": "studio", "path": "/studio", "title": "Sprint board", "roles": "ADMIN|LEAD|DEVELOPER", "kind": "list", "entity": "Ticket", "about": "Board with columns Backlog, Building, Code review, Client testing and Shipped; cards show product, kind, assignee, due date; filter by product and assignee; move cards along the allowed moves, with a note where required", "lead": "Every ticket of every product by where it is", "custom": true},
+    {"id": "roadmap", "surface": "studio", "path": "/studio/roadmap", "title": "Roadmap", "roles": "ADMIN|LEAD|DEVELOPER", "kind": "list", "entity": "Ticket", "about": "Timeline of tickets by start and due date, grouped by product, with dependency links between tickets, late tickets highlighted and the tickets each one blocks", "lead": "Tickets on a timeline, with what waits on what", "custom": true},
+    {"id": "dashboard", "surface": "studio", "path": "/studio/dashboard", "title": "Dashboard", "roles": "ADMIN|LEAD|DEVELOPER", "kind": "dashboard", "about": "KPIs: open tickets, in code review, in client testing, late tickets, shipped this month; charts of tickets by stage and shipped per week"},
+    {"id": "my-work", "surface": "studio", "path": "/studio/my-work", "title": "My work", "roles": "ADMIN|LEAD|DEVELOPER", "kind": "list", "entity": "Ticket", "about": "The signed-in person's assigned tickets by due date, with stage and progress", "lead": "Tickets assigned to you", "empty": "Nothing assigned to you. Pick something up from the sprint board."},
+    {"id": "review-queue", "surface": "studio", "path": "/studio/review", "title": "Code review", "roles": "ADMIN|LEAD", "kind": "list", "entity": "Ticket", "about": "Tickets in code review; open one to send it back with a note or on to the client", "lead": "Work waiting for the tech lead's review", "empty": "No tickets waiting for review."},
+    {"id": "tickets", "surface": "studio", "path": "/studio/tickets", "title": "Tickets", "roles": "ADMIN|LEAD|DEVELOPER", "kind": "list", "entity": "Ticket", "about": "All tickets: filter by product, stage, kind and assignee, search by title or ref, open one", "lead": "Every ticket across all products", "empty": "No tickets yet. Add the first ticket of a product."},
+    {"id": "ticket", "surface": "studio", "path": "/studio/tickets/[id]", "title": "Ticket", "roles": "ADMIN|LEAD|DEVELOPER", "kind": "record", "entity": "Ticket", "about": "Ticket details, stage moves, notes thread and the tickets it waits on", "lead": "One piece of work, its notes and what it waits on"},
+    {"id": "ticket-new", "surface": "studio", "path": "/studio/tickets/new", "title": "New ticket", "roles": "ADMIN|LEAD", "kind": "form", "entity": "Ticket", "about": "Create a ticket with product, kind, dates, estimate and assignee", "lead": "Plan a feature, bug or chore"},
+    {"id": "ticket-edit", "surface": "studio", "path": "/studio/tickets/[id]/edit", "title": "Edit ticket", "roles": "ADMIN|LEAD|DEVELOPER", "kind": "form", "entity": "Ticket", "about": "Edit a ticket", "lead": "Change dates, estimate, progress or assignee"},
+    {"id": "products", "surface": "studio", "path": "/studio/products", "title": "Products", "roles": "ADMIN|LEAD|DEVELOPER", "kind": "list", "entity": "Product", "about": "All products with client, kick-off and launch dates; search by name or code", "lead": "The apps we are building for clients", "empty": "No products yet. Add a client's first product."},
+    {"id": "product", "surface": "studio", "path": "/studio/products/[id]", "title": "Product", "roles": "ADMIN|LEAD|DEVELOPER", "kind": "record", "entity": "Product", "about": "Product details with its tickets by stage", "lead": "One product and its tickets"},
+    {"id": "product-new", "surface": "studio", "path": "/studio/products/new", "title": "New product", "roles": "ADMIN|LEAD", "kind": "form", "entity": "Product", "about": "Create a product with code, client, kick-off and launch", "lead": "Start a new product for a client"},
+    {"id": "product-edit", "surface": "studio", "path": "/studio/products/[id]/edit", "title": "Edit product", "roles": "ADMIN|LEAD", "kind": "form", "entity": "Product", "about": "Edit a product", "lead": "Change a product's details or dates"},
+    {"id": "clients", "surface": "studio", "path": "/studio/clients", "title": "Clients", "roles": "ADMIN|LEAD|DEVELOPER", "kind": "list", "entity": "Client", "about": "Client companies with contact and email; search by company or contact", "lead": "The companies we build for", "empty": "No clients yet. Add the first client company."},
+    {"id": "client", "surface": "studio", "path": "/studio/clients/[id]", "title": "Client", "roles": "ADMIN|LEAD|DEVELOPER", "kind": "record", "entity": "Client", "about": "Client contact details and their products", "lead": "A client and their products"},
+    {"id": "client-new", "surface": "studio", "path": "/studio/clients/new", "title": "New client", "roles": "ADMIN|LEAD", "kind": "form", "entity": "Client", "about": "Create a client with company, contact and email", "lead": "Add a company we build for"},
+    {"id": "client-edit", "surface": "studio", "path": "/studio/clients/[id]/edit", "title": "Edit client", "roles": "ADMIN|LEAD", "kind": "form", "entity": "Client", "about": "Edit a client", "lead": "Change contact details"},
+    {"id": "messages", "surface": "studio", "path": "/studio/messages", "title": "Messages", "roles": "ADMIN|LEAD|DEVELOPER", "kind": "messages", "about": "Conversations within the team and with clients"},
+    {"id": "inbox", "surface": "studio", "path": "/studio/notifications", "title": "Notifications", "roles": "ADMIN|LEAD|DEVELOPER", "kind": "inbox", "about": "Alerts such as tickets sent back by clients and tickets shipped"},
+    {"id": "settings", "surface": "studio", "path": "/studio/settings", "title": "Settings", "roles": "ADMIN|LEAD|DEVELOPER", "kind": "settings", "about": "Name, email and password", "lead": "Your profile and preferences"}
+  ],
+  "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home"}, "client": {"layout": "account", "access": "CLIENT", "basePath": "/my", "home": "my-product", "menu": "client"}, "studio": {
+    "layout": "console",
+    "access": "ADMIN|LEAD|DEVELOPER",
+    "basePath": "/studio",
+    "home": "sprint-board",
+    "menu": "studio"
+  }},
+  "navbar": {"account": {
+    "signedOut": [{"label": "Sign in", "page": "login", "icon": "Anchor"}],
+    "byRole": {
+      "CLIENT": [
+        {"label": "My product", "page": "my-product", "icon": "Rocket"},
+        {"label": "Ready to test", "page": "my-testing", "icon": "FlaskConical"},
+        {"label": "Team chat", "page": "my-messages", "icon": "MessagesSquare"},
+        {"label": "My details", "page": "my-profile", "icon": "IdCard"}
+      ],
+      "DEVELOPER": [
+        {"label": "Sprint board", "page": "sprint-board", "icon": "KanbanSquare"},
+        {"label": "My work", "page": "my-work", "icon": "Hammer"},
+        {"label": "Messages", "page": "messages", "icon": "MessageSquare"},
+        {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+      ],
+      "LEAD": [
+        {"label": "Sprint board", "page": "sprint-board", "icon": "KanbanSquare"},
+        {"label": "Code review", "page": "review-queue", "icon": "GitPullRequest"},
+        {"label": "Roadmap", "page": "roadmap", "icon": "GanttChart"},
+        {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+      ],
+      "ADMIN": [
+        {"label": "Dashboard", "page": "dashboard", "icon": "Gauge"},
+        {"label": "Clients", "page": "clients", "icon": "Building2"},
+        {"label": "Products", "page": "products", "icon": "Boxes"},
+        {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+      ]
+    }
+  }},
+  "footer": {"note": "© Shipyard", "about": "Plans, tickets and demos for every client app we build."},
+  "menus": {
+    "studio": [
+      {"label": "Work", "items": [
+        {"label": "Sprint board", "page": "sprint-board", "icon": "KanbanSquare"},
+        {"label": "Roadmap", "page": "roadmap", "icon": "GanttChart"},
+        {"label": "My work", "page": "my-work", "icon": "Hammer"},
+        {"label": "Code review", "page": "review-queue", "icon": "GitPullRequest", "roles": "ADMIN|LEAD", "badge": {"entity": "Ticket", "states": ["CODE_REVIEW"]}},
+        {"label": "All tickets", "page": "tickets", "icon": "Ticket"},
+        {"label": "Dashboard", "page": "dashboard", "icon": "Gauge"}
+      ]},
+      {"label": "Clients", "items": [
+        {"label": "Products", "page": "products", "icon": "Boxes"},
+        {"label": "Clients", "page": "clients", "icon": "Building2"}
+      ]},
+      {"label": "Talk", "items": [
+        {"label": "Messages", "page": "messages", "icon": "MessageSquare"},
+        {"label": "Notifications", "page": "inbox", "icon": "Bell", "badge": "unread"},
+        {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+      ]}
+    ],
+    "client": [
+      {"label": "Your product", "items": [
+        {"label": "My product", "page": "my-product", "icon": "Rocket"},
+        {"label": "Overview", "page": "my-dashboard", "icon": "Gauge"},
+        {"label": "All tickets", "page": "my-tickets", "icon": "ListChecks"},
+        {"label": "Ready to test", "page": "my-testing", "icon": "FlaskConical", "badge": {"entity": "Ticket", "states": ["CLIENT_TESTING"]}}
+      ]},
+      {"label": "Talk to us", "items": [
+        {"label": "Messages", "page": "my-messages", "icon": "MessagesSquare"},
+        {"label": "Notifications", "page": "my-inbox", "icon": "Bell", "badge": "unread"},
+        {"label": "My details", "page": "my-profile", "icon": "IdCard"}
+      ]}
+    ]
+  },
+  "labels": {
+    "entities": {"Client": {"name": "Client", "plural": "Clients", "icon": "Building2"}, "Product": {"name": "Product", "plural": "Products", "icon": "Boxes"}, "Ticket": {"name": "Ticket", "plural": "Tickets", "icon": "Ticket"}, "TicketDependency": {"name": "Dependency", "plural": "Dependencies", "icon": "Link"}, "TicketNote": {"name": "Note", "plural": "Notes", "icon": "StickyNote"}},
+    "states": {"ticketFlow": {
+      "BACKLOG": {"text": "Backlog", "tone": "muted", "icon": "Inbox"},
+      "BUILDING": {"text": "Building", "tone": "info", "icon": "Hammer"},
+      "CODE_REVIEW": {"text": "Code review", "tone": "warning", "icon": "GitPullRequest"},
+      "CLIENT_TESTING": {"text": "Client testing", "tone": "primary", "customerText": "Ready for you to test", "icon": "FlaskConical"},
+      "SHIPPED": {"text": "Shipped", "tone": "success", "customerText": "Shipped", "icon": "PackageCheck"}
+    }},
+    "enums": {"Ticket.kind": {
+      "FEATURE": {"text": "Feature", "icon": "Sparkles"},
+      "BUG": {"text": "Bug", "icon": "Bug"},
+      "CHORE": {"text": "Chore", "icon": "Wrench"}
+    }},
+    "fields": {"Ticket.startDate": "Starts", "Ticket.dueDate": "Due", "Ticket.estimate": "Estimate (points)", "Ticket.progress": "Progress (%)", "Ticket.assignee": "Developer", "Product.kickoff": "Kick-off", "Product.launch": "Launch"},
+    "formats": {"Ticket.assignee": {"avatar": true}}
+  },
+  "auth": {"signInPage": "login", "landing": {
+    "CLIENT": "my-product",
+    "LEAD": "sprint-board",
+    "DEVELOPER": "sprint-board",
+    "ADMIN": "dashboard",
+    "*": "home"
+  }},
+  "entities": {
+    "Client": {
+      "api": {"list": "ADMIN|LEAD|DEVELOPER", "detail": "ADMIN|LEAD|DEVELOPER|CLIENT", "create": "ADMIN|LEAD", "update": "ADMIN|LEAD", "delete": "ADMIN"},
+      "ui": {"list": ["company", "contactName", "email"], "form": ["company", "contactName", "email", "user"], "search": ["company", "contactName", "email"]},
+      "detail": {"include": {"products": ["code", "name", "kickoff", "launch"]}}
+    },
+    "Product": {
+      "api": {"list": "ADMIN|LEAD|DEVELOPER|CLIENT", "detail": "ADMIN|LEAD|DEVELOPER|CLIENT", "create": "ADMIN|LEAD", "update": "ADMIN|LEAD", "delete": "ADMIN"},
+      "ui": {"list": ["code", "name", "client", "kickoff", "launch"], "form": ["code", "name", "client", "description", "kickoff", "launch"], "search": ["code", "name"]},
+      "detail": {"include": {"tickets": ["ref", "title", "kind", "assignee", "dueDate", "progress"]}}
+    },
+    "Ticket": {
+      "api": {"list": "ADMIN|LEAD|DEVELOPER|CLIENT", "detail": "ADMIN|LEAD|DEVELOPER|CLIENT", "create": "ADMIN|LEAD", "update": "ADMIN|LEAD|DEVELOPER", "delete": "ADMIN|LEAD"},
+      "ui": {
+        "list": ["ref", "title", "product", "kind", "assignee", "dueDate", "progress"],
+        "form": ["title", "product", "kind", "assignee", "startDate", "dueDate", "estimate", "progress", "description"],
+        "search": ["ref", "title"],
+        "dateField": "dueDate"
+      },
+      "detail": {"include": {"notes": ["author", "body", "postedAt"]}}
+    },
+    "TicketDependency": {
+      "api": {"list": "ADMIN|LEAD|DEVELOPER|CLIENT", "detail": "ADMIN|LEAD|DEVELOPER|CLIENT", "create": "ADMIN|LEAD", "update": "ADMIN|LEAD", "delete": "ADMIN|LEAD"},
+      "ui": {"list": ["ticket", "blocker"], "form": ["ticket", "blocker"]}
+    },
+    "TicketNote": {
+      "api": {"list": "ADMIN|LEAD|DEVELOPER|CLIENT", "detail": "ADMIN|LEAD|DEVELOPER|CLIENT", "create": "ADMIN|LEAD|DEVELOPER|CLIENT", "update": "ADMIN", "delete": "ADMIN"},
+      "ui": {"list": ["ticket", "author", "body", "postedAt"], "form": ["ticket", "body"]}
+    }
+  }
+}

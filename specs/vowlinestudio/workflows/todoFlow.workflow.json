@@ -1,0 +1,117 @@
+{
+  "kind": "stateMachine",
+  "name": "todoFlow",
+  "label": "To-do",
+  "subject": "Todo",
+  "initial": "OPEN",
+  "states": [
+    "OPEN",
+    "ARRANGING",
+    "WITH_COUPLE",
+    "BOOKED"
+  ],
+  "final": [
+    "BOOKED"
+  ],
+  "transitions": [
+    {
+      "action": "begin",
+      "label": "Start arranging",
+      "from": [
+        "OPEN"
+      ],
+      "to": "ARRANGING",
+      "roles": "PLANNER|LEAD",
+      "effects": [
+        {
+          "set": {
+            "progress": {
+              "coalesce": [
+                "$row.progress",
+                10
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "action": "ask",
+      "label": "Ask the couple",
+      "from": [
+        "ARRANGING"
+      ],
+      "to": "WITH_COUPLE",
+      "roles": "PLANNER|LEAD",
+      "effects": [
+        {
+          "set": {
+            "progress": 75
+          }
+        }
+      ]
+    },
+    {
+      "action": "rethink",
+      "label": "Not quite",
+      "from": [
+        "WITH_COUPLE"
+      ],
+      "to": "ARRANGING",
+      "roles": "COUPLE|LEAD",
+      "pre": {
+        "requireNote": "Tell your planner what isn't right"
+      },
+      "effects": [
+        {
+          "set": {
+            "progress": 40
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "PLANNER",
+                "LEAD"
+              ]
+            },
+            "title": "{title} was sent back",
+            "body": "{$note}",
+            "kind": "approvals"
+          }
+        }
+      ],
+      "ui": {
+        "noteLabel": "What isn't right"
+      }
+    },
+    {
+      "action": "book",
+      "label": "Book it",
+      "from": [
+        "WITH_COUPLE"
+      ],
+      "to": "BOOKED",
+      "roles": "COUPLE|LEAD",
+      "effects": [
+        {
+          "set": {
+            "progress": 100
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "PLANNER",
+                "LEAD"
+              ]
+            },
+            "title": "{title} is booked"
+          }
+        }
+      ]
+    }
+  ]
+}

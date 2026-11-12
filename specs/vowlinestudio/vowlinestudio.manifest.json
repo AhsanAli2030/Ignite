@@ -1,0 +1,560 @@
+{
+  "version": 2,
+  "app": {
+    "name": "vowlinestudio",
+    "title": "Ever After Planning",
+    "description": "A wedding planning studio plans each wedding's to-dos in order, keeps the contracts and moodboards on the wedding, and talks to each couple by message and video",
+    "currency": "GBP",
+    "locale": "en-GB",
+    "timezone": "Europe/London",
+    "dev": {
+      "webPort": 5398,
+      "apiPort": 5399
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "LEAD",
+        "label": "Lead planner",
+        "staff": true,
+        "description": "Runs the studio, plans every wedding and checks the work"
+      },
+      {
+        "name": "PLANNER",
+        "label": "Planner",
+        "staff": true,
+        "description": "Arranges the to-dos of their weddings and shares quotes and ideas"
+      },
+      {
+        "name": "COUPLE",
+        "label": "Couple",
+        "staff": false,
+        "description": "Follows their own wedding, looks at the ideas and quotes, and decides with their planner"
+      }
+    ],
+    "scopes": [
+      {
+        "role": "COUPLE",
+        "principal": "Couple",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Wedding",
+            "via": "couple"
+          },
+          {
+            "entity": "Todo",
+            "through": "wedding"
+          },
+          {
+            "entity": "TodoDependency",
+            "through": "todo"
+          },
+          {
+            "entity": "Quote",
+            "through": "todo"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "Couple",
+        "label": [
+          "names"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "SetNull",
+            "optional": true,
+            "unique": true
+          },
+          "names": "string",
+          "email": "string!unique",
+          "phone": "string?"
+        }
+      },
+      {
+        "model": "Supplier",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string!unique",
+          "category": {
+            "values": [
+              "VENUE",
+              "CATERING",
+              "FLORIST",
+              "MUSIC",
+              "PHOTO",
+              "STATIONERY",
+              "OTHER"
+            ],
+            "default": "OTHER"
+          },
+          "email": "string?",
+          "phone": "string?"
+        }
+      },
+      {
+        "model": "Wedding",
+        "label": [
+          "title"
+        ],
+        "fields": {
+          "code": "string!unique",
+          "title": "string",
+          "couple": {
+            "relation": "Couple",
+            "onDelete": "Restrict",
+            "inverse": "weddings"
+          },
+          "planner": {
+            "relation": "User",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "plannedWeddings"
+          },
+          "venue": "string",
+          "weddingDate": "date",
+          "budget": "money?"
+        },
+        "system": [
+          "code"
+        ],
+        "numbering": {
+          "field": "code",
+          "prefix": "WED-",
+          "pad": 4,
+          "start": 1
+        },
+        "attachments": {
+          "accept": [
+            "image",
+            "pdf",
+            "office"
+          ],
+          "maxMb": 25
+        }
+      },
+      {
+        "model": "Todo",
+        "label": [
+          "title"
+        ],
+        "fields": {
+          "title": "string",
+          "wedding": {
+            "relation": "Wedding",
+            "onDelete": "Restrict",
+            "inverse": "todos"
+          },
+          "description": "text?",
+          "startDate": "date",
+          "dueDate": "date",
+          "progress": "int=0",
+          "askedAt": "datetime?",
+          "rethinkNote": "text?",
+          "bookedAt": "datetime?"
+        },
+        "system": [
+          "askedAt",
+          "rethinkNote",
+          "bookedAt"
+        ],
+        "attachments": {
+          "accept": [
+            "image",
+            "pdf",
+            "office"
+          ],
+          "maxMb": 25
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.dueDate": {
+                "gte": "$row.startDate"
+              }
+            },
+            "message": "A to-do can't be due before it starts"
+          },
+          {
+            "test": {
+              "$row.progress": {
+                "gte": 0,
+                "lte": 100
+              }
+            },
+            "message": "Progress is between 0 and 100"
+          }
+        ]
+      },
+      {
+        "model": "TodoDependency",
+        "label": [
+          "todo",
+          "blocker"
+        ],
+        "fields": {
+          "todo": {
+            "relation": "Todo",
+            "onDelete": "Cascade",
+            "inverse": "waitsOn"
+          },
+          "blocker": {
+            "relation": "Todo",
+            "onDelete": "Cascade",
+            "inverse": "blocks"
+          }
+        },
+        "unique": [
+          [
+            "todo",
+            "blocker"
+          ]
+        ],
+        "invariants": [
+          {
+            "acyclic": {
+              "from": "todo",
+              "to": "blocker"
+            }
+          }
+        ]
+      },
+      {
+        "model": "Quote",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "todo": {
+            "relation": "Todo",
+            "onDelete": "Cascade",
+            "inverse": "quotes"
+          },
+          "supplier": {
+            "relation": "Supplier",
+            "onDelete": "Restrict",
+            "inverse": "quotes"
+          },
+          "amount": "money",
+          "notes": "text?",
+          "validUntil": "date?"
+        },
+        "system": [
+          "reference"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "Q-",
+          "pad": 4,
+          "start": 1
+        },
+        "attachments": {
+          "accept": [
+            "pdf",
+            "image",
+            "office"
+          ],
+          "maxMb": 20
+        }
+      }
+    ],
+    "chat": {
+      "direct": [
+        "ADMIN|LEAD|PLANNER"
+      ],
+      "records": [
+        {
+          "entity": "Wedding",
+          "members": [
+            "$row.couple.user",
+            "$row.planner"
+          ],
+          "staff": "ADMIN|LEAD"
+        }
+      ],
+      "calls": true,
+      "files": true
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "nature",
+      "font": "figtree",
+      "mode": "light",
+      "radius": "lg"
+    },
+    "brand": {
+      "name": "Ever After Planning",
+      "tagline": "Every detail, tied in order",
+      "logoIcon": "Heart"
+    },
+    "design": {
+      "colors": {
+        "background": "#F2F5F5",
+        "foreground": "#18222B",
+        "primary": "#2B3A47",
+        "primaryForeground": "#FFFFFF",
+        "card": "#FFFFFF",
+        "muted": "#E4EAEB",
+        "mutedForeground": "#4F5D68",
+        "accent": "#567800",
+        "border": "#CDD6D8",
+        "dark": {
+          "background": "#10171C",
+          "foreground": "#EAEFF1",
+          "primary": "#B9D83C",
+          "primaryForeground": "#10171C",
+          "card": "#19222A",
+          "muted": "#232F38",
+          "mutedForeground": "#A8B5BF",
+          "accent": "#B9D83C",
+          "border": "#32404A"
+        }
+      },
+      "typography": {
+        "heading": "fjalla-one",
+        "body": "figtree",
+        "headingWeight": 400,
+        "headingCase": "normal",
+        "headingTracking": "wide",
+        "labels": "upper"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "rounded",
+        "shadows": "soft"
+      },
+      "spacing": "comfortable",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "dark"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "light"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "tiltButton": "inline-flex items-center rounded-full px-4 py-2 font-medium border border-border bg-card text-foreground transition-transform hover:-rotate-6 hover:-translate-y-1 hover:bg-primary hover:text-primary-foreground hover:shadow-[-6px_6px_0_0_currentColor]",
+        "dashedPlate": "rounded-3xl border border-dashed border-border bg-card p-6",
+        "solidPlate": "rounded-3xl border border-border bg-card p-6 shadow-sm",
+        "colourRoom": "rounded-[2.5rem] bg-primary text-primary-foreground p-8 sm:p-12",
+        "oatRoom": "rounded-[2.5rem] bg-muted text-foreground p-8 sm:p-12",
+        "labelPlate": "inline-block uppercase tracking-[0.08em] text-xs font-medium text-muted-foreground",
+        "ruledRow": "flex items-center justify-between gap-4 py-4 border-b border-dashed border-border",
+        "figureLine": "text-4xl font-semibold tracking-tight text-foreground",
+        "stampedCard": "rounded-3xl border border-border bg-card shadow-[0_1px_1px_rgba(0,0,0,0.1),inset_0_-1px_1px_rgba(0,0,0,0.04)]",
+        "tagChip": "inline-flex rounded-full border border-border bg-muted px-3 py-0.5 text-xs font-medium text-foreground",
+        "billboardTitle": "text-display font-semibold tracking-tight text-foreground",
+        "quietNote": "text-sm text-muted-foreground"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "title": "font-semibold tracking-tight",
+            "eyebrow": "uppercase tracking-wider text-xs text-muted-foreground"
+          }
+        },
+        "field": {
+          "variant": "stacked",
+          "parts": {
+            "label": "font-medium text-foreground",
+            "control": "bg-card border border-border rounded-lg"
+          }
+        },
+        "card": {
+          "variant": "stacked",
+          "parts": {
+            "root": "bg-card border border-border rounded-3xl",
+            "title": "font-semibold tracking-tight",
+            "meta": "text-muted-foreground"
+          }
+        },
+        "status": {
+          "variant": "pill",
+          "parts": {
+            "root": "border border-border bg-muted text-foreground"
+          }
+        },
+        "dataTable": {
+          "variant": "rows",
+          "parts": {
+            "row": "border-b border-dashed border-border",
+            "head": "text-muted-foreground uppercase tracking-wider text-xs"
+          }
+        },
+        "figures": {
+          "variant": "ruled",
+          "parts": {
+            "value": "font-semibold tracking-tight text-foreground",
+            "label": "uppercase tracking-wider text-xs text-muted-foreground"
+          }
+        },
+        "brand": {
+          "variant": "inline",
+          "parts": {
+            "wordmark": "text-foreground font-semibold tracking-tight"
+          }
+        },
+        "navLinks": {
+          "variant": "plain",
+          "parts": {
+            "link": "text-foreground font-medium text-[15px] hover:text-primary"
+          }
+        },
+        "accountMenu": {
+          "variant": "face",
+          "face": "circle",
+          "panel": "dropdown",
+          "signedOut": "links"
+        },
+        "mobileNav": {
+          "variant": "sheet",
+          "parts": {
+            "link": "text-foreground font-medium",
+            "panel": "bg-background text-foreground"
+          }
+        },
+        "chat": {
+          "variant": "stacked"
+        },
+        "board": {
+          "variant": "lanes"
+        },
+        "gantt": {
+          "variant": "roadmap"
+        },
+        "attachments": {
+          "variant": "inline"
+        },
+        "notificationCenter": {
+          "variant": "list"
+        },
+        "headerBar": {
+          "variant": "sticky",
+          "parts": {
+            "root": "border-b border-border"
+          }
+        }
+      },
+      "page": {
+        "wide": "max-w-7xl mx-auto px-5 sm:px-8 py-10",
+        "narrow": "max-w-3xl mx-auto px-5 sm:px-8 py-10"
+      }
+    },
+    "views": {
+      "ribbonTag": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "path",
+              "d": "M4 70 C 24 50, 40 90, 60 66 S 88 50, 94 40",
+              "fill": "none",
+              "stroke": "mark",
+              "strokeWidth": 2,
+              "round": true
+            },
+            {
+              "kind": "rect",
+              "x": 28,
+              "y": 14,
+              "width": 40,
+              "height": 52,
+              "rx": 10,
+              "fill": "card",
+              "stroke": "foreground",
+              "strokeWidth": 2,
+              "round": true
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 26,
+              "r": 4,
+              "fill": "none",
+              "stroke": "foreground",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "line",
+              "x1": 38,
+              "y1": 44,
+              "x2": 58,
+              "y2": 44,
+              "stroke": "border",
+              "strokeWidth": 2,
+              "strokeDasharray": "4 4",
+              "round": true
+            },
+            {
+              "kind": "line",
+              "x1": 38,
+              "y1": 54,
+              "x2": 52,
+              "y2": 54,
+              "stroke": "border",
+              "strokeWidth": 2,
+              "strokeDasharray": "4 4",
+              "round": true
+            }
+          ]
+        }
+      ],
+      "stitchKnot": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "line",
+              "x1": 4,
+              "y1": 48,
+              "x2": 92,
+              "y2": 48,
+              "stroke": "mark",
+              "strokeWidth": 2,
+              "strokeDasharray": "6 4",
+              "round": true
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 48,
+              "r": 16,
+              "fill": "primary",
+              "stroke": "foreground",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 48,
+              "r": 5,
+              "fill": "primary-foreground",
+              "opacity": 0.85
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

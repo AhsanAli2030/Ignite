@@ -44,7 +44,7 @@ before/after screenshots of every page at desktop, phone and dark to show the lo
 
 ## The catalog
 
-65 elements. The simple tier is what a small site writes; the professional tier is what HAVEN (an Airbnb-class stays
+70 elements. The simple tier is what a small site writes; the professional tier is what HAVEN (an Airbnb-class stays
 marketplace, `specs/haven`) uses. Both are complete; nothing in the simple tier is a stub. Rows 25–34 are the page's
 own structure — its heading, the site's header and footer, form fields, cards, facts, status pills, empty states and
 tables — which every app used to rebuild in markup. Rows 35–45 are the **chrome blocks**: the pieces an app composes
@@ -117,6 +117,11 @@ its own header and footer from, in its own markup (FORMAT.md §4.9, "Chrome"), s
 | 63 | `teamGrid` | who works there | cards with a picture, or a list | staff, doctors, teachers |
 | 64 | `logoWall` | names a business can point to | a row or a running strip | clients, partners |
 | 65 | `timeline` | things in order | a line, steps, rows, or a sticky picture | how it works, a history |
+| 66 | `chat` | a person's conversations | direct, group and record conversations; replies, edits, reactions, "seen by", typing, files; **voice and video calls for up to four people with screen sharing**; split, stacked, rail or a dock in the corner (`backend.chat`, FORMAT.md §5.11) | a team, a client and their provider, a booking's people |
+| 67 | `board` | cards in columns by state | drag, keyboard and "Move to…" moves that run the transition (a note asked for, a refusal says why), hand-kept order (`ui.rank`), limits, lanes, swimlanes or folded sections | tasks, tickets, pipelines, a front desk's day |
+| 68 | `gantt` | bars between two dates | dependency arrows (late ones marked), the critical path, drag to move and resize, zoom, milestones; a table, packed lanes or a roadmap with rolled-up groups | project plans, production, a renovation |
+| 69 | `notificationCenter` | the person's notifications | unread / all, categories (`notify.kind`), paging, mark read or unread, remove with undo, arriving live; by day, a timeline, tiles or beside a reading pane | every signed-in area's inbox |
+| 70 | `attachments` | the files on a record | drop, browse or paste with progress, kinds and sizes checked (and read from the bytes by the API), previews and a viewer; a table, thumbnails, a drop area or a paperclip; staged in a create form | photos of a job, a claim's evidence, a task's documents |
 
 ## Using an element
 
@@ -300,6 +305,11 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 | [`themeToggle`](#themetoggle) | The light / dark switch: an icon, a switch, words, or a Light | Dark pair. | `icon` `switch` `text` `segmented` | 20 B / 42 B |
 | [`mobileNav`](#mobilenav) | A menu button opening a sheet (or the whole screen) with the brand, the header's links, actions, the account's links and sign out, notes and the theme — on phones, up to tablets, or always. | `sheet` `full` | 18 B / 153 B |
 | [`bell`](#bell) | The notifications bell (frontend.navbar.notifications): the unread count and the latest few, for people signed in. | `icon` | 13 B / 45 B |
+| [`chat`](#chat) | Conversations between people (`backend.chat`): the signed-in person's inbox, or one record's conversation (`record`: its people, and staff who may see it). Newest messages first with older ones as you scroll up; sent at once and kept once however often they are retried; replies, edits for 15 minutes, removal, reactions, "seen by", who is typing, files with progress; a direct conversation or a group started from the people the app lets you reach; new messages arrive live, and someone away gets a notification. With `calls` on, a voice or video call for up to four people, with screen sharing, starts from the header, and an incoming call rings on any page. `split` lists the conversations beside the open one; `stacked` is one column with a way back; `rail` is a rail of faces, the conversation, and a column with its people and files; `dock` is a button in the corner with the unread count that opens a panel. `messages` sets bubbles, lines (a name and the words, all to one side) or cards. | `split` `stacked` `rail` `dock` | 13 B / 88 B |
+| [`board`](#board) | Records as cards in columns, one per workflow state (or per value of an enum field, `by`). Drag a card, move it with the keyboard, or use its "Move to…" menu: a move between columns runs the transition that goes there (a note or input asked for first when it needs one); a refused one goes back and says why, and columns a card can't reach are dimmed while it is held. Within a column cards keep the entity's hand-made order (`ui.rank`). Columns load their own cards with "show more", counts come from one summary, limits per column warn, and the board follows changes made elsewhere. `columns` sets the columns side by side; `lanes` gives each column a row with its cards running across; `swimlanes` crosses columns with lanes (`lanes` names the field: an owner, a priority) and a card moves both ways; `list` folds each column into a section of compact rows. | `columns` `lanes` `swimlanes` `list` | 41 B / 328 B |
+| [`gantt`](#gantt) | Records with a start and an end as bars on a time axis, with the links between them (`links`: an entity whose two relations say which record waits on which). Arrows run from what a record waits on to the record, red when it starts before that ends; the critical path (the longest chain of waiting) lights on demand. Whoever may change the dates drags a bar to move it or its ends to change them (saved at once, refused ones put back), and the keyboard nudges a day at a time. The window loads what overlaps it, so work that began earlier still shows; zoom by days, weeks, months or quarters; a line marks today. `table` sets a grid of columns beside the bars; `lanes` packs bars into one row per group (a person, a room) with names inside; `roadmap` is bands per group with each group's span rolled up as a bracket, slim pills named beside them and milestones as diamonds. | `table` `lanes` `roadmap` | 74 B / 277 B |
+| [`attachments`](#attachments) | The files on a record (the entity says `attachments`), or, inside a create form, the files that will become the new record's (`name` carries them; the form's procedure ends with an `attach` step). Drop, browse or paste; each file sends with its own progress, three at a time, checked first against the record's rules (kinds, size, how many) and again by the API, which reads what a file is from its bytes. Download, remove (whoever added it, or who may change the record), pictures open large. `list` is a table of files with who added them; `grid` is thumbnail tiles with a viewer; `dropzone` is a large drop area with the limits, files as chips; `inline` is a paperclip and chips, for a composer or a narrow column. | `list` `grid` `dropzone` `inline` | 42 B / 102 B |
+| [`notificationCenter`](#notificationcenter) | The signed-in person's notifications as a page or panel: unread and all, category chips with counts, older ones by cursor, mark read or unread, mark all read, remove with undo, new ones arriving live (and an optional toast). A notification opens its `link` (a path, or a page id filled with its record). `list` groups rows by day; `feed` is a timeline (times in their own column, a dot on a spine, each entry a card with who did it); `cards` is a grid of tiles with a tone stripe per category; `split` reads the chosen one beside the list. Categories come from `notify.kind` in the workflows. | `list` `feed` `cards` `split` | 27 B / 263 B |
 | [`headerBar`](#headerbar) | The header landmark that knows the scroll: sticky, static, over the first section (clear until scrolled), or hiding while scrolling down. Its data-state is top, scrolled or hidden. | `sticky` `static` `overlay` `autoHide` | 46 B / 237 B |
 | [`sideBar`](#sidebar) | Side navigation that can't be drawn wrong: beside the page in its flow (the page and footer are never under it, nothing is offset), sticky at full height from md up, hidden on phones (a mobileNav carries its links there). `rail` shows icons with their names as tooltips and opens with a button; `toggle` starts open and folds to icons with the same button; `open` stays open. It always stays beside the page, never over it, and the choice is remembered on the device. While collapsed, the blocks inside hide their words instead of being cut off. A chrome's top-level sideBar is placed by the compiler. | `open` `rail` `toggle` | 100 B / 288 B |
 | [`footerLinks`](#footerlinks) | Columns of links and lines (default frontend.footer.columns): titled columns, one row, or a stacked list. | `columns` `inline` `list` | 20 B / 166 B |
@@ -4624,6 +4634,442 @@ Drawn by `runtime/web/el-chrome.tsx` (`ElBell`). Best in: apps with notification
 - `el.chrome.sideBar`: "Sidebar"
 - `el.chrome.collapse`: "Collapse the sidebar"
 - `el.chrome.expand`: "Expand the sidebar"
+
+### `chat`
+
+Conversations between people (`backend.chat`): the signed-in person's inbox, or one record's conversation (`record`: its people, and staff who may see it). Newest messages first with older ones as you scroll up; sent at once and kept once however often they are retried; replies, edits for 15 minutes, removal, reactions, "seen by", who is typing, files with progress; a direct conversation or a group started from the people the app lets you reach; new messages arrive live, and someone away gets a notification. With `calls` on, a voice or video call for up to four people, with screen sharing, starts from the header, and an incoming call rings on any page. `split` lists the conversations beside the open one; `stacked` is one column with a way back; `rail` is a rail of faces, the conversation, and a column with its people and files; `dock` is a button in the corner with the unread count that opens a panel. `messages` sets bubbles, lines (a name and the words, all to one side) or cards.
+
+Drawn by `runtime/web/el-chat.tsx` (`ElChat`). Best in: a team's messages, a customer and their provider, the people on a booking or a ticket, support.
+
+**Simple** (13 bytes of manifest):
+
+```json
+{
+  "el": "chat"
+}
+```
+
+**Professional** (88 bytes):
+
+```json
+{
+  "el": "chat",
+  "variant": "rail",
+  "messages": "lines",
+  "title": "<words>",
+  "height": "h-[40rem]"
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `record` | value (row) |  | one record's conversation (its entity is in backend.chat.records) |
+| `messages` | `bubbles` · `lines` · `cards` |  | how messages read (default bubbles; lines when stacked or rail) |
+| `title` | template text |  | the heading (default "Messages") |
+| `place` | `corner` · `inline` |  | dock: in the corner of the window, or where it is written as the opened messenger window (inline). Default: the corner in an area's chrome, inline in a page. When the look's chat preset is the dock, every signed-in area whose chrome has no chat gets one in its corner |
+| `height` | string |  | its height, a class (default h-[36rem]) |
+| `variant` | `split` · `stacked` · `rail` · `dock` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "listHeader": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="chat"`, each with `data-part`): `root`, `listHeader`, `new`, `list`, `conversation`, `unread`, `rail`, `details`, `thread`, `header`, `title`, `call`, `log`, `day`, `message`, `sender`, `bubble`, `quote`, `reaction`, `system`, `composer`, `attach`, `input`, `send`, `empty`, `panel`, `launcher`.
+
+**Accessibility:** the messages are a polite log; each conversation is a button saying its unread count; the composer is a labelled textbox; failures are announced; an incoming call is an alert dialog with Answer focused.
+
+**Keyboard:**
+
+- Enter sends, Shift+Enter adds a line, Escape stops a reply or an edit
+- Tab reaches each message's reactions and menu
+- on an incoming call: Enter answers, Escape declines
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.chat.title`: "Messages"
+- `el.chat.new`: "New conversation"
+- `el.chat.search`: "Search conversations"
+- `el.chat.none`: "No conversations yet."
+- `el.chat.noMatch`: "No conversation matches."
+- `el.chat.older`: "Show older"
+- `el.chat.untitled`: "Conversation"
+- `el.chat.you`: "You"
+- `el.chat.removedShort`: "Removed"
+- `el.chat.removed`: "This message was removed."
+- `el.chat.callShort`: "A call"
+- `el.chat.pick`: "Choose a conversation, or start one."
+- `el.chat.noAccess`: "You aren't in this conversation."
+- `el.chat.back`: "Back to conversations"
+- `el.chat.details`: "People and files"
+- `el.chat.people`: one "{n} person" · other "{n} people"
+- `el.chat.online`: "Online"
+- `el.chat.away`: "Away"
+- `el.chat.sharedFiles`: "Files"
+- `el.chat.noFiles`: "Nothing shared yet."
+- `el.chat.typing`: one "{names} is typing…" · other "{names} are typing…"
+- `el.chat.voiceCall`: "Voice call"
+- `el.chat.videoCall`: "Video call"
+- `el.chat.messages`: "Messages"
+- `el.chat.first`: "Say hello."
+- `el.chat.today`: "Today"
+- `el.chat.yesterday`: "Yesterday"
+- `el.chat.newer`: "New messages"
+- `el.chat.react`: "React with {emoji}"
+- `el.chat.more`: "More"
+- `el.chat.reply`: "Reply"
+- `el.chat.edit`: "Edit"
+- `el.chat.edited`: "edited"
+- `el.chat.editing`: "Editing your message"
+- `el.chat.remove`: "Remove"
+- `el.chat.failed`: "Not sent. Try again"
+- `el.chat.sending`: "Sending…"
+- `el.chat.seenBy`: "Seen by {names}"
+- `el.chat.cancel`: "Cancel"
+- `el.chat.waitFiles`: "Wait for the files to finish sending."
+- `el.chat.placeholder`: "Write a message"
+- `el.chat.send`: "Send"
+- `el.chat.save`: "Save"
+- `el.chat.findPeople`: "Find someone"
+- `el.chat.noPeople`: "No one to talk to here."
+- `el.chat.unpick`: "Take {name} out"
+- `el.chat.groupName`: "Name the group (optional)"
+- `el.chat.start`: "Start talking"
+- `el.chat.startGroup`: "Start the group"
+- `el.chat.unreadCount`: one "{n} unread" · other "{n} unread"
+- `el.chat.launcherUnread`: one "Messages, {n} unread" · other "Messages, {n} unread"
+
+### `board`
+
+Records as cards in columns, one per workflow state (or per value of an enum field, `by`). Drag a card, move it with the keyboard, or use its "Move to…" menu: a move between columns runs the transition that goes there (a note or input asked for first when it needs one); a refused one goes back and says why, and columns a card can't reach are dimmed while it is held. Within a column cards keep the entity's hand-made order (`ui.rank`). Columns load their own cards with "show more", counts come from one summary, limits per column warn, and the board follows changes made elsewhere. `columns` sets the columns side by side; `lanes` gives each column a row with its cards running across; `swimlanes` crosses columns with lanes (`lanes` names the field: an owner, a priority) and a card moves both ways; `list` folds each column into a section of compact rows.
+
+Drawn by `runtime/web/el-board.tsx` (`ElBoard`). Best in: tasks, tickets, a sales pipeline, a front desk's day, an order queue.
+
+**Simple** (41 bytes of manifest):
+
+```json
+{
+  "el": "board",
+  "source": {
+    "entity": "Task"
+  }
+}
+```
+
+**Professional** (328 bytes):
+
+```json
+{
+  "el": "board",
+  "variant": "swimlanes",
+  "source": {
+    "entity": "Task",
+    "where": {
+      "project": "$page.project"
+    }
+  },
+  "as": "t",
+  "title": "{$t.title}",
+  "subtitle": "{$t.project.name}",
+  "person": "$t.owner",
+  "due": "$t.dueOn",
+  "progress": "$t.progress",
+  "tag": "priority",
+  "lanes": "owner",
+  "wip": {
+    "DOING": 4
+  },
+  "to": {
+    "page": "task",
+    "params": {
+      "id": "$t.id"
+    }
+  },
+  "live": 20
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `source` | data source | yes | the records (their columns come from the workflow, or `by`) |
+| `as` | string |  | the name of one row in the row templates (default "p"), e.g. "{$p.title}" |
+| `by` | string |  | an enum field whose values are the columns (default: the workflow's states) |
+| `columns` | strings |  | which columns, in this order (default: all) |
+| `lanes` | string |  | the field that groups cards into lanes (swimlanes): an enum, a relation or a text field |
+| `title` | row template |  | the card's title (default: the record's name) |
+| `subtitle` | row template |  | a line under it |
+| `meta` | row template |  | a small note in the card's foot |
+| `person` | row value |  | a person's name, shown as initials |
+| `due` | row value |  | a date it is due (late ones are marked) |
+| `progress` | row value |  | how far along, 0–100 |
+| `tag` | string |  | an enum field shown as a coloured tag (a priority) |
+| `to` | row link |  | the page a card opens |
+| `wip` | map |  | a limit per column, e.g. { "DOING": 4 } |
+| `limit` | number |  | cards a column loads at first (default 30; "show more" adds 30) |
+| `live` | number |  | with the live channel down, look again every N seconds |
+| `add` | page link |  | a page that adds a card |
+| `density` | `comfortable` · `compact` |  | card height |
+| `variant` | `columns` · `lanes` · `swimlanes` · `list` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "column": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="board"`, each with `data-part`): `root`, `column`, `columnHeader`, `columnTitle`, `count`, `cards`, `card`, `title`, `subtitle`, `tag`, `due`, `person`, `progress`, `menu`, `drop`, `lane`, `more`, `add`.
+
+**Accessibility:** each column is a labelled listbox of cards; a card names its title, tag and due date and describes how to move it; picking up, moving, refusals and drops are announced; columns a held card can't go to are dimmed with the reason.
+
+**Keyboard:**
+
+- Tab reaches each card; Enter opens it
+- Space picks a card up; ← → change column; ↑ ↓ change place (past the end, the next lane); Space or Enter puts it down; Escape puts it back
+- every move is also in the card's "Move to…" menu
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.board.card`: "card"
+- `el.board.keys`: "Space picks a card up; the arrow keys move it between columns and places; Space puts it down; Escape puts it back. Enter opens it."
+- `el.board.lifted`: "{card} picked up."
+- `el.board.over`: "{column}, place {position}"
+- `el.board.dropped`: "{card} put back where it was."
+- `el.board.cancelled`: "{card} put back."
+- `el.board.moved`: "{card} moved to {column}."
+- `el.board.noWay`: "A card can't go from {from} to {to}."
+- `el.board.notAllowed`: "You can't move this card there."
+- `el.board.overLimit`: "{column} is over its limit of {n}."
+- `el.board.limit`: "A limit of {n}"
+- `el.board.moveTo`: "Move to…"
+- `el.board.which`: "Which move?"
+- `el.board.empty`: "Nothing here"
+- `el.board.noLane`: "No one"
+- `el.board.due`: "due {date}"
+- `el.board.progress`: "{n}% done"
+- `el.board.add`: "New {thing}"
+- `el.board.more`: one "Show {n} more" · other "Show {n} more"
+
+### `gantt`
+
+Records with a start and an end as bars on a time axis, with the links between them (`links`: an entity whose two relations say which record waits on which). Arrows run from what a record waits on to the record, red when it starts before that ends; the critical path (the longest chain of waiting) lights on demand. Whoever may change the dates drags a bar to move it or its ends to change them (saved at once, refused ones put back), and the keyboard nudges a day at a time. The window loads what overlaps it, so work that began earlier still shows; zoom by days, weeks, months or quarters; a line marks today. `table` sets a grid of columns beside the bars; `lanes` packs bars into one row per group (a person, a room) with names inside; `roadmap` is bands per group with each group's span rolled up as a bracket, slim pills named beside them and milestones as diamonds.
+
+Drawn by `runtime/web/el-gantt.tsx` (`ElGantt`). Best in: project plans, production schedules, a roadmap, a renovation, an event's run-up.
+
+**Simple** (74 bytes of manifest):
+
+```json
+{
+  "el": "gantt",
+  "source": {
+    "entity": "Task"
+  },
+  "start": "startsOn",
+  "end": "dueOn"
+}
+```
+
+**Professional** (277 bytes):
+
+```json
+{
+  "el": "gantt",
+  "variant": "roadmap",
+  "source": {
+    "entity": "Task"
+  },
+  "as": "t",
+  "start": "startsOn",
+  "end": "dueOn",
+  "group": "project",
+  "progress": "$t.progress",
+  "milestone": "$t.milestone",
+  "links": {
+    "entity": "TaskLink",
+    "from": "task",
+    "to": "blocker"
+  },
+  "to": {
+    "page": "task",
+    "params": {
+      "id": "$t.id"
+    }
+  }
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `source` | data source | yes | the records |
+| `as` | string |  | the name of one row in the row templates (default "p"), e.g. "{$p.title}" |
+| `start` | string | yes | the date (or date-time) field a bar starts on |
+| `end` | string |  | the field it ends on (none: one day) |
+| `title` | row template |  | the name in the list (default: the record's name) |
+| `group` | string |  | the field rows are grouped by (a project), or that names a lane (a person) |
+| `progress` | row value |  | how far along, 0–100 (the rest of the bar is paler) |
+| `milestone` | row value |  | true for a milestone (a diamond) |
+| `links` | object |  | which record waits on which |
+| `links.entity` | string | yes | the link entity |
+| `links.from` | string | yes | its relation to the record that waits |
+| `links.to` | string | yes | its relation to the record waited on |
+| `color` | string |  | an enum field that colours the bars (default: the workflow state) |
+| `columns` | list of objects |  | columns beside the bars (table) |
+| `columns[].label` | template text | yes | its heading |
+| `columns[].value` | row template | yes | what each row shows |
+| `to` | row link |  | the page a bar opens |
+| `editable` | boolean |  | drag to change dates when the viewer may (default on) |
+| `zoom` | `day` · `week` · `month` · `quarter` |  | the first zoom (default weeks; months for roadmap) |
+| `live` | number |  | with the live channel down, look again every N seconds |
+| `variant` | `table` · `lanes` · `roadmap` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "toolbar": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="gantt"`, each with `data-part`): `root`, `toolbar`, `zoom`, `critical`, `frame`, `side`, `row`, `group`, `lane`, `tick`, `today`, `bar`, `barName`, `rest`, `barLabel`, `milestone`, `summary`, `link`.
+
+**Accessibility:** each bar is a button named by its record, dates, progress and whether it is late; moves are announced; the zoom is a radio group; the critical path is a toggle button.
+
+**Keyboard:**
+
+- Tab reaches each bar; Enter opens it
+- Alt + ← → moves a bar a day; Alt + Shift + ← → changes its end
+- Escape lets go of a dragged bar
+
+**Words** (override any in `frontend.text`; see TEXT.md):
+
+- `el.gantt.today`: "Today"
+- `el.gantt.starts`: "Starts"
+- `el.gantt.ends`: "Ends"
+- `el.gantt.progress`: "Done"
+- `el.gantt.now`: "Today"
+- `el.gantt.earlier`: "Earlier"
+- `el.gantt.later`: "Later"
+- `el.gantt.zoom`: "Zoom"
+- `el.gantt.day`: "Days"
+- `el.gantt.week`: "Weeks"
+- `el.gantt.month`: "Months"
+- `el.gantt.quarter`: "Quarters"
+- `el.gantt.critical`: "Critical path"
+- `el.gantt.none`: "None"
+- `el.gantt.empty`: "Nothing is planned in this window."
+- `el.gantt.done`: "{n}% done"
+- `el.gantt.late`: "starts before what it waits on ends"
+- `el.gantt.bar`: "movable bar"
+- `el.gantt.moved`: "{name} now runs {from} to {to}."
+- `el.gantt.hint`: "Drag a bar to move it, or its ends to change its dates. With a bar focused, Alt + ← → moves it a day; add Shift to change its end."
+
+### `attachments`
+
+The files on a record (the entity says `attachments`), or, inside a create form, the files that will become the new record's (`name` carries them; the form's procedure ends with an `attach` step). Drop, browse or paste; each file sends with its own progress, three at a time, checked first against the record's rules (kinds, size, how many) and again by the API, which reads what a file is from its bytes. Download, remove (whoever added it, or who may change the record), pictures open large. `list` is a table of files with who added them; `grid` is thumbnail tiles with a viewer; `dropzone` is a large drop area with the limits, files as chips; `inline` is a paperclip and chips, for a composer or a narrow column.
+
+Drawn by `runtime/web/el-attachments.tsx` (`ElAttachments`); inside a `form` it fills the form's inputs, outside one it stands alone. Best in: a job's photos, a claim's evidence, a task's documents, a ticket's screenshots.
+
+**Simple** (42 bytes of manifest):
+
+```json
+{
+  "el": "attachments",
+  "record": "$page.task"
+}
+```
+
+**Professional** (102 bytes):
+
+```json
+{
+  "el": "attachments",
+  "variant": "grid",
+  "record": "$page.task",
+  "title": "<words>",
+  "accept": [
+    "image",
+    "pdf"
+  ]
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `record` | value (row) |  | the record whose files these are |
+| `entity` | string |  | the record's entity, in a create form (worked out from `record` otherwise) |
+| `name` | form input |  | in a create form: the input that carries the files to the new record (an `attach` step claims them) |
+| `title` | template text |  | the heading (default "Files") |
+| `accept` | strings |  | narrow the kinds that may be added (never wider than the entity allows): image, pdf, office, text, archive, media |
+| `readOnly` | boolean |  | show and download only |
+| `variant` | `list` · `grid` · `dropzone` · `inline` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "title": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="attachments"`, each with `data-part`): `root`, `title`, `add`, `zone`, `limits`, `list`, `file`, `thumb`, `name`, `meta`, `download`, `remove`, `grid`, `tile`, `chips`, `chip`, `queue`, `pending`, `progress`.
+
+**Accessibility:** the drop area is a button that browses; each sending file has a labelled progressbar; additions, removals and failures are announced; every control names its file.
+
+**Keyboard:**
+
+- Enter / Space on the drop area or Add files browses
+- Tab reaches each file's download and remove
+- in the picture viewer ← → move, Escape closes
+
+### `notificationCenter`
+
+The signed-in person's notifications as a page or panel: unread and all, category chips with counts, older ones by cursor, mark read or unread, mark all read, remove with undo, new ones arriving live (and an optional toast). A notification opens its `link` (a path, or a page id filled with its record). `list` groups rows by day; `feed` is a timeline (times in their own column, a dot on a spine, each entry a card with who did it); `cards` is a grid of tiles with a tone stripe per category; `split` reads the chosen one beside the list. Categories come from `notify.kind` in the workflows.
+
+Drawn by `runtime/web/el-notifications.tsx` (`ElNotificationCenter`). Best in: every signed-in area: the inbox page, a dashboard panel, a support desk.
+
+**Simple** (27 bytes of manifest):
+
+```json
+{
+  "el": "notificationCenter"
+}
+```
+
+**Professional** (263 bytes):
+
+```json
+{
+  "el": "notificationCenter",
+  "variant": "split",
+  "title": "<words>",
+  "kinds": [
+    {
+      "key": "approvals",
+      "label": "<words>",
+      "icon": "BadgeCheck",
+      "tone": "success"
+    },
+    {
+      "key": "messages",
+      "label": "<words>",
+      "icon": "MessageSquare",
+      "tone": "primary"
+    }
+  ],
+  "group": "day",
+  "limit": 30,
+  "toast": true
+}
+```
+
+| Prop | Kind | Required | What it does |
+|---|---|---|---|
+| `title` | template text |  | the heading (default "Notifications") |
+| `kinds` | list of objects |  | how each category reads: name, icon and colour |
+| `kinds[].key` | string | yes | the `notify.kind` it names |
+| `kinds[].label` | template text |  | its name |
+| `kinds[].icon` | icon name |  | a lucide icon name, e.g. "Wifi" |
+| `kinds[].tone` | `auto` · `primary` · `success` · `warning` · `danger` · `neutral` |  | its colour |
+| `group` | `day` · `kind` · `none` |  | what rows are grouped by (default day; none for cards and split) |
+| `tabs` | boolean |  | the unread / all switch (default on) |
+| `chips` | boolean |  | category chips with counts (default on) |
+| `limit` | number |  | how many load at a time (default 20) |
+| `toast` | boolean |  | a toast when a new one arrives (default off) |
+| `density` | `comfortable` · `compact` |  | row height |
+| `variant` | `list` · `feed` · `cards` · `split` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "header": "…" }` |
+| `class` | classes |  | on the root |
+
+**Parts** (`data-el="notificationCenter"`, each with `data-part`): `root`, `header`, `title`, `tabs`, `tab`, `readAll`, `chips`, `chip`, `list`, `group`, `groupLabel`, `item`, `icon`, `avatar`, `spine`, `dot`, `stripe`, `kind`, `itemTitle`, `text`, `time`, `unreadDot`, `itemActions`, `more`, `empty`, `detail`.
+
+**Accessibility:** a labelled region holding a feed of articles, each named by its title, state and time; the tabs are a tablist; category chips are toggle buttons; the count of what is shown is announced.
+
+**Keyboard:**
+
+- Tab reaches the list; ↑ ↓ (and ← → in cards) move between notifications, Home and End jump
+- Enter opens one (in split, it shows beside)
+- R marks it read or unread
+- Delete removes it, with an undo toast
 
 ### `headerBar`
 

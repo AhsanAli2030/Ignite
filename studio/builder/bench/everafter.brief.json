@@ -1,0 +1,355 @@
+{
+  "app": {
+    "name": "Ever After Planning",
+    "slug": "everafter",
+    "oneLiner": "A wedding planning studio plans each wedding's to-dos in order, keeps the contracts and moodboards on the wedding, and talks to each couple by message and video",
+    "audience": "The planners, and the couples whose weddings they plan",
+    "locale": "en-GB",
+    "currency": "GBP",
+    "timezone": "Europe/London"
+  },
+  "context": {
+    "persona": "owner",
+    "industry": "Wedding planning studio",
+    "scale": "Three planners, about thirty weddings a year, each for one couple",
+    "today": "Checklists in notebooks, contracts and quotes in email, and couples call or text for every decision",
+    "goals": "Each wedding's to-dos planned in order with what waits on what, the venue contracts, supplier quotes and moodboards kept on the wedding, and each couple following their plans and deciding things with their planner, including video calls",
+    "depth": "standard",
+    "depthLocked": true
+  },
+  "roles": [
+    {
+      "key": "lead",
+      "label": "Lead planner",
+      "description": "Runs the studio, plans every wedding and checks the work",
+      "staff": true,
+      "landsOn": "planningBoard"
+    },
+    {
+      "key": "planner",
+      "label": "Planner",
+      "description": "Arranges the to-dos of their weddings and shares quotes and ideas",
+      "staff": true,
+      "landsOn": "planningBoard"
+    },
+    {
+      "key": "couple",
+      "label": "Couple",
+      "description": "Follows their own wedding, looks at the ideas and quotes, and decides with their planner",
+      "staff": false,
+      "landsOn": "ourWedding"
+    }
+  ],
+  "records": [
+    {
+      "key": "couple",
+      "label": "Couple",
+      "description": "Two people getting married who hired the studio",
+      "fields": [
+        {
+          "key": "names",
+          "label": "Names",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "Email",
+          "type": "email",
+          "required": true
+        },
+        {
+          "key": "phone",
+          "label": "Phone",
+          "type": "phone",
+          "required": false
+        }
+      ]
+    },
+    {
+      "key": "wedding",
+      "label": "Wedding",
+      "description": "One couple's wedding; its venue contract, supplier quotes, moodboards and seating plans (PDFs and images) are kept on it for the couple",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Wedding",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "couple",
+          "label": "Couple",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "couple",
+            "many": false
+          }
+        },
+        {
+          "key": "venue",
+          "label": "Venue",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "weddingDate",
+          "label": "Wedding day",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "budget",
+          "label": "Budget",
+          "type": "money",
+          "required": false
+        }
+      ]
+    },
+    {
+      "key": "todo",
+      "label": "To-do",
+      "description": "One thing to arrange for a wedding (book the venue, catering tasting, invitations, flowers, music, seating plan, rehearsal), with dates, progress and the to-dos it waits on; quotes and ideas are attached to it",
+      "fields": [
+        {
+          "key": "title",
+          "label": "To-do",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "wedding",
+          "label": "Wedding",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "wedding",
+            "many": false
+          }
+        },
+        {
+          "key": "startDate",
+          "label": "Starts",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "dueDate",
+          "label": "Due",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "progress",
+          "label": "Progress (%)",
+          "type": "number",
+          "required": false
+        },
+        {
+          "key": "dependsOn",
+          "label": "Waits on",
+          "type": "relation",
+          "required": false,
+          "relation": {
+            "to": "todo",
+            "many": true
+          }
+        }
+      ]
+    }
+  ],
+  "lifecycles": [
+    {
+      "record": "todo",
+      "states": [
+        {
+          "key": "OPEN",
+          "label": "Not started"
+        },
+        {
+          "key": "ARRANGING",
+          "label": "Arranging"
+        },
+        {
+          "key": "WITH_COUPLE",
+          "label": "Couple to decide"
+        },
+        {
+          "key": "BOOKED",
+          "label": "Booked",
+          "final": true
+        }
+      ],
+      "moves": [
+        {
+          "key": "begin",
+          "label": "Start arranging",
+          "from": [
+            "OPEN"
+          ],
+          "to": "ARRANGING",
+          "roles": [
+            "planner",
+            "lead"
+          ]
+        },
+        {
+          "key": "ask",
+          "label": "Ask the couple",
+          "from": [
+            "ARRANGING"
+          ],
+          "to": "WITH_COUPLE",
+          "roles": [
+            "planner",
+            "lead"
+          ]
+        },
+        {
+          "key": "rethink",
+          "label": "Not quite",
+          "from": [
+            "WITH_COUPLE"
+          ],
+          "to": "ARRANGING",
+          "roles": [
+            "couple",
+            "lead"
+          ],
+          "needsNote": true
+        },
+        {
+          "key": "book",
+          "label": "Book it",
+          "from": [
+            "WITH_COUPLE"
+          ],
+          "to": "BOOKED",
+          "roles": [
+            "couple",
+            "lead"
+          ]
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "text": "A to-do can't be due before it starts, and a to-do can't wait on itself or on one that waits on it.",
+      "kind": "validation"
+    },
+    {
+      "text": "The couple decides what is booked; they can send a to-do back with a note.",
+      "kind": "permission"
+    },
+    {
+      "text": "A couple sees only their own wedding: its to-dos, its files and its conversation.",
+      "kind": "permission"
+    }
+  ],
+  "screens": [
+    {
+      "key": "planningBoard",
+      "title": "Planning board",
+      "roles": [
+        "lead",
+        "planner"
+      ],
+      "purpose": "Every to-do of every wedding by where it is, moved along as things get arranged",
+      "kind": "board"
+    },
+    {
+      "key": "timeline",
+      "title": "Timeline",
+      "roles": [
+        "lead",
+        "planner"
+      ],
+      "purpose": "All to-dos on a timeline up to each wedding day, with what waits on what, to see what is late",
+      "kind": "calendar"
+    },
+    {
+      "key": "weddings",
+      "title": "Weddings",
+      "roles": [
+        "lead",
+        "planner"
+      ],
+      "purpose": "The weddings, each with its to-dos, its files and its conversation with the couple",
+      "kind": "list"
+    },
+    {
+      "key": "ourWedding",
+      "title": "Our wedding",
+      "roles": [
+        "couple"
+      ],
+      "purpose": "The couple's wedding: what is arranged, what waits on their decision, the quotes and ideas, and a conversation (and video calls) with their planner",
+      "kind": "record"
+    },
+    {
+      "key": "messages",
+      "title": "Messages",
+      "roles": [
+        "lead",
+        "planner",
+        "couple"
+      ],
+      "purpose": "Conversations between the planners and with couples, with video calls",
+      "kind": "list"
+    }
+  ],
+  "notifications": [
+    {
+      "when": "A to-do waits on the couple's decision",
+      "to": "The couple"
+    },
+    {
+      "when": "The couple sends a to-do back",
+      "to": "The planners"
+    },
+    {
+      "when": "A to-do is booked",
+      "to": "The planners"
+    }
+  ],
+  "reports": [],
+  "design": {
+    "direction": "Studio designs an original look",
+    "palette": {
+      "canvas": "",
+      "ink": "",
+      "accent": ""
+    },
+    "typeface": {
+      "heading": "",
+      "body": ""
+    },
+    "density": "comfortable",
+    "corners": "pill",
+    "darkMode": false,
+    "fromPerson": false
+  },
+  "demo": {
+    "personas": [
+      {
+        "name": "Rosa",
+        "role": "lead",
+        "story": "Runs the studio; checks the timeline each week for anything late before a wedding day."
+      },
+      {
+        "name": "Owen",
+        "role": "planner",
+        "story": "Plans six weddings, sends couples quotes and ideas, and joins their video calls."
+      },
+      {
+        "name": "Priya and Sam",
+        "role": "couple",
+        "story": "Marrying next spring; look at the venue quotes and decide with Owen."
+      }
+    ],
+    "volume": "medium"
+  },
+  "openQuestions": []
+}

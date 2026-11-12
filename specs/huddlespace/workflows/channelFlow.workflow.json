@@ -1,0 +1,35 @@
+{
+  "kind": "stateMachine",
+  "name": "channelFlow",
+  "label": "Channel",
+  "subject": "Channel",
+  "initial": "ACTIVE",
+  "states": [
+    "ACTIVE",
+    "ARCHIVED"
+  ],
+  "final": [],
+  "transitions": [
+    {
+      "action": "archiveChannel",
+      "label": "Archive channel",
+      "from": [
+        "ACTIVE"
+      ],
+      "to": "ARCHIVED",
+      "roles": "ADMIN",
+      "ui": {
+        "confirm": "Archive this channel? It becomes read-only."
+      }
+    },
+    {
+      "action": "restoreChannel",
+      "label": "Restore channel",
+      "from": [
+        "ARCHIVED"
+      ],
+      "to": "ACTIVE",
+      "roles": "ADMIN"
+    }
+  ]
+}

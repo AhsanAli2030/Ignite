@@ -305,8 +305,9 @@ function sharedSectionProps(part: string): string {
  * full reference: nobody writing pages for a salon needs the map's. One rule per element that depends on something; anything
  * not named here is always there.
  */
-export function usableElements(manifest: { backend?: { entities?: unknown[]; capabilities?: Record<string, unknown> }; frontend?: { surfaces?: Record<string, { layout?: string }> } } | null | undefined): (el: string) => boolean {
-  const entities = (manifest?.backend?.entities ?? []) as { name?: string; fields?: Record<string, unknown> }[];
+export function usableElements(manifest: { backend?: { entities?: unknown[]; capabilities?: Record<string, unknown>; chat?: unknown }; frontend?: { surfaces?: Record<string, { layout?: string }>; labels?: { states?: Record<string, unknown> } } } | null | undefined): (el: string) => boolean {
+  // a manifest names an entity `model`; older callers passed `name`
+  const entities = ((manifest?.backend?.entities ?? []) as { name?: string; model?: string; fields?: Record<string, unknown>; attachments?: unknown }[]).map((e) => ({ ...e, name: e.model ?? e.name }));
   const fields = new Set(entities.flatMap((e) => Object.keys(e.fields ?? {}).map((f) => f.toLowerCase())));
   const types = JSON.stringify(entities.map((e) => e.fields));
   const has = (re: RegExp) => [...fields].some((f) => re.test(f));
@@ -324,6 +325,12 @@ export function usableElements(manifest: { backend?: { entities?: unknown[]; cap
     gallery: entities.some((e) => /photo|image|gallery|media/i.test(e.name ?? '')) || has(/(image|photo|cover)(url)?s?$/),
     countdown: /"date|datetime/.test(types),
     schedule: /"datetime/.test(types),
+    chat: !!manifest?.backend?.chat,
+    attachments: entities.some((e) => !!e.attachments),
+    // a board needs records moving through states (a workflow's labels) or kinds (an enum)
+    board: /"values"/.test(types) || Object.keys(manifest?.frontend?.labels?.states ?? {}).length > 0,
+    // a plan needs a record with a start and an end
+    gantt: entities.some((e) => Object.values(e.fields ?? {}).filter((f) => typeof f === 'string' && /^date(time)?\b/.test(f)).length >= 2),
   };
   for (const el of ['splitText', 'marquee', 'countUp', 'imageReveal', 'pattern', 'grain', 'gradientField', 'imageCompare', 'shaderField', 'featureGrid', 'ctaBand', 'priceTable', 'compareTable', 'testimonials', 'teamGrid', 'logoWall', 'timeline']) when[el] = outward;
   return (el) => when[el] !== false;

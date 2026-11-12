@@ -1,0 +1,40 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "taskFlow", "subject": "Task", "initial": "BACKLOG", "states": ["BACKLOG", "TODO", "DOING", "REVIEW", "DONE"], "final": ["DONE"], "transitions": [
+  {"action": "plan", "label": "Plan it", "from": "BACKLOG", "to": "TODO", "roles": "@TEAM"},
+  {"action": "start", "label": "Start", "from": "TODO", "to": "DOING", "roles": "@TEAM", "pre": {"requireFields": ["startsOn", "dueOn"]}, "effects": [
+    {"notify": {
+      "to": {"roles": ["LEAD"]},
+      "title": "{$row.title} has started",
+      "body": "Due {date:$row.dueOn}.",
+      "kind": "progress",
+      "link": "task"
+    }}
+  ]},
+  {"action": "submit", "label": "Send for review", "from": "DOING", "to": "REVIEW", "roles": "@TEAM", "effects": [
+    {"notify": {
+      "to": {"roles": ["LEAD"]},
+      "title": "{$row.title} is ready for review",
+      "body": "Look it over and mark it done, or send it back with a note.",
+      "kind": "reviews",
+      "link": "task"
+    }}
+  ]},
+  {"action": "sendBack", "label": "Send back", "from": "REVIEW", "to": "DOING", "roles": "LEAD|ADMIN", "pre": {"requireNote": "What needs another look?"}, "effects": [
+    {"notify": {
+      "to": "$row.assignee.user",
+      "title": "{$row.title} was sent back",
+      "body": "{$note}",
+      "kind": "reviews",
+      "link": "task"
+    }}
+  ]},
+  {"action": "finish", "label": "Mark done", "from": "REVIEW", "to": "DONE", "roles": "LEAD|ADMIN", "pre": {"where": [{"test": {"$row.progress": {"gte": 100}}, "message": "Set progress to 100% before marking it done"}]}, "effects": [
+    {"notify": {
+      "to": "$row.assignee.user",
+      "title": "{$row.title} is done",
+      "body": "Everything waiting on it can start.",
+      "kind": "progress",
+      "link": "task"
+    }}
+  ]},
+  {"action": "park", "label": "Back to the backlog", "from": ["TODO", "DOING"], "to": "BACKLOG", "roles": "@TEAM"}
+]}

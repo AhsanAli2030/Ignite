@@ -725,7 +725,7 @@ The shape of the section — every value below is a choice, written as its alter
 | `account.nav` | `sidebar`, `tabs` | Kit chrome only. The account area's menu: a side card, or underlined tabs across the top. |
 | `page` | `wide`, `narrow`: classes | The container of a view page with `layout: "wide"` or `"narrow"` (§4.9): its width, gutters and padding. Defaults: `max-w-7xl` and `max-w-3xl`. |
 | `styles` | name → classes | **Named styles.** Any view class may use one as `@name` (`"class": "@panel grid gap-3"`), and a style may use others. The classes after a style win where they clash (the compiler merges with tailwind-merge). A page then says *what* a thing is and the design says how it looks, once. An unknown name is an error with a suggestion. |
-| `elements` | element → `variant`, its literal props, `parts`, `class` | **The app's look for each kit element** (ELEMENTS.md), under every use: a use's own `variant` and props win; part and root classes add up, the use's last — and a use's `class` beats the preset's root classes it clashes with (a preset's `bg-transparent` never wipes a use's `bg-background`). One line here restyles every page header, card or table in the app. Presets for the chrome blocks carry type and colour only: every area arranges its own chrome, so position, size, margins, display, overflow and see-through backgrounds belong on the use (a warning otherwise). |
+| `elements` | element → `variant`, its literal props, `parts`, `class` | **The app's look for each kit element** (ELEMENTS.md), under every use: a use's own `variant` and props win; part and root classes add up, the use's last — and a use's `class` beats the preset's root classes it clashes with (a preset's `bg-transparent` never wipes a use's `bg-background`). One line here restyles every page header, card or table in the app. A preset's settings (a zoom, a density) go with the variant it chose: a use that picks another variant keeps the preset's `parts` and `class` but not its settings. Presets for the chrome blocks carry type and colour only: every area arranges its own chrome, so position, size, margins, display, overflow and see-through backgrounds belong on the use (a warning otherwise). |
 | `customCss` | a string, or a list of lines | Raw CSS appended to `design.css`, for what classes can't express: keyframes (a marquee), outlined text, textures. |
 
 `design.css` is not in a CSS layer, so it wins over Tailwind's utilities.
@@ -1361,6 +1361,71 @@ A module gets the transaction, the actor, its input, the record, the time, the s
 
 ---
 
+### 5.11 Working together: live updates, chat and calls, files, order and links
+
+These are built into every generated app; a manifest switches each on where it needs it.
+
+**Live updates.** A signed-in tab keeps one server-sent event stream (`GET /apis/v1/live`). It hears that a table
+changed (`record.changed`, to the roles that may list it), new notifications, chat messages and calls, always after the
+write has committed (a rolled-back write tells nobody). Pages re-read through the normal API, so the stream carries no
+data anyone couldn't read. Lists and counts with `live` poll slowly while the stream is open and at their own pace when
+it is down. The browser opens the stream once the page has gone quiet (no new request for 1.5 s). One API process: the
+stream, the calls in progress and the typing indicators live in its memory; a restart is seen by clients as a resync.
+
+**Chat** (`backend.chat`, the `chat` element):
+
+```jsonc
+"chat": {
+  "direct": ["@STAFF", ["CUSTOMER", "SUPPORT"]],   // who may start a conversation with whom (a role expression talks among itself)
+  "groups": "@STAFF",                               // who may start a group (at most 20 people)
+  "records": [{ "entity": "Booking", "members": ["$row.guest.user", "$row.host.user"], "staff": "OPS" }],
+  "calls": true,                                    // voice and video, up to 4 people, with screen sharing
+  "files": true                                     // or { "accept": ["image", "pdf"], "maxMb": 20 }
+}
+```
+
+- A conversation is its members': anyone else gets 404, its files too. A record's members are worked out from the
+  record each time it is opened (someone taken off the booking loses its chat); `staff` roles that may see the record
+  join it when they open it.
+- Messages page newest first, are kept once however often they are retried, can be replied to, edited for 15 minutes,
+  removed and reacted to. Reading moves a marker forward (unread counts, "seen by"). Someone with no tab open gets a
+  notification (`kind: "messages"`) that opens the page holding `{ "el": "chat" }`.
+- Calls are peer to peer in the browsers (WebRTC); the API only rings and relays connection details. Address finding:
+  `RTC_STUN` (default Google's public STUN server; `none` turns it off), and a relay for strict networks from
+  `RTC_TURN_URL` with `RTC_TURN_USER`/`RTC_TURN_PASS`, or `RTC_TURN_SECRET` for short-lived passwords. `CALL_RING_S`
+  sets how long a call rings (45 s).
+- Step `{ "chat": { "say": "<template>", "on": "$row"? } }` posts a message from the app into a record's chat. Menu
+  item `"badge": "chat"` shows the unread total.
+
+**Files on a record** (`attachments` on an entity, the `attachments` element):
+
+```jsonc
+"attachments": true   // images and PDFs, 20 MB, 20 files; or:
+"attachments": { "accept": ["image", "pdf", "office", "text", "archive", "media"], "maxMb": 10, "max": 50, "add": "@STAFF", "remove": "uploader" }
+```
+
+What a file is gets read from its bytes (SVG and HTML are never accepted). Who may read one: whoever added it, or whoever
+may see its record (the record's role and ownership checks). `add` defaults to the roles that may update the record and
+its owner; `remove` to whoever added it plus the roles that may update the record. Files are removed with their record.
+A create form stages files before its record exists (`{ "el": "attachments", "name": "files", "entity": "Task" }`); a
+procedure hands them over with the step `{ "attach": { "stage": "$input.files", "to": "$created" } }` (a CRUD create
+form does it by itself). Settings: `ATTACH_MAX_MB` (default 20), `ATTACH_HARD_MAX_MB` (200).
+
+**Hand-kept order** (`"ui": { "rank": true }`): the compiler adds a system field `rank` (or name an optional string
+field). New rows go last; `POST /<app>/<entities>/:id/move { after?, before?, transition?, set? }` places a row between
+two others and, in the same write, runs a transition (checked as if pressed) or sets a field (an enum column). The
+`board` element uses it.
+
+**Links that may not close a loop**: on a link entity with two relations to the same entity,
+`"invariants": [{ "acyclic": { "from": "task", "to": "blocker" }, "message"?: "…" }]` refuses a link that would make a
+cycle (409), checked one at a time so two links made together can't close one either. The `gantt` element draws them.
+
+**Lists over a window**: a list read with `from`/`to` and `rangeBy=<start field>&rangeEnd=<end field>` returns the rows
+that overlap the window (a task that began last month and runs into it); a bounded window (up to 400 days) may read up
+to 500 rows, other lists 100. A relation filter takes a comma list of ids (`?taskId=a,b,c`).
+
+---
+
 ## 6. Steps
 
 Steps are the single behaviour vocabulary. They are used in transition `effects`, procedure
@@ -1378,11 +1443,13 @@ the caller's database transaction.
 | `each` | `{ "each": "$row.lines" \| "$input.lines", "as": "line", "do": [ … ] }` | Loop over a child list or a `lines` input. Capped at 200 items. |
 | `if` | `{ "if": <predicate>, "then": [ … ], "else": [ … ] }` | Branch. |
 | `transition` | `{ "transition": { "workflow": "paymentFlow", "action": "refund", "target": "$payment.id" \| "targets": "$row.payments", "when": ["CAPTURED"], "where"?: …, "note"?: "…", "input"?: { … }, "require"?: true } }` | Fire another workflow's action on related rows in the **same transaction**. It runs that action's full pipeline: pre, effects and history, with `cause` set. `when` skips rows in other states. `require` makes a skip an error. |
-| `notify` | `{ "notify": { "to": "$row.customer.user" \| { "roles": ["SUPPORT"] } \| [ … ], "title": "<template>", "body"?: "<template>", "link"?: "<page id>" } }` | In-app notification. The link opens that page for the subject record. |
+| `notify` | `{ "notify": { "to": "$row.customer.user" \| { "roles": ["SUPPORT"] } \| [ … ], "title": "<template>", "body"?: "<template>", "link"?: "<page id or path>", "kind"?: "approvals" } }` | In-app notification. The link opens that page for the subject record. |
 | `aggregate` | `{ "aggregate": { "entity": "Product", "id": "$row.product", "set": { "ratingAvg": { "fn": "avg", "of": "Review.rating", "via": "product", "where": { "state": ["PUBLISHED"] }, "scale": 10 } } } }` | Recompute `count`, `sum`, `avg`, `min` or `max` over a relation into a field. `of` is `Child.field` (`Child` alone for `count`); `via` is the child's relation back to the parent. `scale` stores `avg × scale` as an integer. |
 | `charge` | `{ "charge": { "amount": "$row.amountCents", "card": "$input.card", "reference": expr?, "onSuccess": [ … ], "onFailure": [ … ] } }` | Call the payment gateway. `$charge.reference`, `.brand`, `.last4`, `.message` and `.code` are available in both branches. |
 | `dispatch` | `{ "dispatch": { "quote": { "tier", "pickupLat", "pickupLng", "dropoffLat", "dropoffLng" } }, "as"?: "q" }` | What a trip costs, worked out on the server (§5.9). Binds `$q.fareCents`, `$q.distanceM` and `$q.durationS`. |
 | `use` | `{ "use": "releaseOrder" }` | Inline a fragment. |
+| `chat` | `{ "chat": { "say": "<template>", "on": "$row"? } }` | Say something in a record's chat as the app (§5.11). |
+| `attach` | `{ "attach": { "stage": "$input.files", "to": "$created" } }` | A form's staged files become this record's (§5.11). |
 | `stay` | `{ "stay": { "quote": { "listing", "checkIn", "checkOut", "guests"?, "exclude"? } }, "as"?: "q" }`; `{ "stay": { "hold": { "listing", "checkIn", "checkOut", "booking" } } }`; `release: { booking }`; `block` / `unblock: { listing, from, to? }`; `price: { listing, from, to?, price }` (each value an expression) | The `stay` capability (§5.8). `quote` binds `$q` (`exclude` leaves a booking's own nights out, for a date change); the others write the calendar and answer 409 on a taken night. |
 
 ---
@@ -1539,7 +1606,11 @@ Everything lives under `http://localhost:<apiPort>/apis/v1`. Swagger is at `/api
 | `POST /<app>/account/register` | The registration capability |
 | `GET /<app>/me/<principal>` | The caller's principal row |
 | `GET /<app>/settings` | Public settings |
-| `GET /notifications`, `/notifications/unread-count`, `POST /notifications/:id/read`, `/read-all` | Notifications |
+| `GET /notifications` (`?unread=1&kind=&before=<cursor>`), `/notifications/unread-count`, `/notifications/kinds`, `POST /notifications/:id/read`, `/:id/unread`, `/read-all`, `DELETE /notifications/:id` | Notifications |
+| `GET /live` | The live channel (server-sent events) |
+| `POST /<app>/<entities>/:id/move` | A row's place in a hand-kept order (`ui.rank`), with a transition or a field set |
+| `POST /attachments?entity&recordId\|stage\|chat`, `GET /attachments`, `GET /attachments/:id/file`, `DELETE /attachments/:id`, `POST /attachments/claim` | Files (§5.11) |
+| `/chat/conversations[/:id[/messages\|/read\|/typing\|/members\|/files\|/call]]`, `/chat/records/:entity/:id`, `/chat/messages/:id[/reactions/:emoji]`, `/chat/people`, `/chat/unread`, `/chat/calls[/:id/join\|leave\|decline\|signal\|media]`, `/chat/ice` | Chat and calls (§5.11) |
 | `/auth/login`, `/auth/logout`, `/auth/me`, `/auth/refresh` | Chassis authentication (httpOnly cookies) |
 
 ---

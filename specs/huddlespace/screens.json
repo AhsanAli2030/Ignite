@@ -1,0 +1,856 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Huddlespace",
+      "kind": "home",
+      "about": "Public front door of the private workspace: what Huddlespace is for (chat, channels, calls in one place), a sign-in button and a note that access is by invite",
+      "custom": true
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password; deactivated people are refused; demo accounts for Priya and Marcus"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Accept your invite",
+      "kind": "auth",
+      "about": "An invited colleague sets a password and accepts their invite to activate their account"
+    },
+    {
+      "id": "help",
+      "surface": "site",
+      "path": "/help",
+      "title": "Help",
+      "kind": "content",
+      "about": "Short guide to chatting, joining channels, starting calls and presence, plus who to ask for an invite"
+    },
+    {
+      "id": "today",
+      "surface": "workspace",
+      "path": "/app/today",
+      "title": "My day",
+      "roles": "ADMIN|MEMBER",
+      "kind": "dashboard",
+      "about": "Personal dashboard: direct messages and mentions waiting, ringing calls, my channels, recent calls and minutes on calls this week"
+    },
+    {
+      "id": "inbox",
+      "surface": "workspace",
+      "path": "/app/chats",
+      "title": "Chats",
+      "roles": "ADMIN|MEMBER",
+      "kind": "inbox",
+      "about": "Two-pane chat: channels and direct messages on the left with unread markers, the open conversation on the right with composer, edit and delete of own messages, and a start-call button",
+      "custom": true
+    },
+    {
+      "id": "chat-channel",
+      "surface": "workspace",
+      "path": "/app/chats/channel/[id]",
+      "title": "Channel chat",
+      "kind": "record",
+      "entity": "Channel",
+      "about": "One channel conversation: message thread with edited markers and removed-message placeholders, composer (read-only when archived), member strip and call button",
+      "lead": "Everything said in this channel",
+      "custom": true
+    },
+    {
+      "id": "chat-direct",
+      "surface": "workspace",
+      "path": "/app/chats/direct/[id]",
+      "title": "Direct message",
+      "kind": "record",
+      "entity": "Profile",
+      "about": "One-to-one conversation with a colleague: their presence at the top, thread, composer and a call button",
+      "lead": "Your conversation with this colleague",
+      "custom": true
+    },
+    {
+      "id": "people",
+      "surface": "workspace",
+      "path": "/app/people",
+      "title": "People",
+      "kind": "list",
+      "entity": "Profile",
+      "about": "Directory of colleagues with presence, job title and email; search by name or title, filter by presence, open a profile or message someone",
+      "lead": "Everyone in the workspace and whether they are around",
+      "empty": "Nobody has joined yet. Ask an admin to invite your colleagues."
+    },
+    {
+      "id": "person",
+      "surface": "workspace",
+      "path": "/app/people/[id]",
+      "title": "Person",
+      "kind": "record",
+      "entity": "Profile",
+      "about": "A colleague's profile: photo, job title, email, presence and status, with message and call actions",
+      "lead": "Who they are and how to reach them"
+    },
+    {
+      "id": "channels",
+      "surface": "workspace",
+      "path": "/app/channels",
+      "title": "Channels",
+      "kind": "list",
+      "entity": "Channel",
+      "about": "Browse public channels and your private ones, search by name or topic, join or leave a channel",
+      "lead": "Shared rooms for teams and topics",
+      "empty": "No channels yet. An admin can create the first one."
+    },
+    {
+      "id": "channel",
+      "surface": "workspace",
+      "path": "/app/channels/[id]",
+      "title": "Channel",
+      "kind": "record",
+      "entity": "Channel",
+      "about": "Channel details: topic, visibility, state, creator and member list, with open chat, join and leave",
+      "lead": "Topic, members and state of this channel"
+    },
+    {
+      "id": "calls",
+      "surface": "workspace",
+      "path": "/app/calls",
+      "title": "Calls",
+      "kind": "list",
+      "entity": "Call",
+      "about": "History of calls with who started them, channel, start time and duration; join a ringing call or start a new one",
+      "lead": "Every call you can see, newest first",
+      "empty": "No calls yet. Start one from a chat or with the button above."
+    },
+    {
+      "id": "call",
+      "surface": "workspace",
+      "path": "/app/calls/[id]",
+      "title": "Call",
+      "kind": "record",
+      "entity": "Call",
+      "about": "One call: starter, channel, start and end, stored duration and participants who joined, with join, mark missed and end actions",
+      "lead": "Who was on the call and for how long"
+    },
+    {
+      "id": "call-new",
+      "surface": "workspace",
+      "path": "/app/calls/new",
+      "title": "Start a call",
+      "kind": "form",
+      "entity": "Call",
+      "about": "Start a call with an optional title, in a channel you belong to; it begins ringing",
+      "lead": "Ring colleagues in a channel"
+    },
+    {
+      "id": "messages",
+      "surface": "workspace",
+      "path": "/app/messages",
+      "title": "Messages",
+      "kind": "list",
+      "entity": "Message",
+      "about": "Search and browse messages you may see, by text, sender, channel or direct recipient",
+      "lead": "Find anything said in your channels and direct messages",
+      "empty": "No messages match. Try another word or clear the filters."
+    },
+    {
+      "id": "message",
+      "surface": "workspace",
+      "path": "/app/messages/[id]",
+      "title": "Message",
+      "kind": "record",
+      "entity": "Message",
+      "about": "A single message with sender, where it was sent, sent and edited times; edit or delete your own",
+      "lead": "One message in context"
+    },
+    {
+      "id": "profile-settings",
+      "surface": "workspace",
+      "path": "/app/me",
+      "title": "My profile",
+      "kind": "settings",
+      "entity": "Profile",
+      "about": "Edit your name, job title, photo and presence",
+      "lead": "How colleagues see you"
+    },
+    {
+      "id": "notifications",
+      "surface": "workspace",
+      "path": "/app/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Calls, direct messages, mentions and private channel additions, with mark as read",
+      "lead": "What needs your attention"
+    },
+    {
+      "id": "admin-dashboard",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Admin overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "KPIs for active people, pending invites, active channels and calls this week; chart of messages per day; recent invites and newly archived channels"
+    },
+    {
+      "id": "admin-activity",
+      "surface": "admin",
+      "path": "/admin/activity",
+      "title": "Weekly activity",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Weekly workspace activity: active people, messages per channel and total call minutes, with charts"
+    },
+    {
+      "id": "admin-people",
+      "surface": "admin",
+      "path": "/admin/people",
+      "title": "People",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Profile",
+      "about": "All people including invited and deactivated; search, filter by presence, invite someone, open to deactivate",
+      "lead": "Invite, review and deactivate colleagues",
+      "empty": "Nobody here yet. Invite your first colleague."
+    },
+    {
+      "id": "admin-person",
+      "surface": "admin",
+      "path": "/admin/people/[id]",
+      "title": "Person",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Profile",
+      "about": "Profile with state, invited, accepted and deactivated dates and note, with revoke invite and deactivate (note required) actions",
+      "lead": "Account state and history"
+    },
+    {
+      "id": "admin-invite",
+      "surface": "admin",
+      "path": "/admin/people/invite",
+      "title": "Invite someone",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Profile",
+      "about": "Invite a colleague by name, email and job title; they start as invited",
+      "lead": "They get an invite to join the workspace"
+    },
+    {
+      "id": "admin-person-edit",
+      "surface": "admin",
+      "path": "/admin/people/[id]/edit",
+      "title": "Edit person",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Profile",
+      "about": "Correct a person's name, email, job title or photo",
+      "lead": "Fix details on this account"
+    },
+    {
+      "id": "admin-channels",
+      "surface": "admin",
+      "path": "/admin/channels",
+      "title": "Channels",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Channel",
+      "about": "All channels public and private, active and archived; search, filter by visibility, create, archive or restore",
+      "lead": "Manage every room in the workspace",
+      "empty": "No channels yet. Create one for a team or topic."
+    },
+    {
+      "id": "admin-channel",
+      "surface": "admin",
+      "path": "/admin/channels/[id]",
+      "title": "Channel",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Channel",
+      "about": "Channel with members, state and creator, with archive and restore actions",
+      "lead": "Members and state of this channel"
+    },
+    {
+      "id": "admin-channel-new",
+      "surface": "admin",
+      "path": "/admin/channels/new",
+      "title": "New channel",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Channel",
+      "about": "Create a channel with name, topic and public or private visibility",
+      "lead": "A new shared room"
+    },
+    {
+      "id": "admin-channel-edit",
+      "surface": "admin",
+      "path": "/admin/channels/[id]/edit",
+      "title": "Edit channel",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Channel",
+      "about": "Rename a channel, change its topic or visibility",
+      "lead": "Change how this channel is described"
+    },
+    {
+      "id": "admin-channel-members",
+      "surface": "admin",
+      "path": "/admin/members",
+      "title": "Channel members",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "ChannelMember",
+      "about": "Who belongs to which channel and when they joined; add or remove members",
+      "lead": "Membership across all channels",
+      "empty": "No memberships yet. Add people to a channel."
+    },
+    {
+      "id": "admin-messages",
+      "surface": "admin",
+      "path": "/admin/messages",
+      "title": "Message moderation",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Message",
+      "about": "Every message including private channels and removed ones; search and remove any message",
+      "lead": "Review and remove messages",
+      "empty": "No messages yet."
+    },
+    {
+      "id": "admin-calls",
+      "surface": "admin",
+      "path": "/admin/calls",
+      "title": "Call history",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Call",
+      "about": "All calls with starter, channel, status and duration",
+      "lead": "Every call across the workspace",
+      "empty": "No calls yet."
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "workspace": {
+      "layout": "console",
+      "access": "ADMIN|MEMBER",
+      "basePath": "/app",
+      "home": "inbox",
+      "menu": "workspace"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-dashboard",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Help",
+        "page": "help"
+      }
+    ],
+    "notifications": {
+      "roles": "ADMIN|MEMBER",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "MessagesSquare"
+        },
+        {
+          "label": "Accept invite",
+          "page": "join",
+          "icon": "MailOpen"
+        }
+      ],
+      "byRole": {
+        "MEMBER": [
+          {
+            "label": "My chats",
+            "page": "inbox",
+            "icon": "MessageCircle"
+          },
+          {
+            "label": "My day",
+            "page": "today",
+            "icon": "Sunrise"
+          },
+          {
+            "label": "My profile",
+            "page": "profile-settings",
+            "icon": "IdCard"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Admin overview",
+            "page": "admin-dashboard",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "My chats",
+            "page": "inbox",
+            "icon": "MessageCircle"
+          },
+          {
+            "label": "My profile",
+            "page": "profile-settings",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Huddlespace",
+    "about": "One private workspace for chat, channels and calls.",
+    "columns": [
+      {
+        "title": "Workspace",
+        "links": [
+          {
+            "label": "Help",
+            "page": "help"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "workspace": [
+      {
+        "label": "Talk",
+        "items": [
+          {
+            "label": "Chats",
+            "page": "inbox",
+            "icon": "MessageCircle"
+          },
+          {
+            "label": "Calls",
+            "page": "calls",
+            "icon": "Phone",
+            "badge": {
+              "entity": "Call",
+              "states": [
+                "RINGING"
+              ]
+            }
+          },
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Find",
+        "items": [
+          {
+            "label": "My day",
+            "page": "today",
+            "icon": "Sunrise"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Users"
+          },
+          {
+            "label": "Channels",
+            "page": "channels",
+            "icon": "Hash"
+          },
+          {
+            "label": "Messages",
+            "page": "messages",
+            "icon": "Search"
+          },
+          {
+            "label": "My profile",
+            "page": "profile-settings",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Admin overview",
+            "page": "admin-dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Weekly activity",
+            "page": "admin-activity",
+            "icon": "ChartColumn"
+          }
+        ]
+      },
+      {
+        "label": "Workspace",
+        "items": [
+          {
+            "label": "People",
+            "page": "admin-people",
+            "icon": "Users",
+            "badge": {
+              "entity": "Profile",
+              "states": [
+                "INVITED"
+              ]
+            }
+          },
+          {
+            "label": "Channels",
+            "page": "admin-channels",
+            "icon": "Hash"
+          },
+          {
+            "label": "Members",
+            "page": "admin-channel-members",
+            "icon": "UserPlus"
+          },
+          {
+            "label": "Messages",
+            "page": "admin-messages",
+            "icon": "ShieldAlert"
+          },
+          {
+            "label": "Calls",
+            "page": "admin-calls",
+            "icon": "PhoneCall"
+          }
+        ]
+      },
+      {
+        "label": "Back to chat",
+        "items": [
+          {
+            "label": "Chats",
+            "page": "inbox",
+            "icon": "MessageCircle"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Profile": {
+        "name": "Person",
+        "plural": "People",
+        "icon": "User"
+      },
+      "Channel": {
+        "name": "Channel",
+        "plural": "Channels",
+        "icon": "Hash"
+      },
+      "ChannelMember": {
+        "name": "Membership",
+        "plural": "Memberships",
+        "icon": "UserPlus"
+      },
+      "Message": {
+        "name": "Message",
+        "plural": "Messages",
+        "icon": "MessageSquare"
+      },
+      "Call": {
+        "name": "Call",
+        "plural": "Calls",
+        "icon": "Phone"
+      },
+      "CallParticipant": {
+        "name": "Participant",
+        "plural": "Participants",
+        "icon": "Users"
+      }
+    },
+    "states": {
+      "profileFlow": {
+        "INVITED": {
+          "text": "Invited",
+          "tone": "info",
+          "icon": "MailOpen"
+        },
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "DEACTIVATED": {
+          "text": "Deactivated",
+          "tone": "muted",
+          "icon": "UserX"
+        }
+      },
+      "callFlow": {
+        "RINGING": {
+          "text": "Ringing",
+          "tone": "warning",
+          "icon": "PhoneIncoming"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "success",
+          "icon": "PhoneCall"
+        },
+        "ENDED": {
+          "text": "Ended",
+          "tone": "neutral",
+          "icon": "PhoneOff"
+        },
+        "MISSED": {
+          "text": "Missed",
+          "tone": "danger",
+          "icon": "PhoneMissed"
+        }
+      },
+      "channelFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "Hash"
+        },
+        "ARCHIVED": {
+          "text": "Archived",
+          "tone": "muted",
+          "icon": "Archive"
+        }
+      }
+    },
+    "enums": {
+      "Profile.presence": {
+        "ONLINE": {
+          "text": "Online",
+          "icon": "CircleCheck"
+        },
+        "AWAY": {
+          "text": "Away",
+          "icon": "Clock"
+        },
+        "BUSY": {
+          "text": "Busy",
+          "icon": "CircleMinus"
+        },
+        "OFFLINE": {
+          "text": "Offline",
+          "icon": "Circle"
+        }
+      },
+      "Channel.visibility": {
+        "PUBLIC": {
+          "text": "Public",
+          "icon": "Globe"
+        },
+        "PRIVATE": {
+          "text": "Private",
+          "icon": "Lock"
+        }
+      }
+    },
+    "formats": {
+      "Profile.avatar": {
+        "image": {
+          "size": "sm",
+          "shape": "circle"
+        }
+      },
+      "Message.sender": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "ADMIN": "admin-dashboard",
+      "MEMBER": "inbox",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Profile": {
+      "api": {
+        "list": "MEMBER|ADMIN",
+        "detail": "MEMBER|ADMIN",
+        "create": "ADMIN",
+        "update": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "jobTitle",
+          "email",
+          "presence"
+        ],
+        "form": [
+          "name",
+          "email",
+          "jobTitle",
+          "presence",
+          "avatar"
+        ],
+        "search": [
+          "name",
+          "email",
+          "jobTitle"
+        ],
+        "filters": {
+          "presenceIn": {
+            "field": "presence",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "Channel": {
+      "api": {
+        "list": "MEMBER|ADMIN",
+        "detail": "MEMBER|ADMIN",
+        "create": "ADMIN",
+        "update": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "topic",
+          "visibility",
+          "createdBy"
+        ],
+        "form": [
+          "name",
+          "topic",
+          "visibility"
+        ],
+        "search": [
+          "name",
+          "topic"
+        ],
+        "filters": {
+          "visibilityIs": {
+            "field": "visibility",
+            "op": "eq"
+          }
+        }
+      }
+    },
+    "ChannelMember": {
+      "api": {
+        "list": "MEMBER|ADMIN",
+        "detail": "MEMBER|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "delete": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "channel",
+          "profile",
+          "joinedAt"
+        ],
+        "form": [
+          "channel",
+          "profile"
+        ]
+      }
+    },
+    "Message": {
+      "api": {
+        "list": "MEMBER|ADMIN",
+        "detail": "MEMBER|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "sender",
+          "channel",
+          "recipient",
+          "body",
+          "sentAt"
+        ],
+        "form": [
+          "channel",
+          "recipient",
+          "sender",
+          "body"
+        ],
+        "search": [
+          "body"
+        ],
+        "dateField": "sentAt"
+      }
+    },
+    "Call": {
+      "api": {
+        "list": "MEMBER|ADMIN",
+        "detail": "MEMBER|ADMIN",
+        "create": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "startedBy",
+          "channel",
+          "startedAt",
+          "durationMinutes"
+        ],
+        "form": [
+          "title",
+          "channel",
+          "startedBy"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "startedAt"
+      }
+    },
+    "CallParticipant": {
+      "api": {
+        "list": "MEMBER|ADMIN",
+        "detail": "MEMBER|ADMIN",
+        "create": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "call",
+          "profile",
+          "joinedAt"
+        ],
+        "form": [
+          "call",
+          "profile"
+        ]
+      }
+    }
+  }
+}

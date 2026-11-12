@@ -47,6 +47,8 @@ type Opts = {
 
 const TABS = 4;
 const LIMIT = 300_000;
+/** One page's visit (desktop and phone, loading and reading): longer than this and it is reported, not waited for. */
+const VISIT_MS = 120_000;
 /** What one page gives a fixer at most. */
 const MAX_PER_PAGE = 14;
 const NO_DEV = 'nextjs-portal { display: none !important; }';
@@ -160,11 +162,22 @@ export async function readPage(tab: Page, pixels: Pixels, phone: boolean): Promi
 
 type Job = { page: QualityPage; url: string; who: SeedUser | null };
 
-/** Every page that can be reached, on desktop and phone. A page that won't load is reported, never thrown. */
+/** `p`, or `fallback` once `ms` have passed: a wait on the browser that can't hold a build for ever. */
+function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<T>((r) => { timer = setTimeout(() => r(fallback), ms); })]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Every page that can be reached, on desktop and phone. A page that won't load is reported, never thrown, and the whole
+ * reading ends by its deadline whatever the browser does: under load a headless Chrome has gone away mid-read, and a
+ * build waited on it until Studio's watchdog gave the build up.
+ */
 export async function measureApp(o: Opts): Promise<AppMeasure> {
   const until = Date.now() + (o.limitMs ?? LIMIT);
   const base = `http://localhost:${o.webPort}`;
-  const browser: Browser = await launch();
+  const browser = await within<Browser | null>(launch().catch(() => null), 90_000, null);
+  if (!browser) return { findings: [], visited: [], failed: [{ page: '(browser)', why: 'the browser did not start' }], skipped: o.pages.map((p) => p.id) };
   const contexts = new Map<string, Promise<{ ctx: BrowserContext; pixels: Pixels }>>();
   const contextFor = (who: SeedUser | null, phone: boolean) => {
     const key = `${who?.email ?? '(signed out)'}:${phone}`;
@@ -246,19 +259,27 @@ export async function measureApp(o: Opts): Promise<AppMeasure> {
 
   try {
     let active = 0;
-    await new Promise<void>((done) => {
+    const reading = new Promise<void>((done) => {
       const next = () => {
         if ((!queue.length && !active) || Date.now() > until) { if (!active) done(); return; }
         while (active < TABS && queue.length && Date.now() <= until) {
           const job = queue.shift()!;
           active++;
-          void visit(job).catch((e: Error) => { failed.push({ page: job.page.id, why: e.message.split('\n')[0].slice(0, 200) }); }).finally(() => { active--; next(); });
+          // a page that never settles (a script in it, or the picture reader, waiting forever) is given up on, never
+          // waited for: the budget above only stops new visits, so one hung visit held the whole build
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const giveUp = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error(`it didn't settle in ${VISIT_MS / 1000} s`)), VISIT_MS); });
+          void Promise.race([visit(job), giveUp])
+            .catch((e: Error) => { failed.push({ page: job.page.id, why: e.message.split('\n')[0].slice(0, 200) }); })
+            .finally(() => { clearTimeout(timer); active--; next(); });
         }
       };
       next();
     });
+    // every visit gives up by VISIT_MS, so this is only for a browser that stops answering altogether
+    await within(reading, (o.limitMs ?? LIMIT) + VISIT_MS + 15_000, undefined);
   } finally {
-    await browser.close().catch(() => undefined);
+    await within(browser.close().catch(() => undefined), 15_000, undefined);
   }
   const unreached = withParam.filter(({ p }) => !claimed.has(p.id)).map(({ p }) => p.id);
   const perPage = new Map<string, number>();

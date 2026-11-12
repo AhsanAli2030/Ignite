@@ -1,0 +1,1104 @@
+{
+  "version": 2,
+  "app": {"name": "studiodrawingroom", "title": "Drawing Room", "description": "A small architecture practice runs its projects, shares drawings with clients, and talks to them by message and video", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5386, "apiPort": 5387}},
+  "backend": {
+    "roles": [
+      {"name": "PRINCIPAL", "label": "Principal architect", "staff": true, "description": "Plans every project, reviews the work and signs phases off"},
+      {"name": "ARCHITECT", "label": "Architect", "staff": true, "description": "Works the phases of their projects and shares drawings"},
+      {"name": "CLIENT", "label": "Client", "staff": false, "description": "Follows their own project, sees its drawings and talks to the architects"}
+    ],
+    "scopes": [
+      {"role": "CLIENT", "principal": "Client", "userField": "user", "entities": [
+        {"entity": "Project", "via": "client"},
+        {"entity": "Phase", "through": "project"},
+        {"entity": "PhaseDependency", "through": "phase"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Client",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "fullName": "string", "email": "string!unique", "phone": "string?"},
+        "api": {"list": "ADMIN|PRINCIPAL|ARCHITECT", "detail": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT", "create": "ADMIN|PRINCIPAL", "update": "ADMIN|PRINCIPAL|CLIENT", "delete": "ADMIN|PRINCIPAL"},
+        "ui": {"list": ["fullName", "email", "phone"], "form": ["fullName", "email", "phone"], "search": ["fullName", "email"]}
+      },
+      {
+        "model": "Project",
+        "label": ["code", "name"],
+        "fields": {"code": "string!unique", "name": "string", "client": {"relation": "Client", "onDelete": "Restrict", "inverse": "projects"}, "leadArchitect": {"relation": "User", "onDelete": "SetNull", "optional": true}, "address": "string", "startDate": "date", "targetDate": "date", "brief": "text?"},
+        "system": ["code"],
+        "numbering": {"field": "code", "prefix": "PRJ-", "pad": 4, "start": 1},
+        "attachments": true,
+        "detail": {"include": {"phases": ["title", "startDate", "endDate", "progress", "state"]}},
+        "invariants": [
+          {"test": {"$row.targetDate": {"gte": "$row.startDate"}}, "message": "Target completion can't be before the start"}
+        ],
+        "api": {"list": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT", "detail": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT", "create": "ADMIN|PRINCIPAL", "update": "ADMIN|PRINCIPAL", "delete": "ADMIN|PRINCIPAL"},
+        "ui": {
+          "list": ["code", "name", "client", "leadArchitect", "targetDate"],
+          "form": ["name", "client", "leadArchitect", "address", "startDate", "targetDate", "brief"],
+          "search": ["code", "name", "address"],
+          "dateField": "targetDate"
+        }
+      },
+      {
+        "model": "Phase",
+        "label": ["title"],
+        "fields": {"title": "string", "project": {"relation": "Project", "onDelete": "Restrict", "inverse": "phases"}, "owner": {"relation": "User", "onDelete": "SetNull", "optional": true}, "startDate": "date", "endDate": "date", "progress": "int=0", "notes": "text?", "revisionNote": "text?", "sharedAt": "datetime?", "revisedAt": "datetime?", "signedOffAt": "datetime?", "changeNote": "string?"},
+        "system": ["sharedAt", "revisedAt", "signedOffAt", "revisionNote"],
+        "attachments": true,
+        "invariants": [
+          {"test": {"$row.endDate": {"gte": "$row.startDate"}}, "message": "A phase can't end before it starts"},
+          {"test": {"all": [{"$row.progress": {"gte": 0}}, {"$row.progress": {"lte": 100}}]}, "message": "Progress is between 0 and 100"}
+        ],
+        "api": {"list": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT", "detail": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT", "create": "ADMIN|PRINCIPAL|ARCHITECT", "update": "ADMIN|PRINCIPAL|ARCHITECT", "delete": "ADMIN|PRINCIPAL"},
+        "ui": {"list": ["title", "project", "owner", "startDate", "endDate", "progress", "state"], "form": ["title", "project", "owner", "startDate", "endDate", "progress", "notes"], "search": ["title", "notes"], "dateField": "endDate"}
+      },
+      {
+        "model": "PhaseDependency",
+        "label": ["phase", "waitsOn"],
+        "fields": {"phase": {"relation": "Phase", "onDelete": "Cascade", "inverse": "dependencies"}, "waitsOn": {"relation": "Phase", "onDelete": "Cascade", "inverse": "blocks"}},
+        "unique": [["phase", "waitsOn"]],
+        "invariants": [{"acyclic": {"from": "phase", "to": "waitsOn"}}],
+        "api": {"list": "ADMIN|PRINCIPAL|ARCHITECT", "detail": "ADMIN|PRINCIPAL|ARCHITECT", "create": "ADMIN|PRINCIPAL|ARCHITECT", "update": "ADMIN|PRINCIPAL|ARCHITECT", "delete": "ADMIN|PRINCIPAL|ARCHITECT"},
+        "ui": {"list": ["phase", "waitsOn"], "form": ["phase", "waitsOn"]}
+      }
+    ],
+    "chat": {
+      "direct": ["PRINCIPAL|ARCHITECT"],
+      "records": [
+        {"entity": "Project", "members": ["$row.client.user", "$row.leadArchitect"], "staff": "PRINCIPAL|ARCHITECT"}
+      ],
+      "calls": true,
+      "files": true
+    }
+  },
+  "frontend": {
+    "theme": {"preset": "bold-tech", "font": "geist", "mode": "light", "radius": "sm"},
+    "brand": {"name": "Drawing Room", "tagline": "Every project, drawn and shared", "logoIcon": "PencilRuler"},
+    "design": {
+      "colors": {"background": "#FFFFFF", "foreground": "#08060F", "primary": "#7A12E8", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#F3EEFA", "mutedForeground": "#555468", "accent": "#7A12E8", "border": "#D9D8E3", "dark": {
+        "background": "#0B0B12",
+        "foreground": "#F2F2F7",
+        "primary": "#B79BFF",
+        "primaryForeground": "#0B0B12",
+        "card": "#13131C",
+        "muted": "#1D1D29",
+        "mutedForeground": "#B4B3C6",
+        "accent": "#B79BFF",
+        "border": "#33334A"
+      }},
+      "typography": {"heading": "barlow-condensed", "body": "geist", "headingWeight": 600, "headingCase": "upper", "headingTracking": "normal", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "square", "shadows": "soft"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"labelPlate": "text-xs font-semibold uppercase tracking-widest text-muted-foreground", "signalLabel": "text-xs font-semibold uppercase tracking-widest text-primary", "toolPanel": "bg-card border border-border rounded-lg shadow-sm p-6", "slideButton": "inline-flex items-center gap-2 bg-primary text-primary-foreground rounded font-medium px-5 py-2.5 transition-transform hover:translate-x-1.5", "slideLink": "inline-flex items-center gap-2 font-medium text-foreground transition-transform hover:translate-x-1.5 hover:text-primary", "tintTag": "inline-flex items-center rounded bg-primary/10 text-primary text-xs font-medium px-2 py-0.5", "figureLine": "border-t border-border pt-4 text-3xl font-semibold tracking-tight text-foreground", "ruledRow": "flex items-center justify-between gap-4 border-b border-border py-3", "quietNote": "text-sm text-muted-foreground", "stackedCard": "bg-card border border-border rounded-lg shadow-md p-6", "sectionTitle": "text-title font-semibold tracking-tight text-foreground", "fieldGroup": "grid gap-6 border-t border-border pt-6 md:grid-cols-[14rem_1fr]"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "eyebrow": "text-xs font-semibold uppercase tracking-widest text-primary",
+          "title": "font-semibold tracking-tight text-foreground"
+        }},
+        "card": {"parts": {
+          "root": "bg-card border border-border",
+          "title": "font-semibold text-foreground",
+          "meta": "text-xs uppercase tracking-wider text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "bg-primary/10 text-primary font-medium"}},
+        "dataTable": {"variant": "rows", "parts": {"head": "text-xs uppercase tracking-wider text-muted-foreground"}},
+        "figures": {"variant": "lead", "parts": {
+          "label": "text-xs uppercase tracking-wider text-muted-foreground",
+          "value": "font-semibold text-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-base font-medium text-foreground"}},
+        "chat": {"variant": "rail"},
+        "board": {"variant": "columns"},
+        "gantt": {"variant": "table"},
+        "attachments": {"variant": "dropzone"},
+        "notificationCenter": {"variant": "split"},
+        "headerBar": {"variant": "sticky"}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10", "narrow": "max-w-3xl mx-auto px-4 sm:px-6 py-10"}
+    },
+    "auth": {
+      "signInPage": "login",
+      "landing": {"PRINCIPAL": "studio-board", "ARCHITECT": "studio-board", "ADMIN": "studio-board", "CLIENT": "my-project", "*": "home"},
+      "demoAccounts": [
+        {"label": "Ava Lindqvist · Admin", "email": "avalindqvist@studiodrawingroom.dev", "password": "demo1234"},
+        {"label": "Ruth Rahman · Principal architect", "email": "ruthrahman@studiodrawingroom.dev", "password": "demo1234"},
+        {"label": "Tomas Quinn · Architect", "email": "tomasquinn@studiodrawingroom.dev", "password": "demo1234"},
+        {"label": "Ines Fischer · Client", "email": "inesfischer@studiodrawingroom.dev", "password": "demo1234"}
+      ]
+    },
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "bg-background text-foreground",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "border-b border-border", "children": [
+              {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-8 py-1.5 flex items-center justify-between gap-4", "children": [
+                {"el": "p", "class": "@labelPlate leading-snug", "text": "Architects for house extensions and small buildings"},
+                {"el": "div", "class": "flex items-center gap-4", "children": [
+                  {"el": "a", "href": "mailto:studio@drawingroom.co.uk", "class": "@labelPlate hidden sm:inline hover:text-foreground", "text": "studio@drawingroom.co.uk"},
+                  {"el": "themeToggle", "variant": "text"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-6", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "mobileNav", "links": [
+                  {"label": "The practice", "to": "home", "exact": true},
+                  {"label": "How we work", "to": "practice"}
+                ]},
+                {"el": "brand", "variant": "inline"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-8", "children": [
+                {"el": "navLinks", "variant": "underline", "links": [
+                  {"label": "The practice", "to": "home", "exact": true},
+                  {"label": "How we work", "to": "practice"}
+                ]},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-8", "children": [
+              {"el": "p", "class": "text-title font-semibold uppercase tracking-tight max-w-3xl", "text": "Six architects drawing house extensions and small buildings, one client at a time."}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 grid gap-8 md:grid-cols-[3fr_1fr] md:items-end", "children": [
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Practice", "lines": [
+                  {"label": "What we design", "to": "home"},
+                  {"label": "How we work", "to": "practice"}
+                ]},
+                {"title": "Clients", "lines": [
+                  {"label": "Sign in to your project", "to": "login", "when": "signedOut"},
+                  {"label": "My project", "to": "my-project", "roles": "CLIENT"},
+                  {"label": "studio@drawingroom.co.uk", "href": "mailto:studio@drawingroom.co.uk"}
+                ]},
+                {"title": "Team", "lines": [
+                  {"label": "Studio board", "to": "studio-board", "roles": "ADMIN|PRINCIPAL|ARCHITECT"},
+                  {"label": "Programme", "to": "programme", "roles": "ADMIN|PRINCIPAL|ARCHITECT"},
+                  {"label": "Team sign-in", "to": "login", "when": "signedOut"}
+                ]}
+              ]},
+              {"el": "div", "class": "md:justify-self-end", "children": [{"el": "brand", "variant": "stacked", "tagline": true}]}
+            ]},
+            {"el": "div", "class": "border-t border-border", "children": [
+              {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-end", "children": [{"el": "smallPrint", "variant": "inline"}]}
+            ]}
+          ]}
+        ]
+      }},
+      "client": {"layout": "account", "access": "CLIENT", "basePath": "/my-project", "home": "my-project", "menu": "client", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "border-b border-border", "children": [
+              {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-8 py-1 flex items-center justify-between gap-4", "children": [
+                {"el": "p", "class": "@labelPlate min-w-0 leading-tight", "text": "Your project, as the studio draws it"},
+                {"el": "themeToggle", "variant": "text", "class": "shrink-0"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center gap-6", "children": [
+              {"el": "mobileNav", "menu": "client"},
+              {"el": "brand", "variant": "inline"},
+              {"el": "navLinks", "menu": "client", "variant": "underline", "class": "flex-1", "label": "Your project"},
+              {"el": "div", "class": "ml-auto flex items-center gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "parts": {"face": "bg-primary text-primary-foreground"}}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-16", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 grid gap-10 md:grid-cols-[1fr_2fr]", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "@quietNote max-w-xs", "text": "An architecture practice designing house extensions and small buildings, one client at a time."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Your project", "lines": [
+                  {"label": "Overview", "to": "my-project"},
+                  {"label": "Stages", "to": "my-phases"},
+                  {"label": "Updates", "to": "client-inbox"}
+                ]},
+                {"title": "The practice", "lines": [
+                  {"label": "How we work", "to": "practice"},
+                  {"label": "Front page", "to": "home"}
+                ]},
+                {"title": "You", "lines": [{"label": "My details", "to": "my-profile"}]}
+              ]}
+            ]},
+            {"el": "div", "class": "border-t border-border", "children": [
+              {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4", "children": [{"el": "smallPrint", "variant": "inline"}]}
+            ]}
+          ]}
+        ]
+      }},
+      "studio": {"layout": "console", "access": "ADMIN|PRINCIPAL|ARCHITECT", "basePath": "/studio", "home": "studio-board", "menu": "studio", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-w-0",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Studio", "class": "border-r border-border bg-card", "children": [
+            {"el": "div", "class": "flex flex-col gap-1 border-b border-border px-4 py-5", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "span", "class": "@labelPlate", "text": "Studio"}
+            ]},
+            {"el": "navLinks", "variant": "list", "menu": "studio", "label": "Studio sections", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center justify-between gap-2 border-t border-border px-4 py-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start"},
+              {"el": "div", "class": "flex items-center gap-1", "children": [{"el": "bell"}, {"el": "themeToggle", "variant": "icon"}]}
+            ]}
+          ]},
+          {"el": "div", "class": "flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 md:hidden", "children": [
+            {"el": "mobileNav", "menu": "studio", "label": "Sections", "theme": true},
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "bell"}, {"el": "accountMenu", "variant": "face", "face": "circle"}]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "flex flex-wrap items-center justify-between gap-2 border-t border-border px-6 py-3", "children": [
+            {"el": "span", "class": "@labelPlate", "text": "Drawing Room · studio sheet set"},
+            {"el": "smallPrint", "variant": "inline", "class": "text-xs text-muted-foreground"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "How we work", "page": "practice"}], "notifications": {"roles": "CLIENT", "page": "client-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "PencilRuler"}],
+      "byRole": {
+        "PRINCIPAL": [
+          {"label": "Studio board", "page": "studio-board", "icon": "Kanban"},
+          {"label": "Programme", "page": "programme", "icon": "GanttChart"},
+          {"label": "Projects", "page": "projects", "icon": "Building2"},
+          {"label": "My settings", "page": "studio-settings", "icon": "Settings"}
+        ],
+        "ARCHITECT": [
+          {"label": "My board", "page": "studio-board", "icon": "Kanban"},
+          {"label": "Programme", "page": "programme", "icon": "GanttChart"},
+          {"label": "Projects", "page": "projects", "icon": "Building2"},
+          {"label": "My settings", "page": "studio-settings", "icon": "Settings"}
+        ],
+        "ADMIN": [
+          {"label": "Studio board", "page": "studio-board", "icon": "Kanban"},
+          {"label": "Clients", "page": "clients", "icon": "Users"},
+          {"label": "My settings", "page": "studio-settings", "icon": "Settings"}
+        ],
+        "CLIENT": [
+          {"label": "My project", "page": "my-project", "icon": "Home"},
+          {"label": "Stages", "page": "my-phases", "icon": "ListChecks"},
+          {"label": "Updates", "page": "client-inbox", "icon": "Bell"},
+          {"label": "My details", "page": "my-profile", "icon": "IdCard"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Drawing Room architects", "about": "A small practice designing house extensions and small buildings.", "columns": [
+      {"title": "The practice", "links": [
+        {"label": "How we work", "page": "practice"},
+        {"label": "Sign in", "page": "login"}
+      ]}
+    ]},
+    "menus": {
+      "studio": [
+        {"label": "Work", "items": [
+          {"label": "Studio board", "page": "studio-board", "icon": "Kanban", "badge": {"entity": "Phase", "states": ["WITH_CLIENT"]}},
+          {"label": "Programme", "page": "programme", "icon": "GanttChart"},
+          {"label": "Phases", "page": "phases", "icon": "Layers"},
+          {"label": "Dependencies", "page": "dependencies", "icon": "Workflow"}
+        ]},
+        {"label": "Practice", "items": [
+          {"label": "Projects", "page": "projects", "icon": "Building2"},
+          {"label": "Clients", "page": "clients", "icon": "Users"},
+          {"label": "How phases move", "page": "how-it-works", "icon": "Route"}
+        ]},
+        {"label": "You", "items": [
+          {"label": "Notifications", "page": "studio-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "studio-settings", "icon": "Settings"}
+        ]}
+      ],
+      "client": [
+        {"label": "Your project", "items": [
+          {"label": "My project", "page": "my-project", "icon": "Home"},
+          {"label": "Stages", "page": "my-phases", "icon": "ListChecks", "badge": {"entity": "Phase", "states": ["WITH_CLIENT"]}},
+          {"label": "Updates", "page": "client-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "My details", "page": "my-profile", "icon": "IdCard"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Client": {"name": "Client", "plural": "Clients", "icon": "Users"}, "Project": {"name": "Project", "plural": "Projects", "icon": "Building2"}, "Phase": {"name": "Phase", "plural": "Phases", "icon": "Layers"}, "PhaseDependency": {"name": "Dependency", "plural": "Dependencies", "icon": "Workflow"}},
+      "states": {"phaseFlow": {
+        "PLANNED": {"text": "Planned", "tone": "muted", "customerText": "Coming up", "icon": "CalendarClock"},
+        "IN_PROGRESS": {"text": "In progress", "tone": "info", "customerText": "We're drawing", "icon": "PencilRuler"},
+        "WITH_CLIENT": {"text": "With the client", "tone": "warning", "customerText": "Waiting for you", "icon": "Send"},
+        "SIGNED_OFF": {"text": "Signed off", "tone": "success", "customerText": "Agreed", "icon": "BadgeCheck"}
+      }},
+      "fields": {"Phase.startDate": "Starts", "Phase.endDate": "Ends", "Phase.progress": "Progress (%)", "Project.targetDate": "Target completion", "PhaseDependency.waitsOn": "Waits on"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Drawing Room", "layout": "full", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "wide", "label": "The practice in figures", "children": [
+          {"el": "h1", "class": "@labelPlate mb-6", "children": [
+            "Drawing Room — ",
+            {"el": "span", "class": "text-foreground", "text": "architects of house extensions and small buildings"}
+          ]},
+          {"el": "figures", "variant": "ruled", "class": "text-display", "items": [
+            {"label": "Architects in the studio", "value": 6},
+            {"label": "Projects on the boards", "value": 20, "hint": "About twenty at any time"},
+            {"label": "Stages from survey to tender", "value": 5},
+            {"label": "Client to each project", "value": 1}
+          ]},
+          {"el": "div", "class": "mt-6", "children": [
+            {"el": "a", "to": "login", "class": "@slideButton", "children": [{"el": "icon", "icon": "PencilRuler"}, "Sign in, clients and team"]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-12 lg:grid-cols-[1fr_2fr]", "children": [
+            {"el": "div", "class": "space-y-8", "children": [
+              {"el": "h2", "class": "text-display font-semibold uppercase tracking-tight", "text": "What we draw"},
+              {"el": "dl", "class": "space-y-6", "children": [
+                {"el": "div", "class": "border-t border-border pt-4 space-y-2", "children": [
+                  {"el": "dt", "class": "font-semibold uppercase", "text": "House extensions"},
+                  {"el": "dd", "class": "@quietNote", "text": "Kitchens pushed into the garden, loft rooms, side returns and second storeys."}
+                ]},
+                {"el": "div", "class": "border-t border-border pt-4 space-y-2", "children": [
+                  {"el": "dt", "class": "font-semibold uppercase", "text": "Small buildings"},
+                  {"el": "dd", "class": "@quietNote", "text": "Garden studios, mews houses, a corner shop with a flat above."}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate mb-4", "text": "How a project runs"},
+              {"el": "ol", "class": "border-t border-border", "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "font-semibold uppercase", "text": "01 · Survey"},
+                  {"el": "span", "class": "@quietNote text-right", "text": "The site measured and drawn as it stands"}
+                ]},
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "font-semibold uppercase", "text": "02 · Concept design"},
+                  {"el": "span", "class": "@quietNote text-right", "text": "Ideas drawn and reviewed with you on video"}
+                ]},
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "font-semibold uppercase", "text": "03 · Planning application"},
+                  {"el": "span", "class": "@quietNote text-right", "text": "What the council asks for"}
+                ]},
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "font-semibold uppercase", "text": "04 · Technical drawings"},
+                  {"el": "span", "class": "@quietNote text-right", "text": "Detail a builder can price from"}
+                ]},
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "font-semibold uppercase text-primary", "text": "05 · Tender"},
+                  {"el": "span", "class": "@quietNote text-right", "text": "The package out to builders"}
+                ]}
+              ]},
+              {"el": "div", "class": "mt-6 flex flex-wrap items-center justify-between gap-4", "children": [
+                {"el": "p", "class": "@quietNote max-w-md", "text": "You agree each stage or send it back with a note; the principal signs it off."},
+                {"el": "a", "to": "practice", "class": "@slideLink", "children": ["How each stage works", {"el": "icon", "icon": "ArrowRight"}]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "practice", "surface": "site", "path": "/practice", "title": "How we work", "layout": "full", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "wide", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Sheet 04 — How we work"},
+          {"el": "h1", "class": "text-display font-semibold uppercase tracking-tight mt-3 max-w-4xl", "text": "Five stages, each one shared with you before we move on"},
+          {"el": "p", "class": "text-lede text-muted-foreground mt-6 max-w-2xl", "text": "Every project is drawn in the same order. When a stage is ready, your architect shares it with you; you agree it or send it back with a note, and the principal architect signs it off."}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "dl", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "grid gap-3 py-8 border-b border-border md:grid-cols-[6rem_16rem_1fr_1fr]", "children": [
+              {"el": "dt", "class": "text-3xl font-semibold tracking-tight", "text": "01"},
+              {"el": "dt", "class": "font-semibold uppercase", "text": "Survey"},
+              {"el": "dd", "class": "@quietNote", "text": "We visit, measure and draw the building and site as they are: plans, sections and elevations."},
+              {"el": "dd", "class": "text-sm", "text": "You see the measured drawings and check nothing is missing — a cellar, a boundary, a shared wall."}
+            ]},
+            {"el": "div", "class": "grid gap-3 py-8 border-b border-border md:grid-cols-[6rem_16rem_1fr_1fr]", "children": [
+              {"el": "dt", "class": "text-3xl font-semibold tracking-tight", "text": "02"},
+              {"el": "dt", "class": "font-semibold uppercase", "text": "Concept design"},
+              {"el": "dd", "class": "@quietNote", "text": "One or two ideas for the space, drawn as plans and sketches, talked through on a video design review."},
+              {"el": "dd", "class": "text-sm", "text": "You choose a direction, or send it back with what should change."}
+            ]},
+            {"el": "div", "class": "grid gap-3 py-8 border-b border-border md:grid-cols-[6rem_16rem_1fr_1fr]", "children": [
+              {"el": "dt", "class": "text-3xl font-semibold tracking-tight", "text": "03"},
+              {"el": "dt", "class": "font-semibold uppercase", "text": "Planning application"},
+              {"el": "dd", "class": "@quietNote", "text": "The drawings, design statement and forms the council needs, prepared from the agreed concept."},
+              {"el": "dd", "class": "text-sm", "text": "You read the application before it is submitted in your name."}
+            ]},
+            {"el": "div", "class": "grid gap-3 py-8 border-b border-border md:grid-cols-[6rem_16rem_1fr_1fr]", "children": [
+              {"el": "dt", "class": "text-3xl font-semibold tracking-tight", "text": "04"},
+              {"el": "dt", "class": "font-semibold uppercase", "text": "Technical drawings"},
+              {"el": "dd", "class": "@quietNote", "text": "Construction detail, structure and specification: what the builder will price and build from."},
+              {"el": "dd", "class": "text-sm", "text": "You see the finishes, windows and fittings written down before anyone quotes."}
+            ]},
+            {"el": "div", "class": "grid gap-3 py-8 border-b border-border md:grid-cols-[6rem_16rem_1fr_1fr]", "children": [
+              {"el": "dt", "class": "text-3xl font-semibold tracking-tight text-primary", "text": "05"},
+              {"el": "dt", "class": "font-semibold uppercase", "text": "Tender"},
+              {"el": "dd", "class": "@quietNote", "text": "The drawings go out to builders together, so their prices can be compared line by line."},
+              {"el": "dd", "class": "text-sm", "text": "You see the tender package that goes out."}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-10 md:grid-cols-[14rem_1fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Sheet 05"},
+              {"el": "h2", "class": "@sectionTitle uppercase mt-2", "text": "What you see on your project"}
+            ]},
+            {"el": "div", "class": "grid gap-8 sm:grid-cols-2 lg:grid-cols-4", "children": [
+              {"el": "div", "class": "border-t border-border pt-4 space-y-2", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Coming up"},
+                {"el": "p", "class": "text-sm", "text": "The stage is planned, with its dates, and hasn't started."}
+              ]},
+              {"el": "div", "class": "border-t border-border pt-4 space-y-2", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "We're drawing"},
+                {"el": "p", "class": "text-sm", "text": "Your architect is working on it; progress shows as it moves."}
+              ]},
+              {"el": "div", "class": "border-t-2 border-primary pt-4 space-y-2", "children": [
+                {"el": "p", "class": "@signalLabel", "text": "Waiting for you"},
+                {"el": "p", "class": "text-sm", "text": "It has been shared. You get an update, look at the drawings, and agree it or send it back with a note."}
+              ]},
+              {"el": "div", "class": "border-t border-border pt-4 space-y-2", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Agreed"},
+                {"el": "p", "class": "text-sm", "text": "The principal architect has signed it off, and the next stage can begin."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "width": "narrow", "children": [
+          {"el": "p", "class": "text-lede", "text": "Sending a stage back always asks you for a note saying what to change. It returns to your architect, and the principal is told too."},
+          {"el": "div", "class": "mt-6", "children": [
+            {"el": "a", "to": "login", "class": "@slideLink", "children": ["Sign in to your project", {"el": "icon", "icon": "ArrowRight"}]}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2", "children": [
+          {"el": "band", "tone": "ink", "pad": "lg", "class": "flex flex-col justify-between", "children": [
+            {"el": "div", "class": "space-y-10", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "p", "class": "text-display font-semibold uppercase tracking-tight", "text": "Every project, drawn and shared"},
+              {"el": "p", "class": "text-lede opacity-80 max-w-md", "text": "Architects open the studio board and programme. Clients open their own project, its drawings and the conversation with their architect."}
+            ]},
+            {"el": "div", "class": "mt-12", "children": [{"el": "use", "view": "titleBlock"}]}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center px-6 py-12", "children": [
+            {"el": "div", "class": "w-full max-w-sm space-y-10", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Sheet 00"},
+                {"el": "h1", "class": "@sectionTitle uppercase", "text": "Sign in"}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "space-y-4", "children": [
+                {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@slideButton w-full justify-center", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Or look around as"},
+                {"el": "each", "source": "$auth.demoAccounts", "as": "d", "tag": "div", "class": "border-t border-border", "children": [
+                  {"el": "button", "action": {"signInAs": "$d"}, "class": "@ruledRow w-full text-left hover:text-primary", "children": [
+                    {"el": "span", "class": "font-medium", "text": "{$d.label}"},
+                    {"el": "span", "class": "@quietNote", "text": "{$d.description}"}
+                  ]}
+                ]}
+              ]},
+              {"el": "a", "to": "home", "class": "@slideLink text-sm", "text": "Back to the practice"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "studio-board", "surface": "studio", "path": "/studio", "title": "Studio board", "roles": "ADMIN|PRINCIPAL|ARCHITECT", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Sheet 01 · Board", "title": "Studio board", "lead": "Every phase of every live project, by where it stands. Move a card when the work moves.", "actions": [
+          {"label": "New phase", "to": "phase-new", "icon": "Plus"},
+          {"label": "Programme", "to": "programme", "icon": "GanttChart", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "lead", "class": "mt-8", "items": [
+          {"label": "Waiting on the client or a sign-off", "entity": "Phase", "state": ["WITH_CLIENT"], "hint": "Shared phases nobody has answered yet", "to": "phases"},
+          {"label": "In progress", "entity": "Phase", "state": ["IN_PROGRESS"]},
+          {"label": "Planned, not started", "entity": "Phase", "state": ["PLANNED"]},
+          {"label": "Live projects", "entity": "Project", "to": "projects"}
+        ]},
+        {"el": "section", "class": "mt-12 border-t border-border pt-6", "children": [
+          {"el": "div", "class": "mb-4 flex items-baseline justify-between gap-4", "children": [
+            {"el": "h2", "class": "@sectionTitle", "text": "The work"},
+            {"el": "p", "class": "@quietNote", "text": "Drag a card to start, share or sign off a phase. Sending back needs the client's or principal's note."}
+          ]},
+          {"el": "board", "source": {"entity": "Phase"}, "as": "p", "title": "{$p.title}", "to": {"page": "phase", "params": {"id": "$p.id"}}}
+        ]}
+      ]},
+      {"id": "programme", "surface": "studio", "path": "/studio/programme", "title": "Programme", "roles": "ADMIN|PRINCIPAL|ARCHITECT", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Sheet 02 · Programme", "title": "Programme", "lead": "Every phase on one timeline, grouped by project, with arrows from what each phase waits on.", "actions": [
+          {"label": "Link phases", "to": "dependency-new", "icon": "Workflow", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mt-6", "items": [
+          {"label": "in progress", "entity": "Phase", "state": ["IN_PROGRESS"]},
+          {"label": "with clients", "entity": "Phase", "state": ["WITH_CLIENT"]},
+          {"label": "planned", "entity": "Phase", "state": ["PLANNED"]}
+        ]},
+        {"el": "gantt", "class": "mt-6", "source": {"entity": "Phase"}, "as": "t", "start": "startDate", "end": "endDate", "title": "{$t.title}", "group": "project", "progress": "$t.progress", "links": {"entity": "PhaseDependency", "from": "phase", "to": "waitsOn"}, "columns": [{"label": "Ends", "value": "{date:$t.endDate}"}], "to": {"page": "phase", "params": {"id": "$t.id"}}, "zoom": "week"},
+        {"el": "section", "class": "mt-14 grid gap-8 border-t border-border pt-6 md:grid-cols-[16rem_1fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@signalLabel", "text": "Running late"},
+            {"el": "h2", "class": "@sectionTitle mt-2", "text": "Past their end date"},
+            {"el": "p", "class": "@quietNote mt-2", "text": "Open phases whose end date has gone by. Move the dates or chase the work: anything waiting on them slips too."}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "flex flex-col",
+            "source": {"entity": "Phase", "filter": {"state": ["PLANNED", "IN_PROGRESS", "WITH_CLIENT"]}, "sort": "endDate:asc", "limit": 50},
+            "as": "l",
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarCheck", "title": "Nothing open on the programme", "text": "Add a phase to a project to plan its work.", "action": {"label": "New phase", "to": "phase-new"}}
+            ],
+            "children": [
+              {"el": "a", "when": {"$l.endDate": {"lt": "$now"}}, "to": {"page": "phase", "params": {"id": "$l.id"}}, "class": "@ruledRow", "children": [
+                {"el": "span", "class": "flex flex-col", "children": [
+                  {"el": "strong", "class": "font-medium", "text": "{$l.title}"},
+                  {"el": "small", "class": "@quietNote", "text": "{$l.project} · due {date:$l.endDate}"}
+                ]},
+                {"el": "span", "class": "@tintTag", "text": "Late · {$l.state}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "phases", "surface": "studio", "path": "/studio/phases", "title": "Phases", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every stage of work across the practice, and where it stands", "actions": [{"label": "New phase", "to": "phase-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "phases"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search phases", "placeholder": "Search phases"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Phase", "sort": "endDate:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Project", "value": "{$r.project}"},
+              {"label": "Starts", "value": "{date:$r.startDate}", "hide": "sm"},
+              {"label": "Ends", "value": "{date:$r.endDate}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "phase", "params": {"id": "$r.id"}},
+            "caption": "Phases",
+            "empty": "No phases yet. Add the first phase to a project to start planning its order."
+          }
+        ]}
+      ]},
+      {"id": "phase", "surface": "studio", "path": "/studio/phases/[id]", "title": "Phase", "layout": "wide", "load": {"r": {"entity": "Phase", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {
+            "el": "pageHeader",
+            "back": {"to": "phases", "label": "Phases"},
+            "title": "{$page.r.title}",
+            "lead": "Dates, owner and the moves this phase can make next",
+            "actions": [
+              {"label": "Edit", "to": {"page": "phase-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+            ],
+            "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+          },
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "phaseFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "phaseFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "phase-new", "surface": "studio", "path": "/studio/phases/new", "title": "New phase", "roles": "ADMIN|PRINCIPAL|ARCHITECT", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "phases", "label": "Phases"}, "lead": "Plan a stage of a project: who owns it and when it runs"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Plan a stage of a project: who owns it and when it runs"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Phase",
+              "mode": "create",
+              "fields": ["title", "project", "owner", "startDate", "endDate", "progress", "notes"],
+              "onSuccess": {"page": "phases"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "phase-edit", "surface": "studio", "path": "/studio/phases/[id]/edit", "title": "Edit phase", "roles": "ADMIN|PRINCIPAL|ARCHITECT", "layout": "wide", "load": {"r": {"entity": "Phase", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "phases", "label": "Phases"}, "lead": "Adjust the dates, owner or progress of this phase"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Adjust the dates, owner or progress of this phase"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Phase",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "project", "owner", "startDate", "endDate", "progress", "notes"],
+              "onSuccess": {"page": "phases"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "dependencies", "surface": "studio", "path": "/studio/dependencies", "title": "Dependencies", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The order of work: each phase and the phase it waits on", "actions": [{"label": "New phase dependency", "to": "dependency-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "PhaseDependency", "limit": 50},
+            "as": "r",
+            "columns": [{"label": "Phase", "value": "{$r.phase}"}, {"label": "Waits on", "value": "{$r.waitsOn}"}],
+            "caption": "Dependencies",
+            "empty": "No phases wait on others yet. Link two phases to set their order."
+          }
+        ]}
+      ]},
+      {"id": "dependency-new", "surface": "studio", "path": "/studio/dependencies/new", "title": "Link phases", "roles": "ADMIN|PRINCIPAL|ARCHITECT", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "dependencies", "label": "Dependencies"}, "lead": "Choose a phase and the phase it has to wait for"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Choose a phase and the phase it has to wait for"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "PhaseDependency",
+              "mode": "create",
+              "fields": ["phase", "waitsOn"],
+              "onSuccess": {"page": "dependencies"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "projects", "surface": "studio", "path": "/studio/projects", "title": "Projects", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every building and extension the practice is designing", "actions": [{"label": "New project", "to": "project-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "projects"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search projects", "placeholder": "Search projects"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Project", "sort": "targetDate:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Code", "value": "{$r.code}"},
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Client", "value": "{$r.client}", "hide": "sm"},
+              {"label": "Target completion", "value": "{date:$r.targetDate}", "hide": "sm"}
+            ],
+            "to": {"page": "project", "params": {"id": "$r.id"}},
+            "caption": "Projects",
+            "empty": "No projects yet. Create one for a client to begin planning its phases."
+          }
+        ]}
+      ]},
+      {"id": "project", "surface": "studio", "path": "/studio/projects/[id]", "title": "Project", "layout": "wide", "load": {"r": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "projects", "label": "Projects"}, "title": "{$page.r.code}", "lead": "The brief, the dates and every phase of this project", "actions": [
+            {"label": "Edit", "to": {"page": "project-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "phases",
+            "columns": ["title", "startDate", "endDate", "progress", "state"],
+            "title": "Phases"
+          }}
+        ]}
+      ]},
+      {"id": "project-new", "surface": "studio", "path": "/studio/projects/new", "title": "New project", "roles": "ADMIN|PRINCIPAL", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "projects", "label": "Projects"}, "lead": "Set up a new building for a client"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set up a new building for a client"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Project",
+              "mode": "create",
+              "fields": ["name", "client", "leadArchitect", "address", "startDate", "targetDate", "brief"],
+              "onSuccess": {"page": "projects"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "project-edit", "surface": "studio", "path": "/studio/projects/[id]/edit", "title": "Edit project", "roles": "ADMIN|PRINCIPAL", "layout": "wide", "load": {"r": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "projects", "label": "Projects"}, "lead": "Update the details of this project"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update the details of this project"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Project",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "client", "leadArchitect", "address", "startDate", "targetDate", "brief"],
+              "onSuccess": {"page": "projects"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "clients", "surface": "studio", "path": "/studio/clients", "title": "Clients", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Everyone we are designing for", "actions": [{"label": "New client", "to": "client-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "clients"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search clients", "placeholder": "Search clients"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Client", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Full name", "value": "{$r.fullName}"},
+              {"label": "Email", "value": "{$r.email}"},
+              {"label": "Phone", "value": "{$r.phone}", "hide": "sm"}
+            ],
+            "to": {"page": "client", "params": {"id": "$r.id"}},
+            "caption": "Clients",
+            "empty": "No clients yet. Add the first client before creating their project."
+          }
+        ]}
+      ]},
+      {"id": "client", "surface": "studio", "path": "/studio/clients/[id]", "title": "Client", "layout": "wide", "load": {"r": {"entity": "Client", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "title": "{$page.r.fullName}", "lead": "Contact details for this client", "actions": [
+            {"label": "Edit", "to": {"page": "client-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "client-new", "surface": "studio", "path": "/studio/clients/new", "title": "New client", "roles": "ADMIN|PRINCIPAL", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Add a person or household we design for"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a person or household we design for"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Client",
+              "mode": "create",
+              "fields": ["fullName", "email", "phone"],
+              "onSuccess": {"page": "clients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "client-edit", "surface": "studio", "path": "/studio/clients/[id]/edit", "title": "Edit client", "roles": "ADMIN|PRINCIPAL", "layout": "wide", "load": {"r": {"entity": "Client", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Update this client's contact details"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update this client's contact details"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Client",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["fullName", "email", "phone"],
+              "onSuccess": {"page": "clients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "how-it-works", "surface": "studio", "path": "/studio/how-it-works", "title": "How phases move", "roles": "ADMIN|PRINCIPAL|ARCHITECT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Sheet 00 · Procedure", "title": "How phases move", "lead": "Every phase passes through four states. Who may move it, and when, is fixed."},
+        {"el": "ol", "class": "my-8", "children": [
+          {"el": "li", "class": "@ruledRow", "children": [
+            {"el": "div", "children": [
+              {"el": "strong", "text": "Planned"},
+              {"el": "p", "class": "@quietNote", "text": "The phase is on the programme with its dates. An architect or the principal presses Start when work begins."}
+            ]}
+          ]},
+          {"el": "li", "class": "@ruledRow", "children": [
+            {"el": "div", "children": [
+              {"el": "strong", "text": "In progress"},
+              {"el": "p", "class": "@quietNote", "text": "The architect draws and attaches the drawings. When they are ready, Share with the client sends it on, and the client is told."}
+            ]}
+          ]},
+          {"el": "li", "class": "@ruledRow", "children": [
+            {"el": "div", "children": [
+              {"el": "strong", "text": "With the client"},
+              {"el": "p", "class": "@quietNote", "text": "The client looks at the drawings. The client or the principal can send it Back for changes, always with a note saying what to change; the architect and principal are told."}
+            ]}
+          ]},
+          {"el": "li", "class": "@ruledRow", "children": [
+            {"el": "div", "children": [
+              {"el": "strong", "text": "Signed off"},
+              {"el": "p", "class": "@quietNote", "text": "Only the principal signs a phase off. Progress is set to complete and the phase's architect is told. This is final."}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "h2", "class": "@sectionTitle", "text": "Who may make each move"},
+          {"el": "dataTable", "variant": "rows", "source": {"entity": "Phase", "limit": 1}, "as": "x", "columns": [{"label": "Move", "value": "—"}], "class": "hidden"},
+          {"el": "div", "class": "mt-4", "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "text": "Start"},
+              {"el": "span", "class": "@labelPlate", "text": "Architect · Principal"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "text": "Share with the client"},
+              {"el": "span", "class": "@labelPlate", "text": "Architect · Principal"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "text": "Back for changes (needs a note)"},
+              {"el": "span", "class": "@labelPlate", "text": "Principal · Client"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "text": "Sign off"},
+              {"el": "span", "class": "@signalLabel", "text": "Principal only"}
+            ]}
+          ]}
+        ]},
+        {"el": "p", "class": "@quietNote mt-8", "text": "A phase can't end before it starts, and it can't wait on itself or on a phase that waits on it."}
+      ]},
+      {"id": "studio-inbox", "surface": "studio", "path": "/studio/notifications", "title": "Notifications", "roles": "ADMIN|PRINCIPAL|ARCHITECT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "studio-settings", "surface": "studio", "path": "/studio/settings", "title": "Settings", "roles": "ADMIN|PRINCIPAL|ARCHITECT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Sheet 99 · You", "title": "Settings"},
+        {"el": "div", "class": "@fieldGroup", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Signed in as"},
+          {"el": "facts", "items": [
+            {"label": "Name", "value": "{$user.fullName}"},
+            {"label": "Email", "value": "{$user.email}"}
+          ]}
+        ]},
+        {"el": "div", "class": "@fieldGroup mt-6", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Appearance"},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "div", "class": "@fieldGroup mt-6", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Notifications"},
+          {"el": "div", "children": [
+            {"el": "p", "class": "@quietNote", "text": "You are told when a client sends a phase back and when one of your phases is signed off."},
+            {"el": "a", "class": "@slideLink mt-3", "to": "studio-inbox", "text": "Open notifications →"}
+          ]}
+        ]},
+        {"el": "div", "class": "@fieldGroup mt-6", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Session"},
+          {"el": "button", "class": "@slideButton w-fit", "action": "signOut", "text": "Sign out"}
+        ]}
+      ]},
+      {"id": "my-project", "surface": "client", "path": "/my-project", "title": "My project", "roles": "CLIENT", "layout": "wide", "view": [
+        {
+          "el": "each",
+          "source": {"entity": "Project", "sort": "startDate:desc", "limit": 1},
+          "as": "pr",
+          "tag": "div",
+          "empty": [
+            {"el": "emptyState", "icon": "PencilRuler", "title": "Your project isn't set up yet", "text": "The studio adds your project once the survey is booked. You'll find it here as soon as it is.", "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "band", "tone": "surface", "pad": "md", "children": [
+              {"el": "div", "class": "grid gap-8 md:grid-cols-[1fr_auto] items-end", "children": [
+                {"el": "div", "class": "space-y-3", "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "Sheet {$pr.code}"},
+                  {"el": "h1", "class": "text-display font-semibold tracking-tight uppercase", "text": "{$pr.name}"},
+                  {"el": "p", "class": "text-lede text-muted-foreground", "text": "{$pr.address}"}
+                ]},
+                {"el": "facts", "variant": "list", "items": [
+                  {"label": "Started", "value": "{date:$pr.startDate}", "icon": "CalendarDays"},
+                  {"label": "Target completion", "value": "{date:$pr.targetDate}", "icon": "Flag"}
+                ]}
+              ]}
+            ]},
+            {"el": "section", "class": "mt-12", "children": [
+              {"el": "figures", "variant": "lead", "items": [
+                {"label": "Waiting for you", "entity": "Phase", "state": ["WITH_CLIENT"], "hint": "Stages to look over and agree or send back", "to": "my-phases"},
+                {"label": "Agreed", "entity": "Phase", "state": ["SIGNED_OFF"]},
+                {"label": "Being drawn", "entity": "Phase", "state": ["IN_PROGRESS"]}
+              ]}
+            ]},
+            {"el": "section", "class": "mt-16 grid gap-12 lg:grid-cols-[2fr_1fr]", "children": [
+              {"el": "div", "children": [
+                {"el": "div", "class": "flex items-baseline justify-between border-b border-border pb-3", "children": [
+                  {"el": "h2", "class": "@sectionTitle uppercase", "text": "Stages, in order"},
+                  {"el": "a", "class": "@slideLink text-sm", "to": "my-phases", "text": "All stages"}
+                ]},
+                {
+                  "el": "each",
+                  "tag": "ol",
+                  "source": {"entity": "Phase", "sort": "startDate:asc", "limit": 20},
+                  "as": "ph",
+                  "live": 30,
+                  "empty": [
+                    {"el": "p", "class": "@quietNote py-6", "text": "The studio hasn't planned the stages yet. They'll appear here, survey first."}
+                  ],
+                  "children": [
+                    {"el": "li", "class": "grid gap-3 py-5 sm:grid-cols-[1fr_10rem_auto] sm:items-center border-b border-border hover:bg-muted/50", "children": [
+                      {"el": "a", "class": "flex flex-col gap-1", "to": {"page": "my-phase", "params": {"id": "$ph.id"}}, "children": [
+                        {"el": "strong", "class": "font-semibold uppercase tracking-wide", "text": "{$ph.title}"},
+                        {"el": "small", "class": "@labelPlate", "text": "{date:$ph.startDate} — {date:$ph.endDate}"}
+                      ]},
+                      {"el": "div", "class": "block", "children": [
+                        {"el": "meter", "value": "$ph.progress", "max": 100, "format": "percent", "size": "sm"}
+                      ]},
+                      {"el": "div", "class": "block", "children": [
+                        {"el": "status", "value": "$ph.state", "audience": "customer", "variant": "text"}
+                      ]}
+                    ]}
+                  ]
+                }
+              ]},
+              {"el": "aside", "class": "space-y-10", "children": [
+                {"el": "div", "class": "border-t-2 border-primary pt-4", "children": [
+                  {"el": "p", "class": "@signalLabel", "text": "With you now"},
+                  {
+                    "el": "each",
+                    "tag": "ul",
+                    "source": {"entity": "Phase", "filter": {"state": ["WITH_CLIENT"]}, "sort": "endDate:asc", "limit": 10},
+                    "as": "w",
+                    "live": 30,
+                    "empty": [
+                      {"el": "p", "class": "@quietNote mt-3", "text": "Nothing is waiting for you. We'll send an update when the next drawings are ready."}
+                    ],
+                    "children": [
+                      {"el": "li", "class": "@ruledRow", "children": [
+                        {"el": "span", "class": "font-medium", "text": "{$w.title}"},
+                        {"el": "a", "class": "@slideLink text-sm", "to": {"page": "my-phase", "params": {"id": "$w.id"}}, "text": "Review"}
+                      ]}
+                    ]
+                  }
+                ]},
+                {"el": "div", "class": "border-t border-border pt-4", "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "Your last note to us"},
+                  {"el": "each", "source": {"entity": "Phase", "sort": "revisedAt:desc", "limit": 1}, "as": "n", "children": [
+                    {"el": "blockquote", "class": "mt-3 text-lede", "when": {"$n.changeNote": {"isNull": false}}, "text": "“{$n.changeNote}”"},
+                    {"el": "p", "class": "@quietNote mt-2", "when": {"$n.changeNote": {"isNull": false}}, "text": "On {$n.title}"},
+                    {"el": "p", "class": "@quietNote mt-3", "when": {"$n.changeNote": {"isNull": true}}, "text": "You haven't sent a stage back yet."}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "my-phases", "surface": "client", "path": "/my-project/phases", "title": "Stages", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your project", "title": "Every stage", "lead": "From survey to tender, in the order we work them. Open one to see its drawings."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Phase", "sort": "startDate:asc", "limit": 50},
+          "as": "p",
+          "columns": [
+            {"label": "Stage", "value": "{$p.title}"},
+            {"label": "Dates", "value": "{date:$p.startDate} — {date:$p.endDate}", "hide": "sm"},
+            {"label": "Drawn", "value": "{$p.progress}%", "align": "end", "hide": "md"},
+            {"label": "Where it is", "status": "$p.state"}
+          ],
+          "to": {"page": "my-phase", "params": {"id": "$p.id"}},
+          "empty": "No stages planned yet. The studio adds them once your survey is booked — check back on My project.",
+          "caption": "Stages of your project"
+        },
+        {"el": "p", "class": "@quietNote mt-10 max-w-xl", "text": "A stage marked Waiting for you has drawings ready to look at. Open it to agree or send it back with a note."}
+      ]},
+      {"id": "my-phase", "surface": "client", "path": "/my-project/phases/[id]", "title": "{$page.ph.title}", "roles": "CLIENT", "layout": "wide", "load": {"ph": {"entity": "Phase", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "a", "class": "@slideLink text-sm", "to": "my-phases", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All stages"]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-4", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[1fr_auto] items-end", "children": [
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "{$page.ph.project}"},
+              {"el": "h1", "class": "text-display font-semibold tracking-tight uppercase", "text": "{$page.ph.title}"},
+              {"el": "div", "children": [
+                {"el": "status", "value": "$page.ph.state", "audience": "customer", "size": "lg"}
+              ]}
+            ]},
+            {"el": "facts", "variant": "list", "items": [
+              {"label": "Starts", "value": "{date:$page.ph.startDate}", "icon": "CalendarDays"},
+              {"label": "Ends", "value": "{date:$page.ph.endDate}", "icon": "Flag"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 border-t-2 border-primary pt-6 grid gap-6 md:grid-cols-[14rem_1fr]", "when": {"$page.ph.state": "WITH_CLIENT"}, "children": [
+          {"el": "p", "class": "@signalLabel", "text": "Waiting for you"},
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "p", "class": "text-lede", "text": "Look over the drawings below. If something needs to change, send the stage back with a note saying what. Ruth signs the stage off once you're happy."},
+            {"el": "div", "children": [
+              {"el": "button", "class": "@slideButton", "action": {"transition": "phaseFlow.revise", "record": "$page.ph"}, "text": "Send back for changes", "pendingText": "Sending…"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 @fieldGroup", "children": [
+          {"el": "h2", "class": "@labelPlate", "text": "How far along"},
+          {"el": "div", "class": "max-w-md", "children": [
+            {"el": "meter", "value": "$page.ph.progress", "max": 100, "format": "percent", "label": "Drawn so far", "size": "lg"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 @fieldGroup", "children": [
+          {"el": "h2", "class": "@labelPlate", "text": "Notes from the studio"},
+          {"el": "div", "children": [
+            {"el": "p", "class": "text-lede whitespace-pre-line", "when": {"$page.ph.notes": {"isNull": false}}, "text": "{$page.ph.notes}"},
+            {"el": "p", "class": "@quietNote", "when": {"$page.ph.notes": {"isNull": true}}, "text": "No notes on this stage yet."},
+            {"el": "div", "class": "mt-6 border-l-2 border-primary pl-4", "when": {"$page.ph.changeNote": {"isNull": false}}, "children": [
+              {"el": "p", "class": "@signalLabel", "text": "Your last note"},
+              {"el": "p", "class": "mt-1", "text": "“{$page.ph.changeNote}”"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 @fieldGroup", "children": [
+          {"el": "h2", "class": "@labelPlate", "text": "Drawings"},
+          {"el": "attachments", "record": "$page.ph", "title": "Drawings for this stage", "readOnly": true}
+        ]},
+        {"el": "section", "class": "mt-10 @fieldGroup", "children": [
+          {"el": "h2", "class": "@labelPlate", "text": "History"},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "ph",
+            "workflow": "phaseFlow",
+            "audience": "customer"
+          }}
+        ]}
+      ]},
+      {"id": "client-inbox", "surface": "client", "path": "/my-project/notifications", "title": "Updates", "roles": "CLIENT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "my-profile", "surface": "client", "path": "/my-project/profile", "title": "My details", "roles": "CLIENT", "layout": "narrow", "load": {"me": {"principal": "Client"}}, "view": [
+        {"el": "pageHeader", "lead": "The details we hold for you"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Client",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "email", "phone"]
+        }}
+      ]}
+    ],
+    "views": {
+      "titleBlock": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 8, "width": 80, "height": 80, "fill": "none", "stroke": "foreground", "strokeWidth": 1.5},
+          {"kind": "line", "x1": 8, "y1": 62, "x2": 88, "y2": 62, "stroke": "foreground", "strokeWidth": 1.5},
+          {"kind": "line", "x1": 52, "y1": 62, "x2": 52, "y2": 88, "stroke": "foreground", "strokeWidth": 1.5},
+          {"kind": "rect", "x": 58, "y": 68, "width": 24, "height": 14, "fill": "primary", "stroke": "none"}
+        ]}
+      ],
+      "dimensionLine": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 48, "x2": 88, "y2": 48, "stroke": "primary", "strokeWidth": 2},
+          {"kind": "line", "x1": 8, "y1": 36, "x2": 8, "y2": 60, "stroke": "primary", "strokeWidth": 2},
+          {"kind": "line", "x1": 88, "y1": 36, "x2": 88, "y2": 60, "stroke": "primary", "strokeWidth": 2},
+          {"kind": "line", "x1": 14, "y1": 54, "x2": 2, "y2": 42, "stroke": "primary", "strokeWidth": 2},
+          {"kind": "line", "x1": 94, "y1": 54, "x2": 82, "y2": 42, "stroke": "primary", "strokeWidth": 2}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-4 sm:px-6 py-24 space-y-6", "children": [
+        {"el": "p", "class": "@labelPlate", "text": "Sheet 404"},
+        {"el": "h1", "class": "text-display font-semibold uppercase tracking-tight", "text": "This sheet isn't in the set"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The page may have been renamed or withdrawn. Start again from the practice, or sign in to your project."},
+        {"el": "div", "class": "flex flex-wrap gap-6 pt-2", "children": [
+          {"el": "a", "to": "home", "class": "@slideButton", "text": "Back to the practice"},
+          {"el": "a", "to": "login", "class": "@slideLink", "text": "Sign in"}
+        ]}
+      ]}
+    ]
+  }
+}

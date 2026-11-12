@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { EntityMeta, ProcedureDef, WorkflowDef } from './types';
+import type { ChatConfig } from './chat';
 import type { CheckoutConfig } from './checkout';
 import type { DispatchConfig } from './dispatch';
 import type { ReadDef } from './reads';
@@ -29,6 +30,8 @@ export class AppRegistry {
   registration?: RegistrationConfig;
   /** Every sign-up by kebab name, when the app has more than one (`POST /<app>/account/register/<name>`). */
   readonly registrations = new Map<string, RegistrationConfig>();
+  /** Chat (`backend.chat`): who may talk to whom, record chats, calls and files. */
+  chat?: ChatConfig;
   currency = 'USD';
   locale = 'en-US';
   /** Effective settings (spec values with env overrides) — timers read durations here. */

@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useAuthStore } from '@/lib/stores';
 import { fromProcedure, fromTransition, useActionRunner, type UiAction } from './actions';
+import { pollEvery } from './live';
 import { api } from './api';
 import { enumLabel, formatDate, formatDateTime, formatMoney, recordLabel, stateLabel, timeAgo } from './format';
 import { entity, hasAny, SPEC } from './spec';
@@ -59,7 +60,14 @@ export interface ViewQuery {
   sort?: string;
   limit?: number;
   /** from: an ISO date or undefined for today (local midnight); the window is `days` long */
-  range?: { from?: string; days: number; /** the date field that places a row on the days (default: the table's `ui.dateField`) */ by?: string };
+  range?: {
+    from?: string;
+    days: number;
+    /** the date field that places a row on the days (default: the table's `ui.dateField`) */
+    by?: string;
+    /** with an end field, rows that overlap the window (a task that began last month and runs into this one) */
+    end?: string;
+  };
   period?: 'today' | '7d' | '30d';
   /** list params from data (filters, facets, `q`, `page`, `sort`); an empty value is left out */
   query?: Record<string, unknown>;
@@ -98,6 +106,7 @@ function queryParams(q: ViewQuery): Record<string, unknown> | null {
     out.from = from.toISOString();
     out.to = new Date(from.getTime() + q.range.days * 86_400_000).toISOString();
     if (q.range.by) out.rangeBy = q.range.by;
+    if (q.range.end) out.rangeEnd = q.range.end;
   }
   if (q.period) out.period = q.period;
   for (const [k, v] of Object.entries(q.query ?? {})) {
@@ -115,7 +124,7 @@ export function useViewList(q: ViewQuery | null): { rows: ViewRow[]; total: numb
     queryFn: () => (q!.read ? api.read(q!.read.name, params!, q!.read.public) : q!.public ? api.publicList(q!.entity, params!) : api.list(q!.entity, params!)),
     enabled: params !== null,
     // live lists refetch while visible; lists driven by the URL keep showing the last rows while the next load
-    ...(q?.live ? { refetchInterval: q.live * 1000 } : {}),
+    ...(q?.live ? { refetchInterval: pollEvery(q.live) } : {}),
     ...(q?.live || q?.query ? { placeholderData: keepPreviousData } : {}),
   });
   return { rows: (res.data?.data ?? []) as ViewRow[], total: res.data?.total ?? 0, loading: params !== null && res.isLoading, error: res.error };
@@ -131,7 +140,7 @@ export function useStat(q: ViewQuery, metric = 'total'): number | undefined {
       return api.summary(q.entity, params!);
     },
     enabled: params !== null,
-    ...(q.live ? { refetchInterval: q.live * 1000, placeholderData: keepPreviousData } : {}),
+    ...(q.live ? { refetchInterval: pollEvery(q.live), placeholderData: keepPreviousData } : {}),
   });
   if (!res.data) return undefined;
   const [kind, field] = metric.split('.');

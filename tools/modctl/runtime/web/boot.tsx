@@ -7,6 +7,8 @@ import { ThemeProvider as NextThemesProvider, useTheme } from 'next-themes';
 import '@/lib/suppress-next-themes-warning';
 import { useLayoutStore } from '@/lib/stores';
 import { errorStatus } from './api';
+import { CallProvider } from './el-call';
+import { LiveProvider } from './live';
 import { SPEC } from './spec';
 
 /** React Query with app defaults: no retries on 4xx (a 403/404 should show at once). */
@@ -26,7 +28,13 @@ export function AppQueryProvider({ children }: { children: React.ReactNode }) {
         },
       }),
   );
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={client}>
+      <LiveProvider>
+        <CallProvider>{children}</CallProvider>
+      </LiveProvider>
+    </QueryClientProvider>
+  );
 }
 
 const RADIUS: Record<string, string> = { sm: '0.375rem', md: '0.625rem', lg: '0.875rem', xl: '1.125rem' };

@@ -45,6 +45,10 @@ export interface EntitySpec {
   publicKey?: string;
   sortable: string[];
   facets: { enums: string[]; booleans: string[]; fks: string[] };
+  /** The field that keeps a hand-made order (`ui.rank`). */
+  rank?: string;
+  /** Files on a record: the kinds, size and number the API takes. */
+  attachments?: { accept: string[]; maxMb: number; max: number };
 }
 
 export type InputType = 'string' | 'text' | 'int' | 'money' | 'boolean' | 'date' | 'datetime' | 'enum' | 'ref' | 'lines' | 'card';
@@ -221,7 +225,7 @@ export interface MenuItem {
   icon?: string;
   roles?: string[];
   /** a count beside it: rows of an entity in some states, or "unread" notifications */
-  badge?: { entity: string; states: string[] } | 'unread';
+  badge?: { entity: string; states: string[] } | 'unread' | 'chat';
 }
 
 export interface MenuSection {
@@ -308,6 +312,8 @@ export interface AppSpec {
   includes: Record<string, Record<string, string>>;
   workflows: Record<string, WorkflowSpec>;
   procedures: Record<string, ProcedureSpec>;
+  /** Chat (`backend.chat`), when the app has it. */
+  chat?: { groups: string[]; calls: { video: boolean; screen: boolean } | null; files: { accept: string[]; maxMb: number }; records: string[] };
   /** Date-range bookings: the resource entity (a home, a room) whose nights are booked. */
   stay?: { entity: string };
   checkout?: {

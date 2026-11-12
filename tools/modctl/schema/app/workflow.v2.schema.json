@@ -4246,6 +4246,10 @@
                 },
                 "link": {
                   "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-zA-Z0-9-]{0,39}$"
                 }
               },
               "required": [
@@ -4257,6 +4261,56 @@
           },
           "required": [
             "notify"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "chat": {
+              "type": "object",
+              "properties": {
+                "say": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "on": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "say"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "chat"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "attach": {
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "to": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "stage",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "attach"
           ],
           "additionalProperties": false
         },

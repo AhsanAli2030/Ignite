@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { WIDGETS, type WidgetSpec } from '../../../tools/modctl/src/app/views/widgets.ts';
 import { CHROME_BLOCKS, presetLayout } from '../../../tools/modctl/src/app/views/chrome-lint.ts';
 import { HUE_BANDS, NEUTRAL_CHROMA, PARTS, accountProps, bandOfHue, degreesOutside, hexLab, lchOf, optionOf, seedIdsOf, type Lab, type SeedIds } from './design-seed.ts';
+import { usableElements } from './pack.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- manifest JSON
 type Json = any;
@@ -26,6 +27,45 @@ const deltaE = (a: Lab, b: Lab) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b
 const KIT = WIDGETS as unknown as Record<string, WidgetSpec | undefined>;
 
 export type Issue = { rule: string; text: string };
+
+/** The seed axes that pick a complex element's layout, and the element each one sets. */
+const AXIS_EL: Record<string, string> = { chat: 'chat', board: 'board', plan: 'gantt', inbox: 'notificationCenter', files: 'attachments' };
+
+/**
+ * The layouts drawn for this app's complex elements, for the ones the app can use (its backend has what they need).
+ * `stateful`: the app has workflows (records moving through states, so a board fits) — a manifest says so only once
+ * the build has added the states' labels.
+ */
+export function drawnVariants(ids: SeedIds, manifest: Json, opts: { stateful?: boolean } = {}): { el: string; variant: string; label: string }[] {
+  if (!PARTS || !manifest) return [];
+  const fits = usableElements(manifest);
+  const usable = (el: string) => fits(el) || (el === 'board' && !!opts.stateful);
+  const out: { el: string; variant: string; label: string }[] = [];
+  for (const [axis, el] of Object.entries(AXIS_EL)) {
+    const drawnId = (ids as Record<string, string | undefined>)[axis];
+    const option = drawnId ? optionOf(axis as never, drawnId) : undefined;
+    const variant = option?.needs?.find((n) => n.el === el)?.variant;
+    if (variant && usable(el)) out.push({ el, variant, label: option?.label ?? drawnId! });
+  }
+  return out;
+}
+
+/**
+ * Sets each usable complex element's preset to the layout drawn for the app, in place: which layout an app gets is
+ * the draw's, not a writer's, so it is set here rather than asked for (a preset's other settings stay).
+ */
+export function pinDrawnVariants(ids: SeedIds, manifest: Json, opts: { stateful?: boolean } = {}): string[] {
+  const design = manifest?.frontend?.design;
+  if (!design) return [];
+  const pinned: string[] = [];
+  for (const d of drawnVariants(ids, manifest, opts)) {
+    const preset = (design.elements ??= {})[d.el] ?? {};
+    if (preset.variant === d.variant) continue;
+    design.elements[d.el] = { ...preset, variant: d.variant };
+    pinned.push(`${d.el}: ${d.variant}`);
+  }
+  return pinned;
+}
 
 /* ---------- the palette ---------- */
 
@@ -256,6 +296,17 @@ export function lookIssues(root: string, slug: string, look: Json, opts: { ids?:
     else {
       const off = keys.filter((k) => String(preset[k] ?? kitDefault('accountMenu', k) ?? '') !== drawn[k]);
       if (off.length) out.push({ rule: 'L8', text: `design.elements.accountMenu has ${off.map((k) => `${k} "${String(preset[k] ?? kitDefault('accountMenu', k) ?? '—')}"`).join(', ')}; the drawn account control (${optionOf('account', ids.account)?.label}) is ${want}` });
+    }
+  }
+  // L11: the complex elements the app has are set to the layouts drawn for it, so the next app's look different
+  // (a new app's manifest isn't written yet: the Spec stage pins them itself with pinDrawnVariants)
+  const manifest = json(path.join(root, 'specs', slug, `${slug}.manifest.json`));
+  if (manifest) {
+    const wf = path.join(root, 'specs', slug, 'workflows');
+    const stateful = existsSync(wf) && readdirSync(wf).some((f) => f.endsWith('.workflow.json'));
+    for (const d of drawnVariants(ids, manifest, { stateful })) {
+      const preset = own.elements[d.el] as { variant?: unknown } | undefined;
+      if (preset?.variant !== d.variant) out.push({ rule: 'L11', text: `design.elements.${d.el} should be variant "${d.variant}" (${d.label}), drawn for this app: ${preset ? `it has "${String(preset.variant ?? 'none')}"` : 'it is missing'}` });
     }
   }
   // L9: chrome-block presets apply to every area's chrome, while each area arranges its own (a top bar's

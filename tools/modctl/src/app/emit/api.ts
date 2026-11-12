@@ -15,7 +15,7 @@
 import type { EmitFile } from '../../gen/def';
 import type { Diagnostics } from '../diagnostics';
 import { suggest } from '../diagnostics';
-import { compileExpr, compilePredicate, staticWhere, type Binding, type Scope } from '../expr';
+import { compileExpr, compilePredicate, resolvePath, staticWhere, type Binding, type Scope } from '../expr';
 import { codeFiles } from '../code-modules';
 import { parseDuration, humanize, kebab, lowerFirst, ownRecordKey, rolesOf, upperFirst, type AppModel, type EntityModel, type FieldModel, type WorkflowModel } from '../model';
 import type { Step } from '../schema';
@@ -303,6 +303,15 @@ function metaFor(model: AppModel, e: EntityModel, d: Diagnostics): string {
     const stmt = `if (!(${compilePredicate(inv.test, sc)})) rt.fail(${inv.status ?? 409}, ${q(inv.message)});`;
     for (const op of inv.on ?? ['create', 'update']) invByOp[op].push(stmt);
   }
+  for (const a of e.acyclic) {
+    const from = e.field.get(a.from);
+    const to = e.field.get(a.to);
+    if (from?.fk && to?.fk) {
+      const stmt = `await rt.acyclic(tx, { entity: ${q(e.name)}, delegate: ${q(e.delegate)}, fromFk: ${q(from.fk)}, toFk: ${q(to.fk)}, message: ${q(a.message)} }, ctx.row as unknown as Record<string, unknown>);`;
+      invByOp.create.push(stmt);
+      invByOp.update.push(stmt);
+    }
+  }
   const invParts = Object.entries(invByOp)
     .filter(([, s]) => s.length)
     .map(([op, s]) => `    ${op}: ${behaviour(rowType, (out) => s.forEach((x) => out.line(x)))},`);
@@ -356,7 +365,9 @@ ${includes.join('\n')}
   includeEntities: {
 ${includeEntities.join('\n')}
   },
-  public: ${pub},${filterMeta(e, d)}
+  public: ${pub},${filterMeta(e, d)}${e.ui.rank ? `
+  rank: ${q(e.ui.rank)},` : ''}${e.attachments ? `
+  attachments: ${JSON.stringify(e.attachments)},` : ''}
   invariants: {
 ${invParts.join('\n')}
   },
@@ -367,7 +378,7 @@ ${hookParts.join('\n')}
 }
 
 /** Query params every list read reserves; a declared filter can't take one. */
-const RESERVED_PARAMS = ['q', 'state', 'page', 'limit', 'sort', 'from', 'to', 'period', 'own', 'ids', 'exclude', 'compare'];
+const RESERVED_PARAMS = ['q', 'state', 'page', 'limit', 'sort', 'from', 'to', 'period', 'own', 'ids', 'exclude', 'compare', 'rangeBy', 'rangeEnd', 'before'];
 const FILTER_OPS: Record<string, readonly string[]> = {
   int: ['eq', 'gte', 'lte', 'in'],
   money: ['eq', 'gte', 'lte', 'in'],
@@ -676,6 +687,54 @@ function dispatchProviderRoles(model: AppModel): string[] {
 }
 
 /** The dispatch capability's mapping (`kind: "dispatch"`), onto the columns it was checked against (../dispatch.ts). */
+/** Where the conversations live, so a notification of a new message opens them: the page with a `chat` that has no `record`. */
+function chatPage(model: AppModel): string | undefined {
+  const has = (n: unknown): boolean => {
+    if (Array.isArray(n)) return n.some(has);
+    if (!n || typeof n !== 'object') return false;
+    const o = n as Record<string, unknown>;
+    if (o.el === 'chat' && o.record === undefined) return true;
+    return Object.values(o).some(has);
+  };
+  const page = ((model.frontend?.pages ?? []) as { path: string; view?: unknown }[]).find((p) => !p.path.includes('[') && has(p.view));
+  return page?.path;
+}
+
+/** Chat (`backend.chat`): the rules, and for each record chat a function from the record to its people's User ids. */
+function chatFile(model: AppModel, d: Diagnostics): string {
+  const c = model.chat!;
+  const records = c.records.map((r) => {
+    const e = model.entity.get(r.entity);
+    if (!e) return '';
+    const sc = scopeOf(model, d, r.where, { row: { ty: { k: 'row', entity: e.name }, js: 'row' } });
+    const ids = r.members.map((m, i) => {
+      const b = resolvePath(m, sc, `${r.where}/members/${i}`);
+      if (b.ty.k === 'scalar' && b.ty.t === 'id' && b.ty.ref !== 'User') d.error(`${r.where}/members/${i}`, `"${m}" is a ${b.ty.ref} id — a member is a User (e.g. $row.customer.user)`);
+      else if (b.ty.k !== 'scalar' && b.ty.k !== 'any') d.error(`${r.where}/members/${i}`, `"${m}" must lead to a User id`);
+      return b.js;
+    });
+    return `    { entity: ${q(e.name)}, delegate: ${q(e.delegate)}, staff: ${JSON.stringify(r.staff)}, members: async (tx: Tx, row: any) => { void tx; return [${ids.join(', ')}]; } },`;
+  });
+  for (const r of c.records) if (!model.entity.get(r.entity)?.api.detail.length && !r.staff.length) d.warn(r.where, `${r.entity} has no detail access: only its members will see its chat`);
+  if (!c.direct.length && !c.records.length) d.warn(c.where, 'nobody can start a conversation: add `direct` rules or `records`');
+  const page = chatPage(model);
+  return `import type { ChatConfig } from '../platform/chat';
+import type { Tx } from '../platform/types';
+
+/** Chat (${c.where}). */
+export const CHAT: ChatConfig = {
+  direct: ${JSON.stringify(c.direct)},
+  groups: ${JSON.stringify(c.groups)},
+  records: [
+${records.join('\n')}
+  ],
+  calls: ${JSON.stringify(c.calls)},
+  files: ${JSON.stringify(c.files)},
+  page: ${page ? q(page) : 'undefined'},
+};
+`;
+}
+
 function dispatchFile(model: AppModel, d: Diagnostics): string {
   const c = model.dispatch!;
   const fk = (entity: string, field: string | undefined) => (field ? q(model.entity.get(entity)?.field.get(field)?.fk ?? field) : 'undefined');
@@ -1002,7 +1061,7 @@ function registryFile(model: AppModel): string {
 import { AppRegistry } from '../platform/registry';
 import { ENTITY_METAS } from './${model.name}.meta';
 import { S } from './${model.name}.settings';
-${model.checkout ? `import { CHECKOUT } from './${model.name}.checkout';` : ''}${model.stay ? `\nimport { STAY } from './${model.name}.stay';` : ''}${model.dispatch ? `\nimport { DISPATCH } from './${model.name}.dispatch';` : ''}${[...new Set([...model.functions.values()].map((f) => f.file))].map((f) => `\nimport * as code_${f} from './code/${f}';`).join('')}
+${model.checkout ? `import { CHECKOUT } from './${model.name}.checkout';` : ''}${model.stay ? `\nimport { STAY } from './${model.name}.stay';` : ''}${model.dispatch ? `\nimport { DISPATCH } from './${model.name}.dispatch';` : ''}${model.chat ? `\nimport { CHAT } from './${model.name}.chat';` : ''}${[...new Set([...model.functions.values()].map((f) => f.file))].map((f) => `\nimport * as code_${f} from './code/${f}';`).join('')}
 ${model.registration ? `import { REGISTRATION } from './${model.name}.registration';` : ''}
 ${extraRegistrations(model)
   .map((r) => `import { REGISTRATION as ${registrationConst(r.name)} } from './${model.name}.registration.${kebab(r.name)}';`)
@@ -1022,7 +1081,7 @@ export class ${A}Registry implements OnModuleInit {
 ${model.workflows.map((w) => `    this.registry.workflows.set(${q(w.name)}, ${w.name}Workflow);`).join('\n')}
 ${model.procedures.map((p) => `    this.registry.procedures.set(${q(p.name)}, ${p.name}Procedure);`).join('\n')}
 ${principals.join('\n')}
-${model.checkout ? '    this.registry.checkout = CHECKOUT;' : ''}${model.stay ? '\n    this.registry.stay = STAY;' : ''}${model.dispatch ? '\n    this.registry.dispatch = DISPATCH;' : ''}${[...model.functions].map(([n, f]) => `\n    this.registry.functions.set(${q(n)}, code_${f.file}.${n} as (...a: never[]) => unknown);`).join('')}
+${model.checkout ? '    this.registry.checkout = CHECKOUT;' : ''}${model.stay ? '\n    this.registry.stay = STAY;' : ''}${model.dispatch ? '\n    this.registry.dispatch = DISPATCH;' : ''}${model.chat ? '\n    this.registry.chat = CHAT;' : ''}${[...model.functions].map(([n, f]) => `\n    this.registry.functions.set(${q(n)}, code_${f.file}.${n} as (...a: never[]) => unknown);`).join('')}
 ${model.registration ? '    this.registry.registration = REGISTRATION;' : ''}
 ${
   model.registrations.length > 1
@@ -1098,6 +1157,18 @@ function entityController(model: AppModel, e: EntityModel): string | undefined {
   remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.crud.remove(${m}, user, id);
   }`);
+  }
+  if (e.ui.rank) {
+    // a board's drop: whoever may change the record or move it along its flow (the service checks which)
+    const movers = [...new Set([...ops.update, ...(model.workflows.find((w) => w.subject === e.name)?.transitions.filter((t) => t.http).flatMap((t) => t.roles) ?? [])])];
+    if (movers.length) {
+      methods.push(`  ${rolesDecorator(movers)}
+  @Post(':id/move')
+  @HttpCode(200)
+  move(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: unknown) {
+    return this.crud.move(${m}, user, id, body);
+  }`);
+    }
   }
   if (e.workflow) {
     methods.push(`  @Post(':id/transition/:action')
@@ -1437,6 +1508,7 @@ export function emitAppApi(model: AppModel, d: Diagnostics): EmitFile[] {
   if (model.stay) push(`${base}/${model.name}.stay.ts`, stayFile(model, d));
   if (model.registration) push(`${base}/${model.name}.registration.ts`, registrationFile(model, model.registration, d));
   if (model.dispatch) push(`${base}/${model.name}.dispatch.ts`, dispatchFile(model, d));
+  if (model.chat) push(`${base}/${model.name}.chat.ts`, chatFile(model, d));
   for (const r of extraRegistrations(model)) push(`${base}/${model.name}.registration.${kebab(r.name)}.ts`, registrationFile(model, r, d));
   push(`${base}/${model.name}.registry.ts`, registryFile(model));
   const controllers: string[] = [];

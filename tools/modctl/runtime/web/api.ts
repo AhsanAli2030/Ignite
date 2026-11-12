@@ -54,6 +54,9 @@ export const api = {
     apiClient.get<Page>(`${apiPrefix}/shop/${entity(e).path}`, { params: qs(params), skipAuth: true, noRedirect: true }),
   publicDetail: (e: string, key: string) =>
     apiClient.get<any>(`${apiPrefix}/shop/${entity(e).path}/${encodeURIComponent(key)}`, { skipAuth: true, noRedirect: true }),
+  /** A card dropped on a board: its place between two others, the transition it asks for, a field it sets. */
+  move: (e: string, id: string, body: { after?: string; before?: string; transition?: { action: string; note?: string | null; input?: unknown }; set?: Record<string, unknown> }) =>
+    apiClient.post<any>(`${apiPrefix}/${entity(e).path}/${encodeURIComponent(id)}/move`, body),
   available: (e: string, id: string) =>
     apiClient.get<{ kind: 'transition' | 'procedure'; name: string; enabled: boolean; reason?: string }[]>(`${apiPrefix}/${entity(e).path}/${id}/actions`),
   history: (e: string, id: string) => apiClient.get<any[]>(`${apiPrefix}/${entity(e).path}/${id}/history`),
@@ -96,7 +99,41 @@ export const api = {
   notifications: (params: Record<string, unknown> = {}) => apiClient.get<Page>('/notifications', { params: qs(params), noRedirect: true }),
   unreadCount: () => apiClient.get<{ count: number }>('/notifications/unread-count', { noRedirect: true }),
   markRead: (id: string) => apiClient.post(`/notifications/${id}/read`, {}, { noRedirect: true }),
-  markAllRead: () => apiClient.post('/notifications/read-all', {}, { noRedirect: true }),
+  markAllRead: (kind?: string) => apiClient.post('/notifications/read-all', {}, { noRedirect: true, params: qs({ kind }) }),
+  /** A page of notifications by cursor (`next` names the one after), filtered by read state and kind. */
+  notificationsPage: (params: { limit?: number; unread?: number; kind?: string; before?: string } = {}) =>
+    apiClient.get<{ data: any[]; total: number; limit: number; next: string | null }>('/notifications', { params: qs(params), noRedirect: true }),
+  notificationKinds: () => apiClient.get<{ kind: string | null; total: number; unread: number }[]>('/notifications/kinds', { noRedirect: true }),
+  /** A record's files, a form's staged ones, or a message's. */
+  attachments: (params: { entity?: string; recordId?: string; stage?: string; messageId?: string }) => apiClient.get<any[]>('/attachments', { params: qs(params), noRedirect: true }),
+  removeAttachment: (id: string) => apiClient.delete<void>(`/attachments/${encodeURIComponent(id)}`, { noRedirect: true }),
+  // ── chat ──
+  chatUnread: () => apiClient.get<{ total: number; byConversation: Record<string, number> }>('/chat/unread', { noRedirect: true }),
+  chatList: (params: { q?: string; before?: string; limit?: number } = {}) => apiClient.get<{ data: any[]; next: string | null }>('/chat/conversations', { params: qs(params), noRedirect: true }),
+  chatStart: (body: { kind: 'direct'; userId: string } | { kind: 'group'; userIds: string[]; title?: string }) => apiClient.post<{ id: string }>('/chat/conversations', body),
+  chatForRecord: (entity: string, id: string) => apiClient.post<{ id: string }>(`/chat/records/${encodeURIComponent(entity)}/${encodeURIComponent(id)}`, {}),
+  chatDetail: (id: string) => apiClient.get<any>(`/chat/conversations/${encodeURIComponent(id)}`, { noRedirect: true }),
+  chatMessages: (id: string, params: { before?: string; after?: string; limit?: number } = {}) =>
+    apiClient.get<{ data: any[]; more: boolean; cursor: string | null }>(`/chat/conversations/${encodeURIComponent(id)}/messages`, { params: qs(params), noRedirect: true }),
+  chatSend: (id: string, body: { body?: string; replyTo?: string; clientId: string; attachmentIds?: string[] }) => apiClient.post<{ id: string; createdAt: string }>(`/chat/conversations/${encodeURIComponent(id)}/messages`, body),
+  chatRead: (id: string, messageId?: string) => apiClient.post(`/chat/conversations/${encodeURIComponent(id)}/read`, { messageId }, { noRedirect: true }),
+  chatTyping: (id: string) => apiClient.post(`/chat/conversations/${encodeURIComponent(id)}/typing`, {}, { noRedirect: true }),
+  chatMembers: (id: string, body: { add?: string[]; remove?: string[]; leave?: boolean; title?: string }) => apiClient.post(`/chat/conversations/${encodeURIComponent(id)}/members`, body),
+  chatFiles: (id: string) => apiClient.get<any[]>(`/chat/conversations/${encodeURIComponent(id)}/files`, { noRedirect: true }),
+  chatEdit: (messageId: string, body: string) => apiClient.patch(`/chat/messages/${encodeURIComponent(messageId)}`, { body }),
+  chatDelete: (messageId: string) => apiClient.delete<void>(`/chat/messages/${encodeURIComponent(messageId)}`),
+  chatReact: (messageId: string, emoji: string, on: boolean) =>
+    on ? apiClient.put(`/chat/messages/${encodeURIComponent(messageId)}/reactions/${encodeURIComponent(emoji)}`, {}) : apiClient.delete(`/chat/messages/${encodeURIComponent(messageId)}/reactions/${encodeURIComponent(emoji)}`),
+  callStart: (conversationId: string, body: { video: boolean; connId: string | null }) => apiClient.post<any>(`/chat/conversations/${encodeURIComponent(conversationId)}/call`, body),
+  callJoin: (callId: string, body: { connId: string | null }) => apiClient.post<any>(`/chat/calls/${encodeURIComponent(callId)}/join`, body),
+  callLeave: (callId: string, body: { connId: string | null }) => apiClient.post(`/chat/calls/${encodeURIComponent(callId)}/leave`, body, { noRedirect: true }),
+  callDecline: (callId: string) => apiClient.post(`/chat/calls/${encodeURIComponent(callId)}/decline`, {}, { noRedirect: true }),
+  callSignal: (callId: string, body: { from: string | null; to: string; description?: unknown; candidates?: unknown[] }) => apiClient.post(`/chat/calls/${encodeURIComponent(callId)}/signal`, body, { noRedirect: true }),
+  callMedia: (callId: string, body: { connId: string | null; mic?: boolean; cam?: boolean; screen?: boolean }) => apiClient.post(`/chat/calls/${encodeURIComponent(callId)}/media`, body, { noRedirect: true }),
+  callsMine: () => apiClient.get<any[]>('/chat/calls', { noRedirect: true }),
+  chatPeople: (q?: string) => apiClient.get<{ id: string; name: string; role: string }[]>('/chat/people', { params: qs({ q }), noRedirect: true }),
+  markUnread: (id: string) => apiClient.post(`/notifications/${id}/unread`, {}, { noRedirect: true }),
+  removeNotification: (id: string) => apiClient.delete<void>(`/notifications/${id}`, { noRedirect: true }),
 };
 
 /** A stay quote (see the API's StayEngine.quote). */

@@ -17,8 +17,9 @@
  *                                           (a built app keeps its pages) and never resets the DB. The Spec stage
  *                                           runs it, so demo data is proven in the database before any build.
  *   modctl app:test   <app> [--only=T07]    API scenario suite against an isolated test DB
- *   modctl app:autoseed <app> [--volume=small|medium|large] [--people=<file>]
- *                                           demo data from the data model (no AI, deterministic)
+ *   modctl app:autoseed <app> [--volume=small|medium|large] [--people=<file>] [--names=<file>]
+ *                                           demo data from the data model (no AI, deterministic);
+ *                                           names and titles from seed/names.json when there is one
  *   modctl app:schemas                      (re)write the JSON Schemas for editors
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -29,7 +30,7 @@ import { REPO } from '../manifests';
 import { applyPins } from '../codemod';
 import { writeOutputs } from '../gen/writer';
 import { appOwner } from '../app/owner';
-import { autoseed, type Volume } from '../app/autoseed';
+import { autoseed, type SeedNames, type Volume } from '../app/autoseed';
 import { loadApp } from '../app/model';
 import { planApp, type AppPlan } from '../app/pipeline';
 import { pointAtOwnClient } from '../app/prisma-client';
@@ -95,24 +96,27 @@ export async function runAppCheck(app: string, opts: AppOpts = {}): Promise<numb
 /**
  * app:autoseed — writes seed/users.json and seed/catalog.json from the data model (no AI, same
  * output every time). Reads the model without the current seed, which a schema change may have
- * made stale. `--people` is a JSON file of { role, name } for the demo users' names.
+ * made stale. `--people` is a JSON file of { role, name } for the demo users' names. The words people read (names,
+ * titles) come from seed/names.json when the spec has one (entity → field → values; `--names` reads another file).
  */
-export async function runAppAutoseed(app: string, opts: AppOpts & { volume?: Volume; people?: string } = {}): Promise<number> {
+export async function runAppAutoseed(app: string, opts: AppOpts & { volume?: Volume; people?: string; names?: string } = {}): Promise<number> {
   const { model, diagnostics } = loadApp(app, { specDir: opts.spec, scope: 'data', seed: false });
   if (!model) {
     report({ diagnostics }, opts.json);
     return 1;
   }
   const people = opts.people ? (JSON.parse(readFileSync(opts.people, 'utf8')) as { role: string; name: string }[]) : undefined;
-  const out = autoseed(model, { volume: opts.volume, people });
   const dir = join(model.specDir, 'seed');
+  const namesFile = opts.names ?? join(dir, 'names.json');
+  const names = existsSync(namesFile) ? (JSON.parse(readFileSync(namesFile, 'utf8')) as SeedNames) : undefined;
+  const out = autoseed(model, { volume: opts.volume, people, names });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'users.json'), `${JSON.stringify({ users: out.users }, null, 2)}\n`);
   writeFileSync(join(dir, 'catalog.json'), `${JSON.stringify(out.catalog, null, 2)}\n`);
   const rows = Object.values(out.counts).reduce((a, b) => a + b, 0);
   if (opts.json) {
     const demo = out.users.filter((u, i, all) => all.findIndex((x) => x.role === u.role) === i);
-    console.log(JSON.stringify({ counts: out.counts, rows, users: out.users.length, demo, skipped: out.skipped }));
+    console.log(JSON.stringify({ counts: out.counts, rows, users: out.users.length, demo, skipped: out.skipped, nameable: out.nameable }));
   } else {
     console.log(`✓ ${model.title}: ${out.users.length} users · ${rows} rows in ${Object.keys(out.counts).length} entities → ${relative(process.cwd(), dir) || dir}`);
     for (const [e, why] of Object.entries(out.skipped)) console.log(`  ! ${e} not seeded: ${why}`);

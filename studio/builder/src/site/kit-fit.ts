@@ -183,7 +183,9 @@ function readPieces(arg: { root: string; piece: string }): RawPiece[] {
         if (rad > 0 && !allowed) out.radii.push({ k: `${i}:${el.tagName}`, px: st.borderTopLeftRadius.endsWith('%') ? 999 : rad, w: r.width, h: r.height });
         if (el.matches('img,picture,video,iframe,svg')) out.drawn++;
         const o = st.overflowX;
-        if ((o === 'hidden' || o === 'clip') && (el as HTMLElement).scrollWidth > (el as HTMLElement).clientWidth + 1 && [...el.childNodes].some((c) => c.nodeType === 3 && (c.textContent ?? '').trim())) out.clipped.push(`"${(el.textContent ?? '').trim().slice(0, 30)}" is cut off`);
+        // an app's long name may end in "…" when its full words are on it (a title): that is cut short on purpose, not lost
+        const shortened = st.textOverflow === 'ellipsis' && !!((el as HTMLElement).title || el.closest('[title]'));
+        if ((o === 'hidden' || o === 'clip') && !shortened && (el as HTMLElement).scrollWidth > (el as HTMLElement).clientWidth + 1 && [...el.childNodes].some((c) => c.nodeType === 3 && (c.textContent ?? '').trim())) out.clipped.push(`"${(el.textContent ?? '').trim().slice(0, 30)}" is cut off`);
       }
       if (r.width > 0 && (r.right > P.right + 1 || r.left < P.left - 1 || r.right > vw + 1) && st.position !== 'fixed' && !el.closest('[data-marquee],[aria-roledescription="carousel"],[data-fit-scrolls]') && !clippedBy(el, piece) && !inSvg) out.wide.push(`${name(el)} is ${Math.round(r.width)} px, in a piece of ${Math.round(P.width)} px`);
     });

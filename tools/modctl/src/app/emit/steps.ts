@@ -291,6 +291,7 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
         return sc;
       }
       out.line(`ctx.row = await tx.${env.subject.delegate}.update({ where: { id: ctx.row.id }, data: ${compileData(env.subject, step.set, sc, `${w}/set`)} });`);
+      out.line(`rt.touched(${JSON.stringify(env.subject.name)});`);
       return sc;
     }
     const b = resolvePath(target, sc, `${w}/on`);
@@ -303,6 +304,7 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
     out.line(`const ${t} = ${b.js};`);
     out.line(`if (!${t}) rt.fail(404, ${JSON.stringify(`${e.name} not found`)});`);
     out.line(`await tx.${e.delegate}.update({ where: { id: ${t}.id }, data: ${compileData(e, step.set, sc, `${w}/set`)} });`);
+    out.line(`rt.touched(${JSON.stringify(e.name)});`);
     refreshRow(env, e, `${t}.id`, out);
     return sc;
   }
@@ -326,6 +328,7 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
     const where = guard.length ? `{ id: ${id}, ${step.field}: { ${guard.join(', ')} } }` : `{ id: ${id} }`;
     const msg = step.message ?? `${e.name} ${step.field} would go out of range`;
     out.line(`if ((await tx.${e.delegate}.updateMany({ where: ${where}, data: { ${step.field}: { increment: ${by} } } })).count === 0) rt.fail(409, ${JSON.stringify(msg)});`);
+    out.line(`rt.touched(${JSON.stringify(e.name)});`);
     out.line(`const ${row} = await tx.${e.delegate}.findUniqueOrThrow({ where: { id: ${id} } });`);
     refreshRow(env, e, id, out);
     if (step.as) {
@@ -351,6 +354,7 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
     }
     const v = step.as ? aliasJs(step.as) : out.tmp('created');
     out.line(`const ${v} = await tx.${e.delegate}.create({ data: ${data} });`);
+    out.line(`rt.touched(${JSON.stringify(e.name)});`);
     if (e.workflow) out.line(`await rt.created(tx, ctx.actor, ${JSON.stringify(e.name)}, ${v}.id, ctx.cause);`);
     return declareAlias(sc, step.as, { ty: { k: 'row', entity: e.name }, js: v }, w);
   }
@@ -478,7 +482,37 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
     const body = n.body ? compileTemplate(n.body, sc, `${w}/notify/body`) : 'null';
     const link = n.link ? compileTemplate(n.link, sc, `${w}/notify/link`) : 'null';
     const rec = env.subject ? `entity: ${JSON.stringify(env.subject.name)}, recordId: ctx.row?.id ?? null` : 'entity: null, recordId: null';
-    out.line(`await rt.notify(tx, { users: [${users.join(', ')}], roles: ${JSON.stringify(roles)} }, { title: ${title}, body: ${body}, link: ${link}, ${rec} });`);
+    const kind = n.kind ? `, kind: ${JSON.stringify(n.kind)}` : '';
+    out.line(`await rt.notify(tx, { users: [${users.join(', ')}], roles: ${JSON.stringify(roles)} }, { title: ${title}, body: ${body}, link: ${link}, ${rec}${kind}, actorId: ctx.actor?.id ?? null });`);
+    return sc;
+  }
+
+  if ('chat' in step) {
+    const c = step.chat;
+    const target = c.on ?? '$row';
+    const b = resolvePath(target, sc, `${w}/chat/on`);
+    if (b.ty.k !== 'row') {
+      d.error(`${w}/chat/on`, `"${target}" is not a record`);
+      return sc;
+    }
+    const name = String(b.ty.entity);
+    if (!model.chat?.records.some((r) => r.entity === name)) d.error(`${w}/chat`, `${name} has no chat: add { "entity": "${name}", "members": [...] } to backend.chat.records`);
+    const text = compileTemplate(c.say, sc, `${w}/chat/say`);
+    out.line(`await rt.chatSay(tx, ${JSON.stringify(name)}, ${b.js}.id, ${text});`);
+    return sc;
+  }
+
+  if ('attach' in step) {
+    const a = step.attach;
+    const b = resolvePath(a.to, sc, `${w}/attach/to`);
+    if (b.ty.k !== 'row') {
+      d.error(`${w}/attach/to`, `"${a.to}" is not a record (the one the files now belong to)`);
+      return sc;
+    }
+    const target = model.entity.get(String(b.ty.entity));
+    if (!target?.attachments) d.error(`${w}/attach/to`, `${String(b.ty.entity)} takes no files: give it "attachments" (FORMAT.md, entities)`);
+    const stage = compileExpr(a.stage, sc, `${w}/attach/stage`).js;
+    out.line(`if (${stage}) await rt.attachFiles(tx, ctx.actor, String(${stage}), ${JSON.stringify(String(b.ty.entity))}, ${b.js}.id);`);
     return sc;
   }
 
@@ -524,6 +558,7 @@ function compileStep(step: Step, sc: Scope, out: Out, env: StepEnv, w: string): 
       data.push(`${key}: ${value}`);
     }
     out.line(`await tx.${e.delegate}.update({ where: { id: ${id} }, data: { ${data.join(', ')} } });`);
+    out.line(`rt.touched(${JSON.stringify(e.name)});`);
     refreshRow(env, e, id, out);
     return sc;
   }

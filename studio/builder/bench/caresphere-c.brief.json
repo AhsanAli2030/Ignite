@@ -1,0 +1,675 @@
+{
+  "app": {
+    "name": "CareSphere",
+    "slug": "caresphere",
+    "oneLiner": "Clinic management for doctors: a detailed appointment calendar, a map of nearby patients, a Gantt-style view of clinic progress, and chat with patients.",
+    "audience": "Doctors running a clinic and their patients",
+    "locale": "en-GB",
+    "currency": "USD",
+    "timezone": "UTC"
+  },
+  "context": {
+    "persona": "owner",
+    "industry": "medical clinic / healthcare appointments",
+    "scale": "One clinic, several doctors plus a receptionist; about 20 appointments per doctor on a busy day",
+    "today": "Appointments are booked by a receptionist; no single view of calendar, patient locations, clinic progress and patient chat",
+    "goals": "Doctor sees all appointments in a detailed calendar, sees surrounding patients on a map, tracks clinic progress in a Gantt-style view, and chats with patients.",
+    "depth": "standard",
+    "depthLocked": true
+  },
+  "roles": [
+    {
+      "key": "doctor",
+      "label": "Doctor",
+      "description": "Sees own appointments, nearby patients, clinic progress and chats with patients",
+      "staff": true,
+      "landsOn": "calendar"
+    },
+    {
+      "key": "receptionist",
+      "label": "Receptionist",
+      "description": "Books and reschedules appointments for all doctors, checks patients in, registers patients",
+      "staff": true,
+      "landsOn": "frontDesk"
+    },
+    {
+      "key": "patient",
+      "label": "Patient",
+      "description": "Requests appointments, sees own bookings, chats with their doctor",
+      "staff": false,
+      "landsOn": "myAppointments"
+    }
+  ],
+  "records": [
+    {
+      "key": "doctorProfile",
+      "label": "Doctor",
+      "description": "A doctor working at the clinic",
+      "fields": [
+        {
+          "key": "fullName",
+          "label": "Full name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "specialty",
+          "label": "Specialty",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "room",
+          "label": "Room",
+          "type": "text",
+          "required": false
+        },
+        {
+          "key": "photo",
+          "label": "Photo",
+          "type": "image",
+          "required": false
+        },
+        {
+          "key": "bio",
+          "label": "Bio",
+          "type": "longText",
+          "required": false
+        }
+      ]
+    },
+    {
+      "key": "patient",
+      "label": "Patient",
+      "description": "A person registered with the clinic, with home location for the map",
+      "fields": [
+        {
+          "key": "fullName",
+          "label": "Full name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "phone",
+          "label": "Phone",
+          "type": "phone",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "Email",
+          "type": "email",
+          "required": false
+        },
+        {
+          "key": "dateOfBirth",
+          "label": "Date of birth",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "address",
+          "label": "Address",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "latitude",
+          "label": "Latitude",
+          "type": "number",
+          "required": false
+        },
+        {
+          "key": "longitude",
+          "label": "Longitude",
+          "type": "number",
+          "required": false
+        },
+        {
+          "key": "insuranceProvider",
+          "label": "Insurance provider",
+          "type": "text",
+          "required": false
+        },
+        {
+          "key": "insuranceNumber",
+          "label": "Insurance number",
+          "type": "text",
+          "required": false
+        },
+        {
+          "key": "primaryDoctor",
+          "label": "Primary doctor",
+          "type": "relation",
+          "required": false,
+          "relation": {
+            "to": "doctorProfile",
+            "many": false
+          }
+        }
+      ]
+    },
+    {
+      "key": "appointment",
+      "label": "Appointment",
+      "description": "A booked visit between a patient and a doctor",
+      "fields": [
+        {
+          "key": "patient",
+          "label": "Patient",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "patient",
+            "many": false
+          }
+        },
+        {
+          "key": "doctor",
+          "label": "Doctor",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "doctorProfile",
+            "many": false
+          }
+        },
+        {
+          "key": "startsAt",
+          "label": "Starts at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "endsAt",
+          "label": "Ends at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "visitType",
+          "label": "Visit type",
+          "type": "enum",
+          "required": true,
+          "options": [
+            "Consultation",
+            "Follow-up",
+            "Check-up",
+            "Urgent"
+          ]
+        },
+        {
+          "key": "reason",
+          "label": "Reason for visit",
+          "type": "longText",
+          "required": false
+        },
+        {
+          "key": "visitNotes",
+          "label": "Visit notes",
+          "type": "longText",
+          "required": false
+        }
+      ],
+      "ownedBy": "patient"
+    },
+    {
+      "key": "message",
+      "label": "Message",
+      "description": "A chat message between a doctor and a patient",
+      "fields": [
+        {
+          "key": "patient",
+          "label": "Patient",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "patient",
+            "many": false
+          }
+        },
+        {
+          "key": "doctor",
+          "label": "Doctor",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "doctorProfile",
+            "many": false
+          }
+        },
+        {
+          "key": "sentBy",
+          "label": "Sent by",
+          "type": "enum",
+          "required": true,
+          "options": [
+            "Doctor",
+            "Patient"
+          ]
+        },
+        {
+          "key": "body",
+          "label": "Message",
+          "type": "longText",
+          "required": true
+        },
+        {
+          "key": "sentAt",
+          "label": "Sent at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "readAt",
+          "label": "Read at",
+          "type": "datetime",
+          "required": false
+        }
+      ]
+    },
+    {
+      "key": "clinicTask",
+      "label": "Clinic task",
+      "description": "A piece of clinic work or project shown as a bar on the Gantt progress view",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "owner",
+          "label": "Owner",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "doctorProfile",
+            "many": false
+          }
+        },
+        {
+          "key": "startDate",
+          "label": "Start date",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "endDate",
+          "label": "End date",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "percentComplete",
+          "label": "Percent complete",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "notes",
+          "label": "Notes",
+          "type": "longText",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "lifecycles": [
+    {
+      "record": "appointment",
+      "states": [
+        {
+          "key": "REQUESTED",
+          "label": "Requested"
+        },
+        {
+          "key": "BOOKED",
+          "label": "Booked"
+        },
+        {
+          "key": "CHECKED_IN",
+          "label": "Checked in"
+        },
+        {
+          "key": "IN_CONSULTATION",
+          "label": "In consultation"
+        },
+        {
+          "key": "COMPLETED",
+          "label": "Completed",
+          "final": true
+        },
+        {
+          "key": "CANCELLED",
+          "label": "Cancelled",
+          "final": true
+        },
+        {
+          "key": "NO_SHOW",
+          "label": "No-show",
+          "final": true
+        }
+      ],
+      "moves": [
+        {
+          "key": "confirm",
+          "label": "Confirm booking",
+          "from": [
+            "REQUESTED"
+          ],
+          "to": "BOOKED",
+          "roles": [
+            "receptionist",
+            "doctor"
+          ]
+        },
+        {
+          "key": "checkIn",
+          "label": "Check in",
+          "from": [
+            "BOOKED"
+          ],
+          "to": "CHECKED_IN",
+          "roles": [
+            "receptionist"
+          ]
+        },
+        {
+          "key": "startConsultation",
+          "label": "Start consultation",
+          "from": [
+            "CHECKED_IN"
+          ],
+          "to": "IN_CONSULTATION",
+          "roles": [
+            "doctor"
+          ]
+        },
+        {
+          "key": "complete",
+          "label": "Complete",
+          "from": [
+            "IN_CONSULTATION"
+          ],
+          "to": "COMPLETED",
+          "roles": [
+            "doctor"
+          ]
+        },
+        {
+          "key": "cancel",
+          "label": "Cancel",
+          "from": [
+            "REQUESTED",
+            "BOOKED"
+          ],
+          "to": "CANCELLED",
+          "roles": [
+            "receptionist",
+            "doctor",
+            "patient"
+          ],
+          "needsNote": true
+        },
+        {
+          "key": "markNoShow",
+          "label": "Mark no-show",
+          "from": [
+            "BOOKED"
+          ],
+          "to": "NO_SHOW",
+          "roles": [
+            "receptionist"
+          ]
+        }
+      ]
+    },
+    {
+      "record": "clinicTask",
+      "states": [
+        {
+          "key": "PLANNED",
+          "label": "Planned"
+        },
+        {
+          "key": "IN_PROGRESS",
+          "label": "In progress"
+        },
+        {
+          "key": "DONE",
+          "label": "Done",
+          "final": true
+        }
+      ],
+      "moves": [
+        {
+          "key": "start",
+          "label": "Start",
+          "from": [
+            "PLANNED"
+          ],
+          "to": "IN_PROGRESS",
+          "roles": [
+            "doctor"
+          ]
+        },
+        {
+          "key": "finish",
+          "label": "Finish",
+          "from": [
+            "IN_PROGRESS"
+          ],
+          "to": "DONE",
+          "roles": [
+            "doctor"
+          ]
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "text": "A doctor cannot have two appointments that overlap in time.",
+      "kind": "validation"
+    },
+    {
+      "text": "Doctors see only their own appointments and chats; receptionists see all appointments but no chats or visit notes; patients see only their own data.",
+      "kind": "permission"
+    },
+    {
+      "text": "Cancellation requires a reason note.",
+      "kind": "validation"
+    },
+    {
+      "text": "Patients cannot book directly: they send an appointment request, and the receptionist confirms it into a free slot for the chosen doctor.",
+      "kind": "permission"
+    },
+    {
+      "text": "A confirmed booking must fall inside the doctor's free time and not overlap another appointment.",
+      "kind": "validation"
+    }
+  ],
+  "screens": [
+    {
+      "key": "calendar",
+      "title": "Appointment calendar",
+      "roles": [
+        "doctor"
+      ],
+      "purpose": "Detailed day/week calendar of the doctor's appointments, with free slots visible",
+      "kind": "calendar"
+    },
+    {
+      "key": "patientMap",
+      "title": "Patient map",
+      "roles": [
+        "doctor"
+      ],
+      "purpose": "Map showing home locations of surrounding patients",
+      "kind": "dashboard"
+    },
+    {
+      "key": "clinicProgress",
+      "title": "Clinic progress",
+      "roles": [
+        "doctor"
+      ],
+      "purpose": "Gantt-style timeline of clinic tasks with percent complete",
+      "kind": "board"
+    },
+    {
+      "key": "chat",
+      "title": "Chat",
+      "roles": [
+        "doctor",
+        "patient"
+      ],
+      "purpose": "Conversations between doctor and patients",
+      "kind": "record"
+    },
+    {
+      "key": "frontDesk",
+      "title": "Front desk",
+      "roles": [
+        "receptionist"
+      ],
+      "purpose": "Today's schedule across all doctors, check-in and booking",
+      "kind": "dashboard"
+    },
+    {
+      "key": "myAppointments",
+      "title": "My appointments",
+      "roles": [
+        "patient"
+      ],
+      "purpose": "Upcoming and past visits, request or cancel a visit",
+      "kind": "list"
+    },
+    {
+      "key": "patients",
+      "title": "Patients",
+      "roles": [
+        "doctor",
+        "receptionist"
+      ],
+      "purpose": "Patient list and detail",
+      "kind": "list"
+    },
+    {
+      "key": "appointments",
+      "title": "Appointments",
+      "roles": [
+        "doctor",
+        "receptionist"
+      ],
+      "purpose": "All appointments with status",
+      "kind": "list"
+    },
+    {
+      "key": "requests",
+      "title": "Appointment requests",
+      "roles": [
+        "receptionist"
+      ],
+      "purpose": "Queue of patient requests waiting to be confirmed into a free slot or declined",
+      "kind": "list"
+    },
+    {
+      "key": "doctors",
+      "title": "Doctors",
+      "roles": [
+        "receptionist",
+        "doctor",
+        "patient"
+      ],
+      "purpose": "Doctor directory with photo, specialty and room; patients pick a doctor when requesting a visit",
+      "kind": "list"
+    },
+    {
+      "key": "clinicTasks",
+      "title": "Clinic tasks",
+      "roles": [
+        "doctor"
+      ],
+      "purpose": "List and detail of clinic tasks behind the Gantt view",
+      "kind": "list"
+    },
+    {
+      "key": "messages",
+      "title": "Messages",
+      "roles": [
+        "doctor",
+        "patient"
+      ],
+      "purpose": "Inbox of conversations with unread counts, opening into the chat thread",
+      "kind": "list"
+    }
+  ],
+  "notifications": [
+    {
+      "when": "A patient sends an appointment request",
+      "to": "receptionist"
+    },
+    {
+      "when": "An appointment is confirmed or cancelled",
+      "to": "patient"
+    },
+    {
+      "when": "The day before a patient's appointment",
+      "to": "patient"
+    },
+    {
+      "when": "A patient sends a chat message",
+      "to": "doctor"
+    }
+  ],
+  "reports": [
+    {
+      "title": "Weekly clinic summary",
+      "measures": "Appointments seen, no-shows, clinic task progress (percent complete)",
+      "roles": [
+        "doctor"
+      ]
+    }
+  ],
+  "design": {
+    "direction": "",
+    "palette": {
+      "canvas": "",
+      "ink": "",
+      "accent": ""
+    },
+    "typeface": {
+      "heading": "",
+      "body": ""
+    },
+    "density": "comfortable",
+    "corners": "rounded",
+    "darkMode": true,
+    "fromPerson": false,
+    "avoid": ""
+  },
+  "demo": {
+    "personas": [
+      {
+        "name": "Dr. Amira Khan",
+        "role": "doctor",
+        "story": "General practitioner with a full day of 20 appointments"
+      },
+      {
+        "name": "Lena Ortiz",
+        "role": "receptionist",
+        "story": "Books and checks in patients for all doctors"
+      },
+      {
+        "name": "Tom Bennett",
+        "role": "patient",
+        "story": "Has a follow-up tomorrow and an open chat with his doctor"
+      }
+    ],
+    "volume": "medium"
+  },
+  "openQuestions": []
+}

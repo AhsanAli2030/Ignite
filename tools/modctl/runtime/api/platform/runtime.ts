@@ -1,6 +1,9 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Clock } from './clock';
 import { httpError } from './errors';
+import { AttachmentService } from './attachments';
+import { ChatService } from './chat';
+import { LiveBus } from './live';
 import { NotificationService, type NotificationInput } from './notifications';
 import { InvalidCardError, PaymentGateway, type CardInput, type ChargeResult } from './payments';
 import { AppRegistry } from './registry';
@@ -45,7 +48,25 @@ export class Runtime {
     readonly notifications: NotificationService,
     readonly sequences: SequenceService,
     readonly payments: PaymentGateway,
+    readonly live: LiveBus,
+    readonly files: AttachmentService,
+    readonly chat: ChatService,
   ) {}
+
+  /** `chat` step: the app says something in a record's chat. */
+  chatSay(tx: Tx, entity: string, recordId: string, text: string): Promise<void> {
+    return this.chat.say(tx, entity, recordId, text);
+  }
+
+  /** A form's staged files (its `attachments` token) become this record's, inside the same write. */
+  attachFiles(tx: Tx, actor: Actor, stage: string, entity: string, recordId: string): Promise<number> {
+    return this.files.claim(tx, actor, stage, entity, recordId);
+  }
+
+  /** Rows of this entity changed: pages showing it re-read once the write commits (`record.changed`). */
+  touched(entity: string): void {
+    this.live.touched(entity);
+  }
 
   attach(firer: Firer): void {
     this.firer = firer;
@@ -129,6 +150,36 @@ export class Runtime {
   // ── control ─────────────────────────────────────────────────────────────────
   fail(status: number, message: string): never {
     throw httpError(status, message);
+  }
+
+  /**
+   * A new or changed link (`from` → `to`, two rows of one entity) may not close a loop: walk on from `to` and fail if the
+   * walk comes back to `from`. Every write to the link entity waits its turn on one counter row, so two links made at
+   * the same moment can't each pass and close a loop between them.
+   */
+  async acyclic(tx: Tx, a: { entity: string; delegate: string; fromFk: string; toFk: string; message: string }, row: Record<string, unknown>): Promise<void> {
+    const from = row[a.fromFk] as string | null | undefined;
+    const to = row[a.toFk] as string | null | undefined;
+    if (!from || !to) return;
+    if (from === to) this.fail(409, a.message);
+    const name = `acyclic:${a.entity}`;
+    await tx.appSequence.upsert({ where: { name }, create: { name, value: 1 }, update: { value: { increment: 1 } } });
+    const db = (tx as unknown as Record<string, { findMany: (q: unknown) => Promise<Record<string, string>[]> }>)[a.delegate];
+    const seen = new Set<string>([to]);
+    let frontier = [to];
+    while (frontier.length) {
+      const next = await db.findMany({ where: { [a.fromFk]: { in: frontier }, id: { not: row.id } }, select: { [a.toFk]: true } });
+      frontier = [];
+      for (const n of next) {
+        const id = n[a.toFk];
+        if (id === from) this.fail(409, a.message);
+        if (id && !seen.has(id)) {
+          seen.add(id);
+          frontier.push(id);
+        }
+      }
+      if (seen.size > 5000) this.fail(409, 'Too many links to check for a loop');
+    }
   }
 
   // ── side effects ────────────────────────────────────────────────────────────

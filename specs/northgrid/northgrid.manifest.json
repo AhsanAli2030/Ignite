@@ -1,0 +1,283 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {"name": "northgrid", "title": "Northgrid", "description": "Northgrid: a design studio's workspace — the board, the timeline, the projects, files, and the team and its clients talking by message and video.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 4910, "apiPort": 4911}},
+  "backend": {
+    "roles": [
+      {"name": "LEAD", "label": "Studio lead", "staff": true, "description": "Plans the work, reviews it and talks to clients"},
+      {"name": "DESIGNER", "label": "Designer", "staff": true, "description": "Does the work on the board"},
+      {"name": "CLIENT", "label": "Client", "staff": false, "description": "Follows their projects and talks to the studio"}
+    ],
+    "groups": {"TEAM": "LEAD|DESIGNER|ADMIN"},
+    "scopes": [
+      {"role": "CLIENT", "principal": "Client", "userField": "user", "entities": [
+        {"entity": "Project", "via": "client"},
+        {"entity": "Task", "through": "project"},
+        {"entity": "TaskLink", "through": "task"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Client",
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "name": "string", "company": "string", "email": "string!unique"},
+        "label": ["company"],
+        "api": {"list": "@TEAM", "detail": "@TEAM|CLIENT"}
+      },
+      {
+        "model": "Person",
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "name": "string", "title": "string", "email": "string!unique"},
+        "label": ["name"],
+        "api": {"list": "@TEAM|CLIENT", "detail": "@TEAM|CLIENT"}
+      },
+      {
+        "model": "Project",
+        "fields": {"code": "string!unique", "name": "string", "client": {"relation": "Client", "onDelete": "Cascade", "inverse": "projects"}, "colour": {"values": ["SAGE", "CLAY", "INK", "SUN"], "default": "SAGE"}, "startsOn": "date", "dueOn": "date", "summary": "text?"},
+        "label": ["name"],
+        "attachments": {"accept": ["image", "pdf", "office"], "maxMb": 20, "add": "@TEAM|CLIENT"},
+        "api": {"list": "@TEAM|CLIENT", "detail": "@TEAM|CLIENT", "create": "LEAD|ADMIN", "update": "LEAD|ADMIN"}
+      },
+      {
+        "model": "Task",
+        "audit": true,
+        "fields": {
+          "title": "string",
+          "project": {"relation": "Project", "onDelete": "Cascade", "inverse": "tasks"},
+          "assignee": {"relation": "Person", "onDelete": "SetNull", "optional": true, "inverse": "tasks"},
+          "priority": {"values": ["LOW", "MEDIUM", "HIGH", "URGENT"], "default": "MEDIUM"},
+          "startsOn": "date?",
+          "dueOn": "date?",
+          "progress": "int=0",
+          "milestone": "boolean=false",
+          "summary": "text?"
+        },
+        "label": ["title"],
+        "ui": {"rank": true},
+        "attachments": {"accept": ["image", "pdf", "office", "text"], "maxMb": 10},
+        "api": {"list": "@TEAM|CLIENT", "detail": "@TEAM|CLIENT", "create": "@TEAM", "update": "@TEAM", "delete": "LEAD|ADMIN"},
+        "invariants": [
+          {"test": {"$row.progress": {"gte": 0, "lte": 100}}, "message": "Progress is between 0 and 100"},
+          {"test": {"$row.dueOn": {"gte": "$row.startsOn"}}, "message": "A task can't end before it starts"}
+        ]
+      },
+      {
+        "model": "TaskLink",
+        "fields": {"task": {"relation": "Task", "onDelete": "Cascade", "inverse": "dependsOn"}, "blocker": {"relation": "Task", "onDelete": "Cascade", "inverse": "blocks"}},
+        "unique": [["task", "blocker"]],
+        "api": {"list": "@TEAM|CLIENT", "detail": "@TEAM", "create": "@TEAM", "delete": "@TEAM"},
+        "invariants": [
+          {"acyclic": {"from": "task", "to": "blocker"}, "message": "That link would make a loop: this task already waits on that one"}
+        ]
+      }
+    ],
+    "chat": {"direct": ["@TEAM", ["LEAD", "CLIENT"]], "groups": "@TEAM", "records": [{"entity": "Project", "members": ["$row.client.user"], "staff": "@TEAM"}], "calls": true, "files": true}
+  },
+  "frontend": {
+    "theme": {"preset": "default", "font": "ibm-plex-sans", "mode": "dark", "radius": "md"},
+    "brand": {"name": "Northgrid", "tagline": "Ship the plan. Watch the dependencies."},
+    "design": {
+      "colors": {"background": "#0D1015", "foreground": "#E6EAF0", "card": "#141922", "muted": "#1C2330", "mutedForeground": "#9AA6B8", "primary": "#5EEAD4", "primaryForeground": "#0D1015", "accent": "#38BDF8", "border": "#263042", "dark": {
+        "background": "#0D1015",
+        "foreground": "#E6EAF0",
+        "card": "#141922",
+        "muted": "#1C2330",
+        "mutedForeground": "#9AA6B8",
+        "primary": "#5EEAD4",
+        "primaryForeground": "#0D1015",
+        "accent": "#38BDF8",
+        "border": "#263042"
+      }},
+      "typography": {"heading": "space-grotesk", "body": "ibm-plex-sans"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none"},
+      "styles": {"primaryButton": "rounded-md bg-primary text-primary-foreground font-semibold px-4 py-2.5"},
+      "elements": {"chat": {"variant": "rail", "messages": "lines"}, "board": {"variant": "columns", "parts": {"card": "border-l-2 border-l-primary"}}, "gantt": {"variant": "table", "zoom": "week"}, "notificationCenter": {"variant": "split"}, "attachments": {"variant": "grid"}}
+    },
+    "auth": {"signInPage": "login", "landing": {"LEAD": "board", "DESIGNER": "board", "ADMIN": "board", "CLIENT": "portal", "*": "login"}, "demoAccounts": [
+      {"label": "Amara Osei · Studio lead", "email": "amara@northgrid.dev", "password": "demo1234"},
+      {"label": "Jonas Berg · Designer", "email": "jonas@northgrid.dev", "password": "demo1234"},
+      {"label": "Hana Sato · Client", "email": "hana@northgrid.dev", "password": "demo1234"}
+    ]},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "login", "chrome": {"header": [], "footer": []}},
+      "team": {"layout": "console", "access": "@TEAM", "basePath": "/work", "home": "board", "menu": "team", "chrome": {
+        "main": "min-w-0",
+        "header": [
+          {"el": "sideBar", "variant": "rail", "label": "Northgrid", "children": [
+            {"el": "brand", "label": "Northgrid"},
+            {"el": "navLinks", "variant": "list", "menu": "team", "label": "Northgrid", "class": "mt-6"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 border-t border-border pt-4", "children": [
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "theme": true, "signedOut": "button"},
+              {"el": "bell"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border px-4 py-2.5", "children": [
+            {"el": "mobileNav", "menu": "team", "label": "Menu", "theme": true, "class": "shrink-0"},
+            {"el": "brand", "class": "min-w-0 flex-1 justify-center"},
+            {"el": "div", "class": "flex shrink-0 items-center gap-1", "children": [
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"}
+            ]}
+          ]}
+        ]
+      }},
+      "portal": {"layout": "console", "access": "CLIENT", "basePath": "/portal", "home": "portal", "menu": "portal", "chrome": {
+        "main": "min-w-0",
+        "header": [
+          {"el": "sideBar", "variant": "rail", "label": "Client room", "children": [
+            {"el": "brand", "label": "Client room"},
+            {"el": "navLinks", "variant": "list", "menu": "portal", "label": "Client room", "class": "mt-6"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 border-t border-border pt-4", "children": [
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "theme": true, "signedOut": "button"},
+              {"el": "bell"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border px-4 py-2.5", "children": [
+            {"el": "mobileNav", "menu": "portal", "label": "Menu", "theme": true, "class": "shrink-0"},
+            {"el": "brand", "class": "min-w-0 flex-1 justify-center"},
+            {"el": "div", "class": "flex shrink-0 items-center gap-1", "children": [
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "@TEAM", "page": "team-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "LogIn"}],
+      "byRole": {"LEAD": [{"label": "Board", "page": "board", "icon": "Columns3"}], "DESIGNER": [{"label": "Board", "page": "board", "icon": "Columns3"}], "CLIENT": [{"label": "Your projects", "page": "portal", "icon": "FolderKanban"}]}
+    }},
+    "menus": {
+      "team": [
+        {"label": "Work", "items": [
+          {"label": "Board", "page": "board", "icon": "Columns3"},
+          {"label": "Timeline", "page": "timeline", "icon": "GanttChart"},
+          {"label": "Projects", "page": "projects", "icon": "FolderKanban"},
+          {"label": "New task", "page": "new-task", "icon": "Plus"}
+        ]},
+        {"label": "Talk", "items": [
+          {"label": "Messages", "page": "team-messages", "icon": "MessagesSquare", "badge": "chat"},
+          {"label": "Notifications", "page": "team-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "portal": [
+        {"label": "Your work", "items": [{"label": "Projects", "page": "portal", "icon": "FolderKanban"}]},
+        {"label": "Talk", "items": [
+          {"label": "Messages", "page": "portal-messages", "icon": "MessagesSquare", "badge": "chat"},
+          {"label": "Notifications", "page": "portal-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "states": {"taskFlow": {
+        "BACKLOG": {"text": "Backlog", "tone": "neutral"},
+        "TODO": {"text": "Up next", "tone": "primary"},
+        "DOING": {"text": "In progress", "tone": "warning"},
+        "REVIEW": {"text": "In review", "tone": "primary"},
+        "DONE": {"text": "Done", "tone": "success"}
+      }},
+      "enums": {"Task.priority": {
+        "LOW": {"text": "Low", "tone": "neutral"},
+        "MEDIUM": {"text": "Medium", "tone": "primary"},
+        "HIGH": {"text": "High", "tone": "warning"},
+        "URGENT": {"text": "Urgent", "tone": "danger"}
+      }}
+    },
+    "pages": [
+      {"id": "login", "surface": "site", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid lg:grid-cols-[5fr_7fr]", "children": [
+          {"el": "div", "class": "flex flex-col justify-between border-r border-border bg-card px-10 py-12 text-foreground", "children": [
+            {"el": "p", "class": "text-sm font-semibold uppercase tracking-[0.2em]", "text": "Northgrid"},
+            {"el": "p", "class": "ds-display mt-10 max-w-md text-4xl leading-tight sm:text-5xl", "text": "Ship the plan. Watch the dependencies."}
+          ]},
+          {"el": "main", "class": "flex flex-col justify-center gap-8 bg-background px-6 py-12 sm:px-12", "children": [
+            {"el": "div", "children": [
+              {"el": "h1", "class": "ds-display text-3xl", "text": "Sign in"},
+              {"el": "p", "class": "mt-2 text-muted-foreground", "text": "The studio and its clients both come in here."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "flex flex-col gap-4", "children": [
+              {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+              {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@primaryButton w-full", "text": "Sign in", "pendingText": "Signing in…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "board", "surface": "team", "path": "/work", "title": "Board", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "The board", "lead": "Everything the studio is working on, by where it is. Drag a card to move it."},
+        {"el": "board", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.project.name}", "person": "{$t.assignee.name}", "due": "$t.dueOn", "progress": "$t.progress", "tag": "priority", "to": {"page": "task", "params": {"id": "$t.id"}}, "wip": {"DOING": 4}, "add": {"page": "new-task"}}
+      ]},
+      {"id": "timeline", "surface": "team", "path": "/work/timeline", "title": "Timeline", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Timeline", "lead": "Who is waiting on what, and when it lands."},
+        {"el": "gantt", "source": {"entity": "Task"}, "group": "project", "start": "startsOn", "end": "dueOn", "progress": "$t.progress", "milestone": "$t.milestone", "links": {"entity": "TaskLink", "from": "task", "to": "blocker"}, "as": "t", "to": {"page": "task", "params": {"id": "$t.id"}}}
+      ]},
+      {"id": "projects", "surface": "team", "path": "/work/projects", "title": "Projects", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Projects"},
+        {"el": "each", "source": {"entity": "Project", "sort": "dueOn:asc"}, "as": "p", "class": "grid gap-4 md:grid-cols-3", "children": [
+          {"el": "card", "title": "{$p.name}", "subtitle": "{$p.client.company} · due {date:$p.dueOn}", "to": {"page": "project", "params": {"id": "$p.id"}}}
+        ]}
+      ]},
+      {"id": "project", "surface": "team", "path": "/work/projects/[id]", "title": "Project", "layout": "wide", "load": {"project": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "{$page.project.name}", "lead": "{$page.project.summary}"},
+        {"el": "div", "class": "grid gap-10", "children": [
+          {"el": "facts", "items": [
+            {"label": "Client", "value": "{$page.project.client.company}"},
+            {"label": "Starts", "value": "{date:$page.project.startsOn}"},
+            {"label": "Due", "value": "{date:$page.project.dueOn}"}
+          ]},
+          {"el": "gantt", "source": {"entity": "Task", "filter": {"where": {"project": "$page.project"}}}, "start": "startsOn", "end": "dueOn", "progress": "$t.progress", "milestone": "$t.milestone", "links": {"entity": "TaskLink", "from": "task", "to": "blocker"}, "as": "t", "to": {"page": "task", "params": {"id": "$t.id"}}}
+        ]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-[3fr_2fr]", "children": [
+          {"el": "chat", "record": "$page.project", "height": "h-[32rem]"},
+          {"el": "attachments", "record": "$page.project", "title": "Project files"}
+        ]}
+      ]},
+      {"id": "task", "surface": "team", "path": "/work/tasks/[id]", "title": "Task", "layout": "narrow", "load": {"task": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "{$page.task.title}", "lead": "{$page.task.project.name}"},
+        {"el": "status", "value": "$page.task.state"},
+        {"el": "facts", "items": [
+          {"label": "Who", "value": "{$page.task.assignee.name}"},
+          {"label": "Starts", "value": "{date:$page.task.startsOn}"},
+          {"label": "Due", "value": "{date:$page.task.dueOn}"},
+          {"label": "Done", "value": "{$page.task.progress}%"}
+        ]},
+        {"el": "attachments", "record": "$page.task"}
+      ]},
+      {"id": "new-task", "surface": "team", "path": "/work/tasks/new", "title": "New task", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "A new task"},
+        {"el": "form", "action": {"procedure": "newTask"}, "class": "grid gap-5", "onDone": {"to": "board"}, "children": [
+          {"el": "field", "name": "title"},
+          {"el": "choice", "name": "project", "as": "pr", "label": "Project", "class": "flex flex-wrap gap-2", "source": {"entity": "Project", "sort": "name:asc"}, "option": {
+            "class": "rounded-full border border-border px-3 py-1.5 text-sm aria-checked:border-primary aria-checked:bg-primary-soft",
+            "children": [{"el": "span", "text": "{$pr.name}"}]
+          }},
+          {"el": "attachments", "name": "files", "entity": "Task", "title": "Files for the task"},
+          {"el": "button", "action": "submit", "class": "@primaryButton justify-self-start", "text": "Add the task"}
+        ]}
+      ]},
+      {"id": "team-messages", "surface": "team", "path": "/work/messages", "title": "Messages", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Messages"},
+        {"el": "chat", "height": "h-[42rem]"}
+      ]},
+      {"id": "team-inbox", "surface": "team", "path": "/work/inbox", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader", "title": "Notifications"}, {"el": "notificationCenter"}]},
+      {"id": "portal", "surface": "portal", "path": "/portal", "title": "Your projects", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Your projects", "lead": "Where each one stands, its files, and a line to the studio."},
+        {"el": "each", "source": {"entity": "Project", "sort": "dueOn:asc"}, "as": "p", "class": "grid gap-4 md:grid-cols-2", "children": [
+          {"el": "card", "title": "{$p.name}", "subtitle": "Due {date:$p.dueOn}", "to": {"page": "portal-project", "params": {"id": "$p.id"}}}
+        ]}
+      ]},
+      {"id": "portal-project", "surface": "portal", "path": "/portal/projects/[id]", "title": "Project", "layout": "wide", "load": {"project": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "{$page.project.name}", "lead": "{$page.project.summary}"},
+        {"el": "gantt", "source": {"entity": "Task", "filter": {"where": {"project": "$page.project"}}}, "start": "startsOn", "end": "dueOn", "as": "t", "progress": "$t.progress", "milestone": "$t.milestone", "links": {"entity": "TaskLink", "from": "task", "to": "blocker"}},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-[3fr_2fr]", "children": [
+          {"el": "chat", "record": "$page.project", "height": "h-[30rem]", "title": "Talk to the studio"},
+          {"el": "attachments", "record": "$page.project", "title": "Files"}
+        ]}
+      ]},
+      {"id": "portal-messages", "surface": "portal", "path": "/portal/messages", "title": "Messages", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Messages"},
+        {"el": "chat", "height": "h-[40rem]"}
+      ]},
+      {"id": "portal-inbox", "surface": "portal", "path": "/portal/inbox", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader", "title": "Notifications"}, {"el": "notificationCenter"}]}
+    ]
+  }
+}

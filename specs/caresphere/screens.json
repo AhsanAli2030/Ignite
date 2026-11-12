@@ -1,0 +1,194 @@
+{
+  "pages": [
+    {"id": "home", "surface": "site", "path": "/", "title": "CareSphere", "kind": "home", "about": "Image-rich front page of the clinic: full-background hero photo, animated photo strip of the clinic, the doctors on the team with specialty, and sign-in / register calls to action", "custom": true},
+    {"id": "doctors-public", "surface": "site", "path": "/doctors", "title": "Our doctors", "kind": "list", "entity": "DoctorProfile", "about": "Photo cards of every doctor with specialty and room; open one to read more", "lead": "The doctors of the clinic, with their specialty and room", "empty": "No doctors are listed yet. Check back soon."},
+    {"id": "doctor-profile", "surface": "site", "path": "/doctors/[id]", "title": "Doctor", "kind": "record", "entity": "DoctorProfile", "about": "Large photo, specialty, room and bio of one doctor, with a call to sign in and request a visit", "lead": "Who this doctor is and where to find them"},
+    {"id": "about", "surface": "site", "path": "/about", "title": "About the clinic", "kind": "content", "about": "The clinic story, opening hours wording, how booking works (patients send a request, reception confirms it into a free slot) and how to reach us"},
+    {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "kind": "auth", "about": "Sign in for doctors, reception and patients, with a full photo panel and one-click demo accounts"},
+    {"id": "register", "surface": "site", "path": "/join", "title": "Register as a patient", "kind": "auth", "about": "Patients register themselves with name, phone, date of birth and address, creating their patient record"},
+    {"id": "my-appointments", "surface": "patient", "path": "/me/appointments", "title": "My appointments", "roles": "PATIENT", "kind": "list", "entity": "Appointment", "about": "The patient's own visits, upcoming first, with doctor, time, visit type and status; open one or request a new visit", "lead": "Your upcoming and past visits and where each one stands", "empty": "You have no visits yet. Request one and reception will confirm a time."},
+    {"id": "my-appointment", "surface": "patient", "path": "/me/appointments/[id]", "title": "Visit", "roles": "PATIENT", "kind": "record", "entity": "Appointment", "about": "One visit: doctor, room, time, reason and status, with a cancel action that asks for a reason while the visit is requested or booked", "lead": "Everything about this visit"},
+    {"id": "request-visit", "surface": "patient", "path": "/me/request", "title": "Request a visit", "roles": "PATIENT", "kind": "form", "about": "Step-by-step request: choose a doctor from photo cards, choose a preferred day and time, visit type and reason; submits the request appointment procedure and explains that reception will confirm", "lead": "Pick a doctor and a time you would like; reception confirms it", "custom": true},
+    {"id": "my-clinic", "surface": "patient", "path": "/me", "title": "My clinic", "roles": "PATIENT", "kind": "dashboard", "about": "Patient's overview: next confirmed visit, pending requests, unread messages from their doctor and shortcuts to request a visit or open chat", "custom": true},
+    {"id": "patient-doctors", "surface": "patient", "path": "/me/doctors", "title": "Our doctors", "roles": "PATIENT", "kind": "list", "entity": "DoctorProfile", "about": "Doctor directory with photo, specialty and room, with buttons to request a visit or chat", "lead": "Pick the doctor you want to see or write to", "empty": "No doctors are available right now."},
+    {"id": "patient-messages", "surface": "patient", "path": "/me/messages", "title": "Messages", "roles": "PATIENT", "kind": "messages", "entity": "Message", "about": "Inbox of the patient's conversations with doctors showing latest message and unread count"},
+    {"id": "patient-thread", "surface": "patient", "path": "/me/messages/[id]", "title": "Chat with", "roles": "PATIENT", "kind": "messages", "entity": "Message", "about": "Chat thread with one doctor, bubbles in time order, composer that sends a message through the send message procedure", "custom": true},
+    {"id": "my-profile", "surface": "patient", "path": "/me/profile", "title": "My details", "roles": "PATIENT", "kind": "settings", "entity": "Patient", "about": "Patient edits phone, email, address and insurance details", "lead": "Your contact, address and insurance details"},
+    {"id": "patient-inbox", "surface": "patient", "path": "/me/notifications", "title": "Notifications", "roles": "PATIENT", "kind": "inbox", "about": "Confirmations, cancellations and day-before reminders for the patient's visits"},
+    {"id": "calendar", "surface": "doctor", "path": "/doctor", "title": "Appointment calendar", "roles": "DOCTOR", "kind": "dashboard", "about": "Detailed day and week calendar of the doctor's own appointments coloured by status, free slots from availability visible, click to open a visit, start consultation or complete", "custom": true},
+    {"id": "patient-map", "surface": "doctor", "path": "/doctor/map", "title": "Patient map", "roles": "DOCTOR", "kind": "dashboard", "about": "Map of patients' home locations from their latitude and longitude, with the clinic at the centre, a side list of nearest patients and a card to open each patient", "custom": true},
+    {"id": "clinic-progress", "surface": "doctor", "path": "/doctor/progress", "title": "Clinic progress", "roles": "DOCTOR", "kind": "dashboard", "about": "Gantt-style timeline of clinic tasks as bars from start to end date with percent complete filled in, grouped by owner, with today marked", "custom": true},
+    {"id": "weekly-summary", "surface": "doctor", "path": "/doctor/summary", "title": "Weekly summary", "roles": "DOCTOR", "kind": "dashboard", "about": "This week's appointments seen, no-shows, appointments by visit type and clinic task progress, as KPIs and charts", "custom": true},
+    {"id": "clinic-tasks", "surface": "doctor", "path": "/doctor/tasks", "title": "Clinic tasks", "roles": "DOCTOR", "kind": "list", "entity": "ClinicTask", "about": "All clinic tasks with owner, dates, percent complete and state; filter by state", "lead": "The pieces of clinic work behind the progress view", "empty": "No clinic tasks yet. Add one and it appears as a bar on the progress view."},
+    {"id": "clinic-task", "surface": "doctor", "path": "/doctor/tasks/[id]", "title": "Clinic task", "roles": "DOCTOR", "kind": "record", "entity": "ClinicTask", "about": "One task with dates, percent complete and notes, with start and finish actions", "lead": "Dates, progress and notes of this task"},
+    {"id": "clinic-task-new", "surface": "doctor", "path": "/doctor/tasks/new", "title": "New clinic task", "roles": "DOCTOR", "kind": "form", "entity": "ClinicTask", "about": "Create or edit a clinic task: title, owner, start and end date, percent complete, notes", "lead": "Add a piece of work with its dates"},
+    {"id": "doctor-appointments", "surface": "doctor", "path": "/doctor/appointments", "title": "Appointments", "roles": "DOCTOR", "kind": "list", "entity": "Appointment", "about": "The doctor's appointments, filter by status, visit type and date, search by patient", "lead": "All your appointments and their status", "empty": "No appointments yet."},
+    {"id": "doctor-appointment", "surface": "doctor", "path": "/doctor/appointments/[id]", "title": "Appointment", "roles": "DOCTOR", "kind": "record", "entity": "Appointment", "about": "One appointment with patient, reason, visit notes editable by the doctor, and moves: confirm, start consultation, complete, cancel with reason", "lead": "Patient, reason and visit notes"},
+    {"id": "doctor-patients", "surface": "doctor", "path": "/doctor/patients", "title": "Patients", "roles": "DOCTOR", "kind": "list", "entity": "Patient", "about": "Patient list with phone, age, primary doctor; search by name or phone", "lead": "People registered with the clinic", "empty": "No patients registered yet."},
+    {"id": "doctor-patient", "surface": "doctor", "path": "/doctor/patients/[id]", "title": "Patient", "roles": "DOCTOR", "kind": "record", "entity": "Patient", "about": "One patient with contact, address, insurance and a list of their visits, plus a button to open chat", "lead": "Contact, insurance and visit history"},
+    {"id": "doctor-messages", "surface": "doctor", "path": "/doctor/messages", "title": "Messages", "roles": "DOCTOR", "kind": "messages", "entity": "Message", "about": "Inbox of the doctor's conversations with patients, latest message and unread count"},
+    {"id": "doctor-thread", "surface": "doctor", "path": "/doctor/messages/[id]", "title": "Chat with", "roles": "DOCTOR", "kind": "messages", "entity": "Message", "about": "Chat thread with one patient, bubbles in time order, reply composer using the reply procedure, mark messages read", "custom": true},
+    {"id": "doctor-directory", "surface": "doctor", "path": "/doctor/directory", "title": "Colleagues", "roles": "DOCTOR", "kind": "list", "entity": "DoctorProfile", "about": "Doctor directory with photo, specialty and room", "lead": "The doctors of the clinic", "empty": "No doctors listed."},
+    {"id": "doctor-settings", "surface": "doctor", "path": "/doctor/settings", "title": "My profile", "roles": "DOCTOR", "kind": "settings", "entity": "DoctorProfile", "about": "Doctor edits own photo, specialty, room and bio", "lead": "How patients see you"},
+    {"id": "doctor-inbox", "surface": "doctor", "path": "/doctor/notifications", "title": "Notifications", "roles": "DOCTOR", "kind": "inbox", "about": "New chat messages and booking changes for the doctor"},
+    {"id": "front-desk", "surface": "desk", "path": "/desk", "title": "Front desk", "roles": "RECEPTIONIST|ADMIN", "kind": "dashboard", "about": "Today's schedule across all doctors in one column per doctor, check-in and no-show buttons, KPIs for waiting, checked in and requests pending, and a shortcut to book", "custom": true},
+    {"id": "desk-requests", "surface": "desk", "path": "/desk/requests", "title": "Appointment requests", "roles": "RECEPTIONIST|ADMIN", "kind": "list", "entity": "Appointment", "about": "Requested appointments with patient, doctor and wanted time; confirm into a free slot or cancel with a reason", "lead": "Patient requests waiting for a free slot", "empty": "No requests waiting. New patient requests appear here."},
+    {"id": "desk-appointments", "surface": "desk", "path": "/desk/appointments", "title": "Appointments", "roles": "RECEPTIONIST|ADMIN", "kind": "list", "entity": "Appointment", "about": "All appointments filterable by doctor, status and date, search by patient or reference", "lead": "Every appointment across all doctors", "empty": "No appointments yet. Book the first one."},
+    {"id": "desk-appointment", "surface": "desk", "path": "/desk/appointments/[id]", "title": "Appointment", "roles": "RECEPTIONIST|ADMIN", "kind": "record", "entity": "Appointment", "about": "One appointment with patient, doctor, time and reason (no visit notes), and moves: confirm, check in, no-show, cancel with reason", "lead": "Who, with whom and when"},
+    {"id": "desk-book", "surface": "desk", "path": "/desk/appointments/new", "title": "Book appointment", "roles": "RECEPTIONIST|ADMIN", "kind": "form", "entity": "Appointment", "about": "Choose patient, doctor, start and end, visit type and reason; the booking must be inside the doctor's free time and not overlap", "lead": "Book or reschedule a visit into a doctor's free time"},
+    {"id": "desk-patients", "surface": "desk", "path": "/desk/patients", "title": "Patients", "roles": "RECEPTIONIST|ADMIN", "kind": "list", "entity": "Patient", "about": "Patient list with phone, date of birth and primary doctor, search by name, phone or code", "lead": "Everyone registered at the clinic", "empty": "No patients yet. Register the first one."},
+    {"id": "desk-patient", "surface": "desk", "path": "/desk/patients/[id]", "title": "Patient", "roles": "RECEPTIONIST|ADMIN", "kind": "record", "entity": "Patient", "about": "One patient with contact, address, insurance and their appointments, plus a book button", "lead": "Contact, insurance and bookings"},
+    {"id": "desk-patient-new", "surface": "desk", "path": "/desk/patients/new", "title": "Register patient", "roles": "RECEPTIONIST|ADMIN", "kind": "form", "entity": "Patient", "about": "Patient form: name, phone, email, birth date, address, latitude and longitude, insurance, primary doctor", "lead": "Add or edit a patient with home location"},
+    {"id": "desk-doctors", "surface": "desk", "path": "/desk/doctors", "title": "Doctors", "roles": "RECEPTIONIST|ADMIN", "kind": "list", "entity": "DoctorProfile", "about": "Doctor directory with photo, specialty and room", "lead": "The doctors and their rooms", "empty": "No doctors yet. Add the first one."},
+    {"id": "desk-doctor", "surface": "desk", "path": "/desk/doctors/[id]", "title": "Doctor", "roles": "RECEPTIONIST|ADMIN", "kind": "record", "entity": "DoctorProfile", "about": "One doctor with bio and weekly availability windows", "lead": "Profile and weekly availability"},
+    {"id": "desk-doctor-new", "surface": "desk", "path": "/desk/doctors/new", "title": "Add doctor", "roles": "ADMIN", "kind": "form", "entity": "DoctorProfile", "about": "Doctor form: name, slug, specialty, room, photo, bio", "lead": "Add or edit a doctor profile"},
+    {"id": "desk-availability", "surface": "desk", "path": "/desk/availability", "title": "Doctor availability", "roles": "RECEPTIONIST|ADMIN", "kind": "list", "entity": "DoctorAvailability", "about": "Weekly availability windows per doctor, add, edit and remove", "lead": "The weekly hours each doctor can be booked", "empty": "No hours set. Add a window so visits can be booked."},
+    {"id": "desk-inbox", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "RECEPTIONIST|ADMIN", "kind": "inbox", "about": "New patient appointment requests and booking changes"}
+  ],
+  "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home"}, "patient": {"layout": "account", "access": "PATIENT", "basePath": "/me", "home": "my-clinic", "menu": "patient"}, "doctor": {"layout": "console", "access": "DOCTOR", "basePath": "/doctor", "home": "calendar", "menu": "doctor"}, "desk": {
+    "layout": "console",
+    "access": "RECEPTIONIST|ADMIN",
+    "basePath": "/desk",
+    "home": "front-desk",
+    "menu": "desk"
+  }},
+  "navbar": {"links": [{"label": "Our doctors", "page": "doctors-public"}, {"label": "About", "page": "about"}], "account": {
+    "signedOut": [{"label": "Sign in to your clinic", "page": "login", "icon": "Stethoscope"}],
+    "byRole": {
+      "PATIENT": [
+        {"label": "My visits", "page": "my-appointments", "icon": "CalendarHeart"},
+        {"label": "Ask for a visit", "page": "request-visit", "icon": "CalendarPlus"},
+        {"label": "Chat with my doctor", "page": "patient-messages", "icon": "MessageCircleHeart"},
+        {"label": "My details", "page": "my-profile", "icon": "HeartPulse"}
+      ],
+      "DOCTOR": [
+        {"label": "My calendar", "page": "calendar", "icon": "CalendarDays"},
+        {"label": "Patient map", "page": "patient-map", "icon": "MapPinned"},
+        {"label": "Patient chats", "page": "doctor-messages", "icon": "MessagesSquare"}
+      ],
+      "RECEPTIONIST": [
+        {"label": "Front desk", "page": "front-desk", "icon": "ConciergeBell"},
+        {"label": "Requests", "page": "desk-requests", "icon": "ClipboardList"},
+        {"label": "Book a visit", "page": "desk-book", "icon": "CalendarPlus"}
+      ],
+      "ADMIN": [
+        {"label": "Front desk", "page": "front-desk", "icon": "ConciergeBell"},
+        {"label": "Doctors", "page": "desk-doctors", "icon": "Stethoscope"}
+      ]
+    }
+  }},
+  "footer": {"note": "© CareSphere clinic", "about": "One clinic, calm care: your doctors, your visits and your chat in one place.", "columns": [
+    {"title": "Clinic", "links": [
+      {"label": "Our doctors", "page": "doctors-public"},
+      {"label": "About", "page": "about"}
+    ]},
+    {"title": "Patients", "links": [{"label": "Sign in", "page": "login"}, {"label": "Register", "page": "register"}]}
+  ]},
+  "menus": {
+    "patient": [
+      {"label": "My care", "items": [
+        {"label": "My clinic", "page": "my-clinic", "icon": "HeartPulse"},
+        {"label": "My visits", "page": "my-appointments", "icon": "CalendarHeart"},
+        {"label": "Ask for a visit", "page": "request-visit", "icon": "CalendarPlus"},
+        {"label": "Our doctors", "page": "patient-doctors", "icon": "Stethoscope"},
+        {"label": "Chat", "page": "patient-messages", "icon": "MessageCircleHeart"},
+        {"label": "Notifications", "page": "patient-inbox", "icon": "BellRing", "badge": "unread"},
+        {"label": "My details", "page": "my-profile", "icon": "IdCard"}
+      ]}
+    ],
+    "doctor": [
+      {"label": "Today", "items": [
+        {"label": "Calendar", "page": "calendar", "icon": "CalendarDays"},
+        {"label": "Patient map", "page": "patient-map", "icon": "MapPinned"},
+        {"label": "Clinic progress", "page": "clinic-progress", "icon": "GanttChart"}
+      ]},
+      {"label": "Patients", "items": [
+        {"label": "Appointments", "page": "doctor-appointments", "icon": "CalendarCheck"},
+        {"label": "Patients", "page": "doctor-patients", "icon": "Users"},
+        {"label": "Chats", "page": "doctor-messages", "icon": "MessagesSquare", "badge": "unread"}
+      ]},
+      {"label": "Clinic", "items": [
+        {"label": "Clinic tasks", "page": "clinic-tasks", "icon": "ListChecks"},
+        {"label": "Weekly summary", "page": "weekly-summary", "icon": "ChartNoAxesCombined"},
+        {"label": "Colleagues", "page": "doctor-directory", "icon": "Stethoscope"},
+        {"label": "My profile", "page": "doctor-settings", "icon": "UserCog"},
+        {"label": "Notifications", "page": "doctor-inbox", "icon": "BellRing"}
+      ]}
+    ],
+    "desk": [
+      {"label": "Today", "items": [
+        {"label": "Front desk", "page": "front-desk", "icon": "ConciergeBell"},
+        {"label": "Requests", "page": "desk-requests", "icon": "ClipboardList", "badge": {"entity": "Appointment", "states": ["REQUESTED"]}},
+        {"label": "Notifications", "page": "desk-inbox", "icon": "BellRing", "badge": "unread"}
+      ]},
+      {"label": "Bookings", "items": [
+        {"label": "Appointments", "page": "desk-appointments", "icon": "CalendarCheck"},
+        {"label": "Book a visit", "page": "desk-book", "icon": "CalendarPlus"}
+      ]},
+      {"label": "People", "items": [
+        {"label": "Patients", "page": "desk-patients", "icon": "Users"},
+        {"label": "Register patient", "page": "desk-patient-new", "icon": "UserRoundPlus"},
+        {"label": "Doctors", "page": "desk-doctors", "icon": "Stethoscope"},
+        {"label": "Availability", "page": "desk-availability", "icon": "Clock"}
+      ]}
+    ]
+  },
+  "labels": {
+    "entities": {"DoctorProfile": {"name": "Doctor", "plural": "Doctors", "icon": "Stethoscope"}, "Patient": {"name": "Patient", "plural": "Patients", "icon": "HeartPulse"}, "Appointment": {"name": "Appointment", "plural": "Appointments", "icon": "CalendarCheck"}, "DoctorAvailability": {"name": "Availability", "plural": "Availability", "icon": "Clock"}, "Message": {"name": "Message", "plural": "Messages", "icon": "MessageCircle"}, "ClinicTask": {"name": "Clinic task", "plural": "Clinic tasks", "icon": "ListChecks"}},
+    "states": {
+      "appointmentFlow": {"REQUESTED": {"text": "Requested", "tone": "warning", "customerText": "Waiting for confirmation", "icon": "Hourglass"}, "BOOKED": {"text": "Booked", "tone": "info", "customerText": "Confirmed", "icon": "CalendarCheck"}, "CHECKED_IN": {"text": "Checked in", "tone": "primary", "customerText": "You're checked in", "icon": "DoorOpen"}, "IN_CONSULTATION": {"text": "In consultation", "tone": "primary", "customerText": "With the doctor", "icon": "Stethoscope"}, "COMPLETED": {"text": "Completed", "tone": "success", "customerText": "Completed", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "customerText": "Cancelled", "icon": "CircleX"}, "NO_SHOW": {
+        "text": "No-show",
+        "tone": "danger",
+        "customerText": "Missed",
+        "icon": "UserX"
+      }},
+      "clinicTaskFlow": {"PLANNED": {"text": "Planned", "tone": "neutral", "icon": "CircleDashed"}, "IN_PROGRESS": {"text": "In progress", "tone": "info", "icon": "Loader"}, "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}}
+    },
+    "enums": {
+      "Appointment.visitType": {"CONSULTATION": {"text": "Consultation", "icon": "Stethoscope"}, "FOLLOW_UP": {"text": "Follow-up", "icon": "Repeat"}, "CHECK_UP": {"text": "Check-up", "icon": "ClipboardCheck"}, "URGENT": {"text": "Urgent", "icon": "Siren"}},
+      "Message.sentBy": {"DOCTOR": {"text": "Doctor"}, "PATIENT": {"text": "Patient"}},
+      "DoctorAvailability.weekday": {"MON": {"text": "Monday"}, "TUE": {"text": "Tuesday"}, "WED": {"text": "Wednesday"}, "THU": {"text": "Thursday"}, "FRI": {"text": "Friday"}, "SAT": {"text": "Saturday"}, "SUN": {"text": "Sunday"}}
+    },
+    "fields": {"Patient.latitude": "Latitude (millionths of a degree)", "Patient.longitude": "Longitude (millionths of a degree)", "ClinicTask.percentComplete": "Percent complete", "Appointment.startsAt": "Starts at", "Appointment.endsAt": "Ends at"},
+    "formats": {"DoctorProfile.photo": {"image": {"size": "md", "shape": "circle"}}, "Patient.fullName": {"avatar": true}}
+  },
+  "auth": {"signInPage": "login", "registerPage": "register", "landing": {
+    "DOCTOR": "calendar",
+    "RECEPTIONIST": "front-desk",
+    "ADMIN": "front-desk",
+    "PATIENT": "my-appointments",
+    "*": "home"
+  }},
+  "entities": {
+    "DoctorProfile": {
+      "api": {"list": "DOCTOR|RECEPTIONIST|PATIENT|ADMIN", "detail": "DOCTOR|RECEPTIONIST|PATIENT|ADMIN", "create": "ADMIN", "update": "DOCTOR|ADMIN", "delete": "ADMIN"},
+      "ui": {"list": ["photo", "fullName", "specialty", "room"], "form": ["fullName", "slug", "specialty", "room", "photo", "bio", "bookingSeq"], "search": ["fullName", "specialty"], "public": ["fullName", "slug", "specialty", "room", "photo", "bio"], "publicKey": "slug"},
+      "detail": {"include": {"availability": ["weekday", "startTime", "endTime"]}}
+    },
+    "Patient": {
+      "api": {"list": "DOCTOR|RECEPTIONIST|ADMIN", "detail": "DOCTOR|RECEPTIONIST|PATIENT|ADMIN", "create": "RECEPTIONIST|ADMIN", "update": "RECEPTIONIST|PATIENT|ADMIN", "delete": "ADMIN"},
+      "ui": {
+        "list": ["code", "fullName", "phone", "dateOfBirth", "primaryDoctor"],
+        "form": ["fullName", "phone", "email", "loginEmail", "dateOfBirth", "address", "latitude", "longitude", "insuranceProvider", "insuranceNumber", "primaryDoctor"],
+        "search": ["fullName", "phone", "code"]
+      },
+      "detail": {"include": {"appointments": ["startsAt", "doctor", "visitType", "state"]}}
+    },
+    "Appointment": {
+      "api": {"list": "DOCTOR|RECEPTIONIST|PATIENT|ADMIN", "detail": "DOCTOR|RECEPTIONIST|PATIENT|ADMIN", "create": "RECEPTIONIST|ADMIN", "update": "DOCTOR|RECEPTIONIST|ADMIN", "delete": "ADMIN"},
+      "ui": {"list": ["reference", "patient", "doctor", "startsAt", "endsAt", "visitType", "state"], "form": ["patient", "doctor", "startsAt", "endsAt", "visitType", "reason", "visitNotes"], "search": ["reference", "reason"], "dateField": "startsAt"}
+    },
+    "DoctorAvailability": {
+      "api": {"list": "DOCTOR|RECEPTIONIST|ADMIN", "detail": "DOCTOR|RECEPTIONIST|ADMIN", "create": "RECEPTIONIST|ADMIN", "update": "RECEPTIONIST|ADMIN", "delete": "RECEPTIONIST|ADMIN"},
+      "ui": {"list": ["doctor", "weekday", "startTime", "endTime"], "form": ["doctor", "weekday", "startTime", "endTime"], "search": ["weekday"]}
+    },
+    "Message": {
+      "api": {"list": "DOCTOR|PATIENT|ADMIN", "detail": "DOCTOR|PATIENT|ADMIN", "create": "DOCTOR|PATIENT|ADMIN", "update": "DOCTOR|PATIENT|ADMIN", "delete": "ADMIN"},
+      "ui": {"list": ["patient", "doctor", "sentBy", "body", "sentAt", "readAt"], "form": ["body", "doctor", "sentBy"], "search": ["body"], "dateField": "sentAt"}
+    },
+    "ClinicTask": {
+      "api": {"list": "DOCTOR|ADMIN", "detail": "DOCTOR|ADMIN", "create": "DOCTOR|ADMIN", "update": "DOCTOR|ADMIN", "delete": "DOCTOR|ADMIN"},
+      "ui": {"list": ["title", "owner", "startDate", "endDate", "percentComplete", "state"], "form": ["title", "owner", "startDate", "endDate", "percentComplete", "notes"], "search": ["title", "notes"], "dateField": "startDate"}
+    }
+  }
+}

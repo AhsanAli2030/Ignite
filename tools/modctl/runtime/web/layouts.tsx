@@ -17,6 +17,7 @@ import { useAuthStore } from '@/lib/stores';
 import { cn } from '@/lib/utils';
 import { ICONS } from '@/app-gen/icons';
 import { api } from './api';
+import { pollEvery } from './live';
 import { imageUrl } from './image';
 import { PaymentBadge, SOCIAL } from './brand-icons';
 import { useCartCount } from './cart';
@@ -82,7 +83,7 @@ export function NotificationBell({ page, triggerClassName }: { page: string; tri
   const router = useRouter();
   const qc = useQueryClient();
   const [open, setOpen] = React.useState(false);
-  const count = useQuery({ queryKey: ['unread'], queryFn: () => api.unreadCount(), refetchInterval: 30_000, enabled: roles.length > 0 });
+  const count = useQuery({ queryKey: ['unread'], queryFn: () => api.unreadCount(), refetchInterval: pollEvery(30), enabled: roles.length > 0 });
   const latest = useQuery({ queryKey: ['notifications', 'bell'], queryFn: () => api.notifications({ limit: 6 }), enabled: open });
   if (roles.length === 0) return null;
   const n = count.data?.count ?? 0;
@@ -593,8 +594,8 @@ export function Gate({ roles, children }: { roles: string[]; children: React.Rea
 
 type MenuBadge = { entity: string; states: string[] };
 
-/** "unread": the signed-in user's unread notifications; else the rows of an entity in some states. */
-type AnyBadge = MenuBadge | 'unread';
+/** "unread": the signed-in user's unread notifications; "chat": their unread messages; else the rows of an entity in some states. */
+type AnyBadge = MenuBadge | 'unread' | 'chat';
 
 const badgeQuery = (badge: MenuBadge | undefined, roles: string[]) => ({
   queryKey: ['summary', badge?.entity, { badge: true }],
@@ -605,21 +606,29 @@ const badgeQuery = (badge: MenuBadge | undefined, roles: string[]) => ({
 const badgeCount = (badge: MenuBadge | undefined, data: Awaited<ReturnType<typeof api.summary>> | undefined) =>
   badge && data ? badge.states.reduce((s, st) => s + (data.by?.state?.[st] ?? 0), 0) : 0;
 
-const unreadQuery = (on: boolean, roles: string[]) => ({ queryKey: ['unread'], queryFn: () => api.unreadCount(), enabled: on && roles.length > 0, refetchInterval: 30_000 });
+const unreadQuery = (on: boolean, roles: string[]) => ({ queryKey: ['unread'], queryFn: () => api.unreadCount(), enabled: on && roles.length > 0, refetchInterval: pollEvery(30) });
+const chatQuery = (on: boolean, roles: string[]) => ({ queryKey: ['chat-unread'], queryFn: () => api.chatUnread(), enabled: on && roles.length > 0, refetchInterval: pollEvery(30) });
+const isEntityBadge = (b: AnyBadge | undefined): b is MenuBadge => !!b && b !== 'unread' && b !== 'chat';
 
 export function useMenuBadge(badge: AnyBadge | undefined, roles: string[]) {
-  const entity = badge === 'unread' ? undefined : badge;
+  const entity = isEntityBadge(badge) ? badge : undefined;
   const q = useQuery(badgeQuery(entity, roles));
   const u = useQuery(unreadQuery(badge === 'unread', roles));
-  return badge === 'unread' ? (u.data?.count ?? 0) : badgeCount(entity, q.data);
+  const c = useQuery(chatQuery(badge === 'chat', roles));
+  return badge === 'unread' ? (u.data?.count ?? 0) : badge === 'chat' ? (c.data?.total ?? 0) : badgeCount(entity, q.data);
 }
 
 /** The sum of a menu section's badges (the same cached queries as its entries). */
 function useSectionBadge(items: MenuSection['items'], roles: string[]) {
-  const badges = items.flatMap((i) => (i.badge && i.badge !== 'unread' ? [i.badge] : []));
+  const badges = items.flatMap((i) => (isEntityBadge(i.badge) ? [i.badge] : []));
   const results = useQueries({ queries: badges.map((b) => badgeQuery(b, roles)) });
   const u = useQuery(unreadQuery(items.some((i) => i.badge === 'unread'), roles));
-  return badges.reduce((n, b, i) => n + badgeCount(b, results[i]?.data), 0) + (items.some((i) => i.badge === 'unread') ? (u.data?.count ?? 0) : 0);
+  const c = useQuery(chatQuery(items.some((i) => i.badge === 'chat'), roles));
+  return (
+    badges.reduce((n, b, i) => n + badgeCount(b, results[i]?.data), 0) +
+    (items.some((i) => i.badge === 'unread') ? (u.data?.count ?? 0) : 0) +
+    (items.some((i) => i.badge === 'chat') ? (c.data?.total ?? 0) : 0)
+  );
 }
 
 function MenuEntry({ item, roles, active, onNavigate }: { item: MenuSection['items'][number]; roles: string[]; active: boolean; onNavigate?: () => void }) {

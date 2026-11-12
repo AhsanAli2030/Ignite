@@ -81,5 +81,16 @@
       "body": "$input.body"
     }},
     {"set": {"lastAt": "$now"}}
-  ]}
+  ]},
+  {
+    "name": "addTask",
+    "label": "Add a task",
+    "roles": "ADMIN",
+    "input": {"title": {"type": "string", "required": true, "max": 120, "label": "Title"}, "project": {"type": "ref", "entity": "Project", "required": true, "label": "Project"}, "files": {"type": "string", "label": "Files"}},
+    "steps": [
+      {"create": "Task", "as": "task", "data": {"title": "$input.title", "project": "$input.project"}},
+      {"attach": {"stage": "$input.files", "to": "$task"}}
+    ],
+    "returns": {"message": "The task is on the board, with its files."}
+  }
 ]}
