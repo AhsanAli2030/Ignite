@@ -5,7 +5,7 @@ import { context as appContext, interviewTools as appTools } from '../../builder
 import { context as siteContext, interviewTools as siteTools } from '../../builder/src/site/interviewer';
 import { BRIEFS } from '../../web/src/lib/mock/studio/fixtures';
 import { SITES } from '../../web/src/lib/mock/studio/site/fixtures';
-import { APPROVE_AT, ASK_LIMITS, briefReady, coverage, emptyBrief, emptySiteBrief, overLimit } from '../src/studio/shared';
+import { APPROVE_AT, ASK_LIMITS, NOTE_MAX, briefReady, coverage, emptyBrief, emptySiteBrief, overLimit } from '../src/studio/shared';
 
 type ToolsIn = Parameters<typeof appTools>[0];
 
@@ -284,6 +284,49 @@ describe.each([
     await call(tools.updateBrief, { patches });
     expect(events.filter((e) => e.type === 'brief.patch').some((e) => 'note' in e)).toBe(false);
   });
+
+  test('update_brief tells the model the note’s words and characters, and ask tells it every limit', () => {
+    const { tools } = setup();
+    expect((tools.updateBrief as unknown as { description: string }).description).toContain(`at most ${ASK_LIMITS.noteWords} words and ${NOTE_MAX} characters`);
+    const asking = (tools.ask as unknown as { description: string }).description;
+    const L = ASK_LIMITS;
+    for (const n of [L.leadLines, L.leadWords, L.questionWords, L.suggestionsMax, L.labelWords, L.detailWords]) expect(asking).toContain(String(n));
+  });
+});
+
+/**
+ * A repeat is a turn that says the same as an earlier one, lead and question together. The short questions the prompts teach ("Is that the right set?")
+ * must not be taken for repeats of each other, so a turn with fewer than 4 content words is never one.
+ */
+describe.each([
+  ['the app interviewer', 'rules', 'records', (o: ToolsIn) => appTools(o) as unknown as Tools],
+  ['the website interviewer', 'pages', 'purpose', (o: ToolsIn) => siteTools(o) as unknown as Tools],
+] as const)('%s and repeated questions', (_, dimension, earlierDimension, make) => {
+  const ask = (earlier: { text: string; lead?: string[] }, now: { question: string; lead?: string[] }) => {
+    const events: Record<string, unknown>[] = [];
+    const brief = dimension === 'rules' ? emptyBrief() : emptySiteBrief();
+    const tools = make({ brief: brief as never, transcript: [{ role: 'STUDIO', dimension: earlierDimension, ...earlier }], out: (e) => { events.push(e); }, log: () => undefined });
+    return call(tools.ask, { ...now, dimension, suggestions: opts('A', 'B') }).then((r) => ({ r, events }));
+  };
+
+  test.each([
+    ['Is that the right set of roles?', 'Is that the right set?'],
+    ['Does that fit?', 'Does that fit, or is something missing?'],
+  ])('“%s” and “%s” are different questions: the second is accepted at once', async (earlier, question) => {
+    const { r, events } = await ask({ text: earlier }, { question });
+    expect(r.isError).toBeUndefined();
+    expect(events.filter((e) => e.type === 'ask')).toHaveLength(1);
+  });
+
+  test('the same lead and question reworded a little is still a repeat, and is sent back', async () => {
+    const { r, events } = await ask(
+      { lead: ['A $15,000 request: the first director signs, and the second is on leave for a week.'], text: 'Should it wait, or can someone else sign?' },
+      { lead: ['A $15,000 request: the first director signs and the second director is on leave for a week.'], question: 'Should it wait, or can another director sign?' },
+    );
+    expect(r.isError).toBe(true);
+    expect(say(r)).toContain('That repeats an earlier question');
+    expect(events).toEqual([]);
+  });
 });
 
 describe.each([
@@ -311,7 +354,8 @@ describe.each([
     const text = builder(prompt);
     const L = ASK_LIMITS;
     expect(text).toContain('One question per turn.');
-    for (const phrase of [`up to ${L.leadLines} short lines`, `at most ${L.leadWords} words`, `at most ${L.questionWords} words`, `${2} to ${L.suggestionsMax} answers`, `at most ${L.labelWords} words`, `at most ${L.detailWords} words`, `at most ${L.noteWords} words`]) expect(text).toContain(phrase);
+    // the label's and the note's limits both read "8 words", so each is asked for with the thing it limits
+    for (const phrase of [`up to ${L.leadLines} short lines`, `each at most ${L.leadWords} words`, `one sentence of at most ${L.questionWords} words`, `${2} to ${L.suggestionsMax} answers`, `\`label\` of at most ${L.labelWords} words`, `at most ${L.detailWords} words`, `\`note\`: at most ${L.noteWords} words and ${NOTE_MAX} characters`]) expect(text).toContain(phrase);
     expect(text).not.toContain('at most two sentences');
   });
 });

@@ -94,25 +94,30 @@ const noteOf = (note: string | undefined) => { const n = sayable(note, NOTE_MAX)
 const STOP = new Set('a an the and or but of to in on for with at by from is are be it this that you your do does should would can will what who how when which there their they them we our i me my any as if so not no yes'.split(' '));
 const words = (t: string) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)));
 
-/** Share of the smaller question's words that the other one also has (0–1). */
+/** Share of the smaller turn's words that the other one also has (0–1); 0 when the smaller has too few words to tell a repeat from a short question. */
 function overlap(a: string, b: string) {
   const x = words(a);
   const y = words(b);
-  if (!x.size || !y.size) return 0;
+  if (Math.min(x.size, y.size) < REPEAT_MIN_WORDS) return 0;
   let both = 0;
   for (const w of x) if (y.has(w)) both++;
   return both / Math.min(x.size, y.size);
 }
 
 const REPEAT_AT = 0.6;
+/** A turn with fewer content words than this is never a repeat: "Is that the right set?" is not "Is that the right set of roles?". */
+const REPEAT_MIN_WORDS = 4;
 
 const WRAP = '<interview_finished>Studio has what it needs: do not ask anything new. Record the latest answer, then call ask with lead lines (up to three short ones) saying what you just recorded or what the site will be, and as the question one plain sentence with no question mark saying it is ready to review, naming any facts still to add there.</interview_finished>';
 
 /** An answer as the model reads it: its words, and the second line of the suggestion it is, when it had one. */
 const said = (text: string, detail?: string | null) => (detail ? `${text} (${detail})` : text);
 
+/** What a question said as a whole: the lines before it, then the question. */
+const whole = (lead: string[] | null | undefined, question: string) => [...(lead ?? []), question].join(' ');
+
 /** The transcript as the model reads it: each question with the lines it said before it, each answer with its second line. */
-const told = (transcript: Line[]) => transcript.map((m) => (m.role === 'STUDIO' ? `Studio [${m.dimension ?? '?'}]: ${[...(m.lead ?? []), m.text].join(' ')}` : `Person: ${said(m.text, m.detail)}`)).join('\n');
+const told = (transcript: Line[]) => transcript.map((m) => (m.role === 'STUDIO' ? `Studio [${m.dimension ?? '?'}]: ${whole(m.lead, m.text)}` : `Person: ${said(m.text, m.detail)}`)).join('\n');
 
 export function context(brief: SiteBrief, version: number, transcript: Line[], answer: string, picked?: { option: number; applied: unknown[] }, answerDetail?: string | null) {
   const cov = siteCoverage(brief);
@@ -180,7 +185,7 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
 
   const updateBrief = tool(
     'update_brief',
-    `Apply changes to the site Brief. A patch sets the value at a dot path ("-" appends to an array; value_json is the new value as JSON text), or with op "remove" takes out the list item at the path whose words are \`match\` (a question, a motion idea, a page’s section), or an object key; with no match it takes out the item at that index. Also an optional \`note\`: at most ${ASK_LIMITS.noteWords} words, in the person’s words, saying what you just wrote down ("Home, Work and Contact are planned"); the person sees it. Returns the new coverage, the current interview stage and its focus, and any lint problems.`,
+    `Apply changes to the site Brief. A patch sets the value at a dot path ("-" appends to an array; value_json is the new value as JSON text), or with op "remove" takes out the list item at the path whose words are \`match\` (a question, a motion idea, a page’s section), or an object key; with no match it takes out the item at that index. Also an optional \`note\`: at most ${ASK_LIMITS.noteWords} words and ${NOTE_MAX} characters, in the person’s words, saying what you just wrote down ("Home, Work and Contact are planned"); the person sees it. Returns the new coverage, the current interview stage and its focus, and any lint problems.`,
     { patches: z.array(z.object({ path: z.string().min(1), op: z.enum(['set', 'remove']).optional(), value_json: z.string().optional(), match: z.string().optional() })), note: z.string().optional() },
     async ({ patches, note }) => {
       if (asked) return { content: [{ type: 'text', text: 'The question is asked, so the Brief is closed for this turn. Call preview_answers, or stop.' }], isError: true };
@@ -255,10 +260,10 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
       if (!asked && !topicRejected && earlier.some((m) => m.dimension === dimension)) {
         topicRejected = true;
         const next = siteStageOf(brief, siteCoverage(brief), dimsOf(earlier));
-        return { content: [{ type: 'text', text: `You already asked about ${dimension}. If that was a judgement, decide it yourself with update_brief; if it was a fact, add it to openQuestions. ${next.focus ? `Ask about ${next.focus} instead (${next.label}).` : 'Nothing else needs asking, so say in two plain sentences that the brief is ready to review.'} Then call ask again.` }], isError: true };
+        return { content: [{ type: 'text', text: `You already asked about ${dimension}. If that was a judgement, decide it yourself with update_brief; if it was a fact, add it to openQuestions. ${next.focus ? `Ask about ${next.focus} instead (${next.label}).` : 'Nothing else needs asking, so say what you recorded in the lead lines, and in the question, with no question mark, that it is ready to review.'} Then call ask again.` }], isError: true };
       }
       // A question that mostly repeats an earlier one is sent back (twice at most, so a turn always ends).
-      const twin = earlier.find((m) => overlap(question, m.text) >= REPEAT_AT);
+      const twin = earlier.find((m) => overlap(whole(lead, question), whole(m.lead, m.text)) >= REPEAT_AT);
       if (!asked && twin && repeatsRejected < 2) {
         repeatsRejected++;
         return { content: [{ type: 'text', text: `That repeats an earlier question ("${twin.text.slice(0, 160)}"), which is already answered. Ask about something else, then call ask again.` }], isError: true };
