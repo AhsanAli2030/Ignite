@@ -190,7 +190,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     const free = (id: string | null) => { const el = id ? m.node(id) : null; return el && shown(el) && perchFree(el, m.root) ? el : null; };
     return free(d.notes?.some((n) => n.id === 'q-open') ? 'note:q-open' : null) ?? free(nodeAbout(open, b, d, isSite));
   };
-  const noteSaid = useRef('');   // the note Cinder has said: once, at the piece or where it is
+  const noteSaid = useRef('');   // the note Cinder has said this turn: once, at the piece or where it is
   const sat = useRef<Element | null | undefined>(undefined);   // what Cinder was last sent to wait by (null: home); undefined before the first time
 
   /** Cinder waits beside what `aim` finds, listening; with none, or the person typing, at home. */
@@ -215,8 +215,12 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     cycling.current = lead;
     if (lead) cinder!.mood('working');
     const landed = lead && shown(el) ? await cinder!.work(el) : false;
-    // at the piece, what the answer did to it: in Studio's own words when it gave some, else the plain fact the page has
-    if (landed && g === gen.current) { noteSaid.current = latest.current.note; say(latest.current.note || wrote(ids.length, fresh, latest.current.site)); }
+    // at the piece, what the answer did to it: in Studio's own words when it gave some and they have not been said yet this turn (they may not describe the next piece), else the plain fact the page has
+    if (landed && g === gen.current) {
+      const { note: n, site: isSite } = latest.current, first = !!n && noteSaid.current !== n;
+      if (first) noteSaid.current = n;
+      say(first ? n : wrote(ids.length, fresh, isSite));
+    }
     await sleep(landed ? 700 : 1100);
     for (const [id, k] of heat.current) if (k === g) { map.current?.state(id, 'planned'); heat.current.delete(id); }   // a screen fired again since stays hot
     setHotIds(new Set(heat.current.keys()));
@@ -340,7 +344,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   /* ---- what Cinder says (cinder-says.tsx): what the person may want to know about the screen, live from Studio when it says so, else a fact the page has ---- */
   // what Studio wrote down that touched no screen on the map has no piece to be said at: Cinder says it where it is
   useEffect(() => {
-    if (!note) return;
+    if (!note) { noteSaid.current = ''; return; }   // the turn is over (or the next has begun): its note is not the next turn's to have said already
     const t = window.setTimeout(() => { if (noteSaid.current !== note) { noteSaid.current = note; say(note); } }, 1500);
     return () => clearTimeout(t);
   }, [note]);

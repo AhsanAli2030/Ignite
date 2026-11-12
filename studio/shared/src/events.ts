@@ -343,8 +343,11 @@ export type InterviewEvent =
   | { type: 'interview.thinking'; text: string }
   /** What each suggestion of the question `id` would do to the brief (item 5): sent after `question.done`, once, while the interviewer is still writing, when it has any. */
   | { type: 'question.effects'; id: string; effects: AnswerEffects }
-  /** `note`: what the interviewer would tell the person it just wrote down, in a few words (Cinder says it); without one the page says a plain fact of its own. */
-  | ({ type: 'brief.patch'; note?: string } & BriefPatch)   // a set, or a removal by its words (`patchOfEvent` reads it)
+  /**
+   * `note`: what the interviewer would tell the person it just wrote down, in a few words (Cinder says it); without one the page says a plain fact of its own.
+   * `saved`: the brief has this patch already (a picked answer's stored effects are saved when the turn starts): a page that joins the run reads the brief with it in, so it is not applied again.
+   */
+  | ({ type: 'brief.patch'; note?: string; saved?: boolean } & BriefPatch)   // a set, or a removal by its words (`patchOfEvent` reads it)
   | { type: 'coverage'; total: number; byDimension: Record<DimensionKey, number>; weakest: DimensionKey | null }
   /** An edit the person wrote into the brief was read and saved (`POST /brief/edits`): `applied` patches. It ends the stream, as `question.done` ends a turn's. */
   | { type: 'edit.done'; applied: number }

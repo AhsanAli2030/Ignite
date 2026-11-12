@@ -13,7 +13,9 @@
  *
  * A turn ends when Studio's question is done, not when its run is: the options unlock at once, and the stream is read on, detached, for what
  * each answer would do to the brief (`question.effects`), which the brief and the map preview (`preview`, `ghost`) while the person points
- * at an answer. A stream that drops after the question is no failure: the question is saved, and the previews come with the next read.
+ * at an answer. A stream that drops after the question is no failure: the question is saved, and the previews come with the next read. One that drops before it is none
+ * either while the project still says Studio is reading: the answer is saved and the run goes on, so the page follows it (a page loaded in the tail of a turn opens the run's
+ * stream once for the previews it has not got).
  *
  * A run this page did not start (a new project's opening question, a turn another tab sent, a page loaded in the middle of one) is followed: the project says
  * `thinking`, the page opens the run's events (`followInterview`: from its start, then live) and reads them as it reads a turn of its own (`read`), so the thought line,
@@ -23,14 +25,14 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { BRIEF_UNSAVED, INTERVIEW_READ_FAILED, applyPatch, applySitePatch, patchOfEvent, type Brief, type BriefPatch, type InterviewEvent, type SiteBrief } from 'studio-shared';
+import { BRIEF_UNSAVED, INTERVIEW_READ_FAILED, NOTE_MAX, applyPatch, applySitePatch, patchOfEvent, type Brief, type BriefPatch, type InterviewEvent, type SiteBrief } from 'studio-shared';
 import { Answered, AnsweredFold } from '@/components/kiln/answered';
 import { ApprovalCard } from '@/components/kiln/approval';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { Question, useAnswerKeys } from '@/components/kiln/question';
 import { toast } from '@/components/kiln/toast';
 import type { Message, Project } from '@/lib/mock/studio/schemas';
-import { followInterview, keys, sendAnswer, useApproveBrief, useBrief, useMessages, useSiteBrief } from '@/lib/studio/api';
+import { StreamDropped, followInterview, keys, sendAnswer, useApproveBrief, useBrief, useMessages, useSiteBrief } from '@/lib/studio/api';
 import { Notice } from '@/components/kiln/notice';
 import { Waiting } from '@/components/studio/states/states';
 import { STUDIO_BUSY, actionFailed, approveFailed, loadFailed } from '@/lib/studio/failure';
@@ -67,8 +69,6 @@ type Turn = {
   note: string;
 };
 
-/** The longest line Cinder says for Studio: a few words. */
-const NOTE_MAX = 48;
 /** A piece's name stays this long, so a batch of patches does not flicker through the line. */
 const NAME_MS = 600;
 /** What Studio thought before a question, kept beside it while it is the open one (it is not stored: a reload has none). */
@@ -111,8 +111,9 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
   const following = useRef(false);   // a run this page joined is being read, and has not asked its question yet
   const tried = useRef(false);   // this run has been followed, or could not be: not again until the project says it is quiet
   const inRead = useRef(false);   // a run is being read (this page's own, or one it joined)
+  const looked = useRef(false);   // on load, the open question has been checked for previews still to come
   const aborter = useRef<AbortController | null>(null);
-  useEffect(() => () => { aborter.current?.abort(); tried.current = false; }, []);   // leaving ends what is followed; a page mounted again (React's strict mode runs the effects twice in development) follows again
+  useEffect(() => () => { aborter.current?.abort(); tried.current = false; looked.current = false; }, []);   // leaving ends what is followed; a page mounted again (React's strict mode runs the effects twice in development) follows again
 
   // Studio writes the opening question after the project is made: fetch it, and what it filled in, once it is there
   const was = useRef(thinking);
@@ -148,8 +149,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     const at = pickOf(you, picked, from);
     const t0 = Date.now();
     inRead.current = true;
-    if (own) setSpent(true);
-    else following.current = true;
+    if (!own) following.current = true;
     setTurn({ you, picked, folded: !own, patches: 0, off: false, said: '', asked: null, from, task: start.task, thought: '', secs: null, note: '' });
     // what the thread says Studio is doing: the latest event's words, a piece's name held long enough to be read, and after a long wait that it is long
     let namedAt = 0, pending = 0, lastThought = '';
@@ -166,7 +166,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     const fold = own ? window.setTimeout(() => setTurn((t) => t && { ...t, folded: true }), 160) : 0;   // the pick shows, then steps back
     const site = latest.current.kind === 'SITE';
     let brief: Brief | SiteBrief | null = qc.getQueryData<{ data: Brief | SiteBrief }>(keys.brief(slug))?.data ?? null;
-    let ok = true, unsaved = false, seen = 0, why: unknown;
+    let ok = true, unsaved = false, seen = 0, why: unknown, said = '';
     try {
       for (let r = await stream.next(); !r.done; r = await stream.next()) {
         const e = r.value;
@@ -177,7 +177,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
           if (patch) say(taskOf(patch), true);
           const note = typeof e.note === 'string' ? e.note.trim() : '';
           if (note && note.length <= NOTE_MAX) setTurn((t) => t && { ...t, note });   // one that runs long is not Cinder's kind of line: the page's own fact is said
-          if (brief && !saved()) { const next = applied(brief, e, site); if (next !== brief) setLive((brief = next)); }
+          if (brief && !(!own && e.saved) && !saved()) { const next = applied(brief, e, site); if (next !== brief) setLive((brief = next)); }
         } else if (e.type === 'interview.thinking') { if (e.text.trim()) { lastThought = e.text.trim(); say(lastThought); setTurn((t) => t && { ...t, thought: lastThought }); } }
         else if (e.type === 'question.delta') { const secs = spoke(); setTurn((t) => t && { ...t, folded: true, said: t.said + e.text, secs: t.secs ?? secs }); }
         else if (e.type === 'question.done') {
@@ -189,7 +189,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
           setSpent(true);   // and what the project says of Studio reading from now is the tail of this run (the previews), not another to follow
           void drain(stream);   // the turn is over here: the run goes on writing the previews, and the next pick never waits for them
           break;
-        } else if (e.type === 'error') { ok = false; unsaved = e.code === 'unsaved'; }
+        } else if (e.type === 'error') { ok = false; unsaved = e.code === 'unsaved'; said = e.message.trim(); }
       }
     } catch (e) {
       ok = false;
@@ -199,8 +199,15 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     inRead.current = false;
     clearTimeout(fold);
     clearTimeout(pending);
-    if (!ok && own) toast.error(unsaved ? BRIEF_UNSAVED : actionFailed(why, INTERVIEW_READ_FAILED));   // unsaved: what was shown live is taken back when the brief is read again below
+    // a stream cut under the page is no failure while the server's run goes on: its toast waits for the project to be read again
+    const dropped = !ok && own && why instanceof StreamDropped;
+    if (!ok && own && !dropped) toast.error(unsaved ? BRIEF_UNSAVED : said || actionFailed(why, INTERVIEW_READ_FAILED));   // unsaved: what was shown live is taken back when the brief is read again below
     await Promise.all([keys.messages(slug), keys.brief(slug), keys.project(slug)].map((k) => qc.invalidateQueries({ queryKey: k })));
+    if (dropped) {
+      // the answer is saved and Studio is still reading it: the words are not put back, and the page follows the run; when the run is gone the answer was lost with it
+      if (qc.getQueryData<Project>(keys.project(slug))?.thinking) ok = true;
+      else toast.error(actionFailed(why, INTERVIEW_READ_FAILED));
+    }
     setTurn(null);
     setLive(null);
     setPreview((p) => (p && from && p.id === from.id ? null : p));   // the answered question's preview ends with it; one the pointer has since made on the next question stays
@@ -242,6 +249,15 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     // eslint-disable-next-line react-hooks/exhaustive-deps -- follow reads refs
   }, [away, !!messages]);
 
+  // a page loaded in the tail of a turn (the question is saved, its previews are still being written) has a question with no previews and a project that is quiet, so nothing
+  // above joins the run: once, on load, the run's stream is opened and only its previews are taken. With no run it ends at once.
+  useEffect(() => {
+    if (looked.current || !messages || !p) return;
+    looked.current = true;
+    if (open && !open.effects.some(Boolean)) void drain(followInterview(slug, (aborter.current = new AbortController()).signal));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- drain reads refs and the query client
+  }, [!!messages, !!p]);
+
   /**
    * Words the person wrote into the brief, read by Studio as a change to it: the brief and the map change as it records them (`live`),
    * and nothing joins the thread. Resolves how it ended (one toast, `readEdit`): when nothing was recorded the page is built again from the server,
@@ -276,7 +292,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     turn,
     /** The Brief as Studio is writing it, while a turn streams. */
     live,
-    /** Studio is reading: a turn this page is part of (its own, or a run it joined), or a run it has not joined (yet). */
+    /** Studio is reading: a turn this page is part of (its own, or a run it joined), or a run it has not joined (yet), the opening included. The one place that says a run is under way: Cinder's mood reads it. */
     reading: !!turn || away,
     /** Studio is reading a run this page did not start and is not part of: nothing is answerable, and the thread says what it is reading. */
     away,

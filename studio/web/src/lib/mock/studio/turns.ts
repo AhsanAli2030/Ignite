@@ -1,7 +1,7 @@
 /**
  * The interview's runs, played by the mock: a turn (the person's answer, read) and a new project's opening (the idea, read), each as a run (runs.ts) whose events go to the
- * request that started it and to whoever follows. What a run does to the stores is what the API does: the patches of an answer are saved when its question is asked, so a page that
- * joins the run in the middle, and reads the brief then, takes the run's patches from the stream once and not twice.
+ * request that started it and to whoever follows. What a run does to the stores is what the API does: the patches of an answer are saved when its question is asked (a picked
+ * answer's own when the turn starts, sent as `saved`), so a page that joins the run in the middle, and reads the brief then, takes the run's patches from the stream once and not twice.
  */
 import { applyPatch, applySitePatch, coverage, readEffects, siteCoverage, type AnswerEffects, type Brief, type BriefPatch, type DimensionKey, type InterviewEvent, type SetPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { addMessage, db, latestBrief, patchBrief } from './store';
@@ -78,8 +78,8 @@ export function picked<B>(k: Kind<B>, asked: Message | undefined, text: string, 
 }
 
 /**
- * Plays one run into `emit`: a picked suggestion's stored effects go first (`chosen`) and are sent at once; then what Studio thinks, the brief patches the answer makes, the
- * lead and the question as they are said, and `question.done`. The patches are saved with the question, as the API saves them. The previews follow a beat later, as the
+ * Plays one run into `emit`: a picked suggestion's stored effects go first (`chosen`): they are saved and sent at once, as `saved`; then what Studio thinks, the brief patches the
+ * answer makes, the lead and the question as they are said, and `question.done`. The patches the answer makes are saved with the question, as the API saves them. The previews follow a beat later, as the
  * interviewer writes them after asking: `question.effects`, stored on the message. With a `pace` (real-shape.ts) the question is in its pieces and the wait is as long as
  * the real one; without, the short script every other mock run keeps. `think` and `lag`: what it thinks, and how long it takes to start, when the question's own are not
  * the case (an opening reads an idea, and a new run takes a moment to begin).
@@ -95,8 +95,13 @@ export async function play<B>(k: Kind<B>, emit: (e: InterviewEvent) => void, o: 
   let note = pace ? noteFor(o.asked?.dimension) : undefined;
   const noted = () => { const n = note; note = undefined; return n ? { note: n } : {}; };
 
-  let b = (chosen ?? []).reduce(k.apply, k.brief());
-  for (const p of chosen ?? []) send({ type: 'brief.patch', ...p, ...noted() });
+  // a picked answer's stored effects are saved as the turn starts, as the API does, and sent as saved: a page that joins the run reads the brief with them in
+  if (chosen) {
+    k.save(chosen);
+    if (o.asked) k.keep(o.asked.id, null);
+  }
+  let b = k.brief();
+  for (const p of chosen ?? []) send({ type: 'brief.patch', ...p, saved: true, ...noted() });
   if (pace) {
     await nap((o.lag ?? 1400) * x);
     for (const text of o.think ?? real?.think ?? READING) { send({ type: 'interview.thinking', text }); await nap(2400 * x); }
@@ -114,9 +119,8 @@ export async function play<B>(k: Kind<B>, emit: (e: InterviewEvent) => void, o: 
     send({ type: 'question.delta', text: words.slice(i, i + 2).join('') });
     await nap(28);
   }
-  // asked: what the answer wrote is in the brief from now on, and the pick's stored effects are spent (a retry would not apply them twice)
-  if (chosen || applied.length) k.save([...(chosen ?? []), ...applied]);
-  if (chosen && o.asked) k.keep(o.asked.id, null);
+  // asked: what the answer wrote is in the brief from now on
+  if (applied.length) k.save(applied);
   const msg = k.add({ role: 'STUDIO', text: q.text, dimension: turn.dimension, suggestions: q.suggestions, label: q.label || null, about: turn.about || null, lead: q.lead, details: q.details });
   send({ type: 'question.done', id: msg.id, dimension: turn.dimension, suggestions: q.suggestions, label: q.label, about: turn.about, ...(q.lead ? { text: q.text, lead: q.lead, details: q.details } : {}) });
   // the interviewer writes what each answer would do after it has asked: the question is already on the page

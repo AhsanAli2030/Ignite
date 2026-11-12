@@ -4,7 +4,7 @@ import { test, expect, held, SIGNED_IN } from '../fixtures';
 /**
  * The interview turn on the workspace page (spec 2026-11-12-interview-turn-design), against the mock at the real interviewer's pace (`_scenario` with `pace`, real-shape.ts):
  * what the thread says while Studio reads, the question in its pieces, what was said staying in sight, what Cinder does and says, a page that joins a run it did not start
- * (a new project's opening, a second tab), the 409, and a stream that drops while the lead is said. Each test puts Harbour back partway through its interview first: its
+ * (a new project's opening, a second tab), the 409, a stream that drops while the lead is said, and the server's own error sentence. Each test puts Harbour back partway through its interview first: its
  * seventh question is open, "when a patient misses an appointment", and its answer brings "what does it pass through before it is done" in its pieces.
  */
 const MOCK = '/api/mock/studio';
@@ -240,6 +240,7 @@ test.describe('the interview turn', () => {
     await expect(title(page)).toHaveText(next!);   // the question stays, and is answerable
     await expect(question(page).locator('.k-option').first()).toBeEnabled();
     await expect(thread(page).locator('.k-msg__think[data-state="live"]')).toHaveCount(0);
+    expect(await mood(page)).toBe('listening');   // one place says a run is under way (the host's): the frame's mood agrees with the page, not with the project's flag
   });
 
   test('a page that joins a run whose question is already saved keeps the question: only its previews are taken from the stream', async ({ page, request }) => {
@@ -289,6 +290,122 @@ test.describe('the interview turn', () => {
     await turn;
   });
 
+  test('a second tab answers before its poll has seen the first tab’s run: its words come back with the sentence, then it follows that run to the same next question', async ({ page, context, request }) => {
+    await context.addInitScript((v) => localStorage.setItem('auth-storage', v), SIGNED_IN);
+    await harbour(request, 'real');
+    await open(page);
+    const second = await context.newPage();
+    // the second tab's project reads quiet until its answer is sent, as it does between two polls
+    let sent = false;
+    await second.route(PROJECT, async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, json: sent ? await res.json() : { ...(await res.json()), thinking: false } });
+    });
+    await second.route(MESSAGES, (route) => { if (route.request().method() === 'POST') sent = true; return route.fallback(); });
+    const joined: string[] = [];
+    second.on('request', (r) => { if (EVENTS.test(r.url())) joined.push(r.url()); });
+    await open(second);
+    await page.keyboard.press('1');
+    await expect(task(page)).toBeVisible();
+    await input(second).fill('Text them a new time');
+    await input(second).press('Enter');
+    await expect(second.locator('.k-toast')).toHaveText(BUSY);
+    await expect(input(second)).toHaveValue('Text them a new time');
+    await expect(task(second)).toHaveText(/\S/);   // and now it shows what Studio is thinking, from the other tab's run
+    await expect(question(second)).toHaveCount(0);
+    await expect(title(second)).toHaveText(NEXT, { timeout: 25_000 });
+    await expect(title(page)).toHaveText(NEXT);
+    await expect(second.locator('.k-toast')).toHaveCount(1);   // the one sentence, and no other
+    expect(joined).toHaveLength(1);
+  });
+
+  test('a page that joins a turn that began with a pick shows every brief sentence once: the pick’s patches are in the brief it reads, and are not applied again', async ({ page, context, request }) => {
+    await context.addInitScript((v) => localStorage.setItem('auth-storage', v), SIGNED_IN);
+    await harbour(request, 'real');
+    await open(page);
+    await page.keyboard.press('1');   // "Charge a £20 fee": a rule is written the moment the turn starts
+    await expect(task(page)).toBeVisible();
+    await page.waitForTimeout(2000);
+    const second = await context.newPage();
+    await second.addInitScript(() => {   // every 50 ms: the sentences of the brief and the pieces of the map that are there more than once
+      const w = window as unknown as { __twice: string[]; __rule: number };
+      w.__twice = []; w.__rule = 0;
+      const twice = (list: string[]) => list.filter((t, i) => t && list.indexOf(t) !== i);
+      setInterval(() => {
+        const sentences = [...document.querySelectorAll('.s-brief-doc .k-briefpiece__text')].map((e) => e.textContent?.trim() ?? '');
+        const pieces = [...document.querySelectorAll('.s-fm [data-key]')].map((e) => (e as HTMLElement).dataset.key ?? '');
+        for (const t of [...twice(sentences), ...twice(pieces)]) if (!w.__twice.includes(t)) w.__twice.push(t);
+        w.__rule = Math.max(w.__rule, sentences.filter((t) => t.includes('£20')).length);
+      }, 50);
+    });
+    await second.goto('/p/harbour');
+    await expect(task(second)).toHaveText(/\S/);
+    await expect(title(second)).toHaveText(NEXT, { timeout: 25_000 });
+    await expect(second.locator('.s-brief-doc .k-briefpiece__text', { hasText: '£20' })).toHaveCount(1);
+    const seen = await second.evaluate(() => { const w = window as unknown as { __twice: string[]; __rule: number }; return { twice: w.__twice, rule: w.__rule }; });
+    expect(seen.twice, 'sentences or map pieces shown twice').toEqual([]);
+    expect(seen.rule).toBe(1);
+  });
+
+  test('the server’s own sentence for what went wrong is the toast, and the words are back in the composer', async ({ page, request }) => {
+    await harbour(request);
+    const said = 'Studio’s key for Claude was refused. Check it in Settings.';
+    await page.route(MESSAGES, (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: `data: ${JSON.stringify({ type: 'error', message: said })}\n\n` }) : route.fallback()));
+    await open(page);
+    await input(page).fill('Text them a new time');
+    await input(page).press('Enter');
+    await expect(page.locator('.k-toast')).toHaveText(said);
+    await expect(input(page)).toHaveValue('Text them a new time');
+    await expect(title(page)).toHaveText('When a patient misses an appointment, what should happen?');
+  });
+
+  test('Studio’s note is said once for a turn: a later piece it touches gets the page’s own fact', async ({ page, request }) => {
+    await harbour(request);
+    const server = await held([
+      { type: 'interview.thinking', text: 'The front desk starts before the first patient' },
+      { type: 'brief.patch', path: 'screens.0.title', value: 'Today’s list', note: 'Noted as a rule' },
+    ], [{ type: 'question.done', id: 'msg_held', dimension: 'lifecycles', suggestions: ['Booked → Seen', 'Open → Done'], text: NEXT, lead: [], details: [null, null] }]);
+    try {
+      await page.route(MESSAGES, (route) => (route.request().method() === 'POST' ? route.continue({ url: server.url }) : route.fallback()));
+      await watchSays(page);
+      await open(page);
+      await page.keyboard.press('1');
+      await expect.poll(() => says(page), { timeout: 15_000 }).toContain('Noted as a rule');   // at the first piece it touched
+      server.send([{ type: 'brief.patch', path: 'screens.1.title', value: 'Physio’s day' }]);   // a second piece, in the same turn
+      await expect.poll(() => says(page), { timeout: 15_000 }).toContain('Updated');   // the page's own fact: the note is not Cinder's for this one
+      expect((await says(page)).filter((t) => t === 'Noted as a rule')).toHaveLength(1);
+      server.release();
+    } finally {
+      await server.close();
+    }
+  });
+
+  test('a page reloaded in the tail of a turn, when its question has no previews yet, takes them from the run’s stream', async ({ page, request }) => {
+    await harbour(request);
+    // a turn that has said its question (the run is kept a moment after it ends), read by a page whose messages were read before the previews were stored
+    expect((await request.post(`${MOCK}/projects/harbour/messages`, { data: { text: 'Charge a £20 fee' } })).ok()).toBe(true);
+    const next = ((await (await request.get(`${MOCK}/projects/harbour/messages`)).json()) as { text: string }[]).at(-1)!.text;
+    let first = true;
+    await page.route(MESSAGES, async (route) => {
+      if (route.request().method() !== 'GET' || !first) return route.fallback();
+      first = false;
+      const list = (await (await route.fetch()).json()) as { effects?: unknown }[];
+      list.at(-1)!.effects = null;
+      await route.fulfill({ json: list });
+    });
+    const events: string[] = [];
+    page.on('request', (r) => { if (EVENTS.test(r.url())) events.push(r.url()); });
+    await page.goto('/p/harbour');
+    await expect(title(page)).toHaveText(next);
+    await expect.poll(() => events.length).toBe(1);   // the project said it was quiet, and the stream was opened once all the same
+    await question(page).locator('.k-option').first().hover();
+    await expect(page.locator('.s-brief-ghost, .s-fm [data-state="ghost"]').first()).toBeVisible();   // the previews arrived
+    await page.waitForTimeout(1500);
+    expect(events.length).toBe(1);
+    await expect(page.locator('.k-toast')).toHaveCount(0);
+    await expect(question(page).locator('.k-option').first()).toBeEnabled();
+  });
+
   test('a 409 from the server gives the words back to the composer, with its sentence', async ({ page, request }) => {
     await harbour(request);
     await page.route(MESSAGES, (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 409, json: { message: BUSY } }) : route.fallback()));
@@ -315,7 +432,37 @@ test.describe('the interview turn', () => {
     await expect(input(page)).toHaveValue(/and referrals/);
   });
 
-  test('the stream drops while the lead is said: the lead and the thought are gone, one toast, the answer is back in the composer, Cinder listens', async ({ page, request }) => {
+  test('the stream drops while the lead is said and Studio is still reading: the page follows the run to the next question, with no toast and nothing put back in the composer', async ({ page, request }) => {
+    await harbour(request, 'real');
+    const cut = await held([
+      { type: 'interview.thinking', text: 'An appointment has a clear start: it is booked' },
+      { type: 'question.delta', text: 'An appointment ' },
+    ], [], { drop: true });
+    let turn: Promise<unknown> | undefined;
+    try {
+      await page.route(MESSAGES, (route) => (route.request().method() === 'POST' ? route.continue({ url: cut.url }) : route.fallback()));
+      await open(page);
+      await input(page).fill('Text them a new time');
+      await input(page).press('Enter');
+      await expect(thread(page).locator('.k-lead .k-msg')).toContainText('An appointment');
+      // the server was reading that answer all along (what the page held was only its stream): the same words, sent as the answer the page's own request stood for
+      turn = request.post(`${MOCK}/projects/harbour/messages`, { data: { text: 'Text them a new time' } });
+      await expect.poll(async () => ((await (await request.get(`${MOCK}/projects/harbour`)).json()) as { thinking: boolean }).thinking).toBe(true);
+      cut.release();   // the socket is cut here
+      await expect(task(page)).toHaveText(/\S/);   // it follows the run that is still going: its thought, and nothing to answer meanwhile
+      await expect(question(page)).toHaveCount(0);
+      await expect(title(page)).toHaveText(NEXT, { timeout: 25_000 });
+      await expect(page.locator('.k-toast')).toHaveCount(0);
+      await expect(input(page)).toHaveValue('');
+      await expect(rows(page).filter({ hasText: 'Text them a new time' })).toHaveCount(1);   // the answer is in the thread, once
+      await expect.poll(() => mood(page)).toBe('listening');
+    } finally {
+      await turn;
+      await cut.close();
+    }
+  });
+
+  test('the stream drops while the lead is said and the run is gone: the lead and the thought are gone, one toast, the answer is back in the composer, Cinder listens', async ({ page, request }) => {
     await harbour(request);
     const cut = await held([
       { type: 'interview.thinking', text: 'An appointment has a clear start: it is booked' },

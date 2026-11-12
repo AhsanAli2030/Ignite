@@ -77,11 +77,12 @@ const PLACEHOLDER: Record<ComposerMode, string> = {
   none: '',
 };
 
-const moodOf = (p: Project) =>
+/** `reading`: the interview host says Studio is reading an answer or writing the opening question (`useInterviewHost`), the one place that does. */
+const moodOf = (p: Project, reading: boolean) =>
   isWorking(p) ? 'working'
   : p.status === 'FAILED' || p.status === 'SPEC_FAILED' ? 'help'
   : p.status === 'STOPPED' || p.status === 'ARCHIVED' ? 'asleep'
-  : p.status === 'DRAFTING' ? (p.thinking ? 'working' : 'listening')   // while it reads an answer, or writes the opening question, it is at work
+  : p.status === 'DRAFTING' ? (reading ? 'working' : 'listening')   // while it reads an answer, or writes the opening question, it is at work
   : 'idle';
 
 /**
@@ -148,7 +149,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const asking = mode === 'change' || mode === 'wake';
   const takes = asking || (site && mode === 'answer');   // chips are taken only where a message can carry them: they are not drained by words that are queued or sent to the plan
   const label = viewLabel(p ?? { kind: 'APP' }, view);
-  const mood = p ? moodOf(p) : null;
+  const mood = p ? moodOf(p, interview.reading) : null;
 
   // swap sides: measure where the panes are drawn, swap, then slide them from there (FLIP). A CSS transition on `transform`, not a Web Animation: Cinder
   // sees a transition begin and rides its perch from the first frame, and a second swap in the middle goes on from where the panes are drawn.
