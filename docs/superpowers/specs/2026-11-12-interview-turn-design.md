@@ -80,10 +80,10 @@ The bare caret is replaced by Kiln's thought line (`StudioLine think`, already u
 | Answer sent | "Reading your answer" (opening: "Reading your idea") |
 | Studio reasoning | Studio's own thought, in its words, replaced about once a second |
 | Brief being written | Names the piece: "Adding the Approvals screen" |
-| Past 25 s | "Taking longer than usual", until the next thing Studio does |
+| Past 25 s | The thought line keeps Studio's thought; Cinder says "Longer than usual, still going" (Part 3) |
 | Question arrives | Folds to "Thought for 9s"; opens to what it took from the answer |
 
-The composer hint during a turn says the person can keep writing ("Add more. Studio reads it after this one"); queued words already work.
+The composer hint during a turn says the person can keep writing ("Add more. Studio reads it next"); queued words already work.
 
 A thought is a sentence and the conversation is narrow: the line takes two lines before it is cut, and the interviewer's thoughts are relayed a sentence at a time.
 
@@ -105,7 +105,7 @@ Motion: the task text swaps with a 200 ms opacity cross-fade and 2 px blur, `--e
 
 | State | What happens |
 |---|---|
-| Stream drops before the question | Existing toast; words go back to the composer; thought line leaves; Cinder back to listening |
+| Stream drops before the question | The turn goes on being read on the server (a closed page does not cancel it): the page follows the run to its question, with no toast and nothing put back. Only when the run is really gone: one toast, the words back in the composer, Cinder back to listening |
 | Stream drops after the question | Not a failure (existing) |
 | Offline when sending | Existing behaviour; the thought line never starts |
 | Opening falls back to the fixed question | Thought line folds as normal; no error shown |
@@ -289,7 +289,7 @@ The interviewer process prints the same JSON lines whichever engine runs it:
 | `STUDIO_MODEL_FIX` | the fixers |
 | `STUDIO_MODEL_CHANGE` | changes to a running app or site |
 | `STUDIO_MODEL_JUDGE` | the small judge |
-| `STUDIO_EFFORT_INTERVIEW`, `STUDIO_EFFORT_GENERATE` | the effort each group runs at |
+| `STUDIO_EFFORT_INTERVIEW`, `STUDIO_EFFORT_GENERATE`, `STUDIO_EFFORT_SMALL` | the effort each group runs at (`SMALL`: the namer and the small judge, which ran at `low`) |
 
 One module in the builder (`models.ts`) reads them; a run that needs one that is not set stops before it starts and names the variable. `.env.example` holds today's values. No model name is left in `studio/builder/src` or `studio/api/src` outside the price table.
 

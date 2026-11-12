@@ -30,7 +30,7 @@
 2. A stored message whose `lead` or `details` is not the expected list (null, a string, a list of numbers): the conversation still reads, with no lead and no second lines. (Task 4 test.)
 3. `STUDIO_CLAUDE_AUTH=api-key` with a missing or refused key: the turn fails at once with the setup sentence and the person's words come back; it never hangs to the 240 s limit. (Task 5 test.)
 4. A page reloaded in the middle of a turn, or a second tab: the open question is locked, the thought line follows the run, and a second answer is refused with the 409 sentence and given back. (Tasks 6 and 7 tests.)
-5. The stream drops after some lead words and before the question: the half-said lead and the thought line leave, the toast says so, the words are in the composer, Cinder goes back to listening. (Task 7 test.)
+5. The stream drops after some lead words and before the question: the turn is still being read on the server, so the page follows the run to its question, with no toast and nothing put back in the composer. Only when the run is really gone: the half-said lead and the thought line leave, one toast says so, the words are in the composer, Cinder goes back to listening. (Task 7 test; corrected after the whole-branch review.)
 
 ---
 
