@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpException, HttpStatus, Logger, NotFoundException, Param, Patch, Post, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, ConflictException, Controller, Delete, Get, HttpCode, HttpException, HttpStatus, Logger, NotFoundException, Param, Patch, Post, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
 import { createReadStream, existsSync } from 'node:fs';
@@ -7,11 +7,13 @@ import { CurrentUser, type AuthUser } from '../common/decorators/current-user.de
 import { AssetsService, type AssetOwner } from './assets.service';
 import { readPick } from './interview-ask';
 import { interviewErrorEvent } from './interview-error';
+import { InterviewRuns, type RunKind } from './interview-runs';
 import { InterviewService } from './interview.service';
 import { claudeProblem } from './paths';
 import { JobsService } from './jobs/jobs.service';
 import { PreviewService } from './preview.service';
 import { FIRST_QUESTION, ProjectsService, assertWritable } from './projects.service';
+import type { InterviewEvent } from './shared';
 import { SITE_FIRST_QUESTION, SiteInterviewService } from './site/site-interview.service';
 import { SiteService } from './site/site.service';
 import { SpecService } from './spec.service';
@@ -33,6 +35,7 @@ export class ProjectsController {
     private readonly sites: SiteService,
     private readonly siteInterview: SiteInterviewService,
     private readonly store: AssetsService,
+    private readonly runs: InterviewRuns,
   ) {}
 
   /** A project's images: an app's and a website's alike. */
@@ -46,6 +49,34 @@ export class ProjectsController {
     const p = await this.projects.find(user, slug);
     assertWritable(p);
     return { slug: p.slug, kind: p.kind };
+  }
+
+  /** Starts the project's interview run, or refuses (409) while one is under way. The check and the start are one step, so two answers cannot both get in. */
+  private beginRun(p: ProjectRow, kind: RunKind) {
+    if (this.runs.live(p.id)) throw new ConflictException('Studio is still reading your last answer.');
+    return this.runs.begin(p.id, kind);
+  }
+
+  /**
+   * Streams a run to the request that started it: every event goes to the run's followers and to this stream, what goes wrong is sent
+   * as an `error` event, and the run ends with the stream. `signal` aborts when the page goes (a route may ignore it).
+   */
+  private async pipeRun(res: Response, run: ReturnType<InterviewRuns['begin']>, go: (emit: (e: InterviewEvent) => void, signal: AbortSignal) => Promise<unknown>) {
+    const sse = openSse(res);
+    const ctrl = new AbortController();
+    sse.onClose(() => ctrl.abort());
+    const emit = (e: InterviewEvent) => {
+      run.emit(e);
+      sse.send(e);
+    };
+    try {
+      await go(emit, ctrl.signal);
+    } catch (e) {
+      emit(interviewErrorEvent(e));
+    } finally {
+      sse.end();
+      run.end();
+    }
   }
 
   /** A website's own routes answer only for a website. */
@@ -67,19 +98,18 @@ export class ProjectsController {
   @Post()
   async create(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
     const p = await this.projects.create(user, typeof body?.line === 'string' ? body.line : '', body?.depth, body?.kind === 'SITE' ? 'SITE' : 'APP');
-    this.projects.thinking.add(p.slug);
-    void this.openInterview(p);
+    void this.openInterview(p, this.runs.begin(p.id, 'opening'));
     return this.projects.get(user, p.slug);
   }
 
-  /** Asks the opening question with Claude, or the fixed one when Claude can't answer in time. */
-  private async openInterview(p: ProjectRow) {
+  /** Asks the opening question with Claude, or the fixed one when Claude can't answer in time. Its events are kept in `run` for a page that arrives while it is written. */
+  private async openInterview(p: ProjectRow, run: ReturnType<InterviewRuns['begin']>) {
     try {
       if (this.interview.ready()) {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 90_000);
         try {
-          await (p.kind === 'SITE' ? this.siteInterview : this.interview).turn(p, () => undefined, ctrl.signal);
+          await (p.kind === 'SITE' ? this.siteInterview : this.interview).turn(p, run.emit, ctrl.signal);
           return;
         } catch {
           /* fall back to the fixed first question */
@@ -91,7 +121,7 @@ export class ProjectsController {
     } catch (e) {
       this.log.warn(`could not open the interview for ${p.slug}: ${(e as Error).message}`);
     } finally {
-      this.projects.thinking.delete(p.slug);
+      run.end();
     }
   }
 
@@ -118,17 +148,14 @@ export class ProjectsController {
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     if (!text) throw new HttpException('Write an answer first', HttpStatus.BAD_REQUEST);
     if (!this.interview.ready()) throw new HttpException(claudeProblem() ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
-    await this.projects.answer(p.id, text.slice(0, 8000));
-    const sse = openSse(res);
-    const ctrl = new AbortController();
-    sse.onClose(() => ctrl.abort());
+    const run = this.beginRun(p, 'turn');
     try {
-      await (p.kind === 'SITE' ? this.siteInterview : this.interview).turn(p, (e) => sse.send(e), ctrl.signal, readPick(body?.pick));
+      await this.projects.answer(p.id, text.slice(0, 8000));
     } catch (e) {
-      sse.send(interviewErrorEvent(e));
-    } finally {
-      sse.end();
+      run.end();
+      throw e;
     }
+    await this.pipeRun(res, run, (emit, signal) => (p.kind === 'SITE' ? this.siteInterview : this.interview).turn(p, emit, signal, readPick(body?.pick)));
     void req;
   }
 
@@ -144,14 +171,15 @@ export class ProjectsController {
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     if (!text) throw new HttpException('Write the change first', HttpStatus.BAD_REQUEST);
     if (!this.interview.ready()) throw new HttpException(claudeProblem() ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
+    await this.pipeRun(res, this.beginRun(p, 'edit'), (emit) => (p.kind === 'SITE' ? this.siteInterview : this.interview).edit(p, text.slice(0, 8000), emit));
+  }
+
+  /** The run under way for the project, as its own stream would have said it: every event so far, then the live ones, then the stream ends. With no run, it ends at once. */
+  @Get(':slug/interview/events')
+  async interviewEvents(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Res() res: Response) {
+    const p = await this.projects.find(user, slug);
     const sse = openSse(res);
-    try {
-      await (p.kind === 'SITE' ? this.siteInterview : this.interview).edit(p, text.slice(0, 8000), (e) => sse.send(e));
-    } catch (e) {
-      sse.send(interviewErrorEvent(e));
-    } finally {
-      sse.end();
-    }
+    sse.onClose(this.runs.follow(p.id, (e) => sse.send(e), () => sse.end()));
   }
 
   @Get(':slug/brief')

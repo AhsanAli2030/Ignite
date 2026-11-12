@@ -6,6 +6,7 @@ import { Prisma, type BuildJob, type Brief as BriefRow, type Message as MessageR
 import { PrismaService } from '../prisma/prisma.service';
 import { GEN, GEN_SITES, NAMER_ENTRY, REPO, SITE_SPECS, SPECS, claudeChildEnv, claudeProblem } from './paths';
 import { parsePatches, refuseChange, writeBrief } from './brief-write';
+import { InterviewRuns } from './interview-runs';
 import { PictureCache } from './pictures';
 import { PreviewService } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
@@ -66,7 +67,7 @@ export type ProjectView = {
   preview: { webUrl: string; awake: boolean; logins: { label: string; email: string; password: string }[] } | null;
   /** API path of the app's screenshot (cache-busted by its version), or null when there is none yet. */
   thumb: string | null;
-  /** True while Studio is writing the interview's opening question. */
+  /** True while Studio is writing the interview's opening question or reading an answer. */
   thinking: boolean;
   /** What the AI has spent on the project so far (API-equivalent USD), from the interview on. */
   costUsd: number;
@@ -85,12 +86,10 @@ export const FIRST_QUESTION = {
 @Injectable()
 export class ProjectsService implements OnModuleInit {
   private readonly log = new Logger('Projects');
-  /** Slugs whose opening question is being written (POST /projects returns before it is). */
-  readonly thinking = new Set<string>();
   /** Each project's tile picture, drawn again only when its brief or plan files change. */
   private readonly pictures = new PictureCache(undefined, (slug, e) => this.log.warn(`no tile picture for "${slug}": ${e instanceof Error ? e.message.slice(0, 200) : e}`));
 
-  constructor(private readonly prisma: PrismaService, private readonly preview: PreviewService, private readonly usage: UsageService) {}
+  constructor(private readonly prisma: PrismaService, private readonly preview: PreviewService, private readonly usage: UsageService, private readonly runs: InterviewRuns = new InterviewRuns()) {}
 
   /**
    * Projects created before slugs became one word (the generator's app name) can never pass
@@ -161,6 +160,7 @@ export class ProjectsService implements OnModuleInit {
     // A running app without Studio's own screenshot gets one in the background.
     if (passed && awake && !this.preview.hasSnap(p.slug)) void this.preview.snap(p.slug, passed.webPort);
     const thumb = passed ? this.preview.thumb(p.slug) : null;
+    const run = this.runs.live(p.id);
     return {
       id: p.id, slug: p.slug, name: p.name, oneLiner: p.oneLiner, status, kind: p.kind,
       coverage: this.coverageOf(p.kind, brief), briefVersion: brief?.version ?? 1,
@@ -171,7 +171,7 @@ export class ProjectsService implements OnModuleInit {
       briefReady, briefApproved, specApproved: specs.some((j) => j.approvedAt) || builds.length > 0,
       preview: passed ? { webUrl: `http://localhost:${passed.webPort}`, awake, logins: p.kind === 'SITE' ? [] : this.logins(p.slug) } : null,
       thumb: thumb ? `/studio/projects/${p.slug}/thumb?v=${thumb.version}` : null,
-      thinking: this.thinking.has(p.slug),
+      thinking: run === 'opening' || run === 'turn',   // an edit is read quietly: it asks nothing
       costUsd: cache?.costUsd ?? (await this.usage.totals([p.id])).get(p.id) ?? 0,
       accent: accentFor(p.slug), createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
     };

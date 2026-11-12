@@ -1,0 +1,75 @@
+import { Injectable } from '@nestjs/common';
+import type { InterviewEvent } from './shared';
+
+export type RunKind = 'opening' | 'turn' | 'edit';
+
+/** How long a finished run's events are kept, so a page that arrives just after the end still sees how it went. */
+export const KEEP_MS = 5000;
+
+type Run = { kind: RunKind; events: InterviewEvent[]; followers: Set<{ on: (e: InterviewEvent) => void; onEnd: () => void }>; endedAt: number | null };
+
+/**
+ * The interview runs that are under way, one per project, with every event each has said so far. A page that arrives in the middle
+ * of a run (a reload, a second tab, a new project's first load) follows it: it gets the events from the start, then the live ones,
+ * then the end. Kept in memory only, and a run is dropped `KEEP_MS` after it ends.
+ */
+@Injectable()
+export class InterviewRuns {
+  private readonly runs = new Map<string, Run>();
+  /** The clock (a field so a test can move it). */
+  now = () => Date.now();
+
+  /** Drops the runs that ended `KEEP_MS` ago or more; each call does it first, so no timer is needed. */
+  private sweep() {
+    for (const [id, r] of this.runs) if (r.endedAt !== null && this.now() - r.endedAt >= KEEP_MS) this.runs.delete(id);
+  }
+
+  /** Starts the project's run; throws when one is already under way. `emit` keeps an event and tells the followers; `end` closes them. */
+  begin(projectId: string, kind: RunKind) {
+    if (this.live(projectId)) throw new Error('A run is already under way for this project');
+    const run: Run = { kind, events: [], followers: new Set(), endedAt: null };
+    this.runs.set(projectId, run);
+    return {
+      emit: (e: InterviewEvent) => {
+        if (run.endedAt !== null) return;
+        run.events.push(e);
+        for (const f of [...run.followers]) f.on(e);
+      },
+      end: () => {
+        if (run.endedAt !== null) return;
+        run.endedAt = this.now();
+        const followers = [...run.followers];
+        run.followers.clear();
+        for (const f of followers) f.onEnd();
+      },
+    };
+  }
+
+  /** The kind of the run under way for the project, or null. */
+  live(projectId: string): RunKind | null {
+    this.sweep();
+    const r = this.runs.get(projectId);
+    return r && r.endedAt === null ? r.kind : null;
+  }
+
+  /**
+   * Gives `on` every event of the project's run so far and then each as it comes, and calls `onEnd` when the run ends (at once, after
+   * the events, for a run that has; at once for a project with none). Returns what stops the following.
+   */
+  follow(projectId: string, on: (e: InterviewEvent) => void, onEnd: () => void): () => void {
+    this.sweep();
+    const run = this.runs.get(projectId);
+    if (!run) {
+      onEnd();
+      return () => undefined;
+    }
+    for (const e of [...run.events]) on(e);
+    if (run.endedAt !== null) {
+      onEnd();
+      return () => undefined;
+    }
+    const f = { on, onEnd };
+    run.followers.add(f);
+    return () => void run.followers.delete(f);
+  }
+}
