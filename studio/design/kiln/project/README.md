@@ -137,9 +137,9 @@ The named motions, and where each one lives:
 
 Studio's one character is **Cinder**, a piece of coal in pixel art (see the Cinder component). It is graphite at rest, and its heat shows through its cracks and eyes only while Studio works, so it follows the same rule as the rest of the system. It has six moods (idle, listening, working, done, needs help, asleep), a 16px mark and a 24px portrait, and it reacts: its eyes follow the pointer, it listens while someone types, and a click puffs sparks.
 
-Cinder **lives on the screen**. Each workspace page has one live Cinder (`Kiln.cinder.live({ home: '.k-composer' })`). It perches on the top edge of surfaces and hops between them with real pixel squash and stretch. It goes where the work is (`work`, `follow`) and pays attention to what you do: your pointer, what you're typing, an error that appears. Left alone it fidgets and then dozes. You can pick it up and drop it on a card. It never covers text or controls, and it never speaks.
+Cinder **lives on the screen**. Each workspace page has one live Cinder (`Kiln.cinder.live({ home: '.k-composer' })`). It perches on the top edge of surfaces and hops between them with real pixel squash and stretch. It goes where the work is (`work`, `follow`) and pays attention to what you do: your pointer, what you're typing, an error that appears. Left alone it fidgets and then dozes. You can pick it up and drop it on a card. It never covers text or controls. It says a few words, about the screen, in a small tag beside it (`say`): what just changed, what you can do, where things stand.
 
-It appears in a few places only: Home (on the composer, and working on the project being built), the stage footer while Studio works, the first finished build, a sleeping or failed preview, and empty states. It is never an avatar beside messages, never in buttons or menus, and never twice in one view. Cinder never speaks; the words next to it are Studio's.
+It appears in a few places only: Home (on the composer, and working on the project being built), the stage footer while Studio works, the first finished build, a sleeping or failed preview, and empty states. It is never an avatar beside messages, never in buttons or menus, and never twice in one view. Cinder's few words are about the screen; the words in the conversation are Studio's.
 
 ## Accessibility
 

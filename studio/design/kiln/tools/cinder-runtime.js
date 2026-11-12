@@ -177,7 +177,8 @@
      dragged, animated or resized, and a perch that jumps eases it along, never a snap; a perch that goes sends it home in that very frame. Its body, not only
      its edge, must be inside the scroller it sits in, and the whole layer is clipped to that scroller while it rests there. A hidden tab pauses it; back, if its place moved,
      it is simply there, faded in.
-     Cinder never speaks. It lives in a fixed layer with pointer-events: none; only its body takes the pointer.
+     It says a few words, about the screen, in a small tag beside it (say, hush); never a sentence of the conversation. It lives in a fixed layer with pointer-events: none;
+     only its body takes the pointer.
      Frames come from the shared ticker; rAF runs only while it moves or its perch moves; nothing runs in a hidden tab. */
   var C_LIVE = null;
   var C_CTL = 'a[href],button,input,select,textarea,summary,label,[role="button"],[role="tab"],[role="option"],[role="checkbox"],[role="switch"],[contenteditable="true"],[contenteditable=""],[tabindex]:not([tabindex="-1"])';
@@ -441,12 +442,13 @@
     function wait(ms) { return anim(ms, function () {}); }
     function cut() { gen++; var j = jobs; jobs = []; j.forEach(function (f) { f(0); }); }   // every running motion resolves null now
 
-    function setShown(v) { if (v !== st.shown) { st.shown = v; shownAt = performance.now(); wrap.style.opacity = v ? '1' : '0'; } }
+    function setShown(v) { if (v !== st.shown) { st.shown = v; shownAt = performance.now(); wrap.style.opacity = v ? '1' : '0'; tagAt(); } }
     function shownMood() { var m = c.mood; return dozing ? 'asleep' : listening && (m === 'idle' || m === 'asleep') ? 'listening' : m; }
     function place() {
       syncClip();
       var sx = slack.x.value, sy = slack.y.value, X = Math.round(st.x + sx) - AX * s, Y = Math.round(st.y + sy) - AY * s;
       body.style.transform = 'translate3d(' + X + 'px,' + Y + 'px,0)';
+      tagX = X + AX * s; tagY = Y + AY * s; tagAt();                         // the tag goes where the body goes, in this same call
       var g = dragging ? preview && seatPt(preview) : st.ground != null && { x: st.x + sx, y: st.ground + sy };
       if (g) {
         var hgt = dragging ? 60 : Math.max(0, st.ground - st.y), n = st.pose === 'squash' ? 14 : st.pose === 'stretch' ? 10 : 12;
@@ -457,6 +459,26 @@
         shadow.style.opacity = (dragging ? 0.6 : cClamp(1 - hgt / 110, 0.25, 1)).toFixed(2);
       } else shadow.style.opacity = '0';
       if (key() !== lastKey) draw();
+    }
+    /* ---- what it says: a few words in a tag beside it ----
+       The tag is the runtime's own element: a fixed, pointer-events-none box in one role="status" region (made once, at mount), outside the clipped layer, which is aria-hidden.
+       place() puts it where it puts the body, so it is never a frame behind. It sits to the right of the body, or to the left where the pane Cinder is in (the nearest
+       [data-pane], else the box of its scroller, else the window) has no room, and it is out while Cinder is in the air, in a hand, or not shown. One line at a time. */
+    var region = null, tag = null, tagW = 0, tagH = 0, tagX = 0, tagY = 0, tagTimer = 0, tagNext = null, SAID = 'kiln-cinder-said', BREATH = 500, GAP = 6;   // BREATH: the quiet between two lines
+    function said() { try { return JSON.parse(localStorage.getItem(SAID) || '[]'); } catch (e) { return []; } }
+    function tagAt() {
+      if (!tag) return;
+      if (!st.shown || dragging || st.mode !== 'rest' || !st.seat) { if (tag.getAttribute('data-shown') !== 'no') tag.setAttribute('data-shown', 'no'); return; }
+      var pane = st.seat.el.closest('[data-pane]'), lim = pane ? rect(pane).right : (boxOf(st.seat.el) || { r: innerWidth }).r;
+      var right = tagX + 11 * s + GAP + tagW <= lim - 8;   // 11 sprite pixels: half the body's width
+      tag.setAttribute('data-side', right ? 'right' : 'left');
+      tag.style.transform = 'translate3d(' + Math.round(right ? tagX + 11 * s + GAP : tagX - 11 * s - GAP - tagW) + 'px,' + Math.round(tagY - 9.5 * s - tagH / 2) + 'px,0)';   // 9.5: the middle of the body's height above its base
+      if (tag.getAttribute('data-shown') !== '') tag.setAttribute('data-shown', '');
+    }
+    function tagOut(t) { if (t) { t.setAttribute('data-shown', 'no'); t.removeAttribute('data-cinder-says'); setTimeout(function () { t.remove(); }, 160); } }   // no longer the line: out over 120 ms (the sheet), then gone
+    function tagEnd() {
+      var t = tag, waiting = tagNext; tag = null; tagNext = null; tagOut(t);
+      if (waiting) tagTimer = setTimeout(function () { api.say(waiting.text, { ms: waiting.ms, once: waiting.once }); }, BREATH);
     }
     function animated() { var m = shownMood(); return m === 'working' || m === 'asleep' || (m === 'done' && cTick - c.t0 < 20) || c.puffs.length; }
     function key() { return [st.pose, st.lean, st.look, st.off, hover && st.mode === 'rest', pressed, shownMood(), blinking(), st.squint, st.happy, animated() && !cRM ? cTick : 0].join('|'); }
@@ -1239,11 +1261,37 @@
       if (kind === 'delight') return act(function () { st.happy = true; return cRM ? flash() : hopHere(26, 480, 6).then(function (ok) { return ok && wait(500); }); });
       return Promise.resolve(false);
     };
+    /* say(text, { ms, once, asked }): Cinder says text for ms (long enough to read by default). once: a hint, said one time ever in this browser, by that name, and counted when it is
+       shown, not while it waits. A line that comes while another is said waits for it to end (of those that wait, the latest is the one said) unless it was asked for (a click on Cinder):
+       that one replaces it at once. Nothing is said over the person's typing, and a line with no Cinder to say it for (the layer is hidden) is dropped. */
+    api.say = function (text, o) {
+      o = o || {};
+      var a = document.activeElement, typing = a && a.matches && a.matches('textarea, input:not([type]), input[type="text"], input[type="search"]') && a.value;
+      if (!region || layer.hidden || typing) return;
+      if (o.once && said().indexOf(o.once) >= 0) return;
+      if (tag && !o.asked) { tagNext = { text: text, ms: o.ms, once: o.once }; return; }
+      if (o.asked) tagNext = null;
+      if (o.once) try { localStorage.setItem(SAID, JSON.stringify(said().concat(o.once))); } catch (e) { /* said again next time: no harm */ }
+      clearTimeout(tagTimer);
+      if (tag) tag.remove();
+      tag = document.createElement('div');
+      tag.className = 'k-cinder-says'; tag.setAttribute('data-cinder-says', ''); tag.setAttribute('data-shown', 'no');
+      tag.textContent = text;
+      region.appendChild(tag);
+      tagW = tag.offsetWidth; tagH = tag.offsetHeight;
+      tagAt();
+      tagTimer = setTimeout(tagEnd, o.ms != null ? o.ms : Math.max(2600, 1400 + text.length * 70));   // about 14 characters a second, after a beat to find it
+    };
+    /* hush(): Cinder stops talking (the page it was talking about is gone). */
+    api.hush = function () { clearTimeout(tagTimer); tagNext = null; var t = tag; tag = null; tagOut(t); };
     api.state = function () { return { x: Math.round(st.x + slack.x.value), y: Math.round(st.y + slack.y.value), mode: dragging ? 'drag' : st.mode, hover: hover, pose: pressed && st.pose === 'n' ? 'crouch' : st.pose, mood: shownMood(), look: st.look.slice(), pressed: pressed, perch: st.seat && st.seat.el, work: work, shown: st.shown, busy: busy }; };
     api.el = layer;
 
     function mount() {
       document.body.appendChild(layer);
+      region = document.createElement('div');
+      region.className = 'k-cinder-says-region'; region.setAttribute('role', 'status');   // there before the first line, so a line that arrives is announced
+      document.body.appendChild(region);
       mounted = true;
       var h = sitFirst && edgeSeen(sitFirst) ? sitFirst : homeEl();
       fadeOn(false);                                                // no motion on first paint: it is simply there

@@ -16,7 +16,7 @@ Kiln is published as a claude.ai design-system artifact: https://claude.ai/artif
 The tools were written for a working folder in which `kiln3/` mirrors this folder (`kiln3/project`, `kiln3/parts`, the generators) and `shot/` holds the tools with `playwright` and `@phosphor-icons/core` installed. Recreate that layout, then:
 
 1. Run a generator (`python3 kiln3/gen_<group>.py`) after changing a group.
-2. Run `node shot/mkbundle.mjs` after changing icons or the runtime.
+2. Run `node tools/mkbundle.mjs` (from `design/kiln`, or anywhere: it reads its parts from `tools/` and writes `project/components/bundle.js`) after changing icons or the runtime, then `bun run kiln:sync` in `studio/web` to vendor it.
 3. Run `node shot/harness.mjs <Component> --out=shot/<dir>` to render. It loads the tokens, `bundle.css` and every `parts/*.css`, so while you work, `project/components/bundle.css` should hold only the font `@import`.
 4. To publish, run `python3 kiln3/merge.py`: it writes the `@import` line and `parts/*.css`, in the order above, to `kiln3/bundle.merged.css`, which is published as `components/bundle.css`.
 

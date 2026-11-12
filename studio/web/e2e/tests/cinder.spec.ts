@@ -1,9 +1,10 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect, consoleErrors, shot } from '../fixtures';
 import {
-  A_G, A_X, air, arcStart, arena, bandOf, between, crossings, drawn, finger, glide, grab, hand, handSpeed, hitBox, impulses, jerks, logPointer, perFrame, pushOff, PUSH_MS, quadraticFit, quiet, record, recordFromLoad, risesAfterFalling, sleep, spikes, stalls, state, steps, still, stopRecording, strip, trail, velocities,
+  A_G, A_X, ANCHOR, air, arcStart, arena, bandOf, between, crossings, drawn, finger, glide, grab, hand, handSpeed, hitBox, impulses, jerks, logPointer, perFrame, pushOff, PUSH_MS, quadraticFit, quiet, record, recordFromLoad, risesAfterFalling, sleep, spikes, stalls, state, steps, still, stopRecording, strip, trail, velocities,
   type Frame, type Perch,
 } from '../cinder-kit';
+import { AFTER_FRAME, type AfterFrames } from '../after-frame';
 
 /**
  * Cinder's physics (Task 17), measured in the page frame by frame. Where it is is read from the transform of its drawn body, whole pixels, never from
@@ -2312,5 +2313,222 @@ test.describe('Cinder on a phone (390 × 844, touch)', () => {
     for (let i = 0; i < 8; i++) { expect(await covered(page), `sample ${i}`).toEqual([]); await sleep(150); }
     const s = await state(page);
     if (s.shown) { const at = await seated(page); expect(at.ok, at.why).toBe(true); }
+  });
+});
+
+/** ───────────────────────────── what Cinder says ───────────────────────────── */
+
+const SAYS = '[data-cinder-says]';
+const REGION = '.k-cinder-says-region';
+const BODY_HALF = 22, GAP = 6;                       // the tag sits 6 px off the body, which is drawn 22 px either side of the middle of its base (scale 2)
+type TagFrame = { t: number; mode: string; bx: number; shown: string | null; side: string | null; op: number; left: number; top: number; w: number; pane: number | null };
+type TagRec = { on: boolean; f: TagFrame[]; hook?: (t: number) => void };
+/** Every frame: where Cinder's base is drawn (its body's transform) and where the tag is drawn (its transform), read after everything that draws in the frame has run. */
+async function recordTag(page: Page) {
+  await page.evaluate(AFTER_FRAME);
+  await page.evaluate((anchor) => {
+    const w = window as Window & AfterFrames & { __tag?: TagRec };
+    const rec: TagRec = { on: true, f: [] };
+    w.__tag = rec;
+    rec.hook = (t) => {
+      if (!rec.on) return;
+      const at = (el: Element) => { const m = new DOMMatrix(getComputedStyle(el).transform); return [m.m41, m.m42]; };
+      const tag = document.querySelector<HTMLElement>('[data-cinder-says]'), [bx] = at(document.querySelector('.k-cinder-live__body')!);
+      const row: TagFrame = { t, mode: window.Kiln.cinder.live().state().mode, bx: bx + anchor[0], shown: null, side: null, op: 0, left: 0, top: 0, w: 0, pane: document.querySelector('.s-convo')?.getBoundingClientRect().right ?? null };
+      if (tag) {
+        const [left, top] = at(tag);
+        Object.assign(row, { shown: tag.getAttribute('data-shown'), side: tag.getAttribute('data-side'), op: +getComputedStyle(tag).opacity, left, top, w: tag.offsetWidth });
+      }
+      const last = rec.f[rec.f.length - 1];
+      if (last && last.t === t) rec.f[rec.f.length - 1] = row; else rec.f.push(row);
+    };
+    w.__afterFrames!.add(rec.hook);
+    const frame = () => { if (rec.on) requestAnimationFrame(frame); };
+    requestAnimationFrame(frame);
+  }, ANCHOR);
+}
+const stopTag = (page: Page) => page.evaluate(() => { const w = window as Window & AfterFrames & { __tag?: TagRec }; const r = w.__tag!; r.on = false; w.__afterFrames?.delete(r.hook!); return r.f; });
+const say = (page: Page, text: string, opts: { ms?: number; once?: string; asked?: boolean } = {}) => page.evaluate(([t, o]) => window.Kiln.cinder.live().say(t, o), [text, opts] as const);
+const saying = (page: Page) => page.locator(SAYS);
+/** The tag is where its side says: 6 px off the body's edge, to the right or to the left. */
+const beside = (f: TagFrame) => (f.side === 'right' ? f.left - (f.bx + BODY_HALF + GAP) : f.left + f.w - (f.bx - BODY_HALF - GAP));
+
+test.describe('Cinder: says', () => {
+  test('the tag is placed in the frame that places Cinder: through a hop and its landing it is never a frame behind, and it is out while Cinder is in the air', async ({ page }) => {
+    await room(page);
+    await page.evaluate(() => { const c = window.Kiln.cinder.live(); c.hush(); c.say('Updated', { ms: 20_000 }); });
+    await expect(saying(page)).toHaveAttribute('data-shown', '');
+    await sleep(300);
+    await recordTag(page);
+    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.getElementById('B')!, { mood: 'listening' }); });
+    await still(page);
+    await sleep(600);
+    const fs = await stopTag(page);
+    const flight = fs.filter((f) => f.mode === 'air');
+    expect(flight.length, 'it hopped').toBeGreaterThan(15);
+    const on = fs.filter((f) => f.shown === '');
+    for (const f of on) {
+      if (f === flight[0]) continue;                     // the frame that takes off: the mode is the air's, the body has not left its perch yet, and the tag goes with the body's first frame of air
+      expect(f.mode, 'a tag that is shown is shown at rest').toBe('rest');
+      expect(f.side).toBe('right');
+      expect(Math.abs(beside(f)), `the tag is ${GAP} px off the body's edge in the frame that draws the body (${f.left} for a base at ${f.bx})`).toBeLessThanOrEqual(1);
+      expect(Number.isInteger(f.left) && Number.isInteger(f.top), `whole pixels: ${f.left}, ${f.top}`).toBe(true);
+    }
+    // it was beside Cinder at A before the hop, and is beside it at B after the landing (the line has not run out)
+    const [ax, bx] = [at('A')[0], at('B')[0]];
+    expect(on.some((f) => Math.abs(f.bx - ax) < 3), 'beside Cinder at A').toBe(true);
+    expect(on.filter((f) => Math.abs(f.bx - bx) < 3).length, 'beside Cinder at B, from the landing').toBeGreaterThan(10);
+    // out while it is in the air: told to go (shown "no") in the first frame of the air, and drawn as nothing from 130 ms in (out over 120 ms)
+    for (const f of flight.slice(1)) expect(f.shown, 'out in the air').toBe('no');
+    for (const f of flight.filter((q) => q.t - flight[0].t > 130)) expect(f.op, 'drawn as nothing').toBeLessThan(0.02);
+    await page.evaluate(() => window.Kiln.cinder.live().hush());
+  });
+
+  test('carried, the tag is out; put down, it is back beside Cinder', async ({ page }) => {
+    await room(page);
+    await say(page, 'Updated', { ms: 20_000 });
+    await expect(saying(page)).toHaveAttribute('data-shown', '');
+    const g = await grab(page);
+    await glide(page, g.at, [g.at[0] + 140, g.at[1] - 80], 12, 12);
+    await sleep(300);
+    expect((await state(page)).mode).toBe('drag');
+    expect(await saying(page).getAttribute('data-shown'), 'out in a hand').toBe('no');
+    expect(+(await saying(page).evaluate((e) => getComputedStyle(e).opacity)), 'drawn as nothing').toBeLessThan(0.02);
+    await page.mouse.up();
+    await still(page);
+    await sleep(500);
+    await expect(saying(page)).toHaveAttribute('data-shown', '');
+    const [bx, side] = await page.evaluate((anchor) => {
+      const m = new DOMMatrix(getComputedStyle(document.querySelector('.k-cinder-live__body')!).transform), t = new DOMMatrix(getComputedStyle(document.querySelector('[data-cinder-says]')!).transform);
+      return [m.m41 + anchor[0], t.m41] as const;
+    }, ANCHOR);
+    expect(Math.abs(side - (bx + BODY_HALF + GAP))).toBeLessThanOrEqual(1);
+    await page.evaluate(() => window.Kiln.cinder.live().hush());
+  });
+
+  test('where there is no room to its right, it is on its left: inside the pane, 6 px off the body', async ({ page }) => {
+    await room(page, 'A', [{ left: 1100, top: 700, width: 240, id: 'A' }, ...ROOM.slice(1)]);        // its base at 1220: 28 + the line is more than the 220 px left of the window's edge
+    await say(page, 'Longer than usual, still going', { ms: 20_000 });
+    await expect(saying(page)).toHaveAttribute('data-shown', '');
+    await sleep(300);
+    await recordTag(page);
+    await sleep(100);
+    const fs = await stopTag(page);
+    const on = fs.filter((f) => f.shown === '');
+    expect(on.length).toBeGreaterThan(3);
+    for (const f of on) { expect(f.side).toBe('left'); expect(Math.abs(beside(f))).toBeLessThanOrEqual(1); }
+    await page.evaluate(() => window.Kiln.cinder.live().hush());
+  });
+
+  test('in a pane that is dragged narrower and wider, the tag rides Cinder frame for frame and stays inside the pane', async ({ page, request }) => {
+    await app(page, request, 'DRAFTING', '/p/harbour?view=brief');
+    await page.evaluate(() => { const c = window.Kiln.cinder.live(); c.hush(); c.say('Updated', { ms: 60_000 }); });
+    await expect(saying(page)).toHaveAttribute('data-shown', '');
+    const e = (await page.locator('.s-body > .k-split').boundingBox())!, y = e.y + e.height / 2;
+    await recordTag(page);
+    await page.mouse.move(e.x + e.width / 2, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 16; i++) { await page.mouse.move(e.x + e.width / 2 - i * 12, y); await sleep(16); }
+    await sleep(500);
+    for (let i = 1; i <= 16; i++) { await page.mouse.move(e.x + e.width / 2 - 192 + i * 12, y); await sleep(16); }
+    await page.mouse.up();
+    await sleep(900);
+    const fs = await stopTag(page);
+    const on = fs.filter((f) => f.shown === '');
+    expect(on.length, 'the tag was shown through the drag').toBeGreaterThan(50);
+    expect(new Set(fs.map((f) => Math.round(f.pane ?? 0))).size, 'the pane was dragged').toBeGreaterThan(8);
+    for (const f of on) {
+      expect(Math.abs(beside(f)), `at ${Math.round(f.t - fs[0].t)} ms the tag is ${GAP} px off the body (${f.side}, left ${f.left}, base ${f.bx})`).toBeLessThanOrEqual(1);
+      expect(f.left + f.w, `inside the pane it is in (its right edge is at ${f.pane})`).toBeLessThanOrEqual(f.pane! + 1);
+    }
+    await page.evaluate(() => window.Kiln.cinder.live().hush());
+  });
+
+  test('one line at a time: a line that comes meanwhile waits (the latest wins); one asked for is said at once; nothing is said over typing; a hint counts when shown', async ({ page }) => {
+    await room(page);
+    await page.evaluate((sel) => {
+      localStorage.removeItem('kiln-cinder-said');
+      const w = window as Window & { __said?: string[] }, region = document.querySelector(sel)!;
+      w.__said = [];
+      new MutationObserver(() => { const t = region.textContent ?? ''; if (t !== w.__said![w.__said!.length - 1]) w.__said!.push(t); }).observe(region, { childList: true, subtree: true, characterData: true });
+      const c = window.Kiln.cinder.live();
+      c.hush(); c.say('First', { ms: 900 }); c.say('Second', { ms: 900 }); c.say('Third', { ms: 900, once: 'third' });
+      w.__said!.push('|waiting:' + localStorage.getItem('kiln-cinder-said'));
+    }, REGION);
+    await expect.poll(() => page.evaluate(() => (window as Window & { __said?: string[] }).__said!.join(',')), { timeout: 8000 }).toBe('|waiting:null,First,,Third,');
+    // the hint was counted when it was shown, not while it waited: asked for again, it is not said
+    expect(await page.evaluate(() => localStorage.getItem('kiln-cinder-said'))).toContain('third');
+    await say(page, 'Third again', { ms: 900, once: 'third' });
+    await sleep(300);
+    expect(await page.locator(REGION).textContent()).toBe('');
+    // one asked for replaces the line at once, and what waited is gone
+    await page.evaluate(() => { const w = window as Window & { __said?: string[] }; w.__said = []; window.Kiln.cinder.live().say('Long', { ms: 5000 }); });
+    await sleep(200);
+    await page.evaluate(() => { const c = window.Kiln.cinder.live(); c.say('Later', { ms: 900 }); c.say('Asked', { ms: 900, asked: true }); });
+    await expect.poll(() => page.evaluate(() => (window as Window & { __said?: string[] }).__said!.join(',')), { timeout: 8000 }).toBe('Long,Asked,');
+    await sleep(2200);
+    expect(await page.evaluate(() => (window as Window & { __said?: string[] }).__said!.join(','))).toBe('Long,Asked,');
+    // typing: nothing is said over it
+    await page.evaluate(() => { const t = document.querySelector<HTMLTextAreaElement>('textarea')!; t.focus(); t.value = 'half a sentence'; window.Kiln.cinder.live().say('Over typing', { ms: 900 }); });
+    await sleep(400);
+    expect(await page.locator(REGION).textContent()).toBe('');
+  });
+
+  test('a screen reader hears it: the region the runtime makes is one role="status", outside the layer, there before the first line, and its text is the line', async ({ page }) => {
+    await room(page);
+    const region = page.locator(REGION);
+    await expect(region).toHaveCount(1);
+    await expect(region).toHaveAttribute('role', 'status');
+    expect(await region.textContent(), 'there before the first line, empty').toBe('');
+    await say(page, 'New screen', { ms: 20_000 });
+    await expect(region).toHaveText('New screen');
+    await say(page, '2 new screens', { ms: 20_000, asked: true });
+    await expect(region).toHaveText('2 new screens');
+    await expect(region).toHaveCount(1);
+    const where = await page.evaluate(() => {
+      const r = document.querySelector('.k-cinder-says-region')!, t = document.querySelector('[data-cinder-says]')!, layer = document.querySelector('.k-cinder-layer')!;
+      return { inLayer: layer.contains(r) || layer.contains(t), hidden: !!r.closest('[aria-hidden="true"]'), inRegion: r.contains(t), pointer: getComputedStyle(t).pointerEvents, position: getComputedStyle(t).position, z: +getComputedStyle(r).zIndex };
+    });
+    expect(where).toMatchObject({ inLayer: false, hidden: false, inRegion: true, pointer: 'none', position: 'fixed' });
+    expect(where.z, 'above Cinder, under every popover').toBeGreaterThan(30);
+    await page.evaluate(() => window.Kiln.cinder.live().hush());
+    await expect(region).toHaveText('');
+  });
+
+  test('what it says stays in its box: the longest fixed line is one line, and a note of 48 characters takes two and never spills out', async ({ page }) => {
+    await room(page);
+    const box = (text: string) => page.evaluate((t) => {
+      const c = window.Kiln.cinder.live(); c.hush(); c.say(t, { ms: 20_000, asked: true });
+      const e = document.querySelector<HTMLElement>('[data-cinder-says]')!;
+      return { w: e.offsetWidth, h: e.offsetHeight, spill: e.scrollWidth - e.clientWidth };
+    }, text);
+    const one = await box('Longer than usual, still going');
+    expect([one.h, one.spill], 'one line, inside its box').toEqual([24, 0]);
+    const note = await box('They will get a message when it is sent now');
+    expect(note.h, 'two lines').toBe(40);
+    expect(note.w).toBeLessThanOrEqual(240);
+    expect(note.spill).toBe(0);
+    await page.evaluate(() => window.Kiln.cinder.live().hush());
+  });
+
+  test('it comes in over 180 ms with a little scale from the side Cinder is on; with reduced motion it appears with no scale', async ({ page }) => {
+    await room(page);
+    const keys = () => page.evaluate(() => {
+      const c = window.Kiln.cinder.live();
+      c.hush(); c.say('Updated', { ms: 20_000 });
+      const tag = document.querySelector<HTMLElement>('[data-cinder-says]')!;
+      return tag.getAnimations().flatMap((a) => (a.effect as KeyframeEffect).getKeyframes().map((k) => ({ props: Object.keys(k).filter((p) => !['offset', 'easing', 'composite', 'computedOffset'].includes(p)), ms: +(a.effect!.getTiming().duration as number) })));
+    });
+    const normal = await keys();
+    expect(normal.length, 'it comes in by an animation').toBeGreaterThan(0);
+    expect(normal.some((k) => k.props.includes('scale')), 'with a little scale').toBe(true);
+    expect(normal.every((k) => k.ms === 180), 'over 180 ms').toBe(true);
+    await sleep(400);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const calm = await keys();
+    expect(calm.length, 'it still fades in').toBeGreaterThan(0);
+    expect(calm.some((k) => k.props.includes('scale') || k.props.includes('transform')), 'with no scale').toBe(false);
+    for (let i = 0; i < 12; i++) { expect(await page.evaluate(() => getComputedStyle(document.querySelector('[data-cinder-says]')!).scale), 'no scale in any frame').toBe('none'); await sleep(20); }
+    await page.evaluate(() => window.Kiln.cinder.live().hush());
   });
 });

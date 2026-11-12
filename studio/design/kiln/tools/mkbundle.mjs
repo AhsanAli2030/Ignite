@@ -1,8 +1,12 @@
 import fs from 'node:fs';
-const icons = JSON.parse(fs.readFileSync('shot/ph-light.json', 'utf8'));
-const cinder = fs.readFileSync('shot/cinder-runtime.js', 'utf8');
-const write = fs.readFileSync('shot/write-runtime.js', 'utf8');
-const motion = fs.readFileSync('shot/motion-runtime.js', 'utf8');
+import path from 'node:path';
+// Reads its parts from this folder and writes the bundle to ../project/components, so it runs from a checkout of the repo (node design/kiln/tools/mkbundle.mjs).
+const here = import.meta.dirname;
+const read = (f) => fs.readFileSync(path.join(here, f), 'utf8');
+const icons = JSON.parse(read('ph-light.json'));
+const cinder = read('cinder-runtime.js');
+const write = read('write-runtime.js');
+const motion = read('motion-runtime.js');
 const js = `/* Kiln v3 runtime: the Phosphor Light icon sprite, tooltips, Cinder and the specimen helper. No React, no network. */
 (function () {
   var ICONS = ${JSON.stringify(icons)};
@@ -269,5 +273,5 @@ ${write}
 })();
 `;
 if (/<\/script|<!--/i.test(js)) throw new Error('forbidden sequence in bundle.js');
-fs.writeFileSync('kiln3/project/components/bundle.js', js);
+fs.writeFileSync(path.join(here, '../project/components/bundle.js'), js);
 console.log('bundle.js', js.length);

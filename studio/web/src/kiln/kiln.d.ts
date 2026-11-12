@@ -18,6 +18,14 @@ interface KilnCinderLive {
   dozeAfter: number;
   /** Where it is drawn (x, y: the middle of its bottom edge), what it is doing, and where its eyes point (-1, 0 or 1 on each axis). */
   state(): { x: number; y: number; mode: string; mood: CinderMood; pose: string; look: [number, number]; pressed: boolean; perch: Element | null; work: Element | null; shown: boolean; busy: boolean; hover: boolean };
+  /**
+   * Cinder says a few words, in a small tag beside it, about the screen. `ms`: how long (long enough to read by default). `once`: a hint, said one time ever in this browser
+   * under that name, and counted when it is shown. A line that comes while another is said waits (the latest waiting line wins); `asked` (a click on Cinder) is said at once.
+   * Nothing is said over the person's typing, and the tag is out while Cinder is in the air or in a hand.
+   */
+  say(text: string, opts?: { ms?: number; once?: string; asked?: boolean }): void;
+  /** Cinder stops talking (the page it was talking about is gone). */
+  hush(): void;
   /** Where home is. A later page's `Kiln.cinder.live({ home })` replaces it. */
   homeSelector: string;
   /** Its fixed layer: the one `.k-cinder-layer` of the page. */

@@ -757,6 +757,31 @@ html[data-k-fading] [data-k-fade] [data-k-fade="veil"]::after { opacity: 0; }
   .k-err[data-state="fixed"] .k-err__full { filter: none !important; }
 }
 
+/* A quiet option ("Decide for me"): it hands the choice over and is not one of the answers, so it sits apart from them with no box until it is pointed at.
+   (Part of Question, which is in 00-core; it comes after it, so it wins on order.) */
+.k-option[data-quiet] { margin-top: 4px; background: transparent; box-shadow: none; }
+.k-option[data-quiet] .k-option__title { color: var(--text-secondary); font-weight: 400; }
+@media (hover: hover) and (pointer: fine) { .k-option[data-quiet]:hover:not(:disabled) { background: var(--surface-hover); box-shadow: none; } .k-option[data-quiet]:hover .k-option__title { color: var(--text); } }
+.k-option[data-quiet][aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+/* What Cinder says (Kiln.cinder.live().say): a few words in a small tag beside it, in the mono its numbers use. The runtime makes one role="status" region and puts the tag in it,
+   outside Cinder's clipped layer, above it and under every popover. The tag is placed with a transform, in whole pixels, in the frame that places Cinder; it is out (opacity only)
+   while Cinder is in the air or in a hand. */
+.k-cinder-says-region { position: fixed; inset: 0 auto auto 0; width: 0; height: 0; z-index: calc(var(--layer-cinder, 30) + 1); pointer-events: none; }
+.k-cinder-says {
+  position: fixed; left: 0; top: 0; max-width: 240px; padding: 4px 8px; border-radius: var(--radius-md); background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text); font: 400 12px/16px var(--font-mono); overflow-wrap: break-word; text-wrap: pretty; pointer-events: none;
+}   /* a few words stay on one line (the longest fixed one, 226 px, fits); a note of up to 48 characters takes two, never spilling out of its box */
+/* it comes out of Cinder: from the side it is on, over 180 ms, a few pixels of scale; it leaves faster than it came (120 ms) */
+.k-cinder-says { transition: opacity 120ms ease; }
+.k-cinder-says[data-shown="no"] { opacity: 0; }
+.k-cinder-says[data-shown=""] { animation: k-cinder-says-in 180ms var(--ease-out); }
+.k-cinder-says[data-side="right"] { transform-origin: 0 50%; }
+.k-cinder-says[data-side="left"] { transform-origin: 100% 50%; }
+@keyframes k-cinder-says-in { from { opacity: 0; scale: .96; } }
+@keyframes k-cinder-says-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .k-cinder-says[data-shown=""] { animation-name: k-cinder-says-fade; } }   /* a fade, no scale */
+
 /* ==================== brief ==================== */
 
 /* Kiln v3, batch 3: the Brief.
