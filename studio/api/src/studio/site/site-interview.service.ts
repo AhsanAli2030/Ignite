@@ -134,7 +134,7 @@ export class SiteInterviewService {
     const transcript = transcriptOf(rows.slice(0, -1));
     const asking = questionHooks<Asked, MessageRow>({
       write: (patches) => this.sites.writeBrief(project, { patches }),
-      say: (asked) => this.say(project, asked, emit),
+      say: (asked, save) => this.say(project, asked, emit, save),
       setEffects: (id, effects) => this.projects.setEffects(id, effects),
       emit,
       log: (why) => this.log.warn(`${why} (${project.slug})`),
@@ -156,8 +156,8 @@ export class SiteInterviewService {
   }
 
   /** Streams the lead, keeps the question with its pieces as a message and says it is done: the same event as an app's, naming a site dimension (the page only reads the words). */
-  private say(project: ProjectRow, asked: Asked, emit: (e: InterviewEvent) => void) {
-    return sayAsked((m) => this.projects.addMessage(project.id, m), asked, emit);
+  private say(project: ProjectRow, asked: Asked, emit: (e: InterviewEvent) => void, save?: () => Promise<unknown>) {
+    return sayAsked((m) => this.projects.addMessage(project.id, m), asked, emit, save);
   }
 
   /** An edit the person wrote into a website's brief, read as an app's is (`InterviewService.edit`): no message, no question, `edit.done` at the end. */

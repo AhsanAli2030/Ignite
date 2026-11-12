@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Prisma } from '../src/prisma/client';
+import { InterviewRuns } from '../src/studio/interview-runs';
 import type { InterviewEvent } from '../src/studio/shared';
 
 /**
@@ -76,7 +77,7 @@ export function world(kind: 'APP' | 'SITE', rows: ReturnType<typeof msg>[], data
     project: { update: async (a: unknown) => { w.projectUpdates.push(a); } },
   };
   const usage = { record: async (a: { label: string }) => { w.usage.push(a); } };
-  const projects = new ProjectsService(prisma as never, {} as never, usage as never);
+  const projects = new ProjectsService(prisma as never, {} as never, usage as never, new InterviewRuns());
   const sites = new SiteService(prisma as never, projects, new AssetsService());
   const project = { id: 'p1', slug: kind === 'APP' ? 'editapp' : 'editsite', name: 'P', oneLiner: 'one line', kind } as never;
   /** The service under test; `limitMs` shortens how long a run may take. */

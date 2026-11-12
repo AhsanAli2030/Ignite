@@ -31,6 +31,7 @@ describe('the question comes first, its previews after', () => {
     await until(() => got.some((e) => e.type === 'question.effects'));
     expect(over).toBe(false);   // the process has not ended
     expect(types(got).filter((t) => t !== 'question.delta')).toEqual(['brief.patch', 'question.done', 'question.effects']);
+    expect(got[0]).not.toHaveProperty('saved');   // only a pick's stored effects are saved before the run
     expect(got.indexOf(got.find((e) => e.type === 'question.done')!)).toBeLessThan(got.findIndex((e) => e.type === 'question.effects'));
     expect(briefSchema.parse(w.brief.data).app.name).toBe('Harbour');   // the patches so far were saved before the question
     expect(w.created).toHaveLength(1);
@@ -162,7 +163,7 @@ describe('a picked suggestion', () => {
     const { got, emit } = events();
     await w.svc().turn(w.project, emit, undefined, { message: 'm3', option: 1 });
     expect(types(got).slice(0, 2)).toEqual(['brief.patch', 'brief.patch']);
-    expect(got.slice(0, 2)).toEqual([{ type: 'brief.patch', ...second[0] }, { type: 'brief.patch', ...second[1] }]);
+    expect(got.slice(0, 2)).toEqual([{ type: 'brief.patch', ...second[0], saved: true }, { type: 'brief.patch', ...second[1], saved: true }]);   // saved: a page that joins the run has them in the brief it reads
     const b = briefSchema.parse(w.brief.data);
     expect(b.rules.map((r) => r.text)).toEqual(['A late fee is £20']);
     expect(b.app.audience).toBe('Front desks');
@@ -256,7 +257,7 @@ describe('a picked suggestion', () => {
     run.lines = [{ type: 'ask', question: 'Which pages?', dimension: 'pages', suggestions: ['About'] }];
     const { got, emit } = events();
     await w.svc().turn(w.project, emit, undefined, { message: 'm1', option: 0 });
-    expect(got[0]).toEqual({ type: 'brief.patch', ...set[0] });
+    expect(got[0]).toEqual({ type: 'brief.patch', ...set[0], saved: true });
     expect((w.brief.data as { site: { audience: string } }).site.audience).toBe('Locals');
     expect((run.started[0].input as { picked: unknown }).picked).toEqual({ option: 0, applied: set });
   });

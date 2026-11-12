@@ -26,11 +26,18 @@ export function noteOf(raw: unknown): string | undefined {
 /** A question as the interviewer asked it, in the pieces the page shows: `lead` is empty and `details` null when it said none (or said them wrongly). */
 export type Asked<D extends string> = { question: string; lead: string[]; dimension: D; suggestions: string[]; details: (string | null)[] | null; label: string; about: string };
 
-/** The `ask` line's pieces, kept to what the page can show (at most four suggestions, `details` one per suggestion). */
+/** A lead of more lines than the page shows keeps its first lines, and the line that is the last one it shows says the rest as well: the case the question rests on is not lost. */
+function fitLead(raw: unknown): unknown {
+  const max = ASK_LIMITS.leadLines;
+  if (!Array.isArray(raw) || raw.length <= max || !raw.every((x) => typeof x === 'string')) return raw;
+  return [...raw.slice(0, max - 1), raw.slice(max - 1).map((x) => x.trim()).filter(Boolean).join(' ')];
+}
+
+/** The `ask` line's pieces, kept to what the page can show (at most four suggestions, `details` one per suggestion, a lead of at most three lines). */
 export function askedOf<D extends string>(e: Record<string, unknown>, question: string, dimension: D): Asked<D> {
   const suggestions = Array.isArray(e.suggestions) ? (e.suggestions as string[]).slice(0, ASK_LIMITS.suggestionsMax) : [];
   const details = readAskDetails(Array.isArray(e.details) ? e.details.slice(0, suggestions.length) : e.details, suggestions.length);
-  return { question, lead: readAskLead(e.lead) ?? [], dimension, suggestions, details, ...cleanAsk(e) };
+  return { question, lead: readAskLead(fitLead(e.lead)) ?? [], dimension, suggestions, details, ...cleanAsk(e) };
 }
 
 /** The second line of the suggestion of `question` whose label is exactly `answer` (stored, read with `readAskDetails`); null when it has none: the question has no details, the answer is not one of its suggestions as written, or that suggestion has no second line. */
@@ -49,15 +56,17 @@ export function transcriptOf(rows: Pick<MessageRow, 'role' | 'text' | 'dimension
 }
 
 /**
- * Says Studio's question: the lead is streamed line by line, the question is kept as a message with its pieces (`add`), and `question.done`
- * carries them all, the question's own words in `text`. A question with no lead streams nothing.
+ * Says Studio's question: the lead is streamed line by line, then `save` writes what the answer wrote to the brief, then the question is kept as a message with its
+ * pieces (`add`), and `question.done` carries them all, the question's own words in `text`. A question with no lead streams nothing. The brief is written just before the
+ * message is: a page that joins the run reads a brief that has the run's patches only once the question is on its way, so it never sees the one without the other for long.
  */
 export async function sayAsked<M extends { id: string }>(
   add: (m: { role: 'STUDIO'; text: string; dimension: string; suggestions: string[]; label: string; about: string; lead: string[]; details: (string | null)[] | null }) => Promise<M>,
-  asked: Asked<string>, emit: (e: InterviewEvent) => void,
+  asked: Asked<string>, emit: (e: InterviewEvent) => void, save?: () => Promise<unknown>,
 ) {
   const { question: text, lead, dimension, suggestions, details, label, about } = asked;
   if (lead.length) await streamQuestion(emit, lead.join('\n'));
+  await save?.();
   const msg = await add({ role: 'STUDIO', text, dimension, suggestions, label, about, lead, details });
   // the dimension is a website's too (the page only reads its words), so the event's own type is not narrowed to an app's
   emit({ type: 'question.done', id: msg.id, dimension, suggestions, label, about, text, ...(lead.length ? { lead } : {}), ...(details ? { details } : {}) } as InterviewEvent);
@@ -75,7 +84,7 @@ export function readPick(raw: unknown): AnswerPick | null {
  * Applies the effects of a picked suggestion before the turn runs (item 5). It does so only when the pick is what it says: the question
  * the answer replies to is the latest STUDIO message and `pick.message`, the answer's words are that message's suggestion as written, its
  * stored effects have a set for it, and the brief takes that set (`write`: a conflict, a refusal or a busy brief makes it not apply, which
- * is no error). Then the patches are emitted at once and the message's effects are cleared, so a retry of a turn that failed does not
+ * is no error). Then the patches are emitted at once, flagged `saved` (the brief has them already), and the message's effects are cleared, so a retry of a turn that failed does not
  * apply them twice. Returns what was applied, or null: the answer is then read as typed, as it always was.
  * `rows`: the project's messages in order, the answer (the person's last message) last.
  */
@@ -95,7 +104,7 @@ export async function applyPick(
     log((e as Error).message);
     return null;
   }
-  for (const p of applied) emit({ type: 'brief.patch', ...p });
+  for (const p of applied) emit({ type: 'brief.patch', ...p, saved: true });   // the brief has them: a page that joins the run reads it so, and does not apply them again
   await db.message.update({ where: { id: question.id }, data: { effects: Prisma.DbNull } });
   return { option: pick.option, applied };
 }
@@ -104,7 +113,7 @@ export async function applyPick(
 export type Hooks<A> = { ask?: (asked: A, patches: BriefPatch[]) => Promise<void>; effects?: (raw: unknown) => Promise<void> };
 
 /**
- * The hooks of a turn (an app's and a website's alike): the question comes first (`ask`: the patches so far are saved, the question is streamed and kept as
+ * The hooks of a turn (an app's and a website's alike): the question comes first (`ask`: the question's lead is streamed, the patches so far are saved, the question is kept as
  * a message), the previews after it (`effects`: stored on the message, then sent). `message` is the question once it is kept.
  *
  * A previews' storage that fails once the question is saved is no failed turn: it is logged, with the message's id, and nothing is sent (the page has the
@@ -113,7 +122,8 @@ export type Hooks<A> = { ask?: (asked: A, patches: BriefPatch[]) => Promise<void
 export function questionHooks<A, M extends { id: string; suggestions: unknown }>(o: {
   /** Saves the patches written before the question; throws what `saveTurn` says when the brief will not take them. */
   write: (patches: BriefPatch[]) => Promise<unknown>;
-  say: (asked: A) => Promise<M>;
+  /** Streams the lead, calls `save` (the patches written before the question), keeps the question as a message and says it is done. */
+  say: (asked: A, save: () => Promise<unknown>) => Promise<M>;
   setEffects: (id: string, effects: AnswerEffects) => Promise<void>;
   emit: (e: InterviewEvent) => void;
   log: (message: string) => void;
@@ -122,8 +132,8 @@ export function questionHooks<A, M extends { id: string; suggestions: unknown }>
   const hooks: Hooks<A> = {
     ask: async (asked, patches) => {
       // The patches were validated by the interviewer against the same schema; persist them in one go.
-      if (patches.length) await saveTurn(() => o.write(patches), (why) => o.log(`could not save the interview's patches: ${why}`));
-      message = await o.say(asked);
+      const save = async () => { if (patches.length) await saveTurn(() => o.write(patches), (why) => o.log(`could not save the interview's patches: ${why}`)); };
+      message = await o.say(asked, save);
     },
     effects: async (raw) => {
       const kept = message;

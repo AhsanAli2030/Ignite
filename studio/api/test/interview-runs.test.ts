@@ -236,6 +236,17 @@ test('an answer right after the question is not refused, though the first turn i
   await c.edit(user, 'harbour', { text: 'cut it' }, response().res);
 });
 
+test('a stream that cannot be opened still ends the run: the project is not left saying thinking, and the next answer is not refused', async () => {
+  const { c, runs, stored } = controller();
+  const broken = response();
+  (broken.res as unknown as { flushHeaders: () => void }).flushHeaders = () => { throw new Error('the socket is gone'); };
+  const e = await c.answer(user, 'harbour', { text: 'yes' }, {} as never, broken.res).then(() => null, (x: Error) => x);
+  expect(e?.message).toBe('the socket is gone');   // the request is answered with the failure
+  expect(runs.live('p1')).toBeNull();
+  await c.answer(user, 'harbour', { text: 'again' }, {} as never, response().res);   // not 409
+  expect(stored).toEqual(['yes', 'again']);
+});
+
 test('the stream route is the run’s events and then its end, and a project with no run ends at once with nothing', async () => {
   const { c, runs } = controller();
   const none = response();

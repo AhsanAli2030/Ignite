@@ -123,7 +123,7 @@ export class InterviewService {
    * it replies to; its stored effects are applied first when they still apply (see `applyPick`), and the interviewer is told.
    *
    * The question is saved and sent the moment the interviewer asks it, while it is still writing the previews (item 5): the patches
-   * so far are saved first, then the lead is streamed, then the message is kept and `question.done` sent; the previews are stored and sent when they come.
+   * so far are saved after the lead is streamed and just before the message is kept, then `question.done` is sent; the previews are stored and sent when they come.
    * The interviewer's thoughts and notes are relayed as they come and never saved.
    */
   async turn(project: ProjectRow, emit: (e: InterviewEvent) => void, signal?: AbortSignal, pick?: AnswerPick | null) {
@@ -145,7 +145,7 @@ export class InterviewService {
     const transcript = transcriptOf(rows.slice(0, -1));
     const asking = questionHooks<Asked, MessageRow>({
       write: (patches) => this.projects.writeBrief(project, { patches }),
-      say: (asked) => this.say(project, asked, emit),
+      say: (asked, save) => this.say(project, asked, emit, save),
       setEffects: (id, effects) => this.projects.setEffects(id, effects),
       emit,
       log: (why) => this.log.warn(`${why} (${project.slug})`),
@@ -168,8 +168,8 @@ export class InterviewService {
   }
 
   /** Streams Studio's lead, keeps the question with its pieces as a message and says it is done. */
-  private say(project: ProjectRow, asked: Asked, emit: (e: InterviewEvent) => void) {
-    return sayAsked((m) => this.projects.addMessage(project.id, m), asked, emit);
+  private say(project: ProjectRow, asked: Asked, emit: (e: InterviewEvent) => void, save?: () => Promise<unknown>) {
+    return sayAsked((m) => this.projects.addMessage(project.id, m), asked, emit, save);
   }
 
   /**

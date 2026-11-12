@@ -89,7 +89,7 @@ export class ProjectsService implements OnModuleInit {
   /** Each project's tile picture, drawn again only when its brief or plan files change. */
   private readonly pictures = new PictureCache(undefined, (slug, e) => this.log.warn(`no tile picture for "${slug}": ${e instanceof Error ? e.message.slice(0, 200) : e}`));
 
-  constructor(private readonly prisma: PrismaService, private readonly preview: PreviewService, private readonly usage: UsageService, private readonly runs: InterviewRuns = new InterviewRuns()) {}
+  constructor(private readonly prisma: PrismaService, private readonly preview: PreviewService, private readonly usage: UsageService, private readonly runs: InterviewRuns) {}
 
   /**
    * Projects created before slugs became one word (the generator's app name) can never pass

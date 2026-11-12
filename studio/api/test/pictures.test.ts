@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PictureCache } from '../src/studio/pictures';
+import { InterviewRuns } from '../src/studio/interview-runs';
 import { ProjectsService } from '../src/studio/projects.service';
 import type { TilePicture } from '../src/studio/shared';
 import { BRIEFS } from '../../web/src/lib/mock/studio/fixtures';
@@ -187,7 +188,7 @@ describe('ProjectsService.list', () => {
   };
   const preview = { isRunning: () => true, reachable: async () => true, hasSnap: () => true, snap: () => undefined, thumb: () => null, touch: () => undefined };
   const usage = { totals: async () => new Map<string, number>() };
-  const svc = new ProjectsService(prisma as never, preview as never, usage as never);
+  const svc = new ProjectsService(prisma as never, preview as never, usage as never, new InterviewRuns());
   Object.assign(svc, { pictures: new PictureCache(roots) });
   const admin = { id: 'u1', role: 'ADMIN' } as never;
 

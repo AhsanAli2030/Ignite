@@ -2,6 +2,8 @@ import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { FIRST_QUESTION, ProjectsService } from '../src/studio/projects.service';
 import { SITE_FIRST_QUESTION } from '../src/studio/site/site-interview.service';
 import { interviewErrorEvent } from '../src/studio/interview-error';
+import { sayAsked, transcriptOf } from '../src/studio/interview-ask';
+import { InterviewRuns } from '../src/studio/interview-runs';
 import { briefSchema, emptyBrief, emptySiteBrief } from '../src/studio/shared';
 import { asked, events, install, msg, reset, run, world } from './interview-harness';
 
@@ -164,6 +166,36 @@ describe('what Studio says while it works, and the question in pieces', () => {
     expect(w.created[0]).toMatchObject({ text: 'What must never happen?', lead, details });
   });
 
+  test('a lead of more than three lines says the rest in its third: nothing the question rests on is dropped', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    const lead = ['One.', 'Two.', 'Three.', ' Four. ', 'Five.'];
+    run.lines = [{ ...ask, suggestions: ['A', 'B'], lead }];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    const joined = ['One.', 'Two.', 'Three. Four. Five.'];
+    expect(said(got, 'question.delta').map((e) => (e as { text: string }).text).join('')).toBe(joined.join('\n'));
+    expect(got.at(-1)).toMatchObject({ type: 'question.done', lead: joined });
+    expect(w.created[0]).toMatchObject({ lead: joined });
+    expect(transcriptOf([...asked.slice(0, 3), { ...msg('STUDIO', 'What must never happen?', 3), lead: w.created[0].lead } as never])[3]).toMatchObject({ lead: joined });   // the interviewer reads it back
+  });
+
+  test('the lead is said first, then the brief is written, then the question is kept and done: a page that joins sees the question with the patches', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [patch, { ...ask, suggestions: ['A', 'B'], lead: ['One.', 'Two.'] }];
+    const seen: { type: string; rev: number; made: number }[] = [];
+    await w.svc().turn(w.project, (e) => { seen.push({ type: e.type, rev: w.brief.rev, made: w.created.length }); });
+    const at = (t: string) => seen.filter((s) => s.type === t);
+    expect(at('question.delta').length).toBeGreaterThan(0);
+    expect(at('question.delta').every((s) => s.rev === 0 && s.made === 0)).toBe(true);   // nothing is written while the lead is said
+    expect(at('question.done')).toEqual([{ type: 'question.done', rev: 1, made: 1 }]);   // both are by the time it is done
+  });
+
+  test('sayAsked writes the brief between the lead and the message', async () => {
+    const order: string[] = [];
+    await sayAsked(async () => { order.push('message'); return { id: 'm1' }; }, { question: 'Q?', lead: ['One.'], dimension: 'rules', suggestions: ['A'], details: null, label: '', about: '' }, (e) => { order.push(e.type); }, async () => { order.push('brief'); });
+    expect(order).toEqual(['question.delta', 'brief', 'message', 'question.done']);
+  });
+
   test('a lead or details that are not whole are dropped, and the question is still asked', async () => {
     const w = world('APP', asked.slice(0, 3), emptyBrief());
     run.lines = [{ ...ask, suggestions: ['A', 'B'], lead: ['one', '', 'three'], details: [null, null] }];
@@ -240,7 +272,7 @@ describe('what Studio says while it works, and the question in pieces', () => {
   });
 
   test('a stored lead or details that are not a lead or details are served as null, a good one as it is', () => {
-    const projects = new ProjectsService({} as never, {} as never, {} as never);
+    const projects = new ProjectsService({} as never, {} as never, {} as never, new InterviewRuns());
     const row = { ...msg('STUDIO', 'Who signs?', 1), suggestions: ['One', 'Two'] };
     expect(projects.messageView({ ...row, lead: 'x', details: { a: 1 } } as never)).toMatchObject({ lead: null, details: null });
     expect(projects.messageView({ ...row, lead: ['Said first.', ''], details: ['only one'] } as never)).toMatchObject({ lead: null, details: null });

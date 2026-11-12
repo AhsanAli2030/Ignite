@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { AssetsService } from '../src/studio/assets.service';
+import { InterviewRuns } from '../src/studio/interview-runs';
 import { ProjectsService } from '../src/studio/projects.service';
 import { SiteService } from '../src/studio/site/site.service';
 import { DEPTH_QUESTIONS, SITE_DEPTH_QUESTIONS, emptyBrief, emptySiteBrief } from '../src/studio/shared';
@@ -25,7 +26,7 @@ function fake(kind: 'APP' | 'SITE', briefs: ReturnType<typeof row>[], rows: { ro
     brief: { findMany: async () => briefs },
     message: { findMany: async (q: unknown) => { asked.push(q); return rows; } },   // the messages, in the order asked for
   };
-  const projects = new ProjectsService(prisma as never, {} as never, {} as never);
+  const projects = new ProjectsService(prisma as never, {} as never, {} as never, new InterviewRuns());
   const sites = new SiteService(prisma as never, projects, new AssetsService());
   const admin = { id: 'u1', role: 'ADMIN' } as never;
   return { asked, app: () => projects.briefView(admin, 'leftapp'), site: () => sites.briefView(project('SITE') as never) };
@@ -85,7 +86,7 @@ describe('GET messages: the label and what it is about', () => {
     { id: 'm2', projectId: 'p1', role: 'PERSON', text: 'The patient', dimension: null, suggestions: null, label: null, about: null, createdAt: now },
     { id: 'm3', projectId: 'p1', role: 'STUDIO', text: 'Anything else?', dimension: 'purpose', suggestions: [], createdAt: now },   // a row from before the columns
   ];
-  const projects = new ProjectsService({ project: { findFirst: async () => project('APP') }, message: { findMany: async () => rows } } as never, {} as never, {} as never);
+  const projects = new ProjectsService({ project: { findFirst: async () => project('APP') }, message: { findMany: async () => rows } } as never, {} as never, {} as never, new InterviewRuns());
 
   test('every message carries both, null when it has none (a question from before them too)', async () => {
     const out = await projects.messages({ id: 'u1', role: 'ADMIN' } as never, 'leftapp');
@@ -94,7 +95,7 @@ describe('GET messages: the label and what it is about', () => {
 
   test('a question is made with them, and without them (empty is null, not an empty string)', async () => {
     const made: unknown[] = [];
-    const p = new ProjectsService({ message: { create: async (a: { data: unknown }) => { made.push(a.data); return {}; } }, project: { update: async () => ({}) } } as never, {} as never, {} as never);
+    const p = new ProjectsService({ message: { create: async (a: { data: unknown }) => { made.push(a.data); return {}; } }, project: { update: async () => ({}) } } as never, {} as never, {} as never, new InterviewRuns());
     await p.addMessage('p1', { role: 'STUDIO', text: 'Q?', dimension: 'rules', suggestions: [], label: 'Q?', about: 'page:today' });
     await p.addMessage('p1', { role: 'STUDIO', text: 'Q?', dimension: 'rules', suggestions: [], label: '', about: '' });
     await p.addMessage('p1', { role: 'PERSON', text: 'A' });

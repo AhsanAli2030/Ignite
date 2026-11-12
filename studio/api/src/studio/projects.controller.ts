@@ -17,7 +17,7 @@ import type { InterviewEvent } from './shared';
 import { SITE_FIRST_QUESTION, SiteInterviewService } from './site/site-interview.service';
 import { SiteService } from './site/site.service';
 import { SpecService } from './spec.service';
-import { openSse } from './sse';
+import { openSse, type Sse } from './sse';
 import { UsageService } from './usage.service';
 
 /** /apis/v1/studio/projects — projects, the interview, briefs, builds, spec and preview of each. */
@@ -63,17 +63,19 @@ export class ProjectsController {
    * through the run's own stream); a write to a closed stream is dropped, and the service's time limit still ends a run that hangs.
    */
   private async pipeRun(res: Response, run: ReturnType<InterviewRuns['begin']>, go: (emit: (e: InterviewEvent) => void) => Promise<unknown>) {
-    const sse = openSse(res);
+    let sse: Sse | undefined;
     const emit = (e: InterviewEvent) => {
       run.emit(e);
-      sse.send(e);
+      sse?.send(e);
     };
     try {
+      sse = openSse(res);   // inside the try: whatever goes wrong from here on, `finally` ends the run, or the project would answer 409 and say `thinking` until a restart
       await go(emit);
     } catch (e) {
+      if (!sse) throw e;   // the stream never opened: there is nothing to say it to, and the request is answered with the failure
       emit(interviewErrorEvent(e));
     } finally {
-      sse.end();
+      sse?.end();
       run.end();
     }
   }
