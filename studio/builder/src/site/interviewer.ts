@@ -19,16 +19,17 @@
  * `--mode edit` (see ../interviewer.ts): the person wrote something into the brief. The input is { brief, version, transcript, edit, open };
  * the model gets update_brief only and asks nothing, so the question on the screen stays unanswered. Exit 0 when the run ends, 2 when it failed having
  * recorded nothing.
- * Auth follows STUDIO_CLAUDE_AUTH (src/auth.ts): by default the Claude subscription logged in here.
+ * Auth follows STUDIO_CLAUDE_AUTH (src/auth.ts): by default the Claude subscription logged in here, through Claude Code; with a key, the Claude API (src/engine.ts).
+ * Besides those lines it prints {type:'thinking', text}: the newest whole sentence of the model's thinking, at most one every 900 ms.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { ASK_LIMITS, NOTE_MAX, SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, applySitePatch, heldTwins, keepDepth, overLimit, previewEffects, sayable, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, spendOf, type BriefPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
-import { authProblem, claudeEnv } from '../auth.ts';
-import { effort, model, modelProblem } from '../models.ts';
+import { ASK_LIMITS, NOTE_MAX, SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, applySitePatch, heldTwins, keepDepth, overLimit, previewEffects, sayable, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, type BriefPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { authProblem } from '../auth.ts';
+import { engineFor, engineTool } from '../engine.ts';
+import { modelProblem } from '../models.ts';
 import { supportedFonts } from '../fonts.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -183,7 +184,7 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
   let given = 0, shownAt: number[] = [];   // the list the model gave ask (its length) and where each shown one stood in it: preview_answers names a suggestion by that index
   let recorded = 0;
 
-  const updateBrief = tool(
+  const updateBrief = engineTool(
     'update_brief',
     `Apply changes to the site Brief. A patch sets the value at a dot path ("-" appends to an array; value_json is the new value as JSON text), or with op "remove" takes out the list item at the path whose words are \`match\` (a question, a motion idea, a page’s section), or an object key; with no match it takes out the item at that index. Also an optional \`note\`: at most ${ASK_LIMITS.noteWords} words and ${NOTE_MAX} characters, in the person’s words, saying what you just wrote down ("Home, Work and Contact are planned"); the person sees it. Returns the new coverage, the current interview stage and its focus, and any lint problems.`,
     { patches: z.array(z.object({ path: z.string().min(1), op: z.enum(['set', 'remove']).optional(), value_json: z.string().optional(), match: z.string().optional() })), note: z.string().optional() },
@@ -238,7 +239,7 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
   let topicRejected = false;
   let previewed = false;
 
-  const ask = tool(
+  const ask = engineTool(
     'ask',
     `Finish the turn: the one next question, written in pieces. \`lead\` (optional): up to ${ASK_LIMITS.leadLines} short lines of at most ${ASK_LIMITS.leadWords} words each, said before the question (what you just wrote down, the case, or what you propose). \`question\`: one sentence of at most ${ASK_LIMITS.questionWords} words, about one topic. The \`dimension\` it is about. \`suggestions\`: 2–${ASK_LIMITS.suggestionsMax} ready-to-send answers, each a \`label\` of at most ${ASK_LIMITS.labelWords} words and, only when it helps, a \`detail\` (a second line of at most ${ASK_LIMITS.detailWords} words saying what the answer means). Plain words, no preamble. Also its \`label\`: 2–5 words ending in "?", what the map says beside the page it is about ("The address for Visit?"), and what it is \`about\`: page:<page key> (leave it out when it is about no page).`,
     { lead: z.array(z.string()).optional(), question: z.string(), dimension: z.enum(DIMENSION_KEYS), suggestions: z.array(z.object({ label: z.string(), detail: z.string().optional() })), label: z.string().optional(), about: z.string().optional() },
@@ -296,7 +297,7 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
   );
 
   const toolPatch = z.object({ path: z.string().min(1), op: z.enum(['set', 'remove']).optional(), value_json: z.string().optional(), match: z.string().optional() });
-  const previewAnswers = tool(
+  const previewAnswers = engineTool(
     'preview_answers',
     'After ask: for each suggestion you can predict, exactly the update_brief patches you would make if the person sent that suggestion as written (`suggestion` is its index in the list you gave ask, from 0). The person sees each effect on the map when they point at that answer, and picking it applies those patches as written. Skip a suggestion you cannot predict. Call it once; the turn is over after it.',
     { effects: z.array(z.object({ suggestion: z.number().int(), patches: z.array(toolPatch) })) },
@@ -331,45 +332,25 @@ async function main() {
   const abort = new AbortController();
   for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => abort.abort());
 
-  const options: Options = {
-    model: model('INTERVIEW'),
-    cwd: process.cwd(),
-    settingSources: [], // no CLAUDE.md, no project settings: the interviewer's rules are its own
-    systemPrompt: edit ? SYSTEM + EDIT_ADDENDUM : SYSTEM,
-    tools: [], // no built-in tools at all — only the ones below
-    // an edit gets update_brief only: with no ask to call, it cannot ask anything
-    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: edit ? [tools.updateBrief] : [tools.updateBrief, tools.ask, tools.previewAnswers] }) },
-    allowedTools: edit ? ['mcp__studio__update_brief'] : ['mcp__studio__update_brief', 'mcp__studio__ask', 'mcp__studio__preview_answers'],
-    strictMcpConfig: true,
-    permissionMode: 'default',
-    thinking: { type: 'adaptive' },
-    effort: effort('INTERVIEW'),
+  // An edit gets update_brief only: with no ask to call, it cannot ask anything. Nor is it ever "done" early: it ends when the model stops, so a second update_brief (for a problem the first reports) is not lost.
+  const res = await engineFor()({
+    system: edit ? SYSTEM + EDIT_ADDENDUM : SYSTEM,
+    prompt: edit ? editContext(initial, input.version, input.transcript, input.edit, input.open) : context(initial, input.version, input.transcript, input.answer, input.picked, input.answerDetail),
+    tools: edit ? [tools.updateBrief] : [tools.updateBrief, tools.ask, tools.previewAnswers],
     maxTurns: edit ? 4 : 10,
-    abortController: abort,
-    env: claudeEnv(),
-  };
-
-  let failed = false;
-  try {
-    const prompt = edit ? editContext(initial, input.version, input.transcript, input.edit, input.open) : context(initial, input.version, input.transcript, input.answer, input.picked, input.answerDetail);
-    for await (const m of query({ prompt, options })) {
-      if (m.type === 'result') {
-        out({ type: 'usage', turns: m.num_turns, costUsd: m.total_cost_usd, spend: spendOf(m.modelUsage) });
-        if (m.subtype !== 'success' && (edit ? !tools.recorded : !tools.asked)) {
-          failed = true;
-          out({ type: 'error', message: `The interviewer stopped before ${edit ? 'it read the change' : 'asking the next question'}. ${AGAIN}` });
-        }
-      }
-    }
-  } catch (e) {
-    if (abort.signal.aborted) process.exit(2);
-    const msg = (e as Error).message ?? String(e);
-    log(msg);
-    out({ type: 'error', message: /login|auth|credential|401|403/i.test(msg)
-      ? 'Claude Code isn’t signed in on this machine. Run `claude` in a terminal and /login with your Claude account, then try again.'
-      : `The interview stopped unexpectedly. ${AGAIN}` });
+    signal: abort.signal,
+    onThinking: (text) => out({ type: 'thinking', text }),
+    done: () => !edit && tools.asked && tools.previewed,
+  });
+  if (abort.signal.aborted) process.exit(2);
+  if (res.turns > 0) out({ type: 'usage', turns: res.turns, costUsd: res.costUsd, spend: res.spend });
+  if (res.stopped === 'auth' || res.stopped === 'error') {
+    log(res.message ?? res.stopped);
+    out({ type: 'error', message: res.stopped === 'auth' ? res.message : `The interview stopped unexpectedly. ${AGAIN}` });
     process.exit(1);
   }
+  const failed = !res.ok && (edit ? !tools.recorded : !tools.asked);
+  if (failed) out({ type: 'error', message: `The interviewer stopped before ${edit ? 'it read the change' : 'asking the next question'}. ${AGAIN}` });
   process.exit(edit ? (failed ? 2 : 0) : tools.asked ? 0 : 2);
 }
 

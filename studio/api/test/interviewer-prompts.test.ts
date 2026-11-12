@@ -78,7 +78,8 @@ describe.each([
   test('a turn’s model gets preview_answers beside the other two, and an edit’s gets update_brief alone', () => {
     const text = builder(source);
     expect(text).toContain('tools: edit ? [tools.updateBrief] : [tools.updateBrief, tools.ask, tools.previewAnswers]');
-    expect(text).toContain("allowedTools: edit ? ['mcp__studio__update_brief'] : ['mcp__studio__update_brief', 'mcp__studio__ask', 'mcp__studio__preview_answers']");
+    // Claude Code is allowed exactly the tools it is given (engine.ts), so an edit's one tool is the only one it may call.
+    expect(builder('src/engine.ts')).toContain('allowedTools: r.tools.map((t) => `mcp__studio__${t.name}`)');
     expect(text).toContain('Use only update_brief: there is no ask and no preview_answers this turn.');
   });
 });

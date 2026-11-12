@@ -1,0 +1,237 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import Anthropic from '@anthropic-ai/sdk';
+import { z } from 'zod';
+import { engineFor, engineTool, runClaudeApi, runClaudeCode, type EngineRun, type ToolReply } from '../../builder/src/engine';
+import { interviewTools as appTools } from '../../builder/src/interviewer';
+import { interviewTools as siteTools } from '../../builder/src/site/interviewer';
+import { emptyBrief, emptySiteBrief } from '../src/studio/shared';
+
+/**
+ * The interview on the Claude API, with no network: a real client whose `fetch` is a stub that answers with streamed replies as the API sends
+ * them, so the SDK's own stream reader, tool runner and error classes are what run. A thought's pieces carry a clock step between them.
+ */
+const saved = { ...process.env };
+beforeEach(() => Object.assign(process.env, { STUDIO_MODEL_INTERVIEW: 'model-interview', STUDIO_EFFORT_INTERVIEW: 'medium' }));
+afterEach(() => { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved); });
+
+type Step = Record<string, unknown> | (() => void);
+type Block = { tool: string; input: unknown } | { think: (string | (() => void))[] } | { text: string };
+type Tokens = { input?: number; output?: number; cacheRead?: number; cacheWrite?: number };
+
+/** One reply of the model, as the events of a streamed response. */
+function reply(blocks: Block[], stop: string, t: Tokens = {}): Step[] {
+  const steps: Step[] = [{ type: 'message_start', message: { id: 'msg_1', type: 'message', role: 'assistant', model: 'model-interview', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: t.input ?? 0, output_tokens: 1, cache_read_input_tokens: t.cacheRead ?? 0, cache_creation_input_tokens: t.cacheWrite ?? 0 } } }];
+  blocks.forEach((b, index) => {
+    if ('think' in b) {
+      steps.push({ type: 'content_block_start', index, content_block: { type: 'thinking', thinking: '', signature: '' } });
+      for (const p of b.think) steps.push(typeof p === 'function' ? p : { type: 'content_block_delta', index, delta: { type: 'thinking_delta', thinking: p } });
+    } else if ('tool' in b) {
+      steps.push({ type: 'content_block_start', index, content_block: { type: 'tool_use', id: `toolu_${index + 1}`, name: b.tool, input: {} } });
+      steps.push({ type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(b.input) } });
+    } else {
+      steps.push({ type: 'content_block_start', index, content_block: { type: 'text', text: '' } });
+      steps.push({ type: 'content_block_delta', index, delta: { type: 'text_delta', text: b.text } });
+    }
+    steps.push({ type: 'content_block_stop', index });
+  });
+  steps.push({ type: 'message_delta', delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: t.output ?? 0 } }, { type: 'message_stop' });
+  return steps;
+}
+
+/** A streamed response that gives one step each time the reader asks (so a clock step runs between two events, not before the first is handled). */
+function streamed(steps: Step[]): Response {
+  const enc = new TextEncoder();
+  let i = 0;
+  return new Response(new ReadableStream({
+    pull(c) {
+      while (i < steps.length) {
+        const s = steps[i++];
+        if (typeof s === 'function') { s(); continue; }
+        c.enqueue(enc.encode(`event: ${s.type}\ndata: ${JSON.stringify(s)}\n\n`));
+        return;
+      }
+      c.close();
+    },
+  }, { highWaterMark: 0 }), { headers: { 'content-type': 'text/event-stream' } });
+}
+
+const failure = (status: number, type: string, message: string) => new Response(JSON.stringify({ type: 'error', error: { type, message } }), { status, headers: { 'content-type': 'application/json' } });
+
+/** A client that answers the nth request with the nth reply (the last one again after that), and the requests it was sent. */
+function stub(replies: (() => Response)[], retries = 0) {
+  const sent: any[] = [];
+  const fetch = async (_url: unknown, init?: { body?: unknown }) => { sent.push(JSON.parse(String(init?.body))); return (replies[sent.length - 1] ?? replies.at(-1)!)(); };
+  return { sent, client: new Anthropic({ apiKey: 'test-key', fetch: fetch as never, maxRetries: retries }) };
+}
+const say = (steps: Step[]) => () => streamed(steps);
+
+const note = (seen: string[], over: Partial<ToolReply> = {}) => engineTool('note', 'Writes a note.', { text: z.string() }, async ({ text }) => { seen.push(text); return { content: [{ type: 'text', text: `noted ${text}` }], ...over }; });
+const run = (over: Partial<EngineRun> = {}): EngineRun => ({ system: 'Be brief.', prompt: 'Hello', tools: [], maxTurns: 10, signal: new AbortController().signal, onThinking: () => undefined, done: () => false, ...over });
+
+describe('the Claude API engine', () => {
+  test('a reply that calls a tool and one that ends: the handler runs once, the turns and tokens are summed under the model, and the request is what was asked for', async () => {
+    const seen: string[] = [];
+    const { sent, client } = stub([
+      say(reply([{ tool: 'note', input: { text: 'a' } }], 'tool_use', { input: 100, output: 30, cacheRead: 50, cacheWrite: 20 })),
+      say(reply([{ text: 'Done.' }], 'end_turn', { input: 150, output: 10 })),
+    ]);
+    const res = await runClaudeApi(run({ tools: [note(seen)] }), client);
+    expect(seen).toEqual(['a']);
+    expect(res).toEqual({ ok: true, turns: 2, spend: [{ model: 'model-interview', input: 250, output: 40, cacheRead: 50, cacheWrite: 20, costUsd: 0 }], costUsd: null });
+    expect(sent).toHaveLength(2);
+    const [first, second] = sent;
+    expect(first).toMatchObject({ model: 'model-interview', stream: true, thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: 'medium' }, messages: [{ role: 'user', content: 'Hello' }] });
+    expect(first.system).toEqual([{ type: 'text', text: 'Be brief.', cache_control: { type: 'ephemeral', ttl: '1h' } }]);
+    expect(first.tools).toMatchObject([{ name: 'note', description: 'Writes a note.', input_schema: { type: 'object', properties: { text: { type: 'string' } } } }]);
+    expect(first.tool_choice).toBeUndefined();   // the model chooses
+    expect(first.thread).toBeUndefined();
+    expect(second.messages.at(-1)).toMatchObject({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'noted a' }] });
+  });
+
+  test('a handler that says it failed is told to the model as a failed call, with its words', async () => {
+    const { sent, client } = stub([say(reply([{ tool: 'note', input: { text: 'a' } }], 'tool_use')), say(reply([{ text: 'Done.' }], 'end_turn'))]);
+    await runClaudeApi(run({ tools: [note([], { isError: true })] }), client);
+    expect(JSON.stringify(sent[1].messages.at(-1))).toContain('"is_error":true');
+    expect(JSON.stringify(sent[1].messages.at(-1))).toContain('noted a');
+  });
+
+  test('the cost is the price table applied to the summed tokens, and null for a model with no price', async () => {
+    process.env.STUDIO_MODEL_INTERVIEW = 'claude-sonnet-5-5';
+    const { client } = stub([say(reply([{ text: 'Done.' }], 'end_turn', { input: 1_000_000, output: 100_000, cacheRead: 1_000_000, cacheWrite: 500_000 }))]);
+    const res = await runClaudeApi(run(), client);
+    expect(res.costUsd).toBeCloseTo(2 + 1 + 0.1 + 2, 6);   // input $2, output $10, cache read $0.10, cache write $4, per million
+    expect(res.spend[0].costUsd).toBeCloseTo(5.1, 6);
+  });
+
+  describe('thoughts', () => {
+    test('the newest whole sentence is said, and the one after it when 900 ms have passed', async () => {
+      let t = 0;
+      const said: [string, number][] = [];
+      const { client } = stub([say(reply([{ think: ['One. Two', () => { t = 900; }, '. Three.'] }], 'end_turn'))]);
+      await runClaudeApi(run({ onThinking: (s) => said.push([s, t]) }), client, () => t);
+      expect(said).toEqual([['One.', 0], ['Three.', 900]]);
+    });
+
+    test('a sentence that ends sooner than 900 ms after the last is not said then, but the newest is, once the time has passed', async () => {
+      let t = 0;
+      const said: [string, number][] = [];
+      const { client } = stub([say(reply([{ think: ['One. Two', () => { t = 300; }, '. Three.', () => { t = 1000; }, ' Four'] }], 'end_turn'))]);
+      await runClaudeApi(run({ onThinking: (s) => said.push([s, t]) }), client, () => t);
+      expect(said).toEqual([['One.', 0], ['Three.', 1000]]);
+    });
+
+    test('a sentence about the tools is not said', async () => {
+      let t = 0;
+      const said: string[] = [];
+      const { client } = stub([say(reply([{ think: ['I will call update_brief now. ', () => { t = 1000; }, 'The shop opens daily. '] }], 'end_turn'))]);
+      await runClaudeApi(run({ onThinking: (s) => said.push(s) }), client, () => t);
+      expect(said).toEqual(['The shop opens daily.']);
+    });
+  });
+
+  test('a reply that stops with a refusal ends the run before any tool in it runs', async () => {
+    const seen: string[] = [];
+    const { sent, client } = stub([say(reply([{ tool: 'note', input: { text: 'half' } }], 'refusal', { input: 10, output: 2 }))]);
+    const res = await runClaudeApi(run({ tools: [note(seen)] }), client);
+    expect(res).toMatchObject({ ok: false, stopped: 'refusal', turns: 1 });
+    expect(seen).toEqual([]);
+    expect(sent).toHaveLength(1);
+  });
+
+  test('a reply that was cut short runs no tool and is an error', async () => {
+    const seen: string[] = [];
+    const { client } = stub([say(reply([{ tool: 'note', input: { text: 'half' } }], 'max_tokens'))]);
+    expect(await runClaudeApi(run({ tools: [note(seen)] }), client)).toMatchObject({ ok: false, stopped: 'error' });
+    expect(seen).toEqual([]);
+  });
+
+  test('a refused key ends the run with what to do, and is asked once, never again', async () => {
+    const { sent, client } = stub([() => failure(401, 'authentication_error', 'invalid x-api-key')], 2);
+    const res = await runClaudeApi(run(), client);
+    expect(res).toMatchObject({ ok: false, stopped: 'auth', turns: 0, message: 'The Claude API key was refused. Check ANTHROPIC_API_KEY in studio/api/.env.' });
+    expect(sent).toHaveLength(1);
+  });
+
+  test('any other error from the API ends the run as an error, with its words', async () => {
+    const { client } = stub([() => failure(400, 'invalid_request_error', 'the request was no good')]);
+    const res = await runClaudeApi(run(), client);
+    expect(res).toMatchObject({ ok: false, stopped: 'error' });
+    expect(res.message).toContain('the request was no good');
+  });
+
+  test('a run that is stopped ends quietly as an error, and never reaches a model turn', async () => {
+    const stop = new AbortController();
+    const { sent, client } = stub([() => { stop.abort(); throw new DOMException('aborted', 'AbortError'); }]);
+    const res = await runClaudeApi(run({ signal: stop.signal }), client);
+    expect(res).toMatchObject({ ok: false, stopped: 'error', turns: 0 });
+    expect(sent).toHaveLength(1);
+  });
+
+  test('it ends when done is true after a turn: no model turn is wasted on a closing word', async () => {
+    const seen: string[] = [];
+    const { sent, client } = stub([say(reply([{ tool: 'note', input: { text: 'a' } }], 'tool_use')), say(reply([{ text: 'Done.' }], 'end_turn'))]);
+    const res = await runClaudeApi(run({ tools: [note(seen)], done: () => seen.length > 0 }), client);
+    expect(res).toMatchObject({ ok: true, turns: 1 });
+    expect(seen).toEqual(['a']);
+    expect(sent).toHaveLength(1);
+  });
+
+  test('it ends at maxTurns with stopped turns when done is still false, and sends no turn past it', async () => {
+    const seen: string[] = [];
+    const { sent, client } = stub([say(reply([{ tool: 'note', input: { text: 'a' } }], 'tool_use'))]);
+    const res = await runClaudeApi(run({ tools: [note(seen)], maxTurns: 2 }), client);
+    expect(res).toMatchObject({ ok: false, stopped: 'turns', turns: 2 });
+    expect(seen).toEqual(['a', 'a']);
+    expect(sent).toHaveLength(2);
+  });
+
+  test('a model that stops without a tool call ends the run, ok', async () => {
+    const { client } = stub([say(reply([{ text: 'Nothing to do.' }], 'end_turn'))]);
+    expect(await runClaudeApi(run(), client)).toMatchObject({ ok: true, turns: 1 });
+  });
+});
+
+describe('the interviewers’ tools on the Claude API', () => {
+  const make = { app: (o: Parameters<typeof appTools>[0]) => appTools(o), site: (o: Parameters<typeof siteTools>[0]) => siteTools(o) };
+  const briefs = { app: () => emptyBrief(), site: () => emptySiteBrief() } as const;
+
+  test.each(['app', 'site'] as const)('the %s interviewer’s three tools go out as tool definitions, each with an object schema', async (kind) => {
+    const tools = make[kind]({ brief: briefs[kind]() as never, transcript: [], out: () => undefined, log: () => undefined });
+    const { sent, client } = stub([say(reply([{ text: 'Done.' }], 'end_turn'))]);
+    await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers] }), client);
+    expect(sent[0].tools.map((t: { name: string }) => t.name)).toEqual(['update_brief', 'ask', 'preview_answers']);
+    for (const t of sent[0].tools) expect(t.input_schema.type).toBe('object');
+    const ask = sent[0].tools[1].input_schema;
+    expect(ask.required).toEqual(['question', 'dimension', 'suggestions']);
+    expect(ask.properties.dimension.enum.length).toBeGreaterThan(3);
+    expect(ask.properties.lead.type).toBe('array');
+  });
+
+  test('a turn through the real tools: patches, then the question and its previews, and it ends when they are out', async () => {
+    const events: Record<string, unknown>[] = [];
+    const tools = appTools({ brief: emptyBrief(), transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
+    const patch = { path: 'rules.-', value_json: JSON.stringify({ text: 'No double bookings', kind: 'validation' }) };
+    const { sent, client } = stub([
+      say(reply([{ tool: 'update_brief', input: { patches: [patch], note: 'Noted as a rule' } }], 'tool_use')),
+      say(reply([{ tool: 'ask', input: { lead: ['Noted.'], question: 'Who may cancel a booking?', dimension: 'rules', suggestions: [{ label: 'Only staff' }, { label: 'The guest too', detail: 'Up to a day before' }] } }, { tool: 'preview_answers', input: { effects: [{ suggestion: 0, patches: [patch] }] } }], 'tool_use')),
+      say(reply([{ text: 'Done.' }], 'end_turn')),
+    ]);
+    const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers], done: () => tools.asked && tools.previewed }), client);
+    expect(res).toMatchObject({ ok: true, turns: 2 });
+    expect(sent).toHaveLength(2);
+    expect(events.map((e) => e.type)).toEqual(['brief.patch', 'coverage', 'ask', 'effects']);
+    expect(events[0]).toMatchObject({ note: 'Noted as a rule' });
+    expect(events[2]).toMatchObject({ question: 'Who may cancel a booking?', lead: ['Noted.'], suggestions: ['Only staff', 'The guest too'], details: [null, 'Up to a day before'] });
+  });
+});
+
+describe('the engine a machine uses', () => {
+  test('a key means the Claude API; otherwise Claude Code on the subscription', () => {
+    process.env.STUDIO_CLAUDE_AUTH = 'api-key';
+    expect(engineFor()).toBe(runClaudeApi);
+    process.env.STUDIO_CLAUDE_AUTH = 'subscription';
+    expect(engineFor()).toBe(runClaudeCode);
+    delete process.env.STUDIO_CLAUDE_AUTH;
+    expect(engineFor()).toBe(runClaudeCode);
+  });
+});
