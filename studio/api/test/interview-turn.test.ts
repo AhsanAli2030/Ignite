@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { FIRST_QUESTION } from '../src/studio/projects.service';
+import { FIRST_QUESTION, ProjectsService } from '../src/studio/projects.service';
 import { SITE_FIRST_QUESTION } from '../src/studio/site/site-interview.service';
 import { interviewErrorEvent } from '../src/studio/interview-error';
 import { briefSchema, emptyBrief, emptySiteBrief } from '../src/studio/shared';
@@ -33,14 +33,13 @@ describe('InterviewService.turn', () => {
     expect(input.edit).toBeUndefined();
   });
 
-  test('relays the patches, saves them once, streams the question word by word and keeps it as Studio’s message', async () => {
+  test('relays the patches, saves them once and keeps the question as Studio’s message; it arrives whole in question.done', async () => {
     const w = world('APP', asked.slice(0, 3), emptyBrief());
     run.lines = [patch, { type: 'coverage', total: 5, byDimension: {}, weakest: null }, ask, usage];
     const { got, emit } = events();
     const msgOut = await w.svc().turn(w.project, emit);
-    expect(got.map((e) => e.type)).toEqual(['brief.patch', 'coverage', ...Array(4).fill('question.delta'), 'question.done']);
-    expect(got.filter((e) => e.type === 'question.delta').map((e) => (e as { text: string }).text).join('')).toBe('What must never happen?');
-    expect(got.at(-1)).toEqual({ type: 'question.done', id: 'm99', dimension: 'rules', suggestions: ['A double booking', 'Decide for me', 'a', 'b'], label: '', about: '' });   // four at most
+    expect(got.map((e) => e.type)).toEqual(['brief.patch', 'coverage', 'question.done']);   // no lead: nothing is streamed
+    expect(got.at(-1)).toEqual({ type: 'question.done', id: 'm99', dimension: 'rules', suggestions: ['A double booking', 'Decide for me', 'a', 'b'], label: '', about: '', text: 'What must never happen?' });   // four at most
     expect(w.created).toEqual([{ role: 'STUDIO', text: 'What must never happen?', dimension: 'rules', suggestions: ['A double booking', 'Decide for me', 'a', 'b'], label: null, about: null }]);
     expect(msgOut.id).toBe('m99');
     expect(briefSchema.parse(w.brief.data).roles).toEqual([role]);
@@ -130,6 +129,84 @@ describe('InterviewService.turn', () => {
   });
 });
 
+describe('what Studio says while it works, and the question in pieces', () => {
+  const thought = (text: string) => ({ type: 'thinking', text });
+  const said = (got: { type: string }[], type: string) => got.filter((e) => e.type === type);
+
+  test('a thought is relayed as interview.thinking; one that names a tool is not', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [thought('Two directors sign above $10,000.'), thought('I will call update_brief with the roles.'), thought('  '), ask];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(said(got, 'interview.thinking')).toEqual([{ type: 'interview.thinking', text: 'Two directors sign above $10,000.' }]);
+  });
+
+  test('a patch carries its note when it is a few plain words; a long or wordy one is dropped and the patch still goes', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [{ ...patch, note: 'Noted as a rule' }, { ...patch, note: 'x'.repeat(60) }, { ...patch, note: 'one two three four five six seven eight nine' }, { ...patch, note: 'Noted the patch' }];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    const patches = said(got, 'brief.patch') as { note?: string }[];
+    expect(patches.map((p) => p.note)).toEqual(['Noted as a rule', undefined, undefined, undefined]);   // the last names the machinery
+    expect(w.brief.rev).toBe(1);   // notes are not stored with the patches
+    expect(JSON.stringify(w.brief.data)).not.toContain('Noted');
+  });
+
+  test('a lead is streamed line by line, and the question, lead and details are kept on the message and sent in question.done', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    const lead = ['Two directors sign above $10,000.', 'That is a rule I can build in.'];
+    const details = [null, 'Studio proposes the limit', null];
+    run.lines = [{ ...ask, lead, suggestions: ['One signer', 'Two signers', 'Decide for me'], details }];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(said(got, 'question.delta').map((e) => (e as { text: string }).text).join('')).toBe(lead.join('\n'));
+    expect(got.at(-1)).toMatchObject({ type: 'question.done', text: 'What must never happen?', lead, details });
+    expect(w.created[0]).toMatchObject({ text: 'What must never happen?', lead, details });
+  });
+
+  test('a lead or details that are not whole are dropped, and the question is still asked', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [{ ...ask, suggestions: ['A', 'B'], lead: ['one', '', 'three'], details: [null, null] }];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(got.map((e) => e.type)).toEqual(['question.done']);
+    expect(got.at(-1)).toMatchObject({ text: 'What must never happen?' });
+    expect(got.at(-1)).not.toHaveProperty('lead');
+    expect(got.at(-1)).not.toHaveProperty('details');
+    expect(w.created[0].lead).toBeUndefined();
+    expect(w.created[0].details).toBeUndefined();
+  });
+
+  test('the question Studio makes up when none came goes through the same say: its text in question.done, nothing streamed', async () => {
+    const w = world('APP', [msg('PERSON', 'Bookings for six clinics', 0)], emptyBrief());
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(got.map((e) => e.type)).toEqual(['question.done']);
+    expect(got.at(-1)).toMatchObject({ text: FIRST_QUESTION.text });
+  });
+
+  test('the interviewer gets each question’s lead in the transcript, and a picked answer’s detail', async () => {
+    const question = { ...msg('STUDIO', 'Who signs?', 1, 'rules'), suggestions: ['One', 'Two'], lead: ['Two directors sign above $10,000.'], details: [null, 'Both must sign'], effects: [null, [patch]] as unknown };
+    const rows = [msg('PERSON', 'Bookings for six clinics', 0), question, msg('PERSON', 'Two', 2)];
+    rows[2] = { ...rows[2], text: 'Two' };
+    const w = world('APP', rows, emptyBrief());
+    await w.svc().turn(w.project, events().emit, undefined, { message: 'm1', option: 1 });
+    const input = run.started[0].input as { transcript: { lead?: string[] }[]; picked?: { option: number; detail?: string } };
+    expect(input.transcript[1].lead).toEqual(['Two directors sign above $10,000.']);
+    expect(input.transcript[0]).not.toHaveProperty('lead');
+    expect(input.picked).toMatchObject({ option: 1, detail: 'Both must sign' });
+  });
+
+  test('a stored lead or details that are not a lead or details are served as null, a good one as it is', () => {
+    const projects = new ProjectsService({} as never, {} as never, {} as never);
+    const row = { ...msg('STUDIO', 'Who signs?', 1), suggestions: ['One', 'Two'] };
+    expect(projects.messageView({ ...row, lead: 'x', details: { a: 1 } } as never)).toMatchObject({ lead: null, details: null });
+    expect(projects.messageView({ ...row, lead: ['Said first.', ''], details: ['only one'] } as never)).toMatchObject({ lead: null, details: null });
+    expect(projects.messageView({ ...row, lead: ['Said first.'], details: [null, 'Both sign'] } as never)).toMatchObject({ lead: ['Said first.'], details: [null, 'Both sign'] });
+    expect(projects.messageView(row as never)).toMatchObject({ lead: null, details: null });
+  });
+});
+
 describe('SiteInterviewService.turn', () => {
   const sitePatch = { type: 'brief.patch', path: 'site.audience', value: 'People nearby' };
   const siteAsk = { type: 'ask', question: 'Which pages do people need?', dimension: 'pages', suggestions: ['About and Contact'] };
@@ -144,13 +221,24 @@ describe('SiteInterviewService.turn', () => {
     const input = run.started[0].input as { answer: string; transcript: { text: string; dimension: string | null }[] };
     expect(input.answer).toBe('People nearby');
     expect(input.transcript).toEqual([{ role: 'PERSON', text: 'A site for a bakery', dimension: null }, { role: 'STUDIO', text: 'Who is it for?', dimension: 'audience' }]);
-    expect(got.map((e) => e.type)).toEqual(['brief.patch', ...Array(5).fill('question.delta'), 'question.done']);
-    expect(got.at(-1)).toEqual({ type: 'question.done', id: 'm99', dimension: 'pages', suggestions: ['About and Contact'], label: '', about: '' });
+    expect(got.map((e) => e.type)).toEqual(['brief.patch', 'question.done']);
+    expect(got.at(-1)).toEqual({ type: 'question.done', id: 'm99', dimension: 'pages', suggestions: ['About and Contact'], label: '', about: '', text: 'Which pages do people need?' });
     expect(w.created).toEqual([{ role: 'STUDIO', text: 'Which pages do people need?', dimension: 'pages', suggestions: ['About and Contact'], label: null, about: null }]);
     expect((w.brief.data as { site: { audience: string } }).site.audience).toBe('People nearby');
     expect(w.brief.rev).toBe(1);
     await new Promise((r) => setTimeout(r, 0));
     expect(w.usage.map((u) => u.label)).toEqual(['Interview · answer 1']);
+  });
+
+  test('a website’s turn relays the thought, the note and the question in pieces the same way', async () => {
+    const w = world('SITE', siteRows, emptySiteBrief());
+    run.lines = [{ type: 'thinking', text: 'The bakery sells on the day it bakes.' }, { ...sitePatch, note: 'Noted who it is for' }, { ...siteAsk, lead: ['Most visitors are neighbours.'], suggestions: ['About', 'Contact'], details: ['Who you are', null] }];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(got.map((e) => e.type)).toEqual(['interview.thinking', 'brief.patch', ...Array(4).fill('question.delta'), 'question.done']);
+    expect(got.find((e) => e.type === 'brief.patch')).toMatchObject({ note: 'Noted who it is for' });
+    expect(got.at(-1)).toMatchObject({ text: 'Which pages do people need?', lead: ['Most visitors are neighbours.'], details: ['Who you are', null] });
+    expect(w.created[0]).toMatchObject({ lead: ['Most visitors are neighbours.'], details: ['Who you are', null] });
   });
 
   test('the same label and ref, over a website’s pages; a label without a ref, and a ref without a label, are kept as they come', async () => {

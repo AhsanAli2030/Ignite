@@ -2,14 +2,59 @@ import type { Message as MessageRow } from '../prisma/client';
 import { Prisma } from '../prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
 import { saveTurn } from './interview-error';
-import { readEffects, type AnswerEffects, type BriefPatch, type InterviewEvent } from './shared';
+import { ASK_LIMITS, NOTE_MAX, THOUGHT_MAX, cleanAsk, readAskDetails, readAskLead, readEffects, sayable, type AnswerEffects, type BriefPatch, type InterviewEvent } from './shared';
 
-/** Streams a question word by word, as the interview page shows Studio writing it. */
+/** Streams the lead word by word, as the interview page shows Studio saying it. */
 export async function streamQuestion(emit: (e: InterviewEvent) => void, text: string) {
   for (const chunk of text.match(/\S+\s*/g) ?? [text]) {
     emit({ type: 'question.delta', text: chunk });
     await new Promise((r) => setTimeout(r, 18));
   }
+}
+
+/** The words of a `thinking` line, when they are fit to show (see `sayable`); undefined otherwise, and nothing is sent. */
+export function thoughtOf(raw: unknown): string | undefined {
+  return sayable(raw, THOUGHT_MAX) ?? undefined;
+}
+
+/** The note on a patch line (what Studio would tell the person it just wrote down), when it is a few plain words; undefined otherwise, and the patch goes without it. */
+export function noteOf(raw: unknown): string | undefined {
+  const note = sayable(raw, NOTE_MAX);
+  return note && note.split(/\s+/).length <= ASK_LIMITS.noteWords ? note : undefined;
+}
+
+/** A question as the interviewer asked it, in the pieces the page shows: `lead` is empty and `details` null when it said none (or said them wrongly). */
+export type Asked<D extends string> = { question: string; lead: string[]; dimension: D; suggestions: string[]; details: (string | null)[] | null; label: string; about: string };
+
+/** The `ask` line's pieces, kept to what the page can show (at most four suggestions, `details` one per suggestion). */
+export function askedOf<D extends string>(e: Record<string, unknown>, question: string, dimension: D): Asked<D> {
+  const suggestions = Array.isArray(e.suggestions) ? (e.suggestions as string[]).slice(0, ASK_LIMITS.suggestionsMax) : [];
+  const details = readAskDetails(Array.isArray(e.details) ? e.details.slice(0, suggestions.length) : e.details, suggestions.length);
+  return { question, lead: readAskLead(e.lead) ?? [], dimension, suggestions, details, ...cleanAsk(e) };
+}
+
+/** What a transcript line tells the interviewer: who said it, its words, and for Studio's questions the lead said before them. */
+export function transcriptOf(rows: Pick<MessageRow, 'role' | 'text' | 'dimension' | 'lead'>[]) {
+  return rows.map((m) => {
+    const lead = readAskLead(m.lead);
+    return { role: m.role, text: m.text, dimension: m.dimension, ...(lead ? { lead } : {}) };
+  });
+}
+
+/**
+ * Says Studio's question: the lead is streamed line by line, the question is kept as a message with its pieces (`add`), and `question.done`
+ * carries them all, the question's own words in `text`. A question with no lead streams nothing.
+ */
+export async function sayAsked<M extends { id: string }>(
+  add: (m: { role: 'STUDIO'; text: string; dimension: string; suggestions: string[]; label: string; about: string; lead: string[]; details: (string | null)[] | null }) => Promise<M>,
+  asked: Asked<string>, emit: (e: InterviewEvent) => void,
+) {
+  const { question: text, lead, dimension, suggestions, details, label, about } = asked;
+  if (lead.length) await streamQuestion(emit, lead.join('\n'));
+  const msg = await add({ role: 'STUDIO', text, dimension, suggestions, label, about, lead, details });
+  // the dimension is a website's too (the page only reads its words), so the event's own type is not narrowed to an app's
+  emit({ type: 'question.done', id: msg.id, dimension, suggestions, label, about, text, ...(lead.length ? { lead } : {}), ...(details ? { details } : {}) } as InterviewEvent);
+  return msg;
 }
 
 /** The suggestion of a question the person picked (`POST /messages`' `pick`): the message it is on and its index; null when the body has no readable one. */
@@ -24,13 +69,13 @@ export function readPick(raw: unknown): AnswerPick | null {
  * the answer replies to is the latest STUDIO message and `pick.message`, the answer's words are that message's suggestion as written, its
  * stored effects have a set for it, and the brief takes that set (`write`: a conflict, a refusal or a busy brief makes it not apply, which
  * is no error). Then the patches are emitted at once and the message's effects are cleared, so a retry of a turn that failed does not
- * apply them twice. Returns what was applied, or null: the answer is then read as typed, as it always was.
+ * apply them twice. Returns what was applied (and the second line the picked suggestion had, as `detail`), or null: the answer is then read as typed, as it always was.
  * `rows`: the project's messages in order, the answer (the person's last message) last.
  */
 export async function applyPick(
-  db: Pick<PrismaService, 'message'>, rows: Pick<MessageRow, 'id' | 'role' | 'text' | 'suggestions' | 'effects'>[], pick: AnswerPick | null,
+  db: Pick<PrismaService, 'message'>, rows: Pick<MessageRow, 'id' | 'role' | 'text' | 'suggestions' | 'effects' | 'details'>[], pick: AnswerPick | null,
   write: (patches: BriefPatch[]) => Promise<unknown>, emit: (e: InterviewEvent) => void, log: (why: string) => void,
-): Promise<{ option: number; applied: BriefPatch[] } | null> {
+): Promise<{ option: number; applied: BriefPatch[]; detail?: string } | null> {
   const answer = rows.at(-1), question = rows.at(-2);
   if (!pick || answer?.role !== 'PERSON' || question?.role !== 'STUDIO' || question.id !== pick.message) return null;
   const suggestions = Array.isArray(question.suggestions) ? (question.suggestions as string[]) : [];
@@ -45,7 +90,8 @@ export async function applyPick(
   }
   for (const p of applied) emit({ type: 'brief.patch', ...p });
   await db.message.update({ where: { id: question.id }, data: { effects: Prisma.DbNull } });
-  return { option: pick.option, applied };
+  const detail = readAskDetails(question.details, suggestions.length)?.[pick.option];
+  return { option: pick.option, applied, ...(detail ? { detail } : {}) };
 }
 
 /** What a turn does the moment the interviewer says it: `ask` gets the question and the patches written so far, `effects` what each suggestion would do. */

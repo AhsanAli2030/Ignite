@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Message as MessageRow, Project as ProjectRow } from '../prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { applyPick, hookChain, questionHooks, streamQuestion, type AnswerPick, type Hooks } from './interview-ask';
+import { applyPick, askedOf, hookChain, noteOf, questionHooks, sayAsked, thoughtOf, transcriptOf, type Asked as AskedOf, type AnswerPick, type Hooks } from './interview-ask';
 import { InterviewError, saveTurn } from './interview-error';
 import { INTERVIEWER_ENTRY, REPO, claudeChildEnv, claudeProblem } from './paths';
 import { killGroup, spawnGroup } from './proc';
 import { FIRST_QUESTION, ProjectsService } from './projects.service';
-import { DIMENSIONS, INTERVIEW_TURN_LIMIT_MS, cleanAsk, coverage, patchOfEvent, stageOf, type BriefPatch, type DimensionKey, type InterviewEvent, type ModelSpend } from './shared';
+import { DIMENSIONS, INTERVIEW_TURN_LIMIT_MS, coverage, patchOfEvent, stageOf, type BriefPatch, type DimensionKey, type InterviewEvent, type ModelSpend } from './shared';
 import { UsageService } from './usage.service';
 
 const DIMENSION_KEYS = new Set<string>(DIMENSIONS.map((d) => d.key));
@@ -28,7 +28,7 @@ const FALLBACK: Record<DimensionKey, string> = {
   demo: 'For the demo, I’ll invent a few believable people and a month of activity — any names or situations you’d like to see in it?',
 };
 
-type Asked = { question: string; dimension: DimensionKey; suggestions: string[]; label: string; about: string };
+type Asked = AskedOf<DimensionKey>;
 
 /**
  * The Interviewer: one Agent SDK run per answer (studio/builder/src/interviewer.ts, spec §11). It
@@ -74,12 +74,16 @@ export class InterviewService {
         const patch = e.type === 'brief.patch' ? patchOfEvent(e) : null;
         if (patch) {
           got.patches.push(patch);
-          emit({ type: 'brief.patch', ...patch });
+          const note = noteOf(e.note);
+          emit({ type: 'brief.patch', ...patch, ...(note ? { note } : {}) });
+        } else if (e.type === 'thinking') {
+          const text = thoughtOf(e.text);
+          if (text) emit({ type: 'interview.thinking', text });
         } else if (e.type === 'coverage') {
           emit(e as InterviewEvent);
         } else if (e.type === 'ask' && typeof e.question === 'string' && !got.asked) {
           const dimension = DIMENSION_KEYS.has(String(e.dimension)) ? (e.dimension as DimensionKey) : 'purpose';
-          const asked: Asked = { question: e.question, dimension, suggestions: Array.isArray(e.suggestions) ? (e.suggestions as string[]).slice(0, 4) : [], ...cleanAsk(e) };
+          const asked = askedOf(e, e.question, dimension);
           got.asked = asked;
           queued.ask(asked, [...got.patches]);
         } else if (e.type === 'effects') {
@@ -118,8 +122,9 @@ export class InterviewService {
    * Runs one turn for the project's latest PERSON message; `emit` receives the stream. `pick`: the answer is a suggestion of the question
    * it replies to; its stored effects are applied first when they still apply (see `applyPick`), and the interviewer is told.
    *
-   * The question is saved and streamed the moment the interviewer asks it, while it is still writing the previews (item 5): the patches
-   * so far are saved first, then the message, then `question.done`; the previews are stored and sent when they come.
+   * The question is saved and sent the moment the interviewer asks it, while it is still writing the previews (item 5): the patches
+   * so far are saved first, then the lead is streamed, then the message is kept and `question.done` sent; the previews are stored and sent when they come.
+   * The interviewer's thoughts and notes are relayed as they come and never saved.
    */
   async turn(project: ProjectRow, emit: (e: InterviewEvent) => void, signal?: AbortSignal, pick?: AnswerPick | null) {
     const problem = claudeProblem();
@@ -135,10 +140,10 @@ export class InterviewService {
     // each turn answers Studio's last question; the first turn asks the opening one
     const questions = rows.filter((m) => m.role === 'STUDIO').length;
     const label = questions ? `Interview · answer ${questions}` : 'Interview · opening question';
-    const transcript = rows.slice(0, -1).map((m) => ({ role: m.role, text: m.text, dimension: m.dimension }));
+    const transcript = transcriptOf(rows.slice(0, -1));
     const asking = questionHooks<Asked, MessageRow>({
       write: (patches) => this.projects.writeBrief(project, { patches }),
-      say: (asked) => this.say(project, asked.question, asked.dimension, asked.suggestions, { label: asked.label, about: asked.about }, emit),
+      say: (asked) => this.say(project, asked, emit),
       setEffects: (id, effects) => this.projects.setEffects(id, effects),
       emit,
       log: (why) => this.log.warn(`${why} (${project.slug})`),
@@ -157,15 +162,12 @@ export class InterviewService {
     if (got.failure) throw new InterviewError(got.failure);
     if (got.stderr.length) this.log.warn(`interviewer for ${project.slug} ended without a question: ${got.stderr.slice(-3).join(' | ')}`);
     const dimension = stageOf(latest).focus ?? coverage(latest).weakest ?? 'purpose';
-    return this.say(project, FALLBACK[dimension], dimension, [], { label: '', about: '' }, emit);
+    return this.say(project, { question: FALLBACK[dimension], lead: [], dimension, suggestions: [], details: null, label: '', about: '' }, emit);
   }
 
-  /** Streams Studio's question, keeps it as a message and says it is done. */
-  private async say(project: ProjectRow, text: string, dimension: DimensionKey, suggestions: string[], onMap: { label: string; about: string }, emit: (e: InterviewEvent) => void) {
-    await streamQuestion(emit, text);
-    const msg = await this.projects.addMessage(project.id, { role: 'STUDIO', text, dimension, suggestions, ...onMap });
-    emit({ type: 'question.done', id: msg.id, dimension, suggestions, ...onMap });
-    return msg;
+  /** Streams Studio's lead, keeps the question with its pieces as a message and says it is done. */
+  private say(project: ProjectRow, asked: Asked, emit: (e: InterviewEvent) => void) {
+    return sayAsked((m) => this.projects.addMessage(project.id, m), asked, emit);
   }
 
   /**
@@ -184,7 +186,7 @@ export class InterviewService {
 
     // the question still waiting: Studio's last line, with nothing of the person's after it
     const last = rows[rows.length - 1];
-    const transcript = rows.map((m) => ({ role: m.role, text: m.text, dimension: m.dimension }));
+    const transcript = transcriptOf(rows);
     const input = { brief, version: cur.version, transcript, edit: text, open: last?.role === 'STUDIO' ? last.text : null };
     const got = await this.run(project, input, ['--mode', 'edit'], 'Interview · brief edit', 'Try the change again.', emit, signal);
     if (got.aborted) throw new InterviewError('The change was cancelled.');
