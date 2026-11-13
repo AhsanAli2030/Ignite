@@ -193,22 +193,90 @@ describe('the Claude API engine', () => {
       expect(lines).toEqual(['writing roles.- Front desk']);   // the second patch never became whole: nothing said of it, nothing written
     });
 
-    test('a call whose input is not whole JSON is not run, even when the SDK can read part of it', async () => {
+    test('a call whose input is not whole JSON is not run, even when the SDK can read part of it: it is answered, and the model sends it again', async () => {
       const seen: string[] = [];
-      const { sent, client } = stub([say(reply([{ tool: 'note', pieces: ['{"text":"a "b" c"}'] }], 'tool_use')), say(reply([{ text: 'Done.' }], 'end_turn'))]);
+      const { sent, client } = stub([
+        say(reply([{ tool: 'note', pieces: ['{"text":"a "b" c"}'] }], 'tool_use')),   // the SDK reads that as { text: 'a ' }, which the schema takes
+        say(reply([{ tool: 'note', input: { text: 'a b c' } }], 'tool_use')),
+        say(reply([{ text: 'Done.' }], 'end_turn')),
+      ]);
       const res = await runClaudeApi(run({ tools: [note(seen)] }), client);
-      expect(seen).toEqual([]);   // the SDK reads that input as { text: 'a ' }, which the schema takes
-      expect(res).toMatchObject({ ok: false, stopped: 'error', turns: 1 });
-      expect(sent).toHaveLength(1);
+      expect(res).toMatchObject({ ok: true, turns: 3 });
+      expect(seen).toEqual(['a b c']);   // the torn call never ran, the corrected one did
+      const answer = sent[1].messages.at(-1).content[0];
+      expect(answer).toMatchObject({ type: 'tool_result', tool_use_id: 'toolu_1', is_error: true });
+      expect(answer.content).toContain('the note call (1 of 1) failed its input check: its input is cut off or is not valid JSON');
+      expect(answer.content).toContain('Send all of this reply’s calls again, corrected, in the same order.');
     });
 
-    test('a call whose input does not fit the tool’s schema is not run: the model is told it failed', async () => {
+    test('a call whose input does not fit the tool’s schema is not run: the model is told which call and why, and the others of its reply are not run either', async () => {
       const seen: string[] = [];
-      const { sent, client } = stub([say(reply([{ tool: 'note', pieces: ['{"text":', '5}'] }], 'tool_use')), say(reply([{ text: 'Done.' }], 'end_turn'))]);
+      const { sent, client } = stub([
+        say(reply([{ tool: 'note', pieces: ['{"text":', '5}'] }, { tool: 'note', input: { text: 'good' } }], 'tool_use')),
+        say(reply([{ text: 'Done.' }], 'end_turn')),
+      ]);
       const res = await runClaudeApi(run({ tools: [note(seen)] }), client);
-      expect(seen).toEqual([]);
+      expect(seen).toEqual([]);   // the good call beside the bad one did not run
       expect(res).toMatchObject({ ok: true, turns: 2 });
-      expect(JSON.stringify(sent[1].messages.at(-1))).toContain('"is_error":true');
+      const [bad, good] = sent[1].messages.at(-1).content;
+      expect(bad).toMatchObject({ tool_use_id: 'toolu_1', is_error: true });
+      expect(bad.content).toContain('the note call (1 of 2) failed its input check: text: ');
+      expect(good).toMatchObject({ tool_use_id: 'toolu_2', is_error: true });
+      expect(good.content).toContain('the note call (1 of 2) of this reply failed its input check (text: ');
+    });
+
+    test('an update_brief that fails its schema beside a good ask: neither runs, both are told so, and the corrected calls of the next reply run in order', async () => {
+      const lines: string[] = [];
+      const tools = appTools({ brief: emptyBrief(), transcript: [], out: (e) => { lines.push(String(e.type)); }, log: () => undefined });
+      const asking = { question: 'Who may cancel a booking?', dimension: 'rules', suggestions: [{ label: 'Only staff' }, { label: 'The guest too' }] };
+      const { sent, client } = stub([
+        say(reply([{ tool: 'update_brief', input: { patches: [{ ...ruleP, op: 'upsert' }] } }, { tool: 'ask', input: asking }, { tool: 'preview_answers', input: { effects: [] } }], 'tool_use')),
+        say(reply([{ tool: 'update_brief', input: { patches: [ruleP] } }, { tool: 'ask', input: asking }, { tool: 'preview_answers', input: { effects: [] } }], 'tool_use')),
+      ]);
+      const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers], done: () => tools.asked && tools.previewed }), client);
+      expect(res).toMatchObject({ ok: true, turns: 2 });
+      expect(sent).toHaveLength(2);
+      const answers = sent[1].messages.at(-1).content;
+      expect(answers.map((a: { tool_use_id: string; is_error?: boolean }) => [a.tool_use_id, a.is_error])).toEqual([['toolu_1', true], ['toolu_2', true], ['toolu_3', true]]);
+      expect(answers[0].content).toContain('the update_brief call (1 of 3) failed its input check: patches.0.op: ');
+      expect(answers[1].content).toContain('the update_brief call (1 of 3) of this reply failed its input check (patches.0.op: ');
+      expect(answers[2].content).toContain('Send all of this reply’s calls again, corrected, in the same order.');
+      expect(lines).toEqual(['brief.patch', 'coverage', 'ask', 'effects']);   // nothing ran for the first reply; the second ran in order, the patch before the question
+    });
+
+    test('a reply that keeps failing ends at maxTurns, with no tool run', async () => {
+      const seen: string[] = [];
+      const { sent, client } = stub([say(reply([{ tool: 'note', input: { text: 5 } }], 'tool_use'))]);
+      const res = await runClaudeApi(run({ tools: [note(seen)], maxTurns: 3 }), client);
+      expect(res).toMatchObject({ ok: false, stopped: 'turns', turns: 3 });
+      expect(seen).toEqual([]);
+      expect(sent).toHaveLength(3);
+    });
+
+    test('value_json may be text, or the value itself (an object, an array): the same patch is applied, and text that is not JSON is still refused', async () => {
+      const applied = async (path: string, valueJson: unknown) => {
+        const events: Record<string, unknown>[] = [];
+        const tools = appTools({ brief: emptyBrief(), transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
+        const { client } = stub([say(reply([{ tool: 'update_brief', input: { patches: [{ path, value_json: valueJson }] } }], 'tool_use')), say(reply([{ text: 'Done.' }], 'end_turn'))]);
+        await runClaudeApi(run({ tools: [tools.updateBrief] }), client);
+        return { patches: events.filter((e) => e.type === 'brief.patch'), brief: tools.brief };
+      };
+      const rule = { text: 'No double bookings', kind: 'validation' };
+      const asText = await applied('rules.-', J(rule));
+      expect(asText.patches).toEqual([{ type: 'brief.patch', path: 'rules.-', value: rule }]);
+      expect(await applied('rules.-', rule)).toEqual(asText);   // the object itself
+      const listText = await applied('rules', J([rule]));
+      expect(listText.patches).toEqual([{ type: 'brief.patch', path: 'rules', value: [rule] }]);
+      expect(await applied('rules', [rule])).toEqual(listText);   // the array itself
+      expect((await applied('app.name', 'not json')).patches).toEqual([]);   // text is JSON text: this is not
+    });
+
+    test('the schema the model is sent still says value_json is a string', async () => {
+      const tools = appTools({ brief: emptyBrief(), transcript: [], out: () => undefined, log: () => undefined });
+      const { sent, client } = stub([say(reply([{ text: 'Done.' }], 'end_turn'))]);
+      await runClaudeApi(run({ tools: [tools.updateBrief, tools.previewAnswers] }), client);
+      expect(sent[0].tools[0].input_schema.properties.patches.items.properties.value_json.type).toBe('string');
+      expect(sent[0].tools[1].input_schema.properties.effects.items.properties.patches.items.properties.value_json.type).toBe('string');
     });
 
     test('the Claude Code engine’s names for the tools are read the same, and a patch with no path is not said', () => {
@@ -217,7 +285,7 @@ describe('the Claude API engine', () => {
       const block = (index: number, name: string, ...pieces: string[]) => [{ type: 'content_block_start', index, content_block: { type: 'tool_use', name } }, ...pieces.map((p) => ({ type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: p } })), { type: 'content_block_stop', index }];
       for (const e of [...block(0, 'mcp__studio__update_brief', `{"patches":[${r},{"value_json":"1"},${t}]}`), ...block(1, 'mcp__studio__ask', '{}'), ...block(2, 'mcp__other__ask', '{}')]) watch.feed(e);
       expect(lines).toEqual(['writing roles.- Front desk', 'writing rules.0 remove', 'writing ask']);
-      expect(watch.torn).toBe(false);
+      expect(watch.torn.size).toBe(0);
     });
 
     test('what a patch is called: its title or label when it is words, else nothing; a removal says so', () => {

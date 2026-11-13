@@ -115,15 +115,19 @@ export async function play<B>(k: Kind<B>, emit: (e: InterviewEvent) => void, o: 
     for (const text of o.think ?? real?.think ?? READING) { send({ type: 'interview.thinking', text }); await nap(2400 * x); }
   } else await nap(chosen ? 300 : 500);
   const applied = turn.patches.filter((p) => { try { b = k.apply(b, p); return true; } catch { return false; } });
+  // the real interviewer's order: it writes the patches and then the question in one reply, saying each as it is written, and only when the reply is complete do its calls run:
+  // the patches land in a burst, then the question is asked
+  if (pace) {
+    for (const p of applied) { send(writing(p)); await nap(600); }
+    send({ type: 'interview.writing', path: 'ask' });
+    await nap(600);
+  }
   for (const p of applied) {
-    // the real interviewer says each patch while it is still writing it, well before it lands
-    if (pace) { send(writing(p)); await nap(600); }
     send({ type: 'brief.patch', ...p, ...noted() });
-    await nap(pace ? 100 : 160);
+    await nap(pace ? 40 : 160);
   }
   send({ type: 'coverage', ...k.coverage(b) });
-  if (pace) send({ type: 'interview.writing', path: 'ask' });   // and the question, while it is chosen
-  await nap(pace ? 900 : 300);
+  await nap(pace ? 500 : 300);
   // what streams is what is said before the question when it has pieces (a line each), else the question itself
   const words = (q.lead ? q.lead.join('\n') : q.text).split(/(\s+)/);
   for (let i = 0; i < words.length && words[0]; i += 2) {

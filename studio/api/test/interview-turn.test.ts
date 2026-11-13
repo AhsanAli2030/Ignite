@@ -151,7 +151,7 @@ describe('what Studio says while it works, and the question in pieces', () => {
     expect(said(got, 'interview.thinking')).toEqual([{ type: 'interview.thinking', text: 'The front desk works from Today, so they see most changes.' }]);
   });
 
-  test('a thought that comes after the question is said is not relayed', async () => {
+  test('a thought or a writing line that comes after the question is said is not relayed', async () => {
     const w = world('APP', asked.slice(0, 3), emptyBrief());
     run.hang = true;
     run.lines = [thought('Two directors sign above $10,000.'), ask];
@@ -159,9 +159,11 @@ describe('what Studio says while it works, and the question in pieces', () => {
     const turn = w.svc().turn(w.project, emit);
     await new Promise<void>((done) => { const t = setInterval(() => { if (got.some((e) => e.type === 'question.done')) { clearInterval(t); done(); } }, 2); });
     run.feeds[0](thought('The previews are next.'));
+    run.feeds[0]({ type: 'writing', path: 'ask' });
     run.release!();
     await turn;
     expect(said(got, 'interview.thinking')).toEqual([{ type: 'interview.thinking', text: 'Two directors sign above $10,000.' }]);
+    expect(said(got, 'interview.writing')).toEqual([]);
   });
 
   test('a writing line is relayed as interview.writing, before the patch it is about and the question; its name only when it is fit to show', async () => {
@@ -373,6 +375,7 @@ describe('SiteInterviewService.turn', () => {
     const turn = w.svc().turn(w.project, emit);
     await new Promise<void>((done) => { const t = setInterval(() => { if (got.some((e) => e.type === 'question.done')) { clearInterval(t); done(); } }, 2); });
     run.feeds[0]({ type: 'thinking', text: 'The previews are next.' });
+    run.feeds[0]({ type: 'writing', path: 'pages.-', name: 'Late' });
     run.release!();
     await turn;
     expect(got.map((e) => (e.type === 'interview.writing' ? `writing ${e.path}${e.name ? ` ${e.name}` : ''}` : e.type))).toEqual(['writing pages.- Visit', 'writing site.tagline', 'writing ask', 'interview.thinking', 'question.done']);

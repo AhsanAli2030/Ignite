@@ -20,14 +20,17 @@ export function sayable(text: unknown, max: number): string | null {
   return t === '' || t.length > max || /[<`]/.test(t) || SHOP_TALK.test(t) ? null : t;
 }
 
-/** A shouted word (`APPROVED`) and the characters of code: signs that a thought reads a value off the model's own data. Case matters here. */
-const SHOUTED = /\b[A-Z]{3,}\b|[_{}[\]=]|:[A-Za-z0-9]/;
+/**
+ * A shouted word (`APPROVED`), the characters of code and `key:value` with no space after the colon: signs that a thought reads a value off the model's own data. A time
+ * ("9:00") is not one: a digit right before the colon is fine. Case matters here.
+ */
+const SHOUTED = /\b[A-Z]{3,}\b|[_{}[\]=]|(?<!\d):[A-Za-z0-9]/;
 /** The tool talk and values a thought would not use about a person's app: "call", "field", "flag", "the brief marks", `true`, `null`. */
 const TOOL_TALK = /\b(?:true|false|null|calls?|field|flag)\b|\bbrief marks\b/i;
 
 /**
  * The words of a thought, when they are fit to show: `sayable`, and none of the ways a thought shows the model working through its own tools and data (a shouted word,
- * a value, tool talk, the characters of code, `key:value` with no space after the colon). `null` otherwise, and the page says nothing.
+ * a value, tool talk, the characters of code, `key:value` with no space after the colon, but not a time). `null` otherwise, and the page says nothing.
  */
 export function thoughtSayable(text: unknown): string | null {
   const t = sayable(text, THOUGHT_MAX);

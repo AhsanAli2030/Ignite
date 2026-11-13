@@ -195,7 +195,13 @@ export const applyPatch = (brief: Brief, patch: BriefPatch): Brief => settledQue
 export type AnswerEffects = (BriefPatch[] | null)[];
 
 /** One patch as the interviewer's tools write it: `value_json` is the new value as JSON text. */
-export type ToolPatch = { path: string; op?: 'set' | 'remove'; value_json?: string; match?: string };
+export type ToolPatch = { path: string; op?: 'set' | 'remove'; value_json?: unknown; match?: string };
+
+/**
+ * The value a tool field called `..._json` holds. It is asked for as JSON text, and the model sometimes writes the JSON value itself in its place (the array or the
+ * object): text is read as JSON (which throws when it is not), anything else is that value. The same value either way.
+ */
+export const readJsonField = (raw: unknown): unknown => (typeof raw === 'string' ? JSON.parse(raw) : raw);
 
 /** Why a suggestion has no preview: its index, and the reason in a sentence. */
 export type DroppedEffect = { suggestion: number; reason: string };
@@ -224,7 +230,7 @@ export function previewEffects<B>(
         const removing = t.op === 'remove';
         if (!removing && t.value_json === undefined) throw new Error(`"${t.path}": a set needs value_json`);
         let value: unknown;
-        if (!removing) { try { value = JSON.parse(t.value_json!); } catch { throw new Error(`"${t.path}": value_json is not valid JSON`); } }
+        if (!removing) { try { value = readJsonField(t.value_json); } catch { throw new Error(`"${t.path}": value_json is not valid JSON`); } }
         const asked: BriefPatch = removing ? { op: 'remove', path: t.path, ...(t.match === undefined ? {} : { match: t.match }) } : { path: t.path, value };
         const ok = guard(asked);
         if (typeof ok === 'string') throw new Error(`"${t.path}": ${ok}`);

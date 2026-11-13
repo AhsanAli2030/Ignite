@@ -40,7 +40,8 @@ describe('what a thought may say', () => {
     ['brackets', 'Roles [desk] sign.'],
     ['an equals sign', 'Limit = 10,000 pounds.'],
     ['a colon with no space after it', 'It is final:yes for now.'],
-    ['a colon before a digit', 'Doors open at 9:00.'],
+    ['a colon before a word, after a word', 'The brief marks final:true.'],
+    ['a colon before a digit, after a word', 'Set limit:10 for the desk.'],
   ])('%s is refused', (_what, text) => {
     expect(sayable(text, 120)).not.toBeNull();   // it passes the first check: only the second one refuses it
     expect(thoughtSayable(text)).toBeNull();
@@ -49,6 +50,8 @@ describe('what a thought may say', () => {
     expect(thoughtSayable('Two directors sign above $10,000.')).toBe('Two directors sign above $10,000.');
     expect(thoughtSayable('  The front desk works from Today, so they see most changes.  ')).toBe('The front desk works from Today, so they see most changes.');
     expect(thoughtSayable('An appointment has a clear start: it is booked')).toBe('An appointment has a clear start: it is booked');
+    expect(thoughtSayable('Doors open at 9:00.')).toBe('Doors open at 9:00.');   // a time is not `key:value`: a digit right before the colon is fine
+    expect(thoughtSayable('The front desk opens at 7:45, and the last slot is 17:30.')).toBe('The front desk opens at 7:45, and the last slot is 17:30.');
     expect(thoughtSayable('Fieldwork is done at the clinic.')).toBe('Fieldwork is done at the clinic.');
   });
   test('what `sayable` refuses stays refused, and the length is the thought\u2019s', () => {

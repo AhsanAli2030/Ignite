@@ -23,17 +23,18 @@
  * Besides those lines it prints {type:'thinking', text}: the newest whole sentence of the model's thinking, at most one every 900 ms.
  * And {type:'writing', path, name?, remove?} while the model is still writing its calls (src/writing.ts): one for each patch of update_brief once its object is whole in the
  * streamed input (`path` as written, `name` the title or label of what it adds, `remove: true` for a removal), and {type:'writing', path:'ask'} when ask starts.
- * They come before the tool runs and change nothing in the brief: the patches are still validated and printed as brief.patch by the tool.
+ * They come before the tool runs and change nothing in the brief: the patches are still validated and printed as brief.patch by the tool. None is printed once ask has run.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { ASK_LIMITS, NOTE_MAX, SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, applySitePatch, heldTwins, keepDepth, overLimit, previewEffects, sayable, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, type BriefPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
+import { ASK_LIMITS, NOTE_MAX, SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, applySitePatch, heldTwins, keepDepth, overLimit, previewEffects, readJsonField, sayable, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, type BriefPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { authProblem } from '../auth.ts';
-import { engineFor, engineTool } from '../engine.ts';
+import { engineFor, engineTool, jsonText } from '../engine.ts';
 import { modelProblem } from '../models.ts';
 import { supportedFonts } from '../fonts.ts';
+import type { Writing } from '../writing.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SYSTEM = readFileSync(path.join(HERE, '..', '..', 'prompt', 'site', 'interviewer.md'), 'utf8').replace(/^<!--.*?-->\n/, '') +
@@ -186,11 +187,12 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
   let shown: string[] = [];   // the labels of the suggestions ask sent
   let given = 0, shownAt: number[] = [];   // the list the model gave ask (its length) and where each shown one stood in it: preview_answers names a suggestion by that index
   let recorded = 0;
+  let updateRefused = false, updateSentBack = false;   // the last update_brief applied nothing and has not been redone since; ask was sent back for it
 
   const updateBrief = engineTool(
     'update_brief',
     `Apply changes to the site Brief. A patch sets the value at a dot path ("-" appends to an array; value_json is the new value as JSON text), or with op "remove" takes out the list item at the path whose words are \`match\` (a question, a motion idea, a page’s section), or an object key; with no match it takes out the item at that index. Also an optional \`note\`: at most ${ASK_LIMITS.noteWords} words and ${NOTE_MAX} characters, in the person’s words, saying what you just wrote down ("Home, Work and Contact are planned"); the person sees it. Returns the new coverage, the current interview stage and its focus, and any lint problems.`,
-    { patches: z.array(z.object({ path: z.string().min(1), op: z.enum(['set', 'remove']).optional(), value_json: z.string().optional(), match: z.string().optional() })), note: z.string().optional() },
+    { patches: z.array(z.object({ path: z.string().min(1), op: z.enum(['set', 'remove']).optional(), value_json: jsonText.optional(), match: z.string().optional() })), note: z.string().optional() },
     async ({ patches, note }) => {
       if (asked) return { content: [{ type: 'text', text: 'The question is asked, so the Brief is closed for this turn. Call preview_answers, or stop.' }], isError: true };
       const rejected: { path: string; reason: string }[] = [];
@@ -202,7 +204,7 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
         let value: unknown;
         if (!removing) {
           if (p.value_json === undefined) { rejected.push({ path: p.path, reason: 'value_json is needed to set a value' }); continue; }
-          try { value = JSON.parse(p.value_json); } catch { rejected.push({ path: p.path, reason: 'value_json is not valid JSON' }); continue; }
+          try { value = readJsonField(p.value_json); } catch { rejected.push({ path: p.path, reason: 'value_json is not valid JSON' }); continue; }
         }
         if (p.path.split('.')[0] === 'assets') { rejected.push({ path: p.path, reason: UPLOADS }); continue; }
         const kept = keepDepth(removing ? { op: 'remove', path: p.path, ...(p.match === undefined ? {} : { match: p.match }) } : { path: p.path, value }, lockedDepth);
@@ -231,7 +233,8 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
         blocking: items.filter((x) => x.level === 'blocking').map((x) => `${x.section}: ${x.message}`),
         advisory: items.filter((x) => x.level === 'advisory').map((x) => `${x.section}: ${x.message}`).slice(0, 8),
       };
-      return { content: [{ type: 'text', text: JSON.stringify(report) }], isError: applied === 0 && rejected.length > 0 };
+      updateRefused = applied === 0 && rejected.length > 0;
+      return { content: [{ type: 'text', text: JSON.stringify(report) }], isError: updateRefused };
     },
   );
 
@@ -247,6 +250,12 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
     `Finish the turn: the one next question, written in pieces. \`lead\` (optional): up to ${ASK_LIMITS.leadLines} short lines of at most ${ASK_LIMITS.leadWords} words each, said before the question (what you just wrote down, the case, or what you propose). \`question\`: one sentence of at most ${ASK_LIMITS.questionWords} words, about one topic. The \`dimension\` it is about. \`suggestions\`: 2–${ASK_LIMITS.suggestionsMax} ready-to-send answers, each a \`label\` of at most ${ASK_LIMITS.labelWords} words and, only when it helps, a \`detail\` (a second line of at most ${ASK_LIMITS.detailWords} words saying what the answer means). Plain words, no preamble. Also its \`label\`: 2–5 words ending in "?", what the map says beside the page it is about ("The address for Visit?"), and what it is \`about\`: page:<page key> (leave it out when it is about no page).`,
     { lead: z.array(z.string()).optional(), question: z.string(), dimension: z.enum(DIMENSION_KEYS), suggestions: z.array(z.object({ label: z.string(), detail: z.string().optional() })), label: z.string().optional(), about: z.string().optional() },
     async ({ lead: leadIn, question, dimension, suggestions, label, about }) => {
+      // The last update_brief changed nothing (every patch refused): the question closes the brief, so asked now it would leave what the answer told us unrecorded. Sent back
+      // once, so the model corrects update_brief first; a second ask goes through whatever happened, because a turn always ends.
+      if (!asked && updateRefused && !updateSentBack) {
+        updateSentBack = true;
+        return { content: [{ type: 'text', text: 'Your last update_brief changed nothing: every patch in it was refused, so what the answer told you is not in the Brief yet, and asking now closes the Brief. Call update_brief again with the patches corrected, then call ask again.' }], isError: true };
+      }
       const lead = (leadIn ?? []).map((l) => l.trim()).filter(Boolean);
       const over = finished(brief, earlier);
       if (over && !asked) {
@@ -299,7 +308,7 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
     },
   );
 
-  const toolPatch = z.object({ path: z.string().min(1), op: z.enum(['set', 'remove']).optional(), value_json: z.string().optional(), match: z.string().optional() });
+  const toolPatch = z.object({ path: z.string().min(1), op: z.enum(['set', 'remove']).optional(), value_json: jsonText.optional(), match: z.string().optional() });
   const previewAnswers = engineTool(
     'preview_answers',
     'After ask: for each suggestion you can predict, exactly the update_brief patches you would make if the person sent that suggestion as written (`suggestion` is its index in the list you gave ask, from 0). The person sees each effect on the map when they point at that answer, and picking it applies those patches as written. Skip a suggestion you cannot predict. Call it once; the turn is over after it.',
@@ -317,7 +326,10 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
     },
   );
 
-  return { updateBrief, ask, previewAnswers, get asked() { return asked; }, get recorded() { return recorded; }, get previewed() { return previewed; }, get brief() { return brief; } };
+  /** What the model is writing, as the engine says it (src/writing.ts): printed until the question has been asked, and not after. */
+  const writing = (w: Writing) => { if (!asked) out({ type: 'writing', ...w }); };
+
+  return { updateBrief, ask, previewAnswers, writing, get asked() { return asked; }, get recorded() { return recorded; }, get previewed() { return previewed; }, get brief() { return brief; } };
 }
 
 async function main() {
@@ -343,7 +355,7 @@ async function main() {
     maxTurns: edit ? 4 : 10,
     signal: abort.signal,
     onThinking: (text) => out({ type: 'thinking', text }),
-    onWriting: (w) => out({ type: 'writing', ...w }),
+    onWriting: tools.writing,
     done: () => !edit && tools.asked && tools.previewed,
   });
   if (abort.signal.aborted) process.exit(2);

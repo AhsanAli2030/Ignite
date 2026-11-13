@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { briefSchema, emptyBrief, type Brief } from '../src/brief';
-import { PatchConflict, PatchInvalid, applyPatch, cleanAsk, itemText, keepDepth, parseBriefPatches, patchOfEvent, refusal, walkPatch, type BriefPatch } from '../src/patch';
+import { PatchConflict, PatchInvalid, applyPatch, cleanAsk, itemText, keepDepth, parseBriefPatches, patchOfEvent, readJsonField, refusal, walkPatch, type BriefPatch } from '../src/patch';
 import { emptySiteBrief } from '../src/site/brief';
 import { applySitePatch } from '../src/site/patch';
 
@@ -8,6 +8,21 @@ const rule = (text: string) => ({ text, kind: 'validation' as const });
 const withRules = (...texts: string[]): Brief => ({ ...emptyBrief(), rules: texts.map(rule) });
 const texts = (b: Brief) => b.rules.map((r) => r.text);
 const remove = (path: string, match?: string): BriefPatch => ({ op: 'remove', path, ...(match === undefined ? {} : { match }) });
+
+describe('a tool field that holds a value as JSON text', () => {
+  test('text is read as JSON, and the value itself is that value', () => {
+    const r = { text: 'No double bookings', kind: 'validation' };
+    expect(readJsonField(JSON.stringify(r))).toEqual(r);
+    expect(readJsonField(r)).toEqual(r);
+    expect(readJsonField(JSON.stringify([r]))).toEqual([r]);
+    expect(readJsonField([r])).toEqual([r]);
+    expect(readJsonField('"calm"')).toBe('calm');
+    expect(readJsonField(7)).toBe(7);
+  });
+  test('text that is not JSON throws, as JSON.parse does', () => {
+    expect(() => readJsonField('calm')).toThrow();
+  });
+});
 
 describe('set and append are unchanged', () => {
   test('a path sets a field, a numeric segment indexes a list, "-" appends', () => {

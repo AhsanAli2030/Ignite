@@ -581,6 +581,40 @@ test.describe('the interview turn', () => {
     expect(choosing, 'the question is named while it is chosen').toBeLessThan(Infinity);
     expect(lead, 'the lead begins').toBeLessThan(Infinity);
     expect(choosing).toBeLessThan(lead);
+    // the real order: the question is written with the patches, so the patches land after "Choosing the next question" is up, and do not take it back
+    expect(landed, 'the rule lands after the question is named').toBeGreaterThan(choosing);
+    const between = timeline.filter((s) => s.at >= choosing && s.at < lead);
+    expect(between.length).toBeGreaterThan(5);
+    expect(between.map((s) => s.task), 'the thought line from the question being named until its lead begins').toEqual(between.map(() => 'Choosing the next question'));
+  });
+
+  test('once the question is being chosen, the patches that land in a burst after it do not take the line back; the brief still gets them', async ({ page, request }) => {
+    await harbour(request);
+    const server = await held([
+      { type: 'interview.thinking', text: 'The front desk starts before the first patient' },
+      { type: 'interview.writing', path: 'rules.-' },
+      { type: 'interview.writing', path: 'ask' },
+    ], [{ type: 'question.done', id: 'msg_held', dimension: 'lifecycles', suggestions: ['Booked → Seen', 'Open → Done'], text: NEXT, lead: [], details: [null, null] }]);
+    try {
+      await page.route(MESSAGES, (route) => (route.request().method() === 'POST' ? route.continue({ url: server.url }) : route.fallback()));
+      await open(page);
+      await page.keyboard.press('1');
+      await expect(task(page)).toHaveText('Choosing the next question');
+      const landed = page.locator('.s-brief-doc .k-briefpiece__text', { hasText: 'No double bookings' });
+      await expect(landed).toHaveCount(0);
+      server.send([
+        { type: 'brief.patch', path: 'rules.-', value: { text: 'No double bookings', kind: 'validation' } },
+        { type: 'brief.patch', path: 'screens.0.title', value: 'Today’s list' },
+        { type: 'coverage', total: 60, byDimension: {}, weakest: null },
+      ]);
+      await expect(landed).toHaveCount(1);
+      await page.waitForTimeout(1200);   // longer than the hold on a piece's name: nothing is waiting to take the line
+      await expect(task(page)).toHaveText('Choosing the next question');
+      server.release();
+      await expect(title(page)).toHaveText(NEXT);
+    } finally {
+      await server.close();
+    }
   });
 
   test('a writing line changes only the thought line’s words: the piece by name, the question, a removal; the brief, the map and Cinder stay as they were', async ({ page, request }) => {

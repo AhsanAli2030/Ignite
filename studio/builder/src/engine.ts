@@ -26,6 +26,12 @@ export type ToolReply = { content: { type: 'text'; text: string }[]; isError?: b
 /** A tool the model may call, written once for both engines: each one adapts it. */
 export type EngineTool = { name: string; description: string; schema: z.ZodObject<z.ZodRawShape>; handler: (input: never) => Promise<ToolReply> };
 
+/**
+ * A field that holds a value as JSON text (`value_json`). The model sometimes writes the value itself there, the array or the object, and a tool whose input streams as it is
+ * written (see `runClaudeApi`) gets it as written: it is turned into the text it should have been, so the handler reads one thing. The schema the model is sent still says string.
+ */
+export const jsonText = z.preprocess((v) => (v === undefined || typeof v === 'string' ? v : JSON.stringify(v)), z.string());
+
 /** Defines a tool whose handler reads its input as the schema's shape says. */
 export function engineTool<Shape extends z.ZodRawShape>(name: string, description: string, shape: Shape, handler: (input: z.infer<z.ZodObject<Shape>>) => Promise<ToolReply>): EngineTool {
   return { name, description, schema: z.object(shape) as z.ZodObject<z.ZodRawShape>, handler };
@@ -93,20 +99,29 @@ export async function runClaudeApi(r: EngineRun, client: Anthropic = new Anthrop
     ...(message ? { message } : {}),
   });
 
-  const tools = r.tools.map((t) => betaZodTool({
-    name: t.name,
-    description: t.description,
-    inputSchema: t.schema,
-    // Without this the API holds back each argument of a call until it is finished, so a patch could only be said when the whole `patches` list is. With it the input
-    // streams as it is written and the API checks none of it: the zod schema of the tool checks it before the handler runs, and `watch.torn` stops a call that is not whole JSON.
-    eager_input_streaming: true,
-    run: async (input) => {
-      const reply = await t.handler(input as never);
-      const text = reply.content.map((c) => c.text).join('\n');
-      if (reply.isError) throw new ToolError(text);
-      return text;
-    },
+  // Why each call of the reply being answered is not run (by call id): every call of a reply when any one of them fails its input check, none otherwise.
+  let refused = new Map<string, string>();
+  const tools = r.tools.map((t) => ({
+    ...betaZodTool({
+      name: t.name,
+      description: t.description,
+      inputSchema: t.schema,
+      // Without this the API holds back each argument of a call until it is finished, so a patch could only be said when the whole `patches` list is. With it the input
+      // streams as it is written and the API checks none of it (it shapes nothing to the schema, and a call may be cut off): every call of a reply is checked below
+      // before any of them runs, and the tool's own schema is applied here, to the input of a call that passed.
+      eager_input_streaming: true,
+      run: async (input, context) => {
+        const why = refused.get(context?.toolUse.id ?? '');
+        if (why) throw new ToolError(why);
+        const reply = await t.handler(t.schema.parse(input) as never);
+        const text = reply.content.map((c) => c.text).join('\n');
+        if (reply.isError) throw new ToolError(text);
+        return text;
+      },
+    }),
+    parse: (input: unknown) => input,   // the runner would refuse a call that fails the schema with its own words: `refusals` says it in ours, for the whole reply
   }));
+  const byName = new Map(r.tools.map((t) => [t.name, t]));
   const relay = thinkingRelay(r.onThinking, now);
 
   try {
@@ -142,8 +157,9 @@ export async function runClaudeApi(r: EngineRun, client: Anthropic = new Anthrop
       if (reply.stop_reason === 'refusal') return end('refusal', reply.stop_details?.explanation ?? 'The model declined to answer.');
       if (reply.stop_reason === 'end_turn' || reply.stop_reason === 'stop_sequence') return end();
       if (reply.stop_reason !== 'tool_use') return end('error', `The model stopped early (${reply.stop_reason}).`);
-      // A call whose input the model did not finish writing as JSON is not run, however much of it the SDK could read: it would run on a part of what the model meant.
-      if (watch.torn) return end('error', 'The model wrote a tool call that was not complete.');
+      // A reply's calls run together or not at all: `ask` closes the brief, so a good `ask` must never run beside an `update_brief` that failed. Each call of a reply with a bad one
+      // is answered with what failed and how to send them again; the model's next reply does. That costs a model turn, so it is bounded by `maxTurns` like any other.
+      refused = refusals(reply.content.filter((b): b is Anthropic.Beta.Messages.BetaToolUseBlock => b.type === 'tool_use'), byName, watch.torn);
 
       await runner.generateToolResponse();   // runs the calls now; the runner sends these results with the next turn
       if (r.done()) return end();
@@ -156,6 +172,29 @@ export async function runClaudeApi(r: EngineRun, client: Anthropic = new Anthrop
     if (e instanceof Anthropic.AnthropicError) return end('error', e.message);
     throw e;
   }
+}
+
+/** What is wrong with a tool call's input: the words of what its schema refuses; null when it passes (or there is no such tool: the runner answers that). */
+function inputProblem(tool: EngineTool | undefined, input: unknown): string | null {
+  const r = tool?.schema.safeParse(input);
+  return !r || r.success ? null : r.error.issues.slice(0, 3).map((x) => `${x.path.join('.') || 'input'}: ${x.message}`).join('; ');
+}
+
+/**
+ * The answer to each call of a reply when any one of them cannot run, by call id; empty when every one can. A call can run when its input is whole JSON (`torn`: the ids of
+ * calls that closed with input that was cut off or was not) and its tool's schema takes it. Each answer names the call that failed and why, and says to send the reply's calls again.
+ */
+function refusals(calls: { id: string; name: string; input: unknown }[], tools: Map<string, EngineTool>, torn: Set<string>): Map<string, string> {
+  const failed = calls.flatMap((call, at) => {
+    const why = torn.has(call.id) ? 'its input is cut off or is not valid JSON' : inputProblem(tools.get(call.name), call.input);
+    return why ? [{ call, at, why }] : [];
+  });
+  const named = (f: (typeof failed)[number]) => `the ${f.call.name} call (${f.at + 1} of ${calls.length})`;
+  const again = 'A reply’s calls run together or not at all. Send all of this reply’s calls again, corrected, in the same order.';
+  return new Map(failed.length ? calls.map((call) => {
+    const own = failed.find((f) => f.call === call);
+    return [call.id, own ? `Not run: ${named(own)} failed its input check: ${own.why}. ${again}` : `Not run: ${named(failed[0])} of this reply failed its input check (${failed[0].why}). ${again}`];
+  }) : []);
 }
 
 /** What the person is told when Claude Code has no account to use. */

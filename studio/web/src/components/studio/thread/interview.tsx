@@ -152,7 +152,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
     if (!own) following.current = true;
     setTurn({ you, picked, folded: !own, patches: 0, off: false, said: '', asked: null, from, task: start.task, thought: '', secs: null, note: '' });
     // what the thread says Studio is doing: the latest event's words, a piece's name held long enough to be read, and after a long wait that it is long
-    let namedAt = 0, pending = 0, lastThought = '';
+    let namedAt = 0, pending = 0, lastThought = '', choosing = false;
     const say = (task: string, hold = false) => {
       clearTimeout(pending);
       const wait = hold ? Math.max(0, namedAt + NAME_MS - Date.now()) : 0;
@@ -174,12 +174,12 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
           const want = at >= 0 ? from?.effects[picked!]?.[seen++] : undefined, patch = patchOfEvent(e);
           const off = !want || !patch || !samePatch(patch, want);   // the previewed answer's patches come first, as written
           setTurn((t) => t && { ...t, patches: t.patches + 1, off: t.off || off });
-          if (patch) say(taskOf(patch), true);
+          if (patch && !choosing) say(taskOf(patch), true);   // the patches of a reply land in a burst after its `ask` was written: they do not take "Choosing the next question" back
           const note = typeof e.note === 'string' ? e.note.trim() : '';
           if (note && note.length <= NOTE_MAX) setTurn((t) => t && { ...t, note });   // one that runs long is not Cinder's kind of line: the page's own fact is said
           if (brief && !(!own && e.saved) && !saved()) { const next = applied(brief, e, site); if (next !== brief) setLive((brief = next)); }
         } else if (e.type === 'interview.thinking') { if (e.text.trim()) { lastThought = e.text.trim(); say(lastThought); setTurn((t) => t && { ...t, thought: lastThought }); } }
-        else if (e.type === 'interview.writing') say(writingTask(e), true);   // the piece Studio is writing, before it lands: only the thought line's words change
+        else if (e.type === 'interview.writing') { if (e.path === 'ask') choosing = true; say(writingTask(e), true); }   // the piece Studio is writing, before it lands: only the thought line's words change
         else if (e.type === 'question.delta') { const secs = spoke(); setTurn((t) => t && { ...t, folded: true, said: t.said + e.text, secs: t.secs ?? secs }); }
         else if (e.type === 'question.done') {
           const secs = spoke();

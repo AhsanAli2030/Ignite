@@ -80,7 +80,7 @@ export class SiteInterviewService {
           const text = queued.kept ? undefined : thoughtOf(e.text);   // once the question is said the page has no thought line to put it on
           if (text) emit({ type: 'interview.thinking', text });
         } else if (e.type === 'writing') {
-          const writing = writingEvent(e);
+          const writing = queued.kept ? undefined : writingEvent(e);   // nor is anything written once the question is said
           if (writing) emit(writing);
         } else if (e.type === 'coverage') {
           emit(e as InterviewEvent);

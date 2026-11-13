@@ -85,7 +85,7 @@ describe.each([
 });
 
 /** The handlers, called as the model would: the same checks for both interviewers. */
-type Tools = { updateBrief: { handler: (a: never, x: unknown) => Promise<Reply> }; ask: { handler: (a: never, x: unknown) => Promise<Reply> }; previewAnswers: { handler: (a: never, x: unknown) => Promise<Reply> }; asked: boolean; recorded: number };
+type Tools = { writing: (w: { path: string; name?: string }) => void; updateBrief: { handler: (a: never, x: unknown) => Promise<Reply> }; ask: { handler: (a: never, x: unknown) => Promise<Reply> }; previewAnswers: { handler: (a: never, x: unknown) => Promise<Reply> }; asked: boolean; recorded: number };
 type Reply = { content: { text: string }[]; isError?: boolean };
 const say = (r: Reply) => r.content[0].text;
 /** Answers as `ask` takes them: a label each, no second line. */
@@ -169,6 +169,45 @@ describe.each([
     expect(logs).toHaveLength(2);
     expect(logs[0]).toMatch(/^preview: suggestion 1 dropped: .+/);
     expect(logs[1]).toBe('preview: suggestion 9 dropped: not one of the 3 suggestions (0 to 2)');
+  });
+
+  test('an ask after an update_brief that was refused outright is sent back once, with what to do; the next ask goes through', async () => {
+    const { tools, events, ask } = setup();
+    const refused = await call(tools.updateBrief, { patches: [{ path: patch.path, value_json: 'not json' }] });
+    expect(refused.isError).toBe(true);
+    const first = await ask();
+    expect(first.isError).toBe(true);
+    expect(say(first)).toBe('Your last update_brief changed nothing: every patch in it was refused, so what the answer told you is not in the Brief yet, and asking now closes the Brief. Call update_brief again with the patches corrected, then call ask again.');
+    expect(events.filter((e) => e.type === 'ask')).toEqual([]);
+    expect(tools.asked).toBe(false);
+    const second = await ask();   // a turn always ends: the second is taken whatever happened
+    expect(second.isError).toBeUndefined();
+    expect(events.filter((e) => e.type === 'ask')).toHaveLength(1);
+    expect(tools.asked).toBe(true);
+  });
+
+  test('an ask goes through at once when the update_brief was redone, or applied something, or was never made', async () => {
+    const redone = setup();
+    await call(redone.tools.updateBrief, { patches: [{ path: patch.path, value_json: 'not json' }] });
+    expect((await call(redone.tools.updateBrief, { patches: [patch] })).isError).toBe(false);   // corrected
+    expect((await redone.ask()).isError).toBeUndefined();
+
+    const partly = setup();
+    await call(partly.tools.updateBrief, { patches: [{ path: patch.path, value_json: 'not json' }, patch] });   // one refused, one applied: not refused outright
+    expect((await partly.ask()).isError).toBeUndefined();
+
+    const none = setup();
+    expect((await none.ask()).isError).toBeUndefined();
+  });
+
+  test('what the model is writing is printed until the question has been asked, and not after', async () => {
+    const { tools, events, ask } = setup();
+    tools.writing({ path: patch.path, name: 'Front desk' });
+    tools.writing({ path: 'ask' });
+    await ask();
+    tools.writing({ path: 'ask' });
+    tools.writing({ path: patch.path });
+    expect(events.filter((e) => e.type === 'writing')).toEqual([{ type: 'writing', path: patch.path, name: 'Front desk' }, { type: 'writing', path: 'ask' }]);
   });
 
   test('a depth the person chose cannot be changed by a preview: the suggestion is dropped, with that reason', async () => {
