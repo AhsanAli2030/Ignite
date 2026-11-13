@@ -24,7 +24,7 @@ import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useInterview, type Line } from '@/components/studio/thread/interview';
 import type { CinderApi } from '@/hooks/use-cinder';
-import { say } from '@/components/studio/cinder-says';
+import { hush, say } from '@/components/studio/cinder-says';
 import { useSplits } from '@/hooks/use-split';
 import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { useBrief, useSiteBrief } from '@/lib/studio/api';
@@ -348,12 +348,18 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
     const t = window.setTimeout(() => { if (noteSaid.current !== note) { noteSaid.current = note; say(note); } }, 1500);
     return () => clearTimeout(t);
   }, [note]);
-  // while Studio reads: how long that usually takes (said once ever), and when it is taking longer than that
+  // while Studio reads: how long that usually takes (said once ever), and when it is taking longer than that. Both are about the wait: when it ends, the one
+  // still up is taken down (a question that has come is not "still going")
   useEffect(() => {
     if (!busy) return;
-    const usual = window.setTimeout(() => say('Usually 10 to 20 seconds', { once: 'wait' }), 900);
-    const slow = window.setTimeout(() => say('Longer than usual, still going', { ms: 5000 }), SLOW_MS);
-    return () => { clearTimeout(usual); clearTimeout(slow); };
+    const USUAL = 'Usually 10 to 20 seconds', SLOW = 'Longer than usual, still going';
+    const usual = window.setTimeout(() => say(USUAL, { once: 'wait' }), 900);
+    const slow = window.setTimeout(() => say(SLOW, { ms: 5000 }), SLOW_MS);
+    return () => {
+      clearTimeout(usual); clearTimeout(slow);
+      const up = document.querySelector('[data-cinder-says]')?.textContent;
+      if (up === USUAL || up === SLOW) hush();
+    };
   }, [busy]);
   // the first question a person ever sees: how to answer it (once ever)
   const asks = !!iv.open && !busy;

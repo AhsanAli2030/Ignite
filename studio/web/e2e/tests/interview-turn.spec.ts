@@ -674,5 +674,8 @@ test.describe('the interview turn', () => {
     await expect(tag(page)).toHaveText('Longer than usual, still going', { timeout: 40_000 });
     expect(Date.now() - t0).toBeGreaterThan(24_000);
     expect(await mood(page)).toBe('working');
+    // the line is about the wait: it goes when the question comes, and is not left up over it
+    await expect(title(page)).toHaveText(NEXT, { timeout: 15_000 });
+    await expect(tag(page)).not.toHaveText('Longer than usual, still going', { timeout: 1000 });
   });
 });
