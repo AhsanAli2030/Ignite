@@ -33,6 +33,8 @@ import { UsageSheet } from './usage-sheet';
 import { RestoreDialog } from './versions';
 import './frame.css';
 
+/** The page of the plan that is zoomed into (views/plan-page-zoom.tsx), and the part or step of it that was pressed. */
+type About = { title: string; path: string; sec?: string; part?: string };
 type Workspace = {
   slug: string;
   project: Project | undefined;
@@ -47,6 +49,12 @@ type Workspace = {
   setSheet: (s: string | null) => void;
   /** The page's live Cinder (the frame's): views send it to work on what they make. */
   cinder: CinderApi | null;
+  /** The page of the plan that is zoomed into on the map: what is said next is about it (the composer's chip). */
+  setAbout: (page: About | null) => void;
+  /** The cursor goes to the composer (a part of the zoomed page was pressed: what is typed next is about it). */
+  focusComposer: () => void;
+  /** Words sent as the person's own, as the composer sends them (a change the zoomed page offers, pressed). */
+  say: (text: string) => void;
 };
 
 const Ctx = createContext<Workspace | null>(null);
@@ -105,6 +113,11 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const [swapped, setSwapped] = useState(() => { try { return localStorage.getItem(SWAP_KEY) === '1'; } catch { return false; } });
   const [cmdk, setCmdk] = useState(false);
   const [tab, setTab] = useState<Tab | null>(null);
+  const [about, setAbout] = useState<About | null>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const focusComposer = useCallback(() => composer.current?.focus({ preventScroll: true }), []);
+  const sending = useRef<(text: string) => void>(() => {});
+  const say = useCallback((text: string) => sending.current(text), []);
   const words = useKeptWords(slug, search.get('ask') ?? undefined);   // the composer's text, kept as it is typed (and what is on its way, and what waits for a stage): `?ask=` brings a sentence to send
   const { text: draft, set: setDraft } = words;
   const flip = useRef<[Element, DOMRect][] | null>(null);
@@ -206,8 +219,8 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
 
   // what the panel and the thread show changes with the project, the view or the plan, not with each word typed
   const sheet = search.get('sheet');
-  const ws = useMemo<Workspace>(() => ({ slug, project: p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder }),
-    [slug, p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder]);
+  const ws = useMemo<Workspace>(() => ({ slug, project: p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder, setAbout, focusComposer, say }),
+    [slug, p, view, setView, detail, setDetail, swapped, toggleSwap, sheet, setSheet, cinder, focusComposer, say]);
   const Panel = PANELS[view];
   const panel = useMemo(() => <Panel slug={slug} view={view} />, [Panel, slug, view]);
   const planThread = useMemo(() => <PlanThread project={p} setView={setView} />, [p, setView]);
@@ -222,7 +235,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const dispatch = (text: string, taken: Taken | null) => {
     const back = (ok: boolean) => { if (ok) words.finish(text); else words.restore(text); };   // the words stay kept until it is known they went, and come back if they did not
     if (mode === 'answer') { words.begin(text); void interview.ask(text).then(back); }
-    else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { words.begin(text); void plan.edit(text).then(back); }
+    else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { words.begin(text); void plan.edit(text, view === 'plan' && about ? { page: about.path, ...(about.sec ? { section: about.sec } : {}) } : undefined).then(back); }
     else if (mode === 'fix' && p?.status === 'FAILED') { words.begin(text); build.queue(text); words.finish(text); build.fix(); }   // the change waits for the app (kept as queued words); the fix goes now
     else if (mode === 'stop' && planning) { words.begin(text); plan.queue(text); words.finish(text); }
     else if (mode === 'stop' && building) { words.begin(text); build.queue(text); words.finish(text); }
@@ -247,10 +260,12 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
       if (ok) { words.finish(text); go(); } else words.restore(text);
     });
   };
+  useLayoutEffect(() => { sending.current = send; });
   const stop = () => { if (planning) plan.stop(); else if (building) build.stop(); else if (p?.changing) change.stop(); };
   // in the App view the page on screen goes with what is said, as a chip that can be removed
   const here = view === 'app' && (mode === 'change' || mode === 'wake') && change.chip ? change.here : null;
-  const chip = here ? { text: here.title, tech: here.path, tip: 'The page you’re on', removeLabel: 'Remove the page', onRemove: () => change.setChip(false) } : undefined;
+  const chip = here ? { text: here.title, tech: here.path, tip: 'The page you’re on', removeLabel: 'Remove the page', onRemove: () => change.setChip(false) }
+    : view === 'plan' && about && mode !== 'none' ? { text: `About ${about.title}${about.part ? ` › ${about.part}` : ''}`, tip: 'What you say next is about this page', removeLabel: 'Remove the page', onRemove: () => setAbout(null) } : undefined;
   // an approval waits in the thread: the brief when it is ready (interview-brief.js), the plan when it has passed
   const approving = (p?.status === 'SPEC_READY' && !!plan.newest?.run.outcome?.ok && !plan.newest.job.approvedAt) || (p?.status === 'DRAFTING' && p.briefReady);
   // a website's images are added where the person talks about the site: the Brief's interview, and the Site's changes (live.html,
@@ -299,7 +314,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
               <StaleNotice thing={threadStale.thing} read={threadStale.read} />
               <Thread><Interview project={p} setView={setView} />{planThread}{buildThread}{changeThread}{held.map((h) => <YouMsg key={h.key} text={h.text} />)}</Thread>
               <div className="s-composer" data-cinder-scope>
-                <Composer mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && interview.turn?.you ? 'Add more. Studio reads it next' : mode === 'answer' && !interview.open && !interview.reading ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
+                <Composer inputRef={composer} mode={mode} value={draft} onChange={setDraft} onSend={send} onStop={stop} chip={chip} images={takes ? attach.chips : undefined} attach={offersImages ? { accept: IMAGE_TYPES, onFiles: attach.add } : undefined} choices={interview.open?.options.length} approve={approving} placeholder={mode === 'answer' && interview.turn?.you ? 'Add more. Studio reads it next' : mode === 'answer' && !interview.open && !interview.reading ? PLACEHOLDER.change : PLACEHOLDER[mode]} />
               </div>
             </>,
           }}

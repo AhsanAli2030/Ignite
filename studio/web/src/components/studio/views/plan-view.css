@@ -44,3 +44,221 @@
 
 /* phones: the spec waits for a wider screen */
 @media (max-width: 760px) { .s-plan-body > .s-plan-spec { display: none; } .s-plan-body { grid-template-columns: minmax(0, 1fr); } }
+
+/* A page of the plan, zoomed into (plan-page-zoom.tsx; docs/superpowers/specs/2026-11-13-plan-page-zoom-design.md): a diagram of the page, made of what the app's
+   map is made of (flowmap.css): pieces, lines with a verb, dashed marks. The page's diagram lies inside the page's piece: the camera moves in, and both maps ride that one
+   move (the component sets the two transforms), so the piece and the node it becomes keep the same corner and width all the way. Transform and opacity only, one easing, 280ms (the cross between the maps: 180ms)
+   (DUR in plan-page-zoom.tsx). */
+.s-plan-map--zoom { overflow: clip; }   /* the app's map, moved past the pane's edges, stays in its pane. Clipped, not hidden: a hidden box still scrolls to what is focused or brought into view, and the map drawn large is far wider than the pane */
+.s-pm { position: absolute; inset: 0; z-index: 2; overflow: hidden; outline: none; container-type: inline-size; color: var(--text); font: 400 13px/18px var(--font-sans); opacity: 0; transition: opacity 180ms var(--ease-out); }
+.s-pm[data-open] { opacity: 1; }
+.s-pm__plane { display: flex; flex-direction: column; height: 100%; transform-origin: 0 0; transition: transform 280ms var(--ease-out); }
+.s-pm[data-instant], .s-pm[data-instant] > .s-pm__plane { transition: none; }
+@media (prefers-reduced-motion: reduce) { .s-pm__plane { transition: none; } }
+/* another page at this depth: its map crosses in (at once when a key asked: data-quiet, data-instant) */
+.s-pm__fade { animation: s-pm-in 200ms var(--ease-out) both; }
+@keyframes s-pm-in { from { opacity: 0; } }
+.s-pm:is([data-quiet], [data-instant]) .s-pm__fade { animation: none; }
+
+/* the ways out: back to the whole app, and the pages either side. They lie on the map's corner as its own controls would: no bar, no title */
+.s-pm__ways { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 0; }
+.s-pm__ways > span { display: flex; gap: 2px; }
+.s-pm__way { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px 0 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font: 400 12px/16px var(--font-sans); cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.s-pm__way:active { transform: scale(.97); }
+.s-pm__way:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .s-pm__way:hover { background-color: var(--surface-hover); color: var(--ink); } }
+
+/* the diagram: what the page keeps beside it, then the page (a frame with its parts in it) with what happens running out of each part to the right. The board
+   scrolls when a record is open or a mark is */
+.s-pm__board { position: relative; flex: 1; min-height: 0; overflow: clip; }
+.s-pm__board[data-scroll] { overflow: auto; }   /* only a diagram that does not fit at its smallest scrolls: while it eases from one fit to the next nothing does */
+.s-pm__lanename { display: flex; align-items: center; gap: 8px; height: 16px; margin: 0 0 4px; color: var(--text-muted); font: 400 12px/16px var(--font-sans); white-space: nowrap; }
+/* the diagram is laid out at its own size, from the board's corner; the component draws it as large as the pane allows and sets it in the middle (its transform),
+   and it eases to a new fit when its size or the pane's changes */
+.s-pg { --fw: 256px; position: absolute; left: 0; top: 0; display: grid; grid-template-columns: minmax(0, 1fr); width: max-content; transform-origin: 0 0; transition: transform 280ms var(--ease-out); }
+.s-pm[data-instant] .s-pg { transition: none; }
+@media (prefers-reduced-motion: reduce) { .s-pg { transition: none; } }
+.s-pg[data-keeps] { grid-template-columns: 172px minmax(0, 1fr); column-gap: 36px; }
+.s-pg__keeps { position: relative; display: flex; flex-direction: column; gap: 8px; padding-top: calc(var(--before, 0) * 62px); }   /* its name and its records start level with the frame: under the pages before it on the journey (a piece and its line: 62px) */
+.s-pg__main { min-width: 0; }
+
+/* the page: a dashed frame (the page's piece, grown) with its name on it and its parts stacked in it. Each row is a part in the frame and, level with it,
+   what runs out of it. The frame is a box of its own under the rows' first column, so a row is as tall as whichever of the two is the taller */
+.s-pg__page { position: relative; display: grid; row-gap: 10px; padding: 0 0 12px; }
+.s-pg__frame { position: absolute; left: 0; top: 0; bottom: 0; width: var(--fw); border: 1px dashed var(--line-control); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--surface-raised) 55%, transparent); }
+.s-pg__row { position: relative; display: grid; grid-template-columns: var(--fw) minmax(0, 1fr); transition: opacity var(--dur-hover) ease; }
+.s-pg__head { display: flex; align-items: flex-start; gap: 8px; padding: 11px 12px 8px; }
+.s-pg__ico { flex: none; color: var(--text-muted); }   /* a page's own glyph, on the frame's head and on a page beside it */
+.s-pg__head > .s-pg__ico { margin-top: 3px; }
+.s-pg__head > h3 { flex: 1; display: grid; margin: 0; min-width: 0; color: var(--ink); font: 500 14px/20px var(--font-sans); }
+.s-pg__head > h3 > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-pg__head > h3 > small { color: var(--text-muted); font: 400 12px/16px var(--font-sans); }   /* who the page is for */
+.s-pg__cell { position: relative; min-height: 0; padding: 0 12px; }
+/* what the pointer is on stays as it is; the other parts and their lines go back */
+@media (hover: hover) and (pointer: fine) { .s-pg__page:has(.s-pg__cell:hover, .s-pg__flows:hover) > .s-pg__row:not(:has(.s-pg__cell:hover, .s-pg__flows:hover)) { opacity: .4; } }
+
+/* a part: a ghost of its kind. Its shape in outlines, bars where its words will be, its name in a word. A sketch: it never wears the app's look */
+.s-pg__block { display: flex; flex-direction: column; gap: 6px; width: 100%; height: 100%; padding: 6px 10px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--text-muted); text-align: left; cursor: pointer; }
+.s-pg__block > b { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11px/20px var(--font-sans); color: var(--text-secondary); }
+.s-pg__cell:has(> .s-pg__q) > .s-pg__block > b { padding-right: 40px; }   /* room for its mark */
+.s-gh { display: grid; align-content: start; gap: 6px; min-width: 0; color: var(--line-control); }
+/* a list and a table go on for as long as their part is tall (a part with much running out of it is the taller): three rows at the least */
+.s-gh--rows, .s-gh--table { flex: 1 1 42px; min-height: 0; overflow: hidden; -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }   /* it fades where it is cut: never half a row */
+.s-gh--table { flex-basis: 62px; }
+.s-gh span { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.s-gh i { display: block; flex: none; }
+.s-gh__bar { height: 4px; border-radius: var(--radius-pill); background: var(--line-strong); }
+.s-gh__bar[data-tall] { height: 7px; background: var(--line-control); }
+.s-gh__dot { width: 10px; height: 10px; border-radius: var(--radius-pill); background: var(--line-strong); }
+.s-gh__dot[data-big] { width: 18px; height: 18px; }
+.s-gh__pill { width: 26px; height: 10px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.s-gh__pill[data-on] { background: var(--line-control); box-shadow: none; }
+.s-gh__btn { width: 52px; height: 14px; border-radius: var(--radius-xs); background: var(--line-control); }
+.s-gh__box { border-radius: var(--radius-xs); box-shadow: inset 0 0 0 1px var(--line-strong); background: linear-gradient(to top right, transparent calc(50% - .5px), var(--line-strong) 50%, transparent calc(50% + .5px)); }
+.s-gh__slot { width: 100%; height: 8px; border-radius: 2px; background: var(--line-strong); }
+.s-gh--nums { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.s-gh--nums > span { flex-direction: column; align-items: flex-start; gap: 5px; padding: 7px 8px; border-radius: var(--radius-xs); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.s-gh--rows > span > .s-gh__bar { flex: 0 1 auto; }
+.s-gh--rows > span > .s-gh__pill { margin-left: auto; }
+.s-gh--table > span { display: grid; grid-template-columns: 1.5fr 1fr .8fr; gap: 12px; padding: 4px 0; }
+.s-gh--table > span + span { box-shadow: inset 0 1px 0 0 var(--line); }
+.s-gh--table > span:first-child > .s-gh__bar { background: var(--line-control); }
+.s-gh--field { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; border-radius: var(--radius-xs); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.s-gh--form > span { height: 20px; padding: 0 8px; border-radius: var(--radius-xs); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.s-gh--cal { grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: start; }
+.s-gh--cal > span { flex-direction: column; align-items: stretch; gap: 4px; padding: 6px; border-radius: var(--radius-xs); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.s-gh--pills { display: flex; flex-wrap: wrap; }
+.s-gh--cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.s-gh--cards > span { flex-direction: column; align-items: stretch; gap: 6px; }
+.s-gh--cards .s-gh__box { height: 30px; }
+.s-gh--hero { grid-template-columns: 1.2fr 1fr; align-items: stretch; }
+.s-gh--hero > span { flex-direction: column; align-items: flex-start; gap: 6px; }
+.s-gh--hero > .s-gh__box { min-height: 52px; }
+
+/* what runs out of a part: its lines start at the frame's edge, level with the part (the tree's own stub, trunk and branches: `.s-flow` below) */
+.s-pg__flows { --m: 16px; min-width: 0; padding: 2px 0; }
+.s-pg__flows > .s-flow__outs { width: max-content; }
+
+/* what is open about a part: a mark on its corner (dashed, as a question is on the app's map). Open, it says what the plan leaves open, with the change that
+   would settle it; a change asked for, the mark is a tick */
+.s-pg__q { position: absolute; right: 20px; top: 7px; display: inline-flex; align-items: center; gap: 2px; height: 20px; padding: 0 4px; border: 1px dashed var(--warning); border-radius: var(--radius-pill); background: var(--surface); color: var(--warning); font: 500 11px/1 var(--font-sans); cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease; }
+.s-pg__head > .s-pg__q { position: static; flex: none; }
+.s-pg__q:active { transform: scale(.94); }
+.s-pg__q:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.s-pg__q[aria-expanded="true"] { border-style: solid; background: var(--warning-soft); }
+.s-pg__q[data-done] { border-color: var(--line-control); color: var(--text-muted); }
+/* the notes hang under what runs out of their part, over the diagram (nothing under them moves): Kiln's raised surface, as a popover has. While they are open
+   the other parts go back */
+.s-pg__tree { position: relative; width: max-content; min-height: 1px; }
+.s-pg__asks { position: absolute; z-index: 3; left: 28px; top: calc(100% + 8px); display: grid; gap: 8px; width: 320px; padding: 8px; border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-overlay);
+  transform-origin: 0 0; animation: s-pg-pop 160ms var(--ease-out) both; }
+@keyframes s-pg-pop { from { opacity: 0; transform: scale(.96); } }
+.s-pm:is([data-instant]) .s-pg__asks { animation: none; }
+@media (prefers-reduced-motion: reduce) { @keyframes s-pg-pop { from { opacity: 0; } } }
+.s-pg__page:has(> [data-asking]) > .s-pg__row:not([data-asking]) { opacity: .4; }
+.s-pg__row[data-asking] { z-index: 2; }
+.s-pg__looking { display: inline-flex; align-items: center; gap: 8px; height: 20px; margin: 10px 0 0 28px; color: var(--text-muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.s-pg__ask { display: grid; gap: 8px; padding: 8px 10px 10px; border: 1px dashed var(--line-control); border-radius: var(--radius-md); color: var(--text); font-size: 13px; line-height: 18px; }
+.s-pg__ask > p { margin: 0; text-wrap: pretty; }
+.s-pg__ask > span { display: flex; flex-wrap: wrap; gap: 6px; }
+.s-pg__ask[data-asked] { border-style: solid; border-color: var(--line); color: var(--text-muted); }
+.s-pg__ask[data-asked] > span { color: var(--text-secondary); font-size: 12px; line-height: 16px; }
+
+/* a page beside this one on the journey: its piece as the app's map has it (its head), on the line that joins them, the map's verb on the line */
+.s-pg__beside { display: flex; flex-direction: column; align-items: flex-start; padding-left: 24px; }
+.s-pg__beside:not([data-before]) { flex-direction: column-reverse; }
+.s-pg__stub { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 8px; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--text-secondary); font: 500 13px/18px var(--font-sans); white-space: nowrap; cursor: pointer; }
+.s-pg__stub > span { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.s-pg__line { position: relative; display: flex; align-items: center; height: 32px; margin-left: 15px; padding-left: 12px; color: var(--line-control); }
+.s-pg__line::before { content: ""; position: absolute; left: 0; top: 0; bottom: 5px; border-left: 1.5px solid currentColor; }
+.s-pg__line::after { content: ""; position: absolute; left: -3px; bottom: 0; border: solid transparent; border-width: 6px 3.75px 0; border-top-color: currentColor; }
+.s-pg__verb { padding: 0 4px; border-radius: var(--radius-xs); background: var(--surface-sunken); color: var(--text-secondary); font-size: 11px; line-height: 16px; white-space: nowrap; }
+
+/* a record, as the app's map draws one: its name and how much it keeps, then every detail with its kind where that says something and its choices under it.
+   It has its colour (--c: its dot, its head, the details that point at it, the states it goes through) */
+.s-pm__dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--c, var(--line-control)); }
+.s-pm__rec { min-width: 0; overflow: hidden; border: 1px solid color-mix(in srgb, var(--c, transparent) 30%, var(--line-strong)); border-radius: var(--radius-lg); background: var(--surface); transition: opacity var(--dur-hover) ease; }
+.s-pm__rechead { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; background: color-mix(in srgb, var(--c, transparent) 11%, transparent); }
+div.s-pm__rechead, .s-pm__rec[open] > .s-pm__rechead { box-shadow: inset 0 -1px 0 0 color-mix(in srgb, var(--c, transparent) 20%, var(--line)); }
+.s-pm__rechead > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font: 500 13px/18px var(--font-sans); }
+.s-pm__rechead > small { margin-left: auto; color: var(--text-muted); font-size: 11px; line-height: 16px; }
+summary.s-pm__rechead { list-style: none; cursor: pointer; transition: background-color var(--dur-hover) ease; }
+summary.s-pm__rechead::-webkit-details-marker { display: none; }
+summary.s-pm__rechead:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.s-pm__caret { flex: none; color: var(--text-muted); transition: transform var(--dur-base) var(--ease-out); }
+.s-pm__rec[open] > summary > .s-pm__caret { transform: rotate(180deg); }
+@media (hover: hover) and (pointer: fine) { summary.s-pm__rechead:hover { background-color: color-mix(in srgb, var(--c, transparent) 19%, transparent); } }
+.s-pm__fields { padding: 4px 10px 6px; }
+.s-pm__field { display: block; padding: 3px 0; color: var(--text); font-size: 12px; line-height: 18px; }
+.s-pm__field > span:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }   /* a kind that does not fit beside its detail's name goes under it: the name is never broken for it */
+.s-pm__field > span:first-child > small { margin-left: auto; }
+.s-pm__field small { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 11px; line-height: 16px; white-space: nowrap; }
+.s-pm__field small > .s-pm__dot { width: 6px; height: 6px; }
+.s-pm__choice { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0; }
+.s-pm__choice > u { padding: 0 6px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, transparent) 30%, var(--line-strong)); color: var(--text-secondary); font-size: 11px; line-height: 18px; text-decoration: none; white-space: nowrap; }
+
+/* the records' line into the page: a tick out of each record's head to one line down them all, and from that line (level with the first record) one arrow
+   into the frame. Each record draws its own stretch of the line, so an open record is as well joined as a closed one */
+.s-pg__keeps > .s-pm__rec { position: relative; overflow: visible; }
+.s-pg__keeps > .s-pm__rec > .s-pm__rechead { position: relative; border-radius: calc(var(--radius-lg) - 1px); }
+.s-pg__keeps > .s-pm__rec[open] > .s-pm__rechead { border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0; }
+.s-pg__keeps > .s-pm__rec > .s-pm__rechead::after { content: ""; position: absolute; left: calc(100% + 1px); top: 16px; width: 12px; border-top: 1px solid var(--line-control); }
+.s-pg__keeps > .s-pm__rec::before { content: ""; position: absolute; left: calc(100% + 13px); top: -8px; bottom: 0; border-left: 1px solid var(--line-control); }
+.s-pg__keeps > .s-pm__rec:first-of-type::before { top: 17px; }
+.s-pg__keeps > .s-pm__rec:last-of-type::before { bottom: auto; height: 26px; }
+.s-pg__keeps > .s-pm__rec:first-of-type:last-of-type::before { display: none; }
+.s-pg__keeps > .s-pm__rec:first-of-type::after { content: ""; position: absolute; left: calc(100% + 13px); top: 17px; width: 18px; border-top: 1px solid var(--line-control); }
+.s-pg__keeps::after { content: ""; position: absolute; left: calc(100% + 30px); top: calc(var(--before, 0) * 62px + 20px + 8px + 17px - 3.5px);   /* under the pages before, the name, the gap; level with the first record's head */ border: solid transparent; border-width: 3.5px 0 3.5px 6px; border-left-color: var(--line-control); }
+
+/* what can be pressed: a part, a step, a page beside this one. A part or a step pressed in is what the next words are about (the ember edge) */
+.s-pg__block, .s-flow__step, .s-pg__stub { transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease, border-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease; }
+.s-pg__block:active { transform: scale(.985); }
+.s-flow__step:active, .s-pg__stub:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) {
+  .s-pg__block:hover, .s-pg__stub:hover { border-color: var(--line-control); background-color: var(--surface-hover); }
+  .s-flow__step:hover { background-color: var(--surface-hover); }
+}
+.s-pg__block:focus-visible, .s-flow__step:focus-visible, .s-pg__stub:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.s-pg__block[aria-pressed="true"] { border-color: var(--ember); box-shadow: 0 0 0 1px var(--ember); }
+.s-flow__step[aria-pressed="true"] { background-color: var(--ember-soft); box-shadow: inset 0 0 0 1px var(--ember); }
+
+/* a narrow pane: what the page keeps goes over it, and what runs out of a part goes under the part */
+@container (max-width: 700px) {
+  .s-pg[data-keeps] { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
+  .s-pg__keeps { flex-flow: row wrap; align-items: flex-start; max-width: 560px; }
+  .s-pg__keeps > .s-pm__lanename { flex: none; width: 100%; margin-bottom: 4px; }
+  .s-pg__keeps > .s-pm__rec { flex: 0 1 auto; min-width: 150px; }
+  .s-pg__keeps { padding-top: 0; }
+  .s-pg__keeps::after, .s-pg__keeps > .s-pm__rec::before, .s-pg__keeps > .s-pm__rec::after, .s-pg__keeps > .s-pm__rec > .s-pm__rechead::after { display: none; }
+}
+
+/* the steps a record goes through: a tree from its first state, drawn with the rows' own edges (no measuring): a stub out of the state, a trunk down the steps
+   that leave it, a branch to each, then the step, an arrow, and the state it reaches. Every line is level with the middle of a state (--m) */
+.s-flow { --m: 16px; overflow-x: auto; margin: -2px; padding: 2px; }
+.s-flow__node { display: flex; align-items: flex-start; width: max-content; }
+.s-flow__state { flex: none; display: block; height: calc(var(--m) * 2); max-width: 220px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; border: 1px solid color-mix(in srgb, var(--c, transparent) 45%, var(--line-strong)); border-radius: var(--radius-md); background: color-mix(in srgb, var(--c, transparent) 13%, var(--surface)); color: var(--ink); font: 500 13px/calc(var(--m) * 2 - 2px) var(--font-sans); white-space: nowrap; }
+.s-flow__state[data-end] { border-radius: var(--radius-pill); background: transparent; color: var(--text-secondary); }   /* where it ends */
+.s-flow__state[data-again] { border-style: dashed; background: transparent; color: var(--text-muted); }   /* a state drawn already: the step goes back to it */
+.s-flow__outs { position: relative; display: grid; grid-template-columns: auto auto auto; justify-content: start; row-gap: 10px; margin: 0; padding: 0 0 0 16px; list-style: none; }   /* the steps out of one state: their verbs, their arrows and where they lead, each in a column */
+.s-flow__outs::before, .s-flow__out::before { content: ""; position: absolute; left: 0; top: var(--m); width: 16px; border-top: 1px solid var(--line-control); }
+.s-flow__out { position: relative; display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: start; padding-left: 16px; }
+.s-flow__out::after { content: ""; position: absolute; left: 0; top: -10px; bottom: 0; border-left: 1px solid var(--line-control); }
+.s-flow__out:first-child::after { top: var(--m); }
+.s-flow__out:last-child::after { bottom: auto; height: calc(var(--m) + 10px); }
+.s-flow__out:first-child:last-child::after { display: none; }
+.s-flow__step { display: grid; gap: 2px; max-width: 240px; margin: 0 4px; padding: 7px 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font: inherit; text-align: left; cursor: pointer; }
+.s-flow__step > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.s-flow__step small { white-space: nowrap; }
+/* the verb rides its line: from the verb's end the line runs on to the arrow, however wide the widest verb beside it is */
+.s-flow__step > span::after { content: ""; flex: 1 1 8px; align-self: center; min-width: 8px; margin-right: -12px; border-top: 1px solid var(--line-control); }
+.s-flow__step b { font-weight: 500; }
+.s-flow__step[data-here] b { color: var(--ink); }   /* a step someone on this page takes */
+.s-flow__step small, .s-flow__step em { font: 400 12px/16px var(--font-sans); color: var(--text-muted); }
+.s-flow__step em { text-wrap: pretty; }
+.s-flow__step em[data-rule] { color: var(--warning); }   /* the rule on a step */
+.s-flow__on { flex: none; align-self: flex-start; width: 20px; height: calc(var(--m) * 2); margin-left: 4px; background: linear-gradient(to right, var(--line-control) 50%, transparent 0) 0 var(--m) / 6px 1px repeat-x; }   /* it goes on from here, on another page: a dashed way out */
+.s-flow__arrow { position: relative; flex: none; width: 24px; height: calc(var(--m) * 2); }
+.s-flow__arrow::before { content: ""; position: absolute; left: 0; right: 5px; top: var(--m); border-top: 1px solid var(--line-control); }
+.s-flow__arrow::after { content: ""; position: absolute; right: 2px; top: calc(var(--m) - 3px); border: solid transparent; border-width: 3.5px 0 3.5px 6px; border-left-color: var(--line-control); }

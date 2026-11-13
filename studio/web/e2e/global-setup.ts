@@ -14,7 +14,7 @@ const PAGES = [
 const MOCK = '/api/mock/studio';
 const READS = [
   '/projects', '/projects/harbour', '/projects/harbour/brief', '/projects/harbour/messages', '/projects/harbour/interview/events', '/projects/harbour/jobs', '/projects/harbour/spec', '/projects/harbour/spec/model',
-  '/projects/harbour/spec/file?path=README.md', '/projects/harbour/assets', '/projects/harbour/usage', '/projects/marrowgrain/site', '/projects/ateliertejo/site/outbox',
+  '/projects/harbour/spec/file?path=README.md', '/projects/harbour/spec/closer?page=today', '/projects/harbour/assets', '/projects/harbour/usage', '/projects/marrowgrain/site', '/projects/ateliertejo/site/outbox',
   '/admin/settings', '/admin/containers', '/jobs/none', '/jobs/none/qa', '/jobs/none/events',
   '/app-preview/harbour', '/app-shot/harbour', '/site-preview/ateliertejo', '/site-shot/ateliertejo',
 ];

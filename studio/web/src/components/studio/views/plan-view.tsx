@@ -5,7 +5,8 @@
  * Studio plans. The newest Plan job (thread/plan.tsx) drives it: its pieces fill and cool as the run goes, and its head says
  * what Studio is doing (Planning and a clock, Stopped, Plan ready) and how much there is so far. A record lights the pages
  * that show it, a page the records it shows; the rest dims (the engine's own lighting). Technical puts the spec beside the map
- * in one split (key `tplan`) whose panes widen or fold; a piece on the map opens its file there.
+ * in one split (key `tplan`) whose panes widen or fold; a piece on the map opens its file there. In Simple a press on a page
+ * zooms the map into it (plan-page-zoom.tsx): the page's diagram, and what is said next is about that page.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { MapData, PieceState } from 'studio-shared';
@@ -19,10 +20,12 @@ import { PanelState, StaleNotice } from '@/components/studio/states/states';
 import { usePlan } from '@/components/studio/thread/plan';
 import type { PlanRun } from '@/components/studio/thread/plan-run';
 import { useTicks } from '@/components/studio/thread/runs';
+import { useSpecModel } from '@/lib/studio/api';
 import { useDetailChoice, type Detail } from '@/lib/studio/detail';
 import { useSiteFonts } from '@/lib/studio/site-fonts';
 import { useSplits } from '@/hooks/use-split';
 import type { View } from '@/lib/studio/views';
+import { PlanPageZoom, type Picked } from './plan-page-zoom';
 import { PlanSpecPanel, type SpecPick } from './plan-spec-panel';
 import { Unreadable } from './unreadable';
 import './plan-view.css';
@@ -87,7 +90,7 @@ function Head({ run, data, detail, startedAt, site }: { run: PlanRun | null; dat
 }
 
 export default function PlanView({ slug }: { slug: string; view: View }) {
-  const { project: p, cinder, detail } = useWorkspace();
+  const { project: p, cinder, detail, setAbout, focusComposer, say } = useWorkspace();
   const site = p?.kind === 'SITE';   // a website's plan is the same view over a tree: its pages under the home page, its forms in the band
   const plan = usePlan();
   useSiteFonts([plan.look?.type.heading, plan.look?.type.body]);
@@ -96,6 +99,14 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
   const spec = useRef<SpecPick>(null);
   const splits = useSplits();
   const asked = useDetailChoice();
+  // in Simple a press on a page zooms the map into it (plan-page-zoom.tsx), and the composer's chip says the words are about it
+  const [drill, setDrill] = useState<{ id: string; key: boolean; pick?: Picked | null } | null>(null);
+  if (drill && detail !== 'simple') setDrill(null);
+  const opened = drill ? data?.nodes.find((n) => n.id === drill.id) : undefined;
+  const openedId = opened?.id, openedName = opened?.name, openedRoute = opened?.route, sec = (opened && drill?.pick?.id) || null, part = (opened && drill?.pick?.label) || '';
+  useEffect(() => { setAbout(openedId && openedName ? { title: openedName, path: openedRoute ?? '', ...(sec ? { sec, part } : {}) } : null); }, [setAbout, openedId, openedName, openedRoute, sec, part]);
+  const { data: model } = useSpecModel(slug, !!drill && !site);   // the plan's workflows, roles and choices, for the page that is open
+  useEffect(() => () => setAbout(null), [setAbout]);
   useSpecDoc(slug, !!p && !site && asked === 'technical');   // the spec panel's own reads, begun at the press of Technical (not before: a plan that never shows the spec never asks for it): it arrives with its document, not filling in a beat later at full opacity
 
   // the newest run drives the map: a map drawn again (new data, Simple ↔ Technical, another run) is brought up to date at once
@@ -109,7 +120,10 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
   }
 
   const tech = detail === 'technical' && !site;
-  const onPick = (key: string) => { if (detail === 'technical' && spec.current?.pick(key)) splits.find((s) => s.key === 'tplan')?.open('b', true); };
+  const onPick = (key: string) => {
+    if (detail === 'technical') { if (spec.current?.pick(key)) splits.find((s) => s.key === 'tplan')?.open('b', true); }
+    else if (key.startsWith('node:')) setDrill({ id: key.slice(5), key: window.Kiln.byKey() });
+  };
   const flow = <FlowMap ref={setMap} data={data} stage="plan" state={run?.pieces ?? 'raw'} look={data.look ?? null} onPick={onPick} />;
   const label = site ? SITE_MAP_LABEL : MAP_LABEL;
 
@@ -125,7 +139,10 @@ export default function PlanView({ slug }: { slug: string; view: View }) {
           key: 'tplan', label: 'Resize the map and the spec', kind: 'line', def: 'calc(100% - 361px)', min: { a: 560, b: 320 },
           fold: { a: { icon: 'flow-arrow', label: 'Map' }, b: { icon: 'file-text', label: 'Spec' } },
         }}
-        a={{ className: 's-plan-map', label, live: !!run?.live, fade: 'veil', children: <>{flow}{!tech && <Unreadable open={plan.unreadable} />}</> }}
+        a={{ className: opened ? 's-plan-map s-plan-map--zoom' : 's-plan-map', label, live: !!run?.live, fade: 'veil', children: <>
+          {flow}{!tech && <Unreadable open={plan.unreadable} />}
+          {opened && drill && <PlanPageZoom slug={slug} data={data} node={opened} model={model} picked={drill.pick ?? null} onPick={(pick) => { setDrill({ ...drill, pick }); if (pick) focusComposer(); }} onSay={say} piece={() => map?.node(opened.id) ?? null} mapRoot={() => map?.root ?? null} instant={drill.key} onClose={() => setDrill(null)} onOpen={(id) => setDrill({ id, key: drill.key })} />}
+        </> }}
         b={tech ? { className: 's-plan-spec', label: 'Spec', fade: true, children: <PlanSpecPanel key={slug} ref={spec} slug={slug} data={data} /> } : undefined}
       />
       </div>

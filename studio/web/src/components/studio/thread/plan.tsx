@@ -178,7 +178,7 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
     carryOn: () => { if (newest && !retrying) act({ id: newest.job.id, action: 'retry' }, { onError: (e) => toast.error(actionFailed(e, 'Studio couldn’t carry on.', 'This run isn’t here any more.')) }); },
     retrying,
     /** A change in words: re-plans what it touches. Resolves false when it couldn't start. */
-    edit: (text: string) => editSpecAsync(text).then(() => true, (e) => { toast.error(actionFailed(e, 'Studio couldn’t start that change.')); return false; }),
+    edit: (text: string, about?: { page: string; section?: string }) => editSpecAsync(about ? { prompt: text, ...about } : text).then(() => true, (e) => { toast.error(actionFailed(e, 'Studio couldn’t start that change.')); return false; }),
     /** Words sent while Studio plans: shown now, sent when the plan is ready (several go as one change). */
     queue: words.queue,
     approve: (onDone: () => void) => approveSpec(undefined, { onSuccess: onDone, onError: (e) => toast.error(actionFailed(e, 'The plan wasn’t approved.')) }),

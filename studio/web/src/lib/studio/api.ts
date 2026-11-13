@@ -13,6 +13,7 @@ import { containerSchema, settingsSchema } from '@/lib/mock/studio/schemas';
 import type { BriefVersion, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
 import { outboxMessageSchema, siteBriefVersionSchema, siteViewSchema, type SiteBriefVersion, type SiteView } from '@/lib/mock/studio/site/schemas';
 import { renewSession, signInHref } from '@/lib/services/session';
+import type { PageCloser } from './closer';
 import { NO_WORDS } from './failure';
 
 export const MOCK = process.env.NEXT_PUBLIC_STUDIO_MOCK === '1';
@@ -316,6 +317,18 @@ export const useSpecModel = (slug: string, enabled = true) =>
     enabled,
   });
 /**
+ * One page of the plan, looked at more closely (closer.ts): read the first time the page is zoomed into and kept after; null
+ * where there is none. Mock only: the API has no such read yet, so against it nothing is asked for and the page is drawn from
+ * the plan alone.
+ */
+export const usePageCloser = (slug: string, page: string, enabled = true) =>
+  useQuery({
+    queryKey: [...keys.spec(slug), 'closer', page],
+    queryFn: async () => (await call<PageCloser | null | ''>(`/projects/${slug}/spec/closer?page=${encodeURIComponent(page)}`)) || null,
+    enabled: enabled && MOCK, staleTime: Infinity, retry: false,
+  });
+
+/**
  * What Settings reads, parsed: a payload that doesn't fit is an error (one sentence on the screen), an unknown key is ignored.
  * `enabled`: false for a person who is not an admin. No retries: the screen says so and offers Try again. Coming back to the tab
  * reads them again, since an admin elsewhere may have changed them.
@@ -392,7 +405,8 @@ export function useApproveBrief(slug: string) {
 export function useEditSpec(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (prompt: string) => call<Job>(`/projects/${slug}/spec/edit`, { method: 'POST', body: JSON.stringify({ prompt }) }),
+    // `page`: the page of the plan the words are about (the one zoomed into), `section`: the part or step of it that was pressed. The API reads `prompt` and no more today
+    mutationFn: (x: string | { prompt: string; page: string; section?: string }) => call<Job>(`/projects/${slug}/spec/edit`, { method: 'POST', body: JSON.stringify(typeof x === 'string' ? { prompt: x } : x) }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
   });
 }
