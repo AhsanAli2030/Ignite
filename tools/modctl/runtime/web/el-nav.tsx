@@ -228,7 +228,7 @@ function Tab({ item, roles, active, parts }: { item: MenuItem; roles: string[]; 
           cn(
             'relative inline-flex h-11 items-center gap-2 rounded-sm px-3 text-sm font-medium transition-colors',
             RING,
-            active ? 'text-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-foreground' : 'text-muted-foreground hover:text-foreground',
+            active ? 'text-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--sel,var(--foreground))]' : 'text-muted-foreground hover:text-foreground',
           ),
           active && 'active',
         )}

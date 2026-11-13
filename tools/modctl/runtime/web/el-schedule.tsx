@@ -18,6 +18,11 @@ import { t, tn } from './text';
 import { locale, useViewList, type ViewQuery, type ViewRow } from './view-hooks';
 
 type View = 'day' | 'week' | 'month';
+/**
+ * The schedule's looks: grid (people by days, a day's timeline, the month), agenda (a list grouped by day), timeline (a row
+ * per person with time running across the whole period) and cards (a column per day of booking cards).
+ */
+export type ScheduleLook = 'grid' | 'agenda' | 'timeline' | 'cards';
 const VIEWS: View[] = ['day', 'week', 'month'];
 const MIN = 60_000;
 
@@ -152,10 +157,11 @@ export function ElSchedule({
   workflow,
   live,
   height,
-  variant = 'week',
+  variant,
+  view: viewProp,
   parts,
   className,
-}: ElBase & {
+}: Omit<ElBase, 'variant'> & {
   source: ViewQuery;
   start: string;
   end?: string;
@@ -177,8 +183,15 @@ export function ElSchedule({
   workflow?: string;
   live?: number;
   height?: string;
+  /** the look; week / day / month are the old names of `view` */
+  variant?: ScheduleLook | View;
+  /** the period it opens on */
+  view?: View;
 }) {
-  const initial: View = (VIEWS as string[]).includes(variant) ? (variant as View) : 'week';
+  const look: ScheduleLook = !variant || (VIEWS as string[]).includes(variant) ? 'grid' : (variant as ScheduleLook);
+  const views: View[] = look === 'timeline' || look === 'cards' ? ['day', 'week'] : VIEWS;
+  const asked = viewProp ?? ((VIEWS as string[]).includes(variant ?? '') ? (variant as View) : 'week');
+  const initial: View = views.includes(asked) ? asked : 'week';
   const [view, setView] = React.useState<View>(initial);
   const [cursor, setCursor] = React.useState<Day>(today());
   const [only, setOnly] = React.useState('');
@@ -291,15 +304,21 @@ export function ElSchedule({
       return;
     }
     const cell = (e.target as HTMLElement).closest<HTMLElement>('[data-day]');
-    if (!cell || view === 'day') return;
+    if (!cell || (view === 'day' && look === 'grid')) return;
     const now = cell.dataset.day as Day;
     const lane = cell.dataset.lane ?? '';
-    const delta: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: view === 'month' ? -7 : 0, ArrowDown: view === 'month' ? 7 : 0 };
+    // a list of days goes up and down; columns of days and a timeline go across
+    const delta: Record<string, number> =
+      look === 'agenda'
+        ? { ArrowLeft: 0, ArrowRight: 0, ArrowUp: -1, ArrowDown: 1 }
+        : look !== 'grid'
+          ? { ArrowLeft: -1, ArrowRight: 1, ArrowUp: 0, ArrowDown: 0 }
+          : { ArrowLeft: -1, ArrowRight: 1, ArrowUp: view === 'month' ? -7 : 0, ArrowDown: view === 'month' ? 7 : 0 };
     let next: HTMLElement | null | undefined;
     if (e.key in delta && delta[e.key]) {
       const target = addDays(now, delta[e.key]);
       next = grid.current?.querySelector<HTMLElement>(`[data-day="${target}"][data-lane="${lane}"]`);
-    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && view === 'week') {
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && view === 'week' && look === 'grid') {
       const rows = [...(grid.current?.querySelectorAll<HTMLElement>(`[data-day="${now}"]`) ?? [])];
       next = rows[rows.indexOf(cell) + (e.key === 'ArrowDown' ? 1 : -1)];
     } else if (e.key === 'Home' || e.key === 'End') {
@@ -339,12 +358,178 @@ export function ElSchedule({
   };
 
   const empty = !loading && !blocks.length;
+  const laneName = (b: Block) => (laneSource ? lanes.find((l) => l.id === b.lane)?.title : undefined);
+  const visibleBlocks = blocks.filter((b) => !only || b.lane === only);
+  const onDay = (d: Day) => visibleBlocks.filter((b) => dayOf(b.start) === d).sort((x, y) => x.start - y.start);
+  /** A day's head in the agenda and the cards: a button that opens the day (and takes the arrow keys). */
+  const dayHead = (d: Day, extra: string, children: React.ReactNode) => (
+    <button
+      key={d}
+      type="button"
+      data-day={d}
+      data-lane=""
+      tabIndex={d === focus ? 0 : -1}
+      onClick={() => pick(d)}
+      onFocus={() => setFocus(d)}
+      aria-label={`${formatDay(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${tn('el.schedule.bookings', onDay(d).length)}`}
+      {...part('schedule', 'cell', parts, cn('outline-none focus-visible:ring-2 focus-visible:ring-ring', extra), d === todayDay ? 'today' : undefined)}
+    >
+      {children}
+    </button>
+  );
+  /** One booking as a row (agenda) or a card (cards): its time, name, line, who has it and its state. */
+  const entry = (b: Block, card: boolean) => {
+    const href = to?.(b.row);
+    const who = laneName(b);
+    const tone = toneOf(b);
+    const inner = (
+      <>
+        <span aria-hidden className={cn('shrink-0 rounded-full', card ? 'h-1 w-8' : 'w-1 self-stretch')} style={{ backgroundColor: `var(--${tone === 'neutral' ? 'border-strong' : tone === 'warning' || tone === 'success' || tone === 'danger' || tone === 'info' ? tone : 'primary'})` }} />
+        <span className={cn('tabular-nums text-xs font-semibold text-foreground', card ? '' : 'w-24 shrink-0')}>
+          {clock(b.start)}–{clock(b.end)}
+        </span>
+        <span className="grid min-w-0 flex-1 gap-0.5">
+          <span title={label(b)} className="truncate text-sm font-medium text-foreground">{label(b)}</span>
+          {subtitle || who ? <span className="truncate text-xs text-muted-foreground">{[subtitle?.(b.row), who].filter(Boolean).join(' · ')}</span> : null}
+        </span>
+        {b.clash && !card ? <span className="shrink-0 whitespace-nowrap rounded-full bg-danger-soft px-2 py-0.5 text-[11px] font-semibold text-danger">{t('el.schedule.overlap')}</span> : null}
+      </>
+    );
+    const cls = cn(card ? 'flex flex-col gap-1.5 rounded-xl border border-border bg-background p-3 shadow-sm' : 'flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-muted/60', b.clash && 'ring-2 ring-danger');
+    return href ? (
+      <Link key={b.id} href={href} {...part('schedule', 'event', parts, cn(cls, 'outline-none focus-visible:ring-2 focus-visible:ring-ring'), tone)}>
+        {inner}
+      </Link>
+    ) : (
+      <div key={b.id} {...part('schedule', 'event', parts, cls, tone)}>
+        {inner}
+      </div>
+    );
+  };
+  const freeLine = (d: Day) => {
+    if (!laneSource) return null;
+    const people = lanes.filter((l) => l.id !== '' && !(only && l.id !== only));
+    const n = people.filter((l) => dayOfLane(l.id, d).minutes > 0).length;
+    return <span className={cn('text-[11px]', n === 0 ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{tn('el.schedule.freePeople', n, { total: people.length })}</span>;
+  };
+
+  let other: React.ReactNode = null;
+  if (look === 'agenda') {
+    const list = view === 'day' ? [cursor] : days.filter((d) => view !== 'month' || d.slice(0, 7) === cursor.slice(0, 7));
+    other = (
+      <ol role="list" {...part('schedule', 'agenda', parts, 'grid gap-4')}>
+        {list
+          .filter((d) => view !== 'month' || onDay(d).length || d === todayDay)
+          .map((d) => {
+            const mine = onDay(d);
+            return (
+              <li key={d} {...part('schedule', 'day', parts, 'grid gap-1 sm:grid-cols-[9rem_1fr] sm:gap-4')}>
+                {dayHead(
+                  d,
+                  'flex items-baseline gap-2 self-start rounded-lg px-2 py-1 text-start sm:flex-col sm:items-start sm:gap-0',
+                  <>
+                    <span className={cn('text-xs font-medium ds-label', d === todayDay ? 'text-primary' : 'text-foreground/75')}>{formatDay(d, { weekday: 'long' })}</span>
+                    <span className="text-2xl font-semibold tabular-nums leading-tight text-foreground ds-display">{formatDay(d, { day: 'numeric', month: 'short' })}</span>
+                    {freeLine(d)}
+                  </>,
+                )}
+                <div className="grid min-w-0 gap-0.5 border-s border-border ps-3">{mine.length ? mine.map((b) => entry(b, false)) : <p className="px-2 py-2 text-sm text-muted-foreground">{t('el.schedule.nothing')}</p>}</div>
+              </li>
+            );
+          })}
+      </ol>
+    );
+  } else if (look === 'cards') {
+    const list = view === 'day' ? [cursor] : days.slice(0, 7);
+    other = (
+      <div {...part('schedule', 'columns', parts, cn('grid gap-3', view === 'day' ? 'grid-cols-1' : 'min-w-[840px] grid-cols-7'))}>
+        {list.map((d) => (
+          <div key={d} {...part('schedule', 'column', parts, cn('flex min-w-0 flex-col gap-2 rounded-2xl bg-muted/50 p-2', d === todayDay && 'bg-primary/10'))}>
+            {dayHead(
+              d,
+              'flex flex-col items-start gap-0 rounded-lg px-1.5 py-1 text-start',
+              <>
+                <span className={cn('text-xs font-medium ds-label', d === todayDay ? 'text-primary' : 'text-foreground/75')}>{formatDay(d, { weekday: 'short' })}</span>
+                <span className="text-xl font-semibold tabular-nums text-foreground ds-display">{Number(d.slice(8))}</span>
+                {freeLine(d)}
+              </>,
+            )}
+            {onDay(d).map((b) => entry(b, true))}
+            {!onDay(d).length ? <p className="px-1.5 text-xs text-muted-foreground">{t('el.schedule.nothing')}</p> : null}
+          </div>
+        ))}
+      </div>
+    );
+  } else if (look === 'timeline') {
+    // one row a person, time running across the whole period: each day's working hours side by side
+    const list = view === 'day' ? [cursor] : days.slice(0, 7);
+    const hrs = Math.max(1, close - open);
+    const total = list.length * hrs;
+    const x = (ms: number) => {
+      const d = dayOf(ms);
+      const i = list.indexOf(d);
+      if (i < 0) return ms < at(list[0], 0) ? 0 : 100;
+      const h = Math.min(hrs, Math.max(0, (ms - at(d, open)) / 3_600_000));
+      return ((i * hrs + h) / total) * 100;
+    };
+    const rows = [...(unassigned.length ? [{ id: '~unassigned', title: t('el.schedule.unassigned') } as Lane] : []), ...shown];
+    other = (
+      <div {...part('schedule', 'timeline', parts, cn('grid', view === 'day' ? 'min-w-[720px]' : 'min-w-[1680px]'))} style={{ gridTemplateColumns: '9rem 1fr' }}>
+        <span aria-hidden />
+        <div className="grid border-b border-border" style={{ gridTemplateColumns: `repeat(${list.length}, minmax(0, 1fr))` }}>
+          {list.map((d) =>
+            dayHead(
+              d,
+              cn('border-s border-border px-2 py-1.5 text-start text-xs font-semibold', d === todayDay ? 'text-primary' : 'text-muted-foreground'),
+              <>{formatDay(d, { weekday: 'short', day: 'numeric' })}</>,
+            ),
+          )}
+        </div>
+        {rows.map((lane) => {
+          const mine = lane.id === '~unassigned' ? unassigned : visibleBlocks.filter((b) => b.lane === lane.id && list.includes(dayOf(b.start)));
+          const depth = Math.max(1, ...mine.map((b) => b.stack + 1));
+          return (
+            <React.Fragment key={lane.id || 'all'}>
+              <div {...part('schedule', 'laneHead', parts, 'sticky start-0 z-10 flex flex-col justify-center border-b border-border bg-card py-2 pe-3')}>
+                <span className="truncate text-sm font-medium">{lane.title}</span>
+                {lane.note ? <span className="truncate text-xs text-muted-foreground">{lane.note}</span> : null}
+              </div>
+              <div {...part('schedule', 'track', parts, 'relative border-b border-border')} style={{ height: depth * 30 + 12 }}>
+                {list.map((d, i) => (
+                  <span key={d} aria-hidden className={cn('absolute inset-y-0 border-s border-border/70', d === todayDay && 'bg-primary/5')} style={{ left: `${(i / list.length) * 100}%`, width: `${100 / list.length}%` }} />
+                ))}
+                {mine.map((b) => {
+                  const href = to?.(b.row);
+                  const style = { left: `${x(b.start)}%`, width: `max(1.75rem, ${x(b.end) - x(b.start)}%)`, top: b.stack * 30 + 6, height: 26 };
+                  const cls = cn('absolute flex items-center overflow-hidden rounded-md border px-1.5 text-[11px] font-medium leading-none', TONE_CLASS[toneOf(b)] ?? TONE_CLASS.neutral, b.clash && 'ring-2 ring-danger');
+                  const aria = `${label(b)}, ${formatDay(dayOf(b.start), { weekday: 'short', day: 'numeric' })} ${clock(b.start)}–${clock(b.end)}`;
+                  return href ? (
+                    <Link key={b.id} href={href} aria-label={aria} {...part('schedule', 'event', parts, cn(cls, 'outline-none focus-visible:ring-2 focus-visible:ring-ring'), toneOf(b))} style={style}>
+                      <span title={label(b)} className="truncate">{label(b)}</span>
+                    </Link>
+                  ) : (
+                    <span key={b.id} role="img" aria-label={aria} {...part('schedule', 'event', parts, cls, toneOf(b))} style={style}>
+                      <span title={label(b)} className="truncate">{label(b)}</span>
+                    </span>
+                  );
+                })}
+                {list.includes(todayDay) && Date.now() >= at(todayDay, open) && Date.now() <= at(todayDay, close) ? (
+                  <span aria-hidden {...part('schedule', 'now', parts, 'absolute inset-y-0 w-0.5 bg-danger')} style={{ left: `${x(Date.now())}%` }} />
+                ) : null}
+              </div>
+            </React.Fragment>
+          );
+        })}
+      </div>
+    );
+  }
 
   return (
     <section
       ref={rootRef}
       aria-label={t('el.schedule.label')}
       onKeyDown={onKeys}
+      data-variant={look}
       {...part('schedule', 'root', parts, cn('flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-3 text-card-foreground sm:p-4', className))}
       style={height ? { minHeight: height } : undefined}
     >
@@ -396,7 +581,7 @@ export function ElSchedule({
           </select>
         ) : null}
         <div role="group" aria-label={t('el.schedule.views')} {...part('schedule', 'views', parts, 'inline-flex rounded-lg border border-border p-0.5')}>
-          {VIEWS.map((v) => (
+          {views.map((v) => (
             <button
               key={v}
               type="button"
@@ -411,7 +596,9 @@ export function ElSchedule({
       </div>
 
       <div ref={grid} aria-busy={loading} {...part('schedule', 'body', parts, 'min-w-0 overflow-x-auto')}>
-        {view === 'day' ? (
+        {look !== 'grid' ? (
+          other
+        ) : view === 'day' ? (
           <div className="min-w-[720px]">
             <div {...part('schedule', 'hours', parts, 'relative ms-28 h-6 sm:ms-40 text-xs text-muted-foreground')}>
               {Array.from({ length: hi - lo + 1 }, (_, i) => (

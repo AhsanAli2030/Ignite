@@ -151,7 +151,7 @@
         "border": "#26262B"
       }},
       "typography": {"heading": "anton", "body": "archivo", "headingCase": "upper", "headingTracking": "normal", "labels": "upper", "scale": "large"},
-      "shape": {"corners": "square", "buttons": "square", "shadows": "none"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "crisp"},
       "customCss": ["@keyframes volt-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }", ".volt-marquee { display: flex; width: max-content; animation: volt-marquee 30s linear infinite; }", ".volt-outline { color: transparent; -webkit-text-stroke: 2px var(--primary); }", "@media (prefers-reduced-motion: reduce) { .volt-marquee { animation: none; } }"],
       "elements": {
         "notificationCenter": {"variant": "cards", "parts": {
@@ -165,8 +165,21 @@
           "columnTitle": "uppercase tracking-widest text-xs"
         }},
         "gantt": {"variant": "table", "zoom": "day", "parts": {"bar": "rounded-none"}},
-        "chat": {"variant": "rail", "messages": "cards", "parts": {"root": "rounded-none border-2", "bubble": "rounded-none"}}
-      }
+        "chat": {"variant": "rail", "messages": "cards", "parts": {"root": "rounded-none border-2", "bubble": "rounded-none"}},
+        "calendar": {"variant": "agenda", "parts": {"row": "uppercase tracking-wide"}},
+        "map": {"variant": "full", "tiles": "dark", "parts": {"panel": "border-2 border-foreground"}},
+        "schedule": {"variant": "timeline"},
+        "filters": {"variant": "rail"},
+        "dataTable": {"variant": "grid"},
+        "chart": {"variant": "kpi"},
+        "tabs": {"variant": "vertical"},
+        "accordion": {"variant": "split"},
+        "card": {"variant": "overlay"},
+        "reviewSummary": {"variant": "hero"},
+        "featureList": {"variant": "tiles"}
+      },
+      "emphasis": "primary",
+      "density": "compact"
     },
     "auth": {"signInPage": "login", "registerPage": "join", "landing": {"MEMBER": "me", "@STAFF": "desk-today", "*": "home"}, "demoAccounts": [
       {"label": "Member · Maya", "email": "maya@example.com", "password": "member123", "icon": "User", "description": "Unlimited plan, classes booked"},

@@ -993,7 +993,7 @@ export const ViewNodeSchema: z.ZodType<ViewNode> = z.lazy(() => {
       z.strictObject({
         el: z.literal(el),
         ...base,
-        variant: z.enum(w.variants as [string, ...string[]]).optional(),
+        variant: z.enum([...w.variants, ...Object.keys((w as { aliases?: Record<string, unknown> }).aliases ?? {})] as [string, ...string[]]).optional(),
         parts: z.partialRecord(z.enum(w.parts as [string, ...string[]]), ViewClass).optional(),
         ...widgetProps(w.props, kids),
       }),
@@ -1151,7 +1151,7 @@ const ElementPresetsSchema = z.strictObject(
     Object.entries(WIDGETS).map(([el, w]) => {
       const lits = Object.fromEntries(Object.entries(w.props).filter(([, p]) => p.kind.k === 'lit'));
       const preset = z.strictObject({
-        variant: z.enum(w.variants as unknown as [string, ...string[]]).optional(),
+        variant: z.enum([...w.variants, ...Object.keys((w as { aliases?: Record<string, unknown> }).aliases ?? {})] as unknown as [string, ...string[]]).optional(),
         parts: z.partialRecord(z.enum(w.parts as unknown as [string, ...string[]]), ViewClass).optional(),
         class: ViewClass.optional(),
         ...widgetProps(lits, z.never()),
@@ -1177,11 +1177,21 @@ export const DesignSchema = z.strictObject({
   shape: z
     .strictObject({
       corners: z.enum(['square', 'rounded']).optional(),
+      /** How round every corner is (cards, fields, popovers, the kit's elements): none, sm, md, lg, xl. Unset: 0.625rem. */
+      radius: z.enum(['none', 'sm', 'md', 'lg', 'xl']).optional(),
       buttons: z.enum(['square', 'rounded', 'pill']).optional(),
-      shadows: z.enum(['none', 'soft']).optional(),
+      /** none: flat; soft: the kit's blurred shadows (the default); crisp: hard offset shadows in the ink; deep: long, layered ones. */
+      shadows: z.enum(['none', 'soft', 'crisp', 'deep']).optional(),
     })
     .optional(),
   spacing: z.enum(['compact', 'comfortable', 'airy']).optional(),
+  /**
+   * What a chosen thing is filled with in every element (a selected day, the current page, an active tab, a checked chip):
+   * ink (the default: the text colour), primary (the brand colour) or tint (a soft wash of the brand colour with brand words).
+   */
+  emphasis: z.enum(['ink', 'primary', 'tint']).optional(),
+  /** How tight the inside of the kit's elements is: rows, cells and padding in tables, calendars, schedules and lists. */
+  density: z.enum(['compact', 'comfortable', 'spacious']).optional(),
   header: z.strictObject({ layout: z.enum(['classic', 'centered']).optional(), logo: z.enum(['mark', 'wordmark']).optional() }).optional(),
   footer: z.strictObject({ tone: z.enum(['light', 'dark']).optional() }).optional(),
   productCard: z.strictObject({ style: z.enum(['standard', 'minimal']).optional(), image: z.enum(['square', 'portrait']).optional() }).optional(),

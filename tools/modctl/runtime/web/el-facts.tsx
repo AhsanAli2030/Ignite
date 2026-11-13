@@ -25,7 +25,7 @@ export function ElFacts({ items = [], variant = 'list', parts, className }: ElBa
   if (!shown.length) return null;
   if (variant === 'inline') {
     return (
-      <p {...part('facts', 'root', parts, cn('flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground', className))}>
+      <p data-variant={variant} {...part('facts', 'root', parts, cn('flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground', className))}>
         {shown.map((f, i) => (
           <React.Fragment key={`${f.label ?? ''}-${i}`}>
             {i > 0 ? <span aria-hidden>·</span> : null}
@@ -42,7 +42,7 @@ export function ElFacts({ items = [], variant = 'list', parts, className }: ElBa
   // a look's frame on an item, written for tiles, on a list whose rows have no padding of their own
   const framed = !tiles && framedBy(parts?.item);
   return (
-    <dl {...part('facts', 'root', parts, cn(tiles ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3' : framed ? 'grid gap-2' : 'grid divide-y divide-border', className))}>
+    <dl data-variant={variant} {...part('facts', 'root', parts, cn(tiles ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3' : framed ? 'grid gap-2' : 'grid divide-y divide-border', className))}>
       {shown.map((f, i) => {
         const Icon = f.icon;
         return (
@@ -78,13 +78,23 @@ interface FeatureGroup {
   items: Feature[];
 }
 
-function FeatureItem({ f, parts, tiles }: { f: Feature; parts: Parts; tiles: boolean }) {
+function FeatureItem({ f, parts, tiles, badge }: { f: Feature; parts: Parts; tiles: boolean; badge?: boolean }) {
   const Icon = f.icon;
   return (
-    <li {...part('facts', 'item', parts, cn('flex items-center gap-3 text-foreground', tiles ? 'rounded-xl border border-border bg-card px-4 py-3 text-sm' : 'text-[15px]'))}>
+    <li
+      {...part(
+        'facts',
+        'item',
+        parts,
+        cn(
+          'flex items-center text-foreground',
+          badge ? 'gap-2 rounded-full ds-shape border border-border bg-card px-3 py-1.5 text-sm' : tiles ? 'gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm' : 'gap-3 text-[15px]',
+        ),
+      )}
+    >
       {Icon ? (
         <span {...part('facts', 'icon', parts, 'shrink-0 text-foreground/80')}>
-          <Icon aria-hidden className="size-5" />
+          <Icon aria-hidden className={badge ? 'size-4' : 'size-5'} />
         </span>
       ) : null}
       <span {...part('facts', 'label', parts)}>{f.label}</span>
@@ -107,12 +117,13 @@ export function ElFeatureList({
   if (!all.length) return null;
   const tiles = variant === 'tiles';
   const first = limit && limit < all.length ? all.slice(0, limit) : all;
-  const grid = cn('grid gap-x-8 gap-y-4', columns === 2 && 'sm:grid-cols-2');
+  const badges = variant === 'badges';
+  const grid = badges ? 'flex flex-wrap gap-2' : cn('grid gap-x-8 gap-y-4', columns === 2 && 'sm:grid-cols-2');
   return (
-    <div {...part('facts', 'root', parts, cn('grid gap-6', className))}>
+    <div data-variant={variant} {...part('facts', 'root', parts, cn('grid gap-6', className))}>
       <ul {...part('facts', 'list', parts, grid)}>
         {first.map((f) => (
-          <FeatureItem key={f.label} f={f} parts={parts} tiles={tiles} />
+          <FeatureItem key={f.label} f={f} parts={parts} tiles={tiles} badge={badges} />
         ))}
       </ul>
       {first.length < all.length ? (

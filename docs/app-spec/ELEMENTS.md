@@ -245,12 +245,12 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 | [`pageHeader`](#pageheader) | A page's heading: a way back, an eyebrow, the title, a lead line and actions, in the app's own look. | `standard` `centered` `split` `banner` | 96 B / 390 B |
 | [`siteHeader`](#siteheader) | The quick default top bar, from data: the brand, links, actions, the account menu (frontend.navbar.account), a row of tabs (frontend.menus), the theme switch and a phone drawer. Every app that uses it gets the same header; an app with its own look composes its header from the chrome blocks (headerBar, brand, navLinks, accountMenu, mobileNav, themeToggle, bell). | `bar` `centered` `stacked` `floating` `transparent` | 83 B / 472 B |
 | [`field`](#field) | One input of the form, with its label, hint and the right control for its kind (text, long text, number, money, date, a choice, a switch, a card). A form with no markup draws a field for every input of its action, its error and its submit button. | `stacked` `inline` | 29 B / 149 B |
-| [`card`](#card) | A thing to open — a photo, a title, a line or two, a badge, a rating and a price — linked as one: stacked, side by side, over its photo or compact. | `stacked` `horizontal` `overlay` `compact` | 131 B / 492 B |
+| [`card`](#card) | A thing to open — a photo, a title, a line or two, a badge, a rating and a price — linked as one: stacked, side by side, over its photo or compact. | `stacked` `horizontal` `overlay` `compact` `poster` | 131 B / 492 B |
 | [`facts`](#facts) | Key facts as label and value: a record's fields (labels and formats from the model) or facts written out; a list, tiles or one dotted line. | `list` `tiles` `inline` | 76 B / 216 B |
-| [`featureList`](#featurelist) | What a thing has, with icons: its boolean fields that are true (labels from frontend.labels.fields, icons from frontend.labels.icons), the first few and the rest in a "Show all" dialog. | `list` `tiles` | 96 B / 223 B |
+| [`featureList`](#featurelist) | What a thing has, with icons: its boolean fields that are true (labels from frontend.labels.fields, icons from frontend.labels.icons), the first few and the rest in a "Show all" dialog. | `list` `tiles` `badges` | 96 B / 223 B |
 | [`status`](#status) | A workflow state as a pill: the app's words for it (staff's, or the customer's), its tone and icon (frontend.labels.states). | `pill` `dot` `text` | 34 B / 84 B |
 | [`emptyState`](#emptystate) | Nothing here yet: an icon, a heading, a line and a way forward. | `plain` `dashed` `card` | 90 B / 174 B |
-| [`dataTable`](#datatable) | Rows as a table: columns of templates and status pills, a link per row and an empty state; on phones each row stacks into a card. | `lined` `striped` `cards` `rows` | 207 B / 465 B |
+| [`dataTable`](#datatable) | Rows as a table: columns of templates and status pills, a link per row and an empty state; on phones each row stacks into a card. | `lined` `cards` `rows` `grid` | 207 B / 465 B |
 | [`siteFooter`](#sitefooter) | The quick default footer, from data: the brand and a line about it, columns of links and lines, the small print and the theme switch. Every app that uses it gets the same footer; an app with its own look composes its footer from the chrome blocks (brand, footerLinks, socialLinks, smallPrint, themeToggle). | `columns` `minimal` `bigBrand` | 19 B / 351 B |
 | [`avatar`](#avatar) | A person or a place: their photo, or initials on a tinted disc, with an optional status badge. | `circle` `rounded` `square` | 49 B / 179 B |
 | [`avatars`](#avatars) | A stack of avatars with "+N" for the rest. | `overlap` `spaced` | 63 B / 119 B |
@@ -259,26 +259,26 @@ fragment; a literal is written into its strings as `{@name}` and checked at each
 | [`upload`](#upload) | A photo or document, picked or dropped, kept on the server and held in the form as a link. |  | 68 B / 118 B |
 | [`locationReporter`](#locationreporter) | While it is on the page, the device says where it is every few seconds (the dispatch capability's provider), with every permission state. | `chip` `panel` | 25 B / 89 B |
 | [`rating`](#rating) | Stars that show a score (half stars, the count) or take one (hover preview, words per star). | `stars` `compact` `badge` | 51 B / 102 B |
-| [`tabs`](#tabs) | Sections behind tabs: underlined, pills or a segmented control, with counts and URL sync. | `underline` `pills` `segmented` | 116 B / 194 B |
+| [`tabs`](#tabs) | Sections behind tabs: underlined, pills or a segmented control, with counts and URL sync. | `underline` `pills` `segmented` `vertical` | 116 B / 194 B |
 | [`dialog`](#dialog) | A modal, side sheet, bottom sheet or full-screen panel opened by the app's own trigger. | `modal` `sheet` `bottom` `fullscreen` | 95 B / 168 B |
-| [`accordion`](#accordion) | Questions that open to their answers: one at a time or several, plain, separated or as cards. | `plain` `separated` `card` | 99 B / 137 B |
+| [`accordion`](#accordion) | Questions that open to their answers: one at a time or several, plain, separated or as cards. | `plain` `separated` `card` `split` | 99 B / 137 B |
 | [`steps`](#steps) | Where a visitor is in a wizard: numbered, dots, a progress bar or a vertical list. | `numbered` `dots` `bar` `vertical` | 14 B / 52 B |
 | [`pagination`](#pagination) | Pages of a list, kept in the URL: numbered with gaps, or previous / next with a count. | `numbered` `simple` | 77 B / 138 B |
 | [`counter`](#counter) | Steppers for counts that share a cap: adults, children, infants, pets; rows or a popover with a summary. | `rows` `compact` `popover` | 68 B / 337 B |
-| [`combobox`](#combobox) | A text input with suggestions: fixed options or distinct values from data, with recent searches. | `input` `pill` | 80 B / 186 B |
-| [`range`](#range) | A two-handle slider for a min and max, with a histogram of the data and typed inputs that stay in sync. | `default` `inputs` | 68 B / 178 B |
+| [`combobox`](#combobox) | A text input with suggestions: fixed options or distinct values from data, with recent searches. | `input` `pill` `inline` | 80 B / 186 B |
+| [`range`](#range) | A two-handle slider for a min and max, with a histogram of the data: typed inputs that stay in sync (inputs), or the values riding on the handles (slider). | `inputs` `slider` | 68 B / 178 B |
 | [`toggle`](#toggle) | Save, follow or favourite a row: adds or removes the viewer's link to it, instantly, with undo and a sign-in gate. | `heart` `bookmark` `star` `pill` | 71 B / 134 B |
-| [`calendar`](#calendar) | Dates: a one-date picker, a range with nightly prices, booked and minimum-stay days and presets, or the host's editable calendar. | `inline` `popover` | 35 B / 131 B |
-| [`rail`](#rail) | A horizontal row of the app's own cards or chips: snap scrolling, arrows, dots, a "see all" link. | `cards` `chips` | 27 B / 110 B |
+| [`calendar`](#calendar) | Dates in five looks (a grid of months, a strip of day chips, a side panel beside the months, an agenda of days, a whole year): a one-date picker, a range with nightly prices, booked and minimum-stay days and presets, or the host's editable calendar; days can carry the rows that fall on them and be shaded by how busy or dear they are. | `grid` `strip` `split` `agenda` `year` | 35 B / 131 B |
+| [`rail`](#rail) | A horizontal row of the app's own cards or chips: snap scrolling, arrows, dots, a "see all" link. | `cards` `chips` `peek` | 27 B / 110 B |
 | [`gallery`](#gallery) | Photos as a mosaic, a swipeable carousel or a grid, opening a full-screen viewer and a tour by room. | `mosaic` `carousel` `grid` `single` `tour` | 48 B / 144 B |
-| [`schedule`](#schedule) | A full-page calendar of bookings and of who is free: each person or thing that can be booked is a row, with day, week and month views, free time worked out from the bookings, overlaps flagged, and time away. | `week` `day` `month` | 66 B / 521 B |
-| [`map`](#map) | Places on a real map: price or dot pins, a card for the chosen one, clustering, zoom, and search as the map moves. | `price` `dot` `trip` | 81 B / 401 B |
+| [`schedule`](#schedule) | A full-page calendar of bookings and of who is free, in four looks (people by days with day, week and month views; an agenda grouped by day; a timeline with time running across the week; a column of booking cards per day): free time worked out from the bookings, overlaps flagged, and time away. | `grid` `agenda` `timeline` `cards` | 66 B / 535 B |
+| [`map`](#map) | Places on a real map in five looks (the map alone, a list beside it, a strip of cards under it, a list with a small map, a full map with a floating panel): price or dot pins coloured by kind, a card for the chosen one, clustering, zoom, search this area, near me with distances, a heat layer, full screen, tiles toned to the app. | `frame` `split` `stacked` `inset` `full` | 81 B / 401 B |
 | [`searchBar`](#searchbar) | Where, when and who in one bar: suggestions, a range calendar and guest counters, writing the search page's query. | `pill` `compact` `stacked` | 60 B / 412 B |
-| [`filters`](#filters) | A filter panel: price range with histogram, segmented choices, counters, chips and switches, a live result count and clear all. | `dialog` `sheet` `inline` | 139 B / 521 B |
-| [`priceSummary`](#pricesummary) | A stay's price, itemised live from the server: nights × rate, discounts, cleaning, service fee, taxes, total. | `full` `compact` `receipt` | 101 B / 178 B |
-| [`reviewSummary`](#reviewsummary) | A rating at a glance: the score, the count, category meters with icons, and a "guest favourite" laurel. | `full` `compact` `hero` | 106 B / 326 B |
-| [`thread`](#thread) | A conversation: day separators, grouped bubbles, system events, quick replies, optimistic send with retry, live updates. | `bubbles` `flat` | 144 B / 350 B |
-| [`chart`](#chart) | A number over time: columns, an area or a line by month, week or day, with tooltips and the previous period to compare. | `column` `area` `line` | 96 B / 190 B |
+| [`filters`](#filters) | A filter panel: price range with histogram, segmented choices, counters, chips and switches, a live result count and clear all; in a dialog, a side sheet, inline, a bar of pills each opening its own section, or an always-open sidebar that applies as you go. | `dialog` `sheet` `inline` `bar` `rail` | 139 B / 521 B |
+| [`priceSummary`](#pricesummary) | A stay's price, itemised live from the server: nights × rate, discounts, cleaning, service fee, taxes, total. | `full` `compact` `receipt` `inline` | 101 B / 178 B |
+| [`reviewSummary`](#reviewsummary) | A rating at a glance: the score, the count, category meters with icons, and a "guest favourite" laurel. | `full` `compact` `hero` `bars` | 106 B / 326 B |
+| [`thread`](#thread) | A conversation: day separators, grouped bubbles, system events, quick replies, optimistic send with retry, live updates. | `bubbles` `lines` `cards` | 144 B / 350 B |
+| [`chart`](#chart) | A number over time: columns, an area or a line by month, week or day, with tooltips and the previous period to compare. | `card` `bare` `kpi` `split` | 96 B / 204 B |
 | [`band`](#band) | A band of the page with its own colours: canvas, surface, ink or accent. Everything inside follows, with the space and width you give it. |  | 75 B / 161 B |
 | [`figures`](#figures) | The numbers a screen leads with, live from the data: a ruled strip, tiles, one line of words, or one lead figure with the rest beside it. | `ruled` `tiles` `inline` `lead` | 67 B / 332 B |
 | [`drawing`](#drawing) | A small picture of plain shapes in the app's own colours: the stamp, seal, route line or bent rule a look is known by. |  | 132 B / 280 B |
@@ -648,7 +648,7 @@ Drawn by `runtime/web/el-card.tsx` (`ElCard`). Best in: homes, products, events,
 | `ratio` | `square` · `landscape` · `portrait` · `wide` |  | the photo's shape |
 | `overlay` | child nodes |  | over the photo, top right: a save toggle |
 | `children` | child nodes |  | more, at the foot of the card |
-| `variant` | `stacked` · `horizontal` · `overlay` · `compact` |  | the preset; the first is the default |
+| `variant` | `stacked` · `horizontal` · `overlay` · `compact` · `poster` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "media": "…" }` |
 | `class` | classes |  | on the root |
 
@@ -784,7 +784,7 @@ Drawn by `runtime/web/el-facts.tsx` (`ElFeatureList`). Best in: amenities, a pla
 | `columns` | number |  | 1 or 2 columns (default 2) |
 | `showAll` | string |  | the button's words, as written; {count} is how many it has |
 | `title` | template text |  | the dialog's heading (default: the button's words) |
-| `variant` | `list` · `tiles` |  | the preset; the first is the default |
+| `variant` | `list` · `tiles` · `badges` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "list": "…" }` |
 | `class` | classes |  | on the root |
 
@@ -968,13 +968,14 @@ Drawn by `runtime/web/el-table.tsx` (`ElTable`). Best in: every staff list: rese
 | `columns[].align` | `start` · `end` |  | start (default) or end (numbers) |
 | `columns[].hide` | `sm` · `md` · `lg` |  | hidden below this width |
 | `to` | row link |  | the page a row opens |
+| `zebra` | boolean |  | shade every other row (lined and grid) |
 | `empty` | template text |  | the line when there are no rows |
 | `caption` | template text |  | what the table holds (read out, and the heading of the phone layout) |
-| `variant` | `lined` · `striped` · `cards` · `rows` |  | the preset; the first is the default |
+| `variant` | `lined` · `cards` · `rows` · `grid` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "table": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="dataTable"`, each with `data-part`): `root`, `table`, `head`, `row`, `cell`, `empty`, `card`.
+**Parts** (`data-el="dataTable"`, each with `data-part`): `root`, `table`, `head`, `row`, `cell`, `empty`, `card`, `number`.
 
 **Accessibility:** a table with a caption and column headers; a row link is the first cell's link, stretched over the row.
 
@@ -1506,7 +1507,7 @@ Drawn by `runtime/web/el-tabs.tsx` (`ElTabs`). Best in: every list with states (
 | `tabs[].children` | child nodes | yes | the panel |
 | `param` | string |  | keep the open tab in this URL query param |
 | `default` | string |  | the tab open first (default the first) |
-| `variant` | `underline` · `pills` · `segmented` |  | the preset; the first is the default |
+| `variant` | `underline` · `pills` · `segmented` · `vertical` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "list": "…" }` |
 | `class` | classes |  | on the root |
 
@@ -1623,11 +1624,11 @@ Drawn by `runtime/web/el-accordion.tsx` (`ElAccordion`). Best in: FAQs in every 
 | `items[].children` | child nodes | yes | the answer |
 | `type` | `single` · `multiple` |  | single (one open at a time) or multiple |
 | `defaultOpen` | number |  | the section open first (its index) |
-| `variant` | `plain` · `separated` · `card` |  | the preset; the first is the default |
+| `variant` | `plain` · `separated` · `card` · `split` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "item": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="accordion"`, each with `data-part`): `root`, `item`, `trigger`, `icon`, `chevron`, `panel`.
+**Parts** (`data-el="accordion"`, each with `data-part`): `root`, `item`, `trigger`, `icon`, `chevron`, `panel`, `list`.
 
 **Accessibility:** buttons with aria-expanded / aria-controls; panels are regions.
 
@@ -1880,11 +1881,11 @@ Drawn by `runtime/web/el-combobox.tsx` (`ElCombobox`); it sits inside a `form` o
 | `icon` | icon name |  | an icon before each suggestion |
 | `placeholder` | template text |  | the input's placeholder |
 | `recent` | boolean |  | remember the last choices on this device |
-| `variant` | `input` · `pill` |  | the preset; the first is the default |
+| `variant` | `input` · `pill` · `inline` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "input": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="combobox"`, each with `data-part`): `root`, `input`, `list`, `option`, `icon`, `hint`, `empty`, `clear`.
+**Parts** (`data-el="combobox"`, each with `data-part`): `root`, `input`, `list`, `option`, `icon`, `hint`, `empty`, `clear`, `trigger`, `panel`.
 
 **Accessibility:** combobox with a listbox popup; the active option is aria-activedescendant.
 
@@ -1902,7 +1903,7 @@ Drawn by `runtime/web/el-combobox.tsx` (`ElCombobox`); it sits inside a `form` o
 
 ### `range`
 
-A two-handle slider for a min and max, with a histogram of the data and typed inputs that stay in sync.
+A two-handle slider for a min and max, with a histogram of the data: typed inputs that stay in sync (inputs), or the values riding on the handles (slider).
 
 Drawn by `runtime/web/el-range.tsx` (`ElRange`); it sits inside a `form` or `wizard`, whose inputs it fills. Best in: price, size and distance filters in any catalog.
 
@@ -1952,11 +1953,11 @@ Drawn by `runtime/web/el-range.tsx` (`ElRange`); it sits inside a `form` or `wiz
 | `histogram` | data source |  | rows whose `field` values draw the histogram |
 | `field` | string |  | with `histogram`: the numeric field |
 | `label` | template text |  | what is chosen |
-| `variant` | `default` · `inputs` |  | the preset; the first is the default |
+| `variant` | `inputs` · `slider` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "histogram": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="range"`, each with `data-part`): `root`, `histogram`, `bar`, `track`, `range`, `thumb`, `inputs`.
+**Parts** (`data-el="range"`, each with `data-part`): `root`, `histogram`, `bar`, `track`, `range`, `thumb`, `value`, `inputs`.
 
 **Accessibility:** two sliders with aria-valuetext in the format, each bounded by the other thumb; the inputs are labelled minimum / maximum.
 
@@ -2033,7 +2034,7 @@ Drawn by `runtime/web/el-toggle.tsx` (`ElToggle`). Best in: wishlists, favourite
 
 ### `calendar`
 
-Dates: a one-date picker, a range with nightly prices, booked and minimum-stay days and presets, or the host's editable calendar.
+Dates in five looks (a grid of months, a strip of day chips, a side panel beside the months, an agenda of days, a whole year): a one-date picker, a range with nightly prices, booked and minimum-stay days and presets, or the host's editable calendar; days can carry the rows that fall on them and be shaded by how busy or dear they are.
 
 Drawn by `runtime/web/el-calendar.tsx` (`ElCalendar`); inside a `form` it fills the form's inputs, outside one it stands alone. Best in: seatings (EMBER), class days (VOLT), desks (FOUNDRY), departures (ATLAS), appointments (Fluff).
 
@@ -2076,20 +2077,26 @@ Drawn by `runtime/web/el-calendar.tsx` (`ElCalendar`); inside a `form` it fills 
 | `open` | action |  | host: open the selected nights |
 | `price` | action |  | host: set the selected nights' price (an int/money input named "price") |
 | `bookingPage` | string |  | host: the page a booked night opens; its path takes the booking's id (e.g. "host-reservation") |
-| `variant` | `inline` · `popover` |  | the preset; the first is the default |
+| `place` | `inline` · `popover` |  | inline, or behind a field that opens it (popover; a sheet on a phone) |
+| `source` | data source |  | rows that fall on days: a dot per row on each day, a count in the agenda and the strip |
+| `date` | string |  | each source row's date field (default its first date field) |
+| `heat` | `count` · `price` |  | shade each day by how many rows it holds (count) or by its price (price) |
+| `weeks` | boolean |  | a column of week numbers |
+| `variant` | `grid` · `strip` · `split` · `agenda` · `year` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "header": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="calendar"`, each with `data-part`): `root`, `header`, `nav`, `month`, `grid`, `weekday`, `day`, `price`, `booking`, `legend`, `presets`, `footer`, `actions`, `trigger`, `popover`, `sheet`.
+**Parts** (`data-el="calendar"`, each with `data-part`): `root`, `header`, `nav`, `month`, `grid`, `weekday`, `week`, `day`, `price`, `dot`, `booking`, `legend`, `heat`, `presets`, `today`, `timezone`, `footer`, `actions`, `side`, `strip`, `chip`, `agenda`, `row`, `year`, `mini`, `trigger`, `popover`, `sheet`.
 
 **Accessibility:** grid of days (APG date picker); unavailable days are aria-disabled with the reason.
 
 **Keyboard:**
 
-- Arrow keys move by day / week
-- Page up / down by month
+- Arrow keys move by day / week (agenda: up and down by day)
+- Page up / down by month (year: by year at its edges)
 - Home / End to the week's start / end
 - Enter picks
+- A range can also be dragged across the days
 - Popover: Enter opens it on the selected day (or today); Esc closes it and focus returns to the trigger
 
 **Words** (override any in `frontend.text`; see TEXT.md):
@@ -2129,6 +2136,19 @@ Drawn by `runtime/web/el-calendar.tsx` (`ElCalendar`); inside a `form` it fills 
 - `el.calendar.didBlock`: "Nights blocked"
 - `el.calendar.didOpen`: "Nights open again"
 - `el.calendar.didPrice`: "Price updated"
+- `el.calendar.weekNumber`: "Week"
+- `el.calendar.events`: one "{n} booking" · other "{n} bookings"
+- `el.calendar.previousYear`: "Previous year"
+- `el.calendar.nextYear`: "Next year"
+- `el.calendar.today`: "Today"
+- `el.calendar.nextFree`: "Next available"
+- `el.calendar.timezone`: "Times in {zone}"
+- `el.calendar.legendEvents`: "Has bookings"
+- `el.calendar.cheaper`: "Cheaper"
+- `el.calendar.dearer`: "Dearer"
+- `el.calendar.quieter`: "Quieter"
+- `el.calendar.busier`: "Busier"
+- `el.calendar.free`: "Free"
 
 ### `rail`
 
@@ -2169,7 +2189,7 @@ Drawn by `runtime/web/el-rail.tsx` (`ElRail`). Best in: category strips and card
 | `action.to` | page link | yes | where it goes |
 | `dots` | boolean |  | page dots under the rail |
 | `label` | template text |  | the rail's accessible name (default the title) |
-| `variant` | `cards` · `chips` |  | the preset; the first is the default |
+| `variant` | `cards` · `chips` · `peek` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "header": "…" }` |
 | `class` | classes |  | on the root |
 
@@ -2252,7 +2272,7 @@ Drawn by `runtime/web/el-gallery.tsx` (`ElGallery`). Best in: products (ShopCart
 
 ### `schedule`
 
-A full-page calendar of bookings and of who is free: each person or thing that can be booked is a row, with day, week and month views, free time worked out from the bookings, overlaps flagged, and time away.
+A full-page calendar of bookings and of who is free, in four looks (people by days with day, week and month views; an agenda grouped by day; a timeline with time running across the week; a column of booking cards per day): free time worked out from the bookings, overlaps flagged, and time away.
 
 Drawn by `runtime/web/el-schedule.tsx` (`ElSchedule`). Best in: driver and car bookings, appointments by chair or room, shifts, class rooms, equipment hire.
 
@@ -2268,12 +2288,13 @@ Drawn by `runtime/web/el-schedule.tsx` (`ElSchedule`). Best in: driver and car b
 }
 ```
 
-**Professional** (521 bytes):
+**Professional** (535 bytes):
 
 ```json
 {
   "el": "schedule",
-  "variant": "week",
+  "variant": "grid",
+  "view": "week",
   "source": {
     "entity": "Booking",
     "state": [
@@ -2340,18 +2361,19 @@ Drawn by `runtime/web/el-schedule.tsx` (`ElSchedule`). Best in: driver and car b
 | `to` | row link |  | the page a booking opens |
 | `live` | number |  | read the bookings again every N seconds |
 | `height` | string |  | the least height, as CSS ("70vh") |
-| `variant` | `week` · `day` · `month` |  | the preset; the first is the default |
+| `view` | `week` · `day` · `month` |  | the period it opens on (the timeline and the cards: day or week) |
+| `variant` | `grid` · `agenda` · `timeline` · `cards` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "toolbar": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="schedule"`, each with `data-part`): `root`, `toolbar`, `nav`, `step`, `today`, `title`, `filter`, `views`, `view`, `body`, `hours`, `lane`, `laneHead`, `track`, `away`, `event`, `now`, `weekday`, `cell`, `empty`, `legend`.
+**Parts** (`data-el="schedule"`, each with `data-part`): `root`, `toolbar`, `nav`, `step`, `today`, `title`, `filter`, `views`, `view`, `body`, `hours`, `lane`, `laneHead`, `track`, `away`, `event`, `now`, `weekday`, `cell`, `empty`, `legend`, `agenda`, `day`, `columns`, `column`, `timeline`.
 
 **Accessibility:** a region "Schedule"; week and month are grids of day buttons named by who, the day, how many bookings and how much is free; day lists each booking as a link; the title is announced when the period changes.
 
 **Keyboard:**
 
 - Tab reaches the toolbar, then one day
-- Arrow keys move between days (up and down also between rows)
+- Arrow keys move between days (grid: up and down also between rows; agenda: up and down a day; cards and timeline: left and right a day)
 - Home / End first and last day of a row
 - Enter opens that day
 - Page Up / Page Down the previous or next period
@@ -2377,6 +2399,7 @@ Drawn by `runtime/web/el-schedule.tsx` (`ElSchedule`). Best in: driver and car b
 - `el.schedule.bookings`: one "{n} booking" · other "{n} bookings"
 - `el.schedule.freePeople`: one "{n} of {total} free" · other "{n} of {total} free"
 - `el.schedule.more`: "+{n} more"
+- `el.schedule.nothing`: "Nothing booked"
 - `el.schedule.empty`: "Nothing is booked in this period."
 - `el.schedule.overlap`: "Overlaps another booking"
 - `el.schedule.legendFree`: "Free"
@@ -2384,7 +2407,7 @@ Drawn by `runtime/web/el-schedule.tsx` (`ElSchedule`). Best in: driver and car b
 
 ### `map`
 
-Places on a real map: price or dot pins, a card for the chosen one, clustering, zoom, and search as the map moves.
+Places on a real map in five looks (the map alone, a list beside it, a strip of cards under it, a list with a small map, a full map with a floating panel): price or dot pins coloured by kind, a card for the chosen one, clustering, zoom, search this area, near me with distances, a heat layer, full screen, tiles toned to the app.
 
 Drawn by `runtime/web/el-map.tsx` (`ElMap`). Best in: venues (AFTERGLOW), studios (VOLT), coworking spaces (FOUNDRY), stores, delivery zones.
 
@@ -2459,8 +2482,13 @@ Drawn by `runtime/web/el-map.tsx` (`ElMap`). Best in: venues (AFTERGLOW), studio
 | `cluster` | boolean |  | group nearby pins |
 | `height` | string |  | the map's height class (default "h-80") |
 | `live` | number |  | read the places again every N seconds, and glide each pin to its new spot |
-| `heading` | string |  | each row's heading field, in degrees (the `trip` variant turns the vehicle to it) |
-| `route` | boolean |  | draw the line from the pick-up to the drop-off (the `trip` variant) |
+| `heading` | string |  | each row's heading field, in degrees (`trip` pins turn the vehicle to it) |
+| `route` | boolean |  | draw the line from the pick-up to the drop-off (`trip` pins) |
+| `pin` | `price` · `dot` · `trip` |  | price (a pill with the label), dot, or trip (pick-up, drop-off and a vehicle) |
+| `tiles` | `auto` · `light` · `mono` · `warm` · `dark` · `brand` |  | how the streets sit in the look: auto, light, mono, warm, dark (night streets in any theme), brand (grey washed with the brand colour) |
+| `category` | string |  | each row's kind (a field): a colour per kind and a legend that hides and shows each |
+| `layer` | `heat` |  | heat: a glow where places gather |
+| `near` | boolean |  | offer "near me": rings at 1 and 5 km, and each place's distance (default true) |
 | `ends` | object |  | each row is a trip: its pick-up and drop-off become two pins, and `route` draws the line between them (instead of `lat` and `lng`) |
 | `ends.pickup` | strings | yes | the two fields of a row that hold where it starts: [latitude, longitude] (ints ×scale) |
 | `ends.dropoff` | strings | yes | the two fields that hold where it ends: [latitude, longitude] |
@@ -2474,20 +2502,21 @@ Drawn by `runtime/web/el-map.tsx` (`ElMap`). Best in: venues (AFTERGLOW), studio
 | `pick.starts[].lng` | number | yes | its longitude |
 | `pick.places` | data source |  | known places to search and jump to (rows with name, address, lat and lng): choosing one moves the pin |
 | `pick.address` | form input (string) |  | the text input a chosen place's address goes into |
-| `variant` | `price` · `dot` · `trip` |  | the preset; the first is the default |
-| `parts` | map |  | classes per part, e.g. `{ "tiles": "…" }` |
+| `variant` | `frame` · `split` · `stacked` · `inset` · `full` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "canvas": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="map"`, each with `data-part`): `root`, `tiles`, `pin`, `route`, `cluster`, `card`, `zoom`, `locate`, `search`, `places`, `attribution`, `pick`, `hint`.
+**Parts** (`data-el="map"`, each with `data-part`): `root`, `canvas`, `tiles`, `pin`, `route`, `cluster`, `card`, `zoom`, `locate`, `fullscreen`, `search`, `area`, `places`, `attribution`, `pick`, `hint`, `list`, `item`, `distance`, `legend`, `panel`, `rings`, `heat`, `empty`.
 
 **Accessibility:** a region "Map"; pins are buttons named by their label and title; tiles are decorative; a picking map says how to move the pin.
 
 **Keyboard:**
 
-- Tab reaches each pin
+- Tab reaches each pin (and each place in the list)
 - Enter opens its card
 - + / − zoom
 - Arrow keys pan (picking: they move the map under the pin)
+- Esc closes the card
 
 **Words** (override any in `frontend.text`; see TEXT.md):
 
@@ -2501,6 +2530,19 @@ Drawn by `runtime/web/el-map.tsx` (`ElMap`). Best in: venues (AFTERGLOW), studio
 - `el.map.searchAsMove`: "Search as I move the map"
 - `el.map.pickHint`: "Drag the map to put the pin on the spot"
 - `el.map.pickLabel`: "Map: drag it, or use the arrow keys, to put the pin on the spot"
+- `el.map.searchArea`: "Search this area"
+- `el.map.everywhere`: "Show everywhere"
+- `el.map.count`: one "{n} place" · other "{n} places"
+- `el.map.empty`: "No places in this area"
+- `el.map.offline`: "The map can't load right now"
+- `el.map.near`: "Near me"
+- `el.map.nearOff`: "Stop showing distances"
+- `el.map.fullscreen`: "Full screen"
+- `el.map.exitFullscreen`: "Leave full screen"
+- `el.map.legend`: "Kinds of place"
+- `el.map.filter`: "Filter places"
+- `el.map.metres`: "{n} m away"
+- `el.map.km`: "{n} km away"
 
 ### `searchBar`
 
@@ -2619,7 +2661,7 @@ Drawn by `runtime/web/el-search.tsx` (`ElSearchBar`). Best in: trips (ATLAS), ev
 
 ### `filters`
 
-A filter panel: price range with histogram, segmented choices, counters, chips and switches, a live result count and clear all.
+A filter panel: price range with histogram, segmented choices, counters, chips and switches, a live result count and clear all; in a dialog, a side sheet, inline, a bar of pills each opening its own section, or an always-open sidebar that applies as you go.
 
 Drawn by `runtime/web/el-filters.tsx` (`ElFilters`). Best in: every catalog: products, trips, classes, venues.
 
@@ -2725,11 +2767,11 @@ Drawn by `runtime/web/el-filters.tsx` (`ElFilters`). Best in: every catalog: pro
 | `sections[].params[].icon` | icon name |  | a lucide icon name, e.g. "Wifi" |
 | `count` | data source |  | the list being filtered: shows "Show 312 places" live |
 | `trigger` | template text |  | the button that opens the panel (default "Filters") |
-| `variant` | `dialog` · `sheet` · `inline` |  | the preset; the first is the default |
-| `parts` | map |  | classes per part, e.g. `{ "badge": "…" }` |
+| `variant` | `dialog` · `sheet` · `inline` · `bar` · `rail` |  | the preset; the first is the default |
+| `parts` | map |  | classes per part, e.g. `{ "trigger": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="filters"`, each with `data-part`): `trigger`, `badge`, `panel`, `section`, `title`, `chip`, `switch`, `footer`, `clear`, `apply`.
+**Parts** (`data-el="filters"`, each with `data-part`): `root`, `trigger`, `badge`, `panel`, `bar`, `pill`, `section`, `title`, `chip`, `switch`, `footer`, `clear`, `apply`.
 
 **Accessibility:** a dialog; chips are toggle buttons, switches are switches; the count is a polite live region.
 
@@ -2747,6 +2789,7 @@ Drawn by `runtime/web/el-filters.tsx` (`ElFilters`). Best in: every catalog: pro
 - `el.filters.apply`: "Apply"
 - `el.filters.counting`: "Counting…"
 - `el.filters.show`: zero "No matches" · one "Show {count} result" · other "Show {count} results"
+- `el.filters.found`: zero "No matches" · one "{count} result" · other "{count} results"
 
 ### `priceSummary`
 
@@ -2788,7 +2831,7 @@ Drawn by `runtime/web/el-price.tsx` (`ElPriceSummary`); inside a `form` it fills
 | `record` | value (row) |  | a booking that stores its breakdown (a receipt) instead of a live quote |
 | `note` | template text |  | a line under the total |
 | `payout` | boolean |  | the host's view: their fee and payout instead of the guest's fees |
-| `variant` | `full` · `compact` · `receipt` |  | the preset; the first is the default |
+| `variant` | `full` · `compact` · `receipt` · `inline` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "row": "…" }` |
 | `class` | classes |  | on the root |
 
@@ -2868,7 +2911,7 @@ Drawn by `runtime/web/el-reviews.tsx` (`ElReviewSummary`). Best in: ShopCart and
 | `categories[].icon` | icon name |  | a lucide icon name, e.g. "Wifi" |
 | `favorite` | value (boolean) |  | show the laurel |
 | `favoriteText` | template text |  | the laurel's line |
-| `variant` | `full` · `compact` · `hero` |  | the preset; the first is the default |
+| `variant` | `full` · `compact` · `hero` · `bars` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "score": "…" }` |
 | `class` | classes |  | on the root |
 
@@ -2953,11 +2996,11 @@ Drawn by `runtime/web/el-thread.tsx` (`ElThread`). Best in: support tickets, ord
 | `quickReplies.sort` | string |  | their order, as "field:asc" |
 | `live` | number |  | refresh every N seconds while open (default 10) |
 | `placeholder` | template text |  | the composer's placeholder |
-| `variant` | `bubbles` · `flat` |  | the preset; the first is the default |
+| `variant` | `bubbles` · `lines` · `cards` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "log": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="thread"`, each with `data-part`): `root`, `log`, `day`, `group`, `bubble`, `system`, `time`, `composer`, `input`, `send`, `replies`, `reply`, `newer`, `failed`.
+**Parts** (`data-el="thread"`, each with `data-part`): `root`, `log`, `day`, `group`, `bubble`, `face`, `system`, `time`, `composer`, `input`, `send`, `replies`, `reply`, `newer`, `failed`.
 
 **Accessibility:** the messages are a log (polite); the composer is a labelled textbox; failed messages say so and offer retry.
 
@@ -2969,6 +3012,7 @@ Drawn by `runtime/web/el-thread.tsx` (`ElThread`). Best in: support tickets, ord
 **Words** (override any in `frontend.text`; see TEXT.md):
 
 - `el.thread.label`: "Messages"
+- `el.thread.you`: "You"
 - `el.thread.empty`: "No messages yet — say hello."
 - `el.thread.composer`: "Write a message"
 - `el.thread.placeholder`: "Write a message…"
@@ -2998,7 +3042,7 @@ Drawn by `runtime/web/el-chart.tsx` (`ElChart`). Best in: every dashboard: earni
 }
 ```
 
-**Professional** (190 bytes):
+**Professional** (204 bytes):
 
 ```json
 {
@@ -3011,7 +3055,8 @@ Drawn by `runtime/web/el-chart.tsx` (`ElChart`). Best in: every dashboard: earni
   "date": "releaseAt",
   "by": "month",
   "periods": 12,
-  "variant": "area",
+  "variant": "card",
+  "mark": "area",
   "format": "money",
   "title": "Earnings",
   "compare": true
@@ -3020,6 +3065,7 @@ Drawn by `runtime/web/el-chart.tsx` (`ElChart`). Best in: every dashboard: earni
 
 | Prop | Kind | Required | What it does |
 |---|---|---|---|
+| `mark` | `column` · `area` · `line` |  | over time: columns, an area or a line |
 | `source` | data source |  | the rows |
 | `field` | string |  | the numeric field summed per period or category (or "count") |
 | `date` | string |  | the date field that places each row |
@@ -3031,11 +3077,11 @@ Drawn by `runtime/web/el-chart.tsx` (`ElChart`). Best in: every dashboard: earni
 | `type` | `bars` · `stackedBars` · `line` · `area` · `donut` · `progressRing` · `gauge` · `radar` · `calendarHeatmap` · `treemap` · `sankey` · `funnel` · `waterfall` · `slope` · `milestoneTrack` · `starRatings` |  | one of the kit's drawings instead of columns, area or line over time: over `date`, or over the categories of `group` |
 | `group` | string |  | with a `type`: the field whose values are the categories (a state, an enum, a relation) |
 | `rows` | rows of words |  | with a `type`: the figures written out, as { label, value } (each drawing says what it reads) |
-| `variant` | `column` · `area` · `line` |  | the preset; the first is the default |
+| `variant` | `card` · `bare` · `kpi` · `split` |  | the preset; the first is the default |
 | `parts` | map |  | classes per part, e.g. `{ "header": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="chart"`, each with `data-part`): `root`, `header`, `title`, `total`, `delta`, `plot`, `bar`, `area`, `axis`, `tooltip`, `empty`.
+**Parts** (`data-el="chart"`, each with `data-part`): `root`, `header`, `title`, `total`, `delta`, `plot`, `bar`, `area`, `axis`, `tooltip`, `empty`, `side`, `period`.
 
 **Accessibility:** a figure with a caption; the data is also a visually hidden table; the period the arrow keys are on is announced (polite).
 

@@ -296,7 +296,7 @@ function Rail({ v, parts, selected, onPick, onNew }: { v: ElBase['v']; parts?: R
         const on = selected === c.id;
         return (
           <button key={c.id} type="button" onClick={() => onPick(c.id)} aria-current={on ? 'true' : undefined} aria-label={`${name}${c.unread ? `, ${tn('el.chat.unreadCount', c.unread)}` : ''}`} title={name} className="relative">
-            <span className={cn('absolute -left-3 top-1/2 h-0 w-1 -translate-y-1/2 rounded-r-full bg-foreground transition-all motion-reduce:transition-none', on ? 'h-8' : c.unread ? 'h-2' : '')} aria-hidden />
+            <span className={cn('absolute -left-3 top-1/2 h-0 w-1 -translate-y-1/2 rounded-r-full bg-[var(--sel,var(--foreground))] transition-all motion-reduce:transition-none', on ? 'h-8' : c.unread ? 'h-2' : '')} aria-hidden />
             {c.kind === 'GROUP' ? (
               <span className={cn('flex size-11 items-center justify-center bg-background text-muted-foreground transition-[border-radius] motion-reduce:transition-none', on ? 'rounded-xl' : 'rounded-full')}>
                 <Users className="size-4" aria-hidden />

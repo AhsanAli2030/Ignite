@@ -3,12 +3,14 @@
 /**
  * Kit element `filters`: the filters of a list page, written to its query — a price range over a histogram,
  * segmented choices, counters, chips and switches — with a live result count ("Show 312 places"), the number of
- * filters on the trigger, and Clear all. A dialog, a side sheet, or inline on the page.
+ * filters on the trigger, and Clear all. Five looks: a dialog, a side sheet, inline on the page, a bar of pills each opening
+ * its own section (bar), or a sidebar always open that applies each change as it is made (rail).
  */
 import * as React from 'react';
-import { SlidersHorizontalIcon, XIcon } from 'lucide-react';
+import { ChevronDownIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { CounterRows, type CountStore } from './el-counter';
@@ -77,7 +79,7 @@ function ChoiceSection({ s, values, set }: { s: Section; values: Values; set(k: 
   return (
     <div role={s.multiple ? 'group' : 'radiogroup'} aria-label={s.title} className="flex flex-wrap gap-1 rounded-2xl border border-border p-1">
       {!s.multiple ? (
-        <button type="button" role="radio" aria-checked={!cur.length} onClick={() => pick(undefined)} className={cn(seg, !cur.length ? 'bg-foreground text-background' : 'text-foreground hover:bg-muted')}>
+        <button type="button" role="radio" aria-checked={!cur.length} onClick={() => pick(undefined)} className={cn(seg, !cur.length ? 'bg-[var(--sel,var(--foreground))] text-[var(--sel-fg,var(--background))]' : 'text-foreground hover:bg-muted')}>
           {t('el.filters.any')}
         </button>
       ) : null}
@@ -90,7 +92,7 @@ function ChoiceSection({ s, values, set }: { s: Section; values: Values; set(k: 
             role={s.multiple ? 'checkbox' : 'radio'}
             aria-checked={on}
             onClick={() => pick(v)}
-            className={cn(seg, on ? 'bg-foreground text-background' : 'text-foreground hover:bg-muted')}
+            className={cn(seg, on ? 'bg-[var(--sel,var(--foreground))] text-[var(--sel-fg,var(--background))]' : 'text-foreground hover:bg-muted')}
           >
             {enumLabel(en, fn, v).text}
           </button>
@@ -167,7 +169,7 @@ function Body({ sections, values, set, parts }: { sections: Section[]; values: V
                         'filters',
                         'switch',
                         parts,
-                        cn('relative inline-flex h-8 w-12 shrink-0 rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring', on ? 'bg-foreground' : 'bg-border-strong'),
+                        cn('relative inline-flex h-8 w-12 shrink-0 rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring', on ? 'bg-[var(--sel,var(--foreground))]' : 'bg-border-strong'),
                         on ? 'on' : 'off',
                       )}
                     >
@@ -198,25 +200,50 @@ export function ElFilters({ page, sections, count, trigger, variant = 'dialog', 
   const values = state.values;
   const setValues = (next: Values | ((s: Values) => Values)) => setState((st) => ({ ...st, values: typeof next === 'function' ? next(st.values) : next }));
   const [open, setOpenState] = React.useState(false);
+  // the bar: which section's panel is open
+  const [openAt, setOpenAt] = React.useState<number | null>(null);
   const setOpen = (o: boolean) => {
     if (o) setValues(fromUrl());
     setOpenState(o);
   };
-  const set = (k: string, v?: string) => setValues((s) => ({ ...s, [k]: v }));
+  // the rail applies only what the person changed (never on its own first render, never from another page)
+  const touched = React.useRef(false);
+  const set = (k: string, v?: string) => {
+    touched.current = true;
+    setValues((s) => ({ ...s, [k]: v }));
+  };
   const active = all.filter((k) => !!search.get(k)).length;
   // the live count: the list's own query with the pending filters
   const pending = useViewList(count ? { ...count, limit: 1, query: { ...(count.query ?? {}), ...Object.fromEntries(Object.entries(values).filter(([, v]) => !!v)) } } : null);
-  const apply = () => {
+  const written = (vals: Values) => {
     const q = new URLSearchParams(target === pathname ? search.toString() : '');
     q.delete('page');
     for (const k of all) {
       q.delete(k);
-      if (values[k]) q.set(k, values[k]!);
+      if (vals[k]) q.set(k, vals[k]!);
     }
-    setOpen(false);
-    router.push(q.toString() ? `${target}?${q}` : target);
+    return q.toString() ? `${target}?${q}` : target;
   };
-  const clear = () => setValues(Object.fromEntries(all.map((k) => [k, undefined])));
+  const apply = () => {
+    setOpen(false);
+    setOpenAt(null);
+    router.push(written(values));
+  };
+  // the rail applies each change a moment after it is made (the list follows as the filters move)
+  const pendingKey = JSON.stringify(values);
+  React.useEffect(() => {
+    if (variant !== 'rail' || !touched.current) return;
+    const url = written(values);
+    if (url === (search.toString() ? `${pathname}?${search}` : pathname)) return;
+    // on its own list page the list follows at once; elsewhere the change takes the person to the list
+    const timer = setTimeout(() => (target === pathname ? router.replace(url, { scroll: false }) : router.push(url)), 450);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingKey, variant]);
+  const clear = () => {
+    touched.current = true;
+    setValues(Object.fromEntries(all.map((k) => [k, undefined])));
+  };
   const footer = (
     <div {...part('filters', 'footer', parts, 'flex items-center justify-between gap-4 border-t border-border bg-card px-6 py-4')}>
       <button type="button" onClick={clear} {...part('filters', 'clear', parts, 'rounded-lg px-2 py-2 text-sm font-semibold text-foreground underline underline-offset-4 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring')}>
@@ -226,19 +253,96 @@ export function ElFilters({ page, sections, count, trigger, variant = 'dialog', 
         type="button"
         onClick={apply}
         aria-live="polite"
-        {...part('filters', 'apply', parts, 'inline-flex h-12 min-w-40 items-center justify-center rounded-xl bg-foreground px-6 text-sm font-semibold text-background outline-none focus-visible:ring-2 focus-visible:ring-ring')}
+        {...part('filters', 'apply', parts, 'inline-flex h-12 min-w-40 items-center justify-center rounded-xl bg-[var(--sel,var(--foreground))] px-6 text-sm font-semibold text-[var(--sel-fg,var(--background))] outline-none focus-visible:ring-2 focus-visible:ring-ring')}
       >
         {count ? (pending.loading ? t('el.filters.counting') : tn('el.filters.show', pending.total, { count: number(pending.total) })) : t('el.filters.apply')}
       </button>
     </div>
   );
+  if (variant === 'bar') {
+    return (
+      <div data-variant="bar" {...part('filters', 'root', parts, className)}>
+      <div role="toolbar" aria-label={t('el.filters.title')} {...part('filters', 'bar', parts, 'flex flex-wrap items-center gap-2')}>
+        {sections.map((sec, i) => {
+          const on = paramsOf(sec).filter((k) => !!search.get(k)).length;
+          return (
+            <Popover
+              key={`${sec.title}-${i}`}
+              open={openAt === i}
+              onOpenChange={(o) => {
+                if (o) setValues(fromUrl());
+                setOpenAt(o ? i : null);
+              }}
+            >
+              <PopoverTrigger
+                {...part(
+                  'filters',
+                  'pill',
+                  parts,
+                  cn(
+                    'inline-flex h-10 items-center gap-2 rounded-full ds-shape border px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                    on ? 'border-[var(--sel,var(--foreground))] bg-[var(--sel,var(--foreground))] text-[var(--sel-fg,var(--background))]' : 'border-border bg-card text-foreground hover:border-foreground',
+                  ),
+                  on ? 'active' : undefined,
+                )}
+              >
+                {sec.title}
+                {on ? <span className="tabular-nums opacity-80">· {on}</span> : null}
+                <ChevronDownIcon aria-hidden className="size-4 opacity-70" />
+              </PopoverTrigger>
+              <PopoverContent align="start" {...part('filters', 'panel', parts, 'flex w-[min(26rem,calc(100vw-2rem))] flex-col gap-0 overflow-hidden rounded-2xl p-0')}>
+                <div className="max-h-[60vh] overflow-y-auto px-5">
+                  <Body sections={[sec]} values={values} set={set} parts={parts} />
+                </div>
+                {footer}
+              </PopoverContent>
+            </Popover>
+          );
+        })}
+        {active ? (
+          <button type="button" onClick={() => router.push(written({}))} {...part('filters', 'clear', parts, 'inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-foreground underline underline-offset-4 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring')}>
+            <XIcon aria-hidden className="size-3.5" />
+            {t('el.filters.clear')}
+          </button>
+        ) : null}
+      </div>
+      </div>
+    );
+  }
+  if (variant === 'rail') {
+    return (
+      <div data-variant="rail" {...part('filters', 'root', parts, cn('self-start lg:sticky lg:top-4', className))}>
+      <aside aria-label={t('el.filters.title')} {...part('filters', 'panel', parts, 'grid content-start gap-1 rounded-2xl bg-muted/50 p-5')}>
+        <div className="flex items-center justify-between gap-3">
+          <h2 {...part('filters', 'title', parts, 'flex items-center gap-2 text-base font-semibold text-foreground')}>
+            <SlidersHorizontalIcon aria-hidden className="size-4" />
+            {t('el.filters.title')}
+          </h2>
+          {active ? (
+            <button type="button" onClick={clear} {...part('filters', 'clear', parts, 'text-sm font-semibold text-foreground underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring')}>
+              {t('el.filters.clear')}
+            </button>
+          ) : null}
+        </div>
+        {count ? (
+          <p aria-live="polite" className="text-sm text-muted-foreground">
+            {pending.loading ? t('el.filters.counting') : tn('el.filters.found', pending.total, { count: number(pending.total) })}
+          </p>
+        ) : null}
+        <Body sections={sections} values={values} set={set} parts={parts} />
+      </aside>
+      </div>
+    );
+  }
   if (variant === 'inline') {
     return (
-      <div {...part('filters', 'panel', parts, cn('rounded-3xl border border-border bg-card', className))}>
-        <div className="px-6">
-          <Body sections={sections} values={values} set={set} parts={parts} />
+      <div data-variant="inline" {...part('filters', 'root', parts, className)}>
+        <div {...part('filters', 'panel', parts, 'rounded-3xl border border-border bg-card')}>
+          <div className="px-6">
+            <Body sections={sections} values={values} set={set} parts={parts} />
+          </div>
+          {footer}
         </div>
-        {footer}
       </div>
     );
   }
@@ -247,7 +351,7 @@ export function ElFilters({ page, sections, count, trigger, variant = 'dialog', 
       <SlidersHorizontalIcon aria-hidden className="size-4" />
       {trigger ?? t('el.filters.trigger')}
       {active ? (
-        <span {...part('filters', 'badge', parts, 'inline-flex size-5 items-center justify-center rounded-full bg-foreground text-[11px] font-semibold text-background')}>{active}</span>
+        <span {...part('filters', 'badge', parts, 'inline-flex size-5 items-center justify-center rounded-full bg-[var(--sel,var(--foreground))] text-[11px] font-semibold text-[var(--sel-fg,var(--background))]')}>{active}</span>
       ) : null}
     </span>
   );
@@ -268,6 +372,7 @@ export function ElFilters({ page, sections, count, trigger, variant = 'dialog', 
   );
   if (variant === 'sheet') {
     return (
+      <div data-variant="sheet" {...part('filters', 'root', parts, 'inline-flex')}>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger {...triggerClass}>{triggerEl}</SheetTrigger>
         <SheetContent side="right" {...part('filters', 'panel', parts, 'flex w-full flex-col gap-0 p-0 sm:max-w-lg [&>button.absolute]:hidden')}>
@@ -278,9 +383,11 @@ export function ElFilters({ page, sections, count, trigger, variant = 'dialog', 
           {footer}
         </SheetContent>
       </Sheet>
+      </div>
     );
   }
   return (
+    <div data-variant="dialog" {...part('filters', 'root', parts, 'inline-flex')}>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger {...triggerClass}>{triggerEl}</DialogTrigger>
       <DialogContent showCloseButton={false} {...part('filters', 'panel', parts, 'flex max-h-[90svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl')}>
@@ -291,5 +398,6 @@ export function ElFilters({ page, sections, count, trigger, variant = 'dialog', 
         {footer}
       </DialogContent>
     </Dialog>
+    </div>
   );
 }

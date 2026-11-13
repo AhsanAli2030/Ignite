@@ -72,7 +72,7 @@ function Control({ form, info, parts, id }: ElForm & { info: FieldInfo; parts: P
                 'field',
                 'option',
                 parts,
-                'ds-shape inline-flex h-10 cursor-pointer select-none items-center rounded-full border border-border bg-background px-4 text-sm font-medium text-foreground outline-none transition hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring aria-checked:border-foreground aria-checked:bg-foreground aria-checked:text-background',
+                'ds-shape inline-flex h-10 cursor-pointer select-none items-center rounded-full border border-border bg-background px-4 text-sm font-medium text-foreground outline-none transition hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring aria-checked:border-[var(--sel,var(--foreground))] aria-checked:bg-[var(--sel,var(--foreground))] aria-checked:text-[var(--sel-fg,var(--background))]',
                 opt['aria-checked'] && 'on',
               )}
             >

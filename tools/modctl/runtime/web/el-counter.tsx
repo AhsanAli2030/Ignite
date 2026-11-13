@@ -143,7 +143,7 @@ export function ElCounter({ form, rows, max: maxRaw, summary, variant = 'rows', 
     );
   }
   return (
-    <div {...part('counter', 'root', parts, cn(variant === 'compact' && '[&_[data-part=row]]:py-2', className))}>
+    <div data-variant={variant} {...part('counter', 'root', parts, cn(variant === 'compact' && '[&_[data-part=row]]:py-2', className))}>
       <CounterRows rows={rows} store={store} max={max} parts={parts} dense={variant === 'compact'} />
     </div>
   );

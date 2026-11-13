@@ -1221,7 +1221,14 @@ class Compiler {
 
   widget(f: ViewFile, n: Extract<ViewNode, { el: WidgetEl }>, scope: Scope, where: string): string[] {
     const spec: WidgetSpec = WIDGETS[n.el];
-    let node = this.withPreset(n as Record<string, unknown>);
+    // an old variant that meant a setting (the calendar's `popover`) is that setting, under the look the app chose
+    const unalias = (x: Record<string, unknown>) => {
+      const a = typeof x.variant === 'string' ? spec.aliases?.[x.variant] : undefined;
+      if (!a) return x;
+      const { variant: _old, ...rest } = x;
+      return { ...a, ...rest };
+    };
+    let node = unalias(this.withPreset(unalias(n as Record<string, unknown>)));
     if (n.el === 'field') return this.fieldWidget(f, node, scope, where);
     if (n.el === 'featureList') return this.featureListWidget(f, node, scope, where);
     if (n.el === 'facts') node = this.factsItems(f, node, scope, where);

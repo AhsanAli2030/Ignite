@@ -87,7 +87,7 @@ export function ElFigures({ items, variant = 'ruled', parts, className }: ElBase
 
   if (variant === 'inline') {
     return (
-      <div {...part('figures', 'root', parts, cn('flex flex-wrap items-baseline gap-x-6 gap-y-2', className))}>
+      <div data-variant={variant} {...part('figures', 'root', parts, cn('flex flex-wrap items-baseline gap-x-6 gap-y-2', className))}>
         {items.map((f) => (
           <Item key={f.label} f={f} parts={parts} className={cn('inline-flex items-baseline gap-1.5', f.to && 'hover:text-primary')}>
             <Value f={f} parts={parts} className="font-semibold text-foreground" />
@@ -101,7 +101,7 @@ export function ElFigures({ items, variant = 'ruled', parts, className }: ElBase
   if (variant === 'lead') {
     const [first, ...rest] = items;
     return (
-      <div {...part('figures', 'root', parts, cn('grid gap-x-10 gap-y-6 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:items-end', className))}>
+      <div data-variant={variant} {...part('figures', 'root', parts, cn('grid gap-x-10 gap-y-6 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:items-end', className))}>
         <Item f={first} parts={parts} className="grid gap-2">
           {label(first)}
           <Value f={first} parts={parts} className="ds-display block text-[length:var(--type-display)] leading-none font-semibold text-foreground" />
@@ -122,7 +122,7 @@ export function ElFigures({ items, variant = 'ruled', parts, className }: ElBase
 
   if (variant === 'tiles') {
     return (
-      <div {...part('figures', 'root', parts, cn('grid gap-3', cols, className))}>
+      <div data-variant={variant} {...part('figures', 'root', parts, cn('grid gap-3', cols, className))}>
         {items.map((f) => (
           <Item key={f.label} f={f} parts={parts} className={cn('grid content-start gap-1 rounded-xl border border-border bg-card p-5', f.to && 'hover:border-border-strong')}>
             {label(f)}
@@ -136,7 +136,7 @@ export function ElFigures({ items, variant = 'ruled', parts, className }: ElBase
   }
 
   return (
-    <div {...part('figures', 'root', parts, cn('grid divide-y divide-border border-y border-border sm:divide-y-0', cols, className))}>
+    <div data-variant={variant} {...part('figures', 'root', parts, cn('grid divide-y divide-border border-y border-border sm:divide-y-0', cols, className))}>
       {items.map((f, i) => (
         <Item key={f.label} f={f} parts={parts} className={cn('grid content-start gap-1 py-4 sm:px-6 sm:first:ps-0 sm:last:pe-0', i > 0 && 'sm:border-s sm:border-border', f.to && 'hover:bg-muted/40')}>
           {label(f)}

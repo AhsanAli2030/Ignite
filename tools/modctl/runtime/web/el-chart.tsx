@@ -5,6 +5,10 @@
  * the change against the span before it, a tooltip that follows the pointer and the arrow keys, and the same data as a
  * visually hidden table for screen readers. With a `type`, one of the kit's 16 drawings instead (chart-kit.tsx), over categories
  * or over time.
+ *
+ * Four frames (`variant`): card (the total and its change over the chart), bare (the drawing alone, a small caption), kpi (a
+ * big number beside a sparkline) and split (the drawing beside the latest periods, each with its own bar). `mark`: columns,
+ * an area or a line (`column` / `area` / `line` were once the variant).
  */
 import * as React from 'react';
 import { TrendingDownIcon, TrendingUpIcon } from 'lucide-react';
@@ -32,7 +36,11 @@ function step(d: Date, by: By, n: number): Date {
 const labelOf = (d: Date, by: By) =>
   d.toLocaleDateString(locale(), by === 'month' ? { month: 'short' } : { month: 'short', day: 'numeric' });
 
-type ChartProps = ElBase & {
+export type ChartLook = 'card' | 'bare' | 'kpi' | 'split';
+type ChartProps = Omit<ElBase, 'variant'> & {
+  /** the frame; column / area / line are the old names of `mark` */
+  variant?: ChartLook | 'column' | 'area' | 'line';
+  mark?: 'column' | 'area' | 'line';
   source?: ViewQuery;
   field?: string;
   date?: string;
@@ -99,7 +107,7 @@ function KitChart({ type, source, field = 'count', date, group, by = 'month', pe
     return () => { on = false; };
   }, [type, table]);
   return (
-    <figure {...part('chart', 'root', parts, cn('grid min-w-0 gap-3', className), list.loading ? 'loading' : undefined)}>
+    <figure {...part('chart', 'root', parts, cn('grid min-w-0 gap-3', className), list.loading ? 'loading' : undefined)} data-variant="card">
       {title ? <figcaption {...part('chart', 'title', parts, 'text-sm font-medium text-muted-foreground')}>{title}</figcaption> : null}
       {list.loading ? (
         <div aria-hidden className="h-44 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />
@@ -127,10 +135,14 @@ function TimeChart({
   format = 'number',
   title,
   compare,
-  variant = 'column',
+  variant,
+  mark: markProp,
   parts,
   className,
 }: ChartProps & { source: ViewQuery; field: string; date: string }) {
+  const legacy = variant === 'column' || variant === 'area' || variant === 'line' ? variant : undefined;
+  const look: ChartLook = legacy || !variant ? 'card' : (variant as ChartLook);
+  const mark = markProp ?? legacy ?? 'column';
   const list = useViewList({ ...source, limit: Math.max(source.limit ?? 100, 100) });
   // measured from the box (never from the drawing), so the chart always fits its column
   const [w, setW] = React.useState(0);
@@ -161,8 +173,9 @@ function TimeChart({
     }
     return { buckets: b, total: b.reduce((s, x) => s + x.value, 0), prev: previous };
   }, [list.rows, by, periods, field, date]);
-  const h = 180;
-  const pad = { l: 8, r: 8, t: 12, b: 24 };
+  const spark = look === 'kpi';
+  const h = spark ? 72 : 180;
+  const pad = spark ? { l: 2, r: 2, t: 6, b: 4 } : { l: 8, r: 8, t: 12, b: 24 };
   const max = Math.max(1, ...buckets.map((x) => x.value));
   const nice = (() => {
     const p = 10 ** Math.floor(Math.log10(max));
@@ -181,8 +194,124 @@ function TimeChart({
     else return;
     e.preventDefault();
   };
+  const deltaEl =
+    delta !== undefined ? (
+      <span
+        {...part(
+          'chart',
+          'delta',
+          parts,
+          cn('inline-flex w-fit items-center gap-1 rounded-full ds-shape px-2.5 py-1 text-xs font-semibold', delta >= 0 ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger'),
+        )}
+      >
+        {delta >= 0 ? <TrendingUpIcon aria-hidden className="size-3.5" /> : <TrendingDownIcon aria-hidden className="size-3.5" />}
+        {t('el.chart.delta', { pct: number(Math.abs(delta), { style: 'percent', maximumFractionDigits: 0 }) })}
+      </span>
+    ) : null;
+  // the drawing itself, the same in every frame (only its height changes)
+  const plotEl = () => (
+      <div
+        ref={box}
+        className="relative w-full min-w-0 overflow-hidden rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        tabIndex={0}
+        onKeyDown={onKey}
+        onMouseLeave={() => setHover(null)}
+        aria-label={title ?? t('el.chart.label')}
+        role="img"
+      >
+        {w > 0 ? (
+        <svg width={w} height={h} {...part('chart', 'plot', parts, 'block overflow-visible')} aria-hidden>
+          {[0, 0.5, 1].map((f) => (
+            <line key={f} x1={pad.l} x2={w - pad.r} y1={y(nice * f)} y2={y(nice * f)} {...part('chart', 'axis', parts, 'stroke-border')} strokeDasharray={f ? '3 4' : undefined} />
+          ))}
+          {mark === 'column'
+            ? buckets.map((b, i) => (
+                <rect
+                  key={i}
+                  x={x(i) - Math.min(28, cw * 0.62) / 2}
+                  y={y(b.value)}
+                  width={Math.min(28, cw * 0.62)}
+                  height={Math.max(0, y(0) - y(b.value))}
+                  rx={4}
+                  {...part('chart', 'bar', parts, cn('transition-opacity', hover === null || hover === i ? 'fill-chart-1' : 'fill-chart-1 opacity-40'))}
+                />
+              ))
+            : null}
+          {mark !== 'column' ? (
+            <>
+              {mark === 'area' ? <path d={area} {...part('chart', 'area', parts, 'fill-chart-1/15')} /> : null}
+              <path d={path} fill="none" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" className="stroke-chart-1" />
+              {hover !== null ? <circle cx={x(hover)} cy={y(buckets[hover].value)} r={5} className="fill-card stroke-chart-1" strokeWidth={2.5} /> : null}
+            </>
+          ) : null}
+          {buckets.map((b, i) =>
+            !spark && (buckets.length <= 12 || i % Math.ceil(buckets.length / 8) === 0) ? (
+              <text key={i} x={x(i)} y={h - 6} textAnchor="middle" className="fill-muted-foreground text-[10px]">
+                {labelOf(b.at, by)}
+              </text>
+            ) : null,
+          )}
+          {buckets.map((_, i) => (
+            <rect key={`h${i}`} x={pad.l + cw * i} y={0} width={Math.max(0, cw)} height={h} fill="transparent" onMouseEnter={() => setHover(i)} />
+          ))}
+        </svg>
+        ) : (
+          <div style={{ height: h }} aria-hidden />
+        )}
+        {hover !== null ? (
+          <div
+            aria-hidden
+            {...part('chart', 'tooltip', parts, 'pointer-events-none absolute -translate-x-1/2 rounded-xl bg-[var(--sel,var(--foreground))] px-3 py-2 text-xs text-[var(--sel-fg,var(--background))] shadow-lg')}
+            style={{ left: Math.min(Math.max(x(hover), 60), w - 60), top: Math.max(0, y(buckets[hover].value) - 56) }}
+          >
+            <span className="block font-medium opacity-80">{labelOf(buckets[hover].at, by)}</span>
+            <span className="block text-sm font-semibold tabular-nums">{fmt(buckets[hover].value)}</span>
+          </div>
+        ) : null}
+      </div>
+  );
+  const latest = buckets.slice(-6).reverse();
+  const peak = Math.max(1, ...latest.map((b) => b.value));
   return (
-    <figure {...part('chart', 'root', parts, cn('grid min-w-0 gap-4', className), list.loading ? 'loading' : undefined)}>
+    <figure {...part('chart', 'root', parts, cn('@container grid min-w-0 gap-4', className), list.loading ? 'loading' : undefined)} data-variant={look}>
+      {look === 'kpi' ? (
+        <div className="grid grid-cols-[minmax(0,auto)_1fr] items-end gap-6">
+          <div {...part('chart', 'header', parts, 'grid gap-1.5')}>
+            {title ? <figcaption {...part('chart', 'title', parts, 'text-sm font-medium text-muted-foreground')}>{title}</figcaption> : null}
+            <p {...part('chart', 'total', parts, 'ds-display text-5xl font-semibold leading-none tabular-nums text-foreground')}>{fmt(total)}</p>
+            {deltaEl}
+          </div>
+          {plotEl()}
+        </div>
+      ) : look === 'split' ? (
+        <div className="grid gap-5 @2xl:grid-cols-[1fr_15rem]">
+          {plotEl()}
+          <aside {...part('chart', 'side', parts, 'grid content-start gap-3 rounded-xl bg-muted/50 p-4')}>
+            {title ? <figcaption {...part('chart', 'title', parts, 'text-sm font-medium text-muted-foreground')}>{title}</figcaption> : null}
+            <p {...part('chart', 'total', parts, 'ds-display text-2xl font-semibold tabular-nums text-foreground')}>{fmt(total)}</p>
+            {deltaEl}
+            <ol className="grid gap-2">
+              {latest.map((b, i) => (
+                <li key={i} {...part('chart', 'period', parts, 'grid gap-1')}>
+                  <span className="flex justify-between gap-2 text-xs">
+                    <span className="text-muted-foreground">{labelOf(b.at, by)}</span>
+                    <span className="font-semibold tabular-nums text-foreground">{fmt(b.value)}</span>
+                  </span>
+                  <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-border">
+                    <span className="block h-full rounded-full bg-chart-1" style={{ width: `${(b.value / peak) * 100}%` }} />
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </aside>
+        </div>
+      ) : look === 'bare' ? (
+        <>
+          {plotEl()}
+          {title ? <figcaption {...part('chart', 'title', parts, 'text-xs text-muted-foreground')}>{title} · {fmt(total)}</figcaption> : null}
+        </>
+      ) : (
+        <>
       <div {...part('chart', 'header', parts, 'flex flex-wrap items-end justify-between gap-3')}>
         <div>
           {title ? <figcaption {...part('chart', 'title', parts, 'text-sm font-medium text-muted-foreground')}>{title}</figcaption> : null}
@@ -202,65 +331,9 @@ function TimeChart({
           </span>
         ) : null}
       </div>
-      <div
-        ref={box}
-        className="relative w-full min-w-0 overflow-hidden rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        tabIndex={0}
-        onKeyDown={onKey}
-        onMouseLeave={() => setHover(null)}
-        aria-label={title ?? t('el.chart.label')}
-        role="img"
-      >
-        {w > 0 ? (
-        <svg width={w} height={h} {...part('chart', 'plot', parts, 'block overflow-visible')} aria-hidden>
-          {[0, 0.5, 1].map((f) => (
-            <line key={f} x1={pad.l} x2={w - pad.r} y1={y(nice * f)} y2={y(nice * f)} {...part('chart', 'axis', parts, 'stroke-border')} strokeDasharray={f ? '3 4' : undefined} />
-          ))}
-          {variant === 'column'
-            ? buckets.map((b, i) => (
-                <rect
-                  key={i}
-                  x={x(i) - Math.min(28, cw * 0.62) / 2}
-                  y={y(b.value)}
-                  width={Math.min(28, cw * 0.62)}
-                  height={Math.max(0, y(0) - y(b.value))}
-                  rx={4}
-                  {...part('chart', 'bar', parts, cn('transition-opacity', hover === null || hover === i ? 'fill-chart-1' : 'fill-chart-1 opacity-40'))}
-                />
-              ))
-            : null}
-          {variant !== 'column' ? (
-            <>
-              {variant === 'area' ? <path d={area} {...part('chart', 'area', parts, 'fill-chart-1/15')} /> : null}
-              <path d={path} fill="none" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" className="stroke-chart-1" />
-              {hover !== null ? <circle cx={x(hover)} cy={y(buckets[hover].value)} r={5} className="fill-card stroke-chart-1" strokeWidth={2.5} /> : null}
-            </>
-          ) : null}
-          {buckets.map((b, i) =>
-            buckets.length <= 12 || i % Math.ceil(buckets.length / 8) === 0 ? (
-              <text key={i} x={x(i)} y={h - 6} textAnchor="middle" className="fill-muted-foreground text-[10px]">
-                {labelOf(b.at, by)}
-              </text>
-            ) : null,
-          )}
-          {buckets.map((_, i) => (
-            <rect key={`h${i}`} x={pad.l + cw * i} y={0} width={Math.max(0, cw)} height={h} fill="transparent" onMouseEnter={() => setHover(i)} />
-          ))}
-        </svg>
-        ) : (
-          <div style={{ height: h }} aria-hidden />
-        )}
-        {hover !== null ? (
-          <div
-            aria-hidden
-            {...part('chart', 'tooltip', parts, 'pointer-events-none absolute -translate-x-1/2 rounded-xl bg-foreground px-3 py-2 text-xs text-background shadow-lg')}
-            style={{ left: Math.min(Math.max(x(hover), 60), w - 60), top: Math.max(0, y(buckets[hover].value) - 56) }}
-          >
-            <span className="block font-medium opacity-80">{labelOf(buckets[hover].at, by)}</span>
-            <span className="block text-sm font-semibold tabular-nums">{fmt(buckets[hover].value)}</span>
-          </div>
-        ) : null}
-      </div>
+          {plotEl()}
+        </>
+      )}
       {/* the period the arrow keys are on, read out (kept mounted, outside the image, so it is announced) */}
       <p aria-live="polite" className="sr-only">
         {hover !== null && buckets[hover] ? `${labelOf(buckets[hover].at, by)}, ${fmt(buckets[hover].value)}` : ''}

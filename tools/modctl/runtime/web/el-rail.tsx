@@ -86,6 +86,8 @@ export function ElRail({
   const hasHeader = !!(title || action);
   // a bare chip row (a category bar) keeps its arrows on its own edges, over a fade, instead of a header row
   const overlay = variant === 'chips' && !hasHeader;
+  // a feature carousel: one item in the middle at a time, its neighbours peeking in at the sides, arrows over them
+  const peek = variant === 'peek';
   const edge = (dir: 1 | -1) => (
     <div
       {...part(
@@ -103,7 +105,7 @@ export function ElRail({
     </div>
   );
   return (
-    <section aria-label={name} {...part('rail', 'root', parts, cn('group/rail grid gap-4', overlay && 'relative', className))}>
+    <section aria-label={name} data-variant={variant} {...part('rail', 'root', parts, cn('group/rail grid gap-4', (overlay || peek) && 'relative', className))}>
       {!overlay && (hasHeader || page.count > 1) ? (
         <div {...part('rail', 'header', parts, 'flex items-end justify-between gap-4')}>
           {title ? <h2 {...part('rail', 'title', parts, 'ds-display text-xl font-semibold text-foreground sm:text-2xl')}>{title}</h2> : <span />}
@@ -114,7 +116,7 @@ export function ElRail({
                 <ArrowRightIcon aria-hidden className="size-4 rtl:rotate-180" />
               </Link>
             ) : null}
-            {page.count > 1 ? (
+            {page.count > 1 && !peek ? (
               <div className="hidden items-center gap-2 sm:flex">
                 {arrow(-1)}
                 {arrow(1)}
@@ -139,7 +141,7 @@ export function ElRail({
             variant === 'chips' ? 'gap-2' : 'gap-4 sm:gap-6',
             // items snap (and scroll to on focus) clear of the edge fades
             overlay && 'sm:scroll-px-16',
-            '[&>*]:shrink-0 [&>*]:snap-start',
+            peek ? 'px-[8%] sm:px-[18%] [&>*]:w-[84%] [&>*]:shrink-0 [&>*]:snap-center sm:[&>*]:w-[64%]' : '[&>*]:shrink-0 [&>*]:snap-start',
           ),
         )}
       >
@@ -151,10 +153,16 @@ export function ElRail({
           {edge(1)}
         </>
       ) : null}
-      {dots && page.count > 1 ? (
+      {peek && page.count > 1 ? (
+        <div aria-hidden={false} className="pointer-events-none absolute inset-x-2 top-1/2 hidden -translate-y-1/2 justify-between sm:flex">
+          <span className="pointer-events-auto">{arrow(-1)}</span>
+          <span className="pointer-events-auto">{arrow(1)}</span>
+        </div>
+      ) : null}
+      {(dots || peek) && page.count > 1 ? (
         <div aria-hidden {...part('rail', 'dots', parts, 'flex justify-center gap-1.5')}>
           {Array.from({ length: page.count }, (_, i) => (
-            <span key={i} className={cn('h-1.5 rounded-full transition-all duration-300', i === page.at ? 'w-5 bg-foreground' : 'w-1.5 bg-border-strong')} />
+            <span key={i} className={cn('h-1.5 rounded-full transition-all duration-300', i === page.at ? 'w-5 bg-[var(--sel,var(--foreground))]' : 'w-1.5 bg-border-strong')} />
           ))}
         </div>
       ) : null}

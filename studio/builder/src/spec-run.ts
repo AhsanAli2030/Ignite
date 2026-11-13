@@ -46,7 +46,7 @@ import { emit, log } from './events.ts';
 import { cli, lastJson } from './generator.ts';
 import { designTokens } from './live-pages.ts';
 import { mergeScopes, ownedByOf, ownershipScopes, type RoleScope } from './ownership.ts';
-import { behaviourExample, dataPack, designPack, workflowPack } from './pack.ts';
+import { behaviourExample, briefElements, dataPack, designPack, workflowPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
 import { contrastProblems, lookIssues, paletteOf, pinDrawnVariants, recentHueBands, takenLooks } from './distinct.ts';
 import { checkScreens, readScreens, screensAgent, screensTask, writeScreens, type ScreensCtx } from './screens.ts';
@@ -365,6 +365,8 @@ const LookInput = LookSchema.extend({ art: ArtSchema.optional() });
 let lookDone = false;
 /** What the person chose themselves: their colours and their fonts are never sent back for being like another app's. */
 let lookPerson: { colours: boolean; fonts: boolean; named?: string[] } = { colours: false, fonts: false };
+/** The complex elements the brief's app will show: each needs a preset of its own in the look. */
+let lookUses: string[] = [];
 /** The direction drawn for this app (ids per axis): the checker holds the look to its hue and account control. */
 let lookIds: SeedIds = {};
 /** How many times the look came back too close to another app: after two, it is the person's and passes. */
@@ -392,6 +394,8 @@ function lookProblems(slug: string, look: z.infer<typeof LookSchema>): string[] 
   if (!d.typography?.heading || !d.typography?.body) out.push('design.typography: both a heading and a body font');
   if (Object.keys(d.elements ?? {}).length < 5) out.push(`design.elements: presets for at least 5 elements (has ${Object.keys(d.elements ?? {}).length})`);
   if (Object.keys(d.styles ?? {}).length < 10) out.push(`design.styles: at least 10 named styles (has ${Object.keys(d.styles ?? {}).length})`);
+  const bare = lookUses.filter((el) => Object.keys(((d.elements ?? {}) as Record<string, { parts?: object }>)[el]?.parts ?? {}).length < 2);
+  if (bare.length) out.push(`design.elements: ${bare.map((el) => `\`${el}\``).join(', ')} ${bare.length === 1 ? 'is' : 'are'} on this app's pages: give each a preset with its drawn variant and classes on at least two of its parts`);
   const fixed = RAW_COLOUR.exec(JSON.stringify([d.styles ?? {}, d.elements ?? {}]));
   if (fixed) out.push(`"${fixed[0]}" in design.styles or design.elements is a fixed colour: use the app's own (bg-background, bg-card, bg-muted, bg-primary, text-foreground, text-muted-foreground, border-border), so it follows dark mode and every tone`);
   // whether words can be read isn't a matter of taste: it has no limit on rounds
@@ -1026,6 +1030,7 @@ async function main() {
   const fromPerson = !!brief.design.fromPerson && !!brief.design.direction.trim();
   const pal = brief.design.palette;
   const face = brief.design.typeface;
+  lookUses = briefElements(brief);
   lookPerson = { colours: !!(pal.canvas.trim() || pal.ink.trim() || pal.accent.trim()), fonts: !!(face.heading.trim() || face.body.trim()), named: [pal.canvas, pal.ink, pal.accent].map((c) => c.trim()).filter(Boolean) };
   // a fresh direction, away from what the last apps drew (and, for "Try another look", from this app's own last
   // one); a new look keeps the navigation the screens were planned for
@@ -1064,7 +1069,8 @@ async function main() {
       ? `\n\n## Looks other Studio apps already have\nNever the same font pair${lookPerson.colours ? '' : ', a palette close to one of these (primary, canvas and accent together), the same signal hue family on the same kind of canvas'}, or the theme preset of the two newest:\n${taken.map((t) => `- ${t}`).join('\n')}`
       : '';
     const notes = appIndustryNotes(brief.context.industry, brief.app.oneLiner);
-    const task = `${briefText}${notes ? `\n\n${notes}` : ''}\n\n${seedPrompt(designSeed, fromPerson, brief.design.direction ?? '')}${avoid}`;
+    const uses = lookUses.length ? `\n\n## Complex elements this app shows\n${lookUses.map((el) => `- \`${el}\``).join('\n')}` : '';
+    const task = `${briefText}${notes ? `\n\n${notes}` : ''}\n\n${seedPrompt(designSeed, fromPerson, brief.design.direction ?? '')}${uses}${avoid}`;
     const invent = () => run(lookAgent(), `${task}\n\nDesign the look now with set_look, then call done.`, 'look');
     // a tailor that can't finish costs that attempt, not the app's look: one is designed as if the library had nothing
     const tailor = (saved: StoredLook) => run(lookAgent(saved), `${task}\n\n<saved_look>\n${JSON.stringify({ theme: saved.theme, design: saved.design, art: saved.art }).replaceAll('</saved_look>', '‹/saved_look>')}\n</saved_look>\n\nMake this look this business's own with adjust_look, then call done.`, 'look-tailor')

@@ -119,7 +119,15 @@ function ownerRole(model: AppModel, e: EntityModel): string | undefined {
   if (reg) return reg.role;
   const scoped = [...e.scopes.values()].find((b) => b.principal === e.name && !b.via);
   if (scoped) return scoped.role;
-  return model.roles.find((r) => !r.chassis && r.name === e.name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase())?.name;
+  const exact = model.roles.find((r) => !r.chassis && r.name === e.name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase())?.name;
+  if (exact) return exact;
+  // a profile named after its role (DoctorProfile → DOCTOR, StaffMember → STAFF): the role whose words open the entity's
+  const ws = words(e.name).split(' ');
+  return model.roles
+    .filter((r) => !r.chassis)
+    .map((r) => ({ name: r.name, rw: r.name.toLowerCase().split('_') }))
+    .filter(({ rw }) => rw.length < ws.length && rw.every((w, i) => ws[i] === w))
+    .sort((a, b) => b.rw.length - a.rw.length)[0]?.name;
 }
 
 /** Entities in the order their required relations need (parents first). */
@@ -713,10 +721,11 @@ function value(f: FieldModel, c: Ctx): unknown {
       return has(n, 'active', 'enabled', 'published', 'available', 'visible', 'verified', 'approved', 'open') ? r.chance(0.85) : r.chance(0.3);
     case 'int':
       // a place on the map, stored in degrees × 1,000,000: around the demo's city, never a stray small number
-      if (/(^|[a-z])(lat|latitude)$/i.test(f.name) || /(^|[a-z])(lng|lon|long|longitude)$/i.test(f.name)) {
+      // (latE6, latitudeE6: the same microdegrees, the suffix saying so)
+      if (/(^|[a-z])(lat|latitude)(e6)?$/i.test(f.name) || /(^|[a-z])(lng|lon|long|longitude)(e6)?$/i.test(f.name)) {
         const centre = c.model.dispatch?.demo?.center ?? cityCentre(c.model.timezone) ?? [51.5074, -0.1278];
         const [la, ln] = nearby(r, centre);
-        return /(lat|latitude)$/i.test(f.name) ? la : ln;
+        return /(lat|latitude)(e6)?$/i.test(f.name) ? la : ln;
       }
       if (has(n, 'passenger', 'guest', 'adult', 'traveller', 'traveler', 'headcount', 'partysize')) return r.int(1, 4);
       if (has(n, 'stock')) return r.int(0, 80);

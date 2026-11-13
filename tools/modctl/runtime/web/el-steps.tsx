@@ -37,7 +37,7 @@ export function ElSteps({
   if (variant === 'bar') {
     const label = steps[at - 1]?.label;
     return (
-      <div {...part('steps', 'root', parts, cn('grid gap-2', className))}>
+      <div data-variant={variant} {...part('steps', 'root', parts, cn('grid gap-2', className))}>
         <div className="flex items-baseline justify-between gap-3 text-sm">
           <span {...part('steps', 'label', parts, 'font-medium text-foreground')}>{label}</span>
           <span className="text-muted-foreground tabular-nums">{progress}</span>
@@ -58,7 +58,7 @@ export function ElSteps({
   }
   if (variant === 'dots') {
     return (
-      <ol aria-label={progress} {...part('steps', 'root', parts, cn('flex items-center gap-2', className))}>
+      <ol aria-label={progress} data-variant={variant} {...part('steps', 'root', parts, cn('flex items-center gap-2', className))}>
         {steps.map((s) => (
           <li key={s.key} aria-current={s.state === 'current' ? 'step' : undefined} {...part('steps', 'step', parts, '', s.state)}>
             <span className="sr-only">{s.label}</span>
@@ -78,7 +78,7 @@ export function ElSteps({
   }
   const vertical = variant === 'vertical';
   return (
-    <ol aria-label={progress} {...part('steps', 'root', parts, cn(vertical ? 'grid gap-0' : 'flex items-center gap-2 sm:gap-3', className))}>
+    <ol aria-label={progress} data-variant={variant} {...part('steps', 'root', parts, cn(vertical ? 'grid gap-0' : 'flex items-center gap-2 sm:gap-3', className))}>
       {steps.map((s, i) => {
         const done = s.state === 'done';
         const cur = s.state === 'current';

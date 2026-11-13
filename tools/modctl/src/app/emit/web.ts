@@ -1143,6 +1143,8 @@ function designCss(model: AppModel): string {
       '[data-slot="button"] { font-size: 0.75rem; font-weight: 500; }',
       '.ds-nav { font-size: 0.75rem; font-weight: 500; }',
       '.ds-eyebrow { font-size: 0.6875rem; letter-spacing: 0.22em; }',
+      // the kit's small labels (weekdays, column heads, counts' captions)
+      '.ds-label { text-transform: uppercase; letter-spacing: 0.1em; }',
     );
   }
   const sh = ds.shape ?? {};
@@ -1154,6 +1156,13 @@ function designCss(model: AppModel): string {
       '[class*="rounded"]:not(.rounded-full), .ds-pill, .ds-shape, [data-slot="tabs-list"], [data-slot="tabs-trigger"] { border-radius: 0; }',
     );
   }
+  if (sh.radius && sh.corners !== 'square') {
+    const r = { none: '0px', sm: '0.25rem', md: '0.5rem', lg: '0.875rem', xl: '1.25rem' }[sh.radius];
+    out.push(`:root { --radius: ${r} !important; }`);
+    // the steps below and above the base are worked out from it; none can go below zero
+    if (sh.radius === 'none') out.push('[class*="rounded"]:not(.rounded-full), .ds-pill, .ds-shape { border-radius: 0; }');
+    if (sh.radius === 'sm') out.push(':root { --radius-sm: 0.125rem; --radius-md: 0.1875rem; }');
+  }
   if (sh.buttons) out.push(`:root [data-slot="button"] { border-radius: ${{ square: '0', rounded: 'var(--radius)', pill: '9999px' }[sh.buttons]}; }`, `:root { --radius-button-value: ${{ square: '0px', rounded: 'var(--radius)', pill: '9999px' }[sh.buttons]}; }`);
   if (sh.shadows === 'none') {
     out.push(
@@ -1163,6 +1172,38 @@ function designCss(model: AppModel): string {
       '[data-slot$="-content"] { --tw-shadow: 0 16px 40px -16px rgb(0 0 0 / 0.22); }',
     );
   }
+  if (sh.shadows === 'crisp' || sh.shadows === 'deep') {
+    // the shadow layer only (focus rings share box-shadow); crisp is a hard offset in the ink, deep a long soft drop
+    const ink = 'color-mix(in oklab, var(--foreground) 82%, transparent)';
+    const soft = (a: number) => `color-mix(in oklab, var(--foreground) ${a}%, transparent)`;
+    const s = sh.shadows === 'crisp'
+      ? { sm: `2px 2px 0 0 ${ink}`, md: `3px 3px 0 0 ${ink}`, lg: `5px 5px 0 0 ${ink}`, xl: `7px 7px 0 0 ${ink}` }
+      : {
+          sm: `0 2px 4px ${soft(6)}, 0 12px 28px -10px ${soft(22)}`,
+          md: `0 4px 8px ${soft(7)}, 0 22px 44px -14px ${soft(28)}`,
+          lg: `0 6px 12px ${soft(8)}, 0 32px 64px -18px ${soft(34)}`,
+          xl: `0 10px 20px ${soft(9)}, 0 44px 88px -22px ${soft(40)}`,
+        };
+    out.push(
+      `:root { --shadow-sm: ${s.sm} !important; --shadow-lift: ${s.md} !important; }`,
+      `.shadow-sm, .shadow-xs { --tw-shadow: ${s.sm}; }`,
+      `.shadow, .shadow-md { --tw-shadow: ${s.md}; }`,
+      `.shadow-lg { --tw-shadow: ${s.lg}; }`,
+      `.shadow-xl, .shadow-2xl { --tw-shadow: ${s.xl}; }`,
+    );
+  }
+  // a chosen thing (a selected day, the current page, a checked chip) is filled with the emphasis. Declared again on every
+  // tone and dark part, so it is worked out from that part's own colours
+  const sel = ds.emphasis && {
+    ink: undefined,
+    primary: ['var(--primary)', 'var(--primary-foreground)'],
+    tint: ['color-mix(in oklab, var(--primary) 16%, var(--background))', 'color-mix(in oklab, var(--primary) 55%, var(--foreground))'],
+  }[ds.emphasis];
+  if (sel) out.push(`:root, .dark, [data-tone] { --sel: ${sel[0]}; --sel-fg: ${sel[1]}; }`);
+  const dens = ds.density && { compact: ['2.25rem', '0.5rem', '2.25rem'], comfortable: undefined, spacious: ['3.25rem', '1rem', '3rem'] }[ds.density];
+  if (dens) out.push(`:root { --ds-row: ${dens[0]}; --ds-pad: ${dens[1]}; --ds-cell: ${dens[2]}; }`);
+  // over photos (a card's caption, the photo viewer): the darkest ink, leaning to the brand colour
+  if (ds.colors?.primary) out.push(`:root { --scrim: color-mix(in oklab, ${ds.colors.primary} 16%, #050507); }`);
   const gap = ds.spacing && { compact: ['2.5rem', '3.5rem'], comfortable: undefined, airy: ['4.5rem', '7rem'] }[ds.spacing];
   if (gap) out.push(`:root { --ds-gap-sm: ${gap[0]}; --ds-gap: ${gap[1]}; }`);
   // the manifest's own CSS last, so it can refine anything above

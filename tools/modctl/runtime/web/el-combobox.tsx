@@ -5,7 +5,7 @@
  * data — with highlighted matches, recent choices on this device, and full keyboard support (APG combobox).
  */
 import * as React from 'react';
-import { ClockIcon, SearchIcon, XIcon } from 'lucide-react';
+import { ChevronDownIcon, ClockIcon, SearchIcon, XIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { part, type ElBase, type ElForm, type IconComp } from './el-kit';
 import { t } from './text';
@@ -76,6 +76,7 @@ export function ComboField({
   className,
   inputClassName,
   label,
+  look = 'input',
 }: {
   value: string;
   onChange(v: string): void;
@@ -88,9 +89,14 @@ export function ComboField({
   className?: string;
   inputClassName?: string;
   label?: string;
+  /** input: a field with a list that drops down; pill: a pill that opens a panel with the field; inline: the list always shown */
+  look?: 'input' | 'pill' | 'inline';
 }) {
   const uid = React.useId();
-  const [open, setOpen] = React.useState(false);
+  const [openState, setOpen] = React.useState(false);
+  const [panel, setPanel] = React.useState(false);
+  const pillRef = React.useRef<HTMLButtonElement>(null);
+  const open = look === 'inline' || openState;
   const [active, setActive] = React.useState(0);
   // this device's recent choices, read when the field is focused (never during server rendering)
   const [mem, setMem] = React.useState<string[]>([]);
@@ -101,6 +107,10 @@ export function ComboField({
     onChange(o.value);
     if (recent) pushRecent(o.value);
     setOpen(false);
+    if (look === 'pill') {
+      setPanel(false);
+      requestAnimationFrame(() => pillRef.current?.focus());
+    }
     onPick?.(o.value);
   };
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -118,10 +128,14 @@ export function ComboField({
       // an open list takes this Esc; a panel around it (the search bar's) waits for the next one
       if (open && shown.length) e.preventDefault();
       setOpen(false);
+      if (look === 'pill') {
+        setPanel(false);
+        requestAnimationFrame(() => pillRef.current?.focus());
+      }
     }
   };
-  return (
-    <div {...part('combobox', 'root', parts, cn('relative', className))}>
+  const field = (
+    <>
       <div className="relative">
         <SearchIcon aria-hidden className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <input
@@ -170,7 +184,7 @@ export function ComboField({
         <ul
           id={`${uid}-list`}
           role="listbox"
-          {...part('combobox', 'list', parts, 'absolute inset-x-0 top-full z-50 mt-2 max-h-80 overflow-y-auto rounded-2xl border border-border bg-popover p-2 shadow-lg')}
+          {...part('combobox', 'list', parts, look === 'input' ? 'absolute inset-x-0 top-full z-50 mt-2 max-h-80 overflow-y-auto rounded-2xl border border-border bg-popover p-2 shadow-lg' : cn('mt-2 max-h-80 overflow-y-auto', look === 'inline' ? 'rounded-2xl border border-border bg-card p-1.5' : 'p-0.5'))}
         >
           {shown.length === 0 ? (
             <li role="presentation" {...part('combobox', 'empty', parts, 'px-3 py-4 text-sm text-muted-foreground')}>
@@ -207,6 +221,32 @@ export function ComboField({
           )}
         </ul>
       ) : null}
+    </>
+  );
+  if (look === 'pill') {
+    return (
+      <div {...part('combobox', 'root', parts, cn('relative inline-block', className))} data-variant={look}>
+        <button
+          ref={pillRef}
+          type="button"
+          aria-haspopup="listbox"
+          aria-expanded={panel}
+          onClick={() => setPanel((x) => !x)}
+          {...part('combobox', 'trigger', parts, cn('inline-flex h-10 max-w-full items-center gap-2 rounded-full ds-shape border px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring', value ? 'border-[var(--sel,var(--foreground))] bg-[var(--sel,var(--foreground))] text-[var(--sel-fg,var(--background))]' : 'border-border bg-card text-foreground hover:border-border-strong'))}
+        >
+          <SearchIcon aria-hidden className="size-4 shrink-0" />
+          <span className="truncate">{value || label || placeholder || t('el.combobox.label')}</span>
+          <ChevronDownIcon aria-hidden className={cn('size-4 shrink-0 transition-transform', panel && 'rotate-180')} />
+        </button>
+        {panel ? (
+          <div {...part('combobox', 'panel', parts, 'absolute start-0 top-full z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-border bg-popover p-3 shadow-lg')}>{field}</div>
+        ) : null}
+      </div>
+    );
+  }
+  return (
+    <div {...part('combobox', 'root', parts, cn('relative', className))} data-variant={look}>
+      {field}
     </div>
   );
 }
@@ -221,6 +261,7 @@ export function ElCombobox({
   icon,
   placeholder,
   recent,
+  variant,
   parts,
   className,
 }: ElBase & ElForm & { name: string; options?: Option[]; source?: ViewQuery; field?: string; hint?: string; icon?: IconComp; placeholder?: string; recent?: boolean }) {
@@ -234,6 +275,8 @@ export function ElCombobox({
       recent={recent}
       parts={parts}
       className={className}
+      look={variant === 'pill' || variant === 'inline' ? variant : 'input'}
+      autoFocus={variant === 'pill'}
     />
   );
 }

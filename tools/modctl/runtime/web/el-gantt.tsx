@@ -473,7 +473,7 @@ export function ElGantt(props: GanttProps) {
       </span>
       <div className="ml-auto flex flex-wrap items-center gap-2">
         {links && (
-          <button type="button" aria-pressed={critical} onClick={() => setCritical((c) => !c)} {...part(EL, 'critical', parts, cn('inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-sm font-medium', critical ? 'border-foreground bg-foreground text-background' : 'border-border hover:bg-muted'))}>
+          <button type="button" aria-pressed={critical} onClick={() => setCritical((c) => !c)} {...part(EL, 'critical', parts, cn('inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-sm font-medium', critical ? 'border-[var(--sel,var(--foreground))] bg-[var(--sel,var(--foreground))] text-[var(--sel-fg,var(--background))]' : 'border-border hover:bg-muted'))}>
             <Route className="size-4" aria-hidden />
             {t('el.gantt.critical')}
           </button>

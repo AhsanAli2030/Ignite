@@ -34,7 +34,7 @@ function Display({ value, scale, count, size, variant, parts, className }: { val
   const fullLabel = c !== undefined && score !== undefined ? `${label}, ${tn('el.rating.reviews', c)}` : label;
   if (score === undefined || c === 0) {
     return (
-      <span {...part('rating', 'root', parts, cn('inline-flex items-center gap-1 text-sm font-medium text-foreground', className), 'new')}>
+      <span data-variant={variant} {...part('rating', 'root', parts, cn('inline-flex items-center gap-1 text-sm font-medium text-foreground', className), 'new')}>
         <Star fill={1} size={size === 'lg' ? 'md' : 'sm'} parts={parts} />
         <span {...part('rating', 'value', parts)}>{t('el.rating.new')}</span>
       </span>
@@ -46,7 +46,7 @@ function Display({ value, scale, count, size, variant, parts, className }: { val
       <span
         role="img"
         aria-label={fullLabel}
-        {...part('rating', 'root', parts, cn('inline-flex items-center gap-1 text-sm', variant === 'badge' && 'rounded-full ds-shape bg-card px-2 py-0.5 shadow-sm ring-1 ring-border', className))}
+        data-variant={variant} {...part('rating', 'root', parts, cn('inline-flex items-center gap-1 text-sm', variant === 'badge' && 'rounded-full ds-shape bg-card px-2 py-0.5 shadow-sm ring-1 ring-border', className))}
       >
         <Star fill={1} size="sm" parts={parts} />
         <span {...part('rating', 'value', parts, 'font-semibold tabular-nums text-foreground')}>{shown}</span>
@@ -55,7 +55,7 @@ function Display({ value, scale, count, size, variant, parts, className }: { val
     );
   }
   return (
-    <span role="img" aria-label={fullLabel} {...part('rating', 'root', parts, cn('inline-flex items-center gap-2', className))}>
+    <span role="img" aria-label={fullLabel} data-variant={variant} {...part('rating', 'root', parts, cn('inline-flex items-center gap-2', className))}>
       <span className="inline-flex gap-0.5">
         {[0, 1, 2, 3, 4].map((i) => (
           <Star key={i} fill={Math.max(0, Math.min(1, score - i))} size={size} parts={parts} />
@@ -86,7 +86,7 @@ function Input({ form, name, labels, size, parts, className }: { form: NonNullab
     refs.current[next - 1]?.focus();
   };
   return (
-    <div {...part('rating', 'root', parts, cn('inline-flex flex-wrap items-center gap-3', className), value ? 'set' : 'empty')}>
+    <div data-variant="input" {...part('rating', 'root', parts, cn('inline-flex flex-wrap items-center gap-3', className), value ? 'set' : 'empty')}>
       <div role="radiogroup" aria-label={t('el.rating.inputLabel')} className="inline-flex" onMouseLeave={() => setHover(0)}>
         {[1, 2, 3, 4, 5].map((n) => (
           <button

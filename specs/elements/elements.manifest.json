@@ -2271,138 +2271,542 @@
           ]}
         ]}
       ]},
-      {"id": "variants", "surface": "studio", "path": "/studio/variants", "title": "Variants", "load": {"task": {"entity": "Task", "by": {"id": "tsk-03"}}}, "view": [
-        {"el": "header", "class": "px-6 pb-4 pt-10", "children": [
-          {"el": "h1", "text": "Every variant, side by side", "class": "ds-display text-3xl font-semibold text-foreground"},
-          {"el": "p", "text": "The page the look test measures: each element in each of its variants, the look's own choice, and two planted pairs.", "class": "text-sm text-muted-foreground"}
-        ]},
-        {"el": "div", "class": "grid gap-8 px-6 pb-16", "children": [
-          {"el": "div", "class": "flex flex-wrap gap-6", "children": [
-            {"el": "div", "class": "cell cell--notificationCenter--list w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "notificationCenter--list", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "notificationCenter", "limit": 5, "variant": "list"}
-            ]},
-            {"el": "div", "class": "cell cell--notificationCenter--feed w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "notificationCenter--feed", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "notificationCenter", "limit": 5, "variant": "feed"}
-            ]},
-            {"el": "div", "class": "cell cell--notificationCenter--cards w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "notificationCenter--cards", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "notificationCenter", "limit": 5, "variant": "cards"}
-            ]},
-            {"el": "div", "class": "cell cell--notificationCenter--split w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "notificationCenter--split", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "notificationCenter", "limit": 5, "variant": "split"}
-            ]},
-            {"el": "div", "class": "cell cell--notificationCenter--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "notificationCenter--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "notificationCenter", "limit": 5}
-            ]}
+      {
+        "id": "variants",
+        "surface": "studio",
+        "path": "/studio/variants",
+        "title": "Variants",
+        "load": {"task": {"entity": "Task", "by": {"id": "tsk-03"}}, "place": {"entity": "Place", "source": "public", "by": {"slug": "ridge-cabin"}}},
+        "view": [
+          {"el": "header", "class": "px-6 pb-4 pt-10", "children": [
+            {"el": "h1", "text": "Every variant, side by side", "class": "ds-display text-3xl font-semibold text-foreground"},
+            {"el": "p", "text": "The page the look test measures: each element in each of its variants, the look's own choice, and two planted pairs.", "class": "text-sm text-muted-foreground"}
           ]},
-          {"el": "div", "class": "flex flex-wrap gap-6", "children": [
-            {"el": "div", "class": "cell cell--attachments--list w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "attachments--list", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "attachments", "record": "$page.task", "variant": "list"}
+          {"el": "div", "class": "grid gap-8 px-6 pb-16", "children": [
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--notificationCenter--list w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "notificationCenter--list", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "notificationCenter", "limit": 5, "variant": "list"}
+              ]},
+              {"el": "div", "class": "cell cell--notificationCenter--feed w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "notificationCenter--feed", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "notificationCenter", "limit": 5, "variant": "feed"}
+              ]},
+              {"el": "div", "class": "cell cell--notificationCenter--cards w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "notificationCenter--cards", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "notificationCenter", "limit": 5, "variant": "cards"}
+              ]},
+              {"el": "div", "class": "cell cell--notificationCenter--split w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "notificationCenter--split", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "notificationCenter", "limit": 5, "variant": "split"}
+              ]},
+              {"el": "div", "class": "cell cell--notificationCenter--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "notificationCenter--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "notificationCenter", "limit": 5}
+              ]}
             ]},
-            {"el": "div", "class": "cell cell--attachments--grid w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "attachments--grid", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "attachments", "record": "$page.task", "variant": "grid"}
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--attachments--list w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "attachments--list", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "attachments", "record": "$page.task", "variant": "list"}
+              ]},
+              {"el": "div", "class": "cell cell--attachments--grid w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "attachments--grid", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "attachments", "record": "$page.task", "variant": "grid"}
+              ]},
+              {"el": "div", "class": "cell cell--attachments--dropzone w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "attachments--dropzone", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "attachments", "record": "$page.task", "variant": "dropzone"}
+              ]},
+              {"el": "div", "class": "cell cell--attachments--inline w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "attachments--inline", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "attachments", "record": "$page.task", "variant": "inline"}
+              ]},
+              {"el": "div", "class": "cell cell--attachments--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "attachments--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "attachments", "record": "$page.task"}
+              ]}
             ]},
-            {"el": "div", "class": "cell cell--attachments--dropzone w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "attachments--dropzone", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "attachments", "record": "$page.task", "variant": "dropzone"}
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--board--columns w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "board--columns", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "board", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.project.name}", "person": "$t.owner", "due": "$t.dueOn", "progress": "$t.progress", "tag": "priority", "limit": 4, "variant": "columns"}
+              ]},
+              {"el": "div", "class": "cell cell--board--lanes w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "board--lanes", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "board", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.project.name}", "person": "$t.owner", "due": "$t.dueOn", "progress": "$t.progress", "tag": "priority", "limit": 4, "variant": "lanes"}
+              ]},
+              {"el": "div", "class": "cell cell--board--swimlanes w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "board--swimlanes", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "board", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.project.name}", "person": "$t.owner", "due": "$t.dueOn", "progress": "$t.progress", "tag": "priority", "limit": 4, "variant": "swimlanes", "lanes": "owner"}
+              ]},
+              {"el": "div", "class": "cell cell--board--list w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "board--list", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "board", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.project.name}", "person": "$t.owner", "due": "$t.dueOn", "progress": "$t.progress", "tag": "priority", "limit": 4, "variant": "list"}
+              ]},
+              {"el": "div", "class": "cell cell--board--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "board--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "board", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.project.name}", "person": "$t.owner", "due": "$t.dueOn", "progress": "$t.progress", "tag": "priority", "limit": 4}
+              ]}
             ]},
-            {"el": "div", "class": "cell cell--attachments--inline w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "attachments--inline", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "attachments", "record": "$page.task", "variant": "inline"}
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--gantt--table w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "gantt--table", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "gantt", "source": {"entity": "Task"}, "as": "t", "start": "startsOn", "end": "dueOn", "group": "project", "progress": "$t.progress", "milestone": "$t.milestone", "links": {"entity": "TaskLink", "from": "task", "to": "blocker"}, "variant": "table"}
+              ]},
+              {"el": "div", "class": "cell cell--gantt--lanes w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "gantt--lanes", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "gantt", "source": {"entity": "Task"}, "as": "t", "start": "startsOn", "end": "dueOn", "group": "owner", "progress": "$t.progress", "milestone": "$t.milestone", "links": {"entity": "TaskLink", "from": "task", "to": "blocker"}, "variant": "lanes"}
+              ]},
+              {"el": "div", "class": "cell cell--gantt--roadmap w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "gantt--roadmap", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "gantt", "source": {"entity": "Task"}, "as": "t", "start": "startsOn", "end": "dueOn", "group": "project", "progress": "$t.progress", "milestone": "$t.milestone", "links": {"entity": "TaskLink", "from": "task", "to": "blocker"}, "variant": "roadmap"}
+              ]},
+              {"el": "div", "class": "cell cell--gantt--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "gantt--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "gantt", "source": {"entity": "Task"}, "as": "t", "start": "startsOn", "end": "dueOn", "group": "project", "progress": "$t.progress", "milestone": "$t.milestone", "links": {"entity": "TaskLink", "from": "task", "to": "blocker"}}
+              ]}
             ]},
-            {"el": "div", "class": "cell cell--attachments--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "attachments--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "attachments", "record": "$page.task"}
-            ]}
-          ]},
-          {"el": "div", "class": "flex flex-wrap gap-6", "children": [
-            {"el": "div", "class": "cell cell--board--columns w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "board--columns", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "board", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.project.name}", "person": "$t.owner", "due": "$t.dueOn", "progress": "$t.progress", "tag": "priority", "limit": 4, "variant": "columns"}
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--chat--split w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "chat--split", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "chat", "height": "h-[30rem]", "variant": "split"}
+              ]},
+              {"el": "div", "class": "cell cell--chat--stacked w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "chat--stacked", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "chat", "height": "h-[30rem]", "variant": "stacked"}
+              ]},
+              {"el": "div", "class": "cell cell--chat--rail w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "chat--rail", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "chat", "height": "h-[30rem]", "variant": "rail"}
+              ]},
+              {"el": "div", "class": "cell cell--chat--dock w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "chat--dock", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "chat", "height": "h-[30rem]", "variant": "dock", "place": "inline"}
+              ]},
+              {"el": "div", "class": "cell cell--chat--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "chat--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "chat", "height": "h-[30rem]"}
+              ]}
             ]},
-            {"el": "div", "class": "cell cell--board--lanes w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "board--lanes", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "board", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.project.name}", "person": "$t.owner", "due": "$t.dueOn", "progress": "$t.progress", "tag": "priority", "limit": 4, "variant": "lanes"}
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--calendar--grid w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "calendar--grid", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "calendar", "source": {"entity": "Job"}, "date": "startsAt", "heat": "count", "weeks": true, "variant": "grid"}
+              ]},
+              {"el": "div", "class": "cell cell--calendar--strip w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "calendar--strip", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "calendar", "source": {"entity": "Job"}, "date": "startsAt", "heat": "count", "weeks": true, "variant": "strip"}
+              ]},
+              {"el": "div", "class": "cell cell--calendar--split w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "calendar--split", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "calendar", "source": {"entity": "Job"}, "date": "startsAt", "heat": "count", "weeks": true, "variant": "split"}
+              ]},
+              {"el": "div", "class": "cell cell--calendar--agenda w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "calendar--agenda", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "calendar", "source": {"entity": "Job"}, "date": "startsAt", "heat": "count", "weeks": true, "variant": "agenda"}
+              ]},
+              {"el": "div", "class": "cell cell--calendar--year w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "calendar--year", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "calendar", "source": {"entity": "Job"}, "date": "startsAt", "heat": "count", "weeks": true, "variant": "year"}
+              ]},
+              {"el": "div", "class": "cell cell--calendar--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "calendar--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "calendar", "source": {"entity": "Job"}, "date": "startsAt", "heat": "count", "weeks": true}
+              ]}
             ]},
-            {"el": "div", "class": "cell cell--board--swimlanes w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "board--swimlanes", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "board", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.project.name}", "person": "$t.owner", "due": "$t.dueOn", "progress": "$t.progress", "tag": "priority", "limit": 4, "variant": "swimlanes", "lanes": "owner"}
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--map--frame w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "map--frame", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "map", "source": {"entity": "Place", "public": true, "limit": 60}, "lat": "latE6", "lng": "lngE6", "scale": 1000000, "as": "p", "label": "{money:$p.nightlyCents}", "title": "{$p.title}", "subtitle": "{$p.city}", "image": "$p.coverUrl", "category": "kind", "cluster": true, "variant": "frame"}
+              ]},
+              {"el": "div", "class": "cell cell--map--split w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "map--split", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "map", "source": {"entity": "Place", "public": true, "limit": 60}, "lat": "latE6", "lng": "lngE6", "scale": 1000000, "as": "p", "label": "{money:$p.nightlyCents}", "title": "{$p.title}", "subtitle": "{$p.city}", "image": "$p.coverUrl", "category": "kind", "cluster": true, "variant": "split"}
+              ]},
+              {"el": "div", "class": "cell cell--map--stacked w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "map--stacked", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "map", "source": {"entity": "Place", "public": true, "limit": 60}, "lat": "latE6", "lng": "lngE6", "scale": 1000000, "as": "p", "label": "{money:$p.nightlyCents}", "title": "{$p.title}", "subtitle": "{$p.city}", "image": "$p.coverUrl", "category": "kind", "cluster": true, "variant": "stacked"}
+              ]},
+              {"el": "div", "class": "cell cell--map--inset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "map--inset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "map", "source": {"entity": "Place", "public": true, "limit": 60}, "lat": "latE6", "lng": "lngE6", "scale": 1000000, "as": "p", "label": "{money:$p.nightlyCents}", "title": "{$p.title}", "subtitle": "{$p.city}", "image": "$p.coverUrl", "category": "kind", "cluster": true, "variant": "inset"}
+              ]},
+              {"el": "div", "class": "cell cell--map--full w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "map--full", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "map", "source": {"entity": "Place", "public": true, "limit": 60}, "lat": "latE6", "lng": "lngE6", "scale": 1000000, "as": "p", "label": "{money:$p.nightlyCents}", "title": "{$p.title}", "subtitle": "{$p.city}", "image": "$p.coverUrl", "category": "kind", "cluster": true, "variant": "full"}
+              ]},
+              {"el": "div", "class": "cell cell--map--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "map--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "map", "source": {"entity": "Place", "public": true, "limit": 60}, "lat": "latE6", "lng": "lngE6", "scale": 1000000, "as": "p", "label": "{money:$p.nightlyCents}", "title": "{$p.title}", "subtitle": "{$p.city}", "image": "$p.coverUrl", "category": "kind", "cluster": true}
+              ]}
             ]},
-            {"el": "div", "class": "cell cell--board--list w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "board--list", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "board", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.project.name}", "person": "$t.owner", "due": "$t.dueOn", "progress": "$t.progress", "tag": "priority", "limit": 4, "variant": "list"}
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--schedule--grid w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "schedule--grid", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "schedule", "source": {"entity": "Job"}, "start": "startsAt", "end": "endsAt", "resource": "driver", "laneSource": {"entity": "Driver"}, "laneTitle": "name", "laneNote": "car", "open": 6, "close": 22, "as": "b", "title": "{$b.title}", "variant": "grid"}
+              ]},
+              {"el": "div", "class": "cell cell--schedule--agenda w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "schedule--agenda", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "schedule", "source": {"entity": "Job"}, "start": "startsAt", "end": "endsAt", "resource": "driver", "laneSource": {"entity": "Driver"}, "laneTitle": "name", "laneNote": "car", "open": 6, "close": 22, "as": "b", "title": "{$b.title}", "variant": "agenda"}
+              ]},
+              {"el": "div", "class": "cell cell--schedule--timeline w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "schedule--timeline", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "schedule", "source": {"entity": "Job"}, "start": "startsAt", "end": "endsAt", "resource": "driver", "laneSource": {"entity": "Driver"}, "laneTitle": "name", "laneNote": "car", "open": 6, "close": 22, "as": "b", "title": "{$b.title}", "variant": "timeline"}
+              ]},
+              {"el": "div", "class": "cell cell--schedule--cards w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "schedule--cards", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "schedule", "source": {"entity": "Job"}, "start": "startsAt", "end": "endsAt", "resource": "driver", "laneSource": {"entity": "Driver"}, "laneTitle": "name", "laneNote": "car", "open": 6, "close": 22, "as": "b", "title": "{$b.title}", "variant": "cards"}
+              ]},
+              {"el": "div", "class": "cell cell--schedule--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "schedule--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "schedule", "source": {"entity": "Job"}, "start": "startsAt", "end": "endsAt", "resource": "driver", "laneSource": {"entity": "Driver"}, "laneTitle": "name", "laneNote": "car", "open": 6, "close": 22, "as": "b", "title": "{$b.title}"}
+              ]}
             ]},
-            {"el": "div", "class": "cell cell--board--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "board--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "board", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "subtitle": "{$t.project.name}", "person": "$t.owner", "due": "$t.dueOn", "progress": "$t.progress", "tag": "priority", "limit": 4}
-            ]}
-          ]},
-          {"el": "div", "class": "flex flex-wrap gap-6", "children": [
-            {"el": "div", "class": "cell cell--gantt--table w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "gantt--table", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "gantt", "source": {"entity": "Task"}, "as": "t", "start": "startsOn", "end": "dueOn", "group": "project", "progress": "$t.progress", "milestone": "$t.milestone", "links": {"entity": "TaskLink", "from": "task", "to": "blocker"}, "variant": "table"}
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--filters--inline w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "filters--inline", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {
+                  "el": "filters",
+                  "page": "places",
+                  "count": {"entity": "Place", "public": true},
+                  "sections": [
+                    {"kind": "range", "title": "Price range", "min": "minPrice", "max": "maxPrice", "bounds": [0, 60000], "step": 500, "histogram": {"entity": "Place", "public": true, "limit": 100}, "field": "nightlyCents"},
+                    {"kind": "choice", "title": "Type of place", "param": "type"},
+                    {"kind": "chips", "title": "Amenities", "params": [
+                      {"param": "wifi", "label": "Wifi", "icon": "Wifi"},
+                      {"param": "pool", "label": "Pool", "icon": "Waves"}
+                    ]},
+                    {"kind": "switches", "title": "Booking options", "params": [{"param": "instantBook", "label": "Instant Book", "icon": "Zap"}]}
+                  ],
+                  "variant": "inline"
+                }
+              ]},
+              {"el": "div", "class": "cell cell--filters--bar w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "filters--bar", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {
+                  "el": "filters",
+                  "page": "places",
+                  "count": {"entity": "Place", "public": true},
+                  "sections": [
+                    {"kind": "range", "title": "Price range", "min": "minPrice", "max": "maxPrice", "bounds": [0, 60000], "step": 500, "histogram": {"entity": "Place", "public": true, "limit": 100}, "field": "nightlyCents"},
+                    {"kind": "choice", "title": "Type of place", "param": "type"},
+                    {"kind": "chips", "title": "Amenities", "params": [
+                      {"param": "wifi", "label": "Wifi", "icon": "Wifi"},
+                      {"param": "pool", "label": "Pool", "icon": "Waves"}
+                    ]},
+                    {"kind": "switches", "title": "Booking options", "params": [{"param": "instantBook", "label": "Instant Book", "icon": "Zap"}]}
+                  ],
+                  "variant": "bar"
+                }
+              ]},
+              {"el": "div", "class": "cell cell--filters--rail w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "filters--rail", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {
+                  "el": "filters",
+                  "page": "places",
+                  "count": {"entity": "Place", "public": true},
+                  "sections": [
+                    {"kind": "range", "title": "Price range", "min": "minPrice", "max": "maxPrice", "bounds": [0, 60000], "step": 500, "histogram": {"entity": "Place", "public": true, "limit": 100}, "field": "nightlyCents"},
+                    {"kind": "choice", "title": "Type of place", "param": "type"},
+                    {"kind": "chips", "title": "Amenities", "params": [
+                      {"param": "wifi", "label": "Wifi", "icon": "Wifi"},
+                      {"param": "pool", "label": "Pool", "icon": "Waves"}
+                    ]},
+                    {"kind": "switches", "title": "Booking options", "params": [{"param": "instantBook", "label": "Instant Book", "icon": "Zap"}]}
+                  ],
+                  "variant": "rail"
+                }
+              ]},
+              {"el": "div", "class": "cell cell--filters--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "filters--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "filters", "page": "places", "count": {"entity": "Place", "public": true}, "sections": [
+                  {"kind": "range", "title": "Price range", "min": "minPrice", "max": "maxPrice", "bounds": [0, 60000], "step": 500, "histogram": {"entity": "Place", "public": true, "limit": 100}, "field": "nightlyCents"},
+                  {"kind": "choice", "title": "Type of place", "param": "type"},
+                  {"kind": "chips", "title": "Amenities", "params": [
+                    {"param": "wifi", "label": "Wifi", "icon": "Wifi"},
+                    {"param": "pool", "label": "Pool", "icon": "Waves"}
+                  ]},
+                  {"kind": "switches", "title": "Booking options", "params": [{"param": "instantBook", "label": "Instant Book", "icon": "Zap"}]}
+                ]}
+              ]}
             ]},
-            {"el": "div", "class": "cell cell--gantt--lanes w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "gantt--lanes", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "gantt", "source": {"entity": "Task"}, "as": "t", "start": "startsOn", "end": "dueOn", "group": "owner", "progress": "$t.progress", "milestone": "$t.milestone", "links": {"entity": "TaskLink", "from": "task", "to": "blocker"}, "variant": "lanes"}
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--dataTable--lined w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "dataTable--lined", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {
+                  "el": "dataTable",
+                  "source": {"entity": "Place", "public": true, "limit": 6},
+                  "as": "r",
+                  "columns": [
+                    {"label": "Place", "value": "{$r.title}"},
+                    {"label": "City", "value": "{$r.city}"},
+                    {"label": "Night", "value": "{money:$r.nightlyCents}", "align": "end"}
+                  ],
+                  "variant": "lined"
+                }
+              ]},
+              {"el": "div", "class": "cell cell--dataTable--cards w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "dataTable--cards", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {
+                  "el": "dataTable",
+                  "source": {"entity": "Place", "public": true, "limit": 6},
+                  "as": "r",
+                  "columns": [
+                    {"label": "Place", "value": "{$r.title}"},
+                    {"label": "City", "value": "{$r.city}"},
+                    {"label": "Night", "value": "{money:$r.nightlyCents}", "align": "end"}
+                  ],
+                  "variant": "cards"
+                }
+              ]},
+              {"el": "div", "class": "cell cell--dataTable--rows w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "dataTable--rows", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {
+                  "el": "dataTable",
+                  "source": {"entity": "Place", "public": true, "limit": 6},
+                  "as": "r",
+                  "columns": [
+                    {"label": "Place", "value": "{$r.title}"},
+                    {"label": "City", "value": "{$r.city}"},
+                    {"label": "Night", "value": "{money:$r.nightlyCents}", "align": "end"}
+                  ],
+                  "variant": "rows"
+                }
+              ]},
+              {"el": "div", "class": "cell cell--dataTable--grid w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "dataTable--grid", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {
+                  "el": "dataTable",
+                  "source": {"entity": "Place", "public": true, "limit": 6},
+                  "as": "r",
+                  "columns": [
+                    {"label": "Place", "value": "{$r.title}"},
+                    {"label": "City", "value": "{$r.city}"},
+                    {"label": "Night", "value": "{money:$r.nightlyCents}", "align": "end"}
+                  ],
+                  "variant": "grid"
+                }
+              ]},
+              {"el": "div", "class": "cell cell--dataTable--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "dataTable--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "dataTable", "source": {"entity": "Place", "public": true, "limit": 6}, "as": "r", "columns": [
+                  {"label": "Place", "value": "{$r.title}"},
+                  {"label": "City", "value": "{$r.city}"},
+                  {"label": "Night", "value": "{money:$r.nightlyCents}", "align": "end"}
+                ]}
+              ]}
             ]},
-            {"el": "div", "class": "cell cell--gantt--roadmap w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "gantt--roadmap", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "gantt", "source": {"entity": "Task"}, "as": "t", "start": "startsOn", "end": "dueOn", "group": "project", "progress": "$t.progress", "milestone": "$t.milestone", "links": {"entity": "TaskLink", "from": "task", "to": "blocker"}, "variant": "roadmap"}
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--chart--card w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "chart--card", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "chart", "source": {"entity": "Earning", "limit": 100}, "field": "amountCents", "date": "at", "by": "month", "periods": 12, "format": "money", "title": "Earnings", "compare": true, "variant": "card"}
+              ]},
+              {"el": "div", "class": "cell cell--chart--bare w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "chart--bare", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "chart", "source": {"entity": "Earning", "limit": 100}, "field": "amountCents", "date": "at", "by": "month", "periods": 12, "format": "money", "title": "Earnings", "compare": true, "variant": "bare"}
+              ]},
+              {"el": "div", "class": "cell cell--chart--kpi w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "chart--kpi", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "chart", "source": {"entity": "Earning", "limit": 100}, "field": "amountCents", "date": "at", "by": "month", "periods": 12, "format": "money", "title": "Earnings", "compare": true, "variant": "kpi"}
+              ]},
+              {"el": "div", "class": "cell cell--chart--split w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "chart--split", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "chart", "source": {"entity": "Earning", "limit": 100}, "field": "amountCents", "date": "at", "by": "month", "periods": 12, "format": "money", "title": "Earnings", "compare": true, "variant": "split"}
+              ]},
+              {"el": "div", "class": "cell cell--chart--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "chart--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "chart", "source": {"entity": "Earning", "limit": 100}, "field": "amountCents", "date": "at", "by": "month", "periods": 12, "format": "money", "title": "Earnings", "compare": true}
+              ]}
             ]},
-            {"el": "div", "class": "cell cell--gantt--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "gantt--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "gantt", "source": {"entity": "Task"}, "as": "t", "start": "startsOn", "end": "dueOn", "group": "project", "progress": "$t.progress", "milestone": "$t.milestone", "links": {"entity": "TaskLink", "from": "task", "to": "blocker"}}
-            ]}
-          ]},
-          {"el": "div", "class": "flex flex-wrap gap-6", "children": [
-            {"el": "div", "class": "cell cell--chat--split w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "chat--split", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "chat", "height": "h-[30rem]", "variant": "split"}
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--tabs--underline w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "tabs--underline", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {
+                  "el": "tabs",
+                  "tabs": [
+                    {"id": "about", "label": "About", "children": [{"el": "p", "text": "A short paragraph about the place."}]},
+                    {"id": "rules", "label": "House rules", "children": [{"el": "p", "text": "Quiet after 10pm."}]},
+                    {"id": "area", "label": "The area", "children": [{"el": "p", "text": "A lake and the woods."}]}
+                  ],
+                  "variant": "underline"
+                }
+              ]},
+              {"el": "div", "class": "cell cell--tabs--vertical w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "tabs--vertical", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {
+                  "el": "tabs",
+                  "tabs": [
+                    {"id": "about", "label": "About", "children": [{"el": "p", "text": "A short paragraph about the place."}]},
+                    {"id": "rules", "label": "House rules", "children": [{"el": "p", "text": "Quiet after 10pm."}]},
+                    {"id": "area", "label": "The area", "children": [{"el": "p", "text": "A lake and the woods."}]}
+                  ],
+                  "variant": "vertical"
+                }
+              ]},
+              {"el": "div", "class": "cell cell--tabs--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "tabs--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "tabs", "tabs": [
+                  {"id": "about", "label": "About", "children": [{"el": "p", "text": "A short paragraph about the place."}]},
+                  {"id": "rules", "label": "House rules", "children": [{"el": "p", "text": "Quiet after 10pm."}]},
+                  {"id": "area", "label": "The area", "children": [{"el": "p", "text": "A lake and the woods."}]}
+                ]}
+              ]}
             ]},
-            {"el": "div", "class": "cell cell--chat--stacked w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "chat--stacked", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "chat", "height": "h-[30rem]", "variant": "stacked"}
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--accordion--plain w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "accordion--plain", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {
+                  "el": "accordion",
+                  "items": [
+                    {"title": "Can I bring my dog?", "children": [{"el": "p", "text": "Yes, up to two well-behaved pets."}]},
+                    {"title": "Is there parking?", "children": [{"el": "p", "text": "Free parking for one car."}]},
+                    {"title": "When is check-in?", "children": [{"el": "p", "text": "From 3pm."}]}
+                  ],
+                  "variant": "plain"
+                }
+              ]},
+              {"el": "div", "class": "cell cell--accordion--split w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "accordion--split", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {
+                  "el": "accordion",
+                  "items": [
+                    {"title": "Can I bring my dog?", "children": [{"el": "p", "text": "Yes, up to two well-behaved pets."}]},
+                    {"title": "Is there parking?", "children": [{"el": "p", "text": "Free parking for one car."}]},
+                    {"title": "When is check-in?", "children": [{"el": "p", "text": "From 3pm."}]}
+                  ],
+                  "variant": "split"
+                }
+              ]},
+              {"el": "div", "class": "cell cell--accordion--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "accordion--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "accordion", "items": [
+                  {"title": "Can I bring my dog?", "children": [{"el": "p", "text": "Yes, up to two well-behaved pets."}]},
+                  {"title": "Is there parking?", "children": [{"el": "p", "text": "Free parking for one car."}]},
+                  {"title": "When is check-in?", "children": [{"el": "p", "text": "From 3pm."}]}
+                ]}
+              ]}
             ]},
-            {"el": "div", "class": "cell cell--chat--rail w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "chat--rail", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "chat", "height": "h-[30rem]", "variant": "rail"}
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--card--stacked w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "card--stacked", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "card", "image": "$page.place.coverUrl", "title": "{$page.place.title}", "subtitle": "{$page.place.city}, {$page.place.country}", "meta": "Sleeps 4", "price": "$page.place.nightlyCents", "priceNote": "night", "rating": "$page.place.ratingX100", "ratingScale": 100, "ratingCount": "$page.place.reviewCount", "variant": "stacked"}
+              ]},
+              {"el": "div", "class": "cell cell--card--horizontal w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "card--horizontal", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "card", "image": "$page.place.coverUrl", "title": "{$page.place.title}", "subtitle": "{$page.place.city}, {$page.place.country}", "meta": "Sleeps 4", "price": "$page.place.nightlyCents", "priceNote": "night", "rating": "$page.place.ratingX100", "ratingScale": 100, "ratingCount": "$page.place.reviewCount", "variant": "horizontal"}
+              ]},
+              {"el": "div", "class": "cell cell--card--overlay w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "card--overlay", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "card", "image": "$page.place.coverUrl", "title": "{$page.place.title}", "subtitle": "{$page.place.city}, {$page.place.country}", "meta": "Sleeps 4", "price": "$page.place.nightlyCents", "priceNote": "night", "rating": "$page.place.ratingX100", "ratingScale": 100, "ratingCount": "$page.place.reviewCount", "variant": "overlay"}
+              ]},
+              {"el": "div", "class": "cell cell--card--poster w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "card--poster", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "card", "image": "$page.place.coverUrl", "title": "{$page.place.title}", "subtitle": "{$page.place.city}, {$page.place.country}", "meta": "Sleeps 4", "price": "$page.place.nightlyCents", "priceNote": "night", "rating": "$page.place.ratingX100", "ratingScale": 100, "ratingCount": "$page.place.reviewCount", "variant": "poster"}
+              ]},
+              {"el": "div", "class": "cell cell--card--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "card--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "card", "image": "$page.place.coverUrl", "title": "{$page.place.title}", "subtitle": "{$page.place.city}, {$page.place.country}", "meta": "Sleeps 4", "price": "$page.place.nightlyCents", "priceNote": "night", "rating": "$page.place.ratingX100", "ratingScale": 100, "ratingCount": "$page.place.reviewCount"}
+              ]}
             ]},
-            {"el": "div", "class": "cell cell--chat--dock w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "chat--dock", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "chat", "height": "h-[30rem]", "variant": "dock", "place": "inline"}
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--reviewSummary--full w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "reviewSummary--full", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {
+                  "el": "reviewSummary",
+                  "rating": "$page.place.ratingX100",
+                  "count": "$page.place.reviewCount",
+                  "scale": 100,
+                  "categories": [
+                    {"label": "Cleanliness", "value": "$page.place.cleanlinessX100"},
+                    {"label": "Accuracy", "value": "$page.place.accuracyX100"},
+                    {"label": "Check-in", "value": "$page.place.checkInX100"},
+                    {"label": "Location", "value": "$page.place.locationX100"}
+                  ],
+                  "variant": "full"
+                }
+              ]},
+              {"el": "div", "class": "cell cell--reviewSummary--hero w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "reviewSummary--hero", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {
+                  "el": "reviewSummary",
+                  "rating": "$page.place.ratingX100",
+                  "count": "$page.place.reviewCount",
+                  "scale": 100,
+                  "categories": [
+                    {"label": "Cleanliness", "value": "$page.place.cleanlinessX100"},
+                    {"label": "Accuracy", "value": "$page.place.accuracyX100"},
+                    {"label": "Check-in", "value": "$page.place.checkInX100"},
+                    {"label": "Location", "value": "$page.place.locationX100"}
+                  ],
+                  "variant": "hero"
+                }
+              ]},
+              {"el": "div", "class": "cell cell--reviewSummary--bars w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "reviewSummary--bars", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {
+                  "el": "reviewSummary",
+                  "rating": "$page.place.ratingX100",
+                  "count": "$page.place.reviewCount",
+                  "scale": 100,
+                  "categories": [
+                    {"label": "Cleanliness", "value": "$page.place.cleanlinessX100"},
+                    {"label": "Accuracy", "value": "$page.place.accuracyX100"},
+                    {"label": "Check-in", "value": "$page.place.checkInX100"},
+                    {"label": "Location", "value": "$page.place.locationX100"}
+                  ],
+                  "variant": "bars"
+                }
+              ]},
+              {"el": "div", "class": "cell cell--reviewSummary--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "reviewSummary--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "reviewSummary", "rating": "$page.place.ratingX100", "count": "$page.place.reviewCount", "scale": 100, "categories": [
+                  {"label": "Cleanliness", "value": "$page.place.cleanlinessX100"},
+                  {"label": "Accuracy", "value": "$page.place.accuracyX100"},
+                  {"label": "Check-in", "value": "$page.place.checkInX100"},
+                  {"label": "Location", "value": "$page.place.locationX100"}
+                ]}
+              ]}
             ]},
-            {"el": "div", "class": "cell cell--chat--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "chat--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "chat", "height": "h-[30rem]"}
-            ]}
-          ]},
-          {"el": "div", "class": "flex flex-wrap gap-6", "children": [
-            {"el": "div", "class": "cell cell--planted--twin w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "planted--twin", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "notificationCenter", "limit": 5, "variant": "list"}
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--featureList--list w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "featureList--list", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "featureList", "record": "$page.place", "fields": ["wifi", "pool", "kitchen", "workspace", "petsAllowed", "instantBook"], "variant": "list"}
+              ]},
+              {"el": "div", "class": "cell cell--featureList--tiles w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "featureList--tiles", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "featureList", "record": "$page.place", "fields": ["wifi", "pool", "kitchen", "workspace", "petsAllowed", "instantBook"], "variant": "tiles"}
+              ]},
+              {"el": "div", "class": "cell cell--featureList--badges w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "featureList--badges", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "featureList", "record": "$page.place", "fields": ["wifi", "pool", "kitchen", "workspace", "petsAllowed", "instantBook"], "variant": "badges"}
+              ]},
+              {"el": "div", "class": "cell cell--featureList--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "featureList--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "featureList", "record": "$page.place", "fields": ["wifi", "pool", "kitchen", "workspace", "petsAllowed", "instantBook"]}
+              ]}
             ]},
-            {"el": "div", "class": "cell cell--planted--restyle w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "planted--restyle", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "notificationCenter", "limit": 5, "variant": "list", "parts": {
-                "item": "bg-muted px-6 rounded-none",
-                "icon": "bg-primary text-primary-foreground",
-                "title": "text-2xl"
-              }}
-            ]},
-            {"el": "div", "class": "cell cell--planted--paint w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
-              {"el": "p", "text": "planted--paint", "class": "mb-2 font-mono text-xs text-muted-foreground"},
-              {"el": "notificationCenter", "limit": 5, "variant": "list"}
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--planted--twin w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "planted--twin", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "notificationCenter", "limit": 5, "variant": "list"}
+              ]},
+              {"el": "div", "class": "cell cell--planted--restyle w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "planted--restyle", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "notificationCenter", "limit": 5, "variant": "list", "parts": {
+                  "item": "bg-muted px-6 rounded-none",
+                  "icon": "bg-primary text-primary-foreground",
+                  "title": "text-2xl"
+                }}
+              ]},
+              {"el": "div", "class": "cell cell--planted--paint w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "planted--paint", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "notificationCenter", "limit": 5, "variant": "list"}
+              ]}
             ]}
           ]}
-        ]}
-      ]}
+        ]
+      }
     ],
     "labels": {
       "entities": {"Place": {"name": "Place", "plural": "Places", "icon": "House"}},

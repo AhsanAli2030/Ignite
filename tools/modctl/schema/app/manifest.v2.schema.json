@@ -1311,6 +1311,16 @@
                     "rounded"
                   ]
                 },
+                "radius": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "sm",
+                    "md",
+                    "lg",
+                    "xl"
+                  ]
+                },
                 "buttons": {
                   "type": "string",
                   "enum": [
@@ -1323,7 +1333,9 @@
                   "type": "string",
                   "enum": [
                     "none",
-                    "soft"
+                    "soft",
+                    "crisp",
+                    "deep"
                   ]
                 }
               },
@@ -1335,6 +1347,22 @@
                 "compact",
                 "comfortable",
                 "airy"
+              ]
+            },
+            "emphasis": {
+              "type": "string",
+              "enum": [
+                "ink",
+                "primary",
+                "tint"
+              ]
+            },
+            "density": {
+              "type": "string",
+              "enum": [
+                "compact",
+                "comfortable",
+                "spacious"
               ]
             },
             "header": {
@@ -1651,7 +1679,8 @@
                         "stacked",
                         "horizontal",
                         "overlay",
-                        "compact"
+                        "compact",
+                        "poster"
                       ]
                     },
                     "parts": {
@@ -1754,7 +1783,8 @@
                       "type": "string",
                       "enum": [
                         "list",
-                        "tiles"
+                        "tiles",
+                        "badges"
                       ]
                     },
                     "parts": {
@@ -1891,9 +1921,10 @@
                       "type": "string",
                       "enum": [
                         "lined",
-                        "striped",
                         "cards",
-                        "rows"
+                        "rows",
+                        "grid",
+                        "striped"
                       ]
                     },
                     "parts": {
@@ -1907,7 +1938,8 @@
                           "row",
                           "cell",
                           "empty",
-                          "card"
+                          "card",
+                          "number"
                         ]
                       },
                       "additionalProperties": {
@@ -1921,6 +1953,9 @@
                     },
                     "as": {
                       "type": "string"
+                    },
+                    "zebra": {
+                      "type": "boolean"
                     }
                   },
                   "additionalProperties": false
@@ -2313,7 +2348,8 @@
                       "enum": [
                         "underline",
                         "pills",
-                        "segmented"
+                        "segmented",
+                        "vertical"
                       ]
                     },
                     "parts": {
@@ -2410,7 +2446,8 @@
                       "enum": [
                         "plain",
                         "separated",
-                        "card"
+                        "card",
+                        "split"
                       ]
                     },
                     "parts": {
@@ -2423,7 +2460,8 @@
                           "trigger",
                           "icon",
                           "chevron",
-                          "panel"
+                          "panel",
+                          "list"
                         ]
                       },
                       "additionalProperties": {
@@ -2576,7 +2614,8 @@
                       "type": "string",
                       "enum": [
                         "input",
-                        "pill"
+                        "pill",
+                        "inline"
                       ]
                     },
                     "parts": {
@@ -2591,7 +2630,9 @@
                           "icon",
                           "hint",
                           "empty",
-                          "clear"
+                          "clear",
+                          "trigger",
+                          "panel"
                         ]
                       },
                       "additionalProperties": {
@@ -2621,8 +2662,9 @@
                     "variant": {
                       "type": "string",
                       "enum": [
-                        "default",
-                        "inputs"
+                        "inputs",
+                        "slider",
+                        "default"
                       ]
                     },
                     "parts": {
@@ -2636,6 +2678,7 @@
                           "track",
                           "range",
                           "thumb",
+                          "value",
                           "inputs"
                         ]
                       },
@@ -2720,6 +2763,11 @@
                     "variant": {
                       "type": "string",
                       "enum": [
+                        "grid",
+                        "strip",
+                        "split",
+                        "agenda",
+                        "year",
                         "inline",
                         "popover"
                       ]
@@ -2735,13 +2783,25 @@
                           "month",
                           "grid",
                           "weekday",
+                          "week",
                           "day",
                           "price",
+                          "dot",
                           "booking",
                           "legend",
+                          "heat",
                           "presets",
+                          "today",
+                          "timezone",
                           "footer",
                           "actions",
+                          "side",
+                          "strip",
+                          "chip",
+                          "agenda",
+                          "row",
+                          "year",
+                          "mini",
                           "trigger",
                           "popover",
                           "sheet"
@@ -2775,6 +2835,26 @@
                     },
                     "bookingPage": {
                       "type": "string"
+                    },
+                    "place": {
+                      "type": "string",
+                      "enum": [
+                        "inline",
+                        "popover"
+                      ]
+                    },
+                    "date": {
+                      "type": "string"
+                    },
+                    "heat": {
+                      "type": "string",
+                      "enum": [
+                        "count",
+                        "price"
+                      ]
+                    },
+                    "weeks": {
+                      "type": "boolean"
                     }
                   },
                   "additionalProperties": false
@@ -2786,7 +2866,8 @@
                       "type": "string",
                       "enum": [
                         "cards",
-                        "chips"
+                        "chips",
+                        "peek"
                       ]
                     },
                     "parts": {
@@ -2878,6 +2959,10 @@
                     "variant": {
                       "type": "string",
                       "enum": [
+                        "grid",
+                        "agenda",
+                        "timeline",
+                        "cards",
                         "week",
                         "day",
                         "month"
@@ -2908,7 +2993,12 @@
                           "weekday",
                           "cell",
                           "empty",
-                          "legend"
+                          "legend",
+                          "agenda",
+                          "day",
+                          "columns",
+                          "column",
+                          "timeline"
                         ]
                       },
                       "additionalProperties": {
@@ -2968,6 +3058,14 @@
                     },
                     "height": {
                       "type": "string"
+                    },
+                    "view": {
+                      "type": "string",
+                      "enum": [
+                        "week",
+                        "day",
+                        "month"
+                      ]
                     }
                   },
                   "additionalProperties": false
@@ -2978,6 +3076,11 @@
                     "variant": {
                       "type": "string",
                       "enum": [
+                        "frame",
+                        "split",
+                        "stacked",
+                        "inset",
+                        "full",
                         "price",
                         "dot",
                         "trip"
@@ -2989,6 +3092,7 @@
                         "type": "string",
                         "enum": [
                           "root",
+                          "canvas",
                           "tiles",
                           "pin",
                           "route",
@@ -2996,11 +3100,21 @@
                           "card",
                           "zoom",
                           "locate",
+                          "fullscreen",
                           "search",
+                          "area",
                           "places",
                           "attribution",
                           "pick",
-                          "hint"
+                          "hint",
+                          "list",
+                          "item",
+                          "distance",
+                          "legend",
+                          "panel",
+                          "rings",
+                          "heat",
+                          "empty"
                         ]
                       },
                       "additionalProperties": {
@@ -3040,6 +3154,37 @@
                       "type": "string"
                     },
                     "route": {
+                      "type": "boolean"
+                    },
+                    "pin": {
+                      "type": "string",
+                      "enum": [
+                        "price",
+                        "dot",
+                        "trip"
+                      ]
+                    },
+                    "tiles": {
+                      "type": "string",
+                      "enum": [
+                        "auto",
+                        "light",
+                        "mono",
+                        "warm",
+                        "dark",
+                        "brand"
+                      ]
+                    },
+                    "category": {
+                      "type": "string"
+                    },
+                    "layer": {
+                      "type": "string",
+                      "enum": [
+                        "heat"
+                      ]
+                    },
+                    "near": {
                       "type": "boolean"
                     }
                   },
@@ -3094,7 +3239,9 @@
                       "enum": [
                         "dialog",
                         "sheet",
-                        "inline"
+                        "inline",
+                        "bar",
+                        "rail"
                       ]
                     },
                     "parts": {
@@ -3102,9 +3249,12 @@
                       "propertyNames": {
                         "type": "string",
                         "enum": [
+                          "root",
                           "trigger",
                           "badge",
                           "panel",
+                          "bar",
+                          "pill",
                           "section",
                           "title",
                           "chip",
@@ -3137,7 +3287,8 @@
                       "enum": [
                         "full",
                         "compact",
-                        "receipt"
+                        "receipt",
+                        "inline"
                       ]
                     },
                     "parts": {
@@ -3179,7 +3330,8 @@
                       "enum": [
                         "full",
                         "compact",
-                        "hero"
+                        "hero",
+                        "bars"
                       ]
                     },
                     "parts": {
@@ -3219,6 +3371,8 @@
                       "type": "string",
                       "enum": [
                         "bubbles",
+                        "lines",
+                        "cards",
                         "flat"
                       ]
                     },
@@ -3232,6 +3386,7 @@
                           "day",
                           "group",
                           "bubble",
+                          "face",
                           "system",
                           "time",
                           "composer",
@@ -3282,6 +3437,10 @@
                     "variant": {
                       "type": "string",
                       "enum": [
+                        "card",
+                        "bare",
+                        "kpi",
+                        "split",
                         "column",
                         "area",
                         "line"
@@ -3302,7 +3461,9 @@
                           "area",
                           "axis",
                           "tooltip",
-                          "empty"
+                          "empty",
+                          "side",
+                          "period"
                         ]
                       },
                       "additionalProperties": {
@@ -3313,6 +3474,14 @@
                     "class": {
                       "type": "string",
                       "pattern": "^[^\"'`\\\\{}\\n\\r]*$"
+                    },
+                    "mark": {
+                      "type": "string",
+                      "enum": [
+                        "column",
+                        "area",
+                        "line"
+                      ]
                     },
                     "field": {
                       "type": "string"
@@ -19602,6 +19771,227 @@
               ],
               "description": "Default: Price updated"
             },
+            "el.calendar.weekNumber": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Week"
+            },
+            "el.calendar.events": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default (by count): one: {n} booking · other: {n} bookings"
+            },
+            "el.calendar.previousYear": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Previous year"
+            },
+            "el.calendar.nextYear": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Next year"
+            },
+            "el.calendar.today": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Today"
+            },
+            "el.calendar.nextFree": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Next available"
+            },
+            "el.calendar.timezone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Times in {zone}"
+            },
+            "el.calendar.legendEvents": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Has bookings"
+            },
+            "el.calendar.cheaper": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Cheaper"
+            },
+            "el.calendar.dearer": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Dearer"
+            },
+            "el.calendar.quieter": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Quieter"
+            },
+            "el.calendar.busier": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Busier"
+            },
+            "el.calendar.free": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Free"
+            },
             "el.rail.label": {
               "anyOf": [
                 {
@@ -23529,6 +23919,23 @@
               ],
               "description": "Default: +{n} more"
             },
+            "el.schedule.nothing": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Nothing booked"
+            },
             "el.schedule.empty": {
               "anyOf": [
                 {
@@ -23766,6 +24173,227 @@
                 }
               ],
               "description": "Default: Map: drag it, or use the arrow keys, to put the pin on the spot"
+            },
+            "el.map.searchArea": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Search this area"
+            },
+            "el.map.everywhere": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Show everywhere"
+            },
+            "el.map.count": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default (by count): one: {n} place · other: {n} places"
+            },
+            "el.map.empty": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: No places in this area"
+            },
+            "el.map.offline": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: The map can't load right now"
+            },
+            "el.map.near": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Near me"
+            },
+            "el.map.nearOff": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Stop showing distances"
+            },
+            "el.map.fullscreen": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Full screen"
+            },
+            "el.map.exitFullscreen": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Leave full screen"
+            },
+            "el.map.legend": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Kinds of place"
+            },
+            "el.map.filter": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Filter places"
+            },
+            "el.map.metres": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: {n} m away"
+            },
+            "el.map.km": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: {n} km away"
             },
             "el.search.title": {
               "anyOf": [
@@ -24106,6 +24734,23 @@
                 }
               ],
               "description": "Default (by count): zero: No matches · one: Show {count} result · other: Show {count} results"
+            },
+            "el.filters.found": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default (by count): zero: No matches · one: {count} result · other: {count} results"
             },
             "el.price.addDates": {
               "anyOf": [
@@ -24497,6 +25142,23 @@
                 }
               ],
               "description": "Default: Messages"
+            },
+            "el.thread.you": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: You"
             },
             "el.thread.empty": {
               "anyOf": [
@@ -33033,7 +33695,8 @@
                 "stacked",
                 "horizontal",
                 "overlay",
-                "compact"
+                "compact",
+                "poster"
               ]
             },
             "parts": {
@@ -33510,7 +34173,8 @@
               "type": "string",
               "enum": [
                 "list",
-                "tiles"
+                "tiles",
+                "badges"
               ]
             },
             "parts": {
@@ -34010,9 +34674,10 @@
               "type": "string",
               "enum": [
                 "lined",
-                "striped",
                 "cards",
-                "rows"
+                "rows",
+                "grid",
+                "striped"
               ]
             },
             "parts": {
@@ -34026,7 +34691,8 @@
                   "row",
                   "cell",
                   "empty",
-                  "card"
+                  "card",
+                  "number"
                 ]
               },
               "additionalProperties": {
@@ -34250,6 +34916,9 @@
                   "additionalProperties": false
                 }
               ]
+            },
+            "zebra": {
+              "type": "boolean"
             },
             "empty": {
               "type": "string"
@@ -35810,7 +36479,8 @@
               "enum": [
                 "underline",
                 "pills",
-                "segmented"
+                "segmented",
+                "vertical"
               ]
             },
             "parts": {
@@ -36267,7 +36937,8 @@
               "enum": [
                 "plain",
                 "separated",
-                "card"
+                "card",
+                "split"
               ]
             },
             "parts": {
@@ -36280,7 +36951,8 @@
                   "trigger",
                   "icon",
                   "chevron",
-                  "panel"
+                  "panel",
+                  "list"
                 ]
               },
               "additionalProperties": {
@@ -37003,7 +37675,8 @@
               "type": "string",
               "enum": [
                 "input",
-                "pill"
+                "pill",
+                "inline"
               ]
             },
             "parts": {
@@ -37018,7 +37691,9 @@
                   "icon",
                   "hint",
                   "empty",
-                  "clear"
+                  "clear",
+                  "trigger",
+                  "panel"
                 ]
               },
               "additionalProperties": {
@@ -37289,8 +37964,9 @@
             "variant": {
               "type": "string",
               "enum": [
-                "default",
-                "inputs"
+                "inputs",
+                "slider",
+                "default"
               ]
             },
             "parts": {
@@ -37304,6 +37980,7 @@
                   "track",
                   "range",
                   "thumb",
+                  "value",
                   "inputs"
                 ]
               },
@@ -37716,6 +38393,11 @@
             "variant": {
               "type": "string",
               "enum": [
+                "grid",
+                "strip",
+                "split",
+                "agenda",
+                "year",
                 "inline",
                 "popover"
               ]
@@ -37731,13 +38413,25 @@
                   "month",
                   "grid",
                   "weekday",
+                  "week",
                   "day",
                   "price",
+                  "dot",
                   "booking",
                   "legend",
+                  "heat",
                   "presets",
+                  "today",
+                  "timezone",
                   "footer",
                   "actions",
+                  "side",
+                  "strip",
+                  "chip",
+                  "agenda",
+                  "row",
+                  "year",
+                  "mini",
                   "trigger",
                   "popover",
                   "sheet"
@@ -37924,6 +38618,153 @@
             },
             "bookingPage": {
               "type": "string"
+            },
+            "place": {
+              "type": "string",
+              "enum": [
+                "inline",
+                "popover"
+              ]
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "entity": {
+                      "type": "string",
+                      "pattern": "^[A-Z][A-Za-z0-9]*$"
+                    },
+                    "public": {
+                      "type": "boolean"
+                    },
+                    "filter": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Z][A-Z0-9_]*$"
+                          }
+                        },
+                        "where": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "sort": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z0-9]+:(asc|desc)$"
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "range": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string"
+                        },
+                        "days": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 366
+                        }
+                      },
+                      "required": [
+                        "days"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "period": {
+                      "type": "string",
+                      "enum": [
+                        "today",
+                        "7d",
+                        "30d"
+                      ]
+                    },
+                    "query": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-zA-Z0-9]*$"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "entity"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "read": {
+                      "type": "string",
+                      "pattern": "^[a-z][A-Za-z0-9]*\\.[a-z][A-Za-z0-9]*$"
+                    },
+                    "input": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-zA-Z0-9]*$"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "read"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "date": {
+              "type": "string"
+            },
+            "heat": {
+              "type": "string",
+              "enum": [
+                "count",
+                "price"
+              ]
+            },
+            "weeks": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -38023,7 +38864,8 @@
               "type": "string",
               "enum": [
                 "cards",
-                "chips"
+                "chips",
+                "peek"
               ]
             },
             "parts": {
@@ -38453,6 +39295,10 @@
             "variant": {
               "type": "string",
               "enum": [
+                "grid",
+                "agenda",
+                "timeline",
+                "cards",
                 "week",
                 "day",
                 "month"
@@ -38483,7 +39329,12 @@
                   "weekday",
                   "cell",
                   "empty",
-                  "legend"
+                  "legend",
+                  "agenda",
+                  "day",
+                  "columns",
+                  "column",
+                  "timeline"
                 ]
               },
               "additionalProperties": {
@@ -38966,6 +39817,14 @@
             },
             "height": {
               "type": "string"
+            },
+            "view": {
+              "type": "string",
+              "enum": [
+                "week",
+                "day",
+                "month"
+              ]
             }
           },
           "required": [
@@ -39064,6 +39923,11 @@
             "variant": {
               "type": "string",
               "enum": [
+                "frame",
+                "split",
+                "stacked",
+                "inset",
+                "full",
                 "price",
                 "dot",
                 "trip"
@@ -39075,6 +39939,7 @@
                 "type": "string",
                 "enum": [
                   "root",
+                  "canvas",
                   "tiles",
                   "pin",
                   "route",
@@ -39082,11 +39947,21 @@
                   "card",
                   "zoom",
                   "locate",
+                  "fullscreen",
                   "search",
+                  "area",
                   "places",
                   "attribution",
                   "pick",
-                  "hint"
+                  "hint",
+                  "list",
+                  "item",
+                  "distance",
+                  "legend",
+                  "panel",
+                  "rings",
+                  "heat",
+                  "empty"
                 ]
               },
               "additionalProperties": {
@@ -39348,6 +40223,37 @@
               "type": "string"
             },
             "route": {
+              "type": "boolean"
+            },
+            "pin": {
+              "type": "string",
+              "enum": [
+                "price",
+                "dot",
+                "trip"
+              ]
+            },
+            "tiles": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "light",
+                "mono",
+                "warm",
+                "dark",
+                "brand"
+              ]
+            },
+            "category": {
+              "type": "string"
+            },
+            "layer": {
+              "type": "string",
+              "enum": [
+                "heat"
+              ]
+            },
+            "near": {
               "type": "boolean"
             },
             "ends": {
@@ -39980,7 +40886,9 @@
               "enum": [
                 "dialog",
                 "sheet",
-                "inline"
+                "inline",
+                "bar",
+                "rail"
               ]
             },
             "parts": {
@@ -39988,9 +40896,12 @@
               "propertyNames": {
                 "type": "string",
                 "enum": [
+                  "root",
                   "trigger",
                   "badge",
                   "panel",
+                  "bar",
+                  "pill",
                   "section",
                   "title",
                   "chip",
@@ -40438,7 +41349,8 @@
               "enum": [
                 "full",
                 "compact",
-                "receipt"
+                "receipt",
+                "inline"
               ]
             },
             "parts": {
@@ -40647,7 +41559,8 @@
               "enum": [
                 "full",
                 "compact",
-                "hero"
+                "hero",
+                "bars"
               ]
             },
             "parts": {
@@ -40855,6 +41768,8 @@
               "type": "string",
               "enum": [
                 "bubbles",
+                "lines",
+                "cards",
                 "flat"
               ]
             },
@@ -40868,6 +41783,7 @@
                   "day",
                   "group",
                   "bubble",
+                  "face",
                   "system",
                   "time",
                   "composer",
@@ -41094,6 +42010,10 @@
             "variant": {
               "type": "string",
               "enum": [
+                "card",
+                "bare",
+                "kpi",
+                "split",
                 "column",
                 "area",
                 "line"
@@ -41114,13 +42034,23 @@
                   "area",
                   "axis",
                   "tooltip",
-                  "empty"
+                  "empty",
+                  "side",
+                  "period"
                 ]
               },
               "additionalProperties": {
                 "type": "string",
                 "pattern": "^[^\"'`\\\\{}\\n\\r]*$"
               }
+            },
+            "mark": {
+              "type": "string",
+              "enum": [
+                "column",
+                "area",
+                "line"
+              ]
             },
             "source": {
               "anyOf": [

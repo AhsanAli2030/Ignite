@@ -19,8 +19,8 @@ import { Pixels, measureSection, type Misfit } from './site/kit-fit.ts';
 const ROOT = process.cwd();
 const WEB = 'http://localhost:4400';
 const API = 'http://localhost:4401';
-const PAGES = ['/studio/design', '/sections', '/studio/schedule', '/chrome', '/studio/notifications', '/studio/files', '/studio/board', '/studio/timeline', '/studio/messages'];
-const PIECES = ['notificationCenter', 'attachments', 'board', 'gantt', 'chat', 'navLinks', 'schedule', 'band', 'figures', 'drawing', 'chart', 'dataTable', 'splitText', 'marquee', 'countUp', 'imageReveal', 'imageCompare', 'featureGrid', 'ctaBand', 'priceTable', 'compareTable', 'testimonials', 'teamGrid', 'logoWall', 'timeline'];
+const PAGES = ['/studio/design', '/sections', '/studio/schedule', '/chrome', '/studio/notifications', '/studio/files', '/studio/board', '/studio/timeline', '/studio/messages', '/inputs', '/places', '/display', '/navigation', '/structure', '/studio/charts'];
+const PIECES = ['notificationCenter', 'attachments', 'board', 'gantt', 'chat', 'calendar', 'map', 'filters', 'tabs', 'accordion', 'card', 'reviewSummary', 'featureList', 'navLinks', 'schedule', 'band', 'figures', 'drawing', 'chart', 'dataTable', 'splitText', 'marquee', 'countUp', 'imageReveal', 'imageCompare', 'featureGrid', 'ctaBand', 'priceTable', 'compareTable', 'testimonials', 'teamGrid', 'logoWall', 'timeline'];
 /** A look's fonts aren't loaded here, and a colour that stays the same under two looks is a website's test. */
 const WANTED = new Set(['contrast', 'overlap', 'clipped', 'wide', 'mark', 'distinct', 'empty']);
 // a sticky bar (a header, the console's mobile bar; not a static one a demo sits in) would lie across every picture of what is under it

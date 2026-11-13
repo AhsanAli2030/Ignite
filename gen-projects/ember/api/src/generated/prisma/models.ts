@@ -8,8 +8,13 @@
  *
  * 🟢 You can import this file directly.
  */
+export type * from './models/AppAttachment'
 export type * from './models/User'
 export type * from './models/RefreshToken'
+export type * from './models/ChatConversation'
+export type * from './models/ChatMember'
+export type * from './models/ChatMessage'
+export type * from './models/ChatReaction'
 export type * from './models/MenuSection'
 export type * from './models/Dish'
 export type * from './models/ServiceDay'

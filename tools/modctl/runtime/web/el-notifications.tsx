@@ -229,7 +229,7 @@ export function ElNotificationCenter({ v, variant = 'list', parts, className, ki
                 type="button"
                 aria-pressed={on}
                 onClick={() => setKind(c.filter)}
-                {...part(EL, 'chip', parts, cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors', on ? 'border-foreground bg-foreground text-background' : 'border-border text-foreground hover:border-foreground/40'), on && 'active')}
+                {...part(EL, 'chip', parts, cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors', on ? 'border-[var(--sel,var(--foreground))] bg-[var(--sel,var(--foreground))] text-[var(--sel-fg,var(--background))]' : 'border-border text-foreground hover:border-foreground/40'), on && 'active')}
               >
                 {c.label}
                 <span className="tabular-nums">{c.unread || c.total}</span>

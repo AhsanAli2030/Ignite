@@ -28,24 +28,25 @@ const KIT = WIDGETS as unknown as Record<string, WidgetSpec | undefined>;
 
 export type Issue = { rule: string; text: string };
 
-/** The seed axes that pick a complex element's layout, and the element each one sets. */
-const AXIS_EL: Record<string, string> = { chat: 'chat', board: 'board', plan: 'gantt', inbox: 'notificationCenter', files: 'attachments' };
+/** The complex elements whose layout the draw decides (an option's `needs` naming one of these with a variant is pinned). */
+const PINNED_ELEMENTS = new Set(['chat', 'board', 'gantt', 'notificationCenter', 'attachments', 'calendar', 'map', 'schedule', 'dataTable', 'filters', 'chart', 'thread', 'tabs', 'card', 'gallery']);
 
 /**
  * The layouts drawn for this app's complex elements, for the ones the app can use (its backend has what they need).
  * `stateful`: the app has workflows (records moving through states, so a board fits) — a manifest says so only once
- * the build has added the states' labels.
+ * the build has added the states' labels. Any drawn option may name them (the Lists option names the table and the filters).
  */
 export function drawnVariants(ids: SeedIds, manifest: Json, opts: { stateful?: boolean } = {}): { el: string; variant: string; label: string }[] {
   if (!PARTS || !manifest) return [];
   const fits = usableElements(manifest);
   const usable = (el: string) => fits(el) || (el === 'board' && !!opts.stateful);
   const out: { el: string; variant: string; label: string }[] = [];
-  for (const [axis, el] of Object.entries(AXIS_EL)) {
-    const drawnId = (ids as Record<string, string | undefined>)[axis];
+  for (const [axis, drawnId] of Object.entries(ids as Record<string, string | undefined>)) {
     const option = drawnId ? optionOf(axis as never, drawnId) : undefined;
-    const variant = option?.needs?.find((n) => n.el === el)?.variant;
-    if (variant && usable(el)) out.push({ el, variant, label: option?.label ?? drawnId! });
+    for (const n of option?.needs ?? []) {
+      if (!n.variant || !PINNED_ELEMENTS.has(n.el) || !usable(n.el) || out.some((x) => x.el === n.el)) continue;
+      out.push({ el: n.el, variant: n.variant, label: option?.label ?? drawnId! });
+    }
   }
   return out;
 }
@@ -58,6 +59,14 @@ export function pinDrawnVariants(ids: SeedIds, manifest: Json, opts: { stateful?
   const design = manifest?.frontend?.design;
   if (!design) return [];
   const pinned: string[] = [];
+  // the drawn tokens every element reads: corners, how chosen things are filled, how far things stand off the page, how tight
+  for (const [key, want] of Object.entries(drawnTokens(ids))) {
+    if (key === 'radius' || key === 'shadows') {
+      const shape = (design.shape ??= {});
+      if (key === 'radius' && shape.corners === 'square') continue;
+      if (shape[key] !== want) (shape[key] = want), pinned.push(`shape.${key}: ${want}`);
+    } else if (design[key] !== want) (design[key] = want), pinned.push(`${key}: ${want}`);
+  }
   for (const d of drawnVariants(ids, manifest, opts)) {
     const preset = (design.elements ??= {})[d.el] ?? {};
     if (preset.variant === d.variant) continue;
@@ -65,6 +74,18 @@ export function pinDrawnVariants(ids: SeedIds, manifest: Json, opts: { stateful?
     pinned.push(`${d.el}: ${d.variant}`);
   }
   return pinned;
+}
+
+/** The design tokens the draw sets: shape → corner radius, density → the kit's inside spacing, emphasis, depth → shadows. */
+export function drawnTokens(ids: SeedIds): Record<string, string> {
+  const out: Record<string, string> = {};
+  const radius = ({ square: 'none', soft: 'md', pill: 'xl' } as Record<string, string>)[ids.shape ?? ''];
+  if (radius) out.radius = radius;
+  if (ids.density && ['compact', 'comfortable', 'spacious'].includes(ids.density)) out.density = ids.density;
+  if (ids.emphasis && ['ink', 'primary', 'tint'].includes(ids.emphasis)) out.emphasis = ids.emphasis;
+  const shadows = ({ flat: 'none', soft: 'soft', crisp: 'crisp', deep: 'deep' } as Record<string, string>)[ids.depth ?? ''];
+  if (shadows) out.shadows = shadows;
+  return out;
 }
 
 /* ---------- the palette ---------- */

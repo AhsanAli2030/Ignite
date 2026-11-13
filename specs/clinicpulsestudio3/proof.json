@@ -1,0 +1,10 @@
+{
+  "gaps": [
+    {"need": "A confirmed booking must fall inside the doctor's free time", "why": "A hook can't check that a booking lies inside a doctor's availability window.", "closest": "AvailabilitySlot rows hold free time for the calendar. Overlap with other appointments is enforced by a hook."},
+    {"need": "A doctor cannot have two appointments that overlap in time", "why": "Partial overlaps can't be guaranteed race-free: a check-then-write hook lets two simultaneous requests both pass, and a unique index can only compare exact values.", "closest": "A unique index on doctor + start time means a doctor can't have two appointments starting at the same moment, even under concurrent bookings. Overlaps with different start times are not blocked. Cancelled rows also keep their start time reserved."},
+    {"need": "Patient.email must be a unique string for patient sign-up", "why": "Patient.email already exists as an optional, non-unique string. My field request is answered \"already exists\" and doesn't change it. Only the data architect can make it unique.", "closest": "The patientSignup registration is unchanged and uses the email field. Patient.email needs to be changed to string!unique in the data design."}
+  ],
+  "tier": "simple",
+  "domain": null,
+  "at": "2026-11-12T09:14:58.760Z"
+}

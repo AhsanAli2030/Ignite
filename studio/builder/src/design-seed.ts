@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WIDGETS, type WidgetSpec } from '../../../tools/modctl/src/app/views/widgets.ts';
 
-export type Axis = 'character' | 'navigation' | 'colour' | 'hue' | 'type' | 'shape' | 'density' | 'signIn' | 'header' | 'footer' | 'account' | 'home' | 'rhythm' | 'dashboard' | 'list' | 'record' | 'form' | 'chat' | 'board' | 'plan' | 'inbox' | 'files';
+export type Axis = 'character' | 'navigation' | 'colour' | 'hue' | 'type' | 'shape' | 'density' | 'signIn' | 'header' | 'footer' | 'account' | 'home' | 'rhythm' | 'dashboard' | 'list' | 'record' | 'form' | 'chat' | 'board' | 'plan' | 'inbox' | 'files' | 'emphasis' | 'depth' | 'calendar' | 'map' | 'schedule' | 'chart' | 'thread' | 'tabs' | 'card' | 'gallery';
 type V1Axis = 'character' | 'navigation' | 'colour' | 'type' | 'shape' | 'density' | 'signIn';
 
 /** A kit element (and, optionally, its variant and literal props) an option can only be drawn with. */
@@ -178,10 +178,11 @@ const ALL: Record<Axis, readonly Option[]> = {
     o('chart-led', 'chart led', 'one large chart of the thing this business watches (`chart` with the `type` that suits what it counts) as the body of the page, the work waiting in a narrow column beside it', { needs: [{ el: 'chart', props: { type: 'bars' } }] }),
   ],
   list: [
-    o('lined', 'lined table', 'a dense table (`dataTable`, lined) under one search field; filters only when the records come in few kinds'),
+    o('lined', 'lined table', 'a dense table (`dataTable`, lined) under one search field, filters as a bar of pills (`filters`, bar) when the records come in few kinds', { needs: [{ el: 'dataTable', variant: 'lined' }, { el: 'filters', variant: 'bar' }] }),
     o('rows', 'open rows', 'rows with no box round them (`dataTable`, rows), generous line height, the state as words at the end of the row', { needs: [{ el: 'dataTable', variant: 'rows' }] }),
-    o('cards', 'cards', 'records as cards with the most telling field large (`each` with `card`), for records people know by sight'),
-    o('filter-side', 'filters beside', 'filters in a column beside the results (`filters`), the results narrower and fuller'),
+    o('cards', 'cards', 'records as cards with the most telling field large (`each` with `card`, or `dataTable`, cards), for records people know by sight', { needs: [{ el: 'dataTable', variant: 'cards' }] }),
+    o('filter-side', 'filters beside', 'filters always open in a column beside the results (`filters`, rail), applied as they change, the results narrower and fuller', { needs: [{ el: 'filters', variant: 'rail' }] }),
+    o('sheet', 'spreadsheet', 'a spreadsheet for people who work through many records: every cell ruled, row numbers, the head and first column fixed (`dataTable`, grid)', { needs: [{ el: 'dataTable', variant: 'grid' }] }),
     o('grouped', 'grouped', 'records grouped under headings by state or by date, each group a short run of rows, its heading carrying its count'),
   ],
   record: [
@@ -220,6 +221,68 @@ const ALL: Record<Axis, readonly Option[]> = {
     o('dropzone', 'drop area', 'a large drop area with the limits, files as chips (`attachments`, dropzone)', { needs: [{ el: 'attachments', variant: 'dropzone' }] }),
     o('inline', 'paperclip', 'a paperclip and chips (`attachments`, inline), for a narrow column', { needs: [{ el: 'attachments', variant: 'inline' }] }),
   ],
+  // what a chosen thing is filled with in every element (a selected day, the current page, a checked chip), and how far
+  // things stand off the page: the design tokens the kit reads (design.emphasis, design.shape.shadows)
+  emphasis: [
+    o('ink', 'ink fill', 'chosen things (a selected day, the current page, a checked chip) filled with the text colour'),
+    o('primary', 'brand fill', 'chosen things filled with the brand colour'),
+    o('tint', 'soft tint', 'chosen things on a soft wash of the brand colour, in brand-coloured words'),
+  ],
+  depth: [
+    o('flat', 'flat', 'flat: no shadows, borders and tints do the work'),
+    o('soft', 'soft shadows', 'soft blurred shadows under cards and popovers'),
+    o('crisp', 'printed shadows', 'hard offset shadows in the ink, like a print: cards look stamped onto the page'),
+    o('deep', 'floating', 'long layered shadows: panels and cards float well above the page'),
+  ],
+  calendar: [
+    o('grid', 'month grid', 'months of day cells (`calendar`, grid)', { needs: [{ el: 'calendar', variant: 'grid' }] }),
+    o('strip', 'day strip', 'the month as a scrolling row of day chips with big numerals (`calendar`, strip)', { needs: [{ el: 'calendar', variant: 'strip' }] }),
+    o('split', 'side panel', 'a panel beside the months with what is chosen, quick choices and the legend (`calendar`, split)', { needs: [{ el: 'calendar', variant: 'split' }] }),
+    o('agenda', 'day agenda', 'one row a day with what it holds and why it can\'t be booked (`calendar`, agenda)', { needs: [{ el: 'calendar', variant: 'agenda' }] }),
+    o('year', 'whole year', 'twelve small months at once, shaded by how busy each day is (`calendar`, year)', { needs: [{ el: 'calendar', variant: 'year' }] }),
+  ],
+  map: [
+    o('frame', 'map alone', 'the map alone with the chosen place in a card over it (`map`, frame)', { needs: [{ el: 'map', variant: 'frame' }] }),
+    o('split', 'list beside', 'a list of the places beside the map, hover and choice shared (`map`, split)', { needs: [{ el: 'map', variant: 'split' }] }),
+    o('stacked', 'card strip', 'the map over a strip of cards that moves it (`map`, stacked)', { needs: [{ el: 'map', variant: 'stacked' }] }),
+    o('inset', 'small map', 'the list first, a small map card beside it (`map`, inset)', { needs: [{ el: 'map', variant: 'inset' }] }),
+    o('full', 'full map', 'the map fills the space under a floating panel to search and filter (`map`, full)', { needs: [{ el: 'map', variant: 'full' }] }),
+  ],
+  schedule: [
+    o('grid', 'people by days', 'people by days, with a day\'s timeline and the month (`schedule`, grid)', { needs: [{ el: 'schedule', variant: 'grid' }] }),
+    o('agenda', 'day agenda', 'a list of the bookings grouped by day (`schedule`, agenda)', { needs: [{ el: 'schedule', variant: 'agenda' }] }),
+    o('timeline', 'week timeline', 'a row per person with time running across the whole week (`schedule`, timeline)', { needs: [{ el: 'schedule', variant: 'timeline' }] }),
+    o('cards', 'day columns', 'a column per day of booking cards (`schedule`, cards)', { needs: [{ el: 'schedule', variant: 'cards' }] }),
+  ],
+  chart: [
+    o('card', 'total over chart', 'the total and its change over the chart (`chart`, card)', { needs: [{ el: 'chart', variant: 'card' }] }),
+    o('bare', 'chart alone', 'the drawing alone with a small caption (`chart`, bare)', { needs: [{ el: 'chart', variant: 'bare' }] }),
+    o('kpi', 'number + sparkline', 'a big number beside a sparkline (`chart`, kpi)', { needs: [{ el: 'chart', variant: 'kpi' }] }),
+    o('split', 'chart + periods', 'the chart beside the latest periods, each with its own bar (`chart`, split)', { needs: [{ el: 'chart', variant: 'split' }] }),
+  ],
+  thread: [
+    o('bubbles', 'bubbles', 'messages as bubbles, yours on the other side (`thread`, bubbles)', { needs: [{ el: 'thread', variant: 'bubbles' }] }),
+    o('lines', 'named lines', 'messages as lines under a face and a name, all on one side (`thread`, lines)', { needs: [{ el: 'thread', variant: 'lines' }] }),
+    o('cards', 'message cards', 'each message its own card with who and when on top (`thread`, cards)', { needs: [{ el: 'thread', variant: 'cards' }] }),
+  ],
+  tabs: [
+    o('underline', 'underlined', 'tabs underlined (`tabs`, underline)', { needs: [{ el: 'tabs', variant: 'underline' }] }),
+    o('pills', 'pills', 'tabs as pills (`tabs`, pills)', { needs: [{ el: 'tabs', variant: 'pills' }] }),
+    o('segmented', 'segmented', 'tabs as a segmented control (`tabs`, segmented)', { needs: [{ el: 'tabs', variant: 'segmented' }] }),
+    o('vertical', 'side tabs', 'tabs in a column beside their panel (`tabs`, vertical)', { needs: [{ el: 'tabs', variant: 'vertical' }] }),
+  ],
+  card: [
+    o('stacked', 'photo over words', 'cards with the photo over the words (`card`, stacked)', { needs: [{ el: 'card', variant: 'stacked' }] }),
+    o('horizontal', 'photo beside', 'cards with the photo beside the words (`card`, horizontal)', { needs: [{ el: 'card', variant: 'horizontal' }] }),
+    o('overlay', 'words on the photo', 'cards with the words on the photo (`card`, overlay)', { needs: [{ el: 'card', variant: 'overlay' }] }),
+    o('poster', 'mounted print', 'cards as a print in its mount, the title in a band under it (`card`, poster)', { needs: [{ el: 'card', variant: 'poster' }] }),
+  ],
+  gallery: [
+    o('mosaic', 'mosaic', 'photos as a mosaic, one large (`gallery`, mosaic)', { needs: [{ el: 'gallery', variant: 'mosaic' }] }),
+    o('carousel', 'carousel', 'photos one at a time in a swipeable carousel (`gallery`, carousel)', { needs: [{ el: 'gallery', variant: 'carousel' }] }),
+    o('grid', 'even grid', 'photos in an even grid (`gallery`, grid)', { needs: [{ el: 'gallery', variant: 'grid' }] }),
+    o('single', 'one large', 'one large photo with a count of the rest (`gallery`, single)', { needs: [{ el: 'gallery', variant: 'single' }] }),
+  ],
   form: [
     o('narrow', 'one narrow column', 'one narrow column with no frame round it; the main button at the end, with one sentence on what happens next'),
     o('beside', 'what happens beside', 'the form in the wider column and, beside it, a narrow note of what happens next and what is needed'),
@@ -229,7 +292,7 @@ const ALL: Record<Axis, readonly Option[]> = {
 };
 
 /** The order a seed is drawn in: an axis is checked for clashes against the ones drawn before it. */
-export const DRAW_ORDER: readonly Axis[] = ['character', 'colour', 'hue', 'type', 'shape', 'density', 'navigation', 'signIn', 'header', 'account', 'footer', 'home', 'rhythm', 'dashboard', 'list', 'record', 'form', 'chat', 'board', 'plan', 'inbox', 'files'];
+export const DRAW_ORDER: readonly Axis[] = ['character', 'colour', 'hue', 'type', 'shape', 'density', 'emphasis', 'depth', 'navigation', 'signIn', 'header', 'account', 'footer', 'home', 'rhythm', 'dashboard', 'list', 'record', 'form', 'chat', 'board', 'plan', 'inbox', 'files', 'calendar', 'map', 'schedule', 'chart', 'thread', 'tabs', 'card', 'gallery'];
 
 /** How each axis is named in prompts and on the Spec page. */
 export const AXIS_LABEL: Record<Axis, string> = {
@@ -237,6 +300,8 @@ export const AXIS_LABEL: Record<Axis, string> = {
   signIn: 'Sign-in', header: 'Header', footer: 'Footer', account: 'Account control', home: 'Home page', rhythm: 'Section rhythm',
   dashboard: 'Dashboard', list: 'Lists', record: 'Records', form: 'Forms',
   chat: 'Conversations', board: 'Boards', plan: 'Plans (gantt)', inbox: 'Notifications', files: 'Files',
+  emphasis: 'Emphasis', depth: 'Depth', calendar: 'Calendars', map: 'Maps',
+  schedule: 'Schedules', chart: 'Charts', thread: 'Message threads', tabs: 'Tabs', card: 'Cards', gallery: 'Photo galleries',
 };
 
 /** Does the generator have what this option asks for? Literal props are checked against their listed values. */
@@ -390,7 +455,7 @@ function clashes(chosen: SeedIds, axis: Axis, id: string): boolean {
 }
 
 /** The axes that choose a complex element's layout: each has only a few, so an app takes one the last apps didn't. */
-const ELEMENT_AXES: readonly Axis[] = ['chat', 'board', 'plan', 'inbox', 'files'];
+export const ELEMENT_AXES: readonly Axis[] = ['chat', 'board', 'plan', 'inbox', 'files', 'calendar', 'map', 'schedule', 'chart', 'thread', 'tabs', 'card', 'gallery'];
 
 /**
  * The draws that may not repeat an option: the last min(6, options − 2) apps (shape and density: the last one; a
@@ -398,7 +463,7 @@ const ELEMENT_AXES: readonly Axis[] = ['chat', 'board', 'plan', 'inbox', 'files'
  * show the same chat, board, plan, inbox or files).
  */
 export function windowOf(axis: Axis): number {
-  if (axis === 'shape' || axis === 'density') return 1;
+  if (axis === 'shape' || axis === 'density' || axis === 'emphasis') return 1;
   if (ELEMENT_AXES.includes(axis)) return Math.max(1, AXES[axis].length - 1);
   return Math.max(1, Math.min(6, AXES[axis].length - 2));
 }
@@ -512,7 +577,7 @@ export function seedPrompt(s: Partial<Record<string, string>>, fromPerson: boole
     ? `The person described the look they want: "${direction.trim()}". Their words win on every point they cover — colours, fonts, the header, the footer, the account control or the home page if they mention them; use the seed below only where they left things open.`
     : 'Nobody described a look: design one yourself, from this business and the seed below. The brief\'s design.density/corners/darkMode are defaults, not wishes.';
   const line = (axis: Axis, title: string, extra = '') => (s[axis] ? `- ${title}: ${s[axis]}${extra}${settings(axis, s[axis]!)}` : '');
-  const shape = [s.shape, s.density && `density: ${s.density}`].filter(Boolean).join('; ');
+  const shape = [s.shape, s.density && `density: ${s.density}`, s.depth && `depth: ${s.depth}`, s.emphasis && `emphasis: ${s.emphasis}`].filter(Boolean).join('; ');
   return [
     '## Design direction (drawn for this build)',
     lead,
@@ -538,6 +603,14 @@ export function seedPrompt(s: Partial<Record<string, string>>, fromPerson: boole
     line('plan', 'Plans with dates (if records have a start and an end)'),
     line('inbox', 'Notifications page'),
     line('files', 'Files on records (if records take files)'),
+    line('calendar', 'Calendars (if records have dates)'),
+    line('map', 'Maps (if records have a place)'),
+    line('schedule', 'Schedules (if people are booked by the hour)'),
+    line('chart', 'Charts'),
+    line('thread', 'Message threads'),
+    line('tabs', 'Tabs'),
+    line('card', 'Cards'),
+    line('gallery', 'Photo galleries (if records have photos)'),
     'Interpret it for this business: choose the actual colours, fonts, spacing, arrangement and imagery yourself. Never reuse a palette, font pair, header, footer, account control or home composition from another app — this app must not look like any other app Studio has made.',
   ].filter(Boolean).join('\n');
 }

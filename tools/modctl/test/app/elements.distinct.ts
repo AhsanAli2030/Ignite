@@ -3,7 +3,7 @@
  * element in each variant, the look's own choice, and two planted pairs), generated in several real looks
  * (`app:gen elements --design-from=<look>`), measured in the browser:
  *
- *   (a) structure, variant against variant: which parts there are, where they sit (a 12×8 coverage grid of the parts'
+ *   (a) structure, variant against variant: which parts there are, where they sit (a 24×16 coverage grid of the parts'
  *       boxes) and how many columns and rows they make. Every two variants of an element must be at least 0.20 apart
  *       in every look. The planted twin (the same element and variant twice) must measure ≤ 0.03, and the planted
  *       restyle (the same variant with other padding and colours) under half that, or the measure can't be trusted.
@@ -32,7 +32,7 @@ const arg = (k: string) => {
   return i > -1 ? process.argv[i + 1] : undefined;
 };
 const LOOKS = arg('only')?.split(',') ?? ['elements', 'norde', 'volt', 'ember', 'fluff'];
-const ELEMENTS = ['notificationCenter', 'attachments', 'board', 'gantt', 'chat'];
+const ELEMENTS = ['notificationCenter', 'attachments', 'board', 'gantt', 'chat', 'calendar', 'map', 'schedule', 'filters', 'dataTable', 'chart', 'tabs', 'accordion', 'card', 'reviewSummary', 'featureList'];
 /** Every two variants at least this far apart; a restyle (colours, padding) must stay under half of it. */
 const STRUCT_MIN = 0.15;
 const TWIN_MAX = 0.03;

@@ -618,6 +618,58 @@ const CHECKS: Check[] = [
     },
   },
   {
+    // the calendar's other looks: the strip is a row (left / right a day), the agenda a list (up / down a day), the year a
+    // grid of small months (down a week); each picks with Enter
+    el: 'calendar (looks)',
+    as: STUDIO,
+    async run(p, note) {
+      await open(p, '/studio/variants');
+      const at = () => p.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset?.day ?? '') as Promise<string>;
+      const look = async (variant: string, steps: [string, number][], pick?: (d: string) => Promise<boolean>) => {
+        const cell = p.locator(`.cell--calendar--${variant}`);
+        must(await cell.count(), `the ${variant} calendar is on the page`);
+        await cell.locator('[data-day][tabindex="0"]').first().focus();
+        let d = await at();
+        must(d, `${variant}: a focusable day`);
+        for (const [key, by] of steps) {
+          const want = day(d, by);
+          await p.keyboard.press(key);
+          await until(p, async () => (await at()) === want, `${variant}: ${key} moves to ${want} (at ${await at()})`);
+          d = want;
+        }
+        if (pick) {
+          await p.keyboard.press('Enter');
+          await until(p, () => pick(d), `${variant}: Enter picks ${d}`);
+        }
+      };
+      const selected = (d: string) => p.locator(`.cell--calendar--agenda [data-day="${d}"]`).evaluate((b: Element) => b.closest('li')?.getAttribute('aria-selected') === 'true');
+      await look('strip', [['ArrowRight', 1], ['ArrowRight', 1], ['ArrowLeft', -1]], (d) => p.locator(`.cell--calendar--strip [data-day="${d}"]`).evaluate((b: Element) => b.closest('[role="gridcell"]')?.getAttribute('aria-selected') === 'true'));
+      await look('agenda', [['ArrowDown', 1], ['ArrowDown', 1], ['ArrowUp', -1]], selected);
+      await look('year', [['ArrowDown', 7], ['ArrowRight', 1]]);
+      await look('split', [['ArrowRight', 1], ['ArrowDown', 7]]);
+      note('strip, agenda, year and split');
+    },
+  },
+  {
+    // a map with its list: Tab reaches each place, Enter shows it on the map (its card opens, its pin says so)
+    el: 'map (list)',
+    as: STUDIO,
+    async run(p, note) {
+      await open(p, '/studio/variants');
+      const cell = p.locator('.cell--map--split');
+      const first = cell.locator('[data-part="item"]').first();
+      must(await first.count(), 'the split map lists its places');
+      await first.focus();
+      await p.keyboard.press('Enter');
+      await until(p, async () => (await cell.locator('[data-part="card"]').count()) > 0, 'Enter on a place opens its card on the map');
+      must((await cell.locator('[data-part="pin"][aria-expanded="true"]').count()) === 1, 'the chosen place\'s pin says it is open');
+      await p.keyboard.press('Tab');
+      const next = await p.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('data-part'));
+      must(next === 'item', `Tab goes on to the next place (got ${next})`);
+      note('list → card → next place');
+    },
+  },
+  {
     el: 'map',
     async run(p, note) {
       await open(p, '/places');

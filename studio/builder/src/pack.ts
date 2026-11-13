@@ -402,6 +402,34 @@ export function pagesPack(root: string, usable?: (el: string) => boolean, domain
   ].join('\n\n')));
 }
 
+/** The complex elements whose look every app makes its own (a preset with its parts), when the app shows them. */
+export const COMPLEX_ELEMENTS = ['calendar', 'schedule', 'map', 'gallery', 'chat', 'board', 'gantt', 'notificationCenter', 'attachments', 'dataTable', 'chart'] as const;
+
+/**
+ * The complex elements a brief's app will show, read from the brief alone (the look is designed before the data model
+ * is written): dates mean a calendar, a place a map, photos a gallery, states a board, two dates a plan, and so on.
+ */
+export function briefElements(brief: { records?: { label?: string; key?: string; fields?: { key: string; label?: string; type: string }[] }[]; screens?: { key: string; title?: string; purpose?: string; kind?: string }[]; lifecycles?: unknown[]; notifications?: unknown[]; reports?: unknown[] }): string[] {
+  const fields = (brief.records ?? []).flatMap((r) => r.fields ?? []);
+  const words = (x: { key?: string; label?: string; title?: string; purpose?: string }) => `${x.key ?? ''} ${x.label ?? ''} ${x.title ?? ''} ${x.purpose ?? ''}`.toLowerCase();
+  const screens = brief.screens ?? [];
+  const said = (re: RegExp) => screens.some((x) => re.test(words(x))) || fields.some((f) => re.test(words(f)));
+  const dated = (brief.records ?? []).filter((r) => (r.fields ?? []).filter((f) => f.type === 'date' || f.type === 'datetime').length >= 2);
+  const out = new Set<string>();
+  if (fields.some((f) => f.type === 'date' || f.type === 'datetime') || screens.some((x) => x.kind === 'calendar')) out.add('calendar');
+  if (screens.some((x) => x.kind === 'calendar') && fields.some((f) => f.type === 'datetime')) out.add('schedule');
+  if (said(/\b(map|maps|lat|lng|latitude|longitude|location|address|nearby|route)\b/)) out.add('map');
+  if (fields.some((f) => f.type === 'image') || said(/\b(photo|photos|gallery|image|images)\b/)) out.add('gallery');
+  if (said(/\b(chat|message|messages|conversation|conversations)\b/)) out.add('chat');
+  if ((brief.lifecycles ?? []).length || screens.some((x) => x.kind === 'board')) out.add('board');
+  if (dated.length || said(/\b(gantt|timeline|roadmap)\b/)) out.add('gantt');
+  if ((brief.notifications ?? []).length) out.add('notificationCenter');
+  if (said(/\b(file|files|document|documents|attachment|attachments|upload)\b/)) out.add('attachments');
+  if (screens.some((x) => x.kind === 'list')) out.add('dataTable');
+  if ((brief.reports ?? []).length || screens.some((x) => x.kind === 'dashboard')) out.add('chart');
+  return COMPLEX_ELEMENTS.filter((el) => out.has(el));
+}
+
 /**
  * The Spec stage's look agent: the frontend's shape, the design part of the format (example looks masked:
  * never borrow one), how kit elements take the look, every element's variants and parts, and the fonts.

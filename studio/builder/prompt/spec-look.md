@@ -41,6 +41,11 @@ Whatever the subject, generated apps end up in a few places: a warm cream page w
   (`navLinks`, `brand`, `mobileNav`, `headerBar`, `sideBar`). These presets apply to **every** area's chrome — the
   public bar and the staff side bars alike — so they carry type and colour only: never position, size, margins,
   display, overflow or a see-through background (`bg-transparent`, `bg-x/50`): those go on each use (sent back otherwise).
+- **the app's complex elements** (listed in the task under "Complex elements this app shows"): each gets a preset
+  too, with the layout the seed drew for it (its `variant`) and classes on at least two of its `parts`, so the
+  calendar, the map, the board and the rest wear this look rather than the kit's plain one (a calendar's `day` and
+  `header`, a map's `pin` and `item`, a board's `column` and `card` …). Fill chosen things with the drawn
+  **emphasis** and lift them as the drawn **depth** says; never a fixed colour.
 - **styles**: at least ten named classes the pages will use as `@name`, so the build writes `"class": "@name"`,
   never the same class string twice. Name them for what they are in this business (`@ticketStub`, `@menuBoard`,
   `@shelfRow`) — never the set every app has (`@hero`, `@heroTitle`, `@eyebrow`, `@panel`, `@section`, `@kpi…`,

@@ -754,7 +754,7 @@ const valid: Clean[] = [
         children: [{ el: 'card', title: '{$s.title}', subtitle: '{$s.coachName}', image: 'unsplash:1571019613454-1cb2f99b2d8b', children: [{ el: 'status', value: '$s.state' }] }],
       }),
     file: 'web/src/app-gen/views/pages/schedule.tsx',
-    expect: /^(?=[\s\S]*<ElCard v=\{v\} title=\{fmt\.text\(\$s\?\.title\)\} image=\{"unsplash:1571019613454-1cb2f99b2d8b"\} subtitle=\{fmt\.text\(\$s\?\.coachName\)\}>)(?=[\s\S]*<ElStatus v=\{v\} value=\{\$s\?\.state\} workflow="sessionFlow" \/>)/,
+    expect: /^(?=[\s\S]*<ElCard v=\{v\} title=\{fmt\.text\(\$s\?\.title\)\} image=\{"unsplash:1571019613454-1cb2f99b2d8b"\} subtitle=\{fmt\.text\(\$s\?\.coachName\)\}(?: variant="\w+")?>)(?=[\s\S]*<ElStatus v=\{v\} value=\{\$s\?\.state\} workflow="sessionFlow" \/>)/,
   },
   {
     name: "a wizard step requires what a later step's action needs (not only the next one's)",

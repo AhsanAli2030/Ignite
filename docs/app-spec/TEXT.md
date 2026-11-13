@@ -11,7 +11,7 @@ still wins over both. Rules:
 - A count-dependent text (marked *plural*) can be a string or plural forms: CLDR categories (`zero`, `one`,
   `two`, `few`, `many`, `other` — `other` required) and exact counts (`"0": "No items"`).
 
-639 keys in 37 areas. The area is the block or part of the UI that shows the text.
+668 keys in 37 areas. The area is the block or part of the UI that shows the text.
 
 ## common
 
@@ -538,6 +538,19 @@ still wins over both. Rules:
 | `el.calendar.didBlock` | `Nights blocked` |  |
 | `el.calendar.didOpen` | `Nights open again` |  |
 | `el.calendar.didPrice` | `Price updated` |  |
+| `el.calendar.weekNumber` | `Week` |  |
+| `el.calendar.events` *plural* | one: `{n} booking`<br>other: `{n} bookings` | `{n}` |
+| `el.calendar.previousYear` | `Previous year` |  |
+| `el.calendar.nextYear` | `Next year` |  |
+| `el.calendar.today` | `Today` |  |
+| `el.calendar.nextFree` | `Next available` |  |
+| `el.calendar.timezone` | `Times in {zone}` | `{zone}` |
+| `el.calendar.legendEvents` | `Has bookings` |  |
+| `el.calendar.cheaper` | `Cheaper` |  |
+| `el.calendar.dearer` | `Dearer` |  |
+| `el.calendar.quieter` | `Quieter` |  |
+| `el.calendar.busier` | `Busier` |  |
+| `el.calendar.free` | `Free` |  |
 | `el.rail.label` | `More to see` |  |
 | `el.rail.previous` | `Scroll back` |  |
 | `el.rail.next` | `Scroll on` |  |
@@ -769,6 +782,7 @@ still wins over both. Rules:
 | `el.schedule.bookings` *plural* | one: `{n} booking`<br>other: `{n} bookings` | `{n}` |
 | `el.schedule.freePeople` *plural* | one: `{n} of {total} free`<br>other: `{n} of {total} free` | `{n}` `{total}` |
 | `el.schedule.more` | `+{n} more` | `{n}` |
+| `el.schedule.nothing` | `Nothing booked` |  |
 | `el.schedule.empty` | `Nothing is booked in this period.` |  |
 | `el.schedule.overlap` | `Overlaps another booking` |  |
 | `el.schedule.legendFree` | `Free` |  |
@@ -783,6 +797,19 @@ still wins over both. Rules:
 | `el.map.searchAsMove` | `Search as I move the map` |  |
 | `el.map.pickHint` | `Drag the map to put the pin on the spot` |  |
 | `el.map.pickLabel` | `Map: drag it, or use the arrow keys, to put the pin on the spot` |  |
+| `el.map.searchArea` | `Search this area` |  |
+| `el.map.everywhere` | `Show everywhere` |  |
+| `el.map.count` *plural* | one: `{n} place`<br>other: `{n} places` | `{n}` |
+| `el.map.empty` | `No places in this area` |  |
+| `el.map.offline` | `The map can't load right now` |  |
+| `el.map.near` | `Near me` |  |
+| `el.map.nearOff` | `Stop showing distances` |  |
+| `el.map.fullscreen` | `Full screen` |  |
+| `el.map.exitFullscreen` | `Leave full screen` |  |
+| `el.map.legend` | `Kinds of place` |  |
+| `el.map.filter` | `Filter places` |  |
+| `el.map.metres` | `{n} m away` | `{n}` |
+| `el.map.km` | `{n} km away` | `{n}` |
 | `el.search.title` | `Plan your stay` |  |
 | `el.search.where` | `Where` |  |
 | `el.search.wherePlaceholder` | `Search destinations` |  |
@@ -803,6 +830,7 @@ still wins over both. Rules:
 | `el.filters.apply` | `Apply` |  |
 | `el.filters.counting` | `Counting…` |  |
 | `el.filters.show` *plural* | zero: `No matches`<br>one: `Show {count} result`<br>other: `Show {count} results` | `{count}` `{n}` |
+| `el.filters.found` *plural* | zero: `No matches`<br>one: `{count} result`<br>other: `{count} results` | `{count}` `{n}` |
 | `el.price.addDates` | `Add dates to see the total.` |  |
 | `el.price.nights` *plural* | one: `{rate} × {n} night`<br>other: `{rate} × {n} nights` | `{rate}` `{n}` |
 | `el.price.weekly` | `Weekly stay discount ({pct}%)` | `{pct}` |
@@ -826,6 +854,7 @@ still wins over both. Rules:
 | `el.reviews.noneTitle` | `No reviews yet` |  |
 | `el.reviews.noneText` | `Be among the first guests to stay and share what it was like.` |  |
 | `el.thread.label` | `Messages` |  |
+| `el.thread.you` | `You` |  |
 | `el.thread.empty` | `No messages yet — say hello.` |  |
 | `el.thread.composer` | `Write a message` |  |
 | `el.thread.placeholder` | `Write a message…` |  |
