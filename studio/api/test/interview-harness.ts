@@ -28,6 +28,7 @@ export async function install() {
   Logger.overrideLogger(false);   // the services log what they do; a test's output is only its results
   const proc = await import(src('proc'));
   const paths = await import(src('paths'));
+  const realProblem = paths.claudeProblem;   // taken before the mock: the module's own binding is the mock afterwards
   mock.module(src('proc'), () => ({
     ...proc,
     killGroup: async () => { run.killed++; run.release?.(); },
@@ -38,7 +39,7 @@ export async function install() {
       return { child: { pid: 1 }, done: run.hang ? new Promise<number>((done) => { run.release = () => done(143); }) : Promise.resolve(0) };
     },
   }));
-  mock.module(src('paths'), () => ({ ...paths, claudeProblem: () => run.problem }));
+  mock.module(src('paths'), () => ({ ...paths, claudeProblem: (forInterview?: boolean) => run.problem ?? realProblem(forInterview) }));   // the real check unless a test says what is wrong
   ({ InterviewService } = await import('../src/studio/interview.service'));
   ({ SiteInterviewService } = await import('../src/studio/site/site-interview.service'));
   ({ ProjectsService } = await import('../src/studio/projects.service'));

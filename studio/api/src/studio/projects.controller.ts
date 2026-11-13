@@ -148,7 +148,7 @@ export class ProjectsController {
     assertWritable(p);
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     if (!text) throw new HttpException('Write an answer first', HttpStatus.BAD_REQUEST);
-    if (!this.interview.ready()) throw new HttpException(claudeProblem() ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
+    if (!this.interview.ready()) throw new HttpException(claudeProblem(true) ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
     const run = this.beginRun(p, 'turn');
     try {
       await this.projects.answer(p.id, text.slice(0, 8000));
@@ -171,7 +171,7 @@ export class ProjectsController {
     assertWritable(p);
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     if (!text) throw new HttpException('Write the change first', HttpStatus.BAD_REQUEST);
-    if (!this.interview.ready()) throw new HttpException(claudeProblem() ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
+    if (!this.interview.ready()) throw new HttpException(claudeProblem(true) ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
     await this.pipeRun(res, this.beginRun(p, 'edit'), (emit) => (p.kind === 'SITE' ? this.siteInterview : this.interview).edit(p, text.slice(0, 8000), emit));
   }
 

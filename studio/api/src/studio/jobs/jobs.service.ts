@@ -184,7 +184,7 @@ export class JobsService {
     const ports = await this.ports(projectId);
     const last = await this.prisma.buildJob.findFirst({ where: { projectId }, orderBy: { number: 'desc' }, select: { number: true } });
     return this.prisma.buildJob.create({
-      data: { billing: claudeAuth(), projectId, number: (last?.number ?? 0) + 1, briefVersion, kind, prompt: prompt ?? null, ref: ref ?? null, pagePath: pagePath ?? null, ...(assets.length ? { assets } : {}), ...ports },
+      data: { billing: claudeAuth() === 'api-key' ? 'api-key' : 'subscription', projectId, number: (last?.number ?? 0) + 1, briefVersion, kind, prompt: prompt ?? null, ref: ref ?? null, pagePath: pagePath ?? null, ...(assets.length ? { assets } : {}), ...ports },
     });
   }
 

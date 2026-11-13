@@ -125,8 +125,8 @@ export type SpecNode = { name: string; path: string; kind: 'dir' | 'md' | 'json'
 
 export const settingsSchema = z.object({
   apiKeyPresent: z.boolean(),
-  /** How Studio reaches Claude (STUDIO_CLAUDE_AUTH). */
-  auth: z.enum(['subscription', 'api-key']).default('subscription'),
+  /** How Studio reaches Claude (STUDIO_CLAUDE_AUTH): everything on the subscription, everything on the key, or only the interview on the key. */
+  auth: z.enum(['subscription', 'api-key', 'interview-key']).default('subscription'),
   limits: z.object({ turns: z.number(), costUsd: z.number(), minutes: z.number(), gateRounds: z.number() }),
   concurrency: z.number(),
   /** A visual-review round after the crawls (slower). */

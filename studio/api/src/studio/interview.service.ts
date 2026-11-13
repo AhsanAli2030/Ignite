@@ -32,7 +32,7 @@ type Asked = AskedOf<DimensionKey>;
 
 /**
  * The Interviewer: one Agent SDK run per answer (studio/builder/src/interviewer.ts, spec §11). It
- * runs on the Claude subscription logged in on this machine unless STUDIO_CLAUDE_AUTH=api-key. Each
+ * runs on the Claude subscription logged in on this machine unless STUDIO_CLAUDE_AUTH is api-key or interview-key, which bill the key. Each
  * turn is fresh — the Brief with its coverage and lint, the transcript and the new answer.
  */
 @Injectable()
@@ -45,7 +45,7 @@ export class InterviewService {
   private readonly limitMs = INTERVIEW_TURN_LIMIT_MS;
 
   ready() {
-    return claudeProblem() === null;
+    return claudeProblem(true) === null;
   }
 
   /**
@@ -67,7 +67,7 @@ export class InterviewService {
     const queued = hookChain(hooks, () => stop(), signal, (why) => this.log.warn(`interview for ${project.slug}: ${why}`));
     const run = spawnGroup('bun', [INTERVIEWER_ENTRY, '--input', file, ...args], {
       cwd: REPO,
-      env: claudeChildEnv(),
+      env: claudeChildEnv(true),
       onLine: (line) => {
         let e: Record<string, unknown>;
         try { e = JSON.parse(line); } catch { return; }
@@ -127,7 +127,7 @@ export class InterviewService {
    * The interviewer's thoughts and notes are relayed as they come and never saved.
    */
   async turn(project: ProjectRow, emit: (e: InterviewEvent) => void, signal?: AbortSignal, pick?: AnswerPick | null) {
-    const problem = claudeProblem();
+    const problem = claudeProblem(true);
     if (problem) throw new InterviewError(problem);
 
     const rows = await this.prisma.message.findMany({ where: { projectId: project.id }, orderBy: { createdAt: 'asc' } });
@@ -178,7 +178,7 @@ export class InterviewService {
    * it records is saved the way a turn's is. Ends with `edit.done`; what goes wrong is thrown, for the stream's `error`.
    */
   async edit(project: ProjectRow, text: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal) {
-    const problem = claudeProblem();
+    const problem = claudeProblem(true);
     if (problem) throw new InterviewError(problem);
 
     const rows = await this.prisma.message.findMany({ where: { projectId: project.id }, orderBy: { createdAt: 'asc' } });

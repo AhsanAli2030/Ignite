@@ -47,7 +47,7 @@ export class SiteInterviewService {
   private readonly limitMs = INTERVIEW_TURN_LIMIT_MS;
 
   ready() {
-    return claudeProblem() === null;
+    return claudeProblem(true) === null;
   }
 
   /**
@@ -65,7 +65,7 @@ export class SiteInterviewService {
     const queued = hookChain(hooks, () => stop(), signal, (why) => this.log.warn(`interview for ${project.slug}: ${why}`));
     const run = spawnGroup('bun', [SITE_INTERVIEWER_ENTRY, '--input', file, ...args], {
       cwd: REPO,
-      env: claudeChildEnv(),
+      env: claudeChildEnv(true),
       onLine: (line) => {
         let e: Record<string, unknown>;
         try { e = JSON.parse(line); } catch { return; }
@@ -117,7 +117,7 @@ export class SiteInterviewService {
 
   /** One turn, as the app's (`InterviewService.turn`): the question is saved and sent the moment the interviewer asks it, its lead streamed first, its previews follow, a picked suggestion's effects go in first. */
   async turn(project: ProjectRow, emit: (e: InterviewEvent) => void, signal?: AbortSignal, pick?: AnswerPick | null) {
-    const problem = claudeProblem();
+    const problem = claudeProblem(true);
     if (problem) throw new InterviewError(problem);
 
     const rows = await this.prisma.message.findMany({ where: { projectId: project.id }, orderBy: { createdAt: 'asc' } });
@@ -162,7 +162,7 @@ export class SiteInterviewService {
 
   /** An edit the person wrote into a website's brief, read as an app's is (`InterviewService.edit`): no message, no question, `edit.done` at the end. */
   async edit(project: ProjectRow, text: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal) {
-    const problem = claudeProblem();
+    const problem = claudeProblem(true);
     if (problem) throw new InterviewError(problem);
 
     const rows = await this.prisma.message.findMany({ where: { projectId: project.id }, orderBy: { createdAt: 'asc' } });

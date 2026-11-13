@@ -61,16 +61,19 @@ function Row({ label, htmlFor, name, hint, hintId, error, errorId, children, ...
 
 /* ---------- API key ---------- */
 
+/** How Studio reaches Claude, as the "Billed to" row says it. */
+const REACH = { subscription: 'Claude subscription', 'api-key': 'API key', 'interview-key': 'Claude subscription, interview on an API key' } as const;
+
 function KeyGroup({ s }: { s?: Settings }) {
   const sub = s?.auth === 'subscription';
   const missing = !!s && !s.apiKeyPresent;
-  // always a hint, so the row is the same height before the data comes and in either mode
-  const hint = !s ? <Skel w={140} /> : sub ? 'Not used with a subscription' : missing ? 'Builds wait until a key is added' : 'Used for every build';
+  // always a hint, so the row is the same height before the data comes and in any mode
+  const hint = !s ? <Skel w={140} /> : sub ? 'Not used with a subscription' : s.auth === 'interview-key' ? (missing ? 'The interview waits until a key is added' : 'Used for the interview only') : missing ? 'Builds wait until a key is added' : 'Used for every build';
   return (
     <Group id="set-key" title="API key" desc={<>Set on the server, not here.<span className="k-srow__tech"> studio/api/.env</span></>}>
       <div className="k-sgroup__card">
         <Row label="Billed to" name="STUDIO_CLAUDE_AUTH">
-          <span className="s-settings-value" data-trunc>{s ? (sub ? 'Claude subscription' : 'API key') : <Skel />}</span>
+          <span className="s-settings-value" data-trunc>{s ? REACH[s.auth] : <Skel />}</span>
         </Row>
         <Row label="API key" name="ANTHROPIC_API_KEY" hint={hint}>
           {!s ? <Skel w={48} /> : (

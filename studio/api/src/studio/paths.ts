@@ -81,11 +81,12 @@ export function anthropicKey(): string | undefined {
 }
 
 /**
- * How Claude Code (Builder and Interviewer, via the Agent SDK) signs in: STUDIO_CLAUDE_AUTH in the
- * env or studio/api/.env. `subscription` (default) runs on the Claude account logged in on this
- * machine and never passes an API key; `api-key` bills ANTHROPIC_API_KEY.
+ * How Claude is reached (Builder and Interviewer): STUDIO_CLAUDE_AUTH in the env or studio/api/.env. `subscription` (default)
+ * runs everything on the Claude account logged in on this machine and never passes an API key; `api-key` bills every run to
+ * ANTHROPIC_API_KEY; `interview-key` bills only the interview (its questions and brief edits) to the key, on the Claude API,
+ * and runs everything else on the subscription.
  */
-export type ClaudeAuth = 'subscription' | 'api-key';
+export type ClaudeAuth = 'subscription' | 'api-key' | 'interview-key';
 export function claudeAuth(): ClaudeAuth {
   let v = process.env.STUDIO_CLAUDE_AUTH?.trim();
   if (!v) {
@@ -93,21 +94,25 @@ export function claudeAuth(): ClaudeAuth {
       v = /^STUDIO_CLAUDE_AUTH=["']?([^"'\s]+)["']?\s*$/m.exec(readFileSync(path.join(REPO, 'studio', 'api', '.env'), 'utf8'))?.[1];
     } catch { /* no .env */ }
   }
-  return v === 'api-key' ? 'api-key' : 'subscription';
+  return v === 'api-key' || v === 'interview-key' ? v : 'subscription';
 }
 
-/** A reason Claude can't run in the chosen mode, or null. */
-export function claudeProblem(): string | null {
-  if (claudeAuth() === 'api-key' && !anthropicKey()) return 'STUDIO_CLAUDE_AUTH is api-key but ANTHROPIC_API_KEY is missing from studio/api/.env.';
+/** Whether a run is paid with the key: every run in `api-key`, only an interviewer's in `interview-key`. */
+const withKey = (forInterview: boolean) => claudeAuth() === 'api-key' || (forInterview && claudeAuth() === 'interview-key');
+
+/** A reason Claude can't run in the chosen mode, or null. `forInterview`: asked for the interview, the only part that needs the key in `interview-key`. */
+export function claudeProblem(forInterview = false): string | null {
+  if (withKey(forInterview) && !anthropicKey()) return `STUDIO_CLAUDE_AUTH is ${claudeAuth()} but ANTHROPIC_API_KEY is missing from studio/api/.env.`;
   return null;
 }
 
 /**
  * The environment additions for a Claude Code child process. On the subscription the API credentials
- * are blanked (this process may have them from .env), so Claude Code uses the logged-in account.
+ * are blanked (this process may have them from .env), so Claude Code uses the logged-in account. An interviewer child
+ * (`forInterview`) in `interview-key` gets the key and is told `api-key`, which is what makes the builder pick the Claude API.
  */
-export function claudeChildEnv(): NodeJS.ProcessEnv {
-  return claudeAuth() === 'api-key'
+export function claudeChildEnv(forInterview = false): NodeJS.ProcessEnv {
+  return withKey(forInterview)
     ? { STUDIO_CLAUDE_AUTH: 'api-key', ANTHROPIC_API_KEY: anthropicKey() }
     : { STUDIO_CLAUDE_AUTH: 'subscription', ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '' };
 }
