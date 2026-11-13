@@ -5,6 +5,7 @@ import { engineFor, engineTool, runClaudeApi, runClaudeCode, type EngineRun, typ
 import { interviewTools as appTools } from '../../builder/src/interviewer';
 import { interviewTools as siteTools } from '../../builder/src/site/interviewer';
 import { emptyBrief, emptySiteBrief } from '../src/studio/shared';
+import { writingOf, writingWatch } from '../../builder/src/writing';
 
 /**
  * The interview on the Claude API, with no network: a real client whose `fetch` is a stub that answers with streamed replies as the API sends
@@ -15,7 +16,8 @@ beforeEach(() => Object.assign(process.env, { STUDIO_MODEL_INTERVIEW: 'model-int
 afterEach(() => { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved); });
 
 type Step = Record<string, unknown> | (() => void);
-type Block = { tool: string; input: unknown } | { think: (string | (() => void))[] } | { text: string };
+/** `pieces`: the tool's input as the JSON text the API streams, in the parts it arrives in (a function between two is a step of the test's own). */
+type Block = { tool: string; input: unknown } | { tool: string; pieces: (string | (() => void))[] } | { think: (string | (() => void))[] } | { text: string };
 type Tokens = { input?: number; output?: number; cacheRead?: number; cacheWrite?: number };
 
 /** One reply of the model, as the events of a streamed response. */
@@ -27,7 +29,8 @@ function reply(blocks: Block[], stop: string, t: Tokens = {}): Step[] {
       for (const p of b.think) steps.push(typeof p === 'function' ? p : { type: 'content_block_delta', index, delta: { type: 'thinking_delta', thinking: p } });
     } else if ('tool' in b) {
       steps.push({ type: 'content_block_start', index, content_block: { type: 'tool_use', id: `toolu_${index + 1}`, name: b.tool, input: {} } });
-      steps.push({ type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(b.input) } });
+      if ('pieces' in b) for (const p of b.pieces) steps.push(typeof p === 'function' ? p : { type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: p } });
+      else steps.push({ type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(b.input) } });
     } else {
       steps.push({ type: 'content_block_start', index, content_block: { type: 'text', text: '' } });
       steps.push({ type: 'content_block_delta', index, delta: { type: 'text_delta', text: b.text } });
@@ -66,7 +69,7 @@ function stub(replies: (() => Response)[], retries = 0) {
 const say = (steps: Step[]) => () => streamed(steps);
 
 const note = (seen: string[], over: Partial<ToolReply> = {}) => engineTool('note', 'Writes a note.', { text: z.string() }, async ({ text }) => { seen.push(text); return { content: [{ type: 'text', text: `noted ${text}` }], ...over }; });
-const run = (over: Partial<EngineRun> = {}): EngineRun => ({ system: 'Be brief.', prompt: 'Hello', tools: [], maxTurns: 10, signal: new AbortController().signal, onThinking: () => undefined, done: () => false, ...over });
+const run = (over: Partial<EngineRun> = {}): EngineRun => ({ system: 'Be brief.', prompt: 'Hello', tools: [], maxTurns: 10, signal: new AbortController().signal, onThinking: () => undefined, onWriting: () => undefined, done: () => false, ...over });
 
 describe('the Claude API engine', () => {
   test('a reply that calls a tool and one that ends: the handler runs once, the turns and tokens are summed under the model, and the request is what was asked for', async () => {
@@ -85,6 +88,7 @@ describe('the Claude API engine', () => {
     expect(first.cache_control).toEqual({ type: 'ephemeral', ttl: '1h' });   // the conversation so far is cached too, not only the system prompt and the tools
     expect(second.cache_control).toEqual({ type: 'ephemeral', ttl: '1h' });   // on the turn that carries the tool's result as well
     expect(first.tools).toMatchObject([{ name: 'note', description: 'Writes a note.', input_schema: { type: 'object', properties: { text: { type: 'string' } } } }]);
+    expect(first.tools[0].eager_input_streaming).toBe(true);   // the input streams as it is written, which is what lets a patch be said when it is whole
     expect(first.tool_choice).toBeUndefined();   // the model chooses
     expect(first.thread).toBeUndefined();
     expect(second.messages.at(-1)).toMatchObject({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'noted a' }] });
@@ -128,6 +132,103 @@ describe('the Claude API engine', () => {
       const { client } = stub([say(reply([{ think: ['I will call update_brief now. ', () => { t = 1000; }, 'The shop opens daily. '] }], 'end_turn'))]);
       await runClaudeApi(run({ onThinking: (s) => said.push(s) }), client, () => t);
       expect(said).toEqual(['The shop opens daily.']);
+    });
+  });
+
+  describe('what is being written', () => {
+    const J = JSON.stringify;
+    const roleP = { path: 'roles.-', value_json: J({ key: 'desk', label: 'Front desk', description: 'Books patients in', staff: true }) };
+    const ruleP = { path: 'rules.-', value_json: J({ text: 'No double bookings', kind: 'validation' }) };
+    const takeP = { op: 'remove', path: 'rules.0', match: 'No double bookings' };
+    const [r, u, t] = [J(roleP), J(ruleP), J(takeP)];
+    const line = (w: { path: string; name?: string; remove?: true }) => `writing ${w.path}${w.name ? ` ${w.name}` : ''}${w.remove ? ' remove' : ''}`;
+
+    test('each patch is said once, in order, as its object is whole in the streamed input, and not before', async () => {
+      const lines: string[] = [];
+      const mark = (label: string) => () => lines.push(`-- ${label}`);
+      const { client } = stub([say(reply([{ tool: 'update_brief', pieces: [
+        `{"patches":[${r.slice(0, 20)}`, mark('inside the first'),
+        r.slice(20), mark('the first is whole'),
+        `,${u.slice(0, 15)}`, mark('inside the second'),
+        `${u.slice(15)},${t}`, mark('the third is whole'),
+        '],"note":"Noted as a rule"}',
+      ] }], 'end_turn'))]);
+      await runClaudeApi(run({ onWriting: (w) => lines.push(line(w)) }), client);
+      expect(lines).toEqual(['-- inside the first', 'writing roles.- Front desk', '-- the first is whole', '-- inside the second', 'writing rules.-', 'writing rules.0 remove', '-- the third is whole']);
+    });
+
+    test('a call to any other tool says nothing', async () => {
+      const lines: string[] = [];
+      const { client } = stub([say(reply([{ tool: 'preview_answers', pieces: [`{"patches":[${r}]}`] }], 'end_turn'))]);
+      await runClaudeApi(run({ onWriting: (w) => lines.push(line(w)) }), client);
+      expect(lines).toEqual([]);
+    });
+
+    test('a turn through the real tools says the patches, then runs them, then says the question, then runs it', async () => {
+      const lines: string[] = [];
+      const tools = appTools({ brief: emptyBrief(), transcript: [], out: (e) => { lines.push(String(e.type)); }, log: () => undefined });
+      const asking = { lead: ['Noted.'], question: 'Who may cancel a booking?', dimension: 'rules', suggestions: [{ label: 'Only staff' }, { label: 'The guest too' }] };
+      const { client } = stub([
+        say(reply([{ tool: 'update_brief', pieces: [`{"patches":[${r},${u}]}`] }], 'tool_use')),
+        say(reply([{ tool: 'ask', pieces: [J(asking).slice(0, 12), J(asking).slice(12)] }, { tool: 'preview_answers', input: { effects: [] } }], 'tool_use')),
+      ]);
+      const res = await runClaudeApi(run({ tools: [tools.updateBrief, tools.ask, tools.previewAnswers], done: () => tools.asked && tools.previewed, onWriting: (w) => lines.push(line(w)) }), client);
+      expect(res).toMatchObject({ ok: true, turns: 2 });
+      expect(lines).toEqual(['writing roles.- Front desk', 'writing rules.-', 'brief.patch', 'brief.patch', 'coverage', 'writing ask', 'ask', 'effects']);
+    });
+
+    test('the question is said once, when ask starts, before any of its input has come', async () => {
+      const lines: string[] = [];
+      const { client } = stub([say(reply([{ tool: 'ask', pieces: [() => lines.push('-- start'), '{"question":"Who?"', () => lines.push('-- more'), '}'] }], 'end_turn'))]);
+      await runClaudeApi(run({ onWriting: (w) => lines.push(line(w)) }), client);
+      expect(lines).toEqual(['writing ask', '-- start', '-- more']);
+    });
+
+    test('a patch that is not whole when the reply is cut off is not said, and no tool of that reply runs', async () => {
+      const lines: string[] = [];
+      const tools = appTools({ brief: emptyBrief(), transcript: [], out: (e) => { lines.push(String(e.type)); }, log: () => undefined });
+      const { client } = stub([say(reply([{ tool: 'update_brief', pieces: [`{"patches":[${r},${u.slice(0, 30)}`] }], 'max_tokens'))]);
+      const res = await runClaudeApi(run({ tools: [tools.updateBrief], onWriting: (w) => lines.push(line(w)) }), client);
+      expect(res).toMatchObject({ ok: false, stopped: 'error' });
+      expect(lines).toEqual(['writing roles.- Front desk']);   // the second patch never became whole: nothing said of it, nothing written
+    });
+
+    test('a call whose input is not whole JSON is not run, even when the SDK can read part of it', async () => {
+      const seen: string[] = [];
+      const { sent, client } = stub([say(reply([{ tool: 'note', pieces: ['{"text":"a "b" c"}'] }], 'tool_use')), say(reply([{ text: 'Done.' }], 'end_turn'))]);
+      const res = await runClaudeApi(run({ tools: [note(seen)] }), client);
+      expect(seen).toEqual([]);   // the SDK reads that input as { text: 'a ' }, which the schema takes
+      expect(res).toMatchObject({ ok: false, stopped: 'error', turns: 1 });
+      expect(sent).toHaveLength(1);
+    });
+
+    test('a call whose input does not fit the tool’s schema is not run: the model is told it failed', async () => {
+      const seen: string[] = [];
+      const { sent, client } = stub([say(reply([{ tool: 'note', pieces: ['{"text":', '5}'] }], 'tool_use')), say(reply([{ text: 'Done.' }], 'end_turn'))]);
+      const res = await runClaudeApi(run({ tools: [note(seen)] }), client);
+      expect(seen).toEqual([]);
+      expect(res).toMatchObject({ ok: true, turns: 2 });
+      expect(JSON.stringify(sent[1].messages.at(-1))).toContain('"is_error":true');
+    });
+
+    test('the Claude Code engine’s names for the tools are read the same, and a patch with no path is not said', () => {
+      const lines: string[] = [];
+      const watch = writingWatch((w) => lines.push(line(w)));
+      const block = (index: number, name: string, ...pieces: string[]) => [{ type: 'content_block_start', index, content_block: { type: 'tool_use', name } }, ...pieces.map((p) => ({ type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: p } })), { type: 'content_block_stop', index }];
+      for (const e of [...block(0, 'mcp__studio__update_brief', `{"patches":[${r},{"value_json":"1"},${t}]}`), ...block(1, 'mcp__studio__ask', '{}'), ...block(2, 'mcp__other__ask', '{}')]) watch.feed(e);
+      expect(lines).toEqual(['writing roles.- Front desk', 'writing rules.0 remove', 'writing ask']);
+      expect(watch.torn).toBe(false);
+    });
+
+    test('what a patch is called: its title or label when it is words, else nothing; a removal says so', () => {
+      expect(writingOf({ path: 'screens.-', value_json: J({ title: ' Today ', label: 'x' }) })).toEqual({ path: 'screens.-', name: 'Today' });
+      expect(writingOf({ path: 'roles.2', value_json: J({ label: 'Physio' }) })).toEqual({ path: 'roles.2', name: 'Physio' });
+      expect(writingOf({ path: 'rules.-', value_json: J({ title: 7, label: '  ' }) })).toEqual({ path: 'rules.-' });
+      expect(writingOf({ path: 'design.palette', value_json: '"calm"' })).toEqual({ path: 'design.palette' });
+      expect(writingOf({ path: 'design.palette', value_json: 'not json' })).toEqual({ path: 'design.palette' });
+      expect(writingOf({ op: 'remove', path: 'rules.0', match: 'x', value_json: J({ title: 'Ignored' }) })).toEqual({ path: 'rules.0', remove: true });
+      expect(writingOf({ value_json: '{}' })).toBeNull();
+      expect(writingOf(null)).toBeNull();
     });
   });
 

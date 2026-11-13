@@ -6,6 +6,8 @@
  *   while the model is still working. Every token is billed to ANTHROPIC_API_KEY.
  * - `runClaudeCode`: the Agent SDK, which starts a Claude Code process on the Claude subscription logged in on this machine. It is slower to start.
  *
+ * Both say what the model is writing as it writes its tool calls (`onWriting`, src/writing.ts), from the raw stream events.
+ *
  * `engineFor()` picks one from STUDIO_CLAUDE_AUTH (src/auth.ts). The model and the effort come from the environment (src/models.ts), never from here.
  */
 import Anthropic from '@anthropic-ai/sdk';
@@ -16,6 +18,7 @@ import { z } from 'zod';
 import { THOUGHT_MAX, estimateCost, lastSentence, sayable, spendOf, type ModelSpend } from 'studio-shared';
 import { claudeAuth, claudeEnv } from './auth.ts';
 import { effort, model } from './models.ts';
+import { writingWatch, type Writing } from './writing.ts';
 
 /** What a tool says back to the model: text, and whether the call failed. */
 export type ToolReply = { content: { type: 'text'; text: string }[]; isError?: boolean };
@@ -28,7 +31,11 @@ export function engineTool<Shape extends z.ZodRawShape>(name: string, descriptio
   return { name, description, schema: z.object(shape) as z.ZodObject<z.ZodRawShape>, handler };
 }
 
-/** `done`: the run has what it came for (the question was asked and previewed), checked after each model turn once its tools have run. */
+/**
+ * `onWriting`: what the model is writing, said as it writes it: each patch of `update_brief` once its object is whole in the streamed input, and the question when `ask`
+ * starts (see src/writing.ts). Always before the tool runs: it says nothing of what the tool will do.
+ * `done`: the run has what it came for (the question was asked and previewed), checked after each model turn once its tools have run.
+ */
 export type EngineRun = {
   system: string;
   prompt: string;
@@ -36,6 +43,7 @@ export type EngineRun = {
   maxTurns: number;
   signal: AbortSignal;
   onThinking: (sentence: string) => void;
+  onWriting: (writing: Writing) => void;
   done: () => boolean;
 };
 
@@ -89,6 +97,9 @@ export async function runClaudeApi(r: EngineRun, client: Anthropic = new Anthrop
     name: t.name,
     description: t.description,
     inputSchema: t.schema,
+    // Without this the API holds back each argument of a call until it is finished, so a patch could only be said when the whole `patches` list is. With it the input
+    // streams as it is written and the API checks none of it: the zod schema of the tool checks it before the handler runs, and `watch.torn` stops a call that is not whole JSON.
+    eager_input_streaming: true,
     run: async (input) => {
       const reply = await t.handler(input as never);
       const text = reply.content.map((c) => c.text).join('\n');
@@ -117,7 +128,9 @@ export async function runClaudeApi(r: EngineRun, client: Anthropic = new Anthrop
     }, { signal: r.signal });
 
     for await (const stream of runner) {
+      const watch = writingWatch(r.onWriting);
       stream.on('thinking', (_piece, thinking) => relay(thinking));
+      stream.on('streamEvent', (event) => watch.feed(event));
       const reply = await stream.finalMessage();
       turns++;
       used.input_tokens += reply.usage.input_tokens;
@@ -129,6 +142,8 @@ export async function runClaudeApi(r: EngineRun, client: Anthropic = new Anthrop
       if (reply.stop_reason === 'refusal') return end('refusal', reply.stop_details?.explanation ?? 'The model declined to answer.');
       if (reply.stop_reason === 'end_turn' || reply.stop_reason === 'stop_sequence') return end();
       if (reply.stop_reason !== 'tool_use') return end('error', `The model stopped early (${reply.stop_reason}).`);
+      // A call whose input the model did not finish writing as JSON is not run, however much of it the SDK could read: it would run on a part of what the model meant.
+      if (watch.torn) return end('error', 'The model wrote a tool call that was not complete.');
 
       await runner.generateToolResponse();   // runs the calls now; the runner sends these results with the next turn
       if (r.done()) return end();
@@ -171,12 +186,14 @@ export async function runClaudeCode(r: EngineRun): Promise<EngineResult> {
   };
 
   const relay = thinkingRelay(r.onThinking, Date.now);
+  const watch = writingWatch(r.onWriting);
   let thinking = '';
   let result: EngineResult | null = null;
   try {
     for await (const m of query({ prompt: r.prompt, options })) {
       if (m.type === 'stream_event' && m.parent_tool_use_id === null) {
         const e = m.event;
+        watch.feed(e);
         if (e.type === 'content_block_start' && e.content_block.type === 'thinking') thinking = '';
         else if (e.type === 'content_block_delta' && e.delta.type === 'thinking_delta') relay((thinking += e.delta.thinking));
       } else if (m.type === 'result') {

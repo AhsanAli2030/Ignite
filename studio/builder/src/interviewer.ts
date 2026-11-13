@@ -23,6 +23,9 @@
  * nothing, so the question on the screen stays unanswered. Exit 0 when the run ends, 2 when it failed having recorded nothing.
  * Auth follows STUDIO_CLAUDE_AUTH (src/auth.ts): by default the Claude subscription logged in here, through Claude Code; with a key, the Claude API (src/engine.ts).
  * Besides those lines it prints {type:'thinking', text}: the newest whole sentence of the model's thinking, at most one every 900 ms.
+ * And {type:'writing', path, name?, remove?} while the model is still writing its calls (src/writing.ts): one for each patch of update_brief once its object is whole in the
+ * streamed input (`path` as written, `name` the title or label of what it adds, `remove: true` for a removal), and {type:'writing', path:'ask'} when ask starts.
+ * They come before the tool runs and change nothing in the brief: the patches are still validated and printed as brief.patch by the tool.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -300,6 +303,7 @@ async function main() {
     maxTurns: edit ? 4 : 10,
     signal: abort.signal,
     onThinking: (text) => out({ type: 'thinking', text }),
+    onWriting: (w) => out({ type: 'writing', ...w }),
     done: () => !edit && tools.asked && tools.previewed,
   });
   if (abort.signal.aborted) process.exit(2);
