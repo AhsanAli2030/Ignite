@@ -23,10 +23,10 @@ function nameOf(valueJson: unknown): string | undefined {
 
 /** What one whole patch object of an `update_brief` call writes; null when it has no path, so there is nothing to say of it. */
 export function writingOf(patch: unknown): Writing | null {
-  const p = (patch && typeof patch === 'object' ? patch : {}) as { path?: unknown; op?: unknown; value_json?: unknown };
+  const p = (patch && typeof patch === 'object' ? patch : {}) as { path?: unknown; op?: unknown; value_json?: unknown; value?: unknown };
   if (typeof p.path !== 'string' || !p.path) return null;
   if (p.op === 'remove') return { path: p.path, remove: true };
-  const name = nameOf(p.value_json);
+  const name = nameOf(p.value_json ?? p.value);   // `value`: the field's name as the model sometimes writes it (see `toolPatch`)
   return { path: p.path, ...(name ? { name } : {}) };
 }
 

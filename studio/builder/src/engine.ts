@@ -32,6 +32,18 @@ export type EngineTool = { name: string; description: string; schema: z.ZodObjec
  */
 export const jsonText = z.preprocess((v) => (v === undefined || typeof v === 'string' ? v : JSON.stringify(v)), z.string());
 
+/**
+ * One patch as `update_brief` and `preview_answers` take it. The model sometimes names the field `value` and writes the value itself there (never JSON text): that is
+ * read as `value_json`, so a slip of the name is not a patch refused and a whole reply sent again. The schema the model is sent still says `value_json`.
+ */
+export const toolPatch = z.preprocess(
+  (p) => {
+    const o = p && typeof p === 'object' ? (p as { value_json?: unknown; value?: unknown }) : null;
+    return o && o.value_json === undefined && o.value !== undefined ? { ...o, value_json: JSON.stringify(o.value) } : p;
+  },
+  z.object({ path: z.string().min(1), op: z.enum(['set', 'remove']).optional(), value_json: jsonText.optional(), match: z.string().optional() }),
+);
+
 /** Defines a tool whose handler reads its input as the schema's shape says. */
 export function engineTool<Shape extends z.ZodRawShape>(name: string, description: string, shape: Shape, handler: (input: z.infer<z.ZodObject<Shape>>) => Promise<ToolReply>): EngineTool {
   return { name, description, schema: z.object(shape) as z.ZodObject<z.ZodRawShape>, handler };

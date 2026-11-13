@@ -271,6 +271,18 @@ describe('the Claude API engine', () => {
       expect((await applied('app.name', 'not json')).patches).toEqual([]);   // text is JSON text: this is not
     });
 
+    test('a patch that names the field `value` and holds the value itself is applied as written: an object, and a plain string', async () => {
+      const events: Record<string, unknown>[] = [];
+      const tools = appTools({ brief: emptyBrief(), transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
+      const rule = { text: 'No double bookings', kind: 'validation' };
+      const patches = [{ op: 'set', path: 'rules.-', value: rule }, { path: 'app.name', value: 'Physio Slot' }];
+      const { client, sent } = stub([say(reply([{ tool: 'update_brief', input: { patches } }], 'tool_use')), say(reply([{ text: 'Done.' }], 'end_turn'))]);
+      await runClaudeApi(run({ tools: [tools.updateBrief] }), client);
+      expect(events.filter((e) => e.type === 'brief.patch')).toEqual([{ type: 'brief.patch', path: 'rules.-', value: rule }, { type: 'brief.patch', path: 'app.name', value: 'Physio Slot' }]);
+      expect(JSON.stringify(sent[1].messages.at(-1))).toContain('\\"applied\\":2');
+      expect(writingOf({ path: 'screens.-', value: { title: 'Today' } })).toEqual({ path: 'screens.-', name: 'Today' });
+    });
+
     test('the schema the model is sent still says value_json is a string', async () => {
       const tools = appTools({ brief: emptyBrief(), transcript: [], out: () => undefined, log: () => undefined });
       const { sent, client } = stub([say(reply([{ text: 'Done.' }], 'end_turn'))]);

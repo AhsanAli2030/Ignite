@@ -31,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { ASK_LIMITS, NOTE_MAX, SITE_DEPTH_QUESTIONS, SITE_DIMENSIONS, applySitePatch, heldTwins, keepDepth, overLimit, previewEffects, readJsonField, sayable, siteBriefSchema, siteCoverage, siteLint, siteQuestionsLeft, siteReady, siteStageOf, type BriefPatch, type SiteBrief, type SiteDimensionKey } from 'studio-shared';
 import { authProblem } from '../auth.ts';
-import { engineFor, engineTool, jsonText } from '../engine.ts';
+import { engineFor, engineTool, toolPatch } from '../engine.ts';
 import { modelProblem } from '../models.ts';
 import { supportedFonts } from '../fonts.ts';
 import type { Writing } from '../writing.ts';
@@ -192,7 +192,7 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
   const updateBrief = engineTool(
     'update_brief',
     `Apply changes to the site Brief. A patch sets the value at a dot path ("-" appends to an array; value_json is the new value as JSON text), or with op "remove" takes out the list item at the path whose words are \`match\` (a question, a motion idea, a page’s section), or an object key; with no match it takes out the item at that index. Also an optional \`note\`: at most ${ASK_LIMITS.noteWords} words and ${NOTE_MAX} characters, in the person’s words, saying what you just wrote down ("Home, Work and Contact are planned"); the person sees it. Returns the new coverage, the current interview stage and its focus, and any lint problems.`,
-    { patches: z.array(z.object({ path: z.string().min(1), op: z.enum(['set', 'remove']).optional(), value_json: jsonText.optional(), match: z.string().optional() })), note: z.string().optional() },
+    { patches: z.array(toolPatch), note: z.string().optional() },
     async ({ patches, note }) => {
       if (asked) return { content: [{ type: 'text', text: 'The question is asked, so the Brief is closed for this turn. Call preview_answers, or stop.' }], isError: true };
       const rejected: { path: string; reason: string }[] = [];
@@ -308,7 +308,6 @@ export function interviewTools(o: { brief: SiteBrief; transcript: Line[]; out: (
     },
   );
 
-  const toolPatch = z.object({ path: z.string().min(1), op: z.enum(['set', 'remove']).optional(), value_json: jsonText.optional(), match: z.string().optional() });
   const previewAnswers = engineTool(
     'preview_answers',
     'After ask: for each suggestion you can predict, exactly the update_brief patches you would make if the person sent that suggestion as written (`suggestion` is its index in the list you gave ask, from 0). The person sees each effect on the map when they point at that answer, and picking it applies those patches as written. Skip a suggestion you cannot predict. Call it once; the turn is over after it.',
