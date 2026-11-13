@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Message as MessageRow, Project as ProjectRow } from '../prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { applyPick, askedOf, detailOf, hookChain, noteOf, questionHooks, sayAsked, thoughtOf, transcriptOf, type Asked as AskedOf, type AnswerPick, type Hooks } from './interview-ask';
+import { applyPick, askedOf, detailOf, hookChain, noteOf, questionHooks, sayAsked, thoughtOf, transcriptOf, writingEvent, type Asked as AskedOf, type AnswerPick, type Hooks } from './interview-ask';
 import { InterviewError, saveTurn } from './interview-error';
 import { INTERVIEWER_ENTRY, REPO, claudeChildEnv, claudeProblem } from './paths';
 import { killGroup, spawnGroup } from './proc';
@@ -79,8 +79,11 @@ export class InterviewService {
           const note = noteOf(e.note);
           emit({ type: 'brief.patch', ...patch, ...(note ? { note } : {}) });
         } else if (e.type === 'thinking') {
-          const text = thoughtOf(e.text);
+          const text = queued.kept ? undefined : thoughtOf(e.text);   // once the question is said the page has no thought line to put it on
           if (text) emit({ type: 'interview.thinking', text });
+        } else if (e.type === 'writing') {
+          const writing = writingEvent(e);
+          if (writing) emit(writing);
         } else if (e.type === 'coverage') {
           emit(e as InterviewEvent);
         } else if (e.type === 'ask' && typeof e.question === 'string' && !got.asked) {

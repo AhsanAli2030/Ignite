@@ -143,6 +143,53 @@ describe('what Studio says while it works, and the question in pieces', () => {
     expect(said(got, 'interview.thinking')).toEqual([{ type: 'interview.thinking', text: 'Two directors sign above $10,000.' }]);
   });
 
+  test('a thought that shows the model’s workings is not relayed, one about the app is', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [thought('The ask call did succeed, though, so I can’t redo it.'), thought('I’m going to set APPROVED to non-final, since the brief marks it final: true.'), thought('The front desk works from Today, so they see most changes.'), ask];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(said(got, 'interview.thinking')).toEqual([{ type: 'interview.thinking', text: 'The front desk works from Today, so they see most changes.' }]);
+  });
+
+  test('a thought that comes after the question is said is not relayed', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.hang = true;
+    run.lines = [thought('Two directors sign above $10,000.'), ask];
+    const { got, emit } = events();
+    const turn = w.svc().turn(w.project, emit);
+    await new Promise<void>((done) => { const t = setInterval(() => { if (got.some((e) => e.type === 'question.done')) { clearInterval(t); done(); } }, 2); });
+    run.feeds[0](thought('The previews are next.'));
+    run.release!();
+    await turn;
+    expect(said(got, 'interview.thinking')).toEqual([{ type: 'interview.thinking', text: 'Two directors sign above $10,000.' }]);
+  });
+
+  test('a writing line is relayed as interview.writing, before the patch it is about and the question; its name only when it is fit to show', async () => {
+    const w = world('APP', asked.slice(0, 3), emptyBrief());
+    run.lines = [
+      { type: 'writing', path: 'screens.-', name: 'Today' },
+      { type: 'writing', path: 'roles.-', name: 'Fix the JSON schema' },   // names the machinery: the piece goes without its name
+      { type: 'writing', path: 'records.-', name: 'x'.repeat(61) },
+      { type: 'writing', path: 'rules.0', remove: true },
+      { type: 'writing', name: 'No path' },
+      patch,
+      { type: 'writing', path: 'ask' },
+      ask,
+    ];
+    const { got, emit } = events();
+    await w.svc().turn(w.project, emit);
+    expect(got.map((e) => e.type)).toEqual(['interview.writing', 'interview.writing', 'interview.writing', 'interview.writing', 'brief.patch', 'interview.writing', 'question.done']);
+    expect(said(got, 'interview.writing')).toEqual([
+      { type: 'interview.writing', path: 'screens.-', name: 'Today' },
+      { type: 'interview.writing', path: 'roles.-' },
+      { type: 'interview.writing', path: 'records.-' },
+      { type: 'interview.writing', path: 'rules.0', remove: true },
+      { type: 'interview.writing', path: 'ask' },
+    ]);
+    expect(w.brief.rev).toBe(1);   // only the one patch was written: a writing line changes nothing in the brief
+    expect(JSON.stringify(w.brief.data)).not.toContain('Today');
+  });
+
   test('a patch carries its note when it is a few plain words; a long or wordy one is dropped and the patch still goes', async () => {
     const w = world('APP', asked.slice(0, 3), emptyBrief());
     run.lines = [{ ...patch, note: 'Noted as a rule' }, { ...patch, note: 'x'.repeat(60) }, { ...patch, note: 'one two three four five six seven eight nine' }, { ...patch, note: 'Noted the patch' }];
@@ -313,6 +360,23 @@ describe('SiteInterviewService.turn', () => {
     expect(got.find((e) => e.type === 'brief.patch')).toMatchObject({ note: 'Noted who it is for' });
     expect(got.at(-1)).toMatchObject({ text: 'Which pages do people need?', lead: ['Most visitors are neighbours.'], details: ['Who you are', null] });
     expect(w.created[0]).toMatchObject({ lead: ['Most visitors are neighbours.'], details: ['Who you are', null] });
+  });
+
+  test('a website’s turn relays what is being written, and leaves out a thought that shows the workings or comes after the question', async () => {
+    const w = world('SITE', siteRows, emptySiteBrief());
+    run.hang = true;
+    run.lines = [
+      { type: 'writing', path: 'pages.-', name: 'Visit' }, { type: 'writing', path: 'site.tagline', name: 'Update the schema' }, { type: 'writing', path: 'ask' },
+      { type: 'thinking', text: 'The ask call did succeed, though, so I can’t redo it.' }, { type: 'thinking', text: 'The bakery sells on the day it bakes.' }, siteAsk,
+    ];
+    const { got, emit } = events();
+    const turn = w.svc().turn(w.project, emit);
+    await new Promise<void>((done) => { const t = setInterval(() => { if (got.some((e) => e.type === 'question.done')) { clearInterval(t); done(); } }, 2); });
+    run.feeds[0]({ type: 'thinking', text: 'The previews are next.' });
+    run.release!();
+    await turn;
+    expect(got.map((e) => (e.type === 'interview.writing' ? `writing ${e.path}${e.name ? ` ${e.name}` : ''}` : e.type))).toEqual(['writing pages.- Visit', 'writing site.tagline', 'writing ask', 'interview.thinking', 'question.done']);
+    expect(got.find((e) => e.type === 'interview.thinking')).toEqual({ type: 'interview.thinking', text: 'The bakery sells on the day it bakes.' });
   });
 
   test('a website’s turn sends the picked answer’s detail the same way', async () => {

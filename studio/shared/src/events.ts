@@ -341,6 +341,12 @@ export type InterviewEvent =
   | { type: 'question.done'; id: string; dimension: DimensionKey; suggestions: string[]; label?: string; about?: string; text?: string; lead?: string[]; details?: (string | null)[] }
   /** What Studio is thinking while it reads an answer, in its own words: live, never stored. */
   | { type: 'interview.thinking'; text: string }
+  /**
+   * What Studio is writing right now, while its model is still writing it: live, never stored, and it changes nothing in the brief. `path`: the brief path of the patch that is
+   * whole in what the model has written (a trailing list index or `-` as written), or `ask` when it starts the question; `name`: the title or label of what the patch adds,
+   * when it has one and it is fit to show; `remove`: the patch takes something out. The page says the piece on its thought line (`taskOf`), before the brief changes.
+   */
+  | { type: 'interview.writing'; path: string; name?: string; remove?: boolean }
   /** What each suggestion of the question `id` would do to the brief (item 5): sent after `question.done`, once, while the interviewer is still writing, when it has any. */
   | { type: 'question.effects'; id: string; effects: AnswerEffects }
   /**

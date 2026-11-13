@@ -80,6 +80,15 @@ export function taskOf(patch: BriefPatch): string {
   }
 }
 
+/**
+ * What the thread says while Studio is writing the piece `w` (an `interview.writing` event, which comes before the patch it is about): "Choosing the next question"
+ * for the question, else what `taskOf` says of a patch with that path and name. The name goes in as both title and label, as `taskOf` reads whichever its path calls for.
+ */
+export function writingTask(w: { path: string; name?: string; remove?: boolean }): string {
+  if (w.path === 'ask') return 'Choosing the next question';
+  return taskOf(w.remove ? { op: 'remove', path: w.path } : { path: w.path, value: w.name ? { title: w.name, label: w.name } : {} });
+}
+
 /** The transcript as the thread shows it: the idea, each question with its answer, and what Studio said last if unanswered. */
 export function readThread(messages: Message[]) {
   const first = messages[0]?.role === 'PERSON' ? messages[0].text : null;

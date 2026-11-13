@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ASK_LIMITS, lastSentence, overLimit, readAskDetails, readAskLead, sayable } from '../src/interview-say';
+import { ASK_LIMITS, lastSentence, overLimit, readAskDetails, readAskLead, sayable, thoughtSayable } from '../src/interview-say';
 
 const w = (n: number) => Array.from({ length: n }, () => 'word').join(' ');
 const ask = (over: Partial<Parameters<typeof overLimit>[0]> = {}) => ({ lead: ['One line.'], question: w(18), suggestions: [{ label: w(8), detail: w(16) }, { label: 'No' }], ...over });
@@ -17,6 +17,44 @@ describe('what a thought or note may say', () => {
     expect(sayable('  Two directors sign above $10,000  ', 120)).toBe('Two directors sign above $10,000');
     expect(sayable('x'.repeat(120), 120)).toBe('x'.repeat(120));
     expect(sayable('x'.repeat(121), 120)).toBeNull();
+  });
+});
+
+describe('what a thought may say', () => {
+  test('the two sentences that gave the model\u2019s workings away are refused', () => {
+    expect(thoughtSayable('The ask call did succeed, though, so I can\u2019t redo it.')).toBeNull();
+    expect(thoughtSayable('I\u2019m going to set APPROVED to non-final, since the brief marks it final: true.')).toBeNull();
+  });
+  test.each([
+    ['a word of three capitals', 'The brief is APPROVED by the owner.'],
+    ['true', 'That is true for the front desk.'],
+    ['false', 'False alarms go to the physio.'],
+    ['null', 'The date is null until booked.'],
+    ['call', 'I will call the clinic.'],
+    ['calls', 'The front desk calls patients.'],
+    ['field', 'Add a field for the phone number.'],
+    ['flag', 'Flag the patient after two misses.'],
+    ['brief marks', 'The brief marks it final.'],
+    ['an underscore', 'Use the clinic_id for each booking.'],
+    ['braces', 'The role {desk} signs.'],
+    ['brackets', 'Roles [desk] sign.'],
+    ['an equals sign', 'Limit = 10,000 pounds.'],
+    ['a colon with no space after it', 'It is final:yes for now.'],
+    ['a colon before a digit', 'Doors open at 9:00.'],
+  ])('%s is refused', (_what, text) => {
+    expect(sayable(text, 120)).not.toBeNull();   // it passes the first check: only the second one refuses it
+    expect(thoughtSayable(text)).toBeNull();
+  });
+  test('plain thoughts about the app are said, trimmed', () => {
+    expect(thoughtSayable('Two directors sign above $10,000.')).toBe('Two directors sign above $10,000.');
+    expect(thoughtSayable('  The front desk works from Today, so they see most changes.  ')).toBe('The front desk works from Today, so they see most changes.');
+    expect(thoughtSayable('An appointment has a clear start: it is booked')).toBe('An appointment has a clear start: it is booked');
+    expect(thoughtSayable('Fieldwork is done at the clinic.')).toBe('Fieldwork is done at the clinic.');
+  });
+  test('what `sayable` refuses stays refused, and the length is the thought\u2019s', () => {
+    expect(thoughtSayable('I will use update_brief now.')).toBeNull();
+    expect(thoughtSayable('x'.repeat(121))).toBeNull();
+    expect(thoughtSayable(7)).toBeNull();
   });
 });
 

@@ -550,6 +550,87 @@ test.describe('the interview turn', () => {
     await expect(task(page)).toHaveCount(0);
   });
 
+  test('the wait names the piece Studio is writing before it lands in the brief, and the question while it is chosen', async ({ page, request }) => {
+    await harbour(request, 'real');
+    await open(page);
+    const RULE = 'Text them a new time';
+    // sampled in the page every 50 ms from the answer until the next question is there: what the thought line says, whether the rule is in the brief, whether the next question's lead has begun
+    const sampled = page.evaluate((rule) => new Promise<{ at: number; task: string; rule: boolean; lead: boolean }[]>((resolve) => {
+      const out: { at: number; task: string; rule: boolean; lead: boolean }[] = [];
+      const t0 = Date.now();
+      const t = setInterval(() => {
+        const th = document.querySelector('.s-thread');
+        out.push({
+          at: Date.now() - t0,
+          task: th?.querySelector('.k-msg__think .k-msg__task')?.textContent?.trim() ?? '',
+          rule: [...document.querySelectorAll('.s-brief-doc .k-briefpiece__text')].some((e) => e.textContent?.includes(rule)),
+          lead: [...(th?.querySelectorAll('.k-lead .k-msg') ?? [])].some((m) => m.textContent?.startsWith('An appointment')),   // the next question's, not the one being answered
+        });
+        if ((document.querySelector('.s-thread .k-question__title')?.textContent ?? '').startsWith('What does it pass through')) { clearInterval(t); resolve(out); }
+      }, 50);
+    }), RULE);
+    await input(page).fill(RULE);
+    await input(page).press('Enter');
+    const timeline = await sampled;
+    const at = (f: (s: (typeof timeline)[number]) => boolean) => timeline.find(f)?.at ?? Infinity;
+    const named = at((s) => s.task === 'Writing down a rule'), landed = at((s) => s.rule);
+    expect(named, 'the rule is named on the thought line').toBeLessThan(Infinity);
+    expect(landed, 'the rule lands in the brief').toBeLessThan(Infinity);
+    expect(landed - named, 'ms between the line naming the rule and the rule being in the brief').toBeGreaterThan(300);
+    const choosing = at((s) => s.task === 'Choosing the next question'), lead = at((s) => s.lead);
+    expect(choosing, 'the question is named while it is chosen').toBeLessThan(Infinity);
+    expect(lead, 'the lead begins').toBeLessThan(Infinity);
+    expect(choosing).toBeLessThan(lead);
+  });
+
+  test('a writing line changes only the thought line’s words: the piece by name, the question, a removal; the brief, the map and Cinder stay as they were', async ({ page, request }) => {
+    await harbour(request);
+    const server = await held([{ type: 'interview.thinking', text: 'The front desk starts before the first patient' }], [{ type: 'question.done', id: 'msg_held', dimension: 'lifecycles', suggestions: ['Booked → Seen', 'Open → Done'], text: NEXT, lead: [], details: [null, null] }]);
+    try {
+      await page.route(MESSAGES, (route) => (route.request().method() === 'POST' ? route.continue({ url: server.url }) : route.fallback()));
+      await open(page);
+      await page.keyboard.press('1');
+      await expect(task(page)).toHaveText('The front desk starts before the first patient');
+      const brief = () => page.locator('.s-brief-doc .k-briefpiece__text').allTextContents();
+      const map = () => page.locator('.s-fm [data-key]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key));
+      const [sentences, pieces, cinder] = [await brief(), await map(), await mood(page)];
+      for (const [say, words] of [
+        [{ path: 'screens.-', name: 'Today' }, 'Adding the Today screen'],
+        [{ path: 'roles.-', name: 'Physio' }, 'Noting who uses it: Physio'],
+        [{ path: 'rules.-' }, 'Writing down a rule'],
+        [{ path: 'rules.0', remove: true }, 'Taking it out of the brief'],
+        [{ path: 'ask' }, 'Choosing the next question'],
+      ] as const) {
+        server.send([{ type: 'interview.writing', ...say }]);
+        await expect(task(page)).toHaveText(words);
+      }
+      expect(await brief()).toEqual(sentences);
+      expect(await map()).toEqual(pieces);
+      expect(await mood(page)).toBe(cinder);
+      server.release();
+      await expect(title(page)).toHaveText(NEXT);
+    } finally {
+      await server.close();
+    }
+  });
+
+  test('with no writing events the thought line says what it always said: the thought, then the piece as it lands', async ({ page, request }) => {
+    await harbour(request);
+    const server = await held([{ type: 'interview.thinking', text: 'The front desk starts before the first patient' }], [{ type: 'question.done', id: 'msg_held', dimension: 'lifecycles', suggestions: ['Booked → Seen', 'Open → Done'], text: NEXT, lead: [], details: [null, null] }]);
+    try {
+      await page.route(MESSAGES, (route) => (route.request().method() === 'POST' ? route.continue({ url: server.url }) : route.fallback()));
+      await open(page);
+      await page.keyboard.press('1');
+      await expect(task(page)).toHaveText('The front desk starts before the first patient');
+      server.send([{ type: 'brief.patch', path: 'rules.-', value: { text: 'No double bookings', kind: 'validation' } }]);
+      await expect(task(page)).toHaveText('Writing down a rule');
+      server.release();
+      await expect(title(page)).toHaveText(NEXT);
+    } finally {
+      await server.close();
+    }
+  });
+
   test('a long wait: past 25 s Cinder says it is taking longer than usual', async ({ page, request }) => {
     test.setTimeout(60_000);
     await harbour(request, 'slow');

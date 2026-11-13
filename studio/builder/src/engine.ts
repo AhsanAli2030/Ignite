@@ -15,7 +15,7 @@ import { betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { ToolError } from '@anthropic-ai/sdk/lib/tools/ToolError';
 import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { THOUGHT_MAX, estimateCost, lastSentence, sayable, spendOf, type ModelSpend } from 'studio-shared';
+import { estimateCost, lastSentence, spendOf, thoughtSayable, type ModelSpend } from 'studio-shared';
 import { claudeAuth, claudeEnv } from './auth.ts';
 import { effort, model } from './models.ts';
 import { writingWatch, type Writing } from './writing.ts';
@@ -55,7 +55,7 @@ const THOUGHT_EVERY_MS = 900;
 
 /**
  * What to do with the thinking summary so far (the text of the thinking block that is still arriving): say its newest whole sentence when it is
- * new, fit to show (see `sayable`) and the last one said is at least `THOUGHT_EVERY_MS` ago.
+ * new, fit to show (see `thoughtSayable`) and the last one said is at least `THOUGHT_EVERY_MS` ago.
  * A sentence that ends inside that window is not held back for later: the next piece of thinking says whichever is newest then.
  */
 function thinkingRelay(say: (sentence: string) => void, now: () => number) {
@@ -64,7 +64,7 @@ function thinkingRelay(say: (sentence: string) => void, now: () => number) {
   return (thinking: string) => {
     const sentence = lastSentence(thinking);
     const t = now();
-    if (!sentence || sentence === said || t - at < THOUGHT_EVERY_MS || !sayable(sentence, THOUGHT_MAX)) return;
+    if (!sentence || sentence === said || t - at < THOUGHT_EVERY_MS || !thoughtSayable(sentence)) return;
     said = sentence;
     at = t;
     say(sentence);

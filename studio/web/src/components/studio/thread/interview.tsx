@@ -38,7 +38,7 @@ import { Waiting } from '@/components/studio/states/states';
 import { STUDIO_BUSY, actionFailed, approveFailed, loadFailed } from '@/lib/studio/failure';
 import { readOf } from '@/lib/studio/reads';
 import { composerMode, type View } from '@/lib/studio/views';
-import { isDecide, lineOf, readThread, samePatch, shortOf, taskOf, type Line } from './line';
+import { isDecide, lineOf, readThread, samePatch, shortOf, taskOf, writingTask, type Line } from './line';
 import { readEdit, type EditOutcome } from './read-edit';
 
 export type { Line };
@@ -179,6 +179,7 @@ export function useInterviewHost(slug: string, p: Project | undefined, giveBack:
           if (note && note.length <= NOTE_MAX) setTurn((t) => t && { ...t, note });   // one that runs long is not Cinder's kind of line: the page's own fact is said
           if (brief && !(!own && e.saved) && !saved()) { const next = applied(brief, e, site); if (next !== brief) setLive((brief = next)); }
         } else if (e.type === 'interview.thinking') { if (e.text.trim()) { lastThought = e.text.trim(); say(lastThought); setTurn((t) => t && { ...t, thought: lastThought }); } }
+        else if (e.type === 'interview.writing') say(writingTask(e), true);   // the piece Studio is writing, before it lands: only the thought line's words change
         else if (e.type === 'question.delta') { const secs = spoke(); setTurn((t) => t && { ...t, folded: true, said: t.said + e.text, secs: t.secs ?? secs }); }
         else if (e.type === 'question.done') {
           const secs = spoke();

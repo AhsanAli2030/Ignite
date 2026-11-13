@@ -15,6 +15,14 @@ import { begin } from './runs';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** What the real interviewer says it is writing just before a patch lands (`interview.writing`): the patch's path, the title or label of what it adds, or that it takes something out. */
+function writing(p: BriefPatch): InterviewEvent {
+  if (p.op === 'remove') return { type: 'interview.writing', path: p.path, remove: true };
+  const v = (p.value && typeof p.value === 'object' ? p.value : {}) as { title?: unknown; label?: unknown };
+  const name = [v.title, v.label].find((x): x is string => typeof x === 'string' && x.trim() !== '');
+  return { type: 'interview.writing', path: p.path, ...(name ? { name: name.trim() } : {}) };
+}
+
 /** What a run throws when it finds it was abandoned (runs.ts `abandon`): it stops where it is, and writes nothing more. */
 export class Abandoned extends Error {}
 
@@ -108,10 +116,13 @@ export async function play<B>(k: Kind<B>, emit: (e: InterviewEvent) => void, o: 
   } else await nap(chosen ? 300 : 500);
   const applied = turn.patches.filter((p) => { try { b = k.apply(b, p); return true; } catch { return false; } });
   for (const p of applied) {
+    // the real interviewer says each patch while it is still writing it, well before it lands
+    if (pace) { send(writing(p)); await nap(600); }
     send({ type: 'brief.patch', ...p, ...noted() });
-    await nap(pace ? 700 : 160);
+    await nap(pace ? 100 : 160);
   }
   send({ type: 'coverage', ...k.coverage(b) });
+  if (pace) send({ type: 'interview.writing', path: 'ask' });   // and the question, while it is chosen
   await nap(pace ? 900 : 300);
   // what streams is what is said before the question when it has pieces (a line each), else the question itself
   const words = (q.lead ? q.lead.join('\n') : q.text).split(/(\s+)/);

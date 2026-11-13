@@ -2,7 +2,7 @@ import type { Message as MessageRow } from '../prisma/client';
 import { Prisma } from '../prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
 import { saveTurn } from './interview-error';
-import { ASK_LIMITS, NOTE_MAX, THOUGHT_MAX, cleanAsk, readAskDetails, readAskLead, readEffects, sayable, type AnswerEffects, type BriefPatch, type InterviewEvent } from './shared';
+import { ASK_LIMITS, NOTE_MAX, cleanAsk, readAskDetails, readAskLead, readEffects, sayable, thoughtSayable, type AnswerEffects, type BriefPatch, type InterviewEvent } from './shared';
 
 /** Streams the lead word by word, as the interview page shows Studio saying it. */
 export async function streamQuestion(emit: (e: InterviewEvent) => void, text: string) {
@@ -12,9 +12,22 @@ export async function streamQuestion(emit: (e: InterviewEvent) => void, text: st
   }
 }
 
-/** The words of a `thinking` line, when they are fit to show (see `sayable`); undefined otherwise, and nothing is sent. */
+/** The words of a `thinking` line, when they are fit to show (see `thoughtSayable`); undefined otherwise, and nothing is sent. */
 export function thoughtOf(raw: unknown): string | undefined {
-  return sayable(raw, THOUGHT_MAX) ?? undefined;
+  return thoughtSayable(raw) ?? undefined;
+}
+
+/** The longest name of a piece being written that is sent on. */
+const WRITING_NAME_MAX = 60;
+
+/**
+ * What a `writing` line says is being written (the interviewer's, while its model still writes), as the event the page reads; undefined when it has no path. `path` is
+ * the patch's own (`ask` for the question); `name` goes on only when it is fit to show (see `sayable`), else it is left out and the page says the piece without it.
+ */
+export function writingEvent(e: Record<string, unknown>): Extract<InterviewEvent, { type: 'interview.writing' }> | undefined {
+  if (typeof e.path !== 'string' || !e.path) return undefined;
+  const name = sayable(e.name, WRITING_NAME_MAX);
+  return { type: 'interview.writing', path: e.path, ...(name ? { name } : {}), ...(e.remove === true ? { remove: true } : {}) };
 }
 
 /** The note on a patch line (what Studio would tell the person it just wrote down), when it is a few plain words; undefined otherwise, and the patch goes without it. */
@@ -172,6 +185,8 @@ export function hookChain<A>(hooks: Hooks<A>, stop: () => void, signal: AbortSig
     onAbort() {
       if (!kept) stop();
     },
+    /** The question is said and kept (`question.done` has been sent): what the run thinks from here on is not for the page. */
+    get kept() { return kept; },
     async settle() {
       await chain;
       if (!failed) return;
