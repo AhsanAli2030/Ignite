@@ -1,6 +1,7 @@
 import { mock } from 'bun:test';
 import { Logger } from '@nestjs/common';
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Prisma } from '../src/prisma/client';
 import { InterviewRuns } from '../src/studio/interview-runs';
@@ -28,6 +29,7 @@ export async function install() {
   Logger.overrideLogger(false);   // the services log what they do; a test's output is only its results
   const proc = await import(src('proc'));
   const paths = await import(src('paths'));
+  paths.dotenv.file = path.join(tmpdir(), 'studio-no-such-env');   // the real check below reads no .env of the machine's
   const realProblem = paths.claudeProblem;   // taken before the mock: the module's own binding is the mock afterwards
   mock.module(src('proc'), () => ({
     ...proc,

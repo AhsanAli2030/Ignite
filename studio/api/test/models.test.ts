@@ -4,7 +4,7 @@ import path from 'node:path';
 import { effort, model, modelProblem } from '../../builder/src/models';
 import { estimateCost, priceOf } from '../src/studio/shared';
 
-/** Which model and effort each part of Studio runs on comes from the environment alone, and one that is missing is named. */
+/** Which model and effort each part of Studio runs on comes from the environment alone (the API puts the interview's choice from Settings there), and one that is missing is named. */
 const saved = { ...process.env };
 afterEach(() => { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved); });
 

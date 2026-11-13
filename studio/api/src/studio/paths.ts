@@ -65,6 +65,9 @@ export function playwrightEntry(): string | undefined {
   return process.env.EDGE_PLAYWRIGHT || undefined;
 }
 
+/** The file that STUDIO_CLAUDE_AUTH and ANTHROPIC_API_KEY fall back to (a field so a test can point it at a file of its own, or at none). */
+export const dotenv = { file: path.join(REPO, 'studio', 'api', '.env') };
+
 /**
  * The Anthropic API key: the process env, else studio/api/.env read afresh, so a key added to the
  * file works without restarting the API. Never logged or sent to the browser.
@@ -73,7 +76,7 @@ export function anthropicKey(): string | undefined {
   const fromEnv = process.env.ANTHROPIC_API_KEY?.trim();
   if (fromEnv) return fromEnv;
   try {
-    const m = /^ANTHROPIC_API_KEY=["']?([^"'\s]+)["']?\s*$/m.exec(readFileSync(path.join(REPO, 'studio', 'api', '.env'), 'utf8'));
+    const m = /^ANTHROPIC_API_KEY=["']?([^"'\s]+)["']?\s*$/m.exec(readFileSync(dotenv.file, 'utf8'));
     return m?.[1] || undefined;
   } catch {
     return undefined;
@@ -91,7 +94,7 @@ export function claudeAuth(): ClaudeAuth {
   let v = process.env.STUDIO_CLAUDE_AUTH?.trim();
   if (!v) {
     try {
-      v = /^STUDIO_CLAUDE_AUTH=["']?([^"'\s]+)["']?\s*$/m.exec(readFileSync(path.join(REPO, 'studio', 'api', '.env'), 'utf8'))?.[1];
+      v = /^STUDIO_CLAUDE_AUTH=["']?([^"'\s]+)["']?\s*$/m.exec(readFileSync(dotenv.file, 'utf8'))?.[1];
     } catch { /* no .env */ }
   }
   return v === 'api-key' || v === 'interview-key' ? v : 'subscription';

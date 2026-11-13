@@ -14,6 +14,12 @@ import { UsageService } from '../usage.service';
 import { JobsService } from './jobs.service';
 import { fromExit, readStop, resumeInfo, stopInfo, stopReason, stopSummary, type Stop } from './stop-reason';
 
+/**
+ * The environment of the QA crawl: this process's (the crawl needs the shell and the browser's place), with the API credentials blanked.
+ * The crawl never calls Claude, and the key reaches only a Claude child that is meant to have it.
+ */
+export const crawlEnv = (playwright?: string): NodeJS.ProcessEnv => ({ ...process.env, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '', ...(playwright ? { EDGE_PLAYWRIGHT: playwright } : {}) });
+
 /** One build in flight. */
 class Run {
   cancelled = false;
@@ -483,7 +489,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       const pw = playwrightEntry();
       const crawl = spawnGroup('bun', [CRAWL, run.slug, `--web=http://localhost:${run.webPort}`, `--api=http://localhost:${run.apiPort}`], {
         cwd: path.join(REPO, 'tools', 'modctl'),
-        env: { ...process.env, ...(pw ? { EDGE_PLAYWRIGHT: pw } : {}) },
+        env: crawlEnv(pw),
         log: path.join(jobDir(run.id), 'qa.log'),
         onLine: (l) => lines.push(l.replace(ANSI, '')),
       });

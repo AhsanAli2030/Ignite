@@ -1,7 +1,9 @@
 /**
  * Which Claude model each part of Studio runs on, and how hard it thinks. Nothing is chosen in code: a role reads
  * STUDIO_MODEL_<ROLE> and an effort group reads STUDIO_EFFORT_<GROUP>, set in studio/api/.env (the API passes them
- * on to every run). A run that finds one empty says which, and stops before it spends anything.
+ * on to every run). The interview's model and effort may instead be chosen in Settings: the API then hands the interviewer that
+ * choice in the same two variables, and the environment's own is what is used when Settings has not chosen. A run that finds one
+ * empty says which, and stops before it spends anything.
  */
 import { EFFORTS, modelLabel, type Effort } from 'studio-shared';
 
