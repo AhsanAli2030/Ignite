@@ -11,9 +11,9 @@ const API = 'http://127.0.0.1:3299/apis/v1';   // NEXT_PUBLIC_API_URL in playwri
 const H = 3_600_000;
 
 /** What the mock starts with (store.ts seed). */
-const SETTINGS = { apiKeyPresent: true, auth: 'subscription', limits: { turns: 120, costUsd: 12, minutes: 45, gateRounds: 3 }, concurrency: 2, review: false, image: { tag: 'codecraft-builder:7f3c2e1', builtAt: '' } };
+const SETTINGS = { apiKeyPresent: true, auth: 'subscription', limits: { turns: 120, costUsd: 12, minutes: 45, gateRounds: 3 }, concurrency: 2, review: false, interview: { model: 'claude-sonnet-5-5', effort: 'medium', models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], set: { model: false, effort: false } }, image: { tag: 'codecraft-builder:7f3c2e1', builtAt: '' } };
 const reset = async (request: APIRequestContext) => {
-  expect((await request.patch(`${MOCK}/admin/settings`, { data: { limits: SETTINGS.limits, concurrency: 2, review: false } })).ok()).toBe(true);
+  expect((await request.patch(`${MOCK}/admin/settings`, { data: { limits: SETTINGS.limits, concurrency: 2, review: false, interview: { model: null, effort: null } } })).ok()).toBe(true);
   // the previews as the mock seeds them (settings.html): Tidemark running, Atelier Tejo idle; both up
   expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'tidemark', idle: false } })).ok()).toBe(true);
   // the site as the seed has it (an earlier spec may have left it building or stopped: it would have no preview to list), then idle
@@ -46,6 +46,8 @@ const lim = (page: Page, key: 'turns' | 'cost' | 'time' | 'gates') => page.locat
 const limits = (page: Page) => group(page, 'Limits');
 const save = (page: Page) => limits(page).getByRole('button', { name: /^Save changes$|^Saved$/ });
 const discard = (page: Page) => limits(page).locator('.k-sgroup__discard');
+const ivModel = (page: Page) => page.locator('#set-iv-model');
+const ivEffort = (page: Page) => page.locator('#set-iv-effort');
 const review = (page: Page) => page.getByRole('switch', { name: 'Check the look after each build' });
 const builds = (page: Page, n: number) => group(page, 'Concurrency').getByRole('button', { name: String(n), exact: true });
 const errorOf = (page: Page, key: 'turns' | 'cost' | 'time' | 'gates') => page.locator(`#lim-${key}-e`);
@@ -185,6 +187,8 @@ test.describe('Settings', () => {
     await page.goto('/settings');
     await expect(page.locator('.k-set__body')).toHaveAttribute('aria-busy', 'true');
     await expect(review(page)).toBeDisabled();
+    await expect(ivModel(page)).toBeDisabled();
+    await expect(ivEffort(page)).toBeDisabled();
     await expect(lim(page, 'turns')).toBeDisabled();
     await expect(save(page)).toHaveAttribute('aria-disabled', 'true');
     await expect(group(page, 'Running previews').getByText('Tidemark')).toBeVisible();
@@ -257,7 +261,7 @@ test.describe('Settings', () => {
     await page.goto('/settings');
     await expect(page.getByText('Settings are for admins.')).toBeVisible();
     await expect(page.locator('.s-settings-empty .k-cinder svg')).toBeVisible();   // Cinder asleep
-    await expect(page.locator('input, [role="switch"], .k-sgroup')).toHaveCount(0);
+    await expect(page.locator('input, select, [role="switch"], .k-sgroup')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Limits' })).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).length)).toBe(0);
     await shot(page, 'settings-not-admin');
@@ -269,7 +273,7 @@ test.describe('Settings', () => {
     await intercept(page, '/admin/settings', 'GET', refuse(403));
     await page.goto('/settings');
     await expect(page.getByText('Settings are for admins.')).toBeVisible();
-    await expect(page.locator('input, [role="switch"], .k-sgroup')).toHaveCount(0);
+    await expect(page.locator('input, select, [role="switch"], .k-sgroup')).toHaveCount(0);
     await expect(page.getByText('P2002')).toHaveCount(0);
   });
 
@@ -386,6 +390,131 @@ test.describe('Settings', () => {
     await expect.poll(async () => { const y = await page.evaluate(() => scrollY); await sleep(150); return y === (await page.evaluate(() => scrollY)); }).toBe(true);   // the page has stopped scrolling (a scroll closes a tooltip)
     await image.hover();
     await expect(page.locator('#k-tip')).toHaveText(tag);
+  });
+
+  test.describe('the interview’s model and effort', () => {
+    const NOTE = 'Used for the questions Studio asks. Planning and building use the models set on the server.';
+    const sentence = 'Studio can’t price that model, so the interview can’t use it. Choose one from the list.';
+
+    test('two rows with the current values, the choices Studio can price, and one line under them', async ({ page }) => {
+      const errors = consoleErrors(page);
+      await open(page);
+      const rows = group(page, 'API key').locator('.k-srow');
+      await expect(rows.nth(2).locator('.k-srow__label')).toHaveText(/^Interview model/);
+      await expect(rows.nth(3).locator('.k-srow__label')).toHaveText(/^Interview effort/);
+      await expect(ivModel(page)).toHaveValue('claude-sonnet-5-5');
+      await expect(ivModel(page).locator('option:checked')).toHaveText('Sonnet 5.5');
+      await expect(ivModel(page).locator('option')).toHaveText(['Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5']);
+      await expect(ivEffort(page)).toHaveValue('medium');
+      await expect(ivEffort(page).locator('option')).toHaveText(['Low', 'Medium', 'High', 'Extra high', 'Max']);
+      await expect(ivModel(page)).toBeEnabled();
+      await expect(group(page, 'API key').getByText(NOTE, { exact: true })).toBeVisible();
+      await expect(group(page, 'API key').locator('.k-srow__key').first()).toBeHidden();   // Simple hides the keys…
+      await page.evaluate(() => localStorage.setItem('studio.view', 'technical'));
+      await page.reload();
+      await loaded(page);
+      await expect(group(page, 'API key').locator('.k-srow__key').nth(2)).toHaveText('interview.model');   // …Technical shows them
+      await expect(group(page, 'API key').locator('.k-srow__key').nth(3)).toHaveText('interview.effort');
+      expect(errors).toEqual([]);
+    });
+
+    test('choosing another model saves at once, says so, and survives a reload; so does the effort, on its own', async ({ page, request }) => {
+      const sent = bodies(page, '/admin/settings', 'PATCH');
+      await intercept(page, '/admin/settings', 'PATCH', slow(250));
+      await open(page);
+      await ivModel(page).selectOption('claude-haiku-5-5');
+      await expect(ivModel(page)).toHaveValue('claude-haiku-5-5');   // it moved first
+      expect((await settings(request)).interview.model).toBe('claude-sonnet-5-5');
+      await expect(toasts(page)).toHaveText('Interview model set to Haiku 5.5');
+      await expect(page.locator('.k-toast')).toHaveAttribute('data-kind', 'success');
+      expect(sent.at(-1)).toEqual({ interview: { model: 'claude-haiku-5-5' } });
+      expect((await settings(request)).interview).toMatchObject({ model: 'claude-haiku-5-5', effort: 'medium', set: { model: true, effort: false } });
+      await ivEffort(page).selectOption('xhigh');
+      await expect(toasts(page).last()).toHaveText('Interview effort set to Extra high');
+      expect(sent.at(-1)).toEqual({ interview: { effort: 'xhigh' } });
+      await expect(ivModel(page)).toHaveValue('claude-haiku-5-5');   // the effort's answer put nothing old back
+      await page.reload();
+      await loaded(page);
+      await expect(ivModel(page)).toHaveValue('claude-haiku-5-5');
+      await expect(ivModel(page).locator('option:checked')).toHaveText('Haiku 5.5');
+      await expect(ivEffort(page)).toHaveValue('xhigh');
+      await expect(ivEffort(page).locator('option:checked')).toHaveText('Extra high');
+    });
+
+    test('from the keyboard: the arrow keys choose, and it saves at once', async ({ page, request }) => {
+      await open(page);
+      await ivEffort(page).focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(toasts(page)).toHaveText('Interview effort set to High');
+      expect((await settings(request)).interview.effort).toBe('high');
+    });
+
+    test('a refused change says the server’s sentence and puts the choice back', async ({ page, request }) => {
+      const errors = consoleErrors(page);
+      await intercept(page, '/admin/settings', 'PATCH', (r) => r.fulfill({ status: 400, json: { message: sentence, statusCode: 400 } }));
+      await open(page);
+      await ivModel(page).selectOption('claude-haiku-5-5');
+      await expect(toasts(page)).toHaveText(sentence);
+      await expect(page.locator('.k-toast')).toHaveAttribute('data-kind', 'error');
+      await expect(ivModel(page)).toHaveValue('claude-sonnet-5-5');
+      expect((await settings(request)).interview.model).toBe('claude-sonnet-5-5');
+      // and it can be tried again
+      await page.unroute(`**${MOCK}/admin/settings`);
+      await ivModel(page).selectOption('claude-haiku-5-5');
+      await expect(toasts(page).last()).toHaveText('Interview model set to Haiku 5.5');
+      expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
+    });
+
+    for (const [name, how, words] of [
+      ['a server error', refuse(500), 'The interview effort couldn’t be saved, so it’s still Medium.'],
+      ['no connection', (r: Route) => r.abort('failed'), 'Studio couldn’t be reached, so it’s still Medium.'],
+      ['a refusal that is not the server’s to explain', refuse(403), 'Only admins can do that.'],
+    ] as const) {
+      test(`an effort that cannot be saved goes back, with one sentence that never carries a framework's words: ${name}`, async ({ page }) => {
+        await intercept(page, '/admin/settings', 'PATCH', how);
+        await open(page);
+        await ivEffort(page).selectOption('max');
+        await expect(toasts(page)).toHaveText(words);
+        await expect(page.getByText('P2002')).toHaveCount(0);
+        await expect(ivEffort(page)).toHaveValue('medium');
+      });
+    }
+
+    test('the mock refuses what the API refuses, in the same words, and clears with null', async ({ request }) => {
+      const patch = (interview: unknown) => request.patch(`${MOCK}/admin/settings`, { data: { interview } });
+      for (const [bad, words] of [
+        [{ model: 'gpt-4' }, sentence],
+        [{ effort: 'fast' }, 'The interview’s effort is one of Low, Medium, High, Extra high or Max.'],
+        ['claude-haiku-5-5', 'Send the interview’s model and effort as text.'],
+      ] as const) {
+        const r = await patch(bad);
+        expect(r.status()).toBe(400);
+        expect((await r.json()).message).toBe(words);
+      }
+      expect((await settings(request)).interview).toMatchObject({ model: 'claude-sonnet-5-5', set: { model: false, effort: false } });   // nothing was saved
+      expect((await (await patch({ model: 'claude-haiku-5-5', effort: 'low' })).json()).interview).toMatchObject({ model: 'claude-haiku-5-5', effort: 'low', set: { model: true, effort: true } });
+      expect((await (await patch({ model: null, effort: null })).json()).interview).toMatchObject({ model: 'claude-sonnet-5-5', effort: 'medium', set: { model: false, effort: false } });
+    });
+
+    test('a model the server uses that Studio cannot price is shown as it is, not as another one', async ({ page }) => {
+      await intercept(page, '/admin/settings', 'GET', async (r) => {
+        const real = await (await r.fetch()).json();
+        await r.fulfill({ json: { ...real, interview: { ...real.interview, model: 'a-local-model' } } });
+      });
+      await open(page);
+      await expect(ivModel(page)).toHaveValue('a-local-model');
+      await expect(ivModel(page).locator('option:checked')).toHaveText('a-local-model');
+    });
+
+    test('at 390 wide the rows move their choice under the words, and nothing pushes the page wider', async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await open(page);
+      const [words, select] = await Promise.all([ivModel(page).evaluate((el) => el.closest('.k-srow')!.querySelector('.k-srow__label')!.getBoundingClientRect().toJSON()), ivModel(page).boundingBox()]);
+      expect(select!.y).toBeGreaterThanOrEqual(words.y + words.height);
+      expect(select!.x + select!.width).toBeLessThanOrEqual(390);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await expect(group(page, 'API key').getByText(NOTE, { exact: true })).toBeVisible();
+    });
   });
 
   test.describe('applied at once', () => {
@@ -880,7 +1009,7 @@ test.describe('Settings', () => {
       if (order.at(-1) === 'Stop Tidemark') break;
     }
     // Discard is inert until something changed, so Tab skips it; Save (aria-disabled, so its tooltip can say why) is reached
-    expect(order).toEqual(['Limits', 'Concurrency', 'Builder', 'Running previews', 'lim-turns', 'lim-cost', 'lim-time', 'lim-gates', 'Save changes', '1', '2', '3', '4', 'Check the look after each build', 'Stop Tidemark']);
+    expect(order).toEqual(['Limits', 'Concurrency', 'Builder', 'Running previews', 'set-iv-model', 'set-iv-effort', 'lim-turns', 'lim-cost', 'lim-time', 'lim-gates', 'Save changes', '1', '2', '3', '4', 'Check the look after each build', 'Stop Tidemark']);
     // with a change made, Discard comes just before Save
     await lim(page, 'gates').fill('4');
     await page.keyboard.press('Tab');

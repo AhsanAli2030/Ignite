@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { effort, model, modelLabel, modelProblem } from '../../builder/src/models';
+import { effort, model, modelProblem } from '../../builder/src/models';
 import { estimateCost, priceOf } from '../src/studio/shared';
 
 /** Which model and effort each part of Studio runs on comes from the environment alone, and one that is missing is named. */
@@ -40,13 +40,6 @@ test('an effort that is not one of the five levels is refused, not passed on', (
   expect(() => effort('SMALL')).toThrow('STUDIO_EFFORT_SMALL is not set');
   delete process.env.STUDIO_EFFORT_INTERVIEW;
   expect(modelProblem([], ['INTERVIEW'])).toBe('STUDIO_EFFORT_INTERVIEW is not set. Put it in studio/api/.env (see .env.example).');
-});
-
-test('a model id is labelled the way people read it, and one that cannot be read is left as it is', () => {
-  expect(modelLabel('claude-sonnet-5-5')).toBe('Sonnet 5.5');
-  expect(modelLabel('claude-haiku-5-5')).toBe('Haiku 5.5');
-  expect(modelLabel('some-local-model')).toBe('some-local-model');
-  expect(modelLabel('')).toBe('');
 });
 
 test('a model with no price has no cost, not another model’s', () => {

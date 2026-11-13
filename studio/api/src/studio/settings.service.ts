@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { statSync } from 'node:fs';
 import { PrismaService } from '../prisma/prisma.service';
 import { BUILDER_ENTRY, anthropicKey, claudeAuth } from './paths';
-import { LIMIT_RANGES, clampLimit } from './shared';
+import { LIMIT_RANGES, PRICED_MODELS, clampLimit, readInterviewPatch, type InterviewPatch } from './shared';
 
 export type Limits = { turns: number; costUsd: number; minutes: number; gateRounds: number; review: boolean };
 
@@ -25,6 +25,23 @@ export class SettingsService {
     return !!anthropicKey();
   }
 
+  /** What the interview will run on: the model and effort chosen in Settings, else the environment's, and which of the two Settings chose. */
+  async interview() {
+    const r = await this.row();
+    return {
+      model: r.interviewModel ?? process.env.STUDIO_MODEL_INTERVIEW?.trim() ?? '',
+      effort: r.interviewEffort ?? process.env.STUDIO_EFFORT_INTERVIEW?.trim() ?? '',
+      models: PRICED_MODELS,
+      set: { model: !!r.interviewModel, effort: !!r.interviewEffort },
+    };
+  }
+
+  /** The interviewer's environment for what Settings chose (nothing for what it did not: the environment's own then reaches it). Never reaches a build. */
+  async interviewEnv(): Promise<NodeJS.ProcessEnv> {
+    const r = await this.row();
+    return { ...(r.interviewModel ? { STUDIO_MODEL_INTERVIEW: r.interviewModel } : {}), ...(r.interviewEffort ? { STUDIO_EFFORT_INTERVIEW: r.interviewEffort } : {}) };
+  }
+
   async view() {
     const l = await this.limits();
     let builtAt = new Date().toISOString();
@@ -35,13 +52,18 @@ export class SettingsService {
       limits: { turns: l.turns, costUsd: l.costUsd, minutes: l.minutes, gateRounds: l.gateRounds },
       concurrency: l.concurrency,
       review: l.review,
+      interview: await this.interview(),
       // The runner is a local process for now (spec §11); the "image" is the builder source it runs.
       image: { tag: 'local · studio/builder', builtAt },
     };
   }
 
-  async update(body: { limits?: Partial<Limits>; concurrency?: number; review?: boolean }) {
-    const data: Record<string, number | boolean> = {};
+  async update(body: { limits?: Partial<Limits>; concurrency?: number; review?: boolean; interview?: InterviewPatch }) {
+    const chosen = readInterviewPatch(body.interview);
+    if (chosen.error !== undefined) throw new BadRequestException(chosen.error);   // before anything is saved: a refused change changes nothing
+    const data: Record<string, number | boolean | string | null> = {};
+    if (chosen.patch.model !== undefined) data.interviewModel = chosen.patch.model;
+    if (chosen.patch.effort !== undefined) data.interviewEffort = chosen.patch.effort;
     const l = body.limits ?? {};
     const turns = clampLimit(l.turns, LIMIT_RANGES.turns);
     const minutes = clampLimit(l.minutes, LIMIT_RANGES.minutes);

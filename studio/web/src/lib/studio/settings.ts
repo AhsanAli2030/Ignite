@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { LIMIT_RANGES } from 'studio-shared';
 import type { Settings } from '@/lib/mock/studio/schemas';
-import { whyFailed } from './failure';
+import { actionFailed, whyFailed } from './failure';
 
 export type LimitKey = keyof Settings['limits'];
 export type Draft = Partial<Record<LimitKey, string>>;
@@ -52,6 +52,15 @@ export function saveFailed(e: unknown, what: string, still: string, verb = 'save
   const why = whyFailed(e);
   if (why === 'forbidden') return 'Only admins can do that.';
   return why === 'offline' ? `Studio couldn’t be reached, so ${still}.` : `${what} couldn’t be ${verb}, so ${still}.`;
+}
+
+/**
+ * `saveFailed` for a setting the server may refuse with a reason of its own (the interview's model or effort, which it checks): those
+ * words, when it said some, are what the person is told; anything else is `saveFailed`'s sentence.
+ */
+export function refusedOrFailed(e: unknown, what: string, still: string): string {
+  const plain = saveFailed(e, what, still);
+  return whyFailed(e) === 'other' ? actionFailed(e, plain) : plain;
 }
 
 /* ---------- time words ---------- */

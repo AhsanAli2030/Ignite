@@ -9,6 +9,7 @@ import { InterviewError, saveTurn } from '../interview-error';
 import { REPO, SITE_INTERVIEWER_ENTRY, claudeChildEnv, claudeProblem } from '../paths';
 import { killGroup, spawnGroup } from '../proc';
 import { ProjectsService } from '../projects.service';
+import { SettingsService } from '../settings.service';
 import { INTERVIEW_TURN_LIMIT_MS, SITE_DIMENSIONS, patchOfEvent, siteCoverage, siteStageOf, type BriefPatch, type InterviewEvent, type ModelSpend, type SiteDimensionKey } from '../shared';
 import { UsageService } from '../usage.service';
 import { SiteService } from './site.service';
@@ -41,7 +42,7 @@ type Asked = AskedOf<SiteDimensionKey>;
 export class SiteInterviewService {
   private readonly log = new Logger('SiteInterview');
 
-  constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly sites: SiteService, private readonly usage: UsageService) {}
+  constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly sites: SiteService, private readonly usage: UsageService, private readonly settings: SettingsService) {}
 
   /** How long a run may take before it is stopped (a field so a test can shorten it). */
   private readonly limitMs = INTERVIEW_TURN_LIMIT_MS;
@@ -57,6 +58,7 @@ export class SiteInterviewService {
    * stopped after `limitMs`).
    */
   private async run(project: ProjectRow, input: object, args: string[], label: string, again: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal, hooks: Hooks<Asked> = {}) {
+    const chosen = await this.settings.interviewEnv();   // the model and effort chosen in Settings, when it has any
     const dir = mkdtempSync(path.join(tmpdir(), 'studio-site-turn-'));
     const file = path.join(dir, 'input.json');
     writeFileSync(file, JSON.stringify(input));
@@ -65,7 +67,7 @@ export class SiteInterviewService {
     const queued = hookChain(hooks, () => stop(), signal, (why) => this.log.warn(`interview for ${project.slug}: ${why}`));
     const run = spawnGroup('bun', [SITE_INTERVIEWER_ENTRY, '--input', file, ...args], {
       cwd: REPO,
-      env: claudeChildEnv(true),
+      env: { ...claudeChildEnv(true), ...chosen },
       onLine: (line) => {
         let e: Record<string, unknown>;
         try { e = JSON.parse(line); } catch { return; }

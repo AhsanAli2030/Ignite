@@ -3,12 +3,14 @@
 /**
  * Settings (settings.html, Kiln SettingsRow): admins only. A switch and the builds-at-once choice apply as they change and
  * say so with a toast (writes go one at a time, the last one wins, a failed one puts the control back); the limits wait for
- * Save, keep what was typed when it fails (and when the page is left), and check each number with zod once typing pauses;
+ * Save, keep what was typed when it fails (and when the page is left), and check each number with zod once typing pauses (the
+ * interview's model and effort are selects that apply at once, and say the server's own words when it refuses one);
  * Stop on a running preview needs no confirmation. Not an admin, or a 403: one sentence, no form. A load that fails: one
  * sentence and Try again; a refresh that fails keeps what is shown and says it may be out of date. Every state keeps the page's shape.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { EFFORTS, EFFORT_LABEL, modelLabel } from 'studio-shared';
 import { FieldError } from '@/components/kiln/field-error';
 import { Icon } from '@/components/kiln/icon';
 import { Notice } from '@/components/kiln/notice';
@@ -21,7 +23,7 @@ import type { Container, Settings } from '@/lib/mock/studio/schemas';
 import { keys, useContainers, useSettings, useStopPreview, useUpdateSettings } from '@/lib/studio/api';
 import { useDetail } from '@/lib/studio/detail';
 import { whyFailed, loadFailed, staleFailed } from '@/lib/studio/failure';
-import { LIMITS, builtAgo, limitError, readDraft, sameAs, saveFailed, uptime, writeDraft, type Draft, type Limit, type LimitKey } from '@/lib/studio/settings';
+import { LIMITS, builtAgo, limitError, readDraft, refusedOrFailed, sameAs, saveFailed, uptime, writeDraft, type Draft, type Limit, type LimitKey } from '@/lib/studio/settings';
 import { useAuthStore } from '@/lib/stores';
 import { useDebounced } from '@/lib/use-debounced';
 import { useAtOnce } from './use-at-once';
@@ -64,6 +66,53 @@ function Row({ label, htmlFor, name, hint, hintId, error, errorId, children, ...
 /** How Studio reaches Claude, as the "Billed to" row says it. */
 const REACH = { subscription: 'Claude subscription', 'api-key': 'API key', 'interview-key': 'Claude subscription, interview on an API key' } as const;
 
+/** One row with a choice (Kiln SettingsRow, Select): a real select that applies as it changes. A value that is not among the choices (the server's own, not priced) is shown, and cannot be picked again. */
+function ChoiceRow({ label, name, id, value, choices, disabled, onPick }: {
+  label: string; name: string; id: string; value: string | undefined; choices: { value: string; label: string }[]; disabled: boolean; onPick: (v: string) => void;
+}) {
+  const unlisted = value !== undefined && !choices.some((c) => c.value === value);
+  return (
+    <Row label={label} htmlFor={id} name={name}>
+      <span className="k-srow__select">
+        <select className="k-input" id={id} value={value ?? ''} disabled={disabled} onChange={(e) => onPick(e.target.value)}>
+          {value === undefined && <option value="" />}
+          {unlisted && <option value={value} disabled>{value ? modelLabel(value) : 'Not set'}</option>}
+          {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+        </select>
+        <Icon name="caret-up-down" size="sm" />
+      </span>
+    </Row>
+  );
+}
+
+/** The interview's model and effort: the only part of this section that is set here. Each applies at once; a refusal says why and puts the select back. */
+function InterviewRows({ s }: { s?: Settings }) {
+  const write = useUpdateSettings();
+  const [model, setModel] = useAtOnce(s?.interview.model, (v) => write.mutateAsync({ interview: { model: v } }), {
+    done: (v) => `Interview model set to ${modelLabel(v)}`,
+    failed: (e, still) => refusedOrFailed(e, 'The interview model', `it’s still ${modelLabel(still)}`),
+  });
+  const [level, setLevel] = useAtOnce(s?.interview.effort, (v) => write.mutateAsync({ interview: { effort: v } }), {
+    done: (v) => `Interview effort set to ${EFFORT_LABEL[v as keyof typeof EFFORT_LABEL] ?? v}`,
+    failed: (e, still) => refusedOrFailed(e, 'The interview effort', `it’s still ${EFFORT_LABEL[still as keyof typeof EFFORT_LABEL] ?? still}`),
+  });
+  return (
+    <>
+      <div className="k-sgroup__card">
+        <ChoiceRow
+          label="Interview model" name="interview.model" id="set-iv-model" value={model} disabled={!s}
+          choices={(s?.interview.models ?? []).map((m) => ({ value: m, label: modelLabel(m) }))} onPick={(v) => { if (v !== model) setModel(v); }}
+        />
+        <ChoiceRow
+          label="Interview effort" name="interview.effort" id="set-iv-effort" value={level} disabled={!s}
+          choices={EFFORTS.map((e) => ({ value: e, label: EFFORT_LABEL[e] }))} onPick={(v) => { if (v !== level) setLevel(v); }}
+        />
+      </div>
+      <p className="k-sgroup__desc s-settings-note">Used for the questions Studio asks. Planning and building use the models set on the server.</p>
+    </>
+  );
+}
+
 function KeyGroup({ s }: { s?: Settings }) {
   const sub = s?.auth === 'subscription';
   const missing = !!s && !s.apiKeyPresent;
@@ -84,6 +133,7 @@ function KeyGroup({ s }: { s?: Settings }) {
           )}
         </Row>
       </div>
+      <InterviewRows s={s} />
     </Group>
   );
 }

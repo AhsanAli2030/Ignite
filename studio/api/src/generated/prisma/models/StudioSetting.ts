@@ -52,6 +52,8 @@ export type StudioSettingMinAggregateOutputType = {
   gateRounds: number | null
   concurrency: number | null
   review: boolean | null
+  interviewModel: string | null
+  interviewEffort: string | null
   updatedAt: Date | null
 }
 
@@ -63,6 +65,8 @@ export type StudioSettingMaxAggregateOutputType = {
   gateRounds: number | null
   concurrency: number | null
   review: boolean | null
+  interviewModel: string | null
+  interviewEffort: string | null
   updatedAt: Date | null
 }
 
@@ -74,6 +78,8 @@ export type StudioSettingCountAggregateOutputType = {
   gateRounds: number
   concurrency: number
   review: number
+  interviewModel: number
+  interviewEffort: number
   updatedAt: number
   _all: number
 }
@@ -105,6 +111,8 @@ export type StudioSettingMinAggregateInputType = {
   gateRounds?: true
   concurrency?: true
   review?: true
+  interviewModel?: true
+  interviewEffort?: true
   updatedAt?: true
 }
 
@@ -116,6 +124,8 @@ export type StudioSettingMaxAggregateInputType = {
   gateRounds?: true
   concurrency?: true
   review?: true
+  interviewModel?: true
+  interviewEffort?: true
   updatedAt?: true
 }
 
@@ -127,6 +137,8 @@ export type StudioSettingCountAggregateInputType = {
   gateRounds?: true
   concurrency?: true
   review?: true
+  interviewModel?: true
+  interviewEffort?: true
   updatedAt?: true
   _all?: true
 }
@@ -225,6 +237,8 @@ export type StudioSettingGroupByOutputType = {
   gateRounds: number
   concurrency: number
   review: boolean
+  interviewModel: string | null
+  interviewEffort: string | null
   updatedAt: Date
   _count: StudioSettingCountAggregateOutputType | null
   _avg: StudioSettingAvgAggregateOutputType | null
@@ -259,6 +273,8 @@ export type StudioSettingWhereInput = {
   gateRounds?: Prisma.IntFilter<"StudioSetting"> | number
   concurrency?: Prisma.IntFilter<"StudioSetting"> | number
   review?: Prisma.BoolFilter<"StudioSetting"> | boolean
+  interviewModel?: Prisma.StringNullableFilter<"StudioSetting"> | string | null
+  interviewEffort?: Prisma.StringNullableFilter<"StudioSetting"> | string | null
   updatedAt?: Prisma.DateTimeFilter<"StudioSetting"> | Date | string
 }
 
@@ -270,7 +286,10 @@ export type StudioSettingOrderByWithRelationInput = {
   gateRounds?: Prisma.SortOrder
   concurrency?: Prisma.SortOrder
   review?: Prisma.SortOrder
+  interviewModel?: Prisma.SortOrderInput | Prisma.SortOrder
+  interviewEffort?: Prisma.SortOrderInput | Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  _relevance?: Prisma.StudioSettingOrderByRelevanceInput
 }
 
 export type StudioSettingWhereUniqueInput = Prisma.AtLeast<{
@@ -284,6 +303,8 @@ export type StudioSettingWhereUniqueInput = Prisma.AtLeast<{
   gateRounds?: Prisma.IntFilter<"StudioSetting"> | number
   concurrency?: Prisma.IntFilter<"StudioSetting"> | number
   review?: Prisma.BoolFilter<"StudioSetting"> | boolean
+  interviewModel?: Prisma.StringNullableFilter<"StudioSetting"> | string | null
+  interviewEffort?: Prisma.StringNullableFilter<"StudioSetting"> | string | null
   updatedAt?: Prisma.DateTimeFilter<"StudioSetting"> | Date | string
 }, "id">
 
@@ -295,6 +316,8 @@ export type StudioSettingOrderByWithAggregationInput = {
   gateRounds?: Prisma.SortOrder
   concurrency?: Prisma.SortOrder
   review?: Prisma.SortOrder
+  interviewModel?: Prisma.SortOrderInput | Prisma.SortOrder
+  interviewEffort?: Prisma.SortOrderInput | Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.StudioSettingCountOrderByAggregateInput
   _avg?: Prisma.StudioSettingAvgOrderByAggregateInput
@@ -314,6 +337,8 @@ export type StudioSettingScalarWhereWithAggregatesInput = {
   gateRounds?: Prisma.IntWithAggregatesFilter<"StudioSetting"> | number
   concurrency?: Prisma.IntWithAggregatesFilter<"StudioSetting"> | number
   review?: Prisma.BoolWithAggregatesFilter<"StudioSetting"> | boolean
+  interviewModel?: Prisma.StringNullableWithAggregatesFilter<"StudioSetting"> | string | null
+  interviewEffort?: Prisma.StringNullableWithAggregatesFilter<"StudioSetting"> | string | null
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"StudioSetting"> | Date | string
 }
 
@@ -325,6 +350,8 @@ export type StudioSettingCreateInput = {
   gateRounds?: number
   concurrency?: number
   review?: boolean
+  interviewModel?: string | null
+  interviewEffort?: string | null
   updatedAt?: Date | string
 }
 
@@ -336,6 +363,8 @@ export type StudioSettingUncheckedCreateInput = {
   gateRounds?: number
   concurrency?: number
   review?: boolean
+  interviewModel?: string | null
+  interviewEffort?: string | null
   updatedAt?: Date | string
 }
 
@@ -347,6 +376,8 @@ export type StudioSettingUpdateInput = {
   gateRounds?: Prisma.IntFieldUpdateOperationsInput | number
   concurrency?: Prisma.IntFieldUpdateOperationsInput | number
   review?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  interviewModel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  interviewEffort?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -358,6 +389,8 @@ export type StudioSettingUncheckedUpdateInput = {
   gateRounds?: Prisma.IntFieldUpdateOperationsInput | number
   concurrency?: Prisma.IntFieldUpdateOperationsInput | number
   review?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  interviewModel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  interviewEffort?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -369,6 +402,8 @@ export type StudioSettingCreateManyInput = {
   gateRounds?: number
   concurrency?: number
   review?: boolean
+  interviewModel?: string | null
+  interviewEffort?: string | null
   updatedAt?: Date | string
 }
 
@@ -380,6 +415,8 @@ export type StudioSettingUpdateManyMutationInput = {
   gateRounds?: Prisma.IntFieldUpdateOperationsInput | number
   concurrency?: Prisma.IntFieldUpdateOperationsInput | number
   review?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  interviewModel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  interviewEffort?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -391,7 +428,15 @@ export type StudioSettingUncheckedUpdateManyInput = {
   gateRounds?: Prisma.IntFieldUpdateOperationsInput | number
   concurrency?: Prisma.IntFieldUpdateOperationsInput | number
   review?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  interviewModel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  interviewEffort?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+}
+
+export type StudioSettingOrderByRelevanceInput = {
+  fields: Prisma.StudioSettingOrderByRelevanceFieldEnum | Prisma.StudioSettingOrderByRelevanceFieldEnum[]
+  sort: Prisma.SortOrder
+  search: string
 }
 
 export type StudioSettingCountOrderByAggregateInput = {
@@ -402,6 +447,8 @@ export type StudioSettingCountOrderByAggregateInput = {
   gateRounds?: Prisma.SortOrder
   concurrency?: Prisma.SortOrder
   review?: Prisma.SortOrder
+  interviewModel?: Prisma.SortOrder
+  interviewEffort?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
 
@@ -422,6 +469,8 @@ export type StudioSettingMaxOrderByAggregateInput = {
   gateRounds?: Prisma.SortOrder
   concurrency?: Prisma.SortOrder
   review?: Prisma.SortOrder
+  interviewModel?: Prisma.SortOrder
+  interviewEffort?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
 
@@ -433,6 +482,8 @@ export type StudioSettingMinOrderByAggregateInput = {
   gateRounds?: Prisma.SortOrder
   concurrency?: Prisma.SortOrder
   review?: Prisma.SortOrder
+  interviewModel?: Prisma.SortOrder
+  interviewEffort?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
 
@@ -455,6 +506,8 @@ export type StudioSettingSelect<ExtArgs extends runtime.Types.Extensions.Interna
   gateRounds?: boolean
   concurrency?: boolean
   review?: boolean
+  interviewModel?: boolean
+  interviewEffort?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["studioSetting"]>
 
@@ -468,10 +521,12 @@ export type StudioSettingSelectScalar = {
   gateRounds?: boolean
   concurrency?: boolean
   review?: boolean
+  interviewModel?: boolean
+  interviewEffort?: boolean
   updatedAt?: boolean
 }
 
-export type StudioSettingOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "turns" | "costUsd" | "minutes" | "gateRounds" | "concurrency" | "review" | "updatedAt", ExtArgs["result"]["studioSetting"]>
+export type StudioSettingOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "turns" | "costUsd" | "minutes" | "gateRounds" | "concurrency" | "review" | "interviewModel" | "interviewEffort" | "updatedAt", ExtArgs["result"]["studioSetting"]>
 
 export type $StudioSettingPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "StudioSetting"
@@ -487,6 +542,14 @@ export type $StudioSettingPayload<ExtArgs extends runtime.Types.Extensions.Inter
      * A visual-review round after the crawls (slower; off by default for speed).
      */
     review: boolean
+    /**
+     * The model the interview runs on, chosen in Settings (one Studio can price); null means the environment's STUDIO_MODEL_INTERVIEW.
+     */
+    interviewModel: string | null
+    /**
+     * The interview's effort (low, medium, high, xhigh or max), chosen in Settings; null means the environment's STUDIO_EFFORT_INTERVIEW.
+     */
+    interviewEffort: string | null
     updatedAt: Date
   }, ExtArgs["result"]["studioSetting"]>
   composites: {}
@@ -864,6 +927,8 @@ export interface StudioSettingFieldRefs {
   readonly gateRounds: Prisma.FieldRef<"StudioSetting", 'Int'>
   readonly concurrency: Prisma.FieldRef<"StudioSetting", 'Int'>
   readonly review: Prisma.FieldRef<"StudioSetting", 'Boolean'>
+  readonly interviewModel: Prisma.FieldRef<"StudioSetting", 'String'>
+  readonly interviewEffort: Prisma.FieldRef<"StudioSetting", 'String'>
   readonly updatedAt: Prisma.FieldRef<"StudioSetting", 'DateTime'>
 }
     

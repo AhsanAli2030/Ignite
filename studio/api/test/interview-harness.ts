@@ -15,8 +15,8 @@ import type { InterviewEvent } from '../src/studio/shared';
 const src = (f: string) => path.resolve(import.meta.dir, '../src/studio', f);
 
 /** What the stubbed interviewer prints, and what it was started with. `hang`: it never ends until it is stopped (a run that takes too long). */
-export const run = { lines: [] as object[], started: [] as { args: string[]; input: Record<string, unknown> }[], problem: null as string | null, hang: false, release: undefined as (() => void) | undefined, feeds: [] as ((l: object) => void)[], killed: 0 };
-export const reset = () => Object.assign(run, { lines: [], started: [], problem: null, hang: false, release: undefined, feeds: [], killed: 0 });
+export const run = { lines: [] as object[], started: [] as { args: string[]; input: Record<string, unknown>; env?: NodeJS.ProcessEnv }[], chosen: {} as NodeJS.ProcessEnv, problem: null as string | null, hang: false, release: undefined as (() => void) | undefined, feeds: [] as ((l: object) => void)[], killed: 0 };
+export const reset = () => Object.assign(run, { lines: [], started: [], chosen: {}, problem: null, hang: false, release: undefined, feeds: [], killed: 0 });
 
 let InterviewService: typeof import('../src/studio/interview.service').InterviewService;
 let SiteInterviewService: typeof import('../src/studio/site/site-interview.service').SiteInterviewService;
@@ -32,8 +32,8 @@ export async function install() {
   mock.module(src('proc'), () => ({
     ...proc,
     killGroup: async () => { run.killed++; run.release?.(); },
-    spawnGroup: (_cmd: string, args: string[], opts: { onLine?: (l: string) => void }) => {
-      run.started.push({ args, input: JSON.parse(readFileSync(args[args.indexOf('--input') + 1], 'utf8')) });   // the file is gone when the run ends
+    spawnGroup: (_cmd: string, args: string[], opts: { onLine?: (l: string) => void; env?: NodeJS.ProcessEnv }) => {
+      run.started.push({ args, input: JSON.parse(readFileSync(args[args.indexOf('--input') + 1], 'utf8')), env: opts.env });   // the file is gone when the run ends
       run.feeds.push((l) => opts.onLine?.(JSON.stringify(l)));   // a line the run prints later: run.feeds[n](line) for the nth run
       for (const l of run.lines) opts.onLine?.(JSON.stringify(l));
       return { child: { pid: 1 }, done: run.hang ? new Promise<number>((done) => { run.release = () => done(143); }) : Promise.resolve(0) };
@@ -78,12 +78,13 @@ export function world(kind: 'APP' | 'SITE', rows: ReturnType<typeof msg>[], data
     project: { update: async (a: unknown) => { w.projectUpdates.push(a); } },
   };
   const usage = { record: async (a: { label: string }) => { w.usage.push(a); } };
+  const settings = { interviewEnv: async () => run.chosen };   // what Settings chose for the interview: a test sets run.chosen
   const projects = new ProjectsService(prisma as never, {} as never, usage as never, new InterviewRuns());
   const sites = new SiteService(prisma as never, projects, new AssetsService());
   const project = { id: 'p1', slug: kind === 'APP' ? 'editapp' : 'editsite', name: 'P', oneLiner: 'one line', kind } as never;
   /** The service under test; `limitMs` shortens how long a run may take. */
   const svc = (limitMs?: number) => {
-    const s = kind === 'APP' ? new InterviewService(prisma as never, projects, usage as never) : new SiteInterviewService(prisma as never, projects, sites, usage as never);
+    const s = kind === 'APP' ? new InterviewService(prisma as never, projects, usage as never, settings as never) : new SiteInterviewService(prisma as never, projects, sites, usage as never, settings as never);
     return limitMs ? Object.assign(s, { limitMs }) : s;
   };
   return Object.assign(w, { project, svc });

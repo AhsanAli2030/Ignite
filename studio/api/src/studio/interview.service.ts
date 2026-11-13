@@ -9,6 +9,7 @@ import { InterviewError, saveTurn } from './interview-error';
 import { INTERVIEWER_ENTRY, REPO, claudeChildEnv, claudeProblem } from './paths';
 import { killGroup, spawnGroup } from './proc';
 import { FIRST_QUESTION, ProjectsService } from './projects.service';
+import { SettingsService } from './settings.service';
 import { DIMENSIONS, INTERVIEW_TURN_LIMIT_MS, coverage, patchOfEvent, stageOf, type BriefPatch, type DimensionKey, type InterviewEvent, type ModelSpend } from './shared';
 import { UsageService } from './usage.service';
 
@@ -39,7 +40,7 @@ type Asked = AskedOf<DimensionKey>;
 export class InterviewService {
   private readonly log = new Logger('Interview');
 
-  constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService) {}
+  constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService, private readonly settings: SettingsService) {}
 
   /** How long a run may take before it is stopped (a field so a test can shorten it). */
   private readonly limitMs = INTERVIEW_TURN_LIMIT_MS;
@@ -59,6 +60,7 @@ export class InterviewService {
    * A hook that throws stops the run and is thrown from here.
    */
   private async run(project: ProjectRow, input: object, args: string[], label: string, again: string, emit: (e: InterviewEvent) => void, signal?: AbortSignal, hooks: Hooks<Asked> = {}) {
+    const chosen = await this.settings.interviewEnv();   // the model and effort chosen in Settings, when it has any
     const dir = mkdtempSync(path.join(tmpdir(), 'studio-turn-'));
     const file = path.join(dir, 'input.json');
     writeFileSync(file, JSON.stringify(input));
@@ -67,7 +69,7 @@ export class InterviewService {
     const queued = hookChain(hooks, () => stop(), signal, (why) => this.log.warn(`interview for ${project.slug}: ${why}`));
     const run = spawnGroup('bun', [INTERVIEWER_ENTRY, '--input', file, ...args], {
       cwd: REPO,
-      env: claudeChildEnv(true),
+      env: { ...claudeChildEnv(true), ...chosen },
       onLine: (line) => {
         let e: Record<string, unknown>;
         try { e = JSON.parse(line); } catch { return; }

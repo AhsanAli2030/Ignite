@@ -1287,6 +1287,8 @@ export const StudioSettingScalarFieldEnum = {
   gateRounds: 'gateRounds',
   concurrency: 'concurrency',
   review: 'review',
+  interviewModel: 'interviewModel',
+  interviewEffort: 'interviewEffort',
   updatedAt: 'updatedAt'
 } as const
 
@@ -1438,6 +1440,14 @@ export const ArtifactOrderByRelevanceFieldEnum = {
 } as const
 
 export type ArtifactOrderByRelevanceFieldEnum = (typeof ArtifactOrderByRelevanceFieldEnum)[keyof typeof ArtifactOrderByRelevanceFieldEnum]
+
+
+export const StudioSettingOrderByRelevanceFieldEnum = {
+  interviewModel: 'interviewModel',
+  interviewEffort: 'interviewEffort'
+} as const
+
+export type StudioSettingOrderByRelevanceFieldEnum = (typeof StudioSettingOrderByRelevanceFieldEnum)[keyof typeof StudioSettingOrderByRelevanceFieldEnum]
 
 
 

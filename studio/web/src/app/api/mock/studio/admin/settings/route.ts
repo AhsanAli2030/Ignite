@@ -1,6 +1,6 @@
 import { bad, mockRoute, ok } from '../../_lib';
-import { LIMIT_RANGES, clampLimit } from 'studio-shared';
-import { db, settingsView } from '@/lib/mock/studio/store';
+import { LIMIT_RANGES, clampLimit, readInterviewPatch } from 'studio-shared';
+import { SERVER_INTERVIEW, db, settingsView } from '@/lib/mock/studio/store';
 
 export const GET = mockRoute(async () => {
   return ok(settingsView());
@@ -8,9 +8,16 @@ export const GET = mockRoute(async () => {
 
 /** Like studio/api settings.service `update`: a number outside what is kept saves as the nearest one that is. */
 export const PATCH = mockRoute(async (req: Request) => {
-  const body = (await req.json().catch(() => null)) as { limits?: Record<string, unknown>; concurrency?: unknown; review?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { limits?: Record<string, unknown>; concurrency?: unknown; review?: unknown; interview?: unknown } | null;
   if (!body || typeof body !== 'object') return bad('Send the settings to change');
+  const chosen = readInterviewPatch(body.interview);
+  if (chosen.error !== undefined) return bad(chosen.error);   // before anything is saved, as the API does
   const s = db().settings;
+  for (const k of ['model', 'effort'] as const) {
+    if (chosen.patch[k] === undefined) continue;
+    s.interview[k] = chosen.patch[k] ?? SERVER_INTERVIEW[k];
+    s.interview.set[k] = chosen.patch[k] !== null;
+  }
   const l = body.limits ?? {};
   s.limits.turns = clampLimit(l.turns, LIMIT_RANGES.turns) ?? s.limits.turns;
   s.limits.minutes = clampLimit(l.minutes, LIMIT_RANGES.minutes) ?? s.limits.minutes;

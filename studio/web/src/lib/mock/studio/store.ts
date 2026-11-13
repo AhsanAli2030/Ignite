@@ -2,7 +2,7 @@
  * In-memory state behind the mock routes (one copy per dev server, kept on globalThis so hot reload
  * doesn't reset it). Job progress is derived from the wall clock against a recorded script.
  */
-import { ASSET_PENDING, applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type SpecCurrent, type SpecVersion, type StoredJobEvent, type VersionJob, type VersionRefusal } from 'studio-shared';
+import { ASSET_PENDING, PRICED_MODELS, applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type SpecCurrent, type SpecVersion, type StoredJobEvent, type VersionJob, type VersionRefusal } from 'studio-shared';
 import { ACCENTS, BRIEFS, TRANSCRIPTS, harbourMid } from './fixtures';
 import { messagesOf, seededAs, startedAs } from './previews';
 import { DOCS, buildRun, changeRun, failingRun, harbourChanges, passingRun, scriptLength, specRun, type Scripted } from './job-scripts';
@@ -46,6 +46,9 @@ type State = Bag & {
   seq: number;
 };
 
+/** What the server's own settings say the interview uses (STUDIO_MODEL_INTERVIEW, STUDIO_EFFORT_INTERVIEW in .env.example): what a cleared choice goes back to. */
+export const SERVER_INTERVIEW = { model: 'claude-sonnet-5-5', effort: 'medium' };
+
 const H = 3600_000;
 const iso = (t: number) => new Date(t).toISOString();
 
@@ -57,6 +60,7 @@ function seed(): State {
     limits: { turns: 120, costUsd: 12, minutes: 45, gateRounds: 3 },
     concurrency: 2,
     review: false,
+    interview: { ...SERVER_INTERVIEW, models: PRICED_MODELS, set: { model: false, effort: false } },
     image: { tag: 'codecraft-builder:7f3c2e1', builtAt: iso(now - 26 * H) },
   } };
   const add = (slug: string, name: string, ageH: number, opts: { archived?: boolean; upFor?: number; changedAgoH?: number } = {}) => {

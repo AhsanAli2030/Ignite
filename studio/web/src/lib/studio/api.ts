@@ -8,7 +8,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
-import type { AssetView, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, StoredJobEvent } from 'studio-shared';
+import type { AssetView, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, InterviewPatch, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, StoredJobEvent } from 'studio-shared';
 import { containerSchema, settingsSchema } from '@/lib/mock/studio/schemas';
 import type { BriefVersion, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
 import { outboxMessageSchema, siteBriefVersionSchema, siteViewSchema, type SiteBriefVersion, type SiteView } from '@/lib/mock/studio/site/schemas';
@@ -455,7 +455,7 @@ export function useWakePreview(slug: string) {
   });
 }
 
-export type SettingsPatch = { limits?: Partial<Settings['limits']>; concurrency?: number; review?: boolean };
+export type SettingsPatch = { limits?: Partial<Settings['limits']>; concurrency?: number; review?: boolean; interview?: InterviewPatch };
 
 /**
  * Changes settings. Only what was sent is taken from the answer, so two writes to different settings that cross on the way
@@ -475,6 +475,11 @@ export function useUpdateSettings() {
         if (body.limits) next.limits = { ...old.limits, ...Object.fromEntries(Object.keys(body.limits).map((k) => [k, s.limits[k as keyof Settings['limits']]])) };
         if (body.concurrency !== undefined) next.concurrency = s.concurrency;
         if (body.review !== undefined) next.review = s.review;
+        // the model and the effort are separate writes: each takes only its own part of the answer
+        if (body.interview) {
+          next.interview = { ...old.interview, models: s.interview.models, set: { ...old.interview.set } };
+          for (const k of ['model', 'effort'] as const) if (body.interview[k] !== undefined) { next.interview[k] = s.interview[k]; next.interview.set[k] = s.interview.set[k]; }
+        }
         return next;
       }),
     // whatever happened, the next read tells the truth (a write that failed may still have landed)

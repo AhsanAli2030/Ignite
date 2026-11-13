@@ -216,13 +216,17 @@ model Artifact {
 
 /// One row (id = 1): build limits and concurrency, edited on the Settings screen.
 model StudioSetting {
-  id          Int      @id @default(1)
-  turns       Int      @default(120)
-  costUsd     Decimal  @default(12) @db.Decimal(10, 2)
-  minutes     Int      @default(45)
-  gateRounds  Int      @default(3)
-  concurrency Int      @default(1)
+  id              Int      @id @default(1)
+  turns           Int      @default(120)
+  costUsd         Decimal  @default(12) @db.Decimal(10, 2)
+  minutes         Int      @default(45)
+  gateRounds      Int      @default(3)
+  concurrency     Int      @default(1)
   /// A visual-review round after the crawls (slower; off by default for speed).
-  review      Boolean  @default(false)
-  updatedAt   DateTime @updatedAt
+  review          Boolean  @default(false)
+  /// The model the interview runs on, chosen in Settings (one Studio can price); null means the environment's STUDIO_MODEL_INTERVIEW.
+  interviewModel  String?
+  /// The interview's effort (low, medium, high, xhigh or max), chosen in Settings; null means the environment's STUDIO_EFFORT_INTERVIEW.
+  interviewEffort String?
+  updatedAt       DateTime @updatedAt
 }

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
 import { loadFailed, staleFailed } from './failure';
-import { LIMITS, builtAgo, limitError, sameAs, saveFailed, uptime } from './settings';
+import { LIMITS, builtAgo, limitError, refusedOrFailed, sameAs, saveFailed, uptime } from './settings';
 
 const L = Object.fromEntries(LIMITS.map((l) => [l.key, l]));
 
@@ -38,6 +38,15 @@ test('every failure is one sentence that never carries the API’s words', () =>
   expect(loadFailed(new DOMException('aborted', 'AbortError'), 'Settings')).toBe('Settings couldn’t be loaded because Studio isn’t answering.');
   expect(loadFailed(new DOMException('signal timed out', 'TimeoutError'), 'Settings')).toBe('Settings couldn’t be loaded because Studio isn’t answering.');
   expect(loadFailed({ status: 500 }, 'Running previews')).toBe('Running previews couldn’t be loaded.');
+});
+
+test('a setting the server checks says the server’s reason when it gave one, and the usual sentence otherwise', () => {
+  const sentence = 'Studio can’t price that model, so the interview can’t use it. Choose one from the list.';
+  expect(refusedOrFailed({ status: 400, message: sentence }, 'The interview model', 'it’s still Sonnet 5.5')).toBe(sentence);
+  expect(refusedOrFailed({ status: 400, message: 'Request failed (400)' }, 'The interview model', 'it’s still Sonnet 5.5')).toBe('The interview model couldn’t be saved, so it’s still Sonnet 5.5.');
+  expect(refusedOrFailed({ status: 500, message: 'P2002 unique constraint, really' }, 'The interview model', 'it’s still Sonnet 5.5')).toBe('The interview model couldn’t be saved, so it’s still Sonnet 5.5.');
+  expect(refusedOrFailed({ status: 403, message: 'Forbidden resource' }, 'The interview model', 'x')).toBe('Only admins can do that.');
+  expect(refusedOrFailed({ status: 0 }, 'The interview model', 'it’s still Sonnet 5.5')).toBe('Studio couldn’t be reached, so it’s still Sonnet 5.5.');
 });
 
 test('what stays on screen after a failed refresh says it may be out of date', () => {
