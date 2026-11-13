@@ -47,7 +47,7 @@ type State = Bag & {
 };
 
 /** What the server's own settings say the interview uses (STUDIO_MODEL_INTERVIEW, STUDIO_EFFORT_INTERVIEW in .env.example): what a cleared choice goes back to. */
-export const SERVER_INTERVIEW = { model: 'claude-sonnet-5-5', effort: 'medium' };
+const SERVER_INTERVIEW = { model: 'claude-sonnet-5-5', effort: 'medium' };
 
 const H = 3600_000;
 const iso = (t: number) => new Date(t).toISOString();
@@ -60,7 +60,7 @@ function seed(): State {
     limits: { turns: 120, costUsd: 12, minutes: 45, gateRounds: 3 },
     concurrency: 2,
     review: false,
-    interview: { ...SERVER_INTERVIEW, models: PRICED_MODELS, set: { model: false, effort: false } },
+    interview: { ...SERVER_INTERVIEW, env: { ...SERVER_INTERVIEW }, models: PRICED_MODELS, set: { model: false, effort: false } },
     image: { tag: 'codecraft-builder:7f3c2e1', builtAt: iso(now - 26 * H) },
   } };
   const add = (slug: string, name: string, ageH: number, opts: { archived?: boolean; upFor?: number; changedAgoH?: number } = {}) => {

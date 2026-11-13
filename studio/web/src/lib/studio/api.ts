@@ -477,7 +477,7 @@ export function useUpdateSettings() {
         if (body.review !== undefined) next.review = s.review;
         // the model and the effort are separate writes: each takes only its own part of the answer
         if (body.interview) {
-          next.interview = { ...old.interview, models: s.interview.models, set: { ...old.interview.set } };
+          next.interview = { ...old.interview, env: s.interview.env, models: s.interview.models, set: { ...old.interview.set } };
           for (const k of ['model', 'effort'] as const) if (body.interview[k] !== undefined) { next.interview[k] = s.interview[k]; next.interview.set[k] = s.interview.set[k]; }
         }
         return next;

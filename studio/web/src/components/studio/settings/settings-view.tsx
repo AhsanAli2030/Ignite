@@ -66,17 +66,21 @@ function Row({ label, htmlFor, name, hint, hintId, error, errorId, children, ...
 /** How Studio reaches Claude, as the "Billed to" row says it. */
 const REACH = { subscription: 'Claude subscription', 'api-key': 'API key', 'interview-key': 'Claude subscription, interview on an API key' } as const;
 
-/** One row with a choice (Kiln SettingsRow, Select): a real select that applies as it changes. A value that is not among the choices (the server's own, not priced) is shown, and cannot be picked again. */
-function ChoiceRow({ label, name, id, value, choices, disabled, onPick }: {
-  label: string; name: string; id: string; value: string | undefined; choices: { value: string; label: string }[]; disabled: boolean; onPick: (v: string) => void;
+/**
+ * One row with a choice (Kiln SettingsRow, Select): a real select that applies as it changes. Its first choice, with the value '', is "as the server says"
+ * (it clears the setting; `server` is what that is), selected while Settings holds nothing. A value that is not among the choices (set here, and no
+ * longer priced) is shown, and cannot be picked again.
+ */
+function ChoiceRow({ label, name, id, value, server, choices, disabled, onPick }: {
+  label: string; name: string; id: string; value: string | undefined; server: string; choices: { value: string; label: string }[]; disabled: boolean; onPick: (v: string) => void;
 }) {
-  const unlisted = value !== undefined && !choices.some((c) => c.value === value);
+  const unlisted = !!value && !choices.some((c) => c.value === value);
   return (
     <Row label={label} htmlFor={id} name={name}>
       <span className="k-srow__select">
-        <select className="k-input" id={id} value={value ?? ''} disabled={disabled} onChange={(e) => onPick(e.target.value)}>
-          {value === undefined && <option value="" />}
-          {unlisted && <option value={value} disabled>{value ? modelLabel(value) : 'Not set'}</option>}
+        <select className="k-input s-settings-choice" id={id} value={value ?? ''} disabled={disabled} onChange={(e) => onPick(e.target.value)}>
+          <option value="">{value === undefined ? '' : `As the server says (${server})`}</option>
+          {unlisted && <option value={value} disabled>{modelLabel(value)}</option>}
           {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
         </select>
         <Icon name="caret-up-down" size="sm" />
@@ -88,23 +92,26 @@ function ChoiceRow({ label, name, id, value, choices, disabled, onPick }: {
 /** The interview's model and effort: the only part of this section that is set here. Each applies at once; a refusal says why and puts the select back. */
 function InterviewRows({ s }: { s?: Settings }) {
   const write = useUpdateSettings();
-  const [model, setModel] = useAtOnce(s?.interview.model, (v) => write.mutateAsync({ interview: { model: v } }), {
-    done: (v) => `Interview model set to ${modelLabel(v)}`,
-    failed: (e, still) => refusedOrFailed(e, 'The interview model', `it’s still ${modelLabel(still)}`),
+  const iv = s?.interview;
+  const effortLabel = (e: string) => EFFORT_LABEL[e as keyof typeof EFFORT_LABEL] ?? e;
+  // '' is "as the server says": nothing is held in Settings
+  const [model, setModel] = useAtOnce(iv && (iv.set.model ? iv.model : ''), (v) => write.mutateAsync({ interview: { model: v || null } }), {
+    done: (v) => (v ? `Interview model set to ${modelLabel(v)}` : 'Interview model is as the server says'),
+    failed: (e, still) => refusedOrFailed(e, 'The interview model', `it’s still ${still ? modelLabel(still) : 'as the server says'}`),
   });
-  const [level, setLevel] = useAtOnce(s?.interview.effort, (v) => write.mutateAsync({ interview: { effort: v } }), {
-    done: (v) => `Interview effort set to ${EFFORT_LABEL[v as keyof typeof EFFORT_LABEL] ?? v}`,
-    failed: (e, still) => refusedOrFailed(e, 'The interview effort', `it’s still ${EFFORT_LABEL[still as keyof typeof EFFORT_LABEL] ?? still}`),
+  const [level, setLevel] = useAtOnce(iv && (iv.set.effort ? iv.effort : ''), (v) => write.mutateAsync({ interview: { effort: v || null } }), {
+    done: (v) => (v ? `Interview effort set to ${effortLabel(v)}` : 'Interview effort is as the server says'),
+    failed: (e, still) => refusedOrFailed(e, 'The interview effort', `it’s still ${still ? effortLabel(still) : 'as the server says'}`),
   });
   return (
     <>
       <div className="k-sgroup__card">
         <ChoiceRow
-          label="Interview model" name="interview.model" id="set-iv-model" value={model} disabled={!s}
-          choices={(s?.interview.models ?? []).map((m) => ({ value: m, label: modelLabel(m) }))} onPick={(v) => { if (v !== model) setModel(v); }}
+          label="Interview model" name="interview.model" id="set-iv-model" value={model} disabled={!s} server={iv?.env.model ? modelLabel(iv.env.model) : 'not set'}
+          choices={(iv?.models ?? []).map((m) => ({ value: m, label: modelLabel(m) }))} onPick={(v) => { if (v !== model) setModel(v); }}
         />
         <ChoiceRow
-          label="Interview effort" name="interview.effort" id="set-iv-effort" value={level} disabled={!s}
+          label="Interview effort" name="interview.effort" id="set-iv-effort" value={level} disabled={!s} server={iv?.env.effort ? effortLabel(iv.env.effort) : 'not set'}
           choices={EFFORTS.map((e) => ({ value: e, label: EFFORT_LABEL[e] }))} onPick={(v) => { if (v !== level) setLevel(v); }}
         />
       </div>
@@ -119,7 +126,7 @@ function KeyGroup({ s }: { s?: Settings }) {
   // always a hint, so the row is the same height before the data comes and in any mode
   const hint = !s ? <Skel w={140} /> : sub ? 'Not used with a subscription' : s.auth === 'interview-key' ? (missing ? 'The interview waits until a key is added' : 'Used for the interview only') : missing ? 'Builds wait until a key is added' : 'Used for every build';
   return (
-    <Group id="set-key" title="API key" desc={<>Set on the server, not here.<span className="k-srow__tech"> studio/api/.env</span></>}>
+    <Group id="set-key" title="API key" desc={<>Billing and the key are set on the server, not here.<span className="k-srow__tech"> studio/api/.env</span></>}>
       <div className="k-sgroup__card">
         <Row label="Billed to" name="STUDIO_CLAUDE_AUTH">
           <span className="s-settings-value" data-trunc>{s ? REACH[s.auth] : <Skel />}</span>

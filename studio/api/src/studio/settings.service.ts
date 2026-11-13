@@ -25,12 +25,14 @@ export class SettingsService {
     return !!anthropicKey();
   }
 
-  /** What the interview will run on: the model and effort chosen in Settings, else the environment's, and which of the two Settings chose. */
+  /** What the interview will run on: the model and effort chosen in Settings, else the environment's (`env`, which a cleared choice goes back to), and which of the two Settings chose. */
   async interview() {
     const r = await this.row();
+    const env = { model: process.env.STUDIO_MODEL_INTERVIEW?.trim() ?? '', effort: process.env.STUDIO_EFFORT_INTERVIEW?.trim() ?? '' };
     return {
-      model: r.interviewModel ?? process.env.STUDIO_MODEL_INTERVIEW?.trim() ?? '',
-      effort: r.interviewEffort ?? process.env.STUDIO_EFFORT_INTERVIEW?.trim() ?? '',
+      model: r.interviewModel ?? env.model,
+      effort: r.interviewEffort ?? env.effort,
+      env,
       models: PRICED_MODELS,
       set: { model: !!r.interviewModel, effort: !!r.interviewEffort },
     };

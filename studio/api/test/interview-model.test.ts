@@ -63,11 +63,11 @@ test('GET reports what the interview will use, which of the two Settings set, an
   Object.assign(process.env, { STUDIO_MODEL_INTERVIEW: 'env-model', STUDIO_EFFORT_INTERVIEW: 'medium' });
   const { svc } = settings();
   let v = (await svc.view()).interview;
-  expect(v).toMatchObject({ model: 'env-model', effort: 'medium', set: { model: false, effort: false } });
+  expect(v).toMatchObject({ model: 'env-model', effort: 'medium', env: { model: 'env-model', effort: 'medium' }, set: { model: false, effort: false } });
   expect(v.models).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
   await svc.update({ interview: { model: 'claude-haiku-5-5' } });
   v = (await svc.view()).interview;
-  expect(v).toMatchObject({ model: 'claude-haiku-5-5', effort: 'medium', set: { model: true, effort: false } });
+  expect(v).toMatchObject({ model: 'claude-haiku-5-5', effort: 'medium', env: { model: 'env-model', effort: 'medium' }, set: { model: true, effort: false } });   // the server's own stays what it is
   await svc.update({ interview: { effort: 'xhigh' } });
   expect((await svc.view()).interview).toMatchObject({ model: 'claude-haiku-5-5', effort: 'xhigh', set: { model: true, effort: true } });
 });

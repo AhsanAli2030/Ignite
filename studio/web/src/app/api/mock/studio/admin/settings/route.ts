@@ -1,6 +1,6 @@
 import { bad, mockRoute, ok } from '../../_lib';
 import { LIMIT_RANGES, clampLimit, readInterviewPatch } from 'studio-shared';
-import { SERVER_INTERVIEW, db, settingsView } from '@/lib/mock/studio/store';
+import { db, settingsView } from '@/lib/mock/studio/store';
 
 export const GET = mockRoute(async () => {
   return ok(settingsView());
@@ -15,7 +15,7 @@ export const PATCH = mockRoute(async (req: Request) => {
   const s = db().settings;
   for (const k of ['model', 'effort'] as const) {
     if (chosen.patch[k] === undefined) continue;
-    s.interview[k] = chosen.patch[k] ?? SERVER_INTERVIEW[k];
+    s.interview[k] = chosen.patch[k] ?? s.interview.env[k];
     s.interview.set[k] = chosen.patch[k] !== null;
   }
   const l = body.limits ?? {};

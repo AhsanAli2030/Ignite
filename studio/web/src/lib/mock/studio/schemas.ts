@@ -131,8 +131,8 @@ export const settingsSchema = z.object({
   concurrency: z.number(),
   /** A visual-review round after the crawls (slower). */
   review: z.boolean().default(false),
-  /** What the interview will use (the setting, else the server's), the model ids Studio can price, and which of the two Settings holds. */
-  interview: z.object({ model: z.string(), effort: z.string(), models: z.string().array(), set: z.object({ model: z.boolean(), effort: z.boolean() }) }),
+  /** What the interview will use (the setting, else the server's own, `env`), the model ids Studio can price, and which of the two Settings holds. */
+  interview: z.object({ model: z.string(), effort: z.string(), env: z.object({ model: z.string(), effort: z.string() }), models: z.string().array(), set: z.object({ model: z.boolean(), effort: z.boolean() }) }),
   image: z.object({ tag: z.string(), builtAt: z.string() }),
 });
 

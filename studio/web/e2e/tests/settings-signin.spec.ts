@@ -11,7 +11,7 @@ const API = 'http://127.0.0.1:3299/apis/v1';   // NEXT_PUBLIC_API_URL in playwri
 const H = 3_600_000;
 
 /** What the mock starts with (store.ts seed). */
-const SETTINGS = { apiKeyPresent: true, auth: 'subscription', limits: { turns: 120, costUsd: 12, minutes: 45, gateRounds: 3 }, concurrency: 2, review: false, interview: { model: 'claude-sonnet-5-5', effort: 'medium', models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], set: { model: false, effort: false } }, image: { tag: 'codecraft-builder:7f3c2e1', builtAt: '' } };
+const SETTINGS = { apiKeyPresent: true, auth: 'subscription', limits: { turns: 120, costUsd: 12, minutes: 45, gateRounds: 3 }, concurrency: 2, review: false, interview: { model: 'claude-sonnet-5-5', effort: 'medium', env: { model: 'claude-sonnet-5-5', effort: 'medium' }, models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], set: { model: false, effort: false } }, image: { tag: 'codecraft-builder:7f3c2e1', builtAt: '' } };
 const reset = async (request: APIRequestContext) => {
   expect((await request.patch(`${MOCK}/admin/settings`, { data: { limits: SETTINGS.limits, concurrency: 2, review: false, interview: { model: null, effort: null } } })).ok()).toBe(true);
   // the previews as the mock seeds them (settings.html): Tidemark running, Atelier Tejo idle; both up
@@ -402,11 +402,13 @@ test.describe('Settings', () => {
       const rows = group(page, 'API key').locator('.k-srow');
       await expect(rows.nth(2).locator('.k-srow__label')).toHaveText(/^Interview model/);
       await expect(rows.nth(3).locator('.k-srow__label')).toHaveText(/^Interview effort/);
-      await expect(ivModel(page)).toHaveValue('claude-sonnet-5-5');
-      await expect(ivModel(page).locator('option:checked')).toHaveText('Sonnet 5.5');
-      await expect(ivModel(page).locator('option')).toHaveText(['Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5']);
-      await expect(ivEffort(page)).toHaveValue('medium');
-      await expect(ivEffort(page).locator('option')).toHaveText(['Low', 'Medium', 'High', 'Extra high', 'Max']);
+      // nothing is held in Settings: "as the server says" is the one selected, and says what the server says
+      await expect(ivModel(page)).toHaveValue('');
+      await expect(ivModel(page).locator('option:checked')).toHaveText('As the server says (Sonnet 5.5)');
+      await expect(ivModel(page).locator('option')).toHaveText(['As the server says (Sonnet 5.5)', 'Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5']);
+      await expect(ivEffort(page)).toHaveValue('');
+      await expect(ivEffort(page).locator('option:checked')).toHaveText('As the server says (Medium)');
+      await expect(ivEffort(page).locator('option')).toHaveText(['As the server says (Medium)', 'Low', 'Medium', 'High', 'Extra high', 'Max']);
       await expect(ivModel(page)).toBeEnabled();
       await expect(group(page, 'API key').getByText(NOTE, { exact: true })).toBeVisible();
       await expect(group(page, 'API key').locator('.k-srow__key').first()).toBeHidden();   // Simple hides the keys…
@@ -444,9 +446,12 @@ test.describe('Settings', () => {
     test('from the keyboard: the arrow keys choose, and it saves at once', async ({ page, request }) => {
       await open(page);
       await ivEffort(page).focus();
-      await page.keyboard.press('ArrowDown');
-      await expect(toasts(page)).toHaveText('Interview effort set to High');
-      expect((await settings(request)).interview.effort).toBe('high');
+      await page.keyboard.press('ArrowDown');   // from "as the server says" to the first choice
+      await expect(toasts(page)).toHaveText('Interview effort set to Low');
+      expect((await settings(request)).interview).toMatchObject({ effort: 'low', set: { effort: true } });
+      await page.keyboard.press('ArrowUp');
+      await expect(toasts(page).last()).toHaveText('Interview effort is as the server says');
+      expect((await settings(request)).interview).toMatchObject({ effort: 'medium', set: { effort: false } });
     });
 
     test('a refused change says the server’s sentence and puts the choice back', async ({ page, request }) => {
@@ -456,7 +461,7 @@ test.describe('Settings', () => {
       await ivModel(page).selectOption('claude-haiku-5-5');
       await expect(toasts(page)).toHaveText(sentence);
       await expect(page.locator('.k-toast')).toHaveAttribute('data-kind', 'error');
-      await expect(ivModel(page)).toHaveValue('claude-sonnet-5-5');
+      await expect(ivModel(page)).toHaveValue('');   // back to what it was: as the server says
       expect((await settings(request)).interview.model).toBe('claude-sonnet-5-5');
       // and it can be tried again
       await page.unroute(`**${MOCK}/admin/settings`);
@@ -466,8 +471,8 @@ test.describe('Settings', () => {
     });
 
     for (const [name, how, words] of [
-      ['a server error', refuse(500), 'The interview effort couldn’t be saved, so it’s still Medium.'],
-      ['no connection', (r: Route) => r.abort('failed'), 'Studio couldn’t be reached, so it’s still Medium.'],
+      ['a server error', refuse(500), 'The interview effort couldn’t be saved, so it’s still as the server says.'],
+      ['no connection', (r: Route) => r.abort('failed'), 'Studio couldn’t be reached, so it’s still as the server says.'],
       ['a refusal that is not the server’s to explain', refuse(403), 'Only admins can do that.'],
     ] as const) {
       test(`an effort that cannot be saved goes back, with one sentence that never carries a framework's words: ${name}`, async ({ page }) => {
@@ -476,7 +481,7 @@ test.describe('Settings', () => {
         await ivEffort(page).selectOption('max');
         await expect(toasts(page)).toHaveText(words);
         await expect(page.getByText('P2002')).toHaveCount(0);
-        await expect(ivEffort(page)).toHaveValue('medium');
+        await expect(ivEffort(page)).toHaveValue('');
       });
     }
 
@@ -491,19 +496,55 @@ test.describe('Settings', () => {
         expect(r.status()).toBe(400);
         expect((await r.json()).message).toBe(words);
       }
-      expect((await settings(request)).interview).toMatchObject({ model: 'claude-sonnet-5-5', set: { model: false, effort: false } });   // nothing was saved
-      expect((await (await patch({ model: 'claude-haiku-5-5', effort: 'low' })).json()).interview).toMatchObject({ model: 'claude-haiku-5-5', effort: 'low', set: { model: true, effort: true } });
+      expect((await settings(request)).interview).toMatchObject({ model: 'claude-sonnet-5-5', env: { model: 'claude-sonnet-5-5', effort: 'medium' }, set: { model: false, effort: false } });   // nothing was saved
+      expect((await (await patch({ model: 'claude-haiku-5-5', effort: 'low' })).json()).interview).toMatchObject({ model: 'claude-haiku-5-5', effort: 'low', env: { model: 'claude-sonnet-5-5', effort: 'medium' }, set: { model: true, effort: true } });
       expect((await (await patch({ model: null, effort: null })).json()).interview).toMatchObject({ model: 'claude-sonnet-5-5', effort: 'medium', set: { model: false, effort: false } });
     });
 
-    test('a model the server uses that Studio cannot price is shown as it is, not as another one', async ({ page }) => {
+    test('a model Studio cannot price is shown as it is, whether the server uses it or Settings holds it, never as another one', async ({ page }) => {
+      let held = false;
       await intercept(page, '/admin/settings', 'GET', async (r) => {
         const real = await (await r.fetch()).json();
-        await r.fulfill({ json: { ...real, interview: { ...real.interview, model: 'a-local-model' } } });
+        const interview = held ? { ...real.interview, model: 'a-local-model', set: { ...real.interview.set, model: true } } : { ...real.interview, model: 'a-local-model', env: { ...real.interview.env, model: 'a-local-model' } };
+        await r.fulfill({ json: { ...real, interview } });
       });
       await open(page);
+      await expect(ivModel(page)).toHaveValue('');
+      await expect(ivModel(page).locator('option:checked')).toHaveText('As the server says (a-local-model)');
+      held = true;
+      await page.reload();
+      await loaded(page);
       await expect(ivModel(page)).toHaveValue('a-local-model');
       await expect(ivModel(page).locator('option:checked')).toHaveText('a-local-model');
+    });
+
+    test('"As the server says" clears the setting, says so, and survives a reload; the selected choice reflects what Settings holds', async ({ page, request }) => {
+      expect((await request.patch(`${MOCK}/admin/settings`, { data: { interview: { model: 'claude-haiku-5-5', effort: 'low' } } })).ok()).toBe(true);
+      const sent = bodies(page, '/admin/settings', 'PATCH');
+      await intercept(page, '/admin/settings', 'PATCH', slow(250));
+      await open(page);
+      await expect(ivModel(page)).toHaveValue('claude-haiku-5-5');
+      await expect(ivModel(page).locator('option:checked')).toHaveText('Haiku 5.5');
+      await expect(ivEffort(page).locator('option:checked')).toHaveText('Low');
+      await ivModel(page).selectOption('');
+      await expect(ivModel(page)).toHaveValue('');   // it moved first
+      expect((await settings(request)).interview.set.model).toBe(true);
+      await expect(toasts(page)).toHaveText('Interview model is as the server says');
+      expect(sent.at(-1)).toEqual({ interview: { model: null } });
+      expect((await settings(request)).interview).toMatchObject({ model: 'claude-sonnet-5-5', effort: 'low', set: { model: false, effort: true } });
+      await expect(ivEffort(page)).toHaveValue('low');   // the effort is its own
+      await page.reload();
+      await loaded(page);
+      await expect(ivModel(page).locator('option:checked')).toHaveText('As the server says (Sonnet 5.5)');
+      await expect(ivEffort(page).locator('option:checked')).toHaveText('Low');
+      await ivEffort(page).selectOption('');
+      await expect(toasts(page).last()).toHaveText('Interview effort is as the server says');
+      expect(sent.at(-1)).toEqual({ interview: { effort: null } });
+      await page.reload();
+      await loaded(page);
+      await expect(ivEffort(page)).toHaveValue('');
+      await expect(ivEffort(page).locator('option:checked')).toHaveText('As the server says (Medium)');
+      expect((await settings(request)).interview.set).toEqual({ model: false, effort: false });
     });
 
     test('at 390 wide the rows move their choice under the words, and nothing pushes the page wider', async ({ page }) => {
