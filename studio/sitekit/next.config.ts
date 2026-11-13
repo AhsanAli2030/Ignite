@@ -22,6 +22,9 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: findWorkspaceRoot(path.dirname(fileURLToPath(import.meta.url))),
   },
+  // `next dev` serves its dev resources only to the hosts it knows (localhost, by default): opened by another name
+  // (a LAN or tailnet host) the page would load and never come to life. DEV_ALLOWED_ORIGINS: those names, comma-separated.
+  allowedDevOrigins: (process.env.DEV_ALLOWED_ORIGINS ?? '').split(',').map((h) => h.trim()).filter(Boolean),
   // An uploaded SVG is a document: opened on its own it would run in this app's origin, so /media is served sandboxed
   // (shown in an <img> it never runs anything either way).
   async headers() {

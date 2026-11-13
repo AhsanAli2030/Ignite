@@ -1,7 +1,12 @@
 import type { Response } from 'express';
 
-export const ACCESS_COOKIE = 'access_token';
-export const REFRESH_COOKIE = 'refresh_token';
+// A host's cookies are shared by all its ports. When several apps are served from
+// one host (a preview beside the tool that made it, two apps on one dev machine),
+// AUTH_COOKIE_PREFIX, from the process environment, gives this app's session
+// cookies a name of their own, so signing in to one does not replace another's.
+const PREFIX = process.env.AUTH_COOKIE_PREFIX ?? '';
+export const ACCESS_COOKIE = `${PREFIX}access_token`;
+export const REFRESH_COOKIE = `${PREFIX}refresh_token`;
 
 // The refresh cookie is scoped to the auth routes only, so it isn't sent on
 // every API call. Path includes the global `/apis/v1` prefix.

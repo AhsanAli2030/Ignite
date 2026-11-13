@@ -14,6 +14,29 @@ const PROBE_MS = 3_000;
 const SNAP_RETRY_MS = 10 * 60_000;
 
 /**
+ * The name people open Studio by: the host of STUDIO_WEB_URL (where Studio's web app runs), and this machine's own "localhost" when that is not set.
+ * A preview is shown in a frame inside Studio's page, and a browser keeps an app's session cookie in a frame only when the frame is the same site as the
+ * page around it: under another name the app's sign-in is answered and its cookie dropped. So a preview is served, and asked for, by the name Studio is.
+ */
+export function previewHost(): string {
+  try {
+    return new URL(process.env.STUDIO_WEB_URL?.trim() ?? '').hostname || 'localhost';
+  } catch {
+    return 'localhost';   // not set, or not an address
+  }
+}
+
+/**
+ * What a preview's processes are told about where they run. `DEV_ALLOWED_ORIGINS`: the host `next dev` is opened by (it serves its dev resources to no host
+ * it was not given, and the page then never comes to life). `AUTH_COOKIE_PREFIX` (an app): a host's cookies are shared by all its ports, so an app's
+ * session cookies carry its own name, and signing in to one preview does not replace Studio's session or another preview's.
+ */
+export const previewEnv = (slug: string, kind: 'app' | 'site'): NodeJS.ProcessEnv => ({
+  DEV_ALLOWED_ORIGINS: previewHost(),
+  ...(kind === 'app' ? { AUTH_COOKIE_PREFIX: `${slug}_` } : {}),
+});
+
+/**
  * Runs generated apps for the Preview tab: `bun --cwd gen-projects/<slug> dev` on the ports the
  * build reserved. Previews stop after 30 idle minutes (lastSeen moves whenever Studio reads the
  * project) and are stopped with the API. A pid file per preview lets a restarted API re-adopt one
@@ -94,7 +117,7 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     const logFile = path.join(previewDir(), `${slug}.log`);
     writeFileSync(logFile, `--- ${new Date().toISOString()} start ${slug} web :${webPort} api :${apiPort}\n`);
     if (!existsSync(path.join(GEN, slug))) return { ok: false, logTail: `gen-projects/${slug} does not exist` };
-    const { child } = spawnGroup('bun', ['--cwd', path.join('gen-projects', slug), 'dev'], { cwd: REPO, log: logFile });
+    const { child } = spawnGroup('bun', ['--cwd', path.join('gen-projects', slug), 'dev'], { cwd: REPO, log: logFile, env: previewEnv(slug, 'app') });
     const p: Preview = { slug, pid: child.pid!, webPort, apiPort, startedAt: Date.now(), lastSeen: Date.now() };
     this.running.set(slug, p);
     writeFileSync(path.join(previewDir(), `${slug}.json`), JSON.stringify(p));
@@ -121,7 +144,7 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     writeFileSync(logFile, `--- ${new Date().toISOString()} start site ${slug} web :${webPort}\n`);
     if (!existsSync(path.join(GEN_SITES, slug))) return { ok: false, logTail: `gen-sites/${slug} does not exist` };
     if (await listening(webPort)) return { ok: false, logTail: `Something else is already using port ${webPort}.` };
-    const { child } = spawnGroup('bun', ['--cwd', path.join('gen-sites', slug), 'dev'], { cwd: REPO, log: logFile, env: { STUDIO_PREVIEW: '1' } });
+    const { child } = spawnGroup('bun', ['--cwd', path.join('gen-sites', slug), 'dev'], { cwd: REPO, log: logFile, env: { STUDIO_PREVIEW: '1', ...previewEnv(slug, 'site') } });
     const p: Preview = { slug, pid: child.pid!, webPort, apiPort: 0, startedAt: Date.now(), lastSeen: Date.now() };
     this.running.set(slug, p);
     writeFileSync(path.join(previewDir(), `${slug}.json`), JSON.stringify(p));

@@ -22,12 +22,32 @@ interface ApiError {
     errors?: Record<string, string[]>;
 }
 
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * The API's address as this page should ask for it. "localhost" in the configured address means the machine
+ * that serves the app; a browser that opened the page by another name (a LAN or tailnet host) reaches that
+ * machine by that name, and only then is the session cookie the API sets same-site with the page (asked by
+ * "localhost" from such a page, the browser drops it). An address that names a real host is left as it is.
+ */
+export function apiBase(configured: string, pageHost: string | undefined = typeof window === 'undefined' ? undefined : window.location.hostname): string {
+    if (!pageHost || LOOPBACK.has(pageHost)) return configured;
+    try {
+        const url = new URL(configured);
+        if (!LOOPBACK.has(url.hostname)) return configured;
+        url.hostname = pageHost;
+        return url.toString().replace(/\/+$/, '');
+    } catch {
+        return configured;
+    }
+}
+
 class ApiClient {
     private baseUrl: string;
     private refreshInFlight: Promise<boolean> | null = null;
 
     constructor(baseUrl: string = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000') {
-        this.baseUrl = baseUrl;
+        this.baseUrl = apiBase(baseUrl);
     }
 
     private clearAuthAndRedirect(): void {

@@ -8,7 +8,7 @@ import { GEN, GEN_SITES, NAMER_ENTRY, REPO, SITE_SPECS, SPECS, claudeChildEnv, c
 import { parsePatches, refuseChange, writeBrief } from './brief-write';
 import { InterviewRuns } from './interview-runs';
 import { PictureCache } from './pictures';
-import { PreviewService } from './preview.service';
+import { PreviewService, previewHost } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
 import { DEPTHS, PROJECT_ARCHIVED, applyPatch, briefReady, briefSchema, coverage, emptyBrief, emptySiteBrief, lint, questionsLeft, readAskDetails, readAskLead, readEffects, readInterview, siteBriefSchema, siteCoverage, siteReady, type AnswerEffects, type Brief, type BriefPatch, type ModelSpend, type TilePicture } from './shared';
 import { UsageService } from './usage.service';
@@ -169,7 +169,7 @@ export class ProjectsService implements OnModuleInit {
       spec: lastSpec ? { jobId: lastSpec.id, number: lastSpec.number, status: lastSpec.status, approvedAt: iso(lastSpec.approvedAt), editing: !!lastSpec.prompt } : null,
       // older projects were built before the Spec stage: their build stands for an approved spec
       briefReady, briefApproved, specApproved: specs.some((j) => j.approvedAt) || builds.length > 0,
-      preview: passed ? { webUrl: `http://localhost:${passed.webPort}`, awake, logins: p.kind === 'SITE' ? [] : this.logins(p.slug) } : null,
+      preview: passed ? { webUrl: `http://${previewHost()}:${passed.webPort}`, awake, logins: p.kind === 'SITE' ? [] : this.logins(p.slug) } : null,
       thumb: thumb ? `/studio/projects/${p.slug}/thumb?v=${thumb.version}` : null,
       thinking: run === 'opening' || run === 'turn',   // an edit is read quietly: it asks nothing
       costUsd: cache?.costUsd ?? (await this.usage.totals([p.id])).get(p.id) ?? 0,
