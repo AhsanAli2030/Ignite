@@ -1,0 +1,520 @@
+/**
+ * Studio's live creature: `live()` returns an object with the same members and promise results as Kiln's `Cinder.live()`
+ * (`KilnCinderLive`), and a few more (`speak`, `quiet`, `creature`). It decides where the creature is, what it looks at, what it says,
+ * and being picked up; what it is drawn as is a `CreatureBody` it never looks inside. three.js is in its own chunk (`./stage`),
+ * loaded by the dynamic import below, so none of it is in the first load.
+ */
+import './creature.css';
+import type { BodyFactory, CreatureName } from './body';
+import { createDriver, type DriveInput, type DriveMood } from './drive';
+import { clamp, reduced } from './math';
+import { BOX, CONTROL, TEXT_FIELD, blockedAt, clipOf, scrollersOf, seatFor, seen, type Foot } from './place';
+import { createSays } from './says';
+import type { Stage } from './stage';
+
+/** Loudness of the mouth, 0 to 1, `t` seconds into a line. A later voice replaces it with the audio's own loudness. */
+export type MouthSource = (t: number) => number;
+/** A made-up speech rhythm: syllables at about five a second, with a pause between phrases. */
+export const madeUpRhythm: MouthSource = (t) => (Math.sin(t * .9) + Math.sin(t * .37 + 1.3) > -1.1 ? 1 : 0) * Math.pow(Math.abs(Math.sin(t * 16.5)) * .6 + Math.abs(Math.sin(t * 10.3 + .7)) * .4, 1.4);
+/** How long a line takes to say: about 2.7 words a second, with a beat at the end of a phrase. */
+export const speechMs = (text: string) => 250 + text.split(/\s+/).filter(Boolean).reduce((ms, w) => ms + 70 + w.length * 48 + (/[.,;:!?]$/.test(w) ? 260 : 0), 0);
+
+export type Unavailable = 'kiln' | 'chunk' | 'webgl' | 'lost' | 'body';
+/** The creature cannot be drawn here: the caller falls back to Cinder. */
+export class CreatureUnavailable extends Error {
+  constructor(readonly reason: Unavailable, readonly cause?: unknown) { super(`The creature is unavailable: ${reason}`); this.name = 'CreatureUnavailable'; }
+}
+
+export interface LiveOptions {
+  /** Where home is: a selector (default: the composer). */
+  home?: string;
+  dozeAfter?: number;
+  /** Its body: a registered name or a function that makes one (default: Gather). */
+  creature?: CreatureName | BodyFactory;
+  mouthSource?: MouthSource;
+  /** The same as `CreatureLive.onUnavailable`. */
+  onUnavailable?: (why: CreatureUnavailable) => void;
+}
+
+export interface CreatureLive extends KilnCinderLive {
+  /** Says `text` out loud: the mouth moves for as long as it takes, the words appear in the tag as they are said. Resolves true when done, false if cut off. */
+  speak(text: string): Promise<boolean>;
+  /** Stops speaking at once. */
+  quiet(): void;
+  /** Swaps its body in place (same position, mood and attention). Resolves false if a newer swap replaced this one. */
+  creature(which: CreatureName | BodyFactory): Promise<boolean>;
+  /** Called once if the context is lost a second time: it has taken itself off the page, and the caller falls back to Cinder. Set it on the creature, any time. */
+  onUnavailable?: (why: CreatureUnavailable) => void;
+  /** Takes it off the page. */
+  destroy(): void;
+}
+
+let current: CreatureLive | null = null;
+let loading: Promise<CreatureLive> | null = null;
+
+/** The page's one creature, at home on `home`. Calling it again returns the same one. Rejects with `CreatureUnavailable` when it cannot be drawn (no WebGL, its code did not load). */
+export function live(o: LiveOptions = {}): Promise<CreatureLive> {
+  if (current) { if (o.home) current.homeSelector = o.home; return Promise.resolve(current); }
+  return (loading ??= start(o).finally(() => { loading = null; }));
+}
+
+async function start(o: LiveOptions): Promise<CreatureLive> {
+  if (typeof window === 'undefined' || !window.Kiln?.motion) throw new CreatureUnavailable('kiln');
+  let mod: typeof import('./stage');
+  try { mod = await import('./stage'); } catch (e) { throw new CreatureUnavailable('chunk', e); }
+  let body;
+  try { body = typeof o.creature === 'function' ? await o.creature() : mod.named(o.creature ?? 'gather'); } catch (e) { throw new CreatureUnavailable('body', e); }
+  const hooks = { lost: () => {}, restored: () => {} };   // the controller is made after the stage: it fills these in
+  let stage: Stage;
+  try { stage = mod.createStage(body, { lost: () => hooks.lost(), restored: () => hooks.restored() }); } catch (e) { body.dispose(); throw new CreatureUnavailable('webgl', e); }
+  return (current = build(o, mod, stage, hooks));
+}
+
+type Seat = { el: Element; /** Its middle, as an offset from the edge's left. */ px: number; chain: Element[]; /** How far the window and its scrollers are scrolled, as a sum: a change is a scroll, and the perch is followed 1:1. */ sig: number };
+const scrollSig = (chain: Element[]) => chain.reduce((a, e) => a + e.scrollTop + e.scrollLeft, scrollX + scrollY);
+type Trip = { el: Element; res: (ok: boolean) => void; viaHome: boolean };
+const noop = () => {};
+const BEAT = 150, JUMP = 40;
+const quant = (v: number) => (Math.abs(v) < .33 ? 0 : Math.sign(v));
+const div = (cls: string) => { const d = document.createElement('div'); d.className = cls; return d; };
+
+function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hooks: { lost(): void; restored(): void }): CreatureLive {
+  const M = window.Kiln.motion, drv = createDriver(), mouthSource = o.mouthSource ?? madeUpRhythm;
+  const layer = div('k-creature-layer'), group = div('k-creature'), hit = div('k-creature__hit'), mark = div('k-creature__mark');
+  layer.setAttribute('aria-hidden', 'true');
+  group.style.width = group.style.height = `${BOX}px`;
+  group.append(stage.canvas, hit); layer.append(mark, group); document.body.appendChild(layer);
+  const says = createSays({
+    audience: () => !layer.hidden && !document.hidden,
+    typing: () => { const a = document.activeElement as HTMLInputElement | null; return !!a?.matches?.(TEXT_FIELD) && !!a.value; },
+  });
+  const L = stage.layout;
+  /** The hit box and the clear-spot check come from the body's own size. */
+  const fitBody = () => { hit.style.cssText = `left:${BOX / 2 - L.bodyW / 2 - 4}px;top:${L.bodyY - L.bodyH / 2 - 4}px;width:${L.bodyW + 8}px;height:${L.bodyH + 8}px`; };
+  const foot = (): Foot => ({ hw: L.bodyW / 2 + 6, hh: L.ground - L.bodyY + L.bodyH / 2 + 6 });
+  /** From the perch's edge up to the middle of the body. */
+  const rise = () => L.ground - L.bodyY;
+  fitBody();
+
+  // ---- state
+  const pos = M.point({ x: -300, y: -300 });
+  let mode: 'rest' | 'glide' | 'drag' | 'fade' = 'rest';
+  let seat: Seat | null = null, trip: { res: (ok: boolean) => void } | null = null, waiting: Trip | null = null, pending: Trip | null = null;
+  let mood: CinderMood = 'idle', workEl: Element | null = null, attendEl: Element | null = null, attendUntil = 0;
+  let follow: string | Element | (() => Element | null) | null = null, followHit = 0, followWent = false;
+  let reaction: { res: (ok: boolean) => void; timer: ReturnType<typeof setTimeout> } | null = null, pendingReact: { kind: Parameters<KilnCinderLive['react']>[0]; res: (ok: boolean) => void } | null = null;
+  let speech: { t0: number; dur: number; res: (ok: boolean) => void; voice: ReturnType<typeof says.voice>; timer: ReturnType<typeof setTimeout> } | null = null;
+  let doneAt = -1e9, doneTimer: ReturnType<typeof setTimeout> | undefined, dozing = false, lastInput = performance.now(), lastClick = 0;
+  let typing = false, typingAt = 0, typingEl: Element | null = null, hover = false, pressed = false, ctl: Element | null = null;
+  let ptr: { x: number; y: number; t: number } | null = null, down: { x: number; y: number } | null = null, grab = { x: 0, y: 0 };
+  let scrollAt = 0, resizeAt = 0, still = 99, peak = 0, thrown = false, lost = 0, dead = false, swap = 0;
+  let raf = 0, timer: ReturnType<typeof setTimeout> | undefined, last = performance.now(), lastDraw = 0, beatAt = 0, fadeTimer: ReturnType<typeof setTimeout> | undefined;
+  let lookOut: [number, number] = [0, 0], poseOut = 'rest', clip = '', carryVel: [number, number] = [0, 0];
+  const tracker = M.tracker(100), hang = M.spring({ value: 0, response: .25 });
+  const inp: DriveInput = { mood: 'idle', look: null, dir: 1, speaking: false, env: 0, point: null, vx: 0, vy: 0, hover: false, pressed: false, carried: false, burst: 0 };
+
+  const homeEl = () => document.querySelector(api.homeSelector);
+  const onScreen = () => {
+    const b = mode === 'drag' || !seat ? clipOf([]) : clipOf(seat.chain), hw = L.bodyW / 2 + 8;
+    return pos.x.value + hw > b.l && pos.x.value - hw < b.r && pos.y.value > b.t && pos.y.value - rise() - L.bodyH / 2 - 8 < b.b;
+  };
+  /** Where the seat's spot on the edge is now. */
+  const at = () => {
+    if (!seat?.el.isConnected) return null;
+    const r = seat.el.getBoundingClientRect(), m = L.bodyW / 2 + 10;
+    return { x: r.left + (r.width > 2 * m ? clamp(seat.px, m, r.width - m) : r.width / 2), y: r.top };
+  };
+  const setMood = (m: CinderMood) => {
+    if (m !== mood) drv.wobble();
+    mood = m; clearTimeout(doneTimer);
+    if (m === 'done') { doneAt = performance.now(); drv.poke(1.2); drv.hop(4); doneTimer = setTimeout(() => { if (mood === 'done') mood = 'idle'; }, 3000); }
+    wake();
+  };
+
+  // ---- trips
+  const cancelTrips = () => {
+    for (const t of [trip, waiting, pending]) t?.res(false);
+    trip = waiting = pending = null;
+  };
+  function sit(el: Element) {
+    const chain = scrollersOf(el);
+    seat = { el, px: seatFor(el, pos.x.value > 0 ? pos.x.value : el.getBoundingClientRect().left, foot(), chain).px, chain, sig: scrollSig(chain) };
+    const t = at()!;
+    pos.set(t.x, t.y); mode = 'rest'; still = 99; wake();
+  }
+  function glideTo(el: Element, res: (ok: boolean) => void, throwAt?: number) {
+    const chain = scrollersOf(el);
+    seat = { el, px: seatFor(el, throwAt ?? pos.x.value, foot(), chain).px, chain, sig: scrollSig(chain) };
+    const t = at()!, dist = Math.hypot(t.x - pos.x.value, t.y - pos.y.value), response = clamp(.3 + dist / 2600, .3, .62);
+    pos.to(t.x, t.y, { response, damping: throwAt === undefined ? .86 : .78 });
+    trip = { res }; mode = 'glide'; peak = 0; last = performance.now(); wake();   // its time starts now, not at the last frame drawn at rest
+  }
+  /** Under reduced motion it fades out where it is and in at the new place. */
+  function fadeTo(el: Element, res: (ok: boolean) => void) {
+    mode = 'fade'; trip = { res }; group.style.opacity = '0';
+    fadeTimer = setTimeout(() => { sit(el); const r = trip; trip = null; r?.res(true); }, 180);
+  }
+  function startTrip(el: Element, res: (ok: boolean) => void, viaHome = false) {
+    cancelTrips();
+    if (pressed || mode === 'drag') { pending = { el, res, viaHome }; return; }   // under a hand, a trip waits
+    if (!el.isConnected || !seen(el)) {   // out of sight: it works from home, and goes over when el comes into view
+      waiting = { el, res, viaHome };
+      const h = homeEl();
+      if (viaHome && h && h !== el && seat?.el !== h && seen(h)) glideTo(h, noop);
+      return;
+    }
+    if (!seat || !onScreen() || group.style.opacity === '0') { sit(el); res(true); return; }   // first there: it is simply there
+    if (seat.el === el && mode === 'rest') { settle(); res(true); return; }
+    if (reduced()) { fadeTo(el, res); return; }
+    glideTo(el, res);
+  }
+  /** On the edge and let alone: it moves aside if text or a control has landed under it. */
+  function settle() {
+    if (mode !== 'rest' || pressed || !seat) return;
+    const f = foot(), here = blockedAt(pos.x.value, pos.y.value, f);
+    if (here < 2) return;
+    const s = seatFor(seat.el, pos.x.value, f, seat.chain);
+    if ((s.n === 0 || s.n <= here - 3) && Math.abs(s.px - seat.px) > 10) { seat.px = s.px; ease(.35); }
+  }
+  /** Along to where the seat is now, on a spring from where it is (a perch that jumped, a shuffle): no trip. */
+  function ease(response: number) {
+    const t = at(); if (!t) return;
+    pos.to(t.x, t.y, { response, damping: 1 }); mode = 'glide'; peak = 0; last = performance.now(); wake();
+  }
+  function arrive() {
+    mode = 'rest';
+    const t = at(); if (t) pos.set(t.x, t.y);
+    drv.land(peak);
+    const r = trip; trip = null; r?.res(true);
+    settle();
+    if (thrown) { thrown = false; setTimeout(() => { if (workEl && seat?.el !== workEl && mode === 'rest' && !pressed) startTrip(workEl, noop, true); }, 900); }
+  }
+
+  // ---- looking
+  const aim = (px: number, py: number, fx: number, fy: number, scale = 240): [number, number] => [clamp((px - fx) / scale, -1, 1), clamp((fy - py) / scale, -1, 1)];
+  const centre = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+  let measure: CanvasRenderingContext2D | null = null;
+  /** Where the text ends in a field: the middle of its last line. */
+  function textEnd(el: Element) {
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el), lines = ((el as HTMLInputElement).value ?? el.textContent ?? '').split('\n');
+    measure ??= document.createElement('canvas').getContext('2d');
+    if (measure) measure.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const w = measure?.measureText(lines[lines.length - 1]).width ?? 0, lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.4;
+    return { x: r.left + parseFloat(cs.paddingLeft) + Math.min(w, r.width - 24), y: Math.min(r.bottom - 8, r.top + parseFloat(cs.paddingTop) + lh * (lines.length - .5)) };
+  }
+  /** The attention order: carried or hovered, `attend`, someone typing, a hovered control nearby, its work, the pointer, idle life. */
+  function attention(now: number, fx: number, fy: number) {
+    inp.look = null; inp.point = null; inp.dir = 1;
+    const seenPtr = ptr && now - ptr.t < 5000 ? ptr : null;
+    if (workEl?.isConnected) inp.dir = centre(workEl).x >= fx ? 1 : -1;
+    if (mode === 'drag') inp.look = [0, -.9];
+    else if (hover && seenPtr) inp.look = aim(seenPtr.x, seenPtr.y, fx, fy);
+    else if (attendEl?.isConnected && now < attendUntil) {
+      const c = centre(attendEl); inp.look = aim(c.x, c.y, fx, fy, 200);
+      if (Math.hypot(c.x - fx, c.y - fy) > 110) { inp.point = [c.x - fx, fy - c.y]; inp.dir = c.x >= fx ? 1 : -1; }
+    } else if (typing && typingEl?.isConnected) { const c = textEnd(typingEl); inp.look = aim(c.x, c.y, fx, fy, 200); }
+    else if (ctl?.isConnected && seenPtr && Math.hypot(centre(ctl).x - fx, centre(ctl).y - fy) < 320) { const c = centre(ctl); inp.look = aim(c.x, c.y, fx, fy); }
+    else if (workEl?.isConnected && (mood === 'working' || follow)) { const c = centre(workEl); inp.look = aim(c.x, c.y, fx, fy, 140); }
+    else if (seenPtr) inp.look = aim(seenPtr.x, seenPtr.y, fx, fy, 260);
+  }
+  function driveMood(): DriveMood {
+    if (dozing || mood === 'asleep') return 'asleep';
+    if (mood === 'working' || mood === 'help') return mood;
+    if (speech) return 'speaking';
+    return mood === 'listening' || typing ? 'listening' : 'idle';
+  }
+
+  // ---- speech
+  function endSpeech(ok: boolean) {
+    const s = speech; if (!s) return;
+    speech = null; clearTimeout(s.timer); s.voice?.end(!ok); s.res(ok);
+  }
+
+  // ---- the loop
+  const fullRate = () => mode !== 'rest' || pressed || !!speech || drv.live || !!reaction || performance.now() - doneAt < 3000 || (!!attendEl && performance.now() < attendUntil);
+  const rendering = () => !!seat && !layer.hidden && !document.hidden && !stage.lost && onScreen();
+  function wake() {
+    if (dead || document.hidden || raf) return;
+    clearTimeout(timer); timer = undefined;
+    last = performance.now(); raf = requestAnimationFrame(frame);
+  }
+  function upkeep(now: number) {
+    if (now - beatAt < BEAT) return;
+    beatAt = now;
+    if (seat && !seat.el.isConnected) { seat = null; cancelTrips(); }
+    if (!seat && mode === 'rest') { const h = homeEl(); if (h && seen(h)) sit(h); }
+    if (waiting && waiting.el.isConnected && seen(waiting.el)) { const w = waiting; waiting = null; startTrip(w.el, w.res, w.viaHome); }
+    if (follow) {   // keeps to whichever element is current; two seconds with none sends it home
+      const el = typeof follow === 'string' ? document.querySelector(follow) : typeof follow === 'function' ? follow() : follow;
+      if (el) { followHit = now; followWent = false; if (el !== workEl) { workEl = el; startTrip(el, noop, true); } }
+      else if (!followWent && now - followHit > 2000) { followWent = true; workEl = null; const h = homeEl(); if (h) startTrip(h, noop); }
+    }
+    if (now - scrollAt > 200 && now - resizeAt > 200) settle();
+    if (typing && now - typingAt > 1200) typing = false;
+    if (!dozing && mood === 'idle' && !workEl && !follow && !speech && !reaction && !pressed && mode === 'rest' && !(attendEl && now < attendUntil) && now - lastInput > api.dozeAfter) dozing = true;
+    if (attendEl && now >= attendUntil) attendEl = null;
+  }
+  function integrate(dt: number, now: number) {
+    if (mode === 'drag') {
+      hang.step(dt);
+      const ax = ptr!.x - grab.x, ay = ptr!.y - grab.y + hang.value;
+      pos.set(M.band(ax, L.bodyW / 2, innerWidth - L.bodyW / 2, innerWidth), M.band(ay, L.ground - L.bodyY + L.bodyH, innerHeight - 4, innerHeight));
+      tracker.push(now, pos.x.value, pos.y.value);
+      carryVel = tracker.velocity(now);
+      return;
+    }
+    carryVel = [0, 0];
+    if (pressed || mode === 'fade') return;
+    const t = at();
+    if (!t) return;
+    if (mode === 'rest') {
+      const moved = Math.hypot(t.x - pos.x.value, t.y - pos.y.value), sig = scrollSig(seat!.chain), scrolled = sig !== seat!.sig;
+      seat!.sig = sig;
+      if (moved < .5) { still++; return; }
+      // scrolled, dragged, animated or resized: 1:1. A perch that jumps on its own (a relayout) is eased along on a spring, never a snap.
+      if (moved > JUMP && still >= 3 && !scrolled && now - scrollAt > 150 && now - resizeAt > 150) ease(.3); else pos.set(t.x, t.y);
+      still = 0;
+      return;
+    }
+    pos.to(t.x, t.y);
+    pos.step(dt);
+    const [vx, vy] = pos.velocity();
+    peak = Math.max(peak, Math.hypot(vx, vy));
+    if (pos.settled(1.2)) arrive();
+  }
+  function frame(now: number) {
+    raf = 0;
+    if (dead) return;
+    const dt = clamp((now - last) / 1000, 0, .05); last = now;
+    upkeep(now);
+    integrate(dt, now);   // every frame: a perch that is scrolled is followed 1:1, whatever rate it is drawn at
+
+    const fx = pos.x.value, fy = pos.y.value - rise(), on = rendering(), out = mode !== 'rest' || !on || pressed;
+    // placed: a whole device pixel, in the frame that places the tag
+    const dpr = window.devicePixelRatio || 1, px = (v: number) => Math.round(v * dpr) / dpr;
+    group.style.transform = `translate3d(${px(fx - BOX / 2)}px,${px(pos.y.value - L.ground)}px,0)`;
+    group.style.opacity = !seat || layer.hidden || !onScreen() || mode === 'fade' ? '0' : '1';
+    if (group.hasAttribute('data-out') !== (group.style.opacity === '0')) group.toggleAttribute('data-out', group.style.opacity === '0');
+    const c = mode === 'rest' && seat?.chain.length ? clipOf(seat.chain) : null;
+    const cp = c ? `inset(${c.t}px ${innerWidth - c.r}px ${innerHeight - c.b}px ${c.l}px)` : '';
+    if (cp !== clip) { clip = cp; layer.style.clipPath = cp; }
+    const pane = seat?.el.closest('[data-pane]') ?? seat?.chain[0];
+    says.place({ x: fx, y: fy, half: L.bodyW / 2 + 16, lim: pane ? pane.getBoundingClientRect().right : innerWidth, out: out || !seat || !onScreen() });
+
+    if (mode === 'drag') {   // where it will land, from where the body's speed would take it
+      const end = { x: fx + M.project(carryVel[0]), y: pos.y.value + M.project(carryVel[1]) }, el = pickPerch(end.x, end.y);
+      if (el) { const r = el.getBoundingClientRect(); mark.style.transform = `translate3d(${Math.round(clamp(end.x, r.left, r.right))}px,${Math.round(r.top)}px,0)`; mark.style.opacity = '.55'; }
+    } else mark.style.opacity = '0';
+
+    if (speech) speech.voice?.progress(clamp((now - speech.t0) / speech.dur, 0, 1));
+    // drawn at the full rate while it moves, speaks, is carried or reacts, and about 30 a second at rest
+    if (on && (fullRate() || now - lastDraw >= 30)) {
+      const ddt = clamp((now - lastDraw) / 1000, 0, .05); lastDraw = now;
+      attention(now, fx, fy);
+      inp.mood = driveMood();
+      inp.speaking = !!speech;
+      inp.env = speech ? mouthSource(clamp((now - speech.t0) / 1000, 0, 1e6)) : 0;
+      const v = mode === 'glide' ? pos.velocity() : carryVel;
+      inp.vx = v[0]; inp.vy = v[1];
+      inp.hover = hover && mode !== 'drag'; inp.pressed = pressed && mode !== 'drag'; inp.carried = mode === 'drag';
+      const since = now - doneAt;
+      inp.burst = since < 3000 ? clamp(1 - (since - 900) / 1700, 0, 1) : 0;
+      const f = drv.step(ddt, now / 1000, inp, stage.body.size);
+      lookOut = [quant(f.look[0]), quant(-f.look[1])]; poseOut = f.pose;
+      stage.draw(f);
+    }
+
+    if (document.hidden) return;
+    if (!on && !fullRate()) timer = setTimeout(wake, 250);   // nothing is drawn off screen: a slow look at where the perch is
+    else raf = requestAnimationFrame(frame);
+  }
+
+  // ---- perches
+  const perches = () => {
+    const all = new Set<Element>([...document.querySelectorAll('[data-cinder-perch]')]);
+    const h = homeEl(); if (h) all.add(h);
+    if (workEl) all.add(workEl);
+    return [...all].filter((e) => e.isConnected && seen(e));
+  };
+  /** The perch a thing let go at (x, y) lands on: the first perch below that point, else the nearest, else home. */
+  function pickPerch(x: number, y: number): Element | null {
+    let below: Element | null = null, near: Element | null = null, by = Infinity, nd = Infinity;
+    for (const el of perches()) {
+      const r = el.getBoundingClientRect();
+      if (x >= r.left - 20 && x <= r.right + 20 && r.top >= y - 8 && r.top < by) { below = el; by = r.top; }
+      const d = Math.hypot(x - clamp(x, r.left, r.right), y - r.top);
+      if (d < nd) { near = el; nd = d; }
+    }
+    return below ?? near ?? homeEl();
+  }
+
+  // ---- reactions
+  const REACT = { nod: 380, delight: 1300, startle: 800, done: 3000 };
+  function runReact(kind: keyof typeof REACT, res: (ok: boolean) => void) {
+    if (reaction) { clearTimeout(reaction.timer); reaction.res(false); reaction = null; }
+    if (kind === 'nod') { if (reduced()) drv.flashHeat(); else drv.hop(3.2); }
+    else if (kind === 'delight') { drv.poke(1.2); drv.hop(4.6); }
+    else if (kind === 'startle') {
+      drv.startle(.7); drv.hop(3.4);
+      if (!reduced() && mode === 'rest') {   // it jumps back, away from what startled it
+        const from = attendEl ? centre(attendEl).x : ptr?.x ?? pos.x.value + 1;
+        pos.x.push(-Math.sign(from - pos.x.value || 1) * 520); ease(.45);
+      }
+    } else setMood('done');
+    reaction = { res, timer: setTimeout(() => { reaction = null; if (kind === 'startle') setMood('help'); res(true); }, REACT[kind]) };
+    wake();
+  }
+
+  // ---- the hand
+  const onDown = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    hit.setPointerCapture(e.pointerId);
+    down = { x: e.clientX, y: e.clientY }; pressed = true; hit.setAttribute('data-pressed', '');
+    ptr = { x: e.clientX, y: e.clientY, t: performance.now() }; lastInput = performance.now(); dozing = false;
+    pos.x.set(pos.x.value); pos.y.set(pos.y.value);   // caught where it is, even in the air
+    grab = { x: e.clientX - pos.x.value, y: e.clientY - pos.y.value };
+    drv.brace(); wake(); e.preventDefault();
+  };
+  const onMove = (e: PointerEvent) => {
+    const now = performance.now(), woke = dozing;
+    ptr = { x: e.clientX, y: e.clientY, t: now }; lastInput = now; dozing = false;
+    ctl = (e.target as Element | null)?.closest?.(CONTROL) ?? null;
+    if (woke) drv.startle(.45);   // moving the pointer wakes it with a little shake
+    if (down && mode !== 'drag' && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 4) {
+      cancelTrips(); clearTimeout(fadeTimer); mode = 'drag'; tracker.reset(); hang.set(0); hang.to(6); thrown = false;
+    }
+    wake();
+  };
+  const onUp = () => {
+    if (!pressed) return;
+    const wasDrag = mode === 'drag', now = performance.now();
+    pressed = false; down = null; hit.removeAttribute('data-pressed');
+    if (wasDrag) {   // the body's speed is handed over: it lands on the perch nearest where that speed would carry it
+      const [vx, vy] = tracker.velocity(now).map((v) => clamp(v, -4000, 4000));
+      const x = pos.x.value, y = pos.y.value, el = pickPerch(x + M.project(vx), y + M.project(vy));
+      mark.style.opacity = '0';
+      if (el) {
+        thrown = true; glideTo(el, noop, x + M.project(vx));
+        pos.x.velocity = vx; pos.y.velocity = vy;
+        if (reduced()) { pos.x.velocity = pos.y.velocity = 0; }
+      } else mode = 'rest';
+    } else if (now - lastClick > 1000) { lastClick = now; drv.poke(.9); drv.hop(3.2); }   // a click: a happy hop, at most once a second
+    if (pendingReact) { const r = pendingReact; pendingReact = null; runReact(r.kind, r.res); }
+    if (pending) { const p = pending; pending = null; startTrip(p.el, p.res, p.viaHome); }
+    wake();
+  };
+  hit.addEventListener('pointerdown', onDown);
+  hit.addEventListener('pointerup', onUp);
+  hit.addEventListener('pointercancel', onUp);
+  hit.addEventListener('pointerenter', () => { hover = true; wake(); });
+  hit.addEventListener('pointerleave', () => { hover = false; });
+
+  // ---- the page
+  const light = () => {
+    const m = /(\d+)[, ]+(\d+)[, ]+(\d+)(?:[,/ ]+([\d.]+))?/.exec(getComputedStyle(document.body).backgroundColor);
+    return m && (m[4] === undefined || +m[4] > 0) ? +m[1] * .3 + +m[2] * .59 + +m[3] * .11 > 128 : matchMedia('(prefers-color-scheme: light)').matches;
+  };
+  const relight = () => { stage.setLight(light()); wake(); };
+  const listen: [EventTarget, string, EventListener, AddEventListenerOptions?][] = [
+    [document, 'pointermove', onMove as EventListener, { passive: true, capture: true }],
+    [document, 'pointerdown', () => { lastInput = performance.now(); dozing = false; wake(); }, { passive: true, capture: true }],
+    [document, 'keydown', () => { lastInput = performance.now(); dozing = false; wake(); }, { capture: true }],
+    [document, 'wheel', () => { lastInput = performance.now(); dozing = false; }, { passive: true, capture: true }],
+    [document, 'input', ((e: Event) => {   // someone typing: it listens, and a line it is speaking is cut off at once
+      const t = e.target as Element | null;
+      if (!t?.matches?.(TEXT_FIELD)) return;
+      typing = true; typingAt = performance.now(); typingEl = t; lastInput = typingAt; dozing = false;
+      endSpeech(false); wake();
+    }) as EventListener, { capture: true }],
+    [window, 'scroll', () => { scrollAt = performance.now(); wake(); }, { passive: true, capture: true }],
+    [window, 'resize', () => { resizeAt = performance.now(); wake(); }],
+    [document, 'visibilitychange', () => { if (!document.hidden) wake(); }],
+    [matchMedia('(prefers-color-scheme: light)'), 'change', relight],
+  ];
+  listen.forEach(([t, n, f, opt]) => t.addEventListener(n, f, opt));
+  const theme = new MutationObserver(relight);
+  theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
+  theme.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
+
+  hooks.lost = () => {
+    if (++lost < 2) return;   // a context lost once comes back; twice, and the caller is told to fall back
+    const why = new CreatureUnavailable('lost');
+    destroy(); api.onUnavailable?.(why);
+  };
+  hooks.restored = wake;
+
+  function destroy() {
+    if (dead) return;
+    dead = true; cancelAnimationFrame(raf); clearTimeout(timer); clearTimeout(fadeTimer); clearTimeout(doneTimer);
+    cancelTrips(); endSpeech(false); if (reaction) { clearTimeout(reaction.timer); reaction.res(false); reaction = null; } pendingReact?.res(false); pendingReact = null;
+    listen.forEach(([t, n, f, opt]) => t.removeEventListener(n, f, opt));
+    theme.disconnect(); says.dispose(); stage.dispose(); layer.remove();
+    if (current === api) current = null;
+  }
+
+  const api: CreatureLive = {
+    homeSelector: o.home ?? '.k-composer',
+    dozeAfter: o.dozeAfter ?? 25000,
+    onUnavailable: o.onUnavailable,
+    el: layer,
+    work(el, opts) {
+      follow = null; workEl = el; setMood(opts?.mood ?? 'working');
+      return new Promise((res) => startTrip(el, res, true));
+    },
+    home() {
+      follow = null; workEl = null;
+      const h = homeEl();
+      return h ? new Promise((res) => startTrip(h, res)) : Promise.resolve(false);
+    },
+    sit(el) { cancelTrips(); sit(el); },
+    follow(target, opts) {
+      follow = target; followHit = performance.now(); followWent = false;
+      if (target === null) return;
+      setMood(opts?.mood ?? 'working');
+    },
+    mood: setMood,
+    react(kind) {
+      return new Promise((res) => {
+        if (pendingReact) pendingReact.res(false);
+        if (pressed || mode === 'drag') pendingReact = { kind, res };   // under a hand, a reaction waits for the click that lets go
+        else runReact(kind, res);
+      });
+    },
+    attend(el, ms = 2400) { attendEl = el; attendUntil = performance.now() + ms; wake(); },
+    say: (text, opts) => { says.say(text, opts); wake(); },
+    hush() { endSpeech(false); says.hush(); },
+    state: () => ({
+      x: Math.round(pos.x.value), y: Math.round(pos.y.value), mode: mode === 'fade' ? 'rest' : mode, mood, pose: pressed && poseOut === 'rest' ? 'crouch' : poseOut, look: [...lookOut],
+      pressed, perch: seat?.el ?? null, work: workEl, shown: !!seat && !layer.hidden && onScreen(), busy: !!trip || !!reaction || !!speech || mode !== 'rest', hover,
+    }),
+    speak(text) {
+      endSpeech(false);
+      const t = text.trim();
+      if (!t) return Promise.resolve(false);
+      return new Promise((res) => {
+        const dur = speechMs(t);
+        speech = { t0: performance.now(), dur, res, voice: says.voice(t), timer: setTimeout(() => endSpeech(true), dur) };
+        wake();
+      });
+    },
+    quiet() { endSpeech(false); },
+    creature(which) {
+      const n = ++swap;
+      return Promise.resolve().then(() => (typeof which === 'function' ? which() : mod.named(which))).then(
+        (body) => {
+          if (n !== swap || dead) { body.dispose(); return false; }
+          stage.setBody(body); fitBody(); drv.wobble(.8); wake();
+          return true;
+        },
+        (e) => { console.error(e); return false; },
+      );
+    },
+    destroy,
+  };
+
+  relight();
+  const h = homeEl();
+  if (h && seen(h)) sit(h);
+  wake();
+  return api;
+}
