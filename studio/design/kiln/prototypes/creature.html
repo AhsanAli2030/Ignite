@@ -198,11 +198,13 @@ h1 { font-size: 30px; line-height: 36px; font-weight: 500; letter-spacing: -.022
   </section>
 </main>
 
-<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }</script>
-<script type="module">
-import * as THREE from 'three';
-
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.1/three.min.js"></script>
+<script>
+(() => {
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const fail = (err) => { console.error(err); $$('.stage').forEach((st) => { if (st.querySelector('.fail')) return; const p = document.createElement('p'); p.className = 'fail'; p.textContent = '3D could not start in this browser, so the creatures cannot be drawn here.'; st.append(p); }); };
+const THREE = window.THREE;
+if (!THREE) return fail('three.js did not load');
 const TAU = Math.PI * 2, RM = matchMedia('(prefers-reduced-motion: reduce)');
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
 const damp = (c, t, rate, dt) => (RM.matches ? t : lerp(c, t, 1 - Math.exp(-rate * dt)));   // frame-rate independent, and always from the live value: a mood change mid-move just re-targets
@@ -575,8 +577,6 @@ try {
   };
   $$('.moods button').forEach((b) => b.addEventListener('click', () => setMood(b.dataset.set)));
   window.creatures = { setMood, views };   // for checks
-} catch (err) {
-  console.error(err);
-  $$('.stage').forEach((st) => { const p = document.createElement('p'); p.className = 'fail'; p.textContent = '3D could not start in this browser, so the creatures cannot be drawn here.'; st.append(p); });
-}
+} catch (err) { fail(err); }
+})();
 </script>
