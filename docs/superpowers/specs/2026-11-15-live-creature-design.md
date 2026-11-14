@@ -1,0 +1,84 @@
+# Studio's live creature: design
+
+Date: 2026-11-15. Branch `abdulrehman/2026-11-15-live-creature`, off `abdulrehman/2026-11-05-studio-redesign`.
+
+
+## Intent
+
+Studio's on-screen character today is Cinder: a small pixel coal that hops between UI pieces, reacts, and shows short text tags. The person wants something that reads as a live being: a detailed character that stays on screen, is the one the person talks to, visibly does the work, and comes to them on its own. There may be a cast later; this covers one character.
+
+Decided by the person on 2026-11-15:
+
+| Question | Decision |
+|---|---|
+| Body | Drawn in the browser, not a streamed video person |
+| Who | A new non-human creature |
+| Art | Built in code, in 3D (three.js), no artist and no bought model |
+| Talking | It speaks out loud with lip-sync; the person types or clicks |
+| Mind | Body and voice of the agents that already run; no model of its own |
+| Cinder | The creature takes over on Home and the workspace; Cinder is the fallback and keeps the still marks |
+
+Everything below those six rows is the design proposed from them, approved as a whole on 2026-11-15.
+
+## What exists and is reused
+
+Paths are from the repository root.
+
+- **The driving interface.** `KilnCinderLive` in `studio/web/src/kiln/kiln.d.ts:5-33`: `work`, `home`, `sit`, `follow`, `mood`, `react`, `attend`, `say`, `hush`, `state`. Every screen reaches the character through one hook, `useCinder` in `studio/web/src/hooks/use-cinder.ts`.
+- **The drivers, unchanged.** `brief-view.tsx`, `thread/plan-run.ts`, `thread/build-run.ts`, `thread/change.tsx`, `views/app-view.tsx`, `home/home-start.tsx`, `frame/workspace-frame.tsx` already tell the character where the work is, when to react and what to say.
+- **Anchors.** `[data-cinder-perch]` on map pieces, cards and the composer (`map/flowmap.ts:145,244,257`).
+- **Motion.** `window.Kiln.motion` (springs, `tracker`, `project`, `rubberband`, `run`): the one physics helper, already bound by the fluid-interface rules.
+- **Words.** The interviewer's question stream (`question.delta` / `question.done` in `thread/interview.tsx:183-184`), run events (`studio/shared/src/events.ts`), the `say` queue rules in the Cinder README.
+- **Server.** `studio/api/src/studio/sse.ts` streaming helper, global auth guards, `settings.service.ts` (`apiKeyPresent` pattern), mock routes under `studio/web/src/app/api/mock/studio/`.
+
+## Approaches considered
+
+1. **A new creature runtime behind the same interface (chosen).** A TypeScript module in `studio/web/src/creature/` implements `KilnCinderLive` plus `speak()`. `useCinder` returns the creature when 3D can run, else Cinder. No driver changes; Cinder's runtime and its 2,700-line physics spec are untouched.
+2. **Extend Cinder's runtime with a second body.** Rejected: `cinder-runtime.js` is built around a 32×26 sprite and gravity hops (sizes and arcs are constants throughout), and three.js does not belong in Kiln's dependency-free bundle.
+3. **Run Cinder invisibly as the navigator and draw the creature at its position.** Rejected: the creature is larger and floats; Cinder's clear-spot and hop maths would place it over text.
+
+## Design
+
+**Where it lives.** `studio/web/src/creature/`, loaded as a lazy chunk (`import('three')`) so three.js is not in the first load. Cinder shows until the chunk is ready, then cross-fades. Fallback to Cinder when WebGL is missing or its context is lost twice.
+
+**How it is drawn.** One small canvas (about 320 px square, device-pixel sharp), moved by `translate3d` in the existing character layer (`--layer-cinder`, under popovers). Not a full-window canvas: cheaper, and only transform and opacity animate. A DOM hit box follows the body for hover, press and drag. The face (eyes, lids, mouth) is drawn live, so expressions and lip-sync are exact. Floating hands point; no arm rig.
+
+**How it moves.** It floats and glides on `Kiln.motion` springs between the same perches, interruptible from the live value, never covering text or controls. Same attention order as Cinder (carried, attend, typing, hovered control, its work, pointer, idle life), dozing, drag and throw. Renders at full rate only while moving or speaking, slower at rest, never in a hidden tab. Reduced motion: fades between places, face still, voice unaffected.
+
+**What it says and when.** New rule, replacing "Studio's words are in the conversation; Cinder's are about the screen": the creature speaks Studio's words aloud, and the thread stays the written record. It speaks the interviewer's question (lead and question, not the choices), Studio's replies, results and failures; short screen facts stay as today. It does not read progress steps aloud. Typing or picking an answer cuts it off at once. Every line still comes from a real event or number.
+
+**Acting on its own.** Only from real events, no timers for small talk: a failed build (goes to the error, says it), a question left open while the person is idle (comes to the composer), a finished app (points at Open), and the person's return to the tab after a run finished ("Built 6 pages while you were away").
+
+**Voice.**
+- Server: one endpoint in studio-api, `POST /speech` with `{ text }`, streaming audio from a text-to-speech service; the key stays on the server (`STUDIO_VOICE_KEY`, `STUDIO_VOICE_ID` in `studio/api/.env`), surfaced in Settings as present or not. Text is capped per call.
+- Client: the question is spoken sentence by sentence as it streams; lip-sync is read from the audio itself (loudness and tone), so it works with any voice service.
+- With no key, and in mock mode: the browser's built-in voice.
+- A mute control on the creature, remembered per browser. Browsers block sound before the first click: until then it shows its words as text and a "sound off" state.
+- No database change.
+- Consequence to accept: Studio's questions are sent to the voice service. The service and the voice are chosen in an audition during step 3, and need a key from the person.
+
+## Order of work
+
+Each step ends in something the person can see. Steps follow the repo's process rules.
+
+1. **This spec.**
+2. **Creature directions (prototype).** One page with three creature designs, each shown idle, listening, working, speaking, pointing, delighted, needing help and asleep, on Studio's dark and light surfaces at real size, beside Cinder for scale. Published as an artifact, as the mascot directions were. The person picks one and names it.
+3. **Live playground.** `/dev/creature` in studio-web with the chosen creature on mock screens: gliding to perches, drag and throw, attention, speaking a streamed question with the voice audition. The person approves; the UI Contract is appended to the spec.
+4. **Contract pass.** Final shape of `speak()`, the speech endpoint and its mock, the events-to-behaviour table.
+5. **Implementation plan** (superpowers:writing-plans), then build in this order:
+   - a. Body: the creature replaces Cinder on Home and the workspace, silent, saying its lines as text tags. Cinder fallback.
+   - b. Voice: endpoint, playback, lip-sync, mute, cut-off on typing.
+   - c. Initiative: the four event-driven approaches above.
+   - d. Docs: Kiln component page for the creature; Cinder README rule updated.
+
+## Not in this work
+
+A streamed photoreal avatar, microphone input, a mind of its own, more than one character, and Cinder's deferred embers idea. The interface leaves room for each.
+
+## Verification
+
+- Playground and real screens driven in a browser with Playwright, recorded as video or frame sequences: every move, interruption mid-glide, scroll, resize, pane fold, view switch, drag and throw, reduced motion.
+- A creature e2e spec beside `studio/web/e2e/tests/cinder.spec.ts` covering placement (never over text or controls), interface parity with Cinder, the fallback, and speech cut-off.
+- State matrix: 3D unavailable, context lost, chunk fails to load, voice key missing, speech endpoint 401, 500 and timeout, offline, sound blocked, tab hidden mid-sentence, two tabs, a question that arrives while it speaks.
+- Existing `cinder.spec.ts` and `motion.spec.ts` still pass.
+- A full mock run and one real run: interview, plan, build, with the creature speaking each question.
