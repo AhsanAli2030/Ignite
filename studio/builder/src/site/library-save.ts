@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import type { SiteAsset, SiteBrief } from 'studio-shared';
+import { styleOf, type SiteAsset, type SiteBrief } from 'studio-shared';
 import { abort, def, reply, run, type Agent } from '../agent.ts';
 import { log } from '../events.ts';
 import { supportedFonts } from '../fonts.ts';
@@ -121,7 +121,7 @@ export async function prepare(slug: string, brief: SiteBrief, assets: SiteAsset[
   let result: Prepared | null = null;
   let compiler: LiveTypes | null = null;
   // a shared design can't use anyone's uploads: no asset keys exist for it
-  const checkCtx = await loadCheckContext([], brief.cinematic ? [] : undefined);
+  const checkCtx = await loadCheckContext([], { style: styleOf(brief) });
 
   const submit = def(tool('generalise', 'The design with the client taken out: its name and card, the swaps, the renames and which piece is the idea.', shape, async (said: Said) => {
     const done = apply(original, pieces, said);
@@ -147,7 +147,7 @@ export async function prepare(slug: string, brief: SiteBrief, assets: SiteAsset[
       if (!problems.length) {
         const system = {
           v: 1 as const, id: makeId(said.name, originOf(slug)), status: 'proven' as const, origin: originOf(slug), createdAt: new Date().toISOString().slice(0, 10),
-          card: { summary: said.summary, suits: said.suits, avoid: said.avoid, mood: said.mood, surface: said.surface, density: said.density, aliases: said.aliases, ...(brief.cinematic ? { cinematic: true } : {}) },
+          card: { summary: said.summary, suits: said.suits, avoid: said.avoid, mood: said.mood, surface: said.surface, density: said.density, aliases: said.aliases, ...(styleOf(brief) ? { experience: styleOf(brief)! } : {}) },
           fingerprint: direction!.fingerprint as Fingerprint,
           family: {
             name: said.name, idea: said.idea, photos: f.photos, paper: f.paper,

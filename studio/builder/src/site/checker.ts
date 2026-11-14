@@ -6,6 +6,7 @@
  *
  *   bun studio/builder/src/site/checker.ts --self-test
  */
+import type { Style } from 'studio-shared';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -17,12 +18,23 @@ declare const Bun: { Transpiler: new (o: { loader: 'ts' | 'tsx' }) => { transfor
 export type DesignRule = { re: RegExp; why: string; files?: RegExp; must?: boolean };
 export type CheckCtx = {
   kitNames: Set<string>; lucideNames: Set<string>; assetKeys: Set<string>; design?: DesignRule[];
-  /** A cinematic site's clips, by key (`video:<key>`). Absent on any other site, which doesn't have the cinematic pieces. */
+  /** The site's style (brief.experience): its kit pieces exist only on a site of that style. */
+  style?: Style | null;
+  /** A cinematic site's clips, by key (`video:<key>`). */
   videoKeys?: Set<string>;
+  /** A WebGL site's 3D models, by key (`model:<key>`). */
+  modelKeys?: Set<string>;
 };
 
-/** The kit's pieces for cinematic sites only: on any other site they don't exist, as before. */
-export const CINEMATIC_KIT = ['BackgroundVideo', 'VideoBand', 'ParallaxLayers', 'ScrollVideo', 'SiteVideos', 'SiteVideo'];
+/** Each style's own kit pieces: on a site of another style, or of none, they don't exist, as before. */
+export const STYLE_KIT: Record<Style, string[]> = {
+  cinematic: ['BackgroundVideo', 'VideoBand', 'ParallaxLayers', 'ScrollVideo', 'SiteVideos', 'SiteVideo'],
+  depth: ['DepthScene', 'DepthDolly', 'TiltReveal', 'CardStack3D', 'Carousel3D', 'Type3D', 'DepthFloor'],
+  webgl: ['Scene3D', 'Model3D', 'SceneSection', 'SiteModels', 'SiteModel', 'Scene3DPreset'],
+};
+export const CINEMATIC_KIT = STYLE_KIT.cinematic;
+/** What a check needs to know of the site's style: given by checkOptions in style.ts. */
+export type CheckOptions = { style?: Style | null; videoKeys?: string[]; modelKeys?: string[] };
 export type CheckResult = { ok: boolean; reasons: string[]; fixed: string[]; code: string };
 
 const MAX_BYTES = 80_000;
@@ -36,12 +48,17 @@ export function kitExports(): Set<string> {
   return names;
 }
 
-/** `videoKeys`: given only for a cinematic site, which is what makes its pieces available. */
-export async function loadCheckContext(assetKeys: string[], videoKeys?: string[]): Promise<CheckCtx> {
+/** `opts.style`: the site's style, which is what makes its pieces available (and only its own). */
+export async function loadCheckContext(assetKeys: string[], opts: CheckOptions = {}): Promise<CheckCtx> {
   const lucide = await import(path.join(KIT_DIR, 'node_modules', 'lucide-react'));
   const kitNames = kitExports();
-  if (!videoKeys) for (const n of CINEMATIC_KIT) kitNames.delete(n);
-  return { kitNames, lucideNames: new Set(Object.keys(lucide)), assetKeys: new Set(assetKeys), ...(videoKeys ? { videoKeys: new Set(videoKeys) } : {}) };
+  const style = opts.style ?? null;
+  for (const [s, names] of Object.entries(STYLE_KIT)) if (s !== style) for (const n of names) kitNames.delete(n);
+  return {
+    kitNames, lucideNames: new Set(Object.keys(lucide)), assetKeys: new Set(assetKeys), style,
+    ...(style === 'cinematic' ? { videoKeys: new Set(opts.videoKeys ?? []) } : {}),
+    ...(style === 'webgl' ? { modelKeys: new Set(opts.modelKeys ?? []) } : {}),
+  };
 }
 
 /** Where an agent may write. Everything else in a site belongs to the kit or to Studio. */
@@ -59,7 +76,7 @@ export function pathProblem(rel: string): string | null {
   return null;
 }
 
-const ALLOWED = new Set(['react', 'next', 'next/link', 'next/image', 'next/navigation', 'motion/react', 'lucide-react', '@/kit', '@/site/config', 'clsx']);
+const ALLOWED = new Set(['react', 'next', 'next/link', 'next/image', 'next/navigation', 'motion/react', 'lucide-react', '@/kit', '@/site/config', '@/site/credits', 'clsx']);
 const ALLOWED_PREFIX = ['@/sections/', '@/components/', '@/site/chrome/'];
 const CLIENT_HOOK = /\buse(?:State|Effect|LayoutEffect|Ref|Memo|Callback|Reducer|Context|Transition|DeferredValue|Id|Scroll|Transform|InView|MotionValue|MotionValueEvent|MotionTemplate|Spring|Animation|Animate|AnimationFrame|Velocity|ReducedMotion|Pathname|Router|SearchParams|Params)\s*[(<]/;
 const HANDLER = /\bon(?:Click|Change|Submit|Input|Focus|Blur|Key(?:Down|Up|Press)|Mouse(?:Enter|Leave|Move|Down|Up|Over|Out)|Pointer(?:Enter|Leave|Move|Down|Up)|Touch(?:Start|Move|End)|Wheel|Scroll|Load|Error|Drag\w*)=\{/;
@@ -176,7 +193,7 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
   // comments may mention anything
   const live = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
   for (const [re, why] of BANS) if (re.test(live)) reasons.push(why);
-  reasons.push(...codeProblems(code, rel, !!ctx.videoKeys));
+  reasons.push(...codeProblems(code, rel, ctx.style === 'cinematic'));
   const pal = PALETTE.exec(live);
   if (pal) reasons.push(`"${pal[0]}" is a stock colour: use the site's tokens (bg-canvas, bg-surface, text-ink, text-muted, border-rule, bg-accent, text-accent-ink)`);
   const raw = RAW_COLOUR_CLASS.exec(live);
@@ -185,6 +202,9 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
 
   for (const m of live.matchAll(/asset:([a-z][a-z0-9-]*)/g)) if (!ctx.assetKeys.has(m[1])) reasons.push(`There is no upload "${m[1]}". The uploads are: ${[...ctx.assetKeys].join(', ') || 'none'}`);
   if (ctx.videoKeys) for (const m of live.matchAll(/['"`]video:([a-z][a-z0-9-]*)/g)) if (!ctx.videoKeys.has(m[1])) reasons.push(`There is no clip "video:${m[1]}". The clips are: ${[...ctx.videoKeys].map((k) => `video:${k}`).join(', ') || 'none'}`);
+  if (ctx.modelKeys) for (const m of live.matchAll(/['"`]model:([a-z][a-z0-9-]*)/g)) if (!ctx.modelKeys.has(m[1])) reasons.push(`There is no 3D model "model:${m[1]}". The models are: ${[...ctx.modelKeys].map((k) => `model:${k}`).join(', ') || 'none'}`);
+  // three.js is only ever reached through the kit's sealed pieces
+  if (/from\s+['"](?:three|@react-three\/[\w-]+)(?:\/[^'"]*)?['"]/.test(code)) reasons.push('three.js is drawn by the kit: use <Scene3D>, <Model3D> or <SceneSection> from @/kit');
   if (/\.html?['"]/.test(live) && /href=/.test(live)) reasons.push('Links go to the site\'s routes, not .html files');
 
   const client = USE_CLIENT.test(code);
@@ -278,13 +298,19 @@ function selfTest() {
     if (!pass) { failed++; console.log(`FAIL ${name}: ok=${r.ok} ${text}`); }
   }
   // a cinematic site: its pieces and its clips, and no raw <video>; any other site is exactly as it was
-  const cine: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'VideoBand']), videoKeys: new Set(['hero']) };
+  const cine: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'VideoBand']), style: 'cinematic', videoKeys: new Set(['hero']) };
+  const gl: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'Model3D', 'Scene3D']), style: 'webgl', modelKeys: new Set(['chair']) };
   const cineCases: [string, CheckCtx, string, boolean, string?][] = [
     ['a chosen clip', cine, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:hero\"><h1>Hi</h1></VideoBand>;\n", true],
     ['a clip not chosen', cine, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:sea\"><h1>Hi</h1></VideoBand>;\n", false, 'no clip'],
     ['a raw video on a cinematic site', cine, 'export const A = () => <video src="/x.mp4" />;\n', false, 'BackgroundVideo'],
     ['a cinematic piece on another site', ctx, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:hero\" />;\n", false, 'The kit has no "VideoBand"'],
     ['a raw video elsewhere, as before', ctx, 'export const A = () => <video src="/x.mp4" />;\n', true],
+    ['a chosen model', gl, "import { Model3D } from '@/kit';\nexport const A = () => <Model3D src=\"model:chair\" />;\n", true],
+    ['a model not chosen', gl, "import { Model3D } from '@/kit';\nexport const A = () => <Model3D src=\"model:sofa\" />;\n", false, 'no 3D model'],
+    ['three.js imported directly', gl, "import { Mesh } from 'three';\nexport const A = () => null;\nexport const m = Mesh;\n", false, 'drawn by the kit'],
+    ['a WebGL piece on another site', ctx, "import { Scene3D } from '@/kit';\nexport const A = () => <Scene3D preset=\"blob\" />;\n", false, 'The kit has no "Scene3D"'],
+    ['a raw video on a WebGL site, as before', gl, 'export const A = () => <video src="/x.mp4" />;\n', true],
   ];
   for (const [name, c, code, want, needle] of cineCases) {
     const r = checkFile(sec, code, c);

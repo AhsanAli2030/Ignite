@@ -14,6 +14,12 @@ export const PROOF_KINDS = ['testimonial', 'stat', 'award', 'logo', 'press'] as 
 export const IMAGERY = ['photography', 'illustration', 'abstract', 'typographic'] as const;
 export const MOTION_LEVELS = ['calm', 'lively', 'bold'] as const;
 export const ASSET_KINDS = ['logo', 'photo'] as const;
+/**
+ * The site's style, one at most: cinematic (video), depth (3D parallax, no WebGL) or webgl (three.js scenes). Only the
+ * person chooses it, with the cards on the interview (never an agent); with `standard` a site is made exactly as before.
+ */
+export const EXPERIENCES = ['standard', 'cinematic', 'depth', 'webgl'] as const;
+export type Experience = (typeof EXPERIENCES)[number];
 
 export const sitePageSchema = z.object({
   key,
@@ -86,7 +92,14 @@ export const siteSourceSchema = z.object({
   skipped: z.array(z.string()).default([]),
 });
 
-export const siteBriefSchema = z.object({
+/** A brief saved before the styles had one field: `cinematic: true` is the cinematic style. */
+const withExperience = (raw: unknown) => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const { cinematic, ...rest } = raw as Record<string, unknown>;
+  return rest.experience === undefined && cinematic === true ? { ...rest, experience: 'cinematic' } : rest;
+};
+
+export const siteBriefSchema = z.preprocess(withExperience, z.object({
   /** Present only on a site started from a URL. */
   source: siteSourceSchema.optional(),
   site: z.object({
@@ -132,12 +145,8 @@ export const siteBriefSchema = z.object({
   motion: z.object({ level: z.enum(MOTION_LEVELS).default('lively'), ideas: z.array(z.string()).default([]) }).default({ level: 'lively', ideas: [] }),
   seo: z.object({ title: z.string().default(''), description: z.string().default('') }).default({ title: '', description: '' }),
   openQuestions: z.array(z.string()).default([]),
-  /**
-   * A cinematic website: background video, layered parallax, scroll-played video. Only the person sets it, with the
-   * button on the interview (never an agent), and with it off a site is planned and built exactly as before.
-   */
-  cinematic: z.boolean().default(false),
-});
+  experience: z.enum(EXPERIENCES).default('standard'),
+}));
 
 export type SiteBrief = z.infer<typeof siteBriefSchema>;
 export type SitePage = z.infer<typeof sitePageSchema>;

@@ -10,7 +10,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, Check, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  IMAGERY, MOTION_LEVELS, PROOF_KINDS, SITE_APPROVE_AT, SITE_DIMENSIONS, SITE_FIELD_TYPES, SITE_TYPES,
+  IMAGERY, MOTION_LEVELS, PROOF_KINDS, SITE_APPROVE_AT, STYLES, SITE_DIMENSIONS, SITE_FIELD_TYPES, SITE_TYPES,
   type SiteBrief, type SiteDimensionKey, type SiteForm,
 } from 'studio-shared';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -244,7 +244,7 @@ function MotionView({ b }: { b: SiteBrief }) {
   return (
     <div className="space-y-3">
       <p className="text-[1.0625rem]">{LABEL[b.motion.level]}</p>
-      {b.cinematic && <p className="text-[0.9375rem]"><span className="text-foreground">Cinematic website</span> <span className="text-muted-foreground">— opens on video or layered depth, with a moment the scroll plays.</span></p>}
+      {b.experience !== 'standard' && <p className="text-[0.9375rem]"><span className="text-foreground">{STYLES[b.experience].label} website</span> <span className="text-muted-foreground">— {STYLES[b.experience].pitch}</span></p>}
       {b.motion.ideas.length > 0 && <ul className="space-y-1.5">{b.motion.ideas.map((i, n) => <li key={n} className="border-l border-border-strong pl-3 text-[0.9375rem] text-muted-foreground">{i}</li>)}</ul>}
       <p className="text-meta text-faint">Every movement respects the visitor’s “reduce motion” setting.</p>
     </div>

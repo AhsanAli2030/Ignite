@@ -246,7 +246,12 @@ window.__behind = (id, jobs) => {
       return [first, ...ranked.slice(1).filter(([, n]) => n / total >= 0.15).map(([k]) => of(k)).filter((c) => !near(c, rgb, first))];
     }
     /* over a picture no one colour fills the box: the common tones of it stand in */
-    return [...rough].filter(([, n]) => n / total >= 0.1).map(([q]) => [((q >> 8) & 15) * 17, ((q >> 4) & 15) * 17, (q & 15) * 17]);
+    const tone = ([q]) => [((q >> 8) & 15) * 17, ((q >> 4) & 15) * 17, (q & 15) * 17];
+    const common = [...rough].filter(([, n]) => n / total >= 0.1).map(tone);
+    if (common.length) return common;
+    /* a busy picture (leaves, a street) has no tone that common: its six commonest stand in, rather than nothing (which
+       would read as words on their own colour) */
+    return [...rough].sort((a, b) => b[1] - a[1]).slice(0, 6).filter(([, n]) => n / total >= 0.01).map(tone);
   });
 };
 window.__same = (a, b, boxes) => boxes.map((box) => {

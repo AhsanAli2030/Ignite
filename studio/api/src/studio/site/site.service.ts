@@ -7,7 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { GEN_SITES, SITE_SPECS } from '../paths';
 import { ProjectsService } from '../projects.service';
 import {
-  VIDEO_KEY, applySitePatch, siteAssetSchema, siteBriefSchema, siteCoverage, siteLint, siteLookSchema, sitePlanSchema, siteReferenceSchema,
+  MODEL_KEY, VIDEO_KEY, applySitePatch, siteAssetSchema, siteBriefSchema, siteCoverage, siteLint, siteLookSchema, sitePlanSchema, siteReferenceSchema,
   type BriefPatch, type ExploreResult, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference,
 } from '../shared';
 import { imageInfo } from './image-info';
@@ -166,7 +166,7 @@ export class SiteService {
       site: { ...draft.site, slug: p.slug, name: draft.site.name.slice(0, 120) || p.name },
       context: { ...draft.context, depth: stored.context.depth, depthLocked: stored.context.depthLocked },
       // the person's choice, never the reader's
-      cinematic: stored.cinematic,
+      experience: stored.experience,
       source: { ...stored.source, url: input.url, request: input.request, ...(input.permission ? { permission: input.permission } : {}), design: r.design, changes: r.changes, skipped, exploredAt: new Date().toISOString() },
       assets: [],
     };
@@ -341,6 +341,14 @@ export class SiteService {
     if (!VIDEO_KEY.test(key)) throw new NotFoundException('No such clip');
     const abs = path.join(this.specDir(p.slug), 'videos', key, 'poster.jpg');
     if (!existsSync(abs)) throw new NotFoundException('No such clip');
+    return abs;
+  }
+
+  /** A WebGL site's chosen 3D model, by its render: what the Plan page shows for `model:<key>`. */
+  modelPoster(p: ProjectRow, key: string) {
+    if (!MODEL_KEY.test(key)) throw new NotFoundException('No such model');
+    const abs = path.join(this.specDir(p.slug), 'models', key, 'poster.png');
+    if (!existsSync(abs)) throw new NotFoundException('No such model');
     return abs;
   }
 

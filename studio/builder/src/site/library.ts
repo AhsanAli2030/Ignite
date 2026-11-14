@@ -51,7 +51,9 @@ export const systemSchema = z.object({
     mood: z.string().default(''), surface: z.enum(['light', 'dark', 'mixed']).default('light'), density: z.enum(['sparse', 'moderate', 'dense']).default('moderate'),
     /** Words a shortlist may also match on (a brand document's tags): never shown to a visitor. */
     aliases: z.array(z.string()).default([]),
-    /** Made for a cinematic site (video, layered parallax): offered only to one, and never to any other. */
+    /** Made for a site of this style (cinematic, depth, webgl): offered only to one, and never to any other. */
+    experience: z.enum(['cinematic', 'depth', 'webgl']).optional(),
+    /** Saved before the styles had one field: true is the cinematic style. */
     cinematic: z.boolean().optional(),
   }),
   fingerprint: z.record(z.string(), z.string()),

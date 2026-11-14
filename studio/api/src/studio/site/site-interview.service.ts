@@ -72,8 +72,8 @@ export class SiteInterviewService {
       onLine: (line) => {
         let e: Record<string, unknown>;
         try { e = JSON.parse(line); } catch { return; }
-        // a cinematic site is the person's choice alone, made with its button: the interviewer never sets it
-        if (e.type === 'brief.patch' && typeof e.path === 'string' && e.path.split('.')[0] !== 'cinematic') {
+        // a site's style is the person's choice alone, made with its cards: the interviewer never sets it
+        if (e.type === 'brief.patch' && typeof e.path === 'string' && !['cinematic', 'experience'].includes(e.path.split('.')[0])) {
           patches.push({ path: e.path, value: e.value });
           emit({ type: 'brief.patch', path: e.path, value: e.value });
         } else if (e.type === 'coverage') {

@@ -72,6 +72,17 @@ export interface SiteVideo {
 /** Clips by key, used as `video:<key>`. */
 export type SiteVideos = Record<string, SiteVideo>;
 
+/** A 3D model on a WebGL site, prepared by Studio: one optimised GLB and a still of it, paths under public/. */
+export interface SiteModel {
+  glb: string;
+  poster: string;
+  alt: string;
+  name: string;
+}
+
+/** 3D models by key, used as `model:<key>`. */
+export type SiteModels = Record<string, SiteModel>;
+
 export interface SiteFormField {
   key: string;
   label: string;

@@ -293,6 +293,26 @@
     .kit-shader-scrim[data-at] { background: linear-gradient(to bottom, transparent 4%, var(--scrim) 26% 80%, transparent 98%); }
   }
 
+  /* Type3D: words hinged at their baseline, swung up in turn. Flat unless it is running and below the fold at load. */
+  .kit-type3d-word {
+    display: inline-block;
+    transform-origin: 50% 100%;
+    transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--i, 0) * 0.07s), opacity 0.5s ease-out calc(var(--i, 0) * 0.07s);
+  }
+  .kit-type3d[data-state='out'] .kit-type3d-word {
+    transform: rotateX(-88deg) translateZ(-24px);
+    opacity: 0;
+  }
+
+  /* DepthFloor: lines in the tone's own rule colour, fading into the distance. */
+  .kit-depth-floor {
+    background-image:
+      linear-gradient(to right, color-mix(in oklab, var(--mark) 55%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in oklab, var(--mark) 55%, transparent) 1px, transparent 1px);
+    background-size: var(--floor-gap, 64px) var(--floor-gap, 64px);
+    mask-image: linear-gradient(to bottom, transparent 0%, black 18%, black 55%, transparent 100%);
+  }
+
   /* SplitText */
   .kit-split-mask {
     display: inline-block;

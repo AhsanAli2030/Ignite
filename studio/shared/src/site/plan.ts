@@ -26,14 +26,21 @@ export const MOTION_EFFECTS = [
  * design family's moves, so a site without it is planned exactly as before.
  */
 export const CINEMATIC_EFFECTS = ['video', 'video-band', 'parallax-layers', 'scroll-video'] as const;
+/** The 3D parallax pieces (no WebGL): only on a site whose style is depth. */
+export const DEPTH_EFFECTS = ['depth-scene', 'depth-dolly', 'tilt-reveal', 'card-stack-3d', 'carousel-3d', 'type-3d', 'depth-floor'] as const;
+/** The three.js pieces: only on a site whose style is webgl. */
+export const WEBGL_EFFECTS = ['scene-3d', 'model-3d', 'scene-scroll'] as const;
+/** Every style's pieces: a section's motion may name any of them, and the plan's checks allow only its own style's. */
+export const STYLE_EFFECTS = [...CINEMATIC_EFFECTS, ...DEPTH_EFFECTS, ...WEBGL_EFFECTS] as const;
 
 /** The background a section sits on: the kit's Section tones. */
 export const SECTION_TONES = ['canvas', 'surface', 'ink', 'accent'] as const;
 
 /** A picture: an Unsplash photo id or an uploaded asset's key. A cinematic site also has `video:<key>`, a clip it chose. */
-export const MEDIA_REF = /^(unsplash:[A-Za-z0-9_-]{6,}|asset:[a-z][a-z0-9-]*|video:[a-z][a-z0-9-]*)$/;
-/** A chosen clip's key: `video:<key>`. */
+export const MEDIA_REF = /^(unsplash:[A-Za-z0-9_-]{6,}|asset:[a-z][a-z0-9-]*|video:[a-z][a-z0-9-]*|model:[a-z][a-z0-9-]*)$/;
+/** A chosen clip's key: `video:<key>`. A WebGL site's chosen 3D model is `model:<key>`, keyed the same way. */
 export const VIDEO_KEY = /^[a-z][a-z0-9-]{0,30}$/;
+export const MODEL_KEY = VIDEO_KEY;
 
 const copyValue: z.ZodType<CopyValue> = z.lazy(() => z.union([z.string(), z.array(z.union([z.string(), z.record(z.string(), z.string())]))]));
 export type CopyValue = string | (string | Record<string, string>)[];
@@ -47,7 +54,7 @@ export const planSectionSchema = z.object({
   /** The words: { eyebrow, body, items: [{ title, text }], cta, … }. */
   copy: z.record(z.string(), copyValue).default({}),
   media: z.array(z.string().regex(MEDIA_REF)).default([]),
-  motion: z.array(z.enum([...MOTION_EFFECTS, ...CINEMATIC_EFFECTS])).default([]),
+  motion: z.array(z.enum([...MOTION_EFFECTS, ...STYLE_EFFECTS])).default([]),
   /**
    * The copy keys Studio filled in without facts from the person (a quote, a figure, a name, a price): shown as
    * samples on the Plan page and listed to replace before the site is published.
@@ -86,6 +93,24 @@ export type SectionKind = (typeof SECTION_KINDS)[number];
 export type SectionTone = (typeof SECTION_TONES)[number];
 export type MotionEffect = (typeof MOTION_EFFECTS)[number];
 export type CinematicEffect = (typeof CINEMATIC_EFFECTS)[number];
+export type StyleEffect = (typeof STYLE_EFFECTS)[number];
+
+/**
+ * A 3D model a WebGL site uses, as `model:<key>`: a CC0 model from Poly Haven, made into one optimised GLB in
+ * site-specs/<slug>/models/<key>/ (copied to the site's public/media/models/<key>/).
+ */
+export const siteModelSchema = z.object({
+  key: z.string().regex(MODEL_KEY),
+  /** `polyhaven:<id>`. */
+  source: z.string(),
+  name: z.string().default(''),
+  alt: z.string().default(''),
+  credit: z.string().default(''),
+  triangles: z.number().default(0),
+  bytes: z.number().default(0),
+  files: z.object({ glb: z.string(), poster: z.string() }),
+});
+export type SiteModel = z.infer<typeof siteModelSchema>;
 
 /**
  * A clip a cinematic site uses, as `video:<key>`: where it came from and the files Studio made of it (in
@@ -108,13 +133,16 @@ export const siteVideoSchema = z.object({
 export type SiteVideo = z.infer<typeof siteVideoSchema>;
 
 /** Problems that make a plan unbuildable: a reference that doesn't resolve, home missing or not first. */
-export function planProblems(plan: SitePlan, assets: readonly string[] = [], videos?: readonly string[]): string[] {
+export function planProblems(plan: SitePlan, assets: readonly string[] = [], videos?: readonly string[], models?: readonly string[]): string[] {
   const out: string[] = [];
   const pages = new Set(plan.pages.map((p) => p.key));
   const have = new Set(assets);
   // only a cinematic plan is given its clips: a video in any other plan is refused below
   const clips = new Set(videos ?? []);
   for (const p of plan.pages) for (const s of p.sections) for (const m of s.media) if (m.startsWith('video:') && !clips.has(m.slice(6))) out.push(`${p.title} → ${s.id} uses a video that wasn't chosen (${m})`);
+  // likewise a WebGL plan's models
+  const chosen = new Set(models ?? []);
+  for (const p of plan.pages) for (const s of p.sections) for (const m of s.media) if (m.startsWith('model:') && !chosen.has(m.slice(6))) out.push(`${p.title} → ${s.id} uses a 3D model that wasn't chosen (${m})`);
   if (!plan.pages.length) out.push('The plan has no pages');
   else if (plan.pages[0].path !== '/') out.push('The home page ("/") must come first');
   const seen = new Set<string>();

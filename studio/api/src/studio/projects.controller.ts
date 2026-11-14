@@ -202,6 +202,16 @@ export class ProjectsController {
     createReadStream(abs).pipe(res);
   }
 
+  /** A WebGL site's chosen 3D model, by its render (the model is prepared while the Plan runs). */
+  @Get(':slug/site/models/:key/poster')
+  async modelPoster(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Res() res: Response) {
+    const abs = this.sites.modelPoster(await this.site(user, slug), key);
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-cache');
+    createReadStream(abs).pipe(res);
+  }
+
   /** What visitors sent through the site's forms, newest first (the preview's Inbox). */
   @Get(':slug/site/outbox')
   async outbox(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {

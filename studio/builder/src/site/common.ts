@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { siteAssetSchema, siteBriefSchema, siteLookSchema, sitePlanSchema, siteReferenceSchema, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference } from 'studio-shared';
+import { STYLES, styleOf, siteAssetSchema, siteBriefSchema, siteLookSchema, sitePlanSchema, siteReferenceSchema, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference } from 'studio-shared';
 import { z } from 'zod';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -23,9 +23,16 @@ export function need(name: string): string {
 export const specDir = (slug: string) => path.join(ROOT, 'site-specs', slug);
 export const siteDir = (slug: string) => path.join(ROOT, 'gen-sites', slug);
 export const KIT_DIR = path.join(ROOT, 'studio', 'sitekit');
-/** The kit's reference, and its cinematic pieces only for a site whose person asked for them. */
-export const kitDoc = (brief?: Pick<SiteBrief, 'cinematic'> | null) =>
-  `${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}${brief?.cinematic ? readFileSync(path.join(KIT_DIR, 'KIT-CINEMATIC.md'), 'utf8') : ''}`;
+/** The kit's reference, and the pieces of the site's style only for a site whose person chose it. */
+export const kitDoc = (brief?: Pick<SiteBrief, 'experience'> | null) => {
+  const style = styleOf(brief);
+  return `${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}${style ? readFileSync(path.join(KIT_DIR, STYLES[style].kitDoc), 'utf8') : ''}`;
+};
+/** A prompt addendum of the site's style (`plan-content` → plan-content-depth.md), or nothing for a standard site. */
+export const stylePrompt = (base: string, brief?: Pick<SiteBrief, 'experience'> | null) => {
+  const style = styleOf(brief);
+  return style ? prompt(`${base}-${style}.md`) : '';
+};
 
 /**
  * Every Studio's site-specs on this machine: this checkout's, the main one's and each replica's. What a site keeps

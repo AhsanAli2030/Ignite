@@ -7,6 +7,7 @@ import path from 'node:path';
 import type { SiteAsset, SiteBrief, SiteLook, SitePlan } from 'studio-shared';
 import { KIT_DIR, ROOT, pageFile, siteDir, specDir, writeAtomic } from './common.ts';
 import { footerStubSource, generated, headerStubSource, pageRouteSource, sectionFile, sectionStubSource } from './generate.ts';
+import { readModels, modelsDir } from './model-source.ts';
 import { readVideos, videosDir } from './video-source.ts';
 
 /** Copied from the kit every time: agents can't edit these, so a fix to the kit reaches the site. */
@@ -65,6 +66,29 @@ export function syncAssets(slug: string, assets: SiteAsset[]) {
     if (existsSync(src)) copyFileSync(src, path.join(media, a.file));
   }
   syncVideos(slug);
+  syncModels(slug);
+}
+
+/**
+ * A WebGL site's 3D models into public/media/models/<key>/, their lookup into src/site/models.ts, and the credits its
+ * footer shows into src/site/credits.ts. Every site has both files, which the kit imports: on any other site, empty.
+ */
+export function syncModels(slug: string) {
+  const dir = siteDir(slug);
+  const target = path.join(dir, 'public', 'media', 'models');
+  const models = readModels(slug);
+  rmSync(target, { recursive: true, force: true });
+  const entries: string[] = [];
+  for (const m of models) {
+    const from = path.join(modelsDir(slug), m.key);
+    if (!existsSync(path.join(from, m.files.glb))) continue;
+    cpSync(from, path.join(target, m.key), { recursive: true });
+    const entry = { glb: `/media/models/${m.key}/${m.files.glb}`, poster: `/media/models/${m.key}/${m.files.poster}`, alt: m.alt, name: m.name };
+    entries.push(`  ${JSON.stringify(m.key)}: ${JSON.stringify(entry)},`);
+  }
+  writeAtomic(path.join(dir, 'src', 'site', 'models.ts'), `import type { SiteModels } from '@/kit';\n\nexport const models: SiteModels = {${entries.length ? `\n${entries.join('\n')}\n` : ''}};\n`);
+  const credits = [...new Set(entries.length ? models.map((m) => m.credit).filter(Boolean) : [])];
+  writeAtomic(path.join(dir, 'src', 'site', 'credits.ts'), `// Who made what this site shows, as its licences ask: the footer lists these.\nexport const credits: string[] = ${JSON.stringify(credits)};\n`);
 }
 
 /**

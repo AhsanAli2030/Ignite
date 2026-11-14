@@ -32,7 +32,7 @@ import { Inspector, sendForm, type Issue, type Mode } from './inspector.ts';
 import { LiveTypes } from './live-types.ts';
 import { commit, prepare, promote, WAIT_MS, type Prepared } from './library-save.ts';
 import { scaffold } from './scaffold.ts';
-import { clipKeys } from './video-source.ts';
+import { checkOptions } from './style.ts';
 import { buildTail, nextBuild, tsc, type TscError } from './typecheck.ts';
 
 const WRITER_MODEL = 'claude-opus-5-5';
@@ -492,7 +492,7 @@ async function main() {
   writeAtomic(path.join(specDir(slug), 'brief.json'), JSON.stringify(brief, null, 2));
 
   // what the site's design family refuses is refused here too: writers and fixers alike are told what to do instead
-  const check = { ...(await loadCheckContext(assets.map((a) => a.key), clipKeys(slug, brief))), design: [...designRules(familyOf(readFullDirection(slug))), ...shaderRules(brief)] };
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: [...designRules(familyOf(readFullDirection(slug))), ...shaderRules(brief)] };
   const siteRoot = siteDir(slug);
   const types = new LiveTypes(siteRoot);
   const inspector = new Inspector(`http://localhost:${webPort}`);

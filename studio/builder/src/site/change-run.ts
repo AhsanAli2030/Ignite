@@ -27,7 +27,7 @@ import { shaderRules } from './industry.ts';
 import { SiteFiles, Snapshot } from './files.ts';
 import { syncAssets, writeGenerated } from './scaffold.ts';
 import { tsc } from './typecheck.ts';
-import { clipKeys } from './video-source.ts';
+import { checkOptions } from './style.ts';
 
 const MODEL = 'claude-sonnet-5-5';
 const MAX_SHOTS = 4;
@@ -162,7 +162,7 @@ async function main() {
   syncAssets(slug, assets);
   writeAtomic(path.join(siteDir(slug), 'src', 'site', 'assets.ts'), siteAssetsSource(assets));
 
-  const check = { ...(await loadCheckContext(assets.map((a) => a.key), clipKeys(slug, brief))), design: shaderRules(brief) };
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: shaderRules(brief) };
   const files = new SiteFiles(slug, check, snapshot);
 
   const request = readFileSync(need('feedback'), 'utf8').trim();

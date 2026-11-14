@@ -1,5 +1,5 @@
 /**
- * Clips for cinematic sites (a brief with `cinematic`): found on Pixabay (or Pexels, for a key issued before it paused
+ * Clips for cinematic sites (a brief whose experience is `cinematic`): found on Pixabay (or Pexels, for a key issued before it paused
  * new ones), or the person's own upload, then made into the files a page plays, once, with ffmpeg. Nothing is linked
  * from another server: every site carries its own clips.
  *
@@ -209,9 +209,6 @@ function saveVideo(slug: string, video: SiteVideo) {
   const all = readVideos(slug).filter((v) => v.key !== video.key);
   writeAtomic(videosFile(slug), JSON.stringify([...all, video], null, 2));
 }
-
-/** The clips a cinematic site's checker knows; undefined on any other site, which then has no cinematic pieces. */
-export const clipKeys = (slug: string, brief: { cinematic?: boolean }) => (brief.cinematic ? readVideos(slug).map((v) => v.key) : undefined);
 
 export function dropVideo(slug: string, key: string) {
   writeAtomic(videosFile(slug), JSON.stringify(readVideos(slug).filter((v) => v.key !== key), null, 2));
