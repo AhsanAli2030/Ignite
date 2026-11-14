@@ -98,3 +98,40 @@ Open, for the person:
 - reduced motion: the mouth still follows the voice while everything else holds still (this section said "face still");
 - where it rests on the composer's edge (it takes the clearest spot nearest where it came from);
 - the voice service and voice, which need a key.
+
+## UI Contract: the live creature
+
+Seen in the playground on 2026-11-15. The person confirmed the size and the name Gather. The three items under "Calls" were asked and not answered; they are the designer's calls and stand until the person says otherwise.
+
+| Screen | Route | Key components |
+|--------|-------|----------------|
+| Playground | `/dev/creature` (mock mode only) | `app/(studio)/dev/creature/playground.tsx`, `creature/live.ts` (`live`, `CreatureLive`), `creature/body.ts` (`CreatureBody`, `BodyFrame`), `creature/bodies.ts` (Gather, Clinker, Bisque), `creature/stage.ts`, `creature/says.ts`, `creature/place.ts` |
+| Home | `/` | `hooks/use-cinder.ts` (the one place a page gets its character), `components/studio/home/home-start.tsx` |
+| Workspace | `/p/[slug]` | `hooks/use-cinder.ts`, `components/studio/frame/workspace-frame.tsx`, and the drivers that already steer Cinder |
+
+No mock seam and no API: the creature is driven by signals the pages already produce.
+
+**States**
+- Loading: Cinder is there at once, as today. When the creature's code is ready it takes Cinder's place by a cross-fade, at the place and in the mood Cinder had.
+- 3D cannot start, or its code does not load: Cinder stays. Nothing is said about it.
+- The 3D context is lost: once, it comes back; twice, the creature leaves and Cinder returns, carrying on what the creature was doing.
+- At rest about 30 draws a second; moving, speaking, carried or reacting, every frame; none off screen or in a hidden tab.
+- Carried, thrown, dozing, woken, reacting (`nod`, `delight`, `startle`, `done`), saying a line: as the playground shows.
+- A perch with no clear space above it: it settles on the nearest clear spot along that edge.
+- Reduced motion: a fade between places, no bob, hop or fidget.
+- Route change: one character, a fade out and a fade in at the next page's home.
+
+**Calls**
+- Under reduced motion the mouth still moves while it speaks; everything else holds still.
+- Product layouts are not changed to make room above perches. Where it cannot sit where it was sent, the perch's own offset hint is adjusted; a layout change is raised with the person first.
+- It rests on the clear spot of the composer's edge nearest where it came from.
+
+**Rules kept**
+- One character per page: while either body is shown, the static Cinder marks are not drawn.
+- It never covers text or a control.
+- `three` is in no first-load script.
+- Cinder's runtime, the Kiln bundle and Cinder's own checks (`cinder.spec.ts`, `motion.spec.ts`) are untouched.
+
+## Not built
+
+Voice (step 5b), initiative (5c), pointing (`2026-11-15-pointing-design.md`).
