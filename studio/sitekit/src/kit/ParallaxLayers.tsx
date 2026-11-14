@@ -6,6 +6,7 @@ import { BackgroundVideo } from './BackgroundVideo';
 import { cn } from './cn';
 import { useReducedMotion } from './internal/motion';
 import type { VideoOverlay } from './internal/video';
+import { placesLayer } from './internal/layers';
 import { Photo } from './Photo';
 
 export interface ParallaxLayer {
@@ -44,11 +45,11 @@ function Layer({ layer, index, progress, still, priority }: { layer: ParallaxLay
   const y = useTransform(progress, [0, 1], ['0%', `${depth * 100}%`]);
   // the backdrop leans in a little as it goes
   const scale = useTransform(progress, [0, 1], [1, index === 0 ? 1.08 : 1]);
-  const frame = !layer.className;
+  const frame = !placesLayer(layer.className);
   return (
     <motion.div
       data-parallax=""
-      className={cn('absolute will-change-transform', frame ? 'inset-x-0 -top-[12%] -bottom-[12%]' : layer.className)}
+      className={cn('absolute will-change-transform', frame && 'inset-x-0 -top-[12%] -bottom-[12%]', layer.className)}
       style={still ? undefined : { y, scale }}
     >
       {layer.src.startsWith('video:') ? (

@@ -22,7 +22,13 @@ Without WebGL or JavaScript, and under reduced motion, that still is what shows.
   behind them.
 - `SceneSection({ preset? | model?, align?, textAt?, width?, children })`: the scroll moves the scene. The section pins and
   scrolling turns the model, or carries the drawn scene through its motion, while the words stay in front. Once on a
-  site, never first on a page. Its own section, on the cinema tone. No `overflow-hidden` on any ancestor.
+  site, never first on a page. Its own section, on the cinema tone. No `overflow-hidden` on any ancestor. Its words must
+  fit one screen while it is pinned: a heading at `text-title` size (not `text-display`) and a line or two; anything
+  longer goes in the next section (words that don't fit make it a plain, unpinned section).
+
+On `SceneSection` (and the other pieces that set the cinema tone), the words are already light: use `text-ink` and
+`text-muted`, or no colour class, never `text-canvas`. With a model, put the words on one side (`textAt` left or right,
+the words in that half): the model stands in the other half.
 
 In a section's `motion`: scene-3d → `Scene3D` with the preset the composition names, model-3d → `Model3D` with the
 section's `model:` from its `media`, scene-scroll → `SceneSection` (with the section's `model:` if it has one, otherwise

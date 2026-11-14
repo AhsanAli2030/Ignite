@@ -4,6 +4,7 @@ import { motion, useScroll, useTransform } from 'motion/react';
 import { useRef, type ReactNode } from 'react';
 import { cn } from '../cn';
 import type { VideoOverlay } from '../internal/video';
+import { placesLayer } from '../internal/layers';
 import { Photo } from '../Photo';
 import { PERSPECTIVE, useDepth } from './internal';
 
@@ -54,11 +55,11 @@ export function DepthScene({ layers, overlay = 'soft', priority, className, chil
             const z = Math.max(0, Math.min(1200, layer.z)) * (phone ? 0.5 : 1);
             // pushed back by z and scaled up again by as much, so each layer still fills its box at rest
             const scale = 1 + z / PERSPECTIVE;
-            const frame = !layer.className;
+            const frame = !placesLayer(layer.className);
             return (
               <div
                 key={i}
-                className={cn('absolute', frame ? '-inset-[6%]' : layer.className)}
+                className={cn('absolute', frame && '-inset-[6%]', layer.className)}
                 style={on ? { transform: `translateZ(${-z}px) scale(${scale})` } : undefined}
               >
                 <Photo src={layer.src} alt="" fill sizes={frame ? '100vw' : '40vw'} position={layer.position} priority={priority && i === 0} imgClassName={layer.cutout ? 'object-contain' : undefined} />

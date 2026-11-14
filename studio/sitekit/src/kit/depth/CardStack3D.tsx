@@ -33,7 +33,8 @@ function Card({ card, index }: { card: StackCard; index: number }) {
   return (
     <li ref={ref} className="sticky h-[78svh] md:h-[82svh]" style={{ top: `calc(var(--header-height, 0px) + ${2 + index * 1.25}rem)`, perspective: '1400px' }}>
       <motion.article
-        className="relative grid h-[min(70svh,34rem)] overflow-hidden rounded-site border border-rule bg-surface md:grid-cols-2"
+        // a card with a picture takes the screen; one of words only is as tall as its words, with room to breathe
+        className={cn('relative grid overflow-hidden rounded-site border border-rule bg-surface', card.media ? 'h-[min(70svh,34rem)] md:grid-cols-2' : 'min-h-[min(44svh,20rem)]')}
         style={on ? { scale, rotateX, z, transformOrigin: '50% 0%' } : undefined}
       >
         {card.media && (

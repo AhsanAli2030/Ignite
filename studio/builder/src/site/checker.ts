@@ -203,6 +203,8 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
   for (const m of live.matchAll(/asset:([a-z][a-z0-9-]*)/g)) if (!ctx.assetKeys.has(m[1])) reasons.push(`There is no upload "${m[1]}". The uploads are: ${[...ctx.assetKeys].join(', ') || 'none'}`);
   if (ctx.videoKeys) for (const m of live.matchAll(/['"`]video:([a-z][a-z0-9-]*)/g)) if (!ctx.videoKeys.has(m[1])) reasons.push(`There is no clip "video:${m[1]}". The clips are: ${[...ctx.videoKeys].map((k) => `video:${k}`).join(', ') || 'none'}`);
   if (ctx.modelKeys) for (const m of live.matchAll(/['"`]model:([a-z][a-z0-9-]*)/g)) if (!ctx.modelKeys.has(m[1])) reasons.push(`There is no 3D model "model:${m[1]}". The models are: ${[...ctx.modelKeys].map((k) => `model:${k}`).join(', ') || 'none'}`);
+  // the pieces that set their own (cinema) tone already make their words light: the canvas colour there is the dark one
+  if (ctx.style && /<(?:VideoBand|ParallaxLayers|ScrollVideo|DepthScene|DepthDolly|SceneSection)\b/.test(live) && /\btext-canvas\b/.test(live)) reasons.push('On a VideoBand, ParallaxLayers, ScrollVideo, DepthScene, DepthDolly or SceneSection the words are already light (the cinema tone): use text-ink and text-muted, or no colour class, never text-canvas');
   // three.js is only ever reached through the kit's sealed pieces
   if (/from\s+['"](?:three|@react-three\/[\w-]+)(?:\/[^'"]*)?['"]/.test(code)) reasons.push('three.js is drawn by the kit: use <Scene3D>, <Model3D> or <SceneSection> from @/kit');
   if (/\.html?['"]/.test(live) && /href=/.test(live)) reasons.push('Links go to the site\'s routes, not .html files');
@@ -311,6 +313,7 @@ function selfTest() {
     ['three.js imported directly', gl, "import { Mesh } from 'three';\nexport const A = () => null;\nexport const m = Mesh;\n", false, 'drawn by the kit'],
     ['a WebGL piece on another site', ctx, "import { Scene3D } from '@/kit';\nexport const A = () => <Scene3D preset=\"blob\" />;\n", false, 'The kit has no "Scene3D"'],
     ['a raw video on a WebGL site, as before', gl, 'export const A = () => <video src="/x.mp4" />;\n', true],
+    ['dark words on the cinema tone', gl, "import { SceneSection } from '@/kit';\nexport const A = () => <SceneSection preset=\"blob\"><h2 className=\"text-canvas\">Hi</h2></SceneSection>;\n", false, 'never text-canvas'],
   ];
   for (const [name, c, code, want, needle] of cineCases) {
     const r = checkFile(sec, code, c);

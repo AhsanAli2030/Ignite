@@ -39,15 +39,27 @@ export function SceneSection({ preset, model, seed, intensity, align = 'center',
   const ref = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
   const [mounted, setMounted] = useState(false);
+  const [tall, setTall] = useState(false);
+  const words = useRef<HTMLDivElement>(null);
   useEffect(() => setMounted(true), []);
-  const pinned = mounted && !reduced;
+  // words taller than the screen can't pin (their end would never show): such a section is laid out plainly instead
+  useEffect(() => {
+    const el = words.current;
+    if (!el) return;
+    const fit = () => setTall(el.scrollHeight > window.innerHeight * 0.86);
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [mounted]);
+  const pinned = mounted && !reduced && !tall;
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] });
   const key = model?.startsWith('model:') ? model.slice(6) : '';
   const m = key && Object.hasOwn(models, key) ? models[key] : null;
   const layer = (
     <div aria-hidden="true" className="absolute inset-0 -z-10">
       {m ? (
-        <GlLayer model={m.glb} progress={pinned ? scrollYProgress : undefined} autoRotate={false} fallback={<Photo src={m.poster} alt="" fill sizes="100vw" imgClassName="object-contain" />} />
+        // a model stands beside the words, on the side away from them, never behind them
+        <GlLayer model={m.glb} progress={pinned ? scrollYProgress : undefined} autoRotate={false} className={textAt === 'left' ? 'md:left-[40%]' : textAt === 'right' ? 'md:right-[40%]' : undefined} fallback={<Photo src={m.poster} alt="" fill sizes="(min-width: 768px) 60vw, 100vw" imgClassName="object-contain" />} />
       ) : (
         <GlLayer preset={preset ?? 'particles'} seed={seed} intensity={intensity} progress={pinned ? scrollYProgress : undefined} fallback={<SceneGlow />} />
       )}
@@ -59,7 +71,7 @@ export function SceneSection({ preset, model, seed, intensity, align = 'center',
     return (
       <section ref={ref} id={id} data-tone="cinema" className={cn('relative isolate flex min-h-[80svh] flex-col', ALIGN[align], className)}>
         {layer}
-        <Container width={width} className="relative py-[clamp(4rem,10vw,8rem)]">{children}</Container>
+        <Container width={width} className="relative py-[clamp(4rem,10vw,8rem)]"><div ref={words}>{children}</div></Container>
       </section>
     );
   }
@@ -68,7 +80,7 @@ export function SceneSection({ preset, model, seed, intensity, align = 'center',
     <section ref={ref} id={id} data-tone="cinema" data-webgl-scroll="" className={cn('relative', className)} style={{ height: '260svh' }}>
       <div className={cn('sticky top-0 isolate flex h-svh flex-col overflow-hidden', ALIGN[align])}>
         {layer}
-        <Container width={width} className="relative">{children}</Container>
+        <Container width={width} className="relative"><div ref={words}>{children}</div></Container>
       </div>
     </section>
   );

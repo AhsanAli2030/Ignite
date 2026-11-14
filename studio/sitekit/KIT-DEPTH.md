@@ -33,5 +33,8 @@ In a section's `motion`: depth-scene → `DepthScene` (its `media` are the layer
 `DepthFloor`. `DepthScene`, `DepthDolly` and `Carousel3D` are themselves the section: don't wrap them in a `Section`.
 No `overflow-hidden` on any ancestor of `DepthDolly`, `CardStack3D` or `Carousel3D`: it breaks their pin.
 
+On `DepthScene` and `DepthDolly` the words are already light (the cinema tone): use `text-ink` and `text-muted`, or no
+colour class, never `text-canvas`.
+
 An opening fits the first screen: at 1440 × 900 and on a phone, its heading, line and main action are all in view. Calm
 sections between the deep ones, so the depth lands.

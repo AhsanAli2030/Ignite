@@ -35,6 +35,9 @@ An opening on a clip fits the first screen: at 1440 × 900 and on a phone, its h
 view without scrolling. Keep the heading to three lines at most (a wider measure, or `text-title` sizes for a long one),
 so the moving picture shows around the words rather than behind a wall of them.
 
+On these pieces the words are already light (the cinema tone): use `text-ink` and `text-muted`, or no colour class,
+never `text-canvas`.
+
 Nothing sits over a clip's words: no sticky, fixed or absolute drawing, tape, grain or band may cross a `VideoBand`,
 `ParallaxLayers` or `ScrollVideo` (a pinned caption under a sticky decoration can't be read). Decorate the sections
 around them instead.
