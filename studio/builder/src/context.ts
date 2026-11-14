@@ -99,14 +99,6 @@ export function compactWorkflows(workflows: RawWorkflow[], opts: { effects?: boo
 /** The roles with their words: ADMIN always exists. */
 export const roleWords = (roles: RawRole[]) => [{ name: 'ADMIN', label: 'Admin', staff: true }, ...roles.filter((r) => r.name !== 'ADMIN')];
 
-/** One demo sign-in per role, from the seeded people, as `frontend.auth.demoAccounts`. */
-export function demoAccounts(users: SeedUser[], roles: RawRole[]) {
-  const label = (role: string) => roleWords(roles).find((r) => r.name === role)?.label ?? role;
-  return users
-    .filter((u, i) => users.findIndex((x) => x.role === u.role) === i)
-    .map((u) => ({ label: `${u.firstName} ${u.lastName} · ${label(u.role)}`, email: u.email, password: u.password }));
-}
-
 /** The demo data in a line per record ("Book 14 · Order 22"), for prompts. */
 export const catalogCounts = (catalog: Record<string, unknown>) =>
   Object.entries(catalog).filter(([k, v]) => k !== '$schema' && Array.isArray(v)).map(([k, v]) => `${k} ${(v as unknown[]).length}`).join(' · ');

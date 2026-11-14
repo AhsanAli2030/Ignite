@@ -140,7 +140,7 @@ function SignIns({ logins }: { logins: NonNullable<Project['preview']>['logins']
               <div className="flex items-center justify-between gap-2"><span className="studio-num text-[0.75rem] text-muted-foreground">{l.password}</span><CopyButton value={l.password} label="Copy the password" /></div>
             </li>
           ))}
-          {!logins.length && <li className="text-[0.8125rem] text-muted-foreground">This app has no demo accounts.</li>}
+          {!logins.length && <li className="text-[0.8125rem] text-muted-foreground">This app has no seeded accounts.</li>}
         </ul>
       </PopoverContent>
     </Popover>

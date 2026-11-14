@@ -201,7 +201,7 @@ export type StepPage = { id: string; title: string; path?: string };
  * a workflow, the screens plan or the look as far as it is complete; the look agent's reasoning; a page.
  */
 export type LiveJobEvent =
-  | { type: 'spec.draft'; kind: 'workflow' | 'screens' | 'look'; key: string; value: unknown }
+  | { type: 'spec.draft'; kind: 'workflow' | 'screens' | 'look' | 'entity' | 'behaviours'; key: string; value: unknown }
   | { type: 'spec.thinking'; agent: string; text: string }
   | { type: 'build.draft'; page: string; title?: string; writer: string; sketch: Sketch[] }
   /** The change agent's reasoning so far this turn (a summary), shown as "Thinking…" in the Preview's chat. */

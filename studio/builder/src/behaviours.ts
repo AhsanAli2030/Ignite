@@ -117,14 +117,47 @@ export function behaviourProblems(b: Behaviours): string[] {
   return out;
 }
 
-export function plannerAgent(model: string, onPlan: (b: Behaviours) => void, onDone: () => void): Agent {
+/**
+ * The plan as models tend to write it, read as it was meant: a worked example's inputs and result under their other
+ * names (input / output …), a journey's title under goal or name, a list written as one text, and keys the plan has
+ * no place for left out. Every rejection makes the planner write the whole plan out again (minutes), so only what
+ * can't be understood is refused. What is checked after this is unchanged.
+ */
+export function tidyExamples(raw: Record<string, unknown>): Record<string, unknown> {
+  const obj = (v: unknown): Record<string, unknown> | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
+  const first = (o: Record<string, unknown>, keys: string[]) => keys.map((k) => o[k]).find((v) => v !== undefined);
+  const number = (v: unknown) => (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v.replace(/[,£$€]/g, ''))) ? Number(v.replace(/[,£$€]/g, '')) : v);
+  const list = (v: unknown) => (typeof v === 'string' ? v.split(/\n|;/).map((x) => x.replace(/^\s*[-*\d.)]+\s*/, '').trim()).filter(Boolean) : v);
+  const only = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+  const each = (v: unknown, f: (o: Record<string, unknown>) => Record<string, unknown>) => (Array.isArray(v) ? v.map((x) => (obj(x) ? f(obj(x)!) : x)) : v);
+  return {
+    rules: each(raw.rules, (r) => only({ ...r, text: first(r, ['text', 'rule', 'description', 'statement']), kind: first(r, ['kind', 'type']) }, ['id', 'text', 'kind', 'mechanism', 'why'])),
+    calculations: each(raw.calculations, (k) =>
+      only(
+        {
+          ...k,
+          name: first(k, ['name', 'title', 'label']),
+          formula: first(k, ['formula', 'expression']),
+          examples: each(k.examples, (e) => {
+            const given = obj(first(e, ['given', 'input', 'inputs', 'values', 'vars', 'variables']));
+            return { given: given ? Object.fromEntries(Object.entries(given).map(([n, v]) => [n, number(v)])) : given, expect: number(first(e, ['expect', 'expected', 'output', 'result', 'answer', 'total'])) };
+          }),
+        },
+        ['id', 'name', 'formula', 'examples'],
+      )),
+    journeys: each(raw.journeys, (j) => only({ ...j, title: first(j, ['title', 'goal', 'name', 'summary']), steps: list(j.steps), cases: list(j.cases) ?? [] }, ['id', 'role', 'title', 'steps', 'cases'])),
+    cases: each(raw.cases, (c) => only({ ...c, title: first(c, ['title', 'name', 'summary']), expect: first(c, ['expect', 'expected', 'outcome', 'result']), rules: list(c.rules), kind: first(c, ['kind', 'type']) }, ['id', 'title', 'rules', 'kind', 'expect'])),
+  };
+}
+
+export function plannerAgent(model: string, onPlan: (b: Behaviours) => void, onDone: () => void, onDraft?: Agent['onDraft']): Agent {
   const tools: AnyTool[] = [
     def(tool(
       'put_behaviours',
       'Set the whole list: { rules, calculations, journeys, cases }. Returns what to fix, or ok.',
       { behaviours: z.record(z.string(), z.unknown()) },
       async ({ behaviours }) => {
-        const r = BehavioursSchema.safeParse(behaviours);
+        const r = BehavioursSchema.safeParse(tidyExamples(behaviours));
         if (!r.success) return reply(`Rejected: ${zodWhy(r.error)}. Fix it and put it again.`, true);
         const problems = behaviourProblems(r.data);
         if (problems.length) return reply(`Not yet:\n${problems.map((x) => `- ${x}`).join('\n')}\nFix these and put it again.`, true);
@@ -134,7 +167,7 @@ export function plannerAgent(model: string, onPlan: (b: Behaviours) => void, onD
     )),
     doneTool(onDone),
   ];
-  return { name: 'behaviour planner', model, effort: 'high', maxTurns: 12, system: prompt('spec-behaviours.md'), tools };
+  return { name: 'behaviour planner', model, effort: 'high', maxTurns: 12, system: prompt('spec-behaviours.md'), tools, onDraft };
 }
 
 const CaseSchema = AcceptanceFileSchema.shape.cases.element;

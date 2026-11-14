@@ -6,6 +6,7 @@ import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { Prisma, type BuildJob, type Brief as BriefRow, type Message as MessageRow, type Project as ProjectRow } from '../prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { GEN, GEN_SITES, NAMER_ENTRY, REPO, SITE_SPECS, SPECS, claudeChildEnv, claudeProblem } from './paths';
+import { seededLogins, type Login } from './logins';
 import { PreviewService } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
 import { APPROVE_AT, DEPTHS, SITE_REVIEW_AT, applyPatch, briefSchema, coverage, emptyBrief, emptySiteBrief, isBlocked, lint, siteBriefSchema, siteCoverage, type Brief, type BriefPatch, type ModelSpend } from './shared';
@@ -134,8 +135,10 @@ export class ProjectsService implements OnModuleInit {
     await this.briefTails.get(projectId)?.catch(() => undefined);
   }
 
-  /** The demo accounts of a generated app (its manifest's frontend.auth.demoAccounts). */
-  logins(slug: string): { label: string; email: string; password: string }[] {
+  /** The logins of a generated app: its seeded people; an older app that still has `frontend.auth.demoAccounts` keeps showing those. */
+  logins(slug: string): Login[] {
+    const seeded = seededLogins(slug);
+    if (seeded.length) return seeded;
     try {
       const m = JSON.parse(readFileSync(path.join(SPECS, slug, `${slug}.manifest.json`), 'utf8'));
       const list = m?.frontend?.auth?.demoAccounts;

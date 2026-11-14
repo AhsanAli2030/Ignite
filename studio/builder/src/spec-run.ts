@@ -507,7 +507,7 @@ function direction(brief: Brief, seed: DesignSeed, fromPerson: boolean) {
 
 const drafted = new Map<string, string>(); // what was last sent, by draft key
 
-function sendDraft(kind: 'workflow' | 'screens' | 'look', key: string, value: unknown, sig: string) {
+function sendDraft(kind: 'workflow' | 'screens' | 'look' | 'entity' | 'behaviours', key: string, value: unknown, sig: string) {
   if (drafted.get(`${kind}:${key}`) === sig) return;
   drafted.set(`${kind}:${key}`, sig);
   emit({ type: 'spec.draft', kind, key, value });
@@ -515,8 +515,24 @@ function sendDraft(kind: 'workflow' | 'screens' | 'look', key: string, value: un
 
 /** A tool call still being written, as a draft for the Spec page: only what is complete, and only when it grew. */
 function onDraft(tool: string, input: string) {
-  const v = partialJson(input) as { workflow?: RawWorkflow; look?: { theme?: { font?: string }; design?: Record<string, unknown> }; plan?: { pages?: unknown[] } } | undefined;
-  if (tool === 'put_workflow') {
+  const v = partialJson(input) as { entity?: { model?: string; fields?: Record<string, unknown> }; workflow?: RawWorkflow; look?: { theme?: { font?: string }; design?: Record<string, unknown> }; plan?: { pages?: unknown[] } } | undefined;
+  if (tool === 'put_behaviours') {
+    // the plan as far as it is written: each rule, calculation and case once it is whole, so the page can list them
+    const bh = (partialJson(input) as { behaviours?: Record<string, unknown[]> } | undefined)?.behaviours;
+    if (!bh) return;
+    const list = (k: string) => (Array.isArray(bh[k]) ? (bh[k] as Record<string, unknown>[]) : []);
+    const rules = list('rules').filter((r) => typeof r?.id === 'string' && typeof r?.text === 'string').map((r) => ({ id: r.id, text: r.text }));
+    const calculations = list('calculations').filter((c) => typeof c?.id === 'string' && typeof c?.name === 'string').map((c) => ({ id: c.id, name: c.name, formula: c.formula ?? null }));
+    const counts = { journeys: list('journeys').length, cases: list('cases').length };
+    sendDraft('behaviours', 'plan', { rules, calculations, ...counts }, `${rules.length}:${calculations.length}:${counts.journeys}:${counts.cases}`);
+    return;
+  }
+  if (tool === 'put_entity') {
+    // a table as far as it is written: its name, then each field as it is completed, so it grows on the page
+    const e = v?.entity;
+    if (typeof e?.model !== 'string' || !e.model) return;
+    sendDraft('entity', e.model, e, `${Object.keys(e.fields ?? {}).length}`);
+  } else if (tool === 'put_workflow') {
     const w = v?.workflow;
     if (!w?.kind) return;
     const n = (w.states?.length ?? 0) + (w.transitions?.length ?? 0) + (w.procedures?.length ?? 0);
@@ -1020,7 +1036,7 @@ async function main() {
   const notes = domainNotes(domain);
   const worked = domain ? `\n\n---\n\n${behaviourExample(ROOT, domain)}` : '';
   log(`tier: ${tier}${domain ? ` (${domain})` : ''}`);
-  const schemaAgent: Agent = { name: 'schema agent', model: MODEL, system: `${prompt('spec-schema.md')}\n\n---\n\n${dataPack(ROOT)}${worked}`, tools: [], maxTurns: 60 };
+  const schemaAgent: Agent = { name: 'schema agent', model: MODEL, system: `${prompt('spec-schema.md')}\n\n---\n\n${dataPack(ROOT)}${worked}`, tools: [], maxTurns: 60, onDraft };
   const workflowsAgent: Agent = { name: 'workflows agent', model: MODEL, system: `${prompt('spec-workflows.md')}\n\n---\n\n${workflowPack(ROOT)}${worked}`, tools: [], maxTurns: 60, onDraft };
   // the editor's prompt is the same for every edit of every app, minutes apart: cached for an hour
   const editor: Agent = { name: 'editor', model: MODEL, cache: '1h', system: `${prompt('spec-edit.md')}\n\n---\n\n${dataPack(ROOT)}\n\n---\n\n${workflowPack(ROOT)}\n\n---\n\n${designPack(ROOT)}`, tools: [], maxTurns: 40, onDraft };
@@ -1161,7 +1177,7 @@ async function main() {
     // a complex app is written down first: what it must do, with its numbers, before anyone designs it
     if (tier === 'complex') {
       lane('schema', 'working', 'Writing down what this app must do');
-      const planner = plannerAgent(PLANNER_MODEL, (b) => { spec.behaviours = b; }, () => {});
+      const planner = plannerAgent(PLANNER_MODEL, (b) => { spec.behaviours = b; }, () => {}, onDraft);
       await run(planner, `${briefText}\n\n${notes}\n\nWrite the behaviours now, then call done.`, 'behaviours').catch((e) => log(`behaviours: ${(e as Error).message}`));
       if (spec.behaviours) {
         mkdirSync(specDir(a), { recursive: true });

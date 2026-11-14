@@ -36,7 +36,7 @@ export type ScreensPlan = {
   footer?: Record<string, unknown>;
   menus: Record<string, { label: string; roles?: string; items: { label: string; page?: string; href?: string; icon?: string; roles?: string; badge?: unknown }[] }[]>;
   labels?: Record<string, unknown>;
-  /** Without `demoAccounts`: Studio fills them from the seeded people. */
+  /** The sign-in page lists no demo accounts: Studio shows the seeded logins itself. */
   auth: { signInPage: string; registerPage?: string; landing: Record<string, string> };
   /** The entities' presentation and access keys (`ui`, `api`, `publicWhere`, `detail`), by model. */
   entities?: Record<string, Record<string, unknown>>;

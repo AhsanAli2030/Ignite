@@ -26,7 +26,7 @@ list disagree, the compiler source (`tools/modctl/src/**`) is the truth — read
 
 ## Seed and scenarios
 11. **Relations to `User` aren't seedable.** People who log in come from **`register` scenario steps** (through the
-    app's registration capability), not from catalog rows; demo logins must match them (or `seed/users.json` for
+    app's registration capability), not from catalog rows; seeded logins must match them (or `seed/users.json` for
     staff accounts the format allows there).
 12. **Scenario aliases are local to one scenario** and must be **camelCase**. To use a row from an earlier scenario,
     re-capture it: `{"do": "update:Entity", "on": "Entity:field=value", "with": {}, "save": "alias"}`.

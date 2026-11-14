@@ -244,12 +244,12 @@ function examplePages(root: string, ids: { id: string; what: string }[]): string
     .join('\n\n');
 }
 
-/** How a sign-in page signs in — the form and the demo accounts — without the page around them, which is the app's own design. */
+/** How a sign-in page signs in — the email and password form — without the page around it, which is the app's own design. */
 function signInMechanics(root: string): string {
   const m = json(root, 'specs/haven/haven.manifest.json');
   const login = (m?.frontend?.pages ?? []).find((p: { id: string }) => p.id === m?.frontend?.auth?.signInPage);
   if (!login) return '';
-  const parts = mechanics(login.view, (n) => !!(n.action && typeof n.action === 'object' && 'auth' in n.action) || (n.el === 'each' && JSON.stringify(n).includes('signInAs')));
+  const parts = mechanics(login.view, (n) => !!(n.action && typeof n.action === 'object' && 'auth' in n.action));
   return block('a sign-in page\'s working parts (the page is `layout: "auth"`; everything around these is designed for the app)', pretty(parts), 'json');
 }
 

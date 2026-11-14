@@ -2,7 +2,8 @@ import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PrismaService } from '../../prisma/prisma.service';
-import { BUILDER_ENTRY, CRAWL, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, claudeChildEnv, claudeProblem, jobDir, playwrightEntry } from '../paths';
+import { seededLogins } from '../logins';
+import { BUILDER_ENTRY, CRAWL, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, buildSkipEnv, claudeChildEnv, claudeProblem, jobDir, playwrightEntry } from '../paths';
 import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, waitHttp, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
@@ -449,9 +450,10 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     try {
       const pw = playwrightEntry();
       let code = 0;
-      // as a visitor sees it on a desktop, then on a phone, then in dark mode
+      // signed in as every seeded person too (the app's sign-in page lists no one), then as a visitor on a desktop, on a phone and in dark mode
+      const logins = seededLogins(run.slug).map((l) => `--login=${l.email}:${l.password}`);
       for (const extra of [[], ['--mobile'], ['--dark']]) {
-        const crawl = spawnGroup('bun', [CRAWL, run.slug, `--web=http://localhost:${run.webPort}`, `--api=http://localhost:${run.apiPort}`, ...extra], {
+        const crawl = spawnGroup('bun', [CRAWL, run.slug, `--web=http://localhost:${run.webPort}`, `--api=http://localhost:${run.apiPort}`, ...logins, ...extra], {
           cwd: path.join(REPO, 'tools', 'modctl'),
           env: { ...process.env, ...(pw ? { EDGE_PLAYWRIGHT: pw } : {}) },
           log: path.join(jobDir(run.id), 'qa.log'),
@@ -517,7 +519,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     run.current = spawnGroup('bun', args, {
       cwd: REPO,
       log: path.join(dir, 'builder.log'),
-      env: claudeChildEnv(), // the subscription by default: no API key reaches the Builder
+      env: { ...claudeChildEnv(), ...buildSkipEnv() }, // the subscription by default: no API key reaches the Builder; STUDIO_LIVE / STUDIO_QUALITY pass on
       onLine: (line) => { lastOutput = Date.now(); void this.builderLine(run, line); },
       onErrLine: (line) => { lastOutput = Date.now(); run.stderr.push(line); if (run.stderr.length > 60) run.stderr.shift(); },
     });

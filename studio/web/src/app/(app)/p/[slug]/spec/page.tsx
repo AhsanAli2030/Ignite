@@ -14,7 +14,7 @@ import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowRight, ArrowUp, Crosshair, Database, LayoutGrid, Loader2, Palette, RotateCcw, ShieldCheck, Sprout, Table2, Workflow } from 'lucide-react';
 import { toast } from 'sonner';
-import { LOOK_REQUEST, type DesignTokens, type LaneKey, type LiveEvent, type RawWorkflow, type ScreenPage, type StoredJobEvent } from 'studio-shared';
+import { LOOK_REQUEST, type DesignTokens, type LaneKey, type LiveEvent, type RawEntity, type RawWorkflow, type ScreenPage, type StoredJobEvent } from 'studio-shared';
 import { AgentLanes } from '@/components/studio/agent-lanes';
 import { Dots, EmptyNote, Ghost, Kbd, ago, duration, money } from '@/components/studio/primitives';
 import { ErdLive } from '@/components/studio/spec/erd-live';
@@ -59,8 +59,46 @@ function lastTouched(state: SpecState): View {
 }
 
 /** What each agent is writing right now (live-only events): a workflow, the plan's pages, the look, its reasoning. */
-type Drafts = { workflow: RawWorkflow | null; screens: ScreenPage[] | null; look: DesignTokens | null; thinking: string | null };
-const NO_DRAFTS: Drafts = { workflow: null, screens: null, look: null, thinking: null };
+type Drafts = { workflow: RawWorkflow | null; screens: ScreenPage[] | null; look: DesignTokens | null; thinking: string | null; entities: Record<string, RawEntity>; behaviours: PlanDraft | null };
+const NO_DRAFTS: Drafts = { workflow: null, screens: null, look: null, thinking: null, entities: {}, behaviours: null };
+
+/** What the rules-and-calculations step has written so far (a complex app is written down before it is designed). */
+type PlanDraft = { rules: { id: string; text: string }[]; calculations: { id: string; name: string; formula: string | null }[]; journeys: number; cases: number };
+
+/** The rules and calculations as they are written, so the wait before the first table is never a blank. */
+function PlanLive({ plan }: { plan: PlanDraft }) {
+  return (
+    <section aria-live="polite" aria-label="What this app must do, as it is written" className="mb-4 grid gap-3 rounded-xl border border-border bg-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-medium"><Dots className="text-primary" /> Writing down what this app must do</h3>
+        <span className="studio-num text-meta text-muted-foreground">{plan.rules.length} rules · {plan.calculations.length} calculations · {plan.journeys} journeys · {plan.cases} cases</span>
+      </div>
+      <ul className="grid max-h-56 gap-1.5 overflow-y-auto pr-1 text-sm">
+        {plan.rules.slice(-8).map((r) => (
+          <li key={r.id} className="flex gap-2"><span className="studio-num w-8 shrink-0 text-muted-foreground">{r.id}</span><span>{r.text}</span></li>
+        ))}
+        {plan.calculations.slice(-4).map((c) => (
+          <li key={c.id} className="flex gap-2"><span className="studio-num w-8 shrink-0 text-muted-foreground">{c.id}</span><span>{c.name}{c.formula ? <code className="ml-2 text-meta text-muted-foreground">{c.formula}</code> : null}</span></li>
+        ))}
+        {!plan.rules.length && !plan.calculations.length && <li className="text-muted-foreground">Reading the brief’s rules and working out the numbers…</li>}
+      </ul>
+      <p className="text-meta text-muted-foreground">The data model starts as soon as this is done. A bigger app has more to write down first.</p>
+    </section>
+  );
+}
+
+/** The tables the schema agent is writing right now, drawn as far as they are written (a saved table is never overdrawn). */
+function withDraftTables(state: SpecState, drafts: Record<string, RawEntity>): SpecState {
+  const fresh = Object.entries(drafts).filter(([model, e]) => !state.entities[model] && e && typeof e === 'object');
+  if (!fresh.length) return state;
+  const entities = { ...state.entities };
+  const order = [...state.order];
+  for (const [model, e] of fresh) {
+    entities[model] = { ...e, model, fields: e.fields ?? {} } as RawEntity;
+    order.push(model);
+  }
+  return { ...state, entities, order };
+}
 
 /** Where an issue is, in words: "Booking · totalPrice" or "Order fulfilment", never a JSON pointer. */
 function place(state: SpecState, i: SpecState['issues'][number]): string {
@@ -200,6 +238,8 @@ function SpecStage({ slug }: { slug: string }) {
       if (e.type !== 'spec.draft') return prev;
       if (e.kind === 'workflow') return { id, d: { ...d, workflow: e.value as RawWorkflow } };
       if (e.kind === 'screens') return { id, d: { ...d, screens: e.value as ScreenPage[] } };
+      if (e.kind === 'behaviours') return { id, d: { ...d, behaviours: e.value as PlanDraft } };
+      if (e.kind === 'entity') return { id, d: { ...d, entities: { ...d.entities, [e.key]: e.value as RawEntity } } };
       return { id, d: { ...d, look: e.value as DesignTokens } };
     });
     const stop = subscribeJob(id, (e) => {
@@ -307,7 +347,12 @@ function SpecStage({ slug }: { slug: string }) {
           : <span className="flex items-center gap-2 text-meta text-muted-foreground"><Dots className="text-primary" /> Following the agent at work</span>)}
       </div>
 
-      {view === 'schema' && <ErdLive state={state} admin={admin} />}
+      {view === 'schema' && (
+        <>
+          {state.live && live.behaviours && Object.keys(state.entities).length === 0 && <PlanLive plan={live.behaviours} />}
+          <ErdLive state={withDraftTables(state, live.entities)} admin={admin} />
+        </>
+      )}
       {view === 'workflows' && <WorkflowLive state={state} draft={live.workflow} />}
       {view === 'screens' && <ScreensView screens={state.screens} draft={live.screens} live={state.live} working={state.live && state.lanes.screens.state === 'working'} />}
       {view === 'look' && (

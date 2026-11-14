@@ -35,7 +35,7 @@ A brief is short; a product is not. **Expand it** the way a senior product desig
 - **Targets** (the Stop check holds you to them): entities ≥ max(8, brief records + 4); pages ≥ max(24, 3 × roles
   + 1.5 × entities); a workflow per status-bearing record; `design` with light **and** dark colours, typography,
   ≥ 5 `design.elements` presets and ≥ 10 named `design.styles`; seed ≥ 20 KB with 15–40 believable rows per main
-  record and scenarios that move rows through the workflows; one demo account per role.
+  record and scenarios that move rows through the workflows; one seeded person per role (never shown on the sign-in page).
 
 Fast, without cutting quality:
 - **Everything you need to know is in the reference pack below** (FORMAT.md, ELEMENTS.md, a complete small example,
@@ -60,7 +60,7 @@ Fast, without cutting quality:
 | `notifications` | `notify` effects on the transitions/procedures that cause them, addressed to the right person. |
 | `reports` | Dashboard pages (or sections) with `chart` / KPI / grouped `dataTable` views for the named measures, gated to the roles. |
 | `design` | `frontend.design`: colours (light **and** dark), typography (Google fonts named in the Brief), shape, spacing, `design.elements` presets and named `design.styles` used as `@name`. Follow the design rubric below. |
-| `demo` | `frontend.auth.demoAccounts` — at least one per role, with passwords; `seed/users.json` (the admin), `seed/catalog.json` (reference rows), `seed/scenarios.json` (`register` scenarios for people, then scenarios that move rows through the real workflows, dates relative to now, volume per `demo.volume`). Believable invented names — never "Test", "Item 1", lorem ipsum. |
+| `demo` | `seed/users.json` (the admin and at least one person per role, with passwords; never `frontend.auth.demoAccounts`, the sign-in page lists no one), `seed/catalog.json` (reference rows), `seed/scenarios.json` (`register` scenarios for people, then scenarios that move rows through the real workflows, dates relative to now, volume per `demo.volume`). Believable invented names — never "Test", "Item 1", lorem ipsum. |
 
 ## Commands (Bash — only these are allowed)
 

@@ -10,8 +10,8 @@ if its fonts, palette, header, footer, account control or home page repeats one.
 
 ## The sign-in and sign-up pages are designed, not stock
 Write the sign-in page (and the sign-up page, if roles register themselves) as a **view** with `layout: "auth"`
-(FORMAT §4.9): `{ "el": "form", "action": { "auth": "signIn" } }` is a whole sign-in form, `{ "signInAs": "$a" }`
-signs in as a demo account. Follow the direction's sign-in concept, in this app's own colours and type, with its
+(FORMAT §4.9): `{ "el": "form", "action": { "auth": "signIn" } }` is a whole sign-in form: email and password only, with no demo-account or role buttons (never `signInAs` or
+`$auth.demoAccounts`). Follow the direction's sign-in concept, in this app's own colours and type, with its
 own headline and words. Never use the `authForm` block or the kit's `aside` panel: a checker rejects them.
 
 ## Set the look once (manifest `frontend.design`, FORMAT.md §4.7)

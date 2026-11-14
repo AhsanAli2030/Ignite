@@ -1,0 +1,81 @@
+{
+  "kind": "stateMachine",
+  "name": "eventBookingFlow",
+  "label": "Event booking",
+  "subject": "EventBooking",
+  "initial": "CONFIRMED",
+  "states": ["CONFIRMED", "ATTENDED", "NO_SHOW", "CANCELLED"],
+  "final": ["ATTENDED", "NO_SHOW", "CANCELLED"],
+  "transitions": [
+    {"action": "checkIn", "label": "Check in", "from": ["CONFIRMED"], "to": "ATTENDED", "roles": "BOOKSELLER|MANAGER"},
+    {"action": "markNoShow", "label": "Mark no-show", "from": ["CONFIRMED"], "to": "NO_SHOW", "roles": "BOOKSELLER|MANAGER"},
+    {
+      "action": "cancelBooking",
+      "label": "Cancel booking",
+      "from": ["CONFIRMED"],
+      "to": "CANCELLED",
+      "roles": "READER|BOOKSELLER|MANAGER",
+      "pre": {"where": [
+        {
+          "test": {"any": [
+            {"$actor.role": {"ne": "READER"}},
+            {"$now": {"lte": {"shift": ["$row.event.startsAt", {"hours": {"neg": 24}}]}}}
+          ]},
+          "message": "Readers can only cancel up to 24 hours before the event"
+        }
+      ]},
+      "effects": [
+        {"adjust": "Event", "id": "$row.event", "field": "placesBooked", "by": {"neg": "$row.places"}, "min": 0, "message": "Capacity could not be restored"},
+        {"notify": {
+          "to": "$row.reader.user",
+          "title": "Booking cancelled",
+          "body": "Your places were released. Any ticket paid ({money:ticketPaid}) is to be refunded.",
+          "kind": "bookings"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this booking?", "danger": true},
+      "implements": ["R9", "R10"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "bookEvent",
+      "label": "Book places",
+      "roles": "READER",
+      "input": {"event": {"type": "ref", "entity": "Event", "required": true, "label": "Event"}, "attendeeName": {"type": "string", "required": true, "label": "Name"}, "email": {"type": "string", "required": true, "label": "Email"}, "places": {"type": "int", "required": true, "min": 1, "max": 10, "label": "Places", "default": 1}, "card": {
+        "type": "card",
+        "label": "Card (paid events)"
+      }},
+      "steps": [
+        {"find": "Event", "id": "$input.event", "as": "event"},
+        {"assert": {"$event.state": "PUBLISHED"}, "message": "This event is not open for booking"},
+        {
+          "if": {"$event.ticketPrice": {"gt": 0}},
+          "then": [
+            {"charge": {
+              "amount": {"mul": ["$event.ticketPrice", "$input.places"]},
+              "card": "$input.card",
+              "onSuccess": [{"use": "confirmBooking"}],
+              "onFailure": []
+            }}
+          ],
+          "else": [{"use": "confirmBooking"}]
+        }
+      ],
+      "returns": {"message": "Booking processed"},
+      "implements": ["R5", "R8"]
+    }
+  ],
+  "fragments": {"confirmBooking": [
+    {"adjust": "Event", "id": "$event.id", "field": "placesBooked", "by": "$input.places", "min": 0, "max": "$event.capacity", "message": "Not enough places left", "as": "cap"},
+    {
+      "create": "EventBooking",
+      "data": {"event": "$event.id", "reader": "$actor.reader.id", "attendeeName": "$input.attendeeName", "email": "$input.email", "places": "$input.places", "bookedAt": "$now", "ticketPaid": {"mul": [{"coalesce": ["$event.ticketPrice", 0]}, "$input.places"]}},
+      "as": "bk"
+    },
+    {"notify": {"to": "$actor.id", "title": "Booking confirmed: {$event.title}", "kind": "bookings"}},
+    {"if": {"$cap.after": {"gte": {"mulDiv": ["$event.capacity", 4, 5], "round": "floor"}}}, "then": [
+      {"notify": {"to": {"roles": ["MANAGER"]}, "title": "Nearly full: {$event.title}", "kind": "events"}}
+    ]}
+  ]}
+}

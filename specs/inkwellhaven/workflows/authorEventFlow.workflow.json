@@ -1,0 +1,71 @@
+{
+  "kind": "stateMachine",
+  "name": "authorEventFlow",
+  "label": "Author event",
+  "subject": "AuthorEvent",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "PUBLISHED", "COMPLETED", "CANCELLED"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {"action": "publish", "label": "Publish", "from": "DRAFT", "to": "PUBLISHED", "roles": "MANAGER", "pre": {
+      "where": [{"test": {"$row.capacity": {"gt": 0}}, "message": "Set the seats first"}]
+    }},
+    {"action": "complete", "label": "Mark completed", "from": "PUBLISHED", "to": "COMPLETED", "roles": "MANAGER"},
+    {
+      "action": "cancelEvent",
+      "label": "Cancel event",
+      "from": ["DRAFT", "PUBLISHED"],
+      "to": "CANCELLED",
+      "roles": "MANAGER",
+      "pre": {"requireNote": "Why is the event cancelled?"},
+      "effects": [
+        {"set": {"cancelledAt": "$now", "cancelReason": "$note"}},
+        {"transition": {
+          "workflow": "eventBookingFlow",
+          "action": "cancelBooking",
+          "targets": "$row.bookings",
+          "when": ["CONFIRMED"]
+        }}
+      ],
+      "ui": {"confirm": "Cancel this event and all its bookings?", "danger": true}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "setCapacity",
+      "label": "Set seats",
+      "subject": "AuthorEvent",
+      "roles": "MANAGER",
+      "when": ["DRAFT", "PUBLISHED"],
+      "input": {"capacity": {"type": "int", "required": true, "min": 1, "max": 1000, "label": "Seats"}},
+      "pre": {"where": [
+        {"test": {"$input.capacity": {"gte": "$row.seatsBooked"}}, "message": "Fewer seats than already booked"}
+      ]},
+      "steps": [{"set": {"capacity": "$input.capacity"}}],
+      "ui": {"successToast": "Seats updated."}
+    },
+    {
+      "name": "bookSeats",
+      "label": "Book seats",
+      "subject": "AuthorEvent",
+      "roles": "CUSTOMER",
+      "when": ["PUBLISHED"],
+      "input": {"seats": {"type": "int", "required": true, "min": 1, "max": 4, "label": "Seats (max 4)"}},
+      "pre": {"where": [{"test": {"$row.startsAt": {"gt": "$now"}}, "message": "This event has already started"}]},
+      "steps": [
+        {"adjust": "AuthorEvent", "id": "$row.id", "field": "seatsBooked", "by": "$input.seats", "min": 0, "max": "$row.capacity", "message": "Not enough seats left", "as": "ev"},
+        {
+          "create": "EventBooking",
+          "data": {"event": "$row.id", "customer": "$actor.customer.id", "attendeeName": "$actor.customer.fullName", "attendeeEmail": "$actor.customer.email", "seats": "$input.seats"},
+          "as": "bk"
+        },
+        {"notify": {"to": "$actor.id", "title": "Booked: {title} on {datetime:startsAt}", "kind": "bookings"}},
+        {"if": {"$ev.after": {"gte": {"sub": ["$row.capacity", 2]}}}, "then": [
+          {"notify": {"to": {"roles": ["MANAGER"]}, "title": "{title} is nearly full", "kind": "events"}}
+        ]}
+      ],
+      "returns": {"id": "$bk.id", "message": "Seats booked."},
+      "implements": ["R2"]
+    }
+  ]
+}

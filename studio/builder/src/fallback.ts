@@ -31,7 +31,6 @@ export function fallbackPages(p: ScreenPage, plan: ScreensPlan, m: Json): unknow
       view: [
         { el: 'h1', text: p.title },
         { el: 'form', action: { auth: 'signIn' } },
-        { el: 'each', source: '$auth.demoAccounts', as: 'd', children: [{ el: 'button', action: { signInAs: '$d' }, text: '{$d.label}' }] },
       ],
     });
   } else if (p.id === plan.auth?.registerPage) {

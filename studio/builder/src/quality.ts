@@ -32,7 +32,6 @@ export function quality(root: string, slug: string, brief?: Brief | null, opts: 
   const pages: { id?: string; roles?: string }[] = m.frontend?.pages ?? [];
   const roles = ['ADMIN', ...((m.backend?.roles ?? []) as { name: string }[]).map((r) => r.name)];
   const design = m.frontend?.design ?? {};
-  const demo: unknown[] = m.frontend?.auth?.demoAccounts ?? [];
   const wfDir = path.join(dir, 'workflows');
   const workflows = existsSync(wfDir) ? readdirSync(wfDir).filter((f) => f.endsWith('.workflow.json')).length : 0;
   const seedBytes = size(path.join(dir, 'seed', 'catalog.json')) + size(path.join(dir, 'seed', 'scenarios.json'));
@@ -77,7 +76,6 @@ export function quality(root: string, slug: string, brief?: Brief | null, opts: 
   if (!look && !design.typography) missing.push('design.typography — heading and body fonts');
   if (Object.keys(design.elements ?? {}).length < want.elements) missing.push(`design.elements presets: ${Object.keys(design.elements ?? {}).length} of ${want.elements} (pageHeader, dataTable, card, emptyState, field, tabs …)`);
   if (Object.keys(design.styles ?? {}).length < want.styles) missing.push(`design.styles named classes: ${Object.keys(design.styles ?? {}).length} of ${want.styles} — define the look once and use them as @name`);
-  if (demo.length < roles.length - 0) missing.push(`demoAccounts: ${demo.length} for ${roles.length} roles (${roles.join(', ')}) — one per role`);
   if (!frozen && workflows < want.workflows) missing.push(`workflows: ${workflows} of ${want.workflows} — one per lifecycle in the brief`);
   if (!frozen && seedBytes < want.seedKb * 1024) missing.push(`seed: ${Math.round(seedBytes / 1024)} KB of catalog + scenarios, want ≥ ${want.seedKb} KB — 15–40 believable rows per main record, with history`);
   if (!frozen && scenarios < want.scenarios) missing.push(`scenarios: ${scenarios} of ${want.scenarios} — people sign up, then rows move through the real workflows`);
@@ -92,7 +90,7 @@ export function quality(root: string, slug: string, brief?: Brief | null, opts: 
 
   const summary = `${entities.length}/${want.entities} entities · ${pages.length}/${want.pages} pages · ${workflows} workflows · ` +
     `${Object.keys(design.elements ?? {}).length} presets · ${Object.keys(design.styles ?? {}).length} styles · ` +
-    `${Math.round(seedBytes / 1024)} KB seed · ${demo.length} demo logins`;
+    `${Math.round(seedBytes / 1024)} KB seed`;
   return { ok: missing.length === 0, summary, missing };
 }
 

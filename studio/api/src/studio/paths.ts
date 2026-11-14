@@ -110,6 +110,17 @@ export function designLibraryEnv(): NodeJS.ProcessEnv {
 }
 
 /**
+ * The two Build switches studio/api/.env can set: STUDIO_LIVE=off (no live app and page photographs while the pages are
+ * written) and STUDIO_QUALITY=off (no rendered checks and polish round). The pages builder runs with a bare environment, so
+ * they are passed on by name; nothing else of the design library's settings reaches it.
+ */
+export function buildSkipEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const k of ['STUDIO_LIVE', 'STUDIO_QUALITY'] as const) if (process.env[k]) env[k] = process.env[k];
+  return env;
+}
+
+/**
  * The environment additions for a Claude Code child process. On the subscription the API credentials
  * are blanked (this process may have them from .env), so Claude Code uses the logged-in account.
  */

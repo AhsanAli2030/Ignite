@@ -13,7 +13,7 @@ import type { Brief, RawEntity, RawRole, RawWorkflow, ScreensPlan } from 'studio
 import { def, doneTool, reply, zodWhy, type Agent } from './agent.ts';
 import { log } from './events.ts';
 import { Checker, pointer, stubPage, type Manifest, type Problem } from './checker.ts';
-import { compactEntities, compactWorkflows, demoAccounts, roleWords, type SeedUser } from './context.ts';
+import { compactEntities, compactWorkflows, roleWords, type SeedUser } from './context.ts';
 import { screensPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
 import { PLAN_ENTITY_KEYS, ScreensSchema } from './screens-file.ts';
@@ -31,7 +31,8 @@ const DEFAULT_THEME = { preset: 'default', font: 'inter' };
  * `base` (the manifest's app, backend and look) with the plan's shell and entity keys, the seeded people as
  * demo accounts, and `pages` (a stub for each planned page unless given).
  */
-export function planManifest(base: Manifest, plan: ScreensPlan, users: SeedUser[], pages?: unknown[]): Manifest {
+// `users` stays in the signature (callers pass the seeded people), but the sign-in page no longer lists them: no demo-account cards
+export function planManifest(base: Manifest, plan: ScreensPlan, _users: SeedUser[], pages?: unknown[]): Manifest {
   const fe = base?.frontend ?? {};
   const roles = (base?.backend?.roles ?? []) as RawRole[];
   const entities = ((base?.backend?.entities ?? []) as RawEntity[]).map((e) => ({ ...e, ...(plan.entities?.[e.model] ?? {}) }));
@@ -42,7 +43,7 @@ export function planManifest(base: Manifest, plan: ScreensPlan, users: SeedUser[
       ...fe,
       theme: fe.theme ?? DEFAULT_THEME,
       brand: fe.brand ?? { name: base?.app?.title ?? base?.app?.name ?? 'App' },
-      auth: { ...plan.auth, demoAccounts: demoAccounts(users, roles) },
+      auth: { ...plan.auth },
       surfaces: plan.surfaces,
       navbar: plan.navbar,
       ...(plan.footer ? { footer: plan.footer } : {}),
