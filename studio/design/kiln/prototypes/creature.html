@@ -1,0 +1,582 @@
+<title>Creature directions</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a mood switch over three equal cards (live stage, what it is, real size on dark and light); the cards stack on a narrow window. Kiln's tokens, dark first. */
+:root {
+  color-scheme: dark;
+  --canvas: #0c0c0d; --surface: #141415; --stage: #0a0a0b; --raised: #1b1b1c; --sunken: #101011;
+  --line: #242426; --line-strong: #333336; --focus: #6aa1ff;
+  --ink: #f4f3f1; --text: #e4e3e0; --secondary: #c3c1bd; --muted: #9a9894;
+  --ember: #ff5a00; --ember-soft: #2a170c; --ember-text: #ff8a4c;
+  /* the two swatches every creature is shown on, whatever the page's theme */
+  --sw-dark: #0c0c0d; --sw-dark-surface: #141415; --sw-dark-line: #2a2a2d; --sw-dark-muted: #82807c;
+  --sw-light: #f3f3f2; --sw-light-surface: #ffffff; --sw-light-line: #dcdcd9; --sw-light-muted: #6f6e6b;
+  --sans: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --canvas: #f3f3f2; --surface: #ffffff; --stage: #f6f6f5; --raised: #ffffff; --sunken: #f8f8f7;
+    --line: #e6e6e4; --line-strong: #d2d2cf; --focus: #2f6fe4;
+    --ink: #111112; --text: #1d1d1e; --secondary: #3e3e40; --muted: #5f5e5b;
+    --ember-soft: #fff1e8; --ember-text: #c2410c;
+  }
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f3f3f2; --surface: #ffffff; --stage: #f6f6f5; --raised: #ffffff; --sunken: #f8f8f7;
+  --line: #e6e6e4; --line-strong: #d2d2cf; --focus: #2f6fe4;
+  --ink: #111112; --text: #1d1d1e; --secondary: #3e3e40; --muted: #5f5e5b;
+  --ember-soft: #fff1e8; --ember-text: #c2410c;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--canvas); color: var(--text); font: 400 14px/20px var(--sans); -webkit-font-smoothing: antialiased; }
+.page { max-width: 1240px; margin: 0 auto; padding-block: 40px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 24px; }
+h1 { font-size: 30px; line-height: 36px; font-weight: 500; letter-spacing: -.022em; color: var(--ink); text-wrap: balance; }
+.lede { color: var(--muted); font-size: 15px; line-height: 23px; max-width: 68ch; margin-top: 8px; }
+
+.moods { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 8px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); width: fit-content; max-width: 100%; }
+.moods button { font: 500 13px/18px var(--sans); height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; transition: color 120ms ease, background-color 120ms ease; }
+.moods button:hover { color: var(--text); }
+.moods button[aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.moods button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.card { min-width: 0; background: var(--surface); border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; display: flex; flex-direction: column; }
+.stage { position: relative; height: 320px; background: var(--stage); border-bottom: 1px solid var(--line); }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: manipulation; }
+.piece { position: absolute; right: 14px; top: 50%; width: 104px; padding: 8px 10px; border-radius: 8px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); display: flex; flex-direction: column; gap: 2px; pointer-events: none; opacity: .55; transition: opacity 200ms ease, box-shadow 200ms ease; }
+.piece b { font-weight: 500; font-size: 13px; line-height: 18px; color: var(--ink); }
+.piece span { font: 400 11px/14px var(--mono); color: var(--muted); }
+.piece i { display: block; height: 4px; border-radius: 2px; background: var(--line-strong); margin-top: 6px; }
+.piece i + i { width: 62%; }
+[data-mood="working"] .piece { opacity: 1; box-shadow: inset 0 0 0 1px var(--ember), 0 0 0 3px var(--ember-soft); }
+[data-mood="working"] .piece i { background: var(--ember-text); }
+[data-mood="pointing"] .piece { opacity: 1; box-shadow: inset 0 0 0 1px var(--ink); }
+.caption { min-height: 56px; padding: 10px 20px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; line-height: 18px; display: flex; align-items: center; }
+.fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; color: var(--muted); }
+
+.body { padding: 20px; display: flex; flex-direction: column; gap: 16px; flex: 1; }
+.name { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.name h2 { font-size: 20px; line-height: 26px; font-weight: 500; color: var(--ink); letter-spacing: -.012em; }
+.name span { color: var(--muted); font-size: 13px; }
+.why { color: var(--text); max-width: 46ch; }
+.traits { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; font-size: 13px; line-height: 18px; }
+.traits dt { color: var(--muted); }
+.traits dd { color: var(--secondary); }
+.sizes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: auto; }
+.chip figcaption { color: var(--muted); font: 400 11px/14px var(--mono); margin-top: 6px; }
+.scene { --edge: 118px; position: relative; height: 150px; border-radius: 10px; overflow: hidden; }
+.chip[data-bg="dark"] .scene { background: var(--sw-dark); box-shadow: inset 0 0 0 1px var(--sw-dark-line); }
+.chip[data-bg="light"] .scene { background: var(--sw-light); box-shadow: inset 0 0 0 1px var(--sw-light-line); }
+.composer { position: absolute; left: 10px; right: 10px; top: var(--edge); height: 60px; border-radius: 10px; padding: 8px 12px; font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; }
+.chip[data-bg="dark"] .composer { background: var(--sw-dark-surface); box-shadow: inset 0 0 0 1px var(--sw-dark-line); color: var(--sw-dark-muted); }
+.chip[data-bg="light"] .composer { background: var(--sw-light-surface); box-shadow: inset 0 0 0 1px var(--sw-light-line); color: var(--sw-light-muted); }
+.scene canvas { position: absolute; left: calc(50% - 75px); top: calc(var(--edge) - 129px); width: 150px; height: 150px; display: block; }
+.chip[data-bg="dark"] .scene canvas { left: calc(50% - 102px); }
+.scene svg { position: absolute; right: 6px; top: calc(var(--edge) - 36px); display: block; }
+
+.notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 32px; padding-top: 8px; }
+.notes h3 { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink); margin-bottom: 8px; }
+.notes ul { list-style: none; display: flex; flex-direction: column; gap: 6px; color: var(--secondary); font-size: 13px; line-height: 19px; }
+.notes p { color: var(--secondary); font-size: 13px; line-height: 19px; }
+
+@media (max-width: 980px) { .grid, .notes { grid-template-columns: minmax(0, 1fr); } .stage { height: 300px; } }
+@media (prefers-reduced-motion: reduce) { * { transition-duration: .01ms !important; } }
+</style>
+
+<main class="page" data-mood="idle">
+  <header>
+    <h1>Creature directions</h1>
+    <p class="lede">Three candidates for the character that takes Cinder's place on Home and in the workspace. Each one is drawn live in the browser, in 3D, and built in code. Pick a mood to compare them. They watch the pointer. Press one.</p>
+  </header>
+
+  <div class="moods" role="group" aria-label="Mood">
+    <button type="button" id="mood-idle" data-set="idle" aria-pressed="true">Idle</button>
+    <button type="button" id="mood-listening" data-set="listening" aria-pressed="false">Listening</button>
+    <button type="button" id="mood-working" data-set="working" aria-pressed="false">Working</button>
+    <button type="button" id="mood-speaking" data-set="speaking" aria-pressed="false">Speaking</button>
+    <button type="button" id="mood-pointing" data-set="pointing" aria-pressed="false">Pointing</button>
+    <button type="button" id="mood-delight" data-set="delight" aria-pressed="false">Delighted</button>
+    <button type="button" id="mood-help" data-set="help" aria-pressed="false">Needs help</button>
+    <button type="button" id="mood-asleep" data-set="asleep" aria-pressed="false">Asleep</button>
+  </div>
+
+  <section class="grid">
+    <article class="card" data-creature="bisque">
+      <div class="stage">
+        <canvas data-view="stage" aria-label="Bisque, live"></canvas>
+        <div class="piece" aria-hidden="true"><b>Book online</b><span>Page</span><i></i><i></i></div>
+      </div>
+      <p class="caption" data-caption>Nothing is running. It blinks, looks around and follows the pointer.</p>
+      <div class="body">
+        <div class="name"><h2>Bisque</h2><span>Fired clay, dipped in dark glaze</span></div>
+        <p class="why">A small lidded jar: pale raw clay below, graphite glaze above. It reads as a made thing, which suits a tool that makes things. The calmest of the three.</p>
+        <dl class="traits">
+          <dt>Face</dt><dd>Ember eyes and a mouth, lit from under the glaze</dd>
+          <dt>Heat</dt><dd>One line where the glaze ends. The lid rattles while it works</dd>
+          <dt>Moves</dt><dd>A steady hover and small, exact gestures</dd>
+          <dt>Risk</dt><dd>Held too still, it could read as an appliance</dd>
+        </dl>
+        <div class="sizes">
+          <figure class="chip" data-bg="dark"><div class="scene"><div class="composer">Ask for a change</div><canvas data-view="real" data-bg="dark" aria-hidden="true"></canvas><svg data-cinder aria-hidden="true"></svg></div><figcaption>Real size, beside Cinder</figcaption></figure>
+          <figure class="chip" data-bg="light"><div class="scene"><div class="composer">Ask for a change</div><canvas data-view="real" data-bg="light" aria-hidden="true"></canvas></div><figcaption>On the light theme</figcaption></figure>
+        </div>
+      </div>
+    </article>
+
+    <article class="card" data-creature="clinker">
+      <div class="stage">
+        <canvas data-view="stage" aria-label="Clinker, live"></canvas>
+        <div class="piece" aria-hidden="true"><b>Book online</b><span>Page</span><i></i><i></i></div>
+      </div>
+      <p class="caption" data-caption>Nothing is running. It blinks, looks around and follows the pointer.</p>
+      <div class="body">
+        <div class="name"><h2>Clinker</h2><span>Coal, split open on one side</span></div>
+        <p class="why">Cinder's own material in three dimensions: a faceted lump with one flat, polished face. It keeps the character already approved, and its heat still shows through the cracks.</p>
+        <dl class="traits">
+          <dt>Face</dt><dd>Glowing slits, and a crack that opens to speak</dd>
+          <dt>Heat</dt><dd>The seams between its facets</dd>
+          <dt>Moves</dt><dd>It has weight. Two shards and a few pebbles trail it</dd>
+          <dt>Risk</dt><dd>The darkest of the three, and the least friendly at a glance</dd>
+        </dl>
+        <div class="sizes">
+          <figure class="chip" data-bg="dark"><div class="scene"><div class="composer">Ask for a change</div><canvas data-view="real" data-bg="dark" aria-hidden="true"></canvas><svg data-cinder aria-hidden="true"></svg></div><figcaption>Real size, beside Cinder</figcaption></figure>
+          <figure class="chip" data-bg="light"><div class="scene"><div class="composer">Ask for a change</div><canvas data-view="real" data-bg="light" aria-hidden="true"></canvas></div><figcaption>On the light theme</figcaption></figure>
+        </div>
+      </div>
+    </article>
+
+    <article class="card" data-creature="gather">
+      <div class="stage">
+        <canvas data-view="stage" aria-label="Gather, live"></canvas>
+        <div class="piece" aria-hidden="true"><b>Book online</b><span>Page</span><i></i><i></i></div>
+      </div>
+      <p class="caption" data-caption>Nothing is running. It blinks, looks around and follows the pointer.</p>
+      <div class="body">
+        <div class="name"><h2>Gather</h2><span>Molten glass, before it has a shape</span></div>
+        <p class="why">A gather is the drop of hot glass a glassblower collects on the pipe. Dark glass around a hot core. The friendliest of the three and the most alive in motion: it stretches, settles and wobbles.</p>
+        <dl class="traits">
+          <dt>Face</dt><dd>Round eyes with pupils, the easiest to read from far away</dd>
+          <dt>Heat</dt><dd>The core grows until the whole body glows</dd>
+          <dt>Moves</dt><dd>Soft and springy. Its hands stretch when it points</dd>
+          <dt>Risk</dt><dd>The nearest to a familiar blob mascot. It needs restraint</dd>
+        </dl>
+        <div class="sizes">
+          <figure class="chip" data-bg="dark"><div class="scene"><div class="composer">Ask for a change</div><canvas data-view="real" data-bg="dark" aria-hidden="true"></canvas><svg data-cinder aria-hidden="true"></svg></div><figcaption>Real size, beside Cinder</figcaption></figure>
+          <figure class="chip" data-bg="light"><div class="scene"><div class="composer">Ask for a change</div><canvas data-view="real" data-bg="light" aria-hidden="true"></canvas></div><figcaption>On the light theme</figcaption></figure>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <section class="notes">
+    <div>
+      <h3>The same in all three</h3>
+      <ul>
+        <li>The face is drawn fresh every frame, so the mouth can follow a real voice exactly.</li>
+        <li>Two floating hands point at things and gesture while it talks.</li>
+        <li>It turns its whole body toward what it looks at.</li>
+        <li>Its colours are its own and read on the dark and the light theme.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Not on this page yet</h3>
+      <ul>
+        <li>Its voice. Here the mouth moves to a made-up rhythm.</li>
+        <li>Travel between pieces of the screen, and being picked up and thrown.</li>
+        <li>Both come in the live playground, built on the one you choose.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>What to tell me</h3>
+      <p>One name, or a mix: for example Bisque's body with Gather's eyes. Say too if the size beside Cinder feels right, and what its name should be.</p>
+    </div>
+  </section>
+</main>
+
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }</script>
+<script type="module">
+import * as THREE from 'three';
+
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const TAU = Math.PI * 2, RM = matchMedia('(prefers-reduced-motion: reduce)');
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
+const damp = (c, t, rate, dt) => (RM.matches ? t : lerp(c, t, 1 - Math.exp(-rate * dt)));   // frame-rate independent, and always from the live value: a mood change mid-move just re-targets
+const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+/* ---- heat: Kiln's ember ramp, cold to white-hot ---- */
+const HEAT = ['#5c2810', '#a8431a', '#e0631a', '#ff8a1f', '#ffb020', '#fff3d1'].map((c) => new THREE.Color(c));
+const heatCol = (h, out) => { h = clamp(h, 0, 1) * (HEAT.length - 1); const i = Math.min(HEAT.length - 2, Math.floor(h)); return out.copy(HEAT[i]).lerp(HEAT[i + 1], h - i); };
+const _a = new THREE.Color(), _b = new THREE.Color();
+const css = (c) => '#' + c.getHexString();
+
+/* ---- what each mood asks of the body (the same for all three; each creature answers in its own material) ---- */
+const REST = { open: .9, heat: .1, yaw: 0, pitch: 0, roll: 0, lift: 0, smile: .2, arc: 0, droop: 0, hop: 0, shake: 0, breathe: 0, speak: 0, mouth: 0 };
+const MOOD = {
+  idle:      { heat: .12, smile: .25, hands: 'rest' },
+  listening: { open: 1.15, heat: .26, pitch: .1, roll: .09, lift: .04, smile: .1, hands: 'listen' },
+  working:   { open: .72, heat: 1, yaw: .32, pitch: .1, lift: .02, smile: 0, hands: 'work', look: [.75, -.3] },
+  speaking:  { open: .95, heat: .38, pitch: .03, lift: .03, speak: 1, hands: 'talk' },
+  pointing:  { open: 1, heat: .42, yaw: .3, roll: -.05, lift: .05, smile: .5, hands: 'point', look: [.85, .05] },
+  delight:   { open: 1, heat: .85, pitch: -.05, lift: .1, smile: 1, arc: 1, hop: 1, mouth: .42, hands: 'cheer' },
+  help:      { heat: .2, pitch: .06, roll: .05, lift: -.12, smile: -.75, droop: 1, shake: 1, hands: 'help' },
+  asleep:    { open: 0, heat: .03, pitch: .1, roll: .13, lift: -.42, smile: .1, arc: -1, breathe: 1, hands: 'tuck', look: [0, -.4] },
+};
+const KEYS = Object.keys(REST).filter((k) => k !== 'mouth');
+/* where the two hands float, in body radii from its middle: [left, right] as [x, y, z] */
+const HANDS = {
+  rest:   (t) => [[-1.32, -.3 + .03 * Math.sin(t * 1.3), .3], [1.32, -.3 + .03 * Math.sin(t * 1.3 + 1.7), .3]],
+  listen: (t) => [[-1.3, -.3, .3], [1.12, .44 + .02 * Math.sin(t * 2), .55]],
+  work:   (t) => [[.2 + .13 * Math.cos(t * 7), -.05 + .13 * Math.sin(t * 7), 1.25], [.98 - .13 * Math.cos(t * 7), -.02 - .13 * Math.sin(t * 7), 1.05]],
+  talk:   (t, e) => [[-1.22, -.22 + .2 * e + .05 * Math.sin(t * 2.1), .55], [1.22, -.15 + .24 * e * (.5 + .5 * Math.sin(t * 1.3)) + .05 * Math.sin(t * 1.7 + 1), .6]],
+  point:  (t) => [[-1.3, -.3, .3], [2 + .04 * Math.sin(t * 3), .22, .35]],
+  cheer:  (t) => [[-1.15, 1.05 + .08 * Math.sin(t * 9), .2], [1.15, 1.05 + .08 * Math.sin(t * 9 + 1.5), .2]],
+  help:   (t) => [[-1.2, -.55, .3], [.95, .4 + .05 * Math.sin(t * 5), .7]],
+  tuck:   () => [[-.8, -.72, .55], [.8, -.72, .55]],
+};
+/* a made-up speech rhythm: syllables at about five a second, with pauses between phrases (the playground replaces this with the real voice's loudness) */
+const speech = (t) => { const phrase = Math.sin(t * .9) + Math.sin(t * .37 + 1.3) > -1.1 ? 1 : 0; return phrase * Math.pow(Math.abs(Math.sin(t * 16.5)) * .6 + Math.abs(Math.sin(t * 10.3 + .7)) * .4, 1.4); };
+
+/* ---- shared textures ---- */
+const disc = (stops) => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64); stops.forEach(([o, col]) => r.addColorStop(o, col)); g.fillStyle = r; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+const SHADOW = disc([[0, 'rgba(0,0,0,.9)'], [.55, 'rgba(0,0,0,.35)'], [1, 'rgba(0,0,0,0)']]);
+const GLOW = disc([[0, 'rgba(255,138,31,.9)'], [.4, 'rgba(255,90,0,.32)'], [1, 'rgba(255,90,0,0)']]);
+const SPECKLE = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#f6f1e8'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 520; i++) { g.fillStyle = `rgba(70,52,38,${.12 + hash(i) * .34})`; g.beginPath(); g.arc(hash(i + .3) * 256, hash(i + .7) * 256, .5 + hash(i + .9) * 1.3, 0, TAU); g.fill(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2); return t; })();
+
+/* the face: a small canvas drawn again every frame and worn on the body */
+const FW = 256, FH = 176;
+function makeFace(draw) {
+  const cv = document.createElement('canvas'); cv.width = FW; cv.height = FH;
+  const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  return { tex, paint(f) { g.clearRect(0, 0, FW, FH); g.save(); draw(g, f, FW, FH); g.restore(); tex.needsUpdate = true; } };
+}
+const faceMat = (tex) => new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false });
+const patch = (r, w, top, h) => new THREE.SphereGeometry(r, 32, 24, Math.PI / 2 - w / 2, w, top, h);   // a piece of a sphere facing +z, with the canvas across it
+
+/* ================= Bisque: fired clay, dipped in glaze ================= */
+function drawBisque(g, f, W, H) {
+  const col = css(heatCol(.3 + f.heat * .7, _a));
+  g.fillStyle = g.strokeStyle = col; g.shadowColor = col; g.shadowBlur = 8 + f.heat * 18; g.lineCap = 'round';
+  const cx = W / 2 + f.look[0] * W * .05, cy = H * .42 - f.look[1] * H * .07, ew = W * .092, eh = H * .36 * clamp(f.open, 0, 1.25);
+  for (const s of [-1, 1]) {
+    const x = cx + s * W * .17;
+    if (f.arc > .5) { g.lineWidth = ew * .62; g.beginPath(); g.arc(x, cy + H * .06, W * .062, Math.PI * 1.12, Math.PI * 1.88); g.stroke(); }
+    else if (f.arc < -.5 || eh < H * .035) { g.lineWidth = ew * .5; g.beginPath(); g.arc(x, cy - H * .05, W * .062, Math.PI * .15, Math.PI * .85); g.stroke(); }
+    else { g.save(); g.translate(x, cy); g.rotate(-s * f.droop * .38); g.beginPath(); g.roundRect(-ew / 2, -eh / 2, ew, eh, ew / 2); g.fill(); g.restore(); }
+  }
+  const my = H * .76 - f.look[1] * H * .04, mw = W * (.055 + .035 * f.wide) + W * .02 * Math.max(0, f.smile), mh = H * (.02 + .24 * f.mouth);
+  if (f.mouth < .06) { g.lineWidth = H * .036; g.beginPath(); g.moveTo(cx - mw, my); g.quadraticCurveTo(cx, my + f.smile * H * .1, cx + mw, my); g.stroke(); }
+  else { g.beginPath(); g.roundRect(cx - mw, my - mh * .35, mw * 2, mh, Math.min(mw, mh / 2)); g.fill(); }
+}
+function bisque() {
+  const body = new THREE.Group(), shell = new THREE.Group(); shell.scale.set(1, 1.06, .97); body.add(shell);
+  const clay = new THREE.MeshStandardMaterial({ color: 0xdcd4c6, roughness: .86, map: SPECKLE });
+  const glaze = new THREE.MeshPhysicalMaterial({ color: 0x1c1c20, roughness: .34, clearcoat: 1, clearcoatRoughness: .1 });
+  shell.add(new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), clay));
+  shell.add(new THREE.Mesh(new THREE.SphereGeometry(1.008, 64, 32, 0, TAU, .42, 1.08), glaze));   // the dip: from the lid's seam down to the heat line
+  const lid = new THREE.Group(); lid.add(new THREE.Mesh(new THREE.SphereGeometry(1.008, 64, 16, 0, TAU, 0, .37), glaze));
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(.13, 24, 16), clay); knob.position.y = 1.09; knob.scale.y = .8; lid.add(knob); shell.add(lid);
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0x5c2810, toneMapped: false });
+  const line = new THREE.Mesh(new THREE.TorusGeometry(Math.sin(1.5) * 1.008 + .004, .017, 10, 96), lineMat); line.rotation.x = Math.PI / 2; line.position.y = Math.cos(1.5) * 1.008; shell.add(line);
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(.4, .46, .14, 48), new THREE.MeshStandardMaterial({ color: 0xb7ad9c, roughness: .9 })); foot.position.y = -1; shell.add(foot);
+  const face = makeFace(drawBisque); shell.add(new THREE.Mesh(patch(1.016, 1.42, .68, .84), faceMat(face.tex)));
+  const hand = (flip) => { const g = new THREE.Group(), m = new THREE.Group(); m.scale.set(flip * 1.3, .92, 1); m.add(new THREE.Mesh(new THREE.SphereGeometry(.2, 24, 16), clay)); const tip = new THREE.Mesh(new THREE.SphereGeometry(.203, 24, 12, 0, TAU, 0, 1.05), glaze); tip.rotation.z = -Math.PI / 2; m.add(tip); g.add(m); return g; };
+  return {
+    body, face, hands: [hand(-1), hand(1)], motion: { bob: .045, hz: .42, squash: .3, lag: 7 }, sparkAt: [0, 1.05, 0],
+    heat(h, t, s) {
+      heatCol(.06 + h * .86, lineMat.color);
+      const hot = clamp((h - .7) / .3, 0, 1);
+      lid.position.y = .035 * s.breathe * (.5 + .5 * Math.sin(t * 1.5)) + Math.abs(Math.sin(t * 23)) * .02 * hot + s.hopY * .22;   // it breathes in its sleep, rattles at work, and pops with a hop
+      lid.rotation.z = Math.sin(t * 31) * .022 * hot;
+    },
+  };
+}
+
+/* ================= Clinker: coal, split open on one side ================= */
+function drawClinker(g, f, W, H) {
+  const col = css(heatCol(.3 + f.heat * .7, _a));
+  g.fillStyle = g.strokeStyle = col; g.shadowColor = col; g.shadowBlur = 6 + f.heat * 16; g.lineJoin = 'miter';
+  const cx = W / 2 + f.look[0] * W * .045, cy = H * .4 - f.look[1] * H * .06, ew = W * .17, eh = H * .2 * clamp(f.open, 0, 1.25);
+  for (const s of [-1, 1]) {
+    g.save(); g.translate(cx + s * W * .2, cy); g.scale(s, 1);   // drawn as the right eye, mirrored for the left: +x is the outer end
+    if (f.arc > .5) { g.lineWidth = H * .07; g.beginPath(); g.moveTo(-ew / 2, H * .05); g.lineTo(0, -H * .07); g.lineTo(ew / 2, H * .05); g.stroke(); }
+    else if (f.arc < -.5 || eh < H * .03) { g.lineWidth = H * .035; g.beginPath(); g.moveTo(-ew / 2, 0); g.lineTo(ew / 2, H * .02); g.stroke(); }
+    else { const d = f.droop * H * .09, c = ew * .16; g.beginPath(); g.moveTo(-ew / 2, -eh * .3); g.lineTo(-ew / 2 + c, -eh / 2); g.lineTo(ew / 2, -eh / 2 + d); g.lineTo(ew / 2, eh * .3 + d); g.lineTo(ew / 2 - c, eh / 2 + d); g.lineTo(-ew / 2, eh / 2); g.closePath(); g.fill(); }
+    g.restore();
+  }
+  // the mouth is a crack: a zigzag that splits open
+  const my = H * .74, mw = W * (.13 + .03 * f.wide), a = H * .04, open = H * .27 * f.mouth, xs = [-1, -.5, 0, .5, 1], ys = [0, -a, a * .6, -a * .8, 0];
+  const top = xs.map((x, i) => [cx + x * mw, my + ys[i] - Math.abs(x) * f.smile * H * .06]);
+  if (f.mouth < .06) { g.lineWidth = H * .032; g.beginPath(); top.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); }
+  else { g.beginPath(); top.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); for (let i = xs.length - 1; i >= 0; i--) g.lineTo(top[i][0], top[i][1] + open * (1 - Math.pow(Math.abs(xs[i]), 1.5)) + (i % 2 ? a : 0)); g.closePath(); g.fill(); }
+}
+function clinker() {
+  const body = new THREE.Group(), v = new THREE.Vector3(), w = new THREE.Vector3();
+  const PAL = [0x86868e, 0x6c6c74, 0x58585f, 0x4a4a51, 0x414147].map((c) => new THREE.Color(c)), CLEFT = new THREE.Color(0x17171a);
+  const lump = (r, detail, cleave, sx, sy) => {
+    const geo = new THREE.IcosahedronGeometry(r, detail), p = geo.attributes.position, col = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {   // the same corner, wherever it is repeated, moves the same way
+      v.fromBufferAttribute(p, i); const h = hash(Math.round(v.x / r * 50) * 7.1 + Math.round(v.y / r * 50) * 13.7 + Math.round(v.z / r * 50) * 29.3);
+      v.multiplyScalar(.88 + h * .3); v.x *= sx; v.y *= sy; if (cleave && v.z > cleave) v.z = cleave; p.setXYZ(i, v.x, v.y, v.z);
+    }
+    for (let f = 0; f < p.count; f += 3) {
+      let front = !!cleave, y = 0; for (let j = 0; j < 3; j++) { if (p.getZ(f + j) < cleave - .001) front = false; y += p.getY(f + j) / 3; }
+      const c = front ? CLEFT : PAL[clamp(Math.floor((1 - (y / r + 1) / 2) * 3.4 + hash(f) * 1.6), 0, 4)];   // lighter on top, like Cinder's own shading
+      for (let j = 0; j < 3; j++) col.set([c.r, c.g, c.b], (f + j) * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals(); return geo;
+  };
+  const rock = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .74, metalness: .18 });
+  const geo = lump(1, 1, .6, 1.06, .94); body.add(new THREE.Mesh(geo, rock));
+  // the seams that glow: some of the edges between facets, never on the face
+  const eg = new THREE.EdgesGeometry(geo, 8).attributes.position, seams = [];
+  for (let i = 0; i < eg.count; i += 2) { v.fromBufferAttribute(eg, i); w.fromBufferAttribute(eg, i + 1); if ((v.z > .5 && w.z > .5) || hash(i * 3.3 + 1) > .3) continue; seams.push([v.clone(), w.clone()]); }
+  const seamMat = new THREE.MeshBasicMaterial({ color: 0x5c2810, toneMapped: false }), im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .046, .046), seamMat, seams.length);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0);
+  seams.forEach(([a, b], i) => { const d = b.clone().sub(a), len = d.length(); q.setFromUnitVectors(X, d.normalize()); m4.compose(a.clone().add(b).multiplyScalar(.5 * 1.004), q, new THREE.Vector3(len * .94, 1, 1)); im.setMatrixAt(i, m4); });
+  body.add(im);
+  const face = makeFace(drawClinker), fm = new THREE.Mesh(new THREE.PlaneGeometry(1.2, .825), faceMat(face.tex)); fm.position.z = .607; body.add(fm);
+  const hand = (flip) => { const g = new THREE.Group(), m = new THREE.Mesh(lump(.2, 0, 0, 1, 1), rock); m.scale.set(flip * 1.35, .76, .8); g.add(m); return g; };
+  const pebbles = [0, 1, 2].map((i) => { const m = new THREE.Mesh(lump(.075 + i * .02, 0, 0, 1, 1), rock); m.userData.at = new THREE.Vector3(); body.add(m); return m; });
+  return {
+    body, face, hands: [hand(-1), hand(1)], motion: { bob: .03, hz: .3, squash: .12, lag: 5.5 }, sparkAt: [0, .95, 0],
+    heat(h, t, s, dt) {
+      heatCol(.04 + h * .9, seamMat.color);
+      pebbles.forEach((m, i) => {   // a few pebbles circle it: faster when it is hot, and they settle on the ground when it sleeps
+        const a = t * (.45 + s.heat * 1.5) + i * 2.1, at = m.userData.at;
+        if (s.breathe > .5) w.set((i - 1) * .55, -1.02, .75 - Math.abs(i - 1) * .2); else w.set(Math.cos(a) * 1.5, .62 + .22 * Math.sin(a * 1.7 + i), Math.sin(a) * 1.5 - .1);
+        at.set(damp(at.x, w.x, 5, dt), damp(at.y, w.y, 5, dt), damp(at.z, w.z, 5, dt)); m.position.copy(at); m.rotation.set(t * .4 + i, t * .3, 0);
+      });
+    },
+  };
+}
+
+/* ================= Gather: molten glass ================= */
+const GLASS_VS = 'varying vec3 vN, vV, vP; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vP = position; gl_Position = projectionMatrix * mv; }';
+const GLASS_FS = `uniform float uHeat, uSpread; uniform vec3 uHeart, uGlass, uRim, uC0, uC1, uC2, uC3; varying vec3 vN, vV, vP;
+vec3 ramp(float t) { return t < .33 ? mix(uC0, uC1, t / .33) : t < .66 ? mix(uC1, uC2, (t - .33) / .33) : mix(uC2, uC3, clamp((t - .66) / .34, 0., 1.)); }
+void main() {
+  vec3 N = normalize(vN), V = normalize(vV); float ndv = clamp(dot(N, V), 0., 1.);
+  float core = smoothstep(uSpread, 0., length(vP - uHeart)) * pow(ndv, .8);   /* the hot heart, seen through the glass */
+  float t = core * (.3 + uHeat * .95);
+  vec3 col = mix(uGlass, ramp(clamp(t, 0., 1.)), smoothstep(0., .3, t));
+  col += uRim * pow(1. - ndv, 2.4) * (.75 - .5 * uHeat);
+  float hi = pow(max(dot(N, normalize(normalize(vec3(-.45, .75, .5)) + V)), 0.), 90.) * .95 + pow(max(dot(N, normalize(normalize(vec3(.6, .3, .7)) + V)), 0.), 24.) * .1;
+  gl_FragColor = vec4(col + vec3(hi), 1.);
+  #include <colorspace_fragment>
+}`;
+function drawGather(g, f, W, H) {
+  const white = css(_a.set('#efe8dc').lerp(_b.set('#fff3d1'), f.heat)), dark = '#131316';
+  const cx = W / 2, cy = H * .4, rx = W * .104, ry = H * .25 * clamp(f.open, 0, 1.2);
+  g.lineCap = 'round'; g.strokeStyle = f.heat > .55 ? dark : white;   // lines are drawn dark once the glass behind them is bright
+  for (const s of [-1, 1]) {
+    const x = cx + s * W * .18;
+    if (f.arc > .5) { g.lineWidth = H * .06; g.beginPath(); g.arc(x, cy + H * .08, rx, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
+    else if (f.arc < -.5 || ry < H * .03) { g.lineWidth = H * .045; g.beginPath(); g.arc(x, cy - H * .04, rx, Math.PI * .12, Math.PI * .88); g.stroke(); }
+    else {
+      g.save(); g.translate(x, cy); g.rotate(-s * f.droop * .3); g.fillStyle = white; g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, TAU); g.fill(); g.clip();
+      const px = f.look[0] * rx * .42, py = -f.look[1] * ry * .38;
+      g.fillStyle = dark; g.beginPath(); g.arc(px, py, rx * .58, 0, TAU); g.fill();
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(px - rx * .2, py - rx * .22, rx * .17, 0, TAU); g.fill();
+      g.restore();
+      if (f.droop > .3) { g.lineWidth = H * .032; g.beginPath(); g.moveTo(x - s * rx * .9, cy - ry - H * .1); g.lineTo(x + s * rx * .7, cy - ry - H * .03); g.stroke(); }   // worried brows
+    }
+  }
+  const my = H * .78, mw = W * (.05 + .03 * f.wide) + W * .02 * Math.max(0, f.smile), mh = H * (.03 + .2 * f.mouth);
+  if (f.mouth < .06) { g.lineWidth = H * .04; g.beginPath(); g.moveTo(cx - mw, my); g.quadraticCurveTo(cx, my + f.smile * H * .11, cx + mw, my); g.stroke(); }
+  else {
+    g.fillStyle = '#2a0a04'; g.beginPath(); g.ellipse(cx, my, mw, mh / 2 + H * .01, 0, 0, TAU); g.fill(); g.lineWidth = H * .022; g.stroke();
+    g.save(); g.clip(); g.fillStyle = css(heatCol(.45 + f.heat * .4, _a)); g.beginPath(); g.ellipse(cx, my + mh * .55, mw * .75, mh * .45, 0, 0, TAU); g.fill(); g.restore();   // the glow in its throat
+  }
+}
+function gather() {
+  const body = new THREE.Group(), C = (h) => new THREE.Color(h);
+  const glass = (heart) => new THREE.ShaderMaterial({ vertexShader: GLASS_VS, fragmentShader: GLASS_FS, uniforms: { uHeat: { value: .1 }, uSpread: { value: 1 }, uHeart: { value: new THREE.Vector3(...heart) }, uGlass: { value: C('#1d1d21') }, uRim: { value: C('#aab4c8') }, uC0: { value: C('#5a1606') }, uC1: { value: C('#ff5a00') }, uC2: { value: C('#ffb020') }, uC3: { value: C('#fff3d1') } } });
+  const geo = new THREE.SphereGeometry(1, 64, 48); geo.rotateY(-Math.PI / 2);   // its seam goes to the back
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (y > 0) { const k = 1 - .2 * y * y; x *= k; z *= k; y += .16 * y * y * y; } else y *= .92; p.setXYZ(i, x, y, z); }   // a drop: narrower and a little taller at the top
+  geo.computeVertexNormals();
+  const mat = glass([0, -.3, .35]); body.add(new THREE.Mesh(geo, mat));
+  const face = makeFace(drawGather); body.add(new THREE.Mesh(patch(1.02, 1.215, .98, .84), faceMat(face.tex)));
+  const mats = [glass([0, 0, 0]), glass([0, 0, 0])];
+  const hand = (i) => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.SphereGeometry(.19, 24, 16), mats[i])); return g; };
+  return {
+    body, face, hands: [hand(0), hand(1)], motion: { bob: .07, hz: .6, squash: 1, lag: 9, stretch: 1 }, sparkAt: [0, 1.1, 0], rim: mat.uniforms.uRim.value,
+    heat(h) { mat.uniforms.uHeat.value = h; mat.uniforms.uSpread.value = lerp(1.05, 2.7, Math.pow(h, 1.5)); mats.forEach((m) => { m.uniforms.uHeat.value = h; m.uniforms.uSpread.value = lerp(.22, .5, h); }); },
+  };
+}
+const MAKE = { bisque, clinker, gather };
+
+/* ---- one creature in one view ---- */
+const GROUND = -1.52, N_SPARK = 14;
+function spawn(def, x) {
+  const scene = new THREE.Scene(), c = def(), rig = new THREE.Group();
+  const hemi = new THREE.HemisphereLight(0xdfe3ee, 0x55514c, .8), key = new THREE.DirectionalLight(0xfff4e6, 2.1), rim = new THREE.DirectionalLight(0xc8d4ff, 2.4);
+  key.position.set(-3, 5, 6); rim.position.set(4, 3, -5); scene.add(hemi, key, rim);
+  rig.position.x = x; rig.add(c.body, c.hands[0], c.hands[1]); scene.add(rig);
+  const flat = (tex) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, GROUND, 0); scene.add(m); return m; };
+  const shadow = flat(SHADOW), floor = flat(GLOW); floor.position.y += .005;
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, transparent: true, depthWrite: false, toneMapped: false })); halo.position.set(x, 0, -1.2); halo.scale.setScalar(5); scene.add(halo);
+  const sparkPos = new Float32Array(N_SPARK * 3), sparkGeo = new THREE.BufferGeometry(); sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+  const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: 0xffa040, size: .075, transparent: true, depthWrite: false, toneMapped: false })); sparks.frustumCulled = false; rig.add(sparks);
+  let light = true;
+  const s = { mood: 'idle', ...REST, wide: .5, lookX: 0, lookY: 0, blinkAt: 1 + Math.random() * 3, blink: 0, hover: 0, wob: 0, wobV: 0, hopY: 0, hopPh: 0, hy: 0, poke: 0, sacAt: 0, sac: [0, 0], phase: Math.random() * 20, hl: new THREE.Vector3(-1.32, -.3, .3), hr: new THREE.Vector3(1.32, -.3, .3) };
+  return {
+    scene, s,
+    mood(m) { if (m !== s.mood) { s.mood = m; s.wobV += 1.6; } },
+    poke() { s.poke = 1.15; s.wobV -= 3; },
+    hover(v) { s.hover = v ? 1 : 0; },
+    bg(isLight) { light = isLight; hemi.intensity = light ? 1.05 : .8; rim.intensity = light ? .9 : 2.4; scene.environmentIntensity = light ? 1.15 : .9; shadow.material.opacity = light ? .2 : .6; const add = light ? THREE.NormalBlending : THREE.AdditiveBlending; floor.material.blending = halo.material.blending = add; if (c.rim) c.rim.set(light ? '#8e97aa' : '#aab4c8'); },
+    update(dt, time, look) {
+      const m = MOOD[s.poke > 0 ? 'delight' : s.mood], t = RM.matches ? 0 : time + s.phase, L = c.motion.lag;
+      if (s.poke > 0) s.poke -= dt;
+      for (const k of KEYS) s[k] = damp(s[k], m[k] ?? REST[k], k === 'heat' ? 3 : L, dt);
+      const env = RM.matches ? .35 * s.speak : speech(t) * s.speak;
+      s.mouth = damp(s.mouth, (m.mouth ?? 0) + env, 28, dt); s.wide = damp(s.wide, .5 + .5 * Math.sin(t * 6.3), 12, dt);
+      // eyes: a blink now and then; they go to the work, to the pointer, or wander
+      if (time > s.blinkAt) { s.blink = .16; s.blinkAt = time + 2.2 + Math.random() * 4; }
+      s.blink = Math.max(0, s.blink - dt);
+      if (time > s.sacAt) { s.sac = Math.random() < .35 ? [0, 0] : [(Math.random() - .5) * 1.3, (Math.random() - .5) * .6]; s.sacAt = time + 1.4 + Math.random() * 3; }
+      const toWork = m.look && (s.mood !== 'pointing' || t % 3.2 < 2.2);   // while it points it glances back at you
+      const want = toWork ? m.look : look || (RM.matches ? [0, 0] : s.sac);
+      s.lookX = damp(s.lookX, want[0], 9, dt); s.lookY = damp(s.lookY, want[1], 9, dt);
+      // body: hover, hop, and a spring that squashes and stretches it
+      const bob = Math.sin(t * c.motion.hz * TAU) * c.motion.bob * (1 - .7 * s.breathe);
+      s.hopY = 0;
+      if (s.hop > .02 && !RM.matches) { const ph = (t * 1.45) % 1; s.hopY = 4 * ph * (1 - ph) * .6 * s.hop; if (ph < s.hopPh) s.wobV -= 2.4; s.hopPh = ph; }
+      s.wobV += (-90 * s.wob - 9 * s.wobV) * dt; s.wob += s.wobV * dt; if (RM.matches) s.wob = s.wobV = 0;
+      const sy = 1 + clamp(s.wob, -.5, .5) * .14 * (.35 + c.motion.squash) + Math.sin(t * (s.breathe > .5 ? 1.5 : 2.4)) * (.01 + .024 * s.breathe), sx = 1 / Math.sqrt(sy);
+      c.body.scale.set(sx, sy, sx);
+      c.body.position.y = s.lift + bob + s.hopY;
+      c.body.rotation.set(s.pitch - s.lookY * .2, 0, s.roll + Math.sin(t * .7) * .02);
+      rig.rotation.y = s.yaw + s.lookX * .38 * (1 - Math.abs(s.yaw)) + Math.sin(t * 3.8) * .13 * s.shake;
+      // hands: they follow the body a beat late, and turn to where they reach
+      const [pl, pr] = HANDS[m.hands || 'rest'](t, env);
+      s.hy = damp(s.hy, s.lift + bob * .6 + s.hopY, 7, dt);
+      for (const [h, pos, hand, side] of [[s.hl, pl, c.hands[0], -1], [s.hr, pr, c.hands[1], 1]]) {
+        h.set(damp(h.x, pos[0], L * 1.3, dt), damp(h.y, pos[1], L * 1.3, dt), damp(h.z, pos[2], L * 1.3, dt));
+        hand.position.set(h.x, h.y + s.hy, h.z); hand.rotation.z = side * Math.atan2(h.y + .1, side * h.x) * .8;
+        hand.scale.x = c.motion.stretch ? 1 + Math.max(0, side * h.x - 1.4) * 1.1 : 1;
+      }
+      const heat = clamp(s.heat + (s.mood === 'working' ? Math.sin(t * 13) * .05 : 0) - (s.shake > .5 && Math.sin(t * 9) > .6 ? .1 : 0), 0, 1);
+      const blink = s.blink > 0 ? Math.sin(Math.PI * (1 - s.blink / .16)) : 0;
+      c.face.paint({ open: s.open * (1 - blink) * (1 + .12 * s.hover), look: [s.lookX, s.lookY], arc: s.arc, droop: s.droop, mouth: s.mouth, wide: s.wide, smile: s.smile, heat });
+      c.heat(heat, t, s, dt);
+      // what the heat does around it
+      const air = c.body.position.y - GROUND;
+      shadow.scale.setScalar(2.9 - air * .45); shadow.material.opacity = (light ? .2 : .6) * clamp(1.5 - air * .45, .3, 1);
+      floor.scale.setScalar(3.4 + heat); floor.material.opacity = heat * heat * (light ? .32 : .5);
+      halo.material.opacity = heat * heat * (light ? .16 : .3);
+      const hot = clamp((heat - .6) / .4, 0, 1); sparks.visible = hot > 0 && !RM.matches; sparks.material.opacity = hot;
+      if (sparks.visible) { for (let i = 0; i < N_SPARK; i++) { const ph = (t * .55 + i / N_SPARK + hash(i) * .4) % 1; sparkPos[i * 3] = c.sparkAt[0] + Math.sin(i * 12.9 + t * 1.3) * .4 * (.25 + ph); sparkPos[i * 3 + 1] = c.sparkAt[1] + s.lift + ph * 1.5; sparkPos[i * 3 + 2] = c.sparkAt[2] + Math.cos(i * 7.1) * .3; } sparkGeo.attributes.position.needsUpdate = true; }
+    },
+  };
+}
+
+/* ---- Cinder, for scale: its portrait at the size it has in the interface today ---- */
+const C_PORTRAIT = ['........OOOOOO..........', '......OOHHHLLLOO........', '....OOHHLLLLLLMMOOO.....', '...OHHLLLLLLLMMMMMMOO...', '..OHLLLLLLLLMMMMMMMMMO..', '..OHLLLLLLLMMMMMMkMMMO..', '.OHLLLLLLMMMMMMMkkMMMMO.', '.OLLLLLMMMMMMMMMMkMMMMO.', '.OLLLMeeeMMMMMMeeeMMMDO.', 'OLLLMMMMMMMMMMMMMMMMMDDO', 'OLLMMMMMMMMMMMMMMMMMDDDO', 'OLMMkMMMMMMMMMMMMMMDDDDO', 'OMMMkkMMMMMMMMMMMMkDDDDO', 'OMMMMkMMMMMMMMMMMkkDDDDO', '.OMMMMMMMMMMMMMMMDDDDDO.', '.OMMMMMMMMMMMMMDDDDDDDO.', '..OODDDDDDDDDDDDDDDDOO..', '....OOOOOOOOOOOOOOOO....', '......ssssssssssss......'];
+const C_COL = { O: '#141416', H: '#74747b', L: '#5a5a61', M: '#46464c', D: '#333338', k: '#2a2a2e', e: '#8a3f17', s: 'rgba(0,0,0,.45)' };
+function cinder(svg) {
+  let out = '';
+  C_PORTRAIT.forEach((row, y) => { for (let x = 0; x < row.length;) { const ch = row[x]; let n = 1; while (row[x + n] === ch) n++; if (C_COL[ch]) out += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${C_COL[ch]}"/>`; x += n; } });
+  svg.setAttribute('viewBox', '0 0 24 19'); svg.setAttribute('width', '48'); svg.setAttribute('height', '38'); svg.setAttribute('shape-rendering', 'crispEdges'); svg.innerHTML = out;
+}
+$$('[data-cinder]').forEach(cinder);
+
+/* ---- the page ---- */
+const page = document.querySelector('.page');
+const CAPTION = {
+  idle: 'Nothing is running. It blinks, looks around and follows the pointer.',
+  listening: 'Studio asked a question, or you are typing.',
+  working: 'Studio is making the page beside it.',
+  speaking: '“Who books an appointment: the patient, or the front desk?”',
+  pointing: 'It shows you where something changed, and glances back at you.',
+  delight: 'A build finished.',
+  help: 'Studio cannot get past something alone.',
+  asleep: 'The preview is asleep.',
+};
+try {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(1); renderer.setClearColor(0x000000, 0);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  // what the glaze and the glass reflect: a dim room with a soft window, a cool edge behind and a warm bounce from below
+  const ENV = (() => {
+    const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.BoxGeometry(24, 24, 24), new THREE.MeshBasicMaterial({ color: 0x0b0b0d, side: THREE.BackSide })));
+    const panel = (w, h, col, k, pos) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(...pos); m.lookAt(0, 0, 0); s.add(m); };
+    panel(5, 3, '#ffffff', 3.2, [-6, 8, 3]); panel(3, 8, '#cfd6e6', 3, [8, 2, -3]); panel(6, 2, '#ff8a4c', 1.2, [0, -7, 3]);
+    const pm = new THREE.PMREMGenerator(renderer), tex = pm.fromScene(s, .04).texture; pm.dispose(); return tex;
+  })();
+  const DPR = Math.min(window.devicePixelRatio || 1, 2), FOV = 22;
+  const views = $$('canvas[data-view]').map((canvas) => {
+    const stage = canvas.dataset.view === 'stage', x = stage ? -.55 : 0;
+    const cre = spawn(MAKE[canvas.closest('[data-creature]').dataset.creature], x); cre.scene.environment = ENV;
+    const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 60);
+    const v = { canvas, ctx: canvas.getContext('2d'), cre, camera, stage, x, fixed: canvas.dataset.bg || '', seen: true, w: 0, h: 0, wide: 0 };
+    if (stage) { canvas.addEventListener('pointerdown', () => cre.poke()); canvas.addEventListener('pointerenter', () => cre.hover(true)); canvas.addEventListener('pointerleave', () => cre.hover(false)); }
+    return v;
+  });
+  const io = new IntersectionObserver((es) => es.forEach((e) => { const v = views.find((q) => q.canvas === e.target); if (v) v.seen = e.isIntersecting; }), { rootMargin: '80px' });
+  views.forEach((v) => io.observe(v.canvas));
+
+  function fit() {
+    let W = 1, H = 1;
+    for (const v of views) {
+      const r = v.canvas.getBoundingClientRect(); v.w = Math.round(r.width * DPR); v.h = Math.round(r.height * DPR);
+      if (!v.w || !v.h) continue;
+      if (v.canvas.width !== v.w || v.canvas.height !== v.h) { v.canvas.width = v.w; v.canvas.height = v.h; }
+      W = Math.max(W, v.w); H = Math.max(H, v.h);
+      const asp = v.w / v.h, high = 4.4, wide = v.stage ? 5.5 : 4.2;   // always the whole creature, its reach included
+      v.wide = Math.max(wide, high * asp);
+      const d = Math.max(high / 2, wide / (2 * asp)) / Math.tan((FOV * Math.PI) / 360);
+      v.camera.aspect = asp; v.camera.position.set(0, 1.25, d); v.camera.lookAt(0, .05, 0); v.camera.updateProjectionMatrix();
+    }
+    renderer.setSize(W, H, false);
+  }
+  const isLight = () => { const m = /(\d+)/.exec(getComputedStyle(document.body).backgroundColor); return !!m && +m[1] > 128; };
+  const relight = () => { const l = isLight(); views.forEach((v) => v.cre.bg(v.fixed ? v.fixed === 'light' : l)); };
+  fit(); relight();
+  new ResizeObserver(fit).observe(page);
+  matchMedia('(prefers-color-scheme: light)').addEventListener('change', relight);
+  new MutationObserver(relight).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  let ptr = null;
+  addEventListener('pointermove', (e) => { ptr = { x: e.clientX, y: e.clientY, at: performance.now() }; }, { passive: true });
+  const lookFor = (v, now) => {
+    if (!ptr || now - ptr.at > 5000) return null;
+    const r = v.canvas.getBoundingClientRect(), cx = r.left + r.width * (.5 + v.x / v.wide), cy = r.top + r.height * .48;
+    return [clamp((ptr.x - cx) / 260, -1, 1), clamp((cy - ptr.y) / 260, -1, 1)];
+  };
+
+  let last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    const src = renderer.domElement;
+    renderer.setScissorTest(true);
+    for (const v of views) {
+      if (!v.seen || !v.w) continue;
+      v.cre.update(dt, now / 1000, lookFor(v, now));
+      renderer.setViewport(0, 0, v.w, v.h); renderer.setScissor(0, 0, v.w, v.h); renderer.clear(); renderer.render(v.cre.scene, v.camera);
+      v.ctx.clearRect(0, 0, v.w, v.h); v.ctx.drawImage(src, 0, src.height - v.h, v.w, v.h, 0, 0, v.w, v.h);
+    }
+  }
+  requestAnimationFrame(frame);
+
+  const setMood = (m) => {
+    page.dataset.mood = m;
+    $$('.moods button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.set === m)));
+    $$('[data-caption]').forEach((p) => { p.textContent = CAPTION[m]; });
+    views.forEach((v) => v.cre.mood(m));
+  };
+  $$('.moods button').forEach((b) => b.addEventListener('click', () => setMood(b.dataset.set)));
+  window.creatures = { setMood, views };   // for checks
+} catch (err) {
+  console.error(err);
+  $$('.stage').forEach((st) => { const p = document.createElement('p'); p.className = 'fail'; p.textContent = '3D could not start in this browser, so the creatures cannot be drawn here.'; st.append(p); });
+}
+</script>
