@@ -1,0 +1,186 @@
+# Pointing: show Gather what you mean
+
+Date: 2026-11-15. Branch `abdulrehman/2026-11-15-live-creature`. Builds on `2026-11-15-live-creature-design.md`.
+
+## Intent
+
+The person wants to point Gather at a part of the page and say what to do, and have the agent start with exact context for that thing instead of guessing from words. Their words: "just point it to some part of the page or something to work on then we would have the most accurate and proper context and all the relevant info".
+
+Today a request carries text, up to six images, and the page on screen. Nothing names an element, a section or a component, and no agent is given a picture of what the person sees.
+
+## Decided by the person (2026-11-15)
+
+| Question | Decision |
+|---|---|
+| What can be pointed at | All three: things inside the running app, pieces of Studio's own screen, and any area by drawing a box |
+| How the agent learns what it is | The generator marks every piece of a built app with its plan id; a picture is the backup for boxes and for anything unmarked |
+| How to point | Drop Gather on the thing, or use a crosshair |
+
+Everything below is the design proposed from those three rows.
+
+## Goals
+
+- A request made after pointing names its target exactly, and the agent is handed the piece of the plan behind it.
+- Pointing feels physical: what is under the pointer lights up, Gather goes there and points, and stays on it while the work runs.
+- A request with no target works exactly as it does today.
+
+## Not in this work
+
+More than one target in a request. Pointing at things by voice. Editing the thing in place (resize handles, inline text edits). Picking by keyboard inside the running app (see Open questions).
+
+## Anti-goals
+
+- A target that is wrong but looks exact. When Studio cannot resolve a pick to a piece of the plan, it says "this area" and sends a picture; it never names a piece it is not sure of.
+- A request that fails because pointing failed. Every failure falls back to the page, as today.
+- Text from the built app being read by the agent as an instruction. It is quoted as data and capped in length.
+
+## What exists (survey of 2026-11-15)
+
+- **Change requests:** `POST /projects/:slug/changes` takes `{ prompt, page?, assets? }` (`studio/api/src/studio/projects.controller.ts:300`, `jobs/jobs.service.ts:296`). `BuildJob` stores `prompt`, `pagePath`, `assets` (`studio/api/prisma/schema/studio.prisma:142`). The page sent is the route pattern (`/orders/[id]`), not the real address, and the query is dropped.
+- **Plan edits:** the Plan view already sends `{ prompt, page, section }` to `/spec/edit`; the API reads only `prompt` (`projects.controller.ts:295`).
+- **What the change agent sees:** the page's id, title and route, the page list, records, and attached images (`studio/builder/src/pages-run.ts` `changeTask`, 1884). It edits manifest pieces through tools (`set_frontend` by JSON pointer and others), not source files. A website's agent gets the page's source files (`studio/builder/src/site/change-run.ts:313`).
+- **The preview:** an iframe on the same host and another port, so another origin (`views/app-view.tsx:269`, `preview.service.ts:16`). A `postMessage` bridge exists and carries only routes: Studio side `components/studio/workspace/bridge.ts`, app side `tools/modctl/runtime/web/studio-bridge.tsx` and the identical `studio/sitekit/src/components/studio-bridge.tsx`. Mock previews speak the same protocol.
+- **Marks in built apps:** a website wraps each section in `data-section="<id>"` (`builder/src/site/generate.ts:79`). An app's DOM has no page id; blocks have no ids at all and are keyed by array index (`runtime/web/page.tsx:194`).
+- **Studio's own pieces:** map nodes `data-key="node:<id>"`, sections `sec:<node>/<sid>`, records `rec:<id>`, notes `note:<id>` (`map/flowmap.ts`); brief sentences `data-line` and `data-bind` (`brief/brief-doc.tsx:47`); mentions `data-ref`.
+- **Screenshots:** `studio/builder/src/shoot.ts` drives a browser, signs in a demo user and takes pictures; served from `GET /studio/jobs/:id/shots/:file`.
+- **Gather:** can be picked up and dropped (`studio/web/src/creature/live.ts:388`), has a pointing mood and a point hand pose, but reports nothing on drop and can perch only on elements of Studio's own document.
+
+## Approaches
+
+1. **Marks plus a bridge, picture as backup (chosen).** The generator writes each piece's plan id into the built app's DOM. Pointing reports the marks under the pointer; the API resolves them to the exact piece of the plan. Exact, and cheap per request. Costs a generator change, and projects built before it get element-level pointing only after a rebuild.
+2. **Picture and description only.** No marks; the agent works out the piece from the element's text and a cropped picture. Works on every project today, but the agent guesses, and every request pays for a picture. Kept as the fallback inside approach 1.
+3. **React source locations.** Read file and line from React's development data. Rejected: React 19 no longer exposes it, and for apps the files are generated from the manifest, which is what the agent edits.
+
+## Design
+
+### The flow
+
+1. **Start.** Pick Gather up, or start the crosshair: a Point button in the composer, the `.` key when no text field has focus, or "Point at something" in the command menu. A click on Gather keeps the meaning it has today (it says where things stand).
+2. **Aim.** What is under the pointer lights up with one outline. On Studio's screen that is the nearest piece with an identity. Over the preview, Studio covers the iframe with a transparent shield so the pointer stays in Studio's document, and sends the position to the app, which draws the outline itself.
+3. **Pick.** Letting Gather go, or a click with the crosshair, picks what is lit. A drag with the crosshair draws a box. Esc leaves without a pick. Dropping Gather where nothing can be picked just moves it, as today.
+4. **Say.** Gather glides to the target and points. The target stays lit. The composer gets a chip naming it ("Book online › Confirm button", "Appointments › Table", "This area") in place of the page chip, and takes focus. Removing the chip removes the target.
+5. **Send.** The request carries the target. It goes to the endpoint the view already uses: the brief edit on Brief (`edit`, never the answer to a question), `/spec/edit` on Plan, `/changes` on Build and App. On Brief the interviewer reads it as "change this piece of the brief as I say".
+6. **Work.** Gather works on the target while the run goes, inside the app too, then nods. The thread shows the request with its chip.
+
+One target per request. With Cinder as the fallback body, the crosshair works and dropping does not.
+
+### The target
+
+One shared type, `Target`, in `studio/shared/src/target.ts`, validated on the server:
+
+```ts
+type Target = {
+  surface: 'studio' | 'app';
+  piece?: string;                 // studio: 'node:<id>' | 'sec:<node>/<sid>' | 'rec:<id>' | 'note:<id>' | 'line:<id>' | 'ref:<kind>:<key>' | 'job:<id>'
+  bind?: string;                  // studio, a brief sentence: its field path in the brief
+  page?: { id?: string; path: string; url: string };   // app: page id from its mark, the route pattern, the real address with its query
+  marks?: string[];               // app: the marks from the element outward, e.g. ['node:0.2.1', 'page:appointments'] or ['section:hero', 'page:home']
+  element?: { tag: string; role?: string; name?: string; text?: string; rect: [number, number, number, number] };
+  area?: [number, number, number, number];   // a drawn box, in the surface's own pixels
+  inside?: string[];              // a box: the marks or pieces it covers
+  view?: { w: number; h: number; scroll: [number, number]; theme: 'light' | 'dark' };
+  label: string;                  // what the chip says
+  shot?: string;                  // set by the API: the picture's file
+};
+```
+
+Strings are capped (text 200 characters, label 80). `element.text` and `element.name` come from the built app and are data.
+
+### Marks in built apps
+
+Written by the generator, always, as inert attributes:
+
+| Piece | Mark | Where it is written |
+|---|---|---|
+| App page | `data-studio="page:<id>"` on the page's root | `tools/modctl/runtime/web/page.tsx`, and compiled view pages |
+| App block | `data-studio="block:<index>"`, the block's index in the manifest, not its place among the blocks this role is shown | `runtime/web/page.tsx` |
+| App view node | `data-studio="node:<path>"`, the child indexes from the view's root | `tools/modctl/src/app/views/compile.ts` |
+| App chrome | `data-studio="chrome:<surface>"` | compiled chrome |
+| Website page | `data-studio="page:<key>"` on the route's wrapper | `studio/builder/src/site/generate.ts` |
+| Website section | `data-section="<id>"`, as today | the same; the change checker must refuse a route file that loses it |
+
+A block's index and a node's path are positions in the manifest, so a mark is only true for the manifest the app was generated from. The generator therefore also writes that manifest's revision (a hash of its contents) into the built app, and the bridge reports it. A target is resolved when the request is made: the API compares the target's revision with the manifest on disk, and only when they match does it name a piece. When they differ (a run changed the app between the pick and the send, or the preview is behind), the piece is not named: the request falls back to the page, the element's kind and text, and a picture. The resolved target is what is stored.
+
+### The bridge, version 2
+
+The two copies of `studio-bridge.tsx` stay identical. The app's `ready` message gains `v: 2` and `rev`, the manifest revision the app was generated from; `picked` carries `rev` too. New messages:
+
+| From Studio | The app does | The app answers |
+|---|---|---|
+| `aim { x, y }` | outlines the element under the point | `over { marks, element }` |
+| `pick { x, y }` | keeps the outline | `picked { marks, element, view }` |
+| `box { rect }` | outlines the box | `picked { area, inside, view }` |
+| `track { marks }` | reports that element's box as it moves | `rect { rect }` on scroll, resize and layout change, at most once a frame |
+| `clear` | removes the outline and stops tracking | |
+
+The outline is one element the bridge owns, with `pointer-events: none`. The bridge accepts these only from Studio's origin, as it does today. An app whose `ready` has no `v` cannot be pointed into: the chip says "This page", the request carries the page and a picture, and Studio says once that a rebuild lets it point at parts.
+
+### Resolving a target into context
+
+A resolver in the API (`studio/api/src/studio/target.ts`) turns a target into what the agent is given, written to `<jobDir>/target.json` and passed to the runner as `--target`:
+
+- **App:** the page; the JSON pointer of the block or view node in the manifest and that fragment (for a pick in the chrome, the chrome piece of that surface, which the agent already edits with `set_chrome`); the record it shows and its fields; who may see it; the record's id, read from the real address against the route pattern; the element's kind and text.
+- **Website:** the page key, the section id and its file, `src/sections/<pageKey>/<sectionId>.tsx`; the element's kind and text.
+- **Studio piece:** the plan page, section or record behind a map key; a brief sentence's field path and text; for a failed run's error card (`job:<id>`, a `data-key` the card gains), the run's kind, where it stopped and its error. A piece whose key is no longer in the plan is not named.
+- **Box, or nothing resolved:** the page, the pieces the box covers, and a picture.
+
+The prompts gain one block, "What they pointed at", stating that "this", "it" and "here" mean it: `changeTask` in `pages-run.ts`, `changeContext` in `builder.ts`, `<their_target>` in `site/change-run.ts`, and the spec edit's task. The picture, when there is one, is given as an image.
+
+Two faults found by the survey are fixed here because the target depends on them: the real address is sent for a record page, and a website's page is matched without its query or trailing slash.
+
+### The picture
+
+Taken on the server with `shoot.ts` when the request is made: the real address, the same window size and scroll, cropped to the box or the element with a margin. Only for a box, an unresolved pick, or an app without marks. It is signed in as a demo user of the page's first role, so it can differ from what the person sees when their own data differs; the chip does not claim otherwise. Three seconds at most; if it fails, the request goes without it.
+
+### Gather
+
+Additions to `studio/web/src/creature/live.ts`, behind the same interface:
+- a drop reports where it was let go, so the page can turn a drop into a pick;
+- `work`, `attend` and `follow` accept a moving box as well as an element, so Gather can stay on something inside the app, fed by the bridge's `rect` messages;
+- `point(target)`: go there, turn, extend a hand.
+
+Pointing itself (the crosshair, the shield, the outline on Studio's pieces, the chip) lives in the workspace, in one hook, not in the creature, so it works with either body.
+
+### Storage (draft)
+
+```prisma
+model BuildJob {
+  // …
+  target Json?   // the Target as sent, resolved, with its picture's file
+}
+```
+
+The earlier requests given to a later change include each one's target label. Interview messages carry the target in the request only; storing it there waits until a view shows it.
+
+### States to handle
+
+- The picked piece is gone before sending (a run removed it): the chip says so, and the request falls back to the page.
+- The preview is asleep or still starting: pointing into it is off, with the reason.
+- The app moves to another page after a pick: the target keeps the page it was picked on.
+- The app does not answer an `aim` or `pick` within 400 ms: the pick becomes "This area" with the box under the pointer.
+- A pick while a run is under way: allowed, and kept in the composer. Sending follows today's rule (the API refuses a request while a job runs; no queue is added). At send the revision check above decides whether the piece can still be named.
+- Reduced motion: no glide, a fade; the outline does not animate.
+- Touch: the Point button starts the crosshair, a tap picks, a drag draws a box.
+- Two tabs, an expired session, a dropped connection: as for any request today.
+
+## Order of work
+
+1. **Gather in the product** (step 5a of the creature spec). Dropping to point needs Gather on Home and in the workspace.
+2. **Targets and Studio's own pieces.** The shared type, the crosshair and the drop on Studio's pieces, the chip, `target` accepted and stored on `/spec/edit` and `/changes`, the resolver for Studio pieces, the prompt block, the two fixes.
+3. **Inside the app.** The marks, bridge version 2, the shield and outline, the resolver for marks, Gather staying on the thing while it is worked on.
+4. **Boxes and pictures.**
+5. **Voice** (creature spec, step 5b), when a text-to-speech key is available.
+
+Each step follows the repo's process and gets its own plan: prototype in `/dev/creature` against the mock preview, approval and UI Contract, the API and schema pass, then the plan. Step 1 is planned from the creature spec, not from this one. Within step 2, Plan and Build come first and Brief last.
+
+## Open questions
+
+- **Keyboard inside the app.** With the crosshair, Tab can move through Studio's own pieces and Enter picks. Inside the running app the first version offers only "This page" by keyboard. Finer keyboard picking needs the bridge to walk the app's marks.
+- **How fine a pick is.** The innermost element is picked and the chip shows it with its block. Whether a second press should widen the pick to the block, then the page, is left to the prototype.
+- **Marks in a deployed app.** They are written always, which also puts plan ids in a published app's markup. They could be written only for previews.
+
+## Verification
+
+- Prototype and product driven in a browser with Playwright, recorded as frames: drop to pick, crosshair pick, box, Esc, the chip, Gather on a moving thing inside the preview, an app without marks, an app that does not answer.
+- For each kind of target, the job's `target.json` and the agent's first message are read to confirm the piece named is the piece picked.
+- One real change per kind against a real build: an app element, a website section, a map piece, a box.
