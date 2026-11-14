@@ -91,8 +91,9 @@ A streamed photoreal avatar, microphone input, a mind of its own, more than one 
 
 Steps 1 and 2 are done. Step 3 is built without audio: `studio/web/src/creature/` and the playground `/dev/creature` (mock mode only), with Gather as the default body.
 
+Decided on 2026-11-15: its name is Gather (it may change later), and its size beside Cinder is right.
+
 Open, for the person:
-- its name, and whether its size beside Cinder is right;
 - air above perches: the creature stands about 100 px above an edge, Cinder 40 px, so product perches need that much clear space or it settles on the nearest clear spot;
 - reduced motion: the mouth still follows the voice while everything else holds still (this section said "face still");
 - where it rests on the composer's edge (it takes the clearest spot nearest where it came from);
