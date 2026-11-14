@@ -81,45 +81,62 @@ function cookieOf(header: string, host: string) {
 /** The tallest a whole-page picture gets (a change's before and after: what changed may be far down the page). */
 const FULL_MAX = 4000;
 
+/** The longest one picture takes; a page that holds it longer is given up on. */
+const SHOT_MAX = 90_000;
+
 export async function shoot(ctx: BrowserContext, url: string, out: string, opts: { settle?: 'idle' | 'spinners'; full?: boolean } = {}) {
   const page = await ctx.newPage();
+  // A page whose renderer died answers some calls (a locator's count) with nothing at all: no value, no error. So the
+  // picture ends by itself when the page crashes, and after SHOT_MAX whatever else holds it.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const dead = new Promise<never>((_, no) => {
+    page.once('crash', () => no(new Error('the page crashed')));
+    timer = setTimeout(() => no(new Error(`no picture after ${SHOT_MAX / 1000} s`)), SHOT_MAX);
+  });
+  const taken = picture(page, url, out, opts);
+  taken.catch(() => undefined); // given up on, it still throws once its page is closed
   try {
-    if (opts.settle === 'spinners') {
-      await page.goto(url, { waitUntil: 'load', timeout: 30_000 }).catch((e: Error) => {
-        if (!/timeout/i.test(e.message)) throw e;
-      });
-      await quiet(page);
-    } else {
-      await page.goto(url, { waitUntil: 'networkidle', timeout: 45_000 }).catch(() => page.waitForLoadState('load', { timeout: 15_000 }));
-    }
-    if (opts.full) {
-      // down the page and back: lazy images load and scroll-in sections appear before the picture
-      await page.evaluate(async (max) => {
-        const step = Math.max(400, window.innerHeight - 100);
-        for (let y = 0; y < Math.min(document.documentElement.scrollHeight, max); y += step) {
-          window.scrollTo(0, y);
-          await new Promise((r) => setTimeout(r, 90));
-        }
-        window.scrollTo(0, 0);
-      }, FULL_MAX).catch(() => {});
-    }
-    // the dev server's own badge (the black N in a corner) isn't part of the page
-    await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' }).catch(() => undefined);
-    // fonts, images and entrance animations settle after network idle
-    await page.waitForTimeout(1200);
-    mkdirSync(path.dirname(out), { recursive: true });
-    // written beside the target, then renamed, so the API never serves half a PNG
-    const tmp = `${out}.tmp.png`;
-    if (opts.full) {
-      const height = await page.evaluate(() => document.documentElement.scrollHeight).catch(() => 800);
-      await page.screenshot({ path: tmp, type: 'png', fullPage: true, clip: { x: 0, y: 0, width: 1280, height: Math.min(height, FULL_MAX) } });
-    } else {
-      await page.screenshot({ path: tmp, type: 'png' });
-    }
-    renameSync(tmp, out);
+    await Promise.race([taken, dead]);
   } finally {
+    clearTimeout(timer);
     await page.close();
   }
+}
+
+async function picture(page: Page, url: string, out: string, opts: { settle?: 'idle' | 'spinners'; full?: boolean }) {
+  if (opts.settle === 'spinners') {
+    await page.goto(url, { waitUntil: 'load', timeout: 30_000 }).catch((e: Error) => {
+      if (!/timeout/i.test(e.message)) throw e;
+    });
+    await quiet(page);
+  } else {
+    await page.goto(url, { waitUntil: 'networkidle', timeout: 45_000 }).catch(() => page.waitForLoadState('load', { timeout: 15_000 }));
+  }
+  if (opts.full) {
+    // down the page and back: lazy images load and scroll-in sections appear before the picture
+    await page.evaluate(async (max) => {
+      const step = Math.max(400, window.innerHeight - 100);
+      for (let y = 0; y < Math.min(document.documentElement.scrollHeight, max); y += step) {
+        window.scrollTo(0, y);
+        await new Promise((r) => setTimeout(r, 90));
+      }
+      window.scrollTo(0, 0);
+    }, FULL_MAX).catch(() => {});
+  }
+  // the dev server's own badge (the black N in a corner) isn't part of the page
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' }).catch(() => undefined);
+  // fonts, images and entrance animations settle after network idle
+  await page.waitForTimeout(1200);
+  mkdirSync(path.dirname(out), { recursive: true });
+  // written beside the target, then renamed, so the API never serves half a PNG
+  const tmp = `${out}.tmp.png`;
+  if (opts.full) {
+    const height = await page.evaluate(() => document.documentElement.scrollHeight).catch(() => 800);
+    await page.screenshot({ path: tmp, type: 'png', fullPage: true, clip: { x: 0, y: 0, width: 1280, height: Math.min(height, FULL_MAX) } });
+  } else {
+    await page.screenshot({ path: tmp, type: 'png' });
+  }
+  renameSync(tmp, out);
 }
 
 /** Until no spinner has shown for about 750 ms (at most 12 s). */
