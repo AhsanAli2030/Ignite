@@ -41,6 +41,8 @@ export interface CreatureLive extends KilnCinderLive {
   speak(text: string): Promise<boolean>;
   /** Stops speaking at once. */
   quiet(): void;
+  /** Already sitting on `el`, no hop: on the clear spot of its edge nearest `nearX` (viewport px; where it came from), which is never over text or a control. */
+  sit(el: Element, nearX?: number): void;
   /** Swaps its body in place (same position, mood and attention). Resolves false if a newer swap replaced this one. */
   creature(which: CreatureName | BodyFactory): Promise<boolean>;
   /** Called once if the context is lost a second time: it has taken itself off the page, and the caller falls back to Cinder. Set it on the creature, any time. */
@@ -136,9 +138,9 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     for (const t of [trip, waiting, pending]) t?.res(false);
     trip = waiting = pending = null;
   };
-  function sit(el: Element) {
+  function sit(el: Element, nearX?: number) {
     const chain = scrollersOf(el);
-    seat = { el, px: seatFor(el, pos.x.value > 0 ? pos.x.value : el.getBoundingClientRect().left, foot(), chain).px, chain, sig: scrollSig(chain) };
+    seat = { el, px: seatFor(el, nearX ?? (pos.x.value > 0 ? pos.x.value : el.getBoundingClientRect().left), foot(), chain).px, chain, sig: scrollSig(chain) };
     const t = at()!;
     pos.set(t.x, t.y); mode = 'rest'; still = 99; wake();
   }
@@ -435,6 +437,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   const theme = new MutationObserver(relight);
   theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
   theme.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
+  const shown = new MutationObserver(wake);   // its layer unhidden: drawn in the next frame, not at the next slow look
+  shown.observe(layer, { attributes: true, attributeFilter: ['hidden'] });
 
   hooks.lost = () => {
     if (++lost < 2) return;   // a context lost once comes back; twice, and the caller is told to fall back
@@ -448,7 +452,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     dead = true; cancelAnimationFrame(raf); clearTimeout(timer); clearTimeout(fadeTimer); clearTimeout(doneTimer);
     cancelTrips(); endSpeech(false); if (reaction) { clearTimeout(reaction.timer); reaction.res(false); reaction = null; } pendingReact?.res(false); pendingReact = null;
     listen.forEach(([t, n, f, opt]) => t.removeEventListener(n, f, opt));
-    theme.disconnect(); says.dispose(); stage.dispose(); layer.remove();
+    theme.disconnect(); shown.disconnect(); says.dispose(); stage.dispose(); layer.remove();
     if (current === api) current = null;
   }
 
@@ -466,7 +470,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       const h = homeEl();
       return h ? new Promise((res) => startTrip(h, res)) : Promise.resolve(false);
     },
-    sit(el) { cancelTrips(); sit(el); },
+    sit(el, nearX) { cancelTrips(); sit(el, nearX); },
     follow(target, opts) {
       follow = target; followHit = performance.now(); followWent = false;
       if (target === null) return;

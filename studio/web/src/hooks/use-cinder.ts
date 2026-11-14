@@ -14,6 +14,7 @@ export const LIVE_HIT = '.k-cinder-live__hit, .k-creature__hit';
 let character: ReturnType<typeof makeCharacter> | null = null;
 let cinder: KilnCinderLive | null = null;   // Kiln's one Cinder: the first body, and the fallback
 let live: CinderApi | null = null;
+let gaveUp = false;   // the creature cannot be drawn in this document (no WebGL, its code refused, or its context lost twice): not tried again until a reload
 const subs = new Set<() => void>();
 const notify = () => subs.forEach((f) => f());
 /** The page's live character right now, for what follows it from outside React's render (what it says). */
@@ -33,6 +34,7 @@ const skipsCreature = (only?: 'cinder') => {
 
 /** The creature said it cannot be drawn any more: Cinder takes its place (hidden stays hidden: no page may be using it now). */
 const backToCinder = () => {
+  gaveUp = true;
   if (!character || !cinder) return;
   const hidden = character.current().el.hidden;
   character.swap(cinder);
@@ -62,7 +64,7 @@ export function useCinder(home: string, opts?: { only?: 'cinder' }): CinderApi |
     if (!first && c.current() === k && !k.state().perch?.isConnected) void k.home();   // back from another page: its old perch is gone (a perch a view just gave it stays)
     notify();
     let off = false, raf = 0;
-    if (!skip && c.current() === k) {
+    if (!skip && !gaveUp && c.current() === k) {
       import('@/creature').then(({ live: gather }) => gather({ home, onUnavailable: backToCinder })).then((creature) => {
         creature.el.hidden = true;
         if (off) return;
@@ -71,7 +73,7 @@ export function useCinder(home: string, opts?: { only?: 'cinder' }): CinderApi |
           c.swap(creature); notify();
         };
         raf = requestAnimationFrame(hand);
-      }, () => {});   // it could not be drawn: Cinder stays
+      }, () => { gaveUp = true; });   // it could not be drawn: Cinder stays
     }
     return () => {
       off = true; cancelAnimationFrame(raf);

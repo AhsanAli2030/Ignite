@@ -4,6 +4,8 @@
  * home, doze time, mood, place and follow.
  */
 type Follow = Parameters<KilnCinderLive['follow']>;
+/** A body that can be told where to sit: the creature's `sit` takes an x to stay nearest to, Cinder's ignores it. */
+type Body = KilnCinderLive & { sit(el: Element, nearX?: number): void };
 
 export function makeCharacter(first: KilnCinderLive) {
   let cur = first;
@@ -25,13 +27,13 @@ export function makeCharacter(first: KilnCinderLive) {
     set homeSelector(v) { cur.homeSelector = v; },
     get el() { return cur.el; },
   };
-  function swap(next: KilnCinderLive) {
+  function swap(next: Body) {
     if (next === cur) return;
     const s = cur.state();
     cur.hush(); cur.follow(null);
     next.homeSelector = cur.homeSelector; next.dozeAfter = cur.dozeAfter; next.mood(s.mood);
     const at = s.work ?? s.perch;
-    if (at?.isConnected) next.sit(at);
+    if (at?.isConnected) next.sit(at, s.x);   // on the clear spot nearest where it was
     if (s.work) void next.work(s.work, { mood: s.mood });
     if (followed) next.follow(...followed);
     cur.el.hidden = true; next.el.hidden = false;
