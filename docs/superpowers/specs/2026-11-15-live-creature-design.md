@@ -17,6 +17,8 @@ Decided by the person on 2026-11-15:
 | Talking | It speaks out loud with lip-sync; the person types or clicks |
 | Mind | Body and voice of the agents that already run; no model of its own |
 | Cinder | The creature takes over on Home and the workspace; Cinder is the fallback and keeps the still marks |
+| Which creature | Gather, a drop of molten glass, chosen from three directions (`studio/design/kiln/prototypes/creature.html`). Clinker and Bisque stay as bodies |
+| Swappable | The body can be swapped, so the person's own avatar can take its place someday |
 
 Everything below those six rows is the design proposed from them, approved as a whole on 2026-11-15.
 
@@ -40,6 +42,8 @@ Paths are from the repository root.
 ## Design
 
 **Where it lives.** `studio/web/src/creature/`, loaded as a lazy chunk (`import('three')`) so three.js is not in the first load. Cinder shows until the chunk is ready, then cross-fades. Fallback to Cinder when WebGL is missing or its context is lost twice.
+
+**The body contract.** Behaviour and body are separate. Everything about where it goes, what it attends to, what it says, drag and doze lives in `live.ts` and knows a body only as `CreatureBody` (`studio/web/src/creature/body.ts`): an `Object3D`, a size, `draw(frame)` and `dispose()`. Each frame the behaviour hands the body one `BodyFrame` of driving values (eyes, look, mouth, heat, turn, lift, squash, hand positions, carried) and the body poses itself. Gather, Clinker and Bisque share one helper for a body with floating hands and a painted face; a different body, such as a loaded 3D model, ignores the helper and maps the same values its own way (mouth to a jaw, look to a head bone). `creature(nameOrFactory)` swaps a body in place, keeping position, mood and attention. No model loader, plugin system or settings screen exists until the avatar's form is known.
 
 **How it is drawn.** One small canvas (about 320 px square, device-pixel sharp), moved by `translate3d` in the existing character layer (`--layer-cinder`, under popovers). Not a full-window canvas: cheaper, and only transform and opacity animate. A DOM hit box follows the body for hover, press and drag. The face (eyes, lids, mouth) is drawn live, so expressions and lip-sync are exact. Floating hands point; no arm rig.
 
@@ -82,3 +86,14 @@ A streamed photoreal avatar, microphone input, a mind of its own, more than one 
 - State matrix: 3D unavailable, context lost, chunk fails to load, voice key missing, speech endpoint 401, 500 and timeout, offline, sound blocked, tab hidden mid-sentence, two tabs, a question that arrives while it speaks.
 - Existing `cinder.spec.ts` and `motion.spec.ts` still pass.
 - A full mock run and one real run: interview, plan, build, with the creature speaking each question.
+
+## State on 2026-11-15
+
+Steps 1 and 2 are done. Step 3 is built without audio: `studio/web/src/creature/` and the playground `/dev/creature` (mock mode only), with Gather as the default body.
+
+Open, for the person:
+- its name, and whether its size beside Cinder is right;
+- air above perches: the creature stands about 100 px above an edge, Cinder 40 px, so product perches need that much clear space or it settles on the nearest clear spot;
+- reduced motion: the mouth still follows the voice while everything else holds still (this section said "face still");
+- where it rests on the composer's edge (it takes the clearest spot nearest where it came from);
+- the voice service and voice, which need a key.

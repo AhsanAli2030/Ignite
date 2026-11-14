@@ -164,7 +164,7 @@ export function Playground() {
       </header>
 
       <div className="s-body" style={{ '--lab-chat': `${width}px` } as React.CSSProperties}>
-        <section className="s-convo" aria-label="Conversation">
+        <section className="s-convo" aria-label="Conversation" data-pane>
           <div className="s-thread">
             <YouMsg text="Bookings for our six physio clinics. Front desk, physios, an ops manager, and patients booking online." />
             <StudioLine text="I set the look to clinical but warm. Two more questions, then I can plan." />
