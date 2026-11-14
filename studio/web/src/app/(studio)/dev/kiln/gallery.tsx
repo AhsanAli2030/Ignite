@@ -617,7 +617,7 @@ function BriefVariant() {
 
 /** `?cinder=live`: the live Cinder, at home on the thread's composer. */
 function LiveCinder() {
-  useCinder('#thread .k-composer');
+  useCinder('#thread .k-composer', { only: 'cinder' });
   return null;
 }
 

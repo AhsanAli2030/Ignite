@@ -23,7 +23,7 @@ import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useInterview, type Line } from '@/components/studio/thread/interview';
-import type { CinderApi } from '@/hooks/use-cinder';
+import { LIVE_HIT, type CinderApi } from '@/hooks/use-cinder';
 import { hush, say } from '@/components/studio/cinder-says';
 import { useSplits } from '@/hooks/use-split';
 import { PanelState, StaleNotice } from '@/components/studio/states/states';
@@ -379,7 +379,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
   const stand = useRef('');
   useEffect(() => { stand.current = !p || p.status !== 'DRAFTING' ? '' : enough ? 'Enough to plan now' : view?.left != null ? `${p.coverage}% covered, about ${view.left} to go` : `${p.coverage}% covered`; });
   useEffect(() => {
-    const onClick = (e: MouseEvent) => { if (stand.current && (e.target as Element).closest?.('.k-cinder-live__hit')) say(stand.current, { asked: true }); };
+    const onClick = (e: MouseEvent) => { if (stand.current && (e.target as Element).closest?.(LIVE_HIT)) say(stand.current, { asked: true }); };
     document.addEventListener('click', onClick);
     return () => document.removeEventListener('click', onClick);
   }, []);

@@ -4,10 +4,10 @@
  * The live creature's playground (mock mode only; page.tsx): a small Harbour Clinics workspace made of real Kiln parts (a conversation
  * with the real composer, a panel of map pieces, a card and an error card, long enough to scroll, with a region that folds and a
  * conversation whose width moves) and a control strip that drives every call of the creature. `window.creature` is the creature, for poking
- * at it from the console. Studio's own pages do not use this yet: the swap into the product is a later step.
+ * at it from the console. Studio's own pages get the creature through `useCinder`; this page calls `live()` itself, to drive it.
  *
  * This page does not use Cinder, except as what the creature falls back to: when it cannot be drawn (no WebGL, its code did not load, its
- * context lost twice) the page says so and Cinder takes its place, as a product page would.
+ * context lost twice) the page says so and Cinder takes its place (`only: 'cinder'` keeps the creature off, as a product page's option would).
  */
 import { useTheme } from 'next-themes';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -55,7 +55,7 @@ function Piece({ id, title, tech, state, made }: { id: string; title: string; te
 
 /** What a page does when the creature cannot be drawn: Cinder is there instead. */
 function CinderFallback() {
-  useCinder(HOME);
+  useCinder(HOME, { only: 'cinder' });
   return null;
 }
 

@@ -1,41 +1,83 @@
 'use client';
 
 import { useLayoutEffect, useSyncExternalStore } from 'react';
+import { makeCharacter } from './character';
 
-/** Kiln's live Cinder (window.Kiln.cinder.live): see studio/design/kiln/project/components/Cinder/README.md. */
+/** The page's character, with Kiln's live Cinder interface (window.Kiln.cinder.live): see studio/design/kiln/project/components/Cinder/README.md. */
 export type CinderApi = KilnCinderLive;
 
+/** `localStorage[BODY_KEY] = 'cinder'` keeps the creature off every page (the way back to Cinder, on a browser or in a test). */
+export const BODY_KEY = 'studio-body';
+/** What a click on the character lands on, whichever body it is in. */
+export const LIVE_HIT = '.k-cinder-live__hit, .k-creature__hit';
+
+let character: ReturnType<typeof makeCharacter> | null = null;
+let cinder: KilnCinderLive | null = null;   // Kiln's one Cinder: the first body, and the fallback
 let live: CinderApi | null = null;
 const subs = new Set<() => void>();
-/** The page's live Cinder right now, for what follows it from outside React's render (what it says). */
+const notify = () => subs.forEach((f) => f());
+/** The page's live character right now, for what follows it from outside React's render (what it says). */
 export const cinderNow = () => live;
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 
 /**
- * Whether the page's live Cinder is on screen. Kiln's rule: one Cinder per page, so while this is true the static marks (the
+ * Whether the page's live character is on screen. Kiln's rule: one Cinder per page, so while this is true the static marks (the
  * ErrorCard's, the first build's toast) are not drawn.
  */
-export const liveCinderShown = () => !!document.querySelector('.k-cinder-layer:not([hidden])');
+export const liveCinderShown = () => !!document.querySelector('.k-cinder-layer:not([hidden]), .k-creature-layer:not([hidden])');
 export const useLiveCinderShown = () => useSyncExternalStore(subscribe, liveCinderShown, () => false);
 
+const skipsCreature = (only?: 'cinder') => {
+  try { return only === 'cinder' || localStorage.getItem(BODY_KEY) === 'cinder'; } catch { return false; }
+};
+
+/** The creature said it cannot be drawn any more: Cinder takes its place (hidden stays hidden: no page may be using it now). */
+const backToCinder = () => {
+  if (!character || !cinder) return;
+  const hidden = character.current().el.hidden;
+  character.swap(cinder);
+  cinder.el.hidden = hidden;
+  notify();
+};
+
 /**
- * The page's one live Cinder, at home on `home` (a selector). Kiln keeps one per document, so a page that uses it shows it
+ * The page's one live character, at home on `home` (a selector). Kiln keeps one per document, so a page that uses it shows it
  * and a page that leaves hides it; it mounts after the page's first commit, so it is already sitting at home on first paint.
- * Calling it again with another `home` (the next page's composer) moves home there; Cinder fades in at it rather than cross the screen.
+ * Calling it again with another `home` (the next page's composer) moves home there; it fades in at it rather than cross the screen.
+ * It starts as Cinder; once the creature (the 3D one, in a chunk of its own) is ready it takes Cinder's place, and Cinder is what
+ * is there if the creature cannot be drawn. `only: 'cinder'` keeps the creature off this page.
  */
-export function useCinder(home: string): CinderApi | null {
+export function useCinder(home: string, opts?: { only?: 'cinder' }): CinderApi | null {
   const api = useSyncExternalStore(subscribe, () => live, () => null);
+  const only = opts?.only;
   useLayoutEffect(() => {
-    const first = !live;
-    live = window.Kiln.cinder.live({ home });
-    const layer = document.querySelector<HTMLElement>('.k-cinder-layer');
-    if (layer) layer.hidden = false;
-    if (!first && !live.state().perch?.isConnected) void live.home();   // back from another page: its old perch is gone (a perch a view just gave it stays)
-    subs.forEach((f) => f());
+    const k = cinder = window.Kiln.cinder.live({ home });
+    const first = !character;
+    const c = character ??= makeCharacter(k);
+    live = c.api;
+    const skip = skipsCreature(only);
+    if (skip) c.swap(k);   // a page that wants Cinder takes it back from the creature
+    c.api.homeSelector = home;
+    c.current().el.hidden = false;
+    if (!first && c.current() === k && !k.state().perch?.isConnected) void k.home();   // back from another page: its old perch is gone (a perch a view just gave it stays)
+    notify();
+    let off = false, raf = 0;
+    if (!skip && c.current() === k) {
+      import('@/creature').then(({ live: gather }) => gather({ home, onUnavailable: backToCinder })).then((creature) => {
+        creature.el.hidden = true;
+        if (off) return;
+        const hand = () => {   // it takes over when nothing has Cinder in its hand
+          if (c.current().state().pressed) { raf = requestAnimationFrame(hand); return; }
+          c.swap(creature); notify();
+        };
+        raf = requestAnimationFrame(hand);
+      }, () => {});   // it could not be drawn: Cinder stays
+    }
     return () => {
-      if (layer) layer.hidden = true;
-      subs.forEach((f) => f());
+      off = true; cancelAnimationFrame(raf);
+      c.current().el.hidden = true;
+      notify();
     };
-  }, [home]);
+  }, [home, only]);
   return api;
 }
