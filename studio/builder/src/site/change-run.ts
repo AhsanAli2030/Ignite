@@ -21,12 +21,13 @@ import { emit, log } from '../events.ts';
 import { supportedFonts } from '../fonts.ts';
 import { partialJson } from '../partial-json.ts';
 import { launch, newContext, shoot } from '../shoot.ts';
-import { KIT_DIR, ROOT, arg, need, pageFile, prompt, readAssets, readLook, readPlan, recipients, siteDir, specDir, writeAtomic } from './common.ts';
+import { KIT_DIR, ROOT, arg, kitDoc, need, pageFile, prompt, readAssets, readLook, readPlan, recipients, siteDir, specDir, writeAtomic } from './common.ts';
 import { loadCheckContext } from './checker.ts';
 import { shaderRules } from './industry.ts';
 import { SiteFiles, Snapshot } from './files.ts';
 import { syncAssets, writeGenerated } from './scaffold.ts';
 import { tsc } from './typecheck.ts';
+import { clipKeys } from './video-source.ts';
 
 const MODEL = 'claude-sonnet-5-5';
 const MAX_SHOTS = 4;
@@ -161,7 +162,7 @@ async function main() {
   syncAssets(slug, assets);
   writeAtomic(path.join(siteDir(slug), 'src', 'site', 'assets.ts'), siteAssetsSource(assets));
 
-  const check = { ...(await loadCheckContext(assets.map((a) => a.key))), design: shaderRules(brief) };
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key), clipKeys(slug, brief))), design: shaderRules(brief) };
   const files = new SiteFiles(slug, check, snapshot);
 
   const request = readFileSync(need('feedback'), 'utf8').trim();
@@ -302,7 +303,7 @@ async function main() {
 
   const agent: Agent = {
     name: 'change agent', model: MODEL, effort: 'medium', maxTurns: 40, summarize: true,
-    system: `${prompt('change.md')}\n\n# The kit\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`,
+    system: `${prompt('change.md')}\n\n# The kit\n${kitDoc(brief)}`,
     tools,
     onSay: (text) => emit({ type: 'say', text }),
     onThinking: (text) => emit({ type: 'change.thinking', text }),

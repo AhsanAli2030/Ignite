@@ -16,11 +16,11 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { siteBriefSchema, type PlanPage, type PlanSection, type SiteLook, type SitePageState, type SitePlan, type SiteSectionState } from 'studio-shared';
+import { siteBriefSchema, type SiteBrief, type PlanPage, type PlanSection, type SiteLook, type SitePageState, type SitePlan, type SiteSectionState } from 'studio-shared';
 import { abort, costStopped, def, reply, run, setMaxCost, type Agent, type AnyTool } from '../agent.ts';
 import { authProblem } from '../auth.ts';
 import { emit, log } from '../events.ts';
-import { KIT_DIR, arg, need, pageFile, prompt, readAssets, readDirection, readLook, readPlan, siteDir, specDir, writeAtomic } from './common.ts';
+import { KIT_DIR, arg, kitDoc, need, pageFile, prompt, readAssets, readDirection, readLook, readPlan, siteDir, specDir, writeAtomic } from './common.ts';
 import { BELONGS_AT, judgeBlock } from './block-judge.ts';
 import { blockSectionSource } from './block-source.ts';
 import { loadCheckContext } from './checker.ts';
@@ -32,6 +32,7 @@ import { Inspector, sendForm, type Issue, type Mode } from './inspector.ts';
 import { LiveTypes } from './live-types.ts';
 import { commit, prepare, promote, WAIT_MS, type Prepared } from './library-save.ts';
 import { scaffold } from './scaffold.ts';
+import { clipKeys } from './video-source.ts';
 import { buildTail, nextBuild, tsc, type TscError } from './typecheck.ts';
 
 const WRITER_MODEL = 'claude-opus-5-5';
@@ -42,7 +43,6 @@ const MAX_TRIES = 3;
 /** The composition is decided in the Plan, so most writers only implement. These parts set the standard, or have no composition. */
 const EFFORT = { implement: 'low', decide: 'medium' } as const;
 
-const kitDoc = () => readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8');
 const hash = (v: unknown) => createHash('sha1').update(JSON.stringify(v)).digest('hex').slice(0, 16);
 
 const pageEvent = (p: { path: string; title: string }, state: SitePageState, extra: { by?: string; error?: string } = {}) => emit({ type: 'site.page', path: p.path, title: p.title, state, ...extra });
@@ -54,7 +54,7 @@ type Part = {
   at: string; target: string;
   stub: string; ask: string;
 };
-type Ctx = { slug: string; plan: SitePlan; look: SiteLook; files: SiteFiles; inspector: Inspector; rounds: number; dir: string; judged: { id: string; score: number; why: string }[] };
+type Ctx = { slug: string; plan: SitePlan; look: SiteLook; brief: SiteBrief; files: SiteFiles; inspector: Inspector; rounds: number; dir: string; judged: { id: string; score: number; why: string }[] };
 
 const partEvent = (t: Part, state: SiteSectionState, error?: string) => emit({ type: 'site.section', page: t.page, id: t.id, title: t.title, state, ...(error ? { error: error.slice(0, 200) } : {}) });
 
@@ -66,7 +66,7 @@ function systemPrompt(ctx: Ctx, config: string): string {
   const { language, ...look } = ctx.look;
   return [
     prompt('build-section.md'),
-    `# The kit\n${kitDoc()}`,
+    `# The kit\n${kitDoc(ctx.brief)}`,
     `<look>\n${JSON.stringify(look, null, 1)}\n</look>`,
     `<design_language>\n${language || 'Not written down: follow the design direction, and keep to one treatment of headings, labels and rules.'}\n</design_language>`,
     direction ? `<design_direction>\n${direction.lines.map((l) => `- ${l}`).join('\n')}\n</design_direction>` : '',
@@ -269,7 +269,7 @@ async function fix(ctx: Ctx, id: string, problems: string, focus: string[]) {
   let finished = false;
   const agent: Agent = {
     name: `fixer ${id}`, model: FIXER_MODEL, effort: 'medium', maxTurns: 24,
-    system: `${prompt('build-fix.md')}\n\n# The kit\n${kitDoc()}`,
+    system: `${prompt('build-fix.md')}\n\n# The kit\n${kitDoc(ctx.brief)}`,
     tools: fixerTools(ctx, () => { finished = true; }),
   };
   const sources = focus.map((rel) => { const t = ctx.files.read(rel); return t === null ? '' : `--- ${rel}\n${t}`; }).filter(Boolean).join('\n\n');
@@ -492,11 +492,11 @@ async function main() {
   writeAtomic(path.join(specDir(slug), 'brief.json'), JSON.stringify(brief, null, 2));
 
   // what the site's design family refuses is refused here too: writers and fixers alike are told what to do instead
-  const check = { ...(await loadCheckContext(assets.map((a) => a.key))), design: [...designRules(familyOf(readFullDirection(slug))), ...shaderRules(brief)] };
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key), clipKeys(slug, brief))), design: [...designRules(familyOf(readFullDirection(slug))), ...shaderRules(brief)] };
   const siteRoot = siteDir(slug);
   const types = new LiveTypes(siteRoot);
   const inspector = new Inspector(`http://localhost:${webPort}`);
-  const ctx: Ctx = { slug, plan, look, dir, rounds: Number(arg('rounds') ?? 3), inspector, files: new SiteFiles(slug, check, undefined, types), judged: [] };
+  const ctx: Ctx = { slug, plan, look, brief, dir, rounds: Number(arg('rounds') ?? 3), inspector, files: new SiteFiles(slug, check, undefined, types), judged: [] };
 
   // the home hero first (it primes the cache), then the header and footer, then everything else in page order
   const sections = plan.pages.flatMap((p) => p.sections.map((s, i) => sectionPart(p, s, i, plan.chrome.header)));

@@ -244,6 +244,7 @@ function MotionView({ b }: { b: SiteBrief }) {
   return (
     <div className="space-y-3">
       <p className="text-[1.0625rem]">{LABEL[b.motion.level]}</p>
+      {b.cinematic && <p className="text-[0.9375rem]"><span className="text-foreground">Cinematic website</span> <span className="text-muted-foreground">— opens on video or layered depth, with a moment the scroll plays.</span></p>}
       {b.motion.ideas.length > 0 && <ul className="space-y-1.5">{b.motion.ideas.map((i, n) => <li key={n} className="border-l border-border-strong pl-3 text-[0.9375rem] text-muted-foreground">{i}</li>)}</ul>}
       <p className="text-meta text-faint">Every movement respects the visitor’s “reduce motion” setting.</p>
     </div>

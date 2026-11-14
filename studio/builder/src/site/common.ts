@@ -23,6 +23,9 @@ export function need(name: string): string {
 export const specDir = (slug: string) => path.join(ROOT, 'site-specs', slug);
 export const siteDir = (slug: string) => path.join(ROOT, 'gen-sites', slug);
 export const KIT_DIR = path.join(ROOT, 'studio', 'sitekit');
+/** The kit's reference, and its cinematic pieces only for a site whose person asked for them. */
+export const kitDoc = (brief?: Pick<SiteBrief, 'cinematic'> | null) =>
+  `${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}${brief?.cinematic ? readFileSync(path.join(KIT_DIR, 'KIT-CINEMATIC.md'), 'utf8') : ''}`;
 
 /**
  * Every Studio's site-specs on this machine: this checkout's, the main one's and each replica's. What a site keeps

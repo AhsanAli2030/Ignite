@@ -132,6 +132,11 @@ export const siteBriefSchema = z.object({
   motion: z.object({ level: z.enum(MOTION_LEVELS).default('lively'), ideas: z.array(z.string()).default([]) }).default({ level: 'lively', ideas: [] }),
   seo: z.object({ title: z.string().default(''), description: z.string().default('') }).default({ title: '', description: '' }),
   openQuestions: z.array(z.string()).default([]),
+  /**
+   * A cinematic website: background video, layered parallax, scroll-played video. Only the person sets it, with the
+   * button on the interview (never an agent), and with it off a site is planned and built exactly as before.
+   */
+  cinematic: z.boolean().default(false),
 });
 
 export type SiteBrief = z.infer<typeof siteBriefSchema>;

@@ -19,6 +19,7 @@ import type { Message } from '@/lib/mock/studio/schemas';
 import { keys, sendAnswer, siteKeys, useMessages, useProject, useSite, useSiteBrief } from '@/lib/studio/api';
 import { cn } from '@/lib/utils';
 import { AssetChips, AttachButton } from './assets';
+import { CinematicChoice } from './cinematic';
 import { SiteBriefOutline, siteDimensionOfPath } from './outline';
 
 const dimLabel = (d: string | null) => SITE_DIMENSIONS.find((x) => x.key === d)?.label ?? 'Opening';
@@ -224,6 +225,7 @@ export function SiteInterview({ slug }: { slug: string }) {
                 </span>
               </div>
             )}
+            <CinematicChoice slug={slug} on={brief.cinematic} disabled={busy} className="mb-3" />
             <form onSubmit={(e) => { e.preventDefault(); send(draft); }} className={cn('overflow-hidden rounded-lg border bg-card shadow-[var(--shadow-sm)] transition-colors focus-within:border-foreground/50', voice.listening ? 'border-danger/40' : 'border-border-strong')}>
               {voice.listening && <Listening d={dictate} />}
               {assets.length > 0 && <AssetChips slug={slug} assets={assets} className="border-b border-border px-3 py-2.5" />}

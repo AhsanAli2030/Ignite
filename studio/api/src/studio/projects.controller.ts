@@ -192,6 +192,16 @@ export class ProjectsController {
     createReadStream(f.abs).pipe(res);
   }
 
+  /** A cinematic site's chosen clip, by its first frame (the clip is prepared while the Plan runs). */
+  @Get(':slug/site/videos/:key/poster')
+  async videoPoster(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Res() res: Response) {
+    const abs = this.sites.videoPoster(await this.site(user, slug), key);
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-cache');
+    createReadStream(abs).pipe(res);
+  }
+
   /** What visitors sent through the site's forms, newest first (the preview's Inbox). */
   @Get(':slug/site/outbox')
   async outbox(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {

@@ -142,7 +142,7 @@ export class SiteWorker {
     run.current = spawnGroup('bun', args, {
       cwd: REPO,
       log: path.join(jobDir(run.id), logName),
-      env: { ...claudeChildEnv(), ...designLibraryEnv(), ...(process.env.STUDIO_CHROME ? { STUDIO_CHROME: process.env.STUDIO_CHROME } : {}) },
+      env: { ...claudeChildEnv(), ...designLibraryEnv(), ...(process.env.STUDIO_CHROME ? { STUDIO_CHROME: process.env.STUDIO_CHROME } : {}), ...Object.fromEntries((['PIXABAY_API_KEY', 'PEXELS_API_KEY'] as const).filter((k) => process.env[k]).map((k) => [k, process.env[k]])) },
       // a line the database won't take must never take the API down with it
       onLine: (line) => { last = Date.now(); void this.line(run, line).catch((e) => this.log.warn(`${run.slug}: a line was dropped: ${(e as Error).message}`)); },
       onErrLine: (line) => { last = Date.now(); run.stderr.push(line); if (run.stderr.length > 60) run.stderr.shift(); },

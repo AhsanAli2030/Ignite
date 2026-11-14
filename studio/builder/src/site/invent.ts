@@ -11,7 +11,7 @@ import { MOTION_EFFECTS, type SiteAsset, type SiteBrief } from 'studio-shared';
 import { def, reply, run, type Agent } from '../agent.ts';
 import { log } from '../events.ts';
 import { supportedFonts } from '../fonts.ts';
-import { KIT_DIR, ROOT, prompt } from './common.ts';
+import { KIT_DIR, ROOT, kitDoc, prompt } from './common.ts';
 import { AXES, MIN_DIFFERENT, axesText, closest, fingerprintText, isFingerprint, rulesFrom, tooClose, type Fingerprint } from './axes.ts';
 import { FAMILIES, type Family } from './families.ts';
 import type { Direction } from './seed.ts';
@@ -81,6 +81,7 @@ export async function inventFamily(slug: string, brief: SiteBrief, assets: SiteA
     const f = raw.fingerprint;
     if (!isFingerprint(f)) return reply(`The fingerprint needs one exact value on every axis: ${Object.keys(AXES).join(', ')}.`, true);
     if (hasOwnPhotos && (f.pictures === 'drawn-only' || f.pictures === 'type-only')) return reply(`This organisation has ${photos} real photographs from its own site, and they stay: pictures can't be ${f.pictures}.`, true);
+    if (brief.cinematic && (f.pictures === 'drawn-only' || f.pictures === 'type-only')) return reply(`This site is cinematic: the person asked for moving pictures, so pictures can't be ${f.pictures}.`, true);
     const words = [...wordProblems(raw as Raw, f), ...(raw.moves.includes('shader') && !isTechnical(brief) ? [NOT_TECHNICAL] : [])];
     if (words.length) return reply(`Not saved. ${words.slice(0, 6).join('; ')}`, true);
     tries++;
@@ -97,7 +98,7 @@ export async function inventFamily(slug: string, brief: SiteBrief, assets: SiteA
 
   const technical = isTechnical(brief);
   const effects = process.env.STUDIO_KIT_BLOCKS === 'on' ? `\n\nA few more moves exist, for a family whose idea truly calls for one, never as decoration: highlight (words marked with a highlighter), word-rotate (one word in a sentence that changes), stack-cards (cards pinning over each other on scrolling), text-path (a phrase running along a curve), pattern (a quiet field of dots, a grid or lines), globe (a turning globe, for an organisation really working across places), rolling-number (digits rolling into place)${technical ? ', shader (a field drawn in code behind one section: dots, contour lines, ridgelines, a halftone print or soft grain; this organisation has a technical subject, so it can, and once on a page at most)' : ''}. At most two of them.` : '';
-  const system = `${prompt('plan-family-invent.md').replace('{{AXES}}', axesText())}${effects}\n\n## Fonts\n${fontLine}\n\n# Two families as examples of the standard expected. Don't copy them\n${examples(past.length)}\n\n# The kit\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`;
+  const system = `${prompt('plan-family-invent.md').replace('{{AXES}}', axesText())}${effects}\n\n## Fonts\n${fontLine}\n\n# Two families as examples of the standard expected. Don't copy them\n${examples(past.length)}\n\n# The kit\n${kitDoc(brief)}${brief.cinematic ? `\n\n${prompt('plan-family-cinematic.md')}` : ''}`;
   const agent: Agent = { name: 'family inventor', model: MODEL, effort: 'low', maxTurns: TRIES + 4, system, tools: [set] };
   const unique = [...new Map(prints.map((p) => [fingerprintText(p), p])).keys()];
   const used = [...new Set(past.slice(0, 8).flatMap((d) => (d.ids?.font ? [d.ids.font] : [])))];

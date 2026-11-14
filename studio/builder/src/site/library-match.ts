@@ -59,6 +59,8 @@ export function eligible(slug: string, brief: SiteBrief, assets: SiteAsset[], op
   const drawn = (f: Fingerprint) => f.pictures === 'drawn-only' || f.pictures === 'type-only';
   const list = all.filter((c) => {
     if (tried.has(c.id)) return false;
+    // a cinematic design is only for a site whose person asked for one, and such a site only gets those
+    if (Boolean(c.system?.card.cinematic) !== Boolean(brief.cinematic)) return false;
     if (c.kind === 'builtin' && !builtinsOn()) return false;
     // a structure already used `cap` times lately rests (the site it came from counts as a use)
     if (past.filter((p) => different(c.fingerprint, p) < TOO_CLOSE).length >= cap) return false;

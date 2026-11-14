@@ -15,7 +15,7 @@ export interface SectionProps extends HTMLAttributes<HTMLElement> {
    * Its colours. Everything inside follows: `text-muted`, `border-rule`, `bg-surface`, buttons and focus rings all stay
    * readable on `ink` and `accent` with no further classes.
    */
-  tone?: 'canvas' | 'surface' | 'ink' | 'accent';
+  tone?: 'canvas' | 'surface' | 'ink' | 'accent' | 'cinema';
   /** Space above and below. */
   pad?: keyof typeof PAD;
   children?: ReactNode;

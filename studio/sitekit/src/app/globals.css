@@ -228,6 +228,20 @@
     --mark-text: var(--band-text);
   }
 
+  /* The cinematic pieces' tone: the darker of the site's two colours, with the lighter on it, so a clip reads as cinema
+     on a light site and on a dark one alike. tokens.css names them (--cine-dark, --cine-light); without them, the ink. */
+  [data-tone='cinema'] {
+    --canvas: var(--cine-dark, var(--base-ink));
+    --surface: color-mix(in oklab, var(--cine-light, var(--base-canvas)) 9%, var(--cine-dark, var(--base-ink)));
+    --ink: var(--cine-light, var(--base-canvas));
+    --muted: color-mix(in oklab, var(--cine-light, var(--base-canvas)) 78%, var(--cine-dark, var(--base-ink)));
+    --rule: color-mix(in oklab, var(--cine-light, var(--base-canvas)) 24%, var(--cine-dark, var(--base-ink)));
+    --accent: color-mix(in oklab, var(--base-accent) 50%, var(--cine-light, var(--base-canvas)));
+    --accent-ink: var(--cine-dark, var(--base-ink));
+    --mark: color-mix(in oklab, var(--base-accent) 55%, var(--cine-light, var(--base-canvas)));
+    --mark-text: color-mix(in oklab, var(--base-accent) 30%, var(--cine-light, var(--base-canvas)));
+  }
+
   [data-tone='accent'] {
     --canvas: var(--base-accent);
     --surface: var(--accent-surface);
@@ -260,6 +274,18 @@
   }
   /* Words on the accent only just reach 4.5:1 on some palettes, so nothing may tint what is behind them there. */
   [data-tone='accent'] .kit-shader-scrim { --scrim: var(--canvas); }
+
+  /* BackgroundVideo, VideoBand, ParallaxLayers, ScrollVideo: the veil in the tone's own background colour, so the words
+     on a clip or a photograph read whatever the frame shows. */
+  .kit-video-scrim {
+    position: absolute;
+    inset: 0;
+    --veil: var(--canvas);
+  }
+  .kit-video-scrim[data-strength='soft'] { background: linear-gradient(to top, color-mix(in oklab, var(--veil) 84%, transparent) 0%, color-mix(in oklab, var(--veil) 62%, transparent) 50%, color-mix(in oklab, var(--veil) 46%, transparent) 100%); }
+  .kit-video-scrim[data-strength='strong'] { background: color-mix(in oklab, var(--veil) 84%, transparent); }
+  /* darkest at the foot, and never clear: words placed higher still read on a bright frame */
+  .kit-video-scrim[data-strength='bottom'] { background: linear-gradient(to top, color-mix(in oklab, var(--veil) 92%, transparent) 0%, color-mix(in oklab, var(--veil) 74%, transparent) 50%, color-mix(in oklab, var(--veil) 58%, transparent) 100%); }
   .kit-shader-scrim[data-at='left'] { background: radial-gradient(75% 95% at 25% 55%, var(--scrim) 30%, transparent 78%); }
   .kit-shader-scrim[data-at='right'] { background: radial-gradient(75% 95% at 75% 55%, var(--scrim) 30%, transparent 78%); }
   .kit-shader-scrim[data-at='center'] { background: radial-gradient(75% 95% at 50% 50%, var(--scrim) 30%, transparent 78%); }

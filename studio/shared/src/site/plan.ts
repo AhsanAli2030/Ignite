@@ -21,11 +21,19 @@ export const MOTION_EFFECTS = [
   'shader',
 ] as const;
 
+/**
+ * The cinematic pieces, by id: only on a site whose brief is cinematic (the person asked for it), and never in a
+ * design family's moves, so a site without it is planned exactly as before.
+ */
+export const CINEMATIC_EFFECTS = ['video', 'video-band', 'parallax-layers', 'scroll-video'] as const;
+
 /** The background a section sits on: the kit's Section tones. */
 export const SECTION_TONES = ['canvas', 'surface', 'ink', 'accent'] as const;
 
-/** A picture: an Unsplash photo id or an uploaded asset's key. */
-export const MEDIA_REF = /^(unsplash:[A-Za-z0-9_-]{6,}|asset:[a-z][a-z0-9-]*)$/;
+/** A picture: an Unsplash photo id or an uploaded asset's key. A cinematic site also has `video:<key>`, a clip it chose. */
+export const MEDIA_REF = /^(unsplash:[A-Za-z0-9_-]{6,}|asset:[a-z][a-z0-9-]*|video:[a-z][a-z0-9-]*)$/;
+/** A chosen clip's key: `video:<key>`. */
+export const VIDEO_KEY = /^[a-z][a-z0-9-]{0,30}$/;
 
 const copyValue: z.ZodType<CopyValue> = z.lazy(() => z.union([z.string(), z.array(z.union([z.string(), z.record(z.string(), z.string())]))]));
 export type CopyValue = string | (string | Record<string, string>)[];
@@ -39,7 +47,7 @@ export const planSectionSchema = z.object({
   /** The words: { eyebrow, body, items: [{ title, text }], cta, … }. */
   copy: z.record(z.string(), copyValue).default({}),
   media: z.array(z.string().regex(MEDIA_REF)).default([]),
-  motion: z.array(z.enum(MOTION_EFFECTS)).default([]),
+  motion: z.array(z.enum([...MOTION_EFFECTS, ...CINEMATIC_EFFECTS])).default([]),
   /**
    * The copy keys Studio filled in without facts from the person (a quote, a figure, a name, a price): shown as
    * samples on the Plan page and listed to replace before the site is published.
@@ -77,12 +85,36 @@ export type PlanSection = z.infer<typeof planSectionSchema>;
 export type SectionKind = (typeof SECTION_KINDS)[number];
 export type SectionTone = (typeof SECTION_TONES)[number];
 export type MotionEffect = (typeof MOTION_EFFECTS)[number];
+export type CinematicEffect = (typeof CINEMATIC_EFFECTS)[number];
+
+/**
+ * A clip a cinematic site uses, as `video:<key>`: where it came from and the files Studio made of it (in
+ * site-specs/<slug>/videos/<key>/, copied to the site's public/media/video/<key>/).
+ */
+export const siteVideoSchema = z.object({
+  key: z.string().regex(VIDEO_KEY),
+  /** `pexels:<id>`, or `upload` for the person's own. */
+  source: z.string(),
+  /** What it shows, in a sentence: its alt text. */
+  alt: z.string().default(''),
+  credit: z.string().default(''),
+  width: z.number(),
+  height: z.number(),
+  /** Seconds, as encoded (trimmed). */
+  duration: z.number(),
+  /** File names inside the clip's folder. `scrub`: every frame a keyframe, for a video played by the scroll. */
+  files: z.object({ mp4: z.string(), webm: z.string().optional(), mobile: z.string().optional(), scrub: z.string().optional(), poster: z.string() }),
+});
+export type SiteVideo = z.infer<typeof siteVideoSchema>;
 
 /** Problems that make a plan unbuildable: a reference that doesn't resolve, home missing or not first. */
-export function planProblems(plan: SitePlan, assets: readonly string[] = []): string[] {
+export function planProblems(plan: SitePlan, assets: readonly string[] = [], videos?: readonly string[]): string[] {
   const out: string[] = [];
   const pages = new Set(plan.pages.map((p) => p.key));
   const have = new Set(assets);
+  // only a cinematic plan is given its clips: a video in any other plan is refused below
+  const clips = new Set(videos ?? []);
+  for (const p of plan.pages) for (const s of p.sections) for (const m of s.media) if (m.startsWith('video:') && !clips.has(m.slice(6))) out.push(`${p.title} → ${s.id} uses a video that wasn't chosen (${m})`);
   if (!plan.pages.length) out.push('The plan has no pages');
   else if (plan.pages[0].path !== '/') out.push('The home page ("/") must come first');
   const seen = new Set<string>();

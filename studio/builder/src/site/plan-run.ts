@@ -21,7 +21,7 @@ import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  MEDIA_REF, MOTION_EFFECTS, SECTION_TONES, SITE_PATH, blockCatalogText, blockProblems, contrastIssues, planBlockSchema, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
+  CINEMATIC_EFFECTS, MEDIA_REF, MOTION_EFFECTS, SECTION_TONES, SITE_PATH, VIDEO_KEY, blockCatalogText, blockProblems, contrastIssues, planBlockSchema, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
   type PlanBlock, type PlanPage, type PlanSection, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference,
 } from 'studio-shared';
 import { CHART_ADAPTERS, chartProblem, type ChartRow } from '../../../sitekit/src/kit/charts/adapters.ts';
@@ -31,7 +31,7 @@ import { hexLab } from '../design-seed.ts';
 import { emit, log } from '../events.ts';
 import { supportedFonts } from '../fonts.ts';
 import { partialJson } from '../partial-json.ts';
-import { KIT_DIR, ROOT, arg, briefText, dataBlock, need, prompt, readAssets, readBrief, readIngested, readLook, readPlan, readReference, recipients, specDir, writeAtomic, writeLook, writePlan } from './common.ts';
+import { KIT_DIR, ROOT, arg, briefText, dataBlock, kitDoc, need, prompt, readAssets, readBrief, readIngested, readLook, readPlan, readReference, recipients, specDir, writeAtomic, writeLook, writePlan } from './common.ts';
 import { blockAsComposition, blockSectionSource, chartFactProblems } from './block-source.ts';
 import { checkFile, loadCheckContext, type CheckCtx } from './checker.ts';
 import { NOT_TECHNICAL, industryNotes, isTechnical, shaderProblems } from './industry.ts';
@@ -42,6 +42,7 @@ import { IDEA_FILE, importOrder, type Candidate, type System } from './library.t
 import { libraryOn, matchBar, matchDesign, reuseFamily } from './library-match.ts';
 import { chooseFamily, designRules, directionFromSite, directionText, drawDirection, familyForContent, familyOf, fingerprintOf, history, hueName, isCream, readFullDirection, recentLooks, writeDirection, type Direction } from './seed.ts';
 import { sectionFile } from './generate.ts';
+import { dropVideo, prepareVideo, readVideos, searchClips, videoSearchOn, type Candidate as Clip } from './video-source.ts';
 
 const CONTENT_MODEL = 'claude-sonnet-5-5';
 const LOOK_MODEL = 'claude-opus-5-5';
@@ -71,7 +72,10 @@ function photoExists(id: string): Promise<boolean> {
 }
 
 /** `real`: a page of a site rebuilt from an existing one, whose words are the site's own: only what the kit can't hold is refused. */
-function pageWordProblems(p: PlanPage, family: Family | null, real = false): string[] {
+const isCinematic = (m: string) => (CINEMATIC_EFFECTS as readonly string[]).includes(m);
+
+/** `cinematic`: the person asked for a cinematic site, so clips and the cinematic moves are allowed; otherwise neither is. */
+function pageWordProblems(p: PlanPage, family: Family | null, real = false, cinematic = false): string[] {
   const out: string[] = [];
   if (!SITE_PATH.test(p.path)) out.push(`path "${p.path}" must be "/" or "/kebab-case"`);
   if (!p.sections.length) out.push('a page needs sections');
@@ -91,8 +95,9 @@ function pageWordProblems(p: PlanPage, family: Family | null, real = false): str
     if (real && Buffer.byteLength(JSON.stringify(s.copy)) > 60_000) out.push(`"${s.id}": its words are too long for one section: split them into another section`);
     if (s.copy.data !== undefined && (!Array.isArray(s.copy.data) || s.copy.data.some((r) => typeof r === 'string'))) out.push(`"${s.id}": copy.data is a list of rows, each a set of strings: [{ "label": "Jan", "value": "48" }]`);
     for (const m of s.media) if (!MEDIA_REF.test(m)) out.push(`"${s.id}": "${m}" isn't unsplash:<id> or asset:<key>`);
+    if (!cinematic && (s.media.some((m) => m.startsWith('video:')) || s.motion.some(isCinematic))) out.push(`"${s.id}": this site isn't cinematic: no video: clips and no ${CINEMATIC_EFFECTS.join(', ')}`);
     if (family?.photos === 'none' && s.media.some((m) => m.startsWith('unsplash:'))) out.push(`"${s.id}": this design family uses no stock photographs: what it needs to show is drawn in code, so take them out`);
-    const moves = family ? s.motion.filter((m) => !family.moves.includes(m)) : [];
+    const moves = family ? s.motion.filter((m) => !(family.moves as readonly string[]).includes(m) && !(cinematic && isCinematic(m))) : [];
     if (moves.length) out.push(`"${s.id}": ${moves.join(', ')} isn't one of this design family's moves (${family!.moves.join(', ')})`);
     const alts = Array.isArray(s.copy.alts) ? s.copy.alts : [];
     if (s.media.length && alts.length !== s.media.length) out.push(`"${s.id}": copy.alts needs one line for each of its ${s.media.length} picture${s.media.length === 1 ? '' : 's'}, saying what it shows`);
@@ -114,8 +119,37 @@ function linkProblems(p: PlanPage, plan: SitePlan, allowed: Set<string>): string
   return out;
 }
 
-async function pageProblems(p: PlanPage, plan: SitePlan, assets: SiteAsset[], family: Family | null, seen: Set<string>, real = false, allowedLinks?: Set<string>): Promise<string[]> {
-  const out = [...pageWordProblems(p, family, real), ...(allowedLinks ? linkProblems(p, plan, allowedLinks) : [])];
+/** A cinematic site's clips: chosen (by key), and those chosen for the scroll. */
+type Clips = { chosen: Set<string>; scroll: Set<string> };
+
+/** How a cinematic page uses its moving moments: clips that exist, the right media for each piece, calm between them. */
+function cinematicProblems(p: PlanPage, plan: SitePlan, clips: Clips): string[] {
+  const out: string[] = [];
+  const has = (s: PlanSection, m: string) => (s.motion as string[]).includes(m);
+  let moving = 0;
+  p.sections.forEach((s, i) => {
+    const vids = s.media.filter((m) => m.startsWith('video:'));
+    for (const v of vids) if (!clips.chosen.has(v.slice(6))) out.push(`"${s.id}": ${v} hasn't been chosen: call choose_video with a clip you looked at (chosen so far: ${[...clips.chosen].map((k) => `video:${k}`).join(', ') || 'none'})`);
+    if ((has(s, 'video') || has(s, 'video-band')) && vids.length !== 1) out.push(`"${s.id}": a video or video-band section has exactly one video: clip in its media`);
+    if (has(s, 'parallax-layers') && (s.media.length < 2 || s.media.length > 4)) out.push(`"${s.id}": parallax-layers takes two to four layers in its media, back to front`);
+    if (has(s, 'scroll-video')) {
+      if (i === 0) out.push(`"${s.id}": a scroll-video never opens a page`);
+      if (vids.length !== 1) out.push(`"${s.id}": a scroll-video plays one video: clip`);
+      else if (!clips.scroll.has(vids[0].slice(6))) out.push(`"${s.id}": ${vids[0]} wasn't chosen for the scroll: choose_video again with scroll: true`);
+      const items = Array.isArray(s.copy.items) ? s.copy.items.length : 0;
+      if (items < 2 || items > 5) out.push(`"${s.id}": a scroll-video's captions are two to five copy.items`);
+    }
+    if (vids.length && !s.motion.some(isCinematic)) out.push(`"${s.id}": a clip shows through a cinematic move: add video, video-band, parallax-layers or scroll-video to its motion`);
+    if (has(s, 'video') || has(s, 'video-band') || has(s, 'parallax-layers')) moving++;
+  });
+  if (moving > 2) out.push(`${moving} moving sections on one page: two at most, so they land`);
+  const scrolls = plan.pages.filter((x) => x.key !== p.key).flatMap((x) => x.sections).filter((s) => (s.motion as string[]).includes('scroll-video')).length + p.sections.filter((s) => has(s, 'scroll-video')).length;
+  if (scrolls > 1) out.push('a scroll-video is once on the whole site');
+  return out;
+}
+
+async function pageProblems(p: PlanPage, plan: SitePlan, assets: SiteAsset[], family: Family | null, seen: Set<string>, real = false, allowedLinks?: Set<string>, clips?: Clips): Promise<string[]> {
+  const out = [...pageWordProblems(p, family, real, !!clips), ...(allowedLinks ? linkProblems(p, plan, allowedLinks) : []), ...(clips ? cinematicProblems(p, plan, clips) : [])];
   const keys = new Set(assets.map((a) => a.key));
   const forms = new Set(plan.forms.map((f) => f.key));
   for (const s of p.sections) {
@@ -206,7 +240,11 @@ type Ctx = {
   /** It should look like that site. Off for a new design, which takes only the information. */
   follow: boolean;
   ingested: Set<string>;
+  /** A cinematic site (only when the person asked): its clips, the ones looked at, and those still being prepared. */
+  cinema: Cinema | null;
 };
+
+type Cinema = { clips: Clips; seen: Map<string, Clip>; preparing: Map<string, Promise<void>>; failed: Map<string, string> };
 
 /** What a page of a rebuilt site may link to: everything its brief knows, and the site itself. */
 function allowedLinks(ctx: Ctx) {
@@ -253,8 +291,72 @@ async function viewPhotos(ctx: Ctx, ids: string[]) {
   return { content: shown.flat(), isError: false };
 }
 
+/** Stock clips for a query, each shown by its first frame. */
+async function findVideos(ctx: Ctx, query: string, orientation?: 'landscape' | 'portrait') {
+  const cinema = ctx.cinema!;
+  if (!videoSearchOn()) return reply('Video search isn\'t set up here. Make the moving moments from photographs instead: parallax-layers.', true);
+  lane('content', 'working', `Looking for clips: ${query.slice(0, 60)}`);
+  let list: Clip[];
+  try {
+    list = await searchClips(query, { orientation, count: 6 });
+  } catch (e) {
+    return reply(`The search failed (${(e as Error).message}). Try once more, or make the moment from photographs: parallax-layers.`, true);
+  }
+  if (!list.length) return reply(`No clips for "${query}": try other words.`);
+  const shown = await Promise.all(list.map(async (c) => {
+    cinema.seen.set(c.id, c);
+    const head = { type: 'text' as const, text: `${c.id}: ${Math.round(c.duration)} s, ${c.width}×${c.height}${c.alt ? ` (tagged: ${c.alt})` : ''}` };
+    try {
+      if (!c.poster) throw new Error('no first frame');
+      // Pexels resizes on request; Pixabay's thumbnails are already small
+      const r = await fetch(c.id.startsWith('pexels:') ? `${c.poster.replace(/\?.*$/, '')}?auto=compress&cs=tinysrgb&w=420` : c.poster, { signal: AbortSignal.timeout(10_000) });
+      if (!r.ok) throw new Error(String(r.status));
+      const type = (r.headers.get('content-type') ?? '').split(';')[0].trim();
+      return [head, { type: 'image' as const, data: Buffer.from(await r.arrayBuffer()).toString('base64'), mimeType: ['image/png', 'image/webp'].includes(type) ? type : 'image/jpeg' }];
+    } catch {
+      return [{ ...head, text: `${head.text} (its first frame couldn't be loaded: you can't see it)` }];
+    }
+  }));
+  return { content: shown.flat(), isError: false };
+}
+
+/** Takes a clip for this site under a key, and starts preparing its files while the plan goes on. */
+function chooseVideo(ctx: Ctx, key: string, clip: string, alt: string, scroll = false) {
+  const cinema = ctx.cinema!;
+  if (!VIDEO_KEY.test(key)) return reply('The key is short, lower case, with dashes: "hero", "kitchen-pass".', true);
+  const found = cinema.seen.get(String(clip).trim());
+  if (!found) return reply(`You haven't looked at "${clip}": find it with find_videos first, and give its id as shown ("pixabay:123").`, true);
+  if (!alt.trim()) return reply('Say what the clip shows, in a plain line (alt).', true);
+  cinema.clips.chosen.add(key);
+  if (scroll) cinema.clips.scroll.add(key); else cinema.clips.scroll.delete(key);
+  cinema.failed.delete(key);
+  const job = prepareVideo(ctx.slug, key, { stock: found }, { scrub: scroll, alt: alt.trim() })
+    .then((v) => emit({ type: 'note', text: `Prepared the clip video:${key} (${v.duration} s)` }))
+    .catch((e) => {
+      cinema.failed.set(key, (e as Error).message);
+      cinema.clips.chosen.delete(key);
+      cinema.clips.scroll.delete(key);
+      log(`clip ${key}: ${(e as Error).message}`);
+    });
+  cinema.preparing.set(key, job);
+  lane('content', 'working', `Chose a clip: ${alt.trim().slice(0, 60)}`);
+  return reply({ ok: true, use: `video:${key}`, chosen: [...cinema.clips.chosen] });
+}
+
+/** Waits for the clips being prepared: what failed is said, so another can be chosen. */
+async function clipsReady(ctx: Ctx): Promise<string[]> {
+  if (!ctx.cinema) return [];
+  await Promise.all(ctx.cinema.preparing.values());
+  return [...ctx.cinema.failed].map(([k, why]) => `the clip video:${k} couldn't be prepared (${why.slice(0, 120)}): choose another, or take it out`);
+}
+
 function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): AnyTool[] {
+  const cinematic: AnyTool[] = ctx.cinema ? [
+    def(tool('find_videos', 'Searches stock video and shows you each clip\'s first frame. A clip you haven\'t seen can\'t be chosen.', { query: z.string(), orientation: z.enum(['landscape', 'portrait']).optional() }, async ({ query, orientation }) => findVideos(ctx, query, orientation))),
+    def(tool('choose_video', 'Takes a clip you looked at for this site, as video:<key>. scroll: true for the clip a scroll-video plays.', { key: z.string(), clip: z.string(), alt: z.string(), scroll: z.boolean().optional() }, async ({ key, clip, alt, scroll }) => chooseVideo(ctx, key, clip, alt, scroll))),
+  ] : [];
   return [
+    ...cinematic,
     def(tool('view_photos', `Shows you Unsplash photographs by id, up to ${PHOTOS_AT_ONCE} at once, so you can see what they really show. A picture you haven't seen can't go in a page.`, { ids: z.array(z.string()) }, async ({ ids }) => viewPhotos(ctx, ids))),
     def(tool('set_shell', 'The navigation, footer and forms. Call it before the pages.', { shell: OBJECT }, async ({ shell }) => {
       const parsed = sitePlanSchema.pick({ nav: true, footer: true, forms: true }).safeParse(shell);
@@ -269,7 +371,7 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): An
     def(tool('put_page', 'Adds a page, or replaces the page with the same key: all its sections and words.', { page: OBJECT }, async ({ page }) => {
       const parsed = planPageSchema.safeParse(page);
       if (!parsed.success) return reply(zodWhy(parsed.error), true);
-      const problems = [...await pageProblems(parsed.data, ctx.plan, ctx.assets, ctx.family, ctx.viewed, !!ctx.reference, ctx.reference ? allowedLinks(ctx) : undefined), ...parsed.data.sections.flatMap((s) => chartFactProblems(s, JSON.stringify(ctx.brief))), ...shaderProblems(parsed.data.sections, ctx.brief)];
+      const problems = [...await pageProblems(parsed.data, ctx.plan, ctx.assets, ctx.family, ctx.viewed, !!ctx.reference, ctx.reference ? allowedLinks(ctx) : undefined, ctx.cinema?.clips), ...parsed.data.sections.flatMap((s) => chartFactProblems(s, JSON.stringify(ctx.brief))), ...shaderProblems(parsed.data.sections, ctx.brief)];
       if (problems.length) return reply(`Not saved. ${problems.slice(0, 8).join('; ')}`, true);
       const at = ctx.plan.pages.findIndex((x) => x.key === parsed.data.key);
       const pages = [...ctx.plan.pages];
@@ -291,7 +393,7 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): An
       return reply({ ok: true, pages: pages.map((x) => x.key) });
     })),
     def(tool('done', 'Finish: a one-line summary. Refused while the plan has unresolved problems.', { summary: z.string() }, async ({ summary }) => {
-      const problems = planProblems(ctx.plan, ctx.assets.map((a) => a.key));
+      const problems = [...await clipsReady(ctx), ...planProblems(ctx.plan, ctx.assets.map((a) => a.key), ctx.cinema ? [...ctx.cinema.clips.chosen] : undefined)];
       // a page of the brief left out is told once: the agent may have folded it into another on purpose
       const missing = ctx.editing || ctx.missingToldOnce ? [] : ctx.brief.pages.filter((p) => !ctx.plan.pages.some((x) => x.key === p.key || x.path === p.path)).map((p) => p.title);
       if (missing.length) ctx.missingToldOnce = true;
@@ -494,10 +596,11 @@ async function composer(ctx: Ctx, key: string) {
     for (const s of page.sections) if (!list.some((x) => x.id === s.id)) problems.push(`"${s.id}" is missing`);
     for (const x of list) {
       if (!(SECTION_TONES as readonly string[]).includes(x.tone)) problems.push(`"${x.id}": no tone "${x.tone}" (${SECTION_TONES.join(', ')})`);
-      else if (ctx.family && !ctx.family.tones.includes(x.tone as Family['tones'][number])) problems.push(`"${x.id}": this design family doesn't use the tone "${x.tone}" (${ctx.family.tones.join(', ')})`);
+      else if (ctx.family && !ctx.family.tones.includes(x.tone as Family['tones'][number]) && !(ctx.cinema && page.sections.find((s) => s.id === x.id)?.motion.some(isCinematic))) problems.push(`"${x.id}": this design family doesn't use the tone "${x.tone}" (${ctx.family.tones.join(', ')})`);
       if (useBlocks && x.block) {
         const section = page.sections.find((s) => s.id === x.id);
         if (!section) { problems.push(`"${x.id}" isn't a section of this page`); continue; }
+        if (section.motion.some(isCinematic)) { problems.push(`"${x.id}": a moving section is never a ready-made block: give it a composition`); continue; }
         const wrong = await blockChoiceProblems(ctx, page, { ...section, tone: x.tone as PlanSection['tone'] }, x.block);
         if (wrong.problems.length) problems.push(...wrong.problems.map((w) => `"${x.id}": ${w}`));
         else if (wrong.block) chosen.set(x.id, wrong.block);
@@ -527,7 +630,7 @@ async function composer(ctx: Ctx, key: string) {
   }));
   const source = ctx.direction?.from === 'site' ? ctx.reference?.pages.find((x) => x.path === first.path) ?? null : null;
   const agent: Agent = {
-    name: `composer ${key}`, stream: true, model: COMPOSER_MODEL, effort: 'medium', maxTurns: 6, system: `${prompt('plan-compose.md')}${ctx.follow ? prompt('plan-compose-source.md') : ''}${useBlocks ? blocksPrompt(ctx) : ''}`, tools: [set], summarize: true, onThinking: thinking(id),
+    name: `composer ${key}`, stream: true, model: COMPOSER_MODEL, effort: 'medium', maxTurns: 6, system: `${prompt('plan-compose.md')}${ctx.follow ? prompt('plan-compose-source.md') : ''}${useBlocks ? blocksPrompt(ctx) : ''}${ctx.cinema ? prompt('plan-compose-cinematic.md') : ''}`, tools: [set], summarize: true, onThinking: thinking(id),
     ...(source ? { images: sliceImages(ctx.slug, source.slices.filter((f) => !f.includes('-m')).slice(0, first.path === '/' ? 4 : 2)) } : {}),
   };
   const look = ctx.look!;
@@ -698,7 +801,7 @@ async function setDirection(ctx: Ctx, old?: Direction | null) {
 async function contentAgent(ctx: Ctx) {
   let summary = '';
   const agent: Agent = {
-    name: 'content agent', stream: true, model: CONTENT_MODEL, effort: 'medium', maxTurns: 40, system: `${prompt('plan-content.md')}${ctx.follow ? prompt('plan-content-source.md') : ctx.reference ? prompt('plan-content-new.md') : ''}${blocksOn(ctx.brief) ? prompt('plan-content-blocks.md') : ''}`,
+    name: 'content agent', stream: true, model: CONTENT_MODEL, effort: 'medium', maxTurns: 40, system: `${prompt('plan-content.md')}${ctx.follow ? prompt('plan-content-source.md') : ctx.reference ? prompt('plan-content-new.md') : ''}${blocksOn(ctx.brief) ? prompt('plan-content-blocks.md') : ''}${ctx.cinema ? prompt('plan-content-cinematic.md') : ''}`,
     tools: contentTools(ctx, { onDone: (s) => { summary = s; } }),
     onDraft: draftLane,
     summarize: true,
@@ -714,7 +817,8 @@ async function contentAgent(ctx: Ctx) {
   ].filter(Boolean).join('\n\n') : '';
   // a site rebuilt as it is has no family to name the moves
   const moves = ctx.follow ? `The motion moves there are: ${MOTION_EFFECTS.join(', ')}.` : '';
-  const text = [dataBlock('brief', briefText(ctx.brief)), industryNotes(ctx.brief), `<uploads>\n${assetList(own)}\n</uploads>`, fromSite, ctx.family ? familyForContent(ctx.family) : '', moves, ctx.follow ? 'Plan this website: set_shell, then put_page for every page, home first, then done.' : 'Plan this website: look at the photographs you might use, then set_shell, then put_page for every page, home first, then done.'].filter(Boolean).join('\n\n');
+  const clips = ctx.cinema ? (videoSearchOn() ? 'This site is cinematic: find and choose its clips (find_videos, choose_video) as you plan the pages.' : 'This site is cinematic, but video search isn\'t set up here: make its moving moments from photographs (parallax-layers).') : '';
+  const text = [dataBlock('brief', briefText(ctx.brief)), industryNotes(ctx.brief), `<uploads>\n${assetList(own)}\n</uploads>`, clips, fromSite, ctx.family ? familyForContent(ctx.family) : '', moves, ctx.follow ? 'Plan this website: set_shell, then put_page for every page, home first, then done.' : 'Plan this website: look at the photographs you might use, then set_shell, then put_page for every page, home first, then done.'].filter(Boolean).join('\n\n');
   if (ctx.follow) ctx.picturesToldOnce = true;
   await run(agent, text, 'content');
   for (let round = 1; !ctx.contentDone && round <= FIX_ROUNDS && !costStopped(); round++) {
@@ -800,7 +904,7 @@ async function lookAgent(ctx: Ctx, extra = '') {
   const sliceFiles = [...(sourcePages[0]?.slices ?? []), ...sourcePages.slice(1).flatMap((p) => p.slices.slice(0, 1))].slice(0, Math.max(0, MAX_LOOK_IMAGES - pics.images.length));
   const agent: Agent = {
     name: tailoring ? 'design tailor' : 'art director', stream: true, model: lookModel, effort: 'medium', maxTurns: 20,
-    system: `${prompt('plan-look.md')}${ctx.follow ? prompt('plan-look-source.md') : ctx.reference ? prompt('plan-look-new.md') : ''}${tailoring ? prompt('plan-look-tailor.md') : ''}${blocksOn(ctx.brief) ? prompt('plan-look-blocks.md') : ''}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}\n\n# The kit your pieces are written on\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`,
+    system: `${prompt('plan-look.md')}${ctx.follow ? prompt('plan-look-source.md') : ctx.reference ? prompt('plan-look-new.md') : ''}${tailoring ? prompt('plan-look-tailor.md') : ''}${blocksOn(ctx.brief) ? prompt('plan-look-blocks.md') : ''}${ctx.cinema ? prompt('plan-look-cinematic.md') : ''}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}\n\n# The kit your pieces are written on\n${kitDoc(ctx.brief)}`,
     tools: lookTools(ctx, (s) => { summary = s; }),
     images: [...pics.images, ...sliceImages(ctx.slug, sliceFiles)],
     summarize: true,
@@ -822,7 +926,7 @@ async function editAgent(ctx: Ctx, request: string) {
   let summary = '';
   const agent: Agent = {
     name: 'plan editor', stream: true, model: CONTENT_MODEL, effort: 'medium', maxTurns: 30,
-    system: `${prompt('plan-edit.md')}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}`,
+    system: `${prompt('plan-edit.md')}${ctx.cinema ? prompt('plan-content-cinematic.md') : ''}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}`,
     tools: [...contentTools(ctx, { onDone: (s) => { summary = s; } }), ...lookTools(ctx, () => undefined, { withDone: false }).filter((t) => (t as { name: string }).name === 'adjust_look')],
     onDraft: draftLane,
   };
@@ -857,6 +961,7 @@ async function main() {
     slug, brief, assets, direction: null, family: null, reuse: null, viewed: new Set(), contentDone: false, lookDone: false, look: readLook(slug), editing: mode === 'edit', missingToldOnce: false, picturesToldOnce: false,
     composed: readComposed(slug), composing: new Map(), recompose: new Set(), pieces: new Map(), check: null, types: null,
     reference, follow, ingested: readIngested(slug),
+    cinema: brief.cinematic ? { clips: { chosen: new Set(readVideos(slug).map((v) => v.key)), scroll: new Set(readVideos(slug).filter((v) => v.files.scrub).map((v) => v.key)) }, seen: new Map(), preparing: new Map(), failed: new Map() } : null,
     // a run from the start on a rebuilt site begins clean, so nothing of an earlier read stays
     plan: (reference && mode === 'build' ? null : existing) ?? sitePlanSchema.parse({ forms: brief.contact.forms.map((f) => siteFormSchema.parse(f)) }),
   };
@@ -916,7 +1021,12 @@ async function main() {
   if (costStopped()) throw new Error(`Stopped at the cost limit`);
   emit({ type: 'phase', phase: 'check', label: 'Checking' });
   const look = ctx.look ?? readLook(slug);
-  const errors = [...planProblems(ctx.plan, assets.map((a) => a.key)), ...(look ? contrastIssues(look) : ['There is no look'])];
+  const errors = [...await clipsReady(ctx), ...planProblems(ctx.plan, assets.map((a) => a.key), ctx.cinema ? [...ctx.cinema.clips.chosen] : undefined), ...(look ? contrastIssues(look) : ['There is no look'])];
+  // clips chosen and then left out of every page aren't carried into the site
+  if (ctx.cinema && !errors.length) {
+    const used = new Set(ctx.plan.pages.flatMap((p) => p.sections.flatMap((s) => s.media)).filter((m) => m.startsWith('video:')).map((m) => m.slice(6)));
+    for (const v of readVideos(slug)) if (!used.has(v.key)) dropVideo(slug, v.key);
+  }
   const warnings = ctx.plan.pages.reduce((n, p) => n + p.sections.filter((s) => s.samples.length).length, 0);
   emit({ type: 'spec.check', ok: !errors.length, errors: errors.length, warnings, round: 1 });
   if (errors.length) {

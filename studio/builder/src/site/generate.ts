@@ -19,11 +19,26 @@ const colours = (p: SitePalette) => [
   ...Object.entries(markTokens(p)).map(([k, v]) => `${k}: ${v};`),
 ].map((l) => `  ${l}`).join('\n');
 
+/** Relative luminance of a #rgb or #rrggbb colour (0 black to 1 white); 0.5 for anything else. */
+function luminance(hex: string): number {
+  const h = hex.trim().replace(/^#/, '');
+  const full = h.length === 3 ? [...h].map((c) => c + c).join('') : h.slice(0, 6);
+  if (!/^[0-9a-f]{6}$/i.test(full)) return 0.5;
+  const [r, g, b] = [0, 2, 4].map((i) => { const v = parseInt(full.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** The cinema tone's pair: the darker of canvas and ink behind a clip, the lighter on it, whichever way the palette runs. */
+const cinema = (p: SitePalette) => {
+  const [dark, light] = luminance(p.canvas) <= luminance(p.ink) ? [p.canvas, p.ink] : [p.ink, p.canvas];
+  return `  --cine-dark: ${dark};\n  --cine-light: ${light};`;
+};
+
 export function tokensCss(look: SiteLook): string {
   const s = SCALE[look.type.scale];
   const button = look.shape.buttons === 'pill' ? '999px' : look.shape.buttons === 'square' ? '0px' : `${Math.max(6, look.shape.radius)}px`;
-  const root = `:root {\n${colours(look.palette.light)}\n  --radius-site-value: ${look.shape.radius}px;\n  --radius-button-value: ${button};\n  --type-display: ${s.display};\n  --type-title: ${s.title};\n  --type-lede: ${s.lede};\n}\n`;
-  const dark = look.palette.dark ? `\n@media (prefers-color-scheme: dark) {\n  :root {\n${colours(look.palette.dark).replace(/^/gm, '  ')}\n  }\n}\n` : '';
+  const root = `:root {\n${colours(look.palette.light)}\n${cinema(look.palette.light)}\n  --radius-site-value: ${look.shape.radius}px;\n  --radius-button-value: ${button};\n  --type-display: ${s.display};\n  --type-title: ${s.title};\n  --type-lede: ${s.lede};\n}\n`;
+  const dark = look.palette.dark ? `\n@media (prefers-color-scheme: dark) {\n  :root {\n${`${colours(look.palette.dark)}\n${cinema(look.palette.dark)}`.replace(/^/gm, '  ')}\n  }\n}\n` : '';
   return `/* Written by Studio from the site's look. */\n${root}${dark}`;
 }
 

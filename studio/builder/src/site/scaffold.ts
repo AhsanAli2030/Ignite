@@ -7,6 +7,7 @@ import path from 'node:path';
 import type { SiteAsset, SiteBrief, SiteLook, SitePlan } from 'studio-shared';
 import { KIT_DIR, ROOT, pageFile, siteDir, specDir, writeAtomic } from './common.ts';
 import { footerStubSource, generated, headerStubSource, pageRouteSource, sectionFile, sectionStubSource } from './generate.ts';
+import { readVideos, videosDir } from './video-source.ts';
 
 /** Copied from the kit every time: agents can't edit these, so a fix to the kit reaches the site. */
 const KIT_ROOT = ['next.config.ts', 'tsconfig.json', 'postcss.config.mjs', 'next-env.d.ts', '.env.example', 'src/components/studio-bridge.tsx', 'src/kit'];
@@ -63,6 +64,28 @@ export function syncAssets(slug: string, assets: SiteAsset[]) {
     const src = path.join(specDir(slug), 'assets', a.file);
     if (existsSync(src)) copyFileSync(src, path.join(media, a.file));
   }
+  syncVideos(slug);
+}
+
+/**
+ * A cinematic site's clips into public/media/video/<key>/, and their lookup into src/site/videos.ts. Every site has the
+ * file, which the kit imports: on any other site it is empty.
+ */
+export function syncVideos(slug: string) {
+  const dir = siteDir(slug);
+  const target = path.join(dir, 'public', 'media', 'video');
+  const videos = readVideos(slug);
+  rmSync(target, { recursive: true, force: true });
+  const entries: string[] = [];
+  for (const v of videos) {
+    const from = path.join(videosDir(slug), v.key);
+    if (!existsSync(path.join(from, v.files.mp4))) continue;
+    cpSync(from, path.join(target, v.key), { recursive: true });
+    const at = (f?: string) => (f ? `/media/video/${v.key}/${f}` : undefined);
+    const entry = { mp4: at(v.files.mp4), webm: at(v.files.webm), mobile: at(v.files.mobile), scrub: at(v.files.scrub), poster: at(v.files.poster), width: v.width, height: v.height, duration: v.duration, alt: v.alt };
+    entries.push(`  ${JSON.stringify(v.key)}: ${JSON.stringify(entry)},`);
+  }
+  writeAtomic(path.join(dir, 'src', 'site', 'videos.ts'), `import type { SiteVideos } from '@/kit';\n\nexport const videos: SiteVideos = {${entries.length ? `\n${entries.join('\n')}\n` : ''}};\n`);
 }
 
 /**

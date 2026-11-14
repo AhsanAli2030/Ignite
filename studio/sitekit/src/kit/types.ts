@@ -52,6 +52,26 @@ export interface SiteAsset {
 /** Uploaded pictures by key, used as `asset:<key>`. */
 export type SiteAssets = Record<string, SiteAsset>;
 
+/** A clip on a cinematic site, prepared by Studio: paths under public/. */
+export interface SiteVideo {
+  /** H.264, muted, starts fast. */
+  mp4: string;
+  webm?: string;
+  /** A smaller one for phones. */
+  mobile?: string;
+  /** Every frame a keyframe, for a video the scroll plays (ScrollVideo). */
+  scrub?: string;
+  /** A still of its first moment: what shows before it plays, without JavaScript, and under reduced motion. */
+  poster: string;
+  width: number;
+  height: number;
+  duration: number;
+  alt: string;
+}
+
+/** Clips by key, used as `video:<key>`. */
+export type SiteVideos = Record<string, SiteVideo>;
+
 export interface SiteFormField {
   key: string;
   label: string;

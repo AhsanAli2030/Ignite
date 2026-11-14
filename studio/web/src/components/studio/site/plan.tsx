@@ -9,7 +9,7 @@
  * Once a site is built, its code is the source of truth: the plan stays as the approved record.
  */
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ArrowUp, FileText, LayoutGrid, Palette, Play, RotateCcw, Send, Sparkles } from 'lucide-react';
@@ -78,22 +78,24 @@ function usePlanJob(job: Job | undefined) {
 const lastWords = (t: string) => { const clean = t.replace(/\s+/g, ' ').trim(); return clean.length <= 320 ? clean : `…${clean.slice(-320).replace(/^\S*\s/, '')}`; };
 const items = (s: PlanSection) => (Array.isArray(s.copy.items) ? s.copy.items : []).map((x) => (typeof x === 'string' ? { title: x } as Record<string, string> : x));
 const text = (s: PlanSection, k: string) => (typeof s.copy[k] === 'string' ? (s.copy[k] as string) : '');
-const EFFECT: Record<string, string> = { reveal: 'Reveal', stagger: 'Stagger', 'split-text': 'Word by word', 'image-reveal': 'Image wipe', parallax: 'Parallax', 'sticky-steps': 'Sticky steps', marquee: 'Ticker', 'count-up': 'Count up', tilt: 'Tilt', magnetic: 'Magnetic', 'scroll-progress': 'Progress', highlight: 'Highlighter', 'word-rotate': 'Changing word', 'stack-cards': 'Stacking cards', 'text-path': 'Text on a curve', pattern: 'Pattern', globe: 'Globe', 'rolling-number': 'Rolling figures' };
+const EFFECT: Record<string, string> = { reveal: 'Reveal', stagger: 'Stagger', 'split-text': 'Word by word', 'image-reveal': 'Image wipe', parallax: 'Parallax', 'sticky-steps': 'Sticky steps', marquee: 'Ticker', 'count-up': 'Count up', tilt: 'Tilt', magnetic: 'Magnetic', 'scroll-progress': 'Progress', highlight: 'Highlighter', 'word-rotate': 'Changing word', 'stack-cards': 'Stacking cards', 'text-path': 'Text on a curve', pattern: 'Pattern', globe: 'Globe', 'rolling-number': 'Rolling figures', video: 'Video', 'video-band': 'Video band', 'parallax-layers': 'Layered depth', 'scroll-video': 'Scroll-played video' };
 
-function mediaSrc(ref: string, assets: SiteAssetView[], w = 480) {
+function mediaSrc(ref: string, assets: SiteAssetView[], slug?: string, w = 480) {
   if (ref.startsWith('unsplash:')) return `https://images.unsplash.com/photo-${ref.slice(9)}?w=${w}&q=60&auto=format&fit=crop`;
+  if (ref.startsWith('video:')) return slug ? srcUrl(`/studio/projects/${slug}/site/videos/${ref.slice(6)}/poster`) : '';
   const a = assets.find((x) => x.key === ref.slice(6));
   return a ? srcUrl(a.url) : '';
 }
 
 function Media({ refs, assets, className }: { refs: string[]; assets: SiteAssetView[]; className?: string }) {
+  const { slug } = useParams<{ slug: string }>();
   if (!refs.length) return null;
   return (
     <div className={cn('flex gap-1.5', className)}>
       {refs.slice(0, 4).map((r) => (
-        <span key={r} className="relative size-12 shrink-0 overflow-hidden rounded-[4px] border border-border bg-muted" title={r.startsWith('asset:') ? 'Your upload' : 'Unsplash photo'}>
+        <span key={r} className="relative size-12 shrink-0 overflow-hidden rounded-[4px] border border-border bg-muted" title={r.startsWith('asset:') ? 'Your upload' : r.startsWith('video:') ? 'Video clip' : 'Unsplash photo'}>
           {/* eslint-disable-next-line @next/next/no-img-element -- a remote or uploaded picture, shown small */}
-          <img src={mediaSrc(r, assets)} alt="" className="size-full object-cover" loading="lazy" />
+          <img src={mediaSrc(r, assets, slug)} alt="" className="size-full object-cover" loading="lazy" />
           {r.startsWith('asset:') && <span className="absolute inset-x-0 bottom-0 bg-foreground/70 text-center text-[0.5rem] leading-3 text-background">yours</span>}
         </span>
       ))}

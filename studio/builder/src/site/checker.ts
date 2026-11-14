@@ -15,7 +15,14 @@ declare const Bun: { Transpiler: new (o: { loader: 'ts' | 'tsx' }) => { transfor
 
 /** A rule of this site's design family: code it may not contain, or (`must`) has to contain. */
 export type DesignRule = { re: RegExp; why: string; files?: RegExp; must?: boolean };
-export type CheckCtx = { kitNames: Set<string>; lucideNames: Set<string>; assetKeys: Set<string>; design?: DesignRule[] };
+export type CheckCtx = {
+  kitNames: Set<string>; lucideNames: Set<string>; assetKeys: Set<string>; design?: DesignRule[];
+  /** A cinematic site's clips, by key (`video:<key>`). Absent on any other site, which doesn't have the cinematic pieces. */
+  videoKeys?: Set<string>;
+};
+
+/** The kit's pieces for cinematic sites only: on any other site they don't exist, as before. */
+export const CINEMATIC_KIT = ['BackgroundVideo', 'VideoBand', 'ParallaxLayers', 'ScrollVideo', 'SiteVideos', 'SiteVideo'];
 export type CheckResult = { ok: boolean; reasons: string[]; fixed: string[]; code: string };
 
 const MAX_BYTES = 80_000;
@@ -29,9 +36,12 @@ export function kitExports(): Set<string> {
   return names;
 }
 
-export async function loadCheckContext(assetKeys: string[]): Promise<CheckCtx> {
+/** `videoKeys`: given only for a cinematic site, which is what makes its pieces available. */
+export async function loadCheckContext(assetKeys: string[], videoKeys?: string[]): Promise<CheckCtx> {
   const lucide = await import(path.join(KIT_DIR, 'node_modules', 'lucide-react'));
-  return { kitNames: kitExports(), lucideNames: new Set(Object.keys(lucide)), assetKeys: new Set(assetKeys) };
+  const kitNames = kitExports();
+  if (!videoKeys) for (const n of CINEMATIC_KIT) kitNames.delete(n);
+  return { kitNames, lucideNames: new Set(Object.keys(lucide)), assetKeys: new Set(assetKeys), ...(videoKeys ? { videoKeys: new Set(videoKeys) } : {}) };
 }
 
 /** Where an agent may write. Everything else in a site belongs to the kit or to Studio. */
@@ -81,7 +91,7 @@ let tsLib: TS | null = null;
 const ts = () => (tsLib ??= createRequire(path.join(KIT_DIR, 'package.json'))('typescript') as TS);
 
 /** Walks the code itself, so a word in a string or in the page's text is never mistaken for it. */
-function codeProblems(code: string, rel: string): string[] {
+function codeProblems(code: string, rel: string, cinematic = false): string[] {
   const t = ts();
   const out: string[] = [];
   const file = t.createSourceFile(rel, code, t.ScriptTarget.Latest, true, rel.endsWith('.ts') ? t.ScriptKind.TS : t.ScriptKind.TSX);
@@ -95,6 +105,7 @@ function codeProblems(code: string, rel: string): string[] {
     if (t.isPropertyAccessExpression(n) && Object.prototype.hasOwnProperty.call(FORBIDDEN_MEMBER, n.name.text)) out.push(FORBIDDEN_MEMBER[n.name.text]);
     if (t.isElementAccessExpression(n) && t.isIdentifier(n.expression) && ['window', 'document', 'self'].includes(n.expression.text)) out.push(`computed access on ${n.expression.text} is off limits`);
     if ((t.isJsxOpeningElement(n) || t.isJsxSelfClosingElement(n)) && t.isIdentifier(n.tagName) && Object.prototype.hasOwnProperty.call(FORBIDDEN_TAG, n.tagName.text)) out.push(FORBIDDEN_TAG[n.tagName.text]);
+    if (cinematic && (t.isJsxOpeningElement(n) || t.isJsxSelfClosingElement(n)) && t.isIdentifier(n.tagName) && n.tagName.text === 'video') out.push('use <BackgroundVideo>, <VideoBand> or <ScrollVideo> from @/kit instead of <video>');
     if ((t.isStringLiteral(n) || t.isNoSubstitutionTemplateLiteral(n)) && /^\s*javascript:/i.test(n.text)) out.push('javascript: links are off limits');
     t.forEachChild(n, walk);
   };
@@ -165,7 +176,7 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
   // comments may mention anything
   const live = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
   for (const [re, why] of BANS) if (re.test(live)) reasons.push(why);
-  reasons.push(...codeProblems(code, rel));
+  reasons.push(...codeProblems(code, rel, !!ctx.videoKeys));
   const pal = PALETTE.exec(live);
   if (pal) reasons.push(`"${pal[0]}" is a stock colour: use the site's tokens (bg-canvas, bg-surface, text-ink, text-muted, border-rule, bg-accent, text-accent-ink)`);
   const raw = RAW_COLOUR_CLASS.exec(live);
@@ -173,6 +184,7 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
   for (const r of ctx.design ?? []) if ((!r.files || r.files.test(rel)) && r.re.test(live) !== !!r.must) reasons.push(r.why);
 
   for (const m of live.matchAll(/asset:([a-z][a-z0-9-]*)/g)) if (!ctx.assetKeys.has(m[1])) reasons.push(`There is no upload "${m[1]}". The uploads are: ${[...ctx.assetKeys].join(', ') || 'none'}`);
+  if (ctx.videoKeys) for (const m of live.matchAll(/['"`]video:([a-z][a-z0-9-]*)/g)) if (!ctx.videoKeys.has(m[1])) reasons.push(`There is no clip "video:${m[1]}". The clips are: ${[...ctx.videoKeys].map((k) => `video:${k}`).join(', ') || 'none'}`);
   if (/\.html?['"]/.test(live) && /href=/.test(live)) reasons.push('Links go to the site\'s routes, not .html files');
 
   const client = USE_CLIENT.test(code);
@@ -265,7 +277,20 @@ function selfTest() {
     const pass = (want === 'bad' ? !r.ok : r.ok) && (want !== 'fixed' || r.fixed.length > 0) && (!needle || text.includes(needle));
     if (!pass) { failed++; console.log(`FAIL ${name}: ok=${r.ok} ${text}`); }
   }
-  const total = cases.length + designCases.length;
+  // a cinematic site: its pieces and its clips, and no raw <video>; any other site is exactly as it was
+  const cine: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'VideoBand']), videoKeys: new Set(['hero']) };
+  const cineCases: [string, CheckCtx, string, boolean, string?][] = [
+    ['a chosen clip', cine, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:hero\"><h1>Hi</h1></VideoBand>;\n", true],
+    ['a clip not chosen', cine, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:sea\"><h1>Hi</h1></VideoBand>;\n", false, 'no clip'],
+    ['a raw video on a cinematic site', cine, 'export const A = () => <video src="/x.mp4" />;\n', false, 'BackgroundVideo'],
+    ['a cinematic piece on another site', ctx, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:hero\" />;\n", false, 'The kit has no "VideoBand"'],
+    ['a raw video elsewhere, as before', ctx, 'export const A = () => <video src="/x.mp4" />;\n', true],
+  ];
+  for (const [name, c, code, want, needle] of cineCases) {
+    const r = checkFile(sec, code, c);
+    if (r.ok !== want || (needle && !r.reasons.join(' ').includes(needle))) { failed++; console.log(`FAIL ${name}: ok=${r.ok} ${r.reasons.join(' | ')}`); }
+  }
+  const total = cases.length + designCases.length + cineCases.length;
   console.log(failed ? `${failed} of ${total} failed` : `all ${total} passed`);
   process.exit(failed ? 1 : 0);
 }

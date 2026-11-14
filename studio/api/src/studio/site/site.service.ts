@@ -7,7 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { GEN_SITES, SITE_SPECS } from '../paths';
 import { ProjectsService } from '../projects.service';
 import {
-  applySitePatch, siteAssetSchema, siteBriefSchema, siteCoverage, siteLint, siteLookSchema, sitePlanSchema, siteReferenceSchema,
+  VIDEO_KEY, applySitePatch, siteAssetSchema, siteBriefSchema, siteCoverage, siteLint, siteLookSchema, sitePlanSchema, siteReferenceSchema,
   type BriefPatch, type ExploreResult, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference,
 } from '../shared';
 import { imageInfo } from './image-info';
@@ -165,6 +165,8 @@ export class SiteService {
       ...draft,
       site: { ...draft.site, slug: p.slug, name: draft.site.name.slice(0, 120) || p.name },
       context: { ...draft.context, depth: stored.context.depth, depthLocked: stored.context.depthLocked },
+      // the person's choice, never the reader's
+      cinematic: stored.cinematic,
       source: { ...stored.source, url: input.url, request: input.request, ...(input.permission ? { permission: input.permission } : {}), design: r.design, changes: r.changes, skipped, exploredAt: new Date().toISOString() },
       assets: [],
     };
@@ -332,6 +334,14 @@ export class SiteService {
     const ext = path.extname(a.file).slice(1).toLowerCase();
     const type = ({ png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml' } as Record<string, string>)[ext] ?? 'application/octet-stream';
     return { abs, type };
+  }
+
+  /** A cinematic site's chosen clip, by its first frame: what the Plan page shows for `video:<key>`. */
+  videoPoster(p: ProjectRow, key: string) {
+    if (!VIDEO_KEY.test(key)) throw new NotFoundException('No such clip');
+    const abs = path.join(this.specDir(p.slug), 'videos', key, 'poster.jpg');
+    if (!existsSync(abs)) throw new NotFoundException('No such clip');
+    return abs;
   }
 
   /* ---------- the Inbox ---------- */
