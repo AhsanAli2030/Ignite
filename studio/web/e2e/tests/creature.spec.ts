@@ -321,7 +321,7 @@ test.describe('a perch in a scroller', () => {
 });
 
 test.describe('Gather peeks', () => {
-  test('peeks: with little room above its perch it stands behind the edge, whole when carried, behind it again when let go', async ({ page, request }) => {
+  test('peeks: with little room above its perch it stands behind the edge (smaller where its eyes would not show), whole when carried, behind it again when let go', async ({ page, request }) => {
     const WHOLE = 84;   // the hit box of a whole Gather: 76 px, and 4 px all round (place.ts BODY_PX)
     await scenario(request, 'SPEC_READY');
     await page.goto('/p/harbour?view=plan');
@@ -347,6 +347,34 @@ test.describe('Gather peeks', () => {
     await page.mouse.move(p.x + p.width / 2, p.y - 40, { steps: 8 });
     await page.mouse.up();
     await expect.poll(sunk, { message: 'sunk again where it landed', timeout: 15_000 }).toBe(true);
+
+    // between map pieces 37 to 41 px apart a full-size head would show only its dome: it is smaller, and what shows is seen and is not over the piece above
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'SPECCING', onePlan: true, play: true } })).ok()).toBe(true);
+    await page.goto('/p/harbour?view=plan');
+    await expect(page.locator('.s-plan-state[data-state="running"]')).toBeVisible();
+    await isShown(page, CREATURE, 30_000);
+    await page.mouse.move(2, 2);
+    type Probe = { h: number; top: number; above: number; x: number; y: number };
+    /** The hit box when it stands on a piece that has another piece above it (not the top of its column): its height, its top, the piece above's bottom. */
+    const onLower = () => page.evaluate((): Probe | null => {
+      const hit = document.querySelector('.k-creature__hit')!.getBoundingClientRect(), pieces = [...document.querySelectorAll('.s-plan-map [data-cinder-perch]')].map((e) => e.getBoundingClientRect());
+      const on = pieces.find((r) => Math.abs(r.top - hit.bottom) <= 3 && hit.left + hit.width / 2 >= r.left && hit.left + hit.width / 2 <= r.right);
+      const above = on && pieces.filter((r) => r !== on && r.bottom <= on.top + 1 && r.left < hit.right && r.right > hit.left).sort((a, c) => c.bottom - a.bottom)[0];
+      return above ? { h: hit.height, top: hit.top, above: above.bottom, x: hit.left + hit.width / 2, y: hit.top + hit.height / 2 } : null;
+    });
+    let rest = null as Probe | null;
+    await expect.poll(async () => {
+      const [a, c] = [await onLower(), (await page.waitForTimeout(250), await onLower())];
+      rest = a && c && a.top === c.top && a.h === c.h ? c : null;
+      return !!rest;
+    }, { message: 'at rest on a piece below the top of its column', timeout: 60_000, intervals: [50] }).toBe(true);
+    expect(rest!.h, `the part that shows (hit box ${JSON.stringify(rest)}) is at least 30 px tall`).toBeGreaterThanOrEqual(30);
+    expect(rest!.top, 'nothing of it is over the piece above').toBeGreaterThanOrEqual(rest!.above);
+    await page.mouse.move(rest!.x, rest!.y);
+    await page.mouse.down();
+    await page.mouse.move(rest!.x + 40, rest!.y - 80, { steps: 6 });
+    await expect.poll(height, { message: 'full size when carried', timeout: 5000 }).toBeGreaterThanOrEqual(WHOLE - 1);
+    await page.mouse.up();
   });
 });
 

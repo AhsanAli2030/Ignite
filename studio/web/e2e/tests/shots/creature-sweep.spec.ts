@@ -8,8 +8,8 @@ import { film } from '../../film-kit';
 /**
  * Gather on every product screen (`bun run shots`, project `shots`): each screen, dark and light, at 1440 x 900 and 1024 x 768, is opened, left until
  * Gather has taken Cinder's place and come to rest, and shot into out/creature-sweep/<screen>/<theme>-<w>x<h>.png. Gather's hit box must be inside the
- * window, over no visible control or brief piece, within 240 px of the perch the screen sends it to, and, where the room above the perch is less than its height and it sits
- * sunk behind the edge, ending at that edge. Then one swap is filmed (out/creature-sweep/swap/):
+ * window, over no visible control or brief piece, within 240 px of the perch the screen sends it to, seen (the part that shows is at least 30 px tall), and, where the room above the
+ * perch is less than its height and it sits sunk behind the edge, ending at that edge. It is drawn smaller where its eyes would not show at full size. Then one swap is filmed (out/creature-sweep/swap/):
  * never both characters drawn, never neither for long. Gather is drawn in software (the `creature` project's launch arguments), so a run is the same on every machine.
  */
 test.use({ body: 'gather', launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] } });
@@ -20,7 +20,7 @@ const OUT = path.join(import.meta.dirname, '..', '..', 'out', 'creature-sweep');
 const HOME = '.k-hstart .k-composer';
 const COMPOSER = '.k-composer';
 
-/** The hit box of a whole Gather (place.ts BODY_PX, and 4 px all round): shorter than this, it is sunk. */
+/** The hit box of a whole Gather at full size (place.ts BODY_PX, and 4 px all round): shorter than this (at its size), it is sunk. */
 const WHOLE = 84;
 
 type Scene = {
@@ -124,6 +124,7 @@ const measure = (page: Page, perches: string[]) => page.evaluate((list) => {
   return {
     box: { x: hit.left, y: hit.top, w: hit.width, h: hit.height },
     edge: perch ? perch.getBoundingClientRect().top : null,
+    k: new DOMMatrix(getComputedStyle(document.querySelector('.k-creature')!).transform).a,   // the size it is drawn at
     inside: hit.left >= 0 && hit.top >= 0 && hit.right <= innerWidth && hit.bottom <= innerHeight,
     window: { w: innerWidth, h: innerHeight },
     perch: perch ? which : null,
@@ -181,7 +182,8 @@ for (const scene of SCENES) {
             inside: () => expect(m.inside, `hit box ${JSON.stringify(m.box)} is inside the ${m.window.w} x ${m.window.h} window`).toBe(true),
             over: () => expect(m.over, 'visible controls and brief pieces under the hit box').toEqual([]),
             near: () => expect(m.far, `within 240 px of the spot on ${m.perch} (x ${m.spot}); the hit box is at ${JSON.stringify(m.box)}`).toBeLessThanOrEqual(240),
-            cut: () => { if (m.box.h > 0 && m.box.h < WHOLE - 1) expect(Math.abs(m.box.y + m.box.h - m.edge!), `sunk (hit box ${m.box.h} px of ${WHOLE}): the hit box ends at the top edge of ${m.perch} (${m.edge})`).toBeLessThanOrEqual(2); },
+            seen: () => expect(m.box.h, `the part of Gather that shows (hit box ${JSON.stringify(m.box)}, size ${m.k}) is at least 30 px tall`).toBeGreaterThanOrEqual(30),
+            cut: () => { if (m.box.h > 0 && m.box.h < WHOLE * m.k - 1) expect(Math.abs(m.box.y + m.box.h - m.edge!), `sunk (hit box ${m.box.h} px of ${WHOLE * m.k}): the hit box ends at the top edge of ${m.perch} (${m.edge})`).toBeLessThanOrEqual(2); },
           };
           for (const check of Object.values(checks)) check();
         });
