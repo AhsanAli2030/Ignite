@@ -181,7 +181,11 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   /** Along to where the seat is now, on a spring from where it is (a perch that jumped, a shuffle): no trip. */
   function ease(response: number) {
     const t = at(); if (!t) return;
-    if (reduced()) { pos.set(t.x, t.y); return; }   // under reduced motion it is put there, with no spring
+    if (reduced()) {   // no spring: a long move while it is drawn is a fade out, a put and a fade in, as a trip is; a short one, or one before it is drawn, is just put
+      if (Math.hypot(t.x - pos.x.value, t.y - pos.y.value) > JUMP && !layer.hidden && group.style.opacity === '1' && +getComputedStyle(group).opacity > .5) fadeTo(seat!.el, noop);
+      else pos.set(t.x, t.y);
+      return;
+    }
     pos.to(t.x, t.y, { response, damping: 1 }); mode = 'glide'; peak = 0; last = performance.now(); wake();
   }
   function arrive() {
