@@ -148,6 +148,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     trip = waiting = pending = null;
   };
   function sit(el: Element, nearX?: number) {
+    clearTimeout(fadeTimer);   // a fade still on its way to another place must not end by putting it back there (that fade's own timer is the one calling this)
     const chain = scrollersOf(el);
     seat = { el, px: seatFor(el, nearX ?? (pos.x.value > 0 ? pos.x.value : el.getBoundingClientRect().left), foot(), chain).px, chain, sig: scrollSig(chain) };
     const t = at();   // none for a perch with no layout: the next look sends it home
@@ -165,7 +166,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   }
   /** Under reduced motion it fades out where it is and in at the new place. */
   function fadeTo(el: Element, res: (ok: boolean) => void) {
-    mode = 'fade'; trip = { res }; group.style.opacity = '0';
+    clearTimeout(fadeTimer); mode = 'fade'; trip = { res }; group.style.opacity = '0';
     fadeTimer = setTimeout(() => { sit(el); const r = trip; trip = null; r?.res(true); }, 180);
   }
   function startTrip(el: Element, res: (ok: boolean) => void, viaHome = false) {
@@ -174,7 +175,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     if (!el.isConnected || !seen(el)) {   // out of sight: it works from home, and goes over when el comes into view
       waiting = { el, res, viaHome };
       const h = homeEl();
-      if (viaHome && h && h !== el && seat?.el !== h && seen(h)) glideTo(h, noop);
+      if (viaHome && h && h !== el && seat?.el !== h && seen(h)) (reduced() ? fadeTo : glideTo)(h, noop);
       return;
     }
     if (!seat || !onScreen() || group.style.opacity === '0') { sit(el); res(true); return; }   // first there: it is simply there
@@ -206,8 +207,10 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     drv.land(peak);
     const r = trip; trip = null; r?.res(true);
     settle();
-    if (thrown) { thrown = false; setTimeout(() => { if (workEl && seat?.el !== workEl && mode === 'rest' && !pressed) startTrip(workEl, noop, true); }, 900); }
+    if (thrown) { thrown = false; backToWork(); }
   }
+  /** A moment after it was put down away from its work, it goes back. */
+  const backToWork = () => setTimeout(() => { if (workEl && seat?.el !== workEl && mode === 'rest' && !pressed) startTrip(workEl, noop, true); }, 900);
 
   // ---- looking
   const aim = (px: number, py: number, fx: number, fy: number, scale = 240): [number, number] => [clamp((px - fx) / scale, -1, 1), clamp((fy - py) / scale, -1, 1)];
@@ -260,7 +263,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   function upkeep(now: number) {
     if (now - beatAt < BEAT) return;
     beatAt = now;
-    if (seat && !at()) { seat = null; lostAt = now; cancelTrips(); if (mode === 'glide') mode = 'rest'; }   // gone, or in the page and laid out to nothing (a folded pane's composer): it fades out where it stood (a glide toward it is over)
+    if (seat && !at()) { seat = null; lostAt = now; trip?.res(false); trip = null; if (mode === 'glide') mode = 'rest'; }   // gone, or in the page and laid out to nothing (a folded pane's composer): it fades out where it stood (a glide toward it is over)
     if (!seat && mode === 'rest' && now - lostAt > 180) { const h = homeEl(); if (h && seen(h)) sit(h); }   // and in at home, once that has been seen (at the rail's foot, not at the composer that is not drawn)
     if (waiting && waiting.el.isConnected && seen(waiting.el)) { const w = waiting; waiting = null; startTrip(w.el, w.res, w.viaHome); }
     if (follow) {   // keeps to whichever element is current; two seconds with none sends it home
@@ -413,9 +416,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       const x = pos.x.value, y = pos.y.value, el = pickPerch(x + M.project(vx), y + M.project(vy));
       mark.style.opacity = '0';
       if (el) {
-        thrown = true; glideTo(el, noop, x + M.project(vx));
-        pos.x.velocity = vx; pos.y.velocity = vy;
-        if (reduced()) { pos.x.velocity = pos.y.velocity = 0; }
+        if (reduced()) fadeTo(el, (ok) => ok && backToWork());   // no throw: a fade out where it was let go and in on the perch
+        else { thrown = true; glideTo(el, noop, x + M.project(vx)); pos.x.velocity = vx; pos.y.velocity = vy; }
       } else mode = 'rest';
     } else if (now - lastClick > 1000) { lastClick = now; drv.poke(.9); drv.hop(3.2); }   // a click: a happy hop, at most once a second
     if (pendingReact) { const r = pendingReact; pendingReact = null; runReact(r.kind, r.res); }

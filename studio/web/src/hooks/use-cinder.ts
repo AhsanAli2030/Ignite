@@ -69,11 +69,15 @@ export function useCinder(home: string, opts?: { only?: 'cinder' }): CinderApi |
         creature.el.hidden = true;
         if (off) return;
         const hand = () => {   // it takes over when nothing has Cinder in its hand
+          if (gaveUp) return;   // it was lost for good while Cinder was held: the dead creature is not swapped in
           if (c.current().state().pressed) { raf = requestAnimationFrame(hand); return; }
           c.swap(creature); notify();
         };
         raf = requestAnimationFrame(hand);
-      }, () => { gaveUp = true; });   // it could not be drawn: Cinder stays
+      }, (e: unknown) => {   // it could not be drawn: Cinder stays
+        gaveUp = true;
+        if ((e as Error | null)?.name !== 'CreatureUnavailable') console.warn('The creature failed to start; Cinder stays.', e);   // not "no WebGL": a bug
+      });
     }
     return () => {
       off = true; cancelAnimationFrame(raf);

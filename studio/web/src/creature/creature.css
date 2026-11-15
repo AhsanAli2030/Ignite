@@ -1,7 +1,10 @@
 /* The live creature's layer: one fixed, click-through box over the page (as Cinder's), the canvas moved by transform, and a hit box over the body.
    The words beside it are Kiln's own .k-cinder-says (kiln.css). */
 .k-creature-layer { position: fixed; inset: 0; z-index: var(--layer-cinder, 30); pointer-events: none; }
-.k-creature-layer[hidden] { display: none; }
+/* Leaving for a page with no character is a fade, never a cut: `hidden` is opacity 0 over the same 180 ms as the body's fade-in, and `display: none` (Kiln's and Tailwind's, both !important)
+   only lands at its end (a discrete transition runs on the computed value, whatever rule it came from). Coming back is at once: only this state has a transition, and the body fades in. */
+.k-creature-layer[hidden] { opacity: 0; transition: opacity 180ms ease, display 180ms allow-discrete; }
+.k-creature-layer[hidden] .k-creature__hit { pointer-events: none; }
 .k-creature { position: absolute; left: 0; top: 0; will-change: transform; transition: opacity 180ms ease; opacity: 0; }
 .k-creature canvas { display: block; }
 .k-creature__hit { position: absolute; pointer-events: auto; touch-action: none; cursor: grab; border-radius: 50%; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
