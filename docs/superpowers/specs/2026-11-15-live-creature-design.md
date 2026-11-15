@@ -152,6 +152,25 @@ Open decision: how Gather fits where there is no room. Options put to the person
 
 To check by hand on a real GPU: in software rendering the page presents no frame for 150 to 460 ms right after the swap.
 
+## Tight spots: Gather peeks
+
+Status: the designer's pick of the three options above. The person was shown the options and said "continue" without choosing, so this is built as the default and is theirs to overrule after seeing the frames.
+
+**Rule.** Gather shows as much of itself as there is room for, and never more. The room is the clear height above the perch's top edge at the spot it stands on: up to the nearest text or control above it, or the top of the window, less a 6 px gap. With room for all of it, nothing changes. With less, it sits lower by the difference, and nothing of it is drawn below the perch's top edge, so it reads as standing behind the piece and looking over it.
+
+**Details**
+- The spot along the edge: a spot where all of it fits wins, as today. Otherwise the spot with the most room, nearest where it came from.
+- A body says how much of itself must show for its eyes to be seen: one number in its layout (`peek`, in px from its top). Below that much room it still shows only what fits; covering is never the answer.
+- The hit box is the part that shows.
+- Its contact shadow is not drawn while it is sunk. The hands are cut at the same edge; no new hand poses.
+- A hop or a reaction never lifts it above its room.
+- Carried, it is whole. Let go, it sinks again where it lands.
+- A line it says sits above the part that shows.
+- Sinking and rising are one spring on one value, interruptible. Under reduced motion the value is set.
+- The top of the window counts as something above it, so Home with projects is the same rule.
+
+**Checks.** The sweep's marks for the map pieces, the composer under the answer options, the approval card and the question note are removed: those screens must pass `inside`, `over` and `near` as written. The folded rail at 1440 is a width problem and keeps its mark unless it now passes. One check is added for every screen: while Gather is sunk, its hit box ends at the perch's top edge.
+
 ## Not built
 
 Voice (step 5b), initiative (5c), pointing (`2026-11-15-pointing-design.md`).
