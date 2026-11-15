@@ -14,6 +14,7 @@ import { imageInfo } from './image-info';
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+export const MAX_MODEL_BYTES = 40 * 1024 * 1024;
 const MAX_ASSETS = 60;
 const KEY = /^[a-z][a-z0-9-]*$/;
 
@@ -341,6 +342,61 @@ export class SiteService {
     if (!VIDEO_KEY.test(key)) throw new NotFoundException('No such clip');
     const abs = path.join(this.specDir(p.slug), 'videos', key, 'poster.jpg');
     if (!existsSync(abs)) throw new NotFoundException('No such clip');
+    return abs;
+  }
+
+  /* ---------- the person's own 3D models (a WebGL site) ---------- */
+
+  private ownModelsFile(slug: string) {
+    return path.join(this.specDir(slug), 'own-models.json');
+  }
+
+  ownModels(p: ProjectRow): { key: string; label: string; file: string; bytes: number }[] {
+    try {
+      const list = JSON.parse(readFileSync(this.ownModelsFile(p.slug), 'utf8'));
+      return Array.isArray(list) ? list.filter((m) => m && /^own[0-9]+$/.test(m.key) && typeof m.file === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * One of the person's own 3D models, as a .glb (binary glTF 2.0): the Plan finds it first, and Studio compresses and
+   * renders it like any other. Checked to be a GLB by its header; up to 40 MB, eight a site.
+   */
+  addOwnModel(p: ProjectRow, file: Upload | undefined, meta: { label?: unknown }) {
+    if (!file?.buffer?.length) throw new BadRequestException('Choose a .glb file to upload');
+    if (file.size > MAX_MODEL_BYTES) throw new BadRequestException('That model is over 40 MB: export it with smaller textures');
+    const b = file.buffer;
+    if (b.length < 20 || b.subarray(0, 4).toString('latin1') !== 'glTF' || b.readUInt32LE(4) !== 2) throw new BadRequestException('That isn’t a .glb (binary glTF 2.0) file. Export the model as .glb and try again');
+    const list = this.ownModels(p);
+    if (list.length >= 8) throw new BadRequestException('A site can hold eight of your models; remove one first');
+    const n = Math.max(0, ...list.map((m) => Number(m.key.slice(3)))) + 1;
+    const key = `own${n}`;
+    const label = (typeof meta.label === 'string' && meta.label.trim() ? meta.label : String(file.originalname ?? '').replace(/\.[^.]*$/, '')).replace(/[-_]+/g, ' ').replace(/[^\p{L}\p{N} .,'&()]/gu, '').trim().slice(0, 80) || key;
+    const dir = path.join(this.specDir(p.slug), 'own-models');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, `${key}.glb`), b);
+    const next = [...list, { key, label, file: `${key}.glb`, bytes: b.length }];
+    writeFileSync(`${this.ownModelsFile(p.slug)}.tmp`, JSON.stringify(next, null, 2));
+    renameSync(`${this.ownModelsFile(p.slug)}.tmp`, this.ownModelsFile(p.slug));
+    return { key, label, bytes: b.length };
+  }
+
+  removeOwnModel(p: ProjectRow, key: string) {
+    const list = this.ownModels(p);
+    const m = list.find((x) => x.key === key);
+    if (!m) throw new NotFoundException('No such model');
+    rmSync(path.join(this.specDir(p.slug), 'own-models', path.basename(m.file)), { force: true });
+    writeFileSync(this.ownModelsFile(p.slug), JSON.stringify(list.filter((x) => x.key !== key), null, 2));
+    return { ok: true };
+  }
+
+  /** One of Studio's renders of a chosen model (front, side, back, top, three-quarter). */
+  modelView(p: ProjectRow, key: string, view: string) {
+    if (!MODEL_KEY.test(key) || !/^(front|side|back|top|three-quarter)$/.test(view)) throw new NotFoundException('No such view');
+    const abs = path.join(this.specDir(p.slug), 'models', key, 'views', `${view}.webp`);
+    if (!existsSync(abs)) throw new NotFoundException('No such view');
     return abs;
   }
 

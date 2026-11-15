@@ -109,7 +109,8 @@ export function ModelTour({ model, look, stops, textAt = 'left', rig = 'studio',
           <div className={cn('relative min-w-0 max-md:self-end max-md:pb-[8svh]', words)}>
             <div className={cn('transition-[opacity,transform] duration-500', at < 0 ? 'opacity-100' : 'pointer-events-none absolute inset-x-0 translate-y-[-1rem] opacity-0')}>{children}</div>
             {list.map((s, i) => (
-              <div key={s.h.id} aria-hidden={at !== i} className={cn('transition-[opacity,transform] duration-500', at === i ? 'opacity-100' : 'pointer-events-none absolute inset-x-0 top-0 translate-y-4 opacity-0')}>
+              // each stop shows at its own stretch of the scroll; the still page lists them all
+              <div key={s.h.id} aria-hidden={at !== i} data-fit-skip="" className={cn('transition-[opacity,transform] duration-500', at === i ? 'opacity-100' : 'pointer-events-none absolute inset-x-0 top-0 translate-y-4 opacity-0')}>
                 <p className="text-sm tabular-nums text-muted">{i + 1} / {list.length}</p>
                 <h3 className="mt-2 font-heading text-title">{s.title}</h3>
                 {s.text && <p className="mt-3 max-w-md text-lede text-muted">{s.text}</p>}
@@ -117,7 +118,7 @@ export function ModelTour({ model, look, stops, textAt = 'left', rig = 'studio',
             ))}
           </div>
         </Container>
-        <div aria-hidden="true" className="absolute bottom-6 left-1/2 flex -translate-x-1/2 gap-2">
+        <div aria-hidden="true" data-fit-skip="" className="absolute bottom-6 left-1/2 flex -translate-x-1/2 gap-2">
           {list.map((s, i) => <span key={s.h.id} className={cn('h-1.5 rounded-full transition-all duration-300', at === i ? 'w-6 bg-accent' : 'w-1.5 bg-[color-mix(in_oklab,currentColor_30%,transparent)]')} />)}
         </div>
       </div>

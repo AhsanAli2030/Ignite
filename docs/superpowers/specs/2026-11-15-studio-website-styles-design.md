@@ -45,6 +45,9 @@ Real 3D transforms with motion/react; no WebGL.
 
 ## 3D WebGL (`studio/sitekit/src/kit/webgl/*`)
 
+The showroom (products the visitor holds, turns, recolours and explores; uploads, Khronos, Sketchfab and AI sources; the
+model studio) is described in `2026-11-15-studio-webgl-showroom-design.md`. What follows is the first version's scenes.
+
 three.js 0.187 + @react-three/fiber 9.8 + @react-three/drei 10.7, added to the kit (`bun install` after merging).
 - **Pieces:**
   - `Scene3D`: presets blob, glass, particles, waves, terrain, orbit and ribbons, in the site's colours, lit by

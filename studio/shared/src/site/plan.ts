@@ -194,6 +194,13 @@ export const siteVideoSchema = z.object({
 });
 export type SiteVideo = z.infer<typeof siteVideoSchema>;
 
+/** Every 3D model a section shows: in its media, and in its copy.items (a lineup, a comparison), as `model:<key>`. */
+export function modelRefs(s: PlanSection): string[] {
+  const items = Array.isArray(s.copy.items) ? s.copy.items : [];
+  const fromItems = items.flatMap((it) => (typeof it === 'object' && typeof it.model === 'string' ? [it.model] : []));
+  return [...new Set([...s.media.filter((m) => m.startsWith('model:')), ...fromItems])];
+}
+
 /** Problems that make a plan unbuildable: a reference that doesn't resolve, home missing or not first. */
 export function planProblems(plan: SitePlan, assets: readonly string[] = [], videos?: readonly string[], models?: readonly string[]): string[] {
   const out: string[] = [];
@@ -204,7 +211,7 @@ export function planProblems(plan: SitePlan, assets: readonly string[] = [], vid
   for (const p of plan.pages) for (const s of p.sections) for (const m of s.media) if (m.startsWith('video:') && !clips.has(m.slice(6))) out.push(`${p.title} → ${s.id} uses a video that wasn't chosen (${m})`);
   // likewise a WebGL plan's models
   const chosen = new Set(models ?? []);
-  for (const p of plan.pages) for (const s of p.sections) for (const m of s.media) if (m.startsWith('model:') && !chosen.has(m.slice(6))) out.push(`${p.title} → ${s.id} uses a 3D model that wasn't chosen (${m})`);
+  for (const p of plan.pages) for (const s of p.sections) for (const m of modelRefs(s)) if (!chosen.has(m.replace(/^model:/, ''))) out.push(`${p.title} → ${s.id} uses a 3D model that wasn't chosen (${m})`);
   if (!plan.pages.length) out.push('The plan has no pages');
   else if (plan.pages[0].path !== '/') out.push('The home page ("/") must come first');
   const seen = new Set<string>();

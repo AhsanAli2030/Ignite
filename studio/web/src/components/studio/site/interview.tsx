@@ -20,6 +20,7 @@ import { keys, sendAnswer, siteKeys, useMessages, useProject, useSite, useSiteBr
 import { cn } from '@/lib/utils';
 import { AssetChips, AttachButton } from './assets';
 import { ExperienceChoice } from './experience';
+import { OwnModels } from './own-models';
 import { SiteBriefOutline, siteDimensionOfPath } from './outline';
 
 const dimLabel = (d: string | null) => SITE_DIMENSIONS.find((x) => x.key === d)?.label ?? 'Opening';
@@ -226,6 +227,7 @@ export function SiteInterview({ slug }: { slug: string }) {
               </div>
             )}
             <ExperienceChoice slug={slug} value={brief.experience} disabled={busy} className="mb-3" />
+            {brief.experience === 'webgl' && <OwnModels slug={slug} className="mb-3" />}
             <form onSubmit={(e) => { e.preventDefault(); send(draft); }} className={cn('overflow-hidden rounded-lg border bg-card shadow-[var(--shadow-sm)] transition-colors focus-within:border-foreground/50', voice.listening ? 'border-danger/40' : 'border-border-strong')}>
               {voice.listening && <Listening d={dictate} />}
               {assets.length > 0 && <AssetChips slug={slug} assets={assets} className="border-b border-border px-3 py-2.5" />}

@@ -21,8 +21,8 @@ import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  CINEMATIC_EFFECTS, MEDIA_REF, MODEL_KEY, MOTION_EFFECTS, SECTION_TONES, SITE_PATH, STYLES, VIDEO_KEY, styleOf, styleOfEffect, blockCatalogText, blockProblems, contrastIssues, planBlockSchema, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
-  type PlanBlock, type PlanPage, type Style, type PlanSection, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference,
+  CINEMATIC_EFFECTS, MEDIA_REF, MODEL_FINISHES, MODEL_KEY, MOTION_EFFECTS, modelRefs, SECTION_TONES, SITE_PATH, STYLES, VIDEO_KEY, styleOf, styleOfEffect, blockCatalogText, blockProblems, contrastIssues, planBlockSchema, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
+  type PlanBlock, type PlanPage, type Style, type PlanSection, type SiteAsset, type SiteBrief, type SiteLook, type SiteModel, type SitePlan, type SiteReference,
 } from 'studio-shared';
 import { CHART_ADAPTERS, chartProblem, type ChartRow } from '../../../sitekit/src/kit/charts/adapters.ts';
 import { abort, costStopped, def, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from '../agent.ts';
@@ -43,7 +43,9 @@ import { libraryOn, matchBar, matchDesign, reuseFamily } from './library-match.t
 import { chooseFamily, designRules, directionFromSite, directionText, drawDirection, familyForContent, familyOf, fingerprintOf, history, hueName, isCream, readFullDirection, recentLooks, writeDirection, type Direction } from './seed.ts';
 import { sectionFile } from './generate.ts';
 import { checkOptions } from './style.ts';
-import { dropModel, prepareModel, readModels, searchModels, type ModelCandidate } from './model-source.ts';
+import { aiCandidate, dropModel, prepareModel, readModels, searchModels, type ModelCandidate } from './model-source.ts';
+import { lookAtModel, modelDetailsSchema, setModelDetails, type Picture } from './model-details.ts';
+import { meshyOn, meshyStart, sketchfabOn } from './remote-models.ts';
 import { dropVideo, prepareVideo, readVideos, searchClips, videoSearchOn, type Candidate as Clip } from './video-source.ts';
 
 const CONTENT_MODEL = 'claude-sonnet-5-5';
@@ -182,23 +184,56 @@ function depthProblems(p: PlanPage, plan: SitePlan): string[] {
   return out;
 }
 
-/** A WebGL site's 3D models: chosen (by key). */
-type Models = { chosen: Set<string> };
+/** A WebGL site's 3D models: chosen (by key), and what Studio knows of each once it is prepared. */
+type Models = { chosen: Set<string>; records: () => SiteModel[] };
 
-/** How a WebGL page uses its scenes: models that exist, one per model section, a scroll scene once a site. */
+/** The effects that show one chosen model, given in the section's media. */
+const ONE_MODEL = ['model-3d', 'product-hero', 'product-viewer', 'model-configure', 'model-tour', 'model-explode'];
+const ITEMS_MODEL = ['model-lineup', 'model-compare'];
+const SCENES_3D = ['scene-3d', 'model-3d', 'scene-scroll', ...ONE_MODEL, ...ITEMS_MODEL, 'material-study'];
+
+const itemRecords = (s: PlanSection) => (Array.isArray(s.copy.items) ? s.copy.items : []).map((it) => (typeof it === 'object' ? it : { title: it }));
+
+/** How a WebGL page uses its 3D: models that exist, the right number of them for each piece, the once-a-site moments. */
 function webglProblems(p: PlanPage, plan: SitePlan, models: Models): string[] {
   const out: string[] = [];
+  const recs = new Map(models.records().map((m) => [m.key, m]));
   let scenes = 0;
   p.sections.forEach((s, i) => {
-    const refs = s.media.filter((m) => m.startsWith('model:'));
-    for (const r of refs) if (!models.chosen.has(r.slice(6))) out.push(`"${s.id}": ${r} hasn't been chosen: call choose_model with a model you looked at (chosen so far: ${[...models.chosen].map((k) => `model:${k}`).join(', ') || 'none'})`);
-    if (hasMove(s, 'model-3d') && refs.length !== 1) out.push(`"${s.id}": a model-3d section shows exactly one model: in its media`);
+    const media = s.media.filter((m) => m.startsWith('model:'));
+    for (const r of modelRefs(s)) if (!models.chosen.has(r.replace(/^model:/, ''))) out.push(`"${s.id}": ${r} hasn't been chosen: call choose_model with a model you looked at (chosen so far: ${[...models.chosen].map((k) => `model:${k}`).join(', ') || 'none'})`);
+    const one = ONE_MODEL.filter((m) => hasMove(s, m));
+    if (one.length > 1) out.push(`"${s.id}": one 3D piece a section (${one.join(', ')})`);
+    if (one.length && media.length !== 1) out.push(`"${s.id}": ${one[0]} shows exactly one model: in its media`);
+    if (media.length && !one.length && !hasMove(s, 'scene-scroll')) out.push(`"${s.id}": a model in the media shows through model-3d, product-viewer, product-hero, model-configure, model-tour, model-explode or scene-scroll: add one to its motion`);
     if (hasMove(s, 'scene-scroll') && i === 0) out.push(`"${s.id}": a scene-scroll never opens a page`);
-    if (refs.length && !hasMove(s, 'model-3d') && !hasMove(s, 'scene-scroll')) out.push(`"${s.id}": a model shows through model-3d or scene-scroll: add one to its motion`);
-    if (['scene-3d', 'model-3d', 'scene-scroll'].some((m) => hasMove(s, m))) scenes++;
+    if (hasMove(s, 'product-hero') && i !== 0) out.push(`"${s.id}": product-hero opens a page: make it the first section`);
+    const m = media[0] ? recs.get(media[0].slice(6)) : undefined;
+    if (m && hasMove(s, 'model-tour') && m.hotspots.length < 2) out.push(`"${s.id}": model-tour walks round the model's hotspots: give model:${m.key} two or more with set_model_details`);
+    if (m && hasMove(s, 'model-configure') && !m.materials.some((x) => x.area) && m.looks.length < 2) out.push(`"${s.id}": model-configure needs parts to change (set_model_details parts) or two or more looks on model:${m.key}`);
+    if (m && hasMove(s, 'model-explode') && m.meshes < 3) out.push(`"${s.id}": model:${m.key} has ${m.meshes} separate part${m.meshes === 1 ? '' : 's'}; an exploded view needs three or more (look_at_model says how many)`);
+    if (ITEMS_MODEL.some((x) => hasMove(s, x)) || hasMove(s, 'material-study')) {
+      const items = itemRecords(s);
+      const [lo, hi] = hasMove(s, 'model-compare') ? [2, 3] : hasMove(s, 'material-study') ? [3, 6] : [2, 8];
+      const what = hasMove(s, 'model-compare') ? 'model-compare' : hasMove(s, 'material-study') ? 'material-study' : 'model-lineup';
+      if (items.length < lo || items.length > hi) out.push(`"${s.id}": ${what} takes ${lo} to ${hi} copy.items`);
+      if (what !== 'material-study') {
+        items.forEach((it, k) => {
+          if (!it.model) out.push(`"${s.id}": copy.items[${k}] needs "model": "model:<key>"`);
+          const rec = it.model ? recs.get(String(it.model).replace(/^model:/, '')) : undefined;
+          if (rec && it.look && !rec.looks.some((l) => l.name === it.look)) out.push(`"${s.id}": copy.items[${k}] wears look "${it.look}", which model:${rec.key} doesn't have (${rec.looks.map((l) => `"${l.name}"`).join(', ') || 'none set: set_model_details looks'})`);
+        });
+      } else {
+        items.forEach((it, k) => {
+          if (!it.finish || !(MODEL_FINISHES as readonly string[]).includes(String(it.finish))) out.push(`"${s.id}": copy.items[${k}].finish is one of ${MODEL_FINISHES.join(', ')}`);
+          if (!/^#[0-9a-fA-F]{6}$/.test(String(it.color ?? ''))) out.push(`"${s.id}": copy.items[${k}].color is a colour as #rrggbb`);
+        });
+      }
+    }
+    if (SCENES_3D.some((x) => hasMove(s, x))) scenes++;
   });
-  if (scenes > 2) out.push(`${scenes} 3D scenes on one page: two at most, so each one lands and the page stays fast`);
-  if (siteCount(p, plan, 'scene-scroll') > 1) out.push('a scene-scroll is once on the whole site');
+  if (scenes > 3) out.push(`${scenes} 3D sections on one page: three at most, with calm ones between, so each lands and the page stays fast`);
+  for (const once of ['scene-scroll', 'model-tour', 'model-explode']) if (siteCount(p, plan, once) > 1) out.push(`a ${once} is once on the whole site`);
   return out;
 }
 
@@ -410,21 +445,24 @@ function chooseVideo(ctx: Ctx, key: string, clip: string, alt: string, scroll = 
   return reply({ ok: true, use: `video:${key}`, chosen: [...cinema.clips.chosen] });
 }
 
-/** Poly Haven models for a query, each shown by its render. */
+/** Models for a query from every source Studio has (the person's own first), each shown by its picture. */
 async function findModels(ctx: Ctx, query: string) {
   const gl = ctx.gl!;
   lane('content', 'working', `Looking for 3D models: ${query.slice(0, 60)}`);
   let list: ModelCandidate[];
   try {
-    list = await searchModels(query, 8);
+    list = await searchModels(query, 8, ctx.slug);
   } catch (e) {
     return reply(`The search failed (${(e as Error).message}). Try once more, or draw the moment in code: scene-3d.`, true);
   }
-  if (!list.length) return reply(`No 3D models for "${query}". Poly Haven has furniture, props, food, plants, tools, lighting, nature and industrial objects; for anything else, draw the moment in code with scene-3d.`);
+  if (!list.length) return reply(`No 3D models for "${query}". Try the object's plainer name; for anything else, draw the moment in code with scene-3d.`);
   const shown = await Promise.all(list.map(async (c) => {
     gl.seen.set(c.id, c);
-    const head = { type: 'text' as const, text: `${c.id}: ${c.name}, ${c.polycount.toLocaleString('en')} triangles (tags: ${c.tags.join(', ')})` };
+    const facts = [c.polycount ? `${c.polycount.toLocaleString('en')} triangles` : '', c.note ?? '', c.licence === 'own' ? '' : c.licence, c.tags.length ? `tags: ${c.tags.join(', ')}` : ''].filter(Boolean).join('; ');
+    const head = { type: 'text' as const, text: `${c.id}: ${c.name}${facts ? ` (${facts})` : ''}` };
     try {
+      if (!c.thumb) throw new Error('no picture');
+      if (!/^https?:/.test(c.thumb)) return [head, { type: 'image' as const, data: readFileSync(c.thumb).toString('base64'), mimeType: 'image/webp' }];
       const r = await fetch(c.thumb, { signal: AbortSignal.timeout(10_000), headers: { 'User-Agent': 'CodeCraftStudio-SiteBuilder/1.0' } });
       if (!r.ok) throw new Error(String(r.status));
       const type = (r.headers.get('content-type') ?? '').split(';')[0].trim();
@@ -434,6 +472,58 @@ async function findModels(ctx: Ctx, query: string) {
     }
   }));
   return { content: shown.flat(), isError: false };
+}
+
+const pictures = (list: Picture[]) => list.flatMap((p) => [{ type: 'text' as const, text: p.label }, { type: 'image' as const, data: p.data.toString('base64'), mimeType: p.mime }]);
+
+/** A chosen model, looked at closely: its views gridded for placing hotspots, each material lit, its own variants. */
+async function lookAtModelTool(ctx: Ctx, key: string) {
+  const gl = ctx.gl!;
+  await gl.preparing.get(key);
+  if (gl.failed.has(key)) return reply(`model:${key} couldn't be prepared (${gl.failed.get(key)!.slice(0, 160)}): choose another.`, true);
+  try {
+    const r = await lookAtModel(ctx.slug, key);
+    lane('content', 'working', `Looking closely at model:${key}`);
+    return { content: [{ type: 'text' as const, text: r.text }, ...pictures(r.pictures)], isError: false };
+  } catch (e) {
+    return reply((e as Error).message, true);
+  }
+}
+
+/** Names a model's parts, gives it looks and pins its hotspots; shows where they landed. */
+async function setModelDetailsTool(ctx: Ctx, key: string, details: unknown) {
+  const gl = ctx.gl!;
+  await gl.preparing.get(key);
+  const parsed = modelDetailsSchema.safeParse(details);
+  if (!parsed.success) return reply(zodWhy(parsed.error), true);
+  const r = await setModelDetails(ctx.slug, key, parsed.data);
+  if (!r.ok) return reply(`Not saved. ${r.problems.join('; ')}`, true);
+  lane('content', 'working', `Set up model:${key}: ${r.model?.looks.length ?? 0} looks, ${r.model?.hotspots.length ?? 0} hotspots`);
+  return { content: [{ type: 'text' as const, text: `Saved. Check the pictures: each hotspot's dot should sit on the feature it names (pick again where one doesn't), and each look should read as its name. Looks by name: ${r.model?.looks.map((l) => `"${l.name}"`).join(', ') || 'none'}.` }, ...pictures(r.pictures)], isError: false };
+}
+
+/** Starts a model made from one of the person's photos (Meshy), prepared in the background like any other. */
+async function modelFromPhoto(ctx: Ctx, key: string, asset: string, alt: string) {
+  const gl = ctx.gl!;
+  if (!MODEL_KEY.test(key)) return reply('The key is short, lower case, with dashes: "boot", "lamp".', true);
+  const a = ctx.assets.find((x) => x.key === asset && x.kind === 'photo');
+  if (!a) return reply(`"${asset}" isn't one of the person's photos (${ctx.assets.filter((x) => x.kind === 'photo').map((x) => x.key).join(', ') || 'none'}).`, true);
+  if (!alt.trim()) return reply('Say what the model shows, in a plain line (alt).', true);
+  const file = path.join(specDir(ctx.slug), 'assets', a.file);
+  const mime = a.file.endsWith('.png') ? 'image/png' : a.file.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+  gl.models.chosen.add(key);
+  gl.failed.delete(key);
+  const job = meshyStart(readFileSync(file), mime)
+    .then((task) => prepareModel(ctx.slug, key, aiCandidate(task, a.label || alt), { alt: alt.trim() }))
+    .then((m) => emit({ type: 'note', text: `Made the 3D model model:${key} from ${a.label || asset} (${Math.round(m.bytes / 1024)} KB)` }))
+    .catch((e) => {
+      gl.failed.set(key, (e as Error).message);
+      gl.models.chosen.delete(key);
+      log(`model ${key}: ${(e as Error).message}`);
+    });
+  gl.preparing.set(key, job);
+  lane('content', 'working', `Making a 3D model from a photo: ${alt.trim().slice(0, 50)}`);
+  return reply({ ok: true, use: `model:${key}`, note: 'It takes a minute or three: go on planning; look_at_model waits for it.' });
 }
 
 /** Takes a model for this site under a key, and starts preparing its GLB while the plan goes on. */
@@ -474,8 +564,11 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void }): An
     def(tool('choose_video', 'Takes a clip you looked at for this site, as video:<key>. scroll: true for the clip a scroll-video plays.', { key: z.string(), clip: z.string(), alt: z.string(), scroll: z.boolean().optional() }, async ({ key, clip, alt, scroll }) => chooseVideo(ctx, key, clip, alt, scroll))),
   ] : [];
   const webgl: AnyTool[] = ctx.gl ? [
-    def(tool('find_models', 'Searches Poly Haven\'s free 3D models (furniture, props, food, plants, tools, lighting, nature) and shows you each one. A model you haven\'t seen can\'t be chosen.', { query: z.string() }, async ({ query }) => findModels(ctx, query))),
+    def(tool('find_models', `Searches 3D models and shows you each one: the business's own uploads first, then curated product models (a sneaker, sofas, chairs, lamps), Poly Haven's free models (furniture, props, food, plants, tools, lighting)${sketchfabOn() ? ' and Sketchfab' : ''}. A model you haven't seen can't be chosen.`, { query: z.string() }, async ({ query }) => findModels(ctx, query))),
     def(tool('choose_model', 'Takes a 3D model you looked at for this site, as model:<key>.', { key: z.string(), id: z.string(), alt: z.string() }, async ({ key, id, alt }) => chooseModel(ctx, key, id, alt))),
+    def(tool('look_at_model', 'Shows a chosen model closely, once it is prepared: its five views with a grid (for placing hotspots), each material lit in turn (which part is which), its own colourways, how many separate parts it has.', { key: z.string() }, async ({ key }) => lookAtModelTool(ctx, key))),
+    def(tool('set_model_details', 'Gives a chosen model what the showroom pieces use: parts (a material and what it is: "upper"), looks (colourways: one of its own variants, or parts painted with a colour and a finish), and hotspots (features picked on a view: x and y across it, 0 to 1). Shows where they landed.', { key: z.string(), details: OBJECT }, async ({ key, details }) => setModelDetailsTool(ctx, key, details))),
+    ...(meshyOn() ? [def(tool('model_from_photo', 'Makes a 3D model from one of the person\'s own product photos (a minute or three, and it costs): use it for their real product when no model of it exists. The photo should show the product alone, whole, on a plain background.', { key: z.string(), asset: z.string(), alt: z.string() }, async ({ key, asset, alt }) => modelFromPhoto(ctx, key, asset, alt)))] : []),
   ] : [];
   return [
     ...cinematic,
@@ -941,7 +1034,7 @@ async function contentAgent(ctx: Ctx) {
   // a site rebuilt as it is has no family to name the moves
   const moves = ctx.follow ? `The motion moves there are: ${MOTION_EFFECTS.join(', ')}.` : '';
   const clips = ctx.style === 'cinematic' ? (videoSearchOn() ? 'This site is cinematic: find and choose its clips (find_videos, choose_video) as you plan the pages.' : 'This site is cinematic, but video search isn\'t set up here: make its moving moments from photographs (parallax-layers).')
-    : ctx.style === 'webgl' ? 'This site is 3D WebGL: its 3D moments are drawn live. Where a real object tells the story, find and choose a 3D model (find_models, choose_model); otherwise a scene is drawn in code (scene-3d).'
+    : ctx.style === 'webgl' ? 'This site is 3D WebGL: its 3D moments are drawn live. Where real products tell the story, find and choose 3D models (find_models, choose_model), look at each (look_at_model) and set its parts, looks and hotspots (set_model_details) before the pages that show it; otherwise a scene is drawn in code (scene-3d).'
     : ctx.style === 'depth' ? 'This site is 3D Parallax: plan its depth moments (depth-scene, depth-dolly, card-stack-3d, carousel-3d, type-3d, tilt-reveal, depth-floor) as you write the pages.'
     : '';
   const text = [dataBlock('brief', briefText(ctx.brief)), industryNotes(ctx.brief), `<uploads>\n${assetList(own)}\n</uploads>`, clips, fromSite, ctx.family ? familyForContent(ctx.family) : '', moves, ctx.follow ? 'Plan this website: set_shell, then put_page for every page, home first, then done.' : 'Plan this website: look at the photographs you might use, then set_shell, then put_page for every page, home first, then done.'].filter(Boolean).join('\n\n');
@@ -1088,7 +1181,7 @@ async function main() {
     composed: readComposed(slug), composing: new Map(), recompose: new Set(), pieces: new Map(), check: null, types: null,
     reference, follow, ingested: readIngested(slug),
     style: styleOf(brief),
-    gl: styleOf(brief) === 'webgl' ? { models: { chosen: new Set(readModels(slug).map((m) => m.key)) }, seen: new Map(), preparing: new Map(), failed: new Map() } : null,
+    gl: styleOf(brief) === 'webgl' ? { models: { chosen: new Set(readModels(slug).map((m) => m.key)), records: () => readModels(slug) }, seen: new Map(), preparing: new Map(), failed: new Map() } : null,
     cinema: styleOf(brief) === 'cinematic' ? { clips: { chosen: new Set(readVideos(slug).map((v) => v.key)), scroll: new Set(readVideos(slug).filter((v) => v.files.scrub).map((v) => v.key)) }, seen: new Map(), preparing: new Map(), failed: new Map() } : null,
     // a run from the start on a rebuilt site begins clean, so nothing of an earlier read stays
     plan: (reference && mode === 'build' ? null : existing) ?? sitePlanSchema.parse({ forms: brief.contact.forms.map((f) => siteFormSchema.parse(f)) }),
@@ -1156,7 +1249,7 @@ async function main() {
     for (const v of readVideos(slug)) if (!used.has(v.key)) dropVideo(slug, v.key);
   }
   if (ctx.gl && !errors.length) {
-    const used = new Set(ctx.plan.pages.flatMap((p) => p.sections.flatMap((s) => s.media)).filter((m) => m.startsWith('model:')).map((m) => m.slice(6)));
+    const used = new Set(ctx.plan.pages.flatMap((p) => p.sections.flatMap(modelRefs)).map((m) => m.replace(/^model:/, '')));
     for (const m of readModels(slug)) if (!used.has(m.key)) dropModel(slug, m.key);
   }
   const warnings = ctx.plan.pages.reduce((n, p) => n + p.sections.filter((s) => s.samples.length).length, 0);

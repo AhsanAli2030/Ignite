@@ -30,7 +30,10 @@ export type CheckCtx = {
 export const STYLE_KIT: Record<Style, string[]> = {
   cinematic: ['BackgroundVideo', 'VideoBand', 'ParallaxLayers', 'ScrollVideo', 'SiteVideos', 'SiteVideo'],
   depth: ['DepthScene', 'DepthDolly', 'TiltReveal', 'CardStack3D', 'Carousel3D', 'Type3D', 'DepthFloor'],
-  webgl: ['Scene3D', 'Model3D', 'SceneSection', 'SiteModels', 'SiteModel', 'Scene3DPreset'],
+  webgl: [
+    'Scene3D', 'Model3D', 'SceneSection', 'SiteModels', 'SiteModel', 'Scene3DPreset', 'SiteModelLook', 'SiteModelHotspot',
+    'ProductViewer', 'ProductHero', 'ProductLineup', 'LineupItem', 'Configurator3D', 'ConfigPart', 'ConfigColor', 'ModelTour', 'ExplodedView', 'Compare3D', 'CompareItem', 'MaterialStudy', 'MaterialSample',
+  ],
 };
 export const CINEMATIC_KIT = STYLE_KIT.cinematic;
 /** What a check needs to know of the site's style: given by checkOptions in style.ts. */
@@ -206,7 +209,7 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
   // the pieces that set their own (cinema) tone already make their words light: the canvas colour there is the dark one
   if (ctx.style && /<(?:VideoBand|ParallaxLayers|ScrollVideo|DepthScene|DepthDolly|SceneSection)\b/.test(live) && /\btext-canvas\b/.test(live)) reasons.push('On a VideoBand, ParallaxLayers, ScrollVideo, DepthScene, DepthDolly or SceneSection the words are already light (the cinema tone): use text-ink and text-muted, or no colour class, never text-canvas');
   // three.js is only ever reached through the kit's sealed pieces
-  if (/from\s+['"](?:three|@react-three\/[\w-]+)(?:\/[^'"]*)?['"]/.test(code)) reasons.push('three.js is drawn by the kit: use <Scene3D>, <Model3D> or <SceneSection> from @/kit');
+  if (/from\s+['"](?:three|@react-three\/[\w-]+)(?:\/[^'"]*)?['"]/.test(code)) reasons.push('three.js is drawn by the kit: use its pieces from @/kit (Scene3D, ProductViewer, ProductLineup …)');
   if (/\.html?['"]/.test(live) && /href=/.test(live)) reasons.push('Links go to the site\'s routes, not .html files');
 
   const client = USE_CLIENT.test(code);
@@ -301,7 +304,7 @@ function selfTest() {
   }
   // a cinematic site: its pieces and its clips, and no raw <video>; any other site is exactly as it was
   const cine: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'VideoBand']), style: 'cinematic', videoKeys: new Set(['hero']) };
-  const gl: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'Model3D', 'Scene3D']), style: 'webgl', modelKeys: new Set(['chair']) };
+  const gl: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'Model3D', 'Scene3D', 'ProductViewer', 'ProductLineup']), style: 'webgl', modelKeys: new Set(['chair', 'shoe']) };
   const cineCases: [string, CheckCtx, string, boolean, string?][] = [
     ['a chosen clip', cine, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:hero\"><h1>Hi</h1></VideoBand>;\n", true],
     ['a clip not chosen', cine, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:sea\"><h1>Hi</h1></VideoBand>;\n", false, 'no clip'],
@@ -313,6 +316,9 @@ function selfTest() {
     ['three.js imported directly', gl, "import { Mesh } from 'three';\nexport const A = () => null;\nexport const m = Mesh;\n", false, 'drawn by the kit'],
     ['a WebGL piece on another site', ctx, "import { Scene3D } from '@/kit';\nexport const A = () => <Scene3D preset=\"blob\" />;\n", false, 'The kit has no "Scene3D"'],
     ['a raw video on a WebGL site, as before', gl, 'export const A = () => <video src="/x.mp4" />;\n', true],
+    ['a viewer on a chosen model', gl, "import { ProductViewer } from '@/kit';\nexport const A = () => <ProductViewer model=\"model:shoe\" look=\"Street\" />;\n", true],
+    ['a lineup naming a model not chosen', gl, "import { ProductLineup } from '@/kit';\nexport const A = () => <ProductLineup items={[{ model: 'model:shoe', title: 'A' }, { model: 'model:boot', title: 'B' }]} />;\n", false, 'no 3D model'],
+    ['a showroom piece on another site', ctx, "import { ProductViewer } from '@/kit';\nexport const A = () => <ProductViewer model=\"model:shoe\" />;\n", false, 'The kit has no "ProductViewer"'],
     ['dark words on the cinema tone', gl, "import { SceneSection } from '@/kit';\nexport const A = () => <SceneSection preset=\"blob\"><h2 className=\"text-canvas\">Hi</h2></SceneSection>;\n", false, 'never text-canvas'],
   ];
   for (const [name, c, code, want, needle] of cineCases) {

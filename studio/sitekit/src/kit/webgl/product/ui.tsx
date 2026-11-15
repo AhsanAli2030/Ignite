@@ -36,7 +36,7 @@ export function useStateAttrs(ref: React.RefObject<HTMLElement | null>, ctl: Pro
   }, [ref, ctl]);
 }
 
-const chip = 'inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[color-mix(in_oklab,currentColor_22%,transparent)] bg-[color-mix(in_oklab,var(--canvas)_78%,transparent)] px-3 text-sm backdrop-blur-sm transition-colors hover:border-[color-mix(in_oklab,currentColor_55%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
+const chip = 'inline-flex min-h-9 items-center gap-1.5 rounded-button border border-[color-mix(in_oklab,currentColor_22%,transparent)] bg-[color-mix(in_oklab,var(--canvas)_78%,transparent)] px-3 text-sm backdrop-blur-sm transition-colors hover:border-[color-mix(in_oklab,currentColor_55%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 const tool = 'grid size-10 place-items-center rounded-full border border-[color-mix(in_oklab,currentColor_22%,transparent)] bg-[color-mix(in_oklab,var(--canvas)_78%,transparent)] backdrop-blur-sm transition-colors hover:border-[color-mix(in_oklab,currentColor_55%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 
 /** The colourways, as swatches: one on at a time. */
@@ -44,7 +44,8 @@ export function Swatches({ looks, active, onPick, label = 'Colourway', className
   if (!looks.length) return null;
   return (
     <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2', className)}>
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+      {/* the swatches are the product's own colours, not the site's */}
+      <div role="radiogroup" aria-label={label} data-fit-allow="" className="flex flex-wrap gap-2">
         {looks.map((l, i) => (
           <button
             key={l.name} type="button" role="radio" aria-checked={i === active} aria-label={l.name} title={l.name} onClick={() => onPick(i)}
@@ -148,10 +149,11 @@ export function ARButton({ model, className }: { model: SiteModel; className?: s
 /** The dots over the stage, one per hotspot; the canvas keeps each over its point. */
 export function HotspotDots({ ctl, hotspots, active, onPick }: { ctl: ProductControl; hotspots: SiteModelHotspot[]; active: string | null; onPick: (h: SiteModelHotspot) => void }) {
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+    // the dots only show where their point faces the camera: the features list is the way in for keys and screen readers
+    <div aria-hidden="true" data-fit-skip="" className="pointer-events-none absolute inset-0 overflow-hidden">
       {hotspots.map((h, i) => (
         <button
-          key={h.id} type="button" data-hidden="true" aria-label={h.title} title={h.title}
+          key={h.id} type="button" tabIndex={-1} data-hidden="true" title={h.title}
           ref={(el) => { if (el) ctl.dots.set(h.id, el); else ctl.dots.delete(h.id); }}
           onClick={() => onPick(h)}
           className={cn(
@@ -189,7 +191,7 @@ export function FeatureList({ hotspots, active, onPick, className }: { hotspots:
 /** "Drag to turn", until the visitor has. */
 export function Hint({ shown, children = 'Drag to turn' }: { shown: boolean; children?: ReactNode }) {
   return (
-    <span aria-hidden="true" className={cn('pointer-events-none absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-[color-mix(in_oklab,var(--canvas)_80%,transparent)] px-3 py-1.5 text-xs backdrop-blur-sm transition-opacity duration-500', shown ? 'opacity-100' : 'opacity-0')}>
+    <span aria-hidden="true" data-fit-skip="" className={cn('pointer-events-none absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-button bg-[color-mix(in_oklab,var(--canvas)_80%,transparent)] px-3 py-1.5 text-xs backdrop-blur-sm transition-opacity duration-500', shown ? 'opacity-100' : 'opacity-0')}>
       <Rotate3d className="size-3.5" aria-hidden="true" /> {children}
     </span>
   );

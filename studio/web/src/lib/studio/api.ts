@@ -297,6 +297,35 @@ export const useSite = (slug: string, live = false, enabled = true) =>
 export const useSiteOutbox = (slug: string, enabled = true) =>
   useQuery({ queryKey: siteKeys.outbox(slug), queryFn: () => call<OutboxMessage[]>(`/projects/${slug}/site/outbox`), enabled, refetchInterval: enabled ? 5000 : false });
 
+export type OwnModelView = { key: string; label: string; bytes: number };
+
+/** A WebGL site's own 3D models (.glb): the person's products. */
+export const useOwnModels = (slug: string, enabled = true) =>
+  useQuery({ queryKey: ['studio', 'own-models', slug], queryFn: () => call<OwnModelView[]>(`/projects/${slug}/site/own-models`), enabled });
+
+export function useUploadOwnModel(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ file, label = '' }: { file: File; label?: string }) => {
+      const body = new FormData();
+      body.set('file', file); body.set('label', label);
+      const res = await authed(`${BASE}/projects/${slug}/site/own-models`, { method: 'POST', body });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((out as { message?: string }).message ?? 'That model couldn’t be uploaded');
+      return out as OwnModelView;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['studio', 'own-models', slug] }),
+  });
+}
+
+export function useRemoveOwnModel(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (key: string) => call<{ ok: true }>(`/projects/${slug}/site/own-models/${key}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['studio', 'own-models', slug] }),
+  });
+}
+
 /** Uploads a logo or photo (multipart). */
 export function useUploadAsset(slug: string) {
   const qc = useQueryClient();

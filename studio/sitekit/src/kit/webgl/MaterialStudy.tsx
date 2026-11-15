@@ -56,7 +56,7 @@ function Sample({ e, ready }: { e: { item: MaterialSample; el: React.RefObject<H
         ref={e.el} tabIndex={0} aria-label={`${e.item.title}, ${label.toLowerCase()}. Move over it to light it; drag to turn it.`}
         className="relative aspect-square cursor-grab touch-pan-y select-none overflow-hidden rounded-site bg-[color-mix(in_oklab,var(--surface)_70%,var(--canvas))] outline-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-accent"
       >
-        <span aria-hidden="true" className={cn('absolute inset-[18%] rounded-[28%] transition-opacity duration-700', ready && 'opacity-0')} style={{ background: `radial-gradient(circle at 35% 30%, color-mix(in oklab, ${e.item.color} 72%, white), ${e.item.color} 62%, color-mix(in oklab, ${e.item.color} 70%, black))` }} />
+        <span aria-hidden="true" data-fit-allow="" className={cn('absolute inset-[18%] rounded-[28%] transition-opacity duration-700', ready && 'opacity-0')} style={{ background: `radial-gradient(circle at 35% 30%, color-mix(in oklab, ${e.item.color} 72%, white), ${e.item.color} 62%, color-mix(in oklab, ${e.item.color} 70%, black))` }} />
       </div>
       <figcaption className="mt-4">
         <span className="block font-heading text-lg leading-snug">{e.item.title}</span>

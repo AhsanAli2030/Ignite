@@ -117,7 +117,7 @@ export function Configurator3D({ model, parts, colors = DEFAULT_COLORS, price, c
       setTimeout(() => setCopied(false), 2200);
     } catch { /* the address bar has it */ }
   };
-  const pill = (on: boolean) => cn('inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent', on ? 'border-ink bg-ink text-canvas' : 'border-[color-mix(in_oklab,currentColor_25%,transparent)] hover:border-[color-mix(in_oklab,currentColor_60%,transparent)]');
+  const pill = (on: boolean) => cn('inline-flex min-h-9 items-center gap-1.5 rounded-button border px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent', on ? 'border-ink bg-ink text-canvas' : 'border-[color-mix(in_oklab,currentColor_25%,transparent)] hover:border-[color-mix(in_oklab,currentColor_60%,transparent)]');
 
   return (
     <div className={cn('grid gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(18rem,1fr)] lg:items-start', className)}>
@@ -147,7 +147,7 @@ export function Configurator3D({ model, parts, colors = DEFAULT_COLORS, price, c
             <div className="mt-3 flex flex-wrap gap-2">
               {looks.map((l, i) => (
                 <button key={l.name} type="button" aria-pressed={build.start === i} onClick={() => setBuild({ start: i, parts: {} })} className={pill(build.start === i)}>
-                  <span aria-hidden="true" className="size-3.5 rounded-full border border-[color-mix(in_oklab,currentColor_25%,transparent)]" style={{ background: l.swatch }} /> {l.name}
+                  <span aria-hidden="true" data-fit-allow="" className="size-3.5 rounded-full border border-[color-mix(in_oklab,currentColor_25%,transparent)]" style={{ background: l.swatch }} /> {l.name}
                 </button>
               ))}
             </div>
@@ -160,7 +160,7 @@ export function Configurator3D({ model, parts, colors = DEFAULT_COLORS, price, c
           return (
             <fieldset key={p.material}>
               <legend className="text-sm font-medium capitalize">{label(p)}</legend>
-              <div role="radiogroup" aria-label={`${label(p)} colour`} className="mt-3 flex flex-wrap gap-2">
+              <div role="radiogroup" aria-label={`${label(p)} colour`} data-fit-allow="" className="mt-3 flex flex-wrap gap-2">
                 {pc.map((c) => (
                   <button
                     key={c.hex} type="button" role="radio" aria-checked={v.color === c.hex} aria-label={c.name} title={c.name} onClick={() => set(p.material, { color: c.hex })}

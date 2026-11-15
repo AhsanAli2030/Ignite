@@ -202,6 +202,33 @@ export class ProjectsController {
     createReadStream(abs).pipe(res);
   }
 
+  /** A WebGL site's own 3D models (.glb): the person's products, which the Plan uses first. */
+  @Get(':slug/site/own-models')
+  async ownModels(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    return this.sites.ownModels(await this.site(user, slug)).map(({ key, label, bytes }) => ({ key, label, bytes }));
+  }
+
+  @Post(':slug/site/own-models')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 48 * 1024 * 1024, files: 1 } }))
+  async addOwnModel(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @UploadedFile() file: { originalname: string; size: number; buffer: Buffer } | undefined, @Body() body: Record<string, unknown>) {
+    return this.sites.addOwnModel(await this.site(user, slug), file, body ?? {});
+  }
+
+  @Delete(':slug/site/own-models/:key')
+  async removeOwnModel(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string) {
+    return this.sites.removeOwnModel(await this.site(user, slug), key);
+  }
+
+  /** One of Studio's renders of a chosen model, from a fixed view. */
+  @Get(':slug/site/models/:key/views/:view')
+  async modelView(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Param('view') view: string, @Res() res: Response) {
+    const abs = this.sites.modelView(await this.site(user, slug), key, view);
+    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-cache');
+    createReadStream(abs).pipe(res);
+  }
+
   /** A WebGL site's chosen 3D model, by its render (the model is prepared while the Plan runs). */
   @Get(':slug/site/models/:key/poster')
   async modelPoster(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Res() res: Response) {
