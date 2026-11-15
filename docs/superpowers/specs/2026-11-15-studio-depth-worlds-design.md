@@ -117,15 +117,47 @@ seed, and from each site choosing its own world, reveal, camera and air.
   - the cinema-tone rule covers the new pieces;
   - 8 new self-tests (69 in all).
 
-## Verified
-See the "Verified" notes in the commit messages of this branch. In short:
-- Builder, kit, API and web typecheck; the checker self-test passes 69.
-- `kit:fit --pages /kit/depth`: the first run found 222 misfits in five groups, all fixed. They were:
+## Verified (2026-11-15, replica)
+- **Typecheck and self-test:** builder, kit, API and web typecheck; the checker self-test passes 69 cases.
+- **`kit:fit --pages /kit/depth`:** everything fits (19 looks, desktop and phone, still / no-JS / motion; all 13 planted
+  misfits caught). The first run found 222 misfits in five groups, all fixed:
   - a zoom's closing words measured before you arrive;
   - a curved fly-through scrolling the page sideways;
-  - a magazine-cover title measured against the subject that covers it on purpose;
-  - a lead line over a landscape's mid-distance ridges;
+  - a cover title measured against the subject that covers it on purpose;
+  - a lead line over a landscape's ridges;
   - motes whose still frame depended on the time.
-- The picture studio took 16–27 s a photo on four photos, with clean cut-outs on the portrait, the headphones and the
-  valley; the forest correctly has none. Parts were rendered for the camera (5) and the sofa (3), and a 48-frame turn of
-  the shoe (1.3 MB desktop, 0.5 MB phone).
+  Type3D's new modes failed once while two site builds loaded the machine, and passed when re-run.
+- **Interaction checks (14, all pass):**
+  - parts separate, their cards light in order, the leader line draws, and the parts close up again;
+  - a turn draws new frames;
+  - a zoom grows twentyfold and its words arrive;
+  - a track reaches its last panel, and a panel focused by keyboard scrolls into view;
+  - a landscape leans to the pointer and parts with the scroll;
+  - reduced motion is still;
+  - a phone page never scrolls sideways.
+
+  They found two kit bugs:
+  - The scroll target was only on the moving layout, so pieces followed the page's scroll.
+  - motion handed opacity to a native ScrollTimeline that ignored the piece's offsets.
+- **Picture studio:** 16–27 s a photo on four photos. The portrait, the headphones and the valley have clean cut-outs;
+  the forest correctly has none.
+- **Model studio:**
+  - parts for the camera (5) and the sofa (3);
+  - single-mesh models split into their pieces: the BoomBox into 3, the shoe into 8;
+  - a 48-frame turn of the shoe, cropped to its sweep (1.3 MB desktop, 0.5 MB phone).
+- **Three sites built end to end by the replica Studio from interview briefs, each a different world** (driver:
+  scratchpad `depth3/`):
+  - **Corrie Bothies** (guided hill days):
+    - a paper-cut drawn Cairngorms at dusk with fog, a curved fly-through of the bothies and a sideways track of
+      the routes;
+    - a Studio change request then gave the fly-through and the track the world's drawn scenery.
+  - **Halden Audio** (a repairable radio):
+    - an engineer's-drawing design;
+    - the radio taken apart into aerial, case and handle with a leader line to each card, and turned by the scroll.
+    - The first plan had no breakdown, because the model was one mesh. After the island split, a re-plan chose
+      parts-breakdown.
+  - **Isla Venn** (portraits):
+    - a cover with the sitter cut out in front of her name;
+    - a sideways track of portraits, a dive through four pictures, a photo scene, a coverflow and a shatter.
+  - The three older depth sites (ateliernord, kumoryokan, glasshouseco) were refreshed onto the new kit and still typecheck.
+- **Not run live:** the gyroscope on a real phone (it needs a device, and it is never offered inside Studio's preview).
