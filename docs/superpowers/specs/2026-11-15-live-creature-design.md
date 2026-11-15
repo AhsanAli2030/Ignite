@@ -136,7 +136,7 @@ No mock seam and no API: the creature is driven by signals the pages already pro
 
 Built: on Home and in the workspace Gather takes Cinder's place through `hooks/use-cinder.ts`, with Cinder as the fallback. Checks: `e2e/tests/creature.spec.ts` (project `creature`, 14 tests) and the sweep of every product screen `e2e/tests/shots/creature-sweep.spec.ts` (61 tests).
 
-**Raised with the person: screens where Gather does not fit.** It needs about 100 px above what it stands on. These screens have less, and no perch offset fixes them, so "it never covers text or a control" does not hold there yet. The sweep expects exactly these to fail one named check, with the reason in the spec file, and turns red the day one fits:
+**Screens where Gather did not fit (as found by the sweep; since fixed by "Tight spots" below).** At full size it needs about 100 px above what it stands on. These screens have less, and no perch offset fixes them, so it covered something there:
 
 | Screen | Sizes | What Gather covers |
 |--------|-------|--------------------|
@@ -146,9 +146,9 @@ Built: on Home and in the workspace Gather takes Cinder's place through `hooks/u
 | Website Brief | 1440 wide | the Home node's words (the question note is 44 px under it) |
 | Conversation folded to its rail | 1440 wide | 4 px of its hit box over brief text (rail 40 px wide, Gather 80) |
 
-Also seen, not failing a check: Build with the current page in the middle of a column covers the node above it; on Brief ready, Built and App live its head overlaps an empty part of the card above the composer.
+Also seen then, not failing a check: Build with the current page in the middle of a column covered the node above it (the same rule now applies there); on Brief ready, Built and App live its head overlaps an empty part of the card above the composer (unchanged: no text or control is under it).
 
-Open decision: how Gather fits where there is no room. Options put to the person: it sinks behind the edge so only its head shows (the designer's pick), it shrinks to fit, or the layouts make room.
+The options put to the person: it sinks behind the edge so only its head shows (the designer's pick), it shrinks to fit, or the layouts make room. What was built is below; the sweep now has no expected failures, and every screen above passes its checks as written.
 
 To check by hand on a real GPU: in software rendering the page presents no frame for 150 to 460 ms right after the swap.
 
