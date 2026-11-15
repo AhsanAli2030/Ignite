@@ -90,7 +90,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     audience: () => !layer.hidden && !document.hidden,
     typing: () => { const a = document.activeElement as HTMLInputElement | null; return !!a?.matches?.(TEXT_FIELD) && !!a.value; },
   });
-  const L = stage.layout, size = M.spring({ value: 1, response: .3 });   // size: how big it is drawn, 1 to .7 (`sizeAt`)
+  const L = stage.layout, size = M.spring({ value: 1, response: .3 });   // size: how big it is drawn, 1 to .6 (`sizeAt`)
   /** The layout as the page sees it, at size `s`: the canvas's (at full size) scaled about the point it stands on. Everything outside the canvas reads the layout here; the hit box, in the canvas, reads `L`. */
   const lay = (s = size.value) => ({ w: L.bodyW * s, h: L.bodyH * s, unit: L.unit * s, rise: (L.ground - L.bodyY) * s, stand: (L.ground - L.bodyY + L.bodyH / 2) * s });
   /** What it takes up above an edge at size `s`. */
@@ -164,10 +164,10 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     for (const t of [trip, waiting, pending]) t?.res(false);
     trip = waiting = pending = null;
   };
-  const SIZES = [1, .9, .8, .7];
+  const SIZES = [1, .9, .8, .7, .6];
   /**
-   * The size at a spot `px` along el's edge: the largest of 1, .9, .8 and .7 at which its eyes show (`room - 6 >= peek * size`, the room measured for that size's footprint,
-   * standing where it would stand at that size), else .7; and the room there. A `kept` size stays until the room passes its threshold by 3 px (and only that size and the
+   * The size at a spot `px` along el's edge: the largest of 1, .9, .8, .7 and .6 at which its eyes show (`room - 6 >= peek * size`, the room measured for that size's footprint,
+   * standing where it would stand at that size), else .6; and the room there. A `kept` size stays until the room passes its threshold by 3 px (and only that size and the
    * next are measured: a bigger footprint never has more room than a smaller one).
    */
   function sizeAt(el: Element, px: number, chain: Element[], kept?: number) {
@@ -175,7 +175,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     const at = (s: number) => roomAt(spotX(r, px, s, c), r.top, foot(s), c.t, el), need = (s: number) => L.peek * s + 6;
     let i = kept === undefined ? 0 : SIZES.indexOf(kept), room = at(SIZES[i]);
     const start = i;
-    while (i < 3 && room < need(SIZES[i]) - slop) room = at(SIZES[++i]);
+    while (i < SIZES.length - 1 && room < need(SIZES[i]) - slop) room = at(SIZES[++i]);
     while (i === start && i > 0 && room >= need(SIZES[i - 1]) + slop) { const up = at(SIZES[i - 1]); if (up < need(SIZES[i - 1]) + slop) break; room = up; i--; }
     return { size: SIZES[i], room };
   }

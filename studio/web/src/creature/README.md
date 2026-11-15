@@ -24,7 +24,7 @@ in a hand). Never import `@/creature` from a product page or component: only the
 Where there is less room above the perch's top edge than its height (up to the nearest text or control, or the top of the window, less a 6 px gap), it sits lower by the difference and nothing of it is drawn under that edge: it stands behind the piece and looks over it, and never covers anything.
 The room is `roomAt` in `place.ts` (the same "text or a control" as `covered`); the cut is the layer's `clip-path`, the hit box is the part that shows, and `sink` in `live.ts` is the one spring that sinks and rises it (set, under reduced motion). A hop never lifts it above its room; carried, it is whole.
 `peek` is in `BodySize` (world units from the top of the body down through the bottom of its eyes, wide open; default all of it), and is `layout.peek` in px: how much must show for its eyes to be seen.
-If they would not at full size it is drawn smaller: the largest of 1, .9, .8 and .7 at which they show (`sizeAt`, the room measured for that footprint), else .7. `size` in `live.ts` is a spring (set, under reduced motion) scaling the canvas about the point it stands on, and `lay()` is the one place the page reads the body's layout at that size; in the air it is 1.
+If they would not at full size it is drawn smaller: the largest of 1, .9, .8, .7 and .6 at which they show (`sizeAt`, the room measured for that footprint), else .6. `size` in `live.ts` is a spring (set, under reduced motion) scaling the canvas about the point it stands on, and `lay()` is the one place the page reads the body's layout at that size; in the air it is 1.
 
 ## `CreatureBody`
 
