@@ -167,15 +167,15 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   const SIZES = [1, .9, .8, .7, .6];
   /**
    * The size at a spot `px` along el's edge: the largest of 1, .9, .8, .7 and .6 at which its eyes show (`room - 6 >= peek * size`, the room measured for that size's footprint,
-   * standing where it would stand at that size), else .6; and the room there. A `kept` size stays until the room passes its threshold by 3 px (and only that size and the
-   * next are measured: a bigger footprint never has more room than a smaller one).
+   * standing where it would stand at that size), else .6; and the room there. A `kept` size, and only that, stays until the room passes its threshold by 3 px (a size picked
+   * fresh needs the exact threshold); only that size and the next are measured: a bigger footprint never has more room than a smaller one.
    */
   function sizeAt(el: Element, px: number, chain: Element[], kept?: number) {
     const r = el.getBoundingClientRect(), c = clipOf(chain), slop = kept === undefined ? 0 : 3;
     const at = (s: number) => roomAt(spotX(r, px, s, c), r.top, foot(s), c.t, el), need = (s: number) => L.peek * s + 6;
     let i = kept === undefined ? 0 : SIZES.indexOf(kept), room = at(SIZES[i]);
     const start = i;
-    while (i < SIZES.length - 1 && room < need(SIZES[i]) - slop) room = at(SIZES[++i]);
+    if (room < need(SIZES[i]) - slop) while (i < SIZES.length - 1) { room = at(SIZES[++i]); if (room >= need(SIZES[i])) break; }
     while (i === start && i > 0 && room >= need(SIZES[i - 1]) + slop) { const up = at(SIZES[i - 1]); if (up < need(SIZES[i - 1]) + slop) break; room = up; i--; }
     return { size: SIZES[i], room };
   }
