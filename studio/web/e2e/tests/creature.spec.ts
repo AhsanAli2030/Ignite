@@ -143,6 +143,8 @@ test.describe('the creature takes over', () => {
     const delay = await delayChunks(page);
     await building(page, request);
     await isShown(page, CINDER);
+    // Cinder is on the page being made, at rest: where its hit box is now is where it stays (the workspace remounts as it loads, and Cinder walks to its work)
+    await expect.poll(() => page.evaluate(() => { const s = window.Kiln.cinder.live().state(); return s.mode === 'rest' && s.shown && !!(s.perch as Element | null)?.matches('.s-fm-node[data-state="firing"]'); }), { timeout: 15_000 }).toBe(true);
     const hit = (await bodyBox(page, CINDER_HIT))!;
     await page.mouse.move(hit.x + hit.width / 2, hit.y + hit.height / 2);
     await page.mouse.down();
@@ -184,9 +186,16 @@ test.describe('the creature takes over', () => {
 
   test('cross-fade: Cinder fades out as Gather fades in, never both drawn', async ({ page }) => {
     await page.addInitScript(() => {
-      const w = window as unknown as { __fade: { k: number; c: number }[] };
+      const w = window as unknown as { __fade: { k: number; c: number }[]; __runs: { cls: string; seconds: number; to: string }[] };
       let go = false;
       w.__fade = [];
+      w.__runs = [];
+      // whether a fade ran is read from the transitions the browser started, which no frame has to land in; the frames below are for the one thing a sparse set cannot get wrong
+      document.addEventListener('transitionrun', (e) => {
+        if (e.propertyName !== 'opacity') return;
+        const el = e.target as HTMLElement, cs = getComputedStyle(el), props = cs.transitionProperty.split(', '), i = props.findIndex((p) => p === 'opacity' || p === 'all');
+        w.__runs.push({ cls: el.className, seconds: parseFloat(cs.transitionDuration.split(', ')[i < 0 ? 0 : i]), to: el.style.opacity });
+      }, true);
       const tick = () => {
         const layer = document.querySelector('.k-creature-layer'), group = document.querySelector('.k-creature'), wrap = document.querySelector('.k-cinder-live');
         // the layer is seen unhidden in one frame and read from the next: a read in the frame it is shown would be the first style the layer ever has
@@ -199,11 +208,12 @@ test.describe('the creature takes over', () => {
     await page.goto('/');
     await isShown(page, CREATURE);
     await expect.poll(() => page.evaluate(() => { const f = (window as unknown as { __fade: { c: number }[] }).__fade; return f.length > 10 && f[f.length - 11].c >= 0.999; }), { timeout: 20_000 }).toBe(true);
-    const f = await page.evaluate(() => (window as unknown as { __fade: { k: number; c: number }[] }).__fade);
-    const full = f.findIndex((s) => s.c >= 0.999);
-    expect(full, 'the creature reaches 1').toBeGreaterThan(-1);
-    expect(f.slice(0, full).some((s) => s.c > 0.05 && s.c < 0.95), 'the creature passes through a value between 0.05 and 0.95 on its way in').toBe(true);
-    expect(f.some((s) => s.k > 0.05 && s.k < 0.95), 'Cinder passes through a value between 0.05 and 0.95 on its way out').toBe(true);
+    const { f, runs } = await page.evaluate(() => { const w = window as unknown as { __fade: { k: number; c: number }[]; __runs: { cls: string; seconds: number; to: string }[] }; return { f: w.__fade, runs: w.__runs }; });
+    // an opacity transition ran on each body: the creature's own (to 1), and Cinder's whole layer (to 0: its body's own fade is undone by Kiln a frame later, so only the layer's is a fade out)
+    const ran = (cls: string, to: string) => runs.some((r) => r.cls.split(' ').includes(cls) && r.seconds > 0 && r.to === to);
+    expect(ran('k-creature', '1'), `an opacity transition to 1 ran on the creature (runs: ${JSON.stringify(runs)})`).toBe(true);
+    expect(ran('k-cinder-layer', '0'), `an opacity transition to 0 ran on Cinder's layer (runs: ${JSON.stringify(runs)})`).toBe(true);
+    expect(f.findIndex((s) => s.c >= 0.999), 'the creature reaches 1').toBeGreaterThan(-1);
     expect(f.filter((s) => s.k > 0.5 && s.c > 0.5), 'samples with both above 0.5').toEqual([]);
   });
 
