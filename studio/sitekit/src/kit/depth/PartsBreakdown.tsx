@@ -250,7 +250,7 @@ export function PartsBreakdown({ model, scene, parts: own, whole: wholeSrc, item
 
   if (!on) {
     return (
-      <section data-tone={tone} data-depth="" className={cn('relative py-[clamp(4rem,10vh,7rem)]', className)} aria-label={heading ?? alt ?? ownAlt}>
+      <section ref={ref} data-tone={tone} data-depth="" className={cn('relative py-[clamp(4rem,10vh,7rem)]', className)} aria-label={heading ?? alt ?? ownAlt}>
         <div className="mx-auto grid w-full max-w-[84rem] items-center gap-10 px-[var(--gutter)] md:grid-cols-[1.2fr_1fr]">
           <div className="[container-type:inline-size]" role="img" aria-label={alt ?? ownAlt}>{Stage}</div>
           {Cards}

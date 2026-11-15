@@ -96,7 +96,7 @@ export function DepthTrack({ items, heading, tone = 'canvas', scenery, className
 
   if (!on) {
     return (
-      <section data-tone={tone} className={cn('relative py-[clamp(4rem,10vh,7rem)]', className)}>
+      <section ref={ref} data-tone={tone} className={cn('relative py-[clamp(4rem,10vh,7rem)]', className)}>
         <div className="mx-auto max-w-[84rem] px-[var(--gutter)]">
           {heading && <h2 className="mb-8 font-heading text-title">{heading}</h2>}
           <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">

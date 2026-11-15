@@ -6,6 +6,7 @@ import { cn } from '../cn';
 import { Photo } from '../Photo';
 import { Scenery } from './Scenery';
 import type { LandscapeKind } from './world';
+import { useLiveProgress } from './camera';
 import { useDepth } from './internal';
 
 export interface StackCard {
@@ -31,7 +32,8 @@ function Card({ card, index, fall, scenery }: { card: StackCard; index: number; 
   const ref = useRef<HTMLLIElement>(null);
   const { on, phone } = useDepth();
   // from the moment this card pins until it has scrolled a card's height: it sinks back as the next one covers it
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] });
+  const { scrollYProgress: native } = useScroll({ target: ref, offset: ['start start', 'end start'] });
+  const scrollYProgress = useLiveProgress(native);
   const scale = useTransform(scrollYProgress, [0, 1], [1, 0.9]);
   const rotateX = useTransform(scrollYProgress, [0, 1], [0, (fall === 'fold' ? -14 : fall === 'scatter' ? 3 : 9) * (phone ? 0.55 : 1)]);
   const rotateZ = useTransform(scrollYProgress, [0, 1], [0, fall === 'scatter' ? (index % 2 ? 4 : -5) : 0]);

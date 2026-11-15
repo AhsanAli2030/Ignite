@@ -65,7 +65,7 @@ export function PhotoShatter({ src, alt = '', lines, cut = 'tiles', tone = 'ink'
 
   if (!on) {
     return (
-      <section data-tone={tone} className={cn('relative py-[clamp(4rem,10vh,7rem)]', className)}>
+      <section ref={ref} data-tone={tone} className={cn('relative py-[clamp(4rem,10vh,7rem)]', className)}>
         <div className="mx-auto grid max-w-[80rem] gap-10 px-[var(--gutter)] md:grid-cols-2 md:items-center">
           <div className="relative aspect-[4/3] overflow-hidden rounded-site"><Photo src={src} alt={alt} fill sizes="(min-width: 768px) 50vw, 100vw" /></div>
           <ul className="flex flex-col gap-6">

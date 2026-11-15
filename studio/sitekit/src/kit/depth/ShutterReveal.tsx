@@ -52,7 +52,7 @@ export function ShutterReveal({ src, alt = '', kind = 'blinds', aspect = '4/3', 
   const right = useTransform(raw, [0.1, 1], [0, 100]);
   const box = { aspectRatio: aspect.replace('/', ' / ') };
   if (!on) {
-    return <div className={cn('relative overflow-hidden rounded-site', className)} style={box}><Photo src={src} alt={alt} fill sizes={sizes} /></div>;
+    return <div ref={ref} className={cn('relative overflow-hidden rounded-site', className)} style={box}><Photo src={src} alt={alt} fill sizes={sizes} /></div>;
   }
   const n = phone ? 6 : 9;
   return (

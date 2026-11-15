@@ -6,6 +6,7 @@ import { cn } from '../cn';
 import { Photo } from '../Photo';
 import { Scenery } from './Scenery';
 import type { LandscapeKind } from './world';
+import { useLiveProgress } from './camera';
 import { PERSPECTIVE, useDepth } from './internal';
 
 export interface DollyFrame {
@@ -77,7 +78,9 @@ export function DepthDolly({ frames, tone = 'cinema', path = 'straight', scenery
   const { on, phone } = useDepth();
   const list = frames.slice(0, 6);
   const [active, setActive] = useState(0);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] });
+  const { scrollYProgress: native } = useScroll({ target: ref, offset: ['start start', 'end end'] });
+  // its frames fade on it: kept off the browser's own scroll timeline (camera.ts useLiveProgress)
+  const scrollYProgress = useLiveProgress(native);
   const travel = (list.length - 1) * GAP * (phone ? 0.6 : 1);
   const z = useTransform(scrollYProgress, [0, 1], [0, travel]);
   // on a curve each frame sits to one side, and the camera swings across to meet it
@@ -88,7 +91,7 @@ export function DepthDolly({ frames, tone = 'cinema', path = 'straight', scenery
 
   if (!on) {
     return (
-      <section data-tone={tone} className={cn('relative', className)}>
+      <section ref={ref} data-tone={tone} className={cn('relative', className)}>
         <ol className="mx-auto flex w-full max-w-[64rem] flex-col gap-[clamp(3rem,10vh,6rem)] px-[var(--gutter)] py-[clamp(4rem,12vh,8rem)]">
           {list.map((f, i) => (
             <li key={i} className={cn('grid items-center gap-8 md:grid-cols-2 md:gap-14', !f.media && 'md:grid-cols-1')}>

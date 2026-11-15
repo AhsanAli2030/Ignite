@@ -1,6 +1,6 @@
 'use client';
 
-import { useMotionValue, useScroll, useSpring, type MotionValue } from 'motion/react';
+import { useMotionValue, useScroll, useSpring, useTransform, type MotionValue } from 'motion/react';
 import { useEffect, useState, type RefObject } from 'react';
 import { useMediaQuery } from '../internal/motion';
 import { useDepth } from './internal';
@@ -26,10 +26,14 @@ export interface DepthCamera {
  * One camera for a depth piece: the scroll through it, and where the visitor looks from. On a desktop the pointer
  * leans the scene; on a phone, tilting it does, once the visitor allows it (iOS asks, from a tap). Inside Studio's preview
  * (a frame) a phone can't be asked, so it never offers. Still under reduced motion and before the page runs.
+ *
+ * `ref` must be on the piece's root in its still layout too (the server's HTML, before it runs): motion reads the target
+ * once, when the piece mounts, and a target that isn't there yet means the whole page's scroll instead.
  */
 export function useDepthCamera(ref: RefObject<HTMLElement | null>, opts: { offset?: Offset; look?: boolean; smooth?: boolean } = {}): DepthCamera {
   const { on, phone } = useDepth();
-  const { scrollYProgress } = useScroll({ target: ref, offset: opts.offset ?? ['start start', 'end start'] });
+  const { scrollYProgress: native } = useScroll({ target: ref, offset: opts.offset ?? ['start start', 'end start'] });
+  const scrollYProgress = useLiveProgress(native);
   const smoothed = useSpring(scrollYProgress, { stiffness: 170, damping: 32, mass: 0.35 });
   const lookX = useMotionValue(0);
   const lookY = useMotionValue(0);
@@ -75,6 +79,15 @@ export function useDepthCamera(ref: RefObject<HTMLElement | null>, opts: { offse
   }, [look, hover, lookX, lookY]);
 
   return { on, phone, progress: opts.smooth === false ? scrollYProgress : smoothed, raw: scrollYProgress, lookX: sx, lookY: sy, askTilt: on ? askTilt : null };
+}
+
+/**
+ * Scroll progress that is always worked out here, never handed to the browser. motion passes a scroll progress mapped
+ * straight to opacity or clip-path to a native ScrollTimeline, which ignores the piece's own offsets: the words of a
+ * pinned piece then fade on the whole page's scroll. Passed through a function, the value stays JavaScript's.
+ */
+export function useLiveProgress(progress: MotionValue<number>): MotionValue<number> {
+  return useTransform(progress, (v) => v);
 }
 
 /** A seeded random stream (mulberry32): the same scene every time for the same seed. */

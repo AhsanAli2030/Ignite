@@ -50,7 +50,7 @@ export function InfiniteZoom({ frames, className }: InfiniteZoomProps) {
 
   if (!on) {
     return (
-      <section data-tone="cinema" className={cn('relative py-[clamp(4rem,10vh,7rem)]', className)}>
+      <section ref={ref} data-tone="cinema" className={cn('relative py-[clamp(4rem,10vh,7rem)]', className)}>
         <ol className="mx-auto flex max-w-[64rem] flex-col gap-12 px-[var(--gutter)]">
           {list.map((f, i) => (
             <li key={i} className="grid gap-6 md:grid-cols-2 md:items-center">

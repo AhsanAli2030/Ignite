@@ -131,7 +131,7 @@ export function ScrollTurn({ model, captions, heading, turns = 1, tone = 'canvas
 
   if (!on || !turn) {
     return (
-      <section data-tone={tone} data-depth="" className={cn('relative py-[clamp(4rem,10vh,7rem)]', className)}>
+      <section ref={ref} data-tone={tone} data-depth="" className={cn('relative py-[clamp(4rem,10vh,7rem)]', className)}>
         <div className="mx-auto grid w-full max-w-[80rem] items-center gap-10 px-[var(--gutter)] md:grid-cols-[1.15fr_1fr]">{stage}{words}</div>
       </section>
     );

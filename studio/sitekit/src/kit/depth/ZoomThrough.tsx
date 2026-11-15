@@ -50,7 +50,7 @@ export function ZoomThrough({ media, word, shape = 'arch', children, tone = 'can
 
   if (!on) {
     return (
-      <section data-tone="cinema" className={cn('relative isolate flex min-h-[80svh] flex-col justify-end overflow-hidden', className)}>
+      <section ref={ref} data-tone="cinema" className={cn('relative isolate flex min-h-[80svh] flex-col justify-end overflow-hidden', className)}>
         <div className="absolute inset-0 -z-10"><Photo src={media} alt={alt ?? ''} fill sizes="100vw" /><span className="kit-video-scrim" data-strength="soft" /></div>
         <div className="relative pb-[clamp(3rem,8vh,5rem)]">{children}</div>
       </section>

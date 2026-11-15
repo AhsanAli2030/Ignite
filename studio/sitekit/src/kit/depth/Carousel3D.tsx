@@ -74,7 +74,7 @@ export function Carousel3D({ items, heading, shape = 'ring', backdrop = false, s
 
   if (!on) {
     return (
-      <section className={cn('relative px-[var(--gutter)] py-[clamp(4rem,10vh,7rem)]', className)}>
+      <section ref={ref} className={cn('relative px-[var(--gutter)] py-[clamp(4rem,10vh,7rem)]', className)}>
         {heading && <h2 className="mx-auto mb-10 max-w-[72rem] font-heading text-title">{heading}</h2>}
         <div className="mx-auto grid max-w-[72rem] gap-5 sm:grid-cols-2 lg:grid-cols-3">{list.map((it, i) => card(it, i, false))}</div>
       </section>
