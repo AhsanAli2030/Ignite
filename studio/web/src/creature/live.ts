@@ -124,17 +124,16 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   /**
    * Where the seat's spot on the edge is now, with the whole hit box inside the window (a perch narrower than the body, or too near the window's edge, is stood on
    * a little off its spot). Nowhere for a perch that is not in the page or is laid out to nothing: a folded pane's composer stays in the page at 0 x 0, and is not
-   * a place to go to.
+   * a place to go to. A spot that is outside the box that clips it (a perch scrolled out of its scroller) is not moved: the clamp would hold the body on screen,
+   * and `onScreen` could no longer hide it.
    */
   const at = () => {
     if (!seat?.el.isConnected) return null;
     const r = seat.el.getBoundingClientRect();
     if (!r.width && !r.height) return null;
-    const m = L.bodyW / 2 + 10, hx = L.bodyW / 2 + 5, up = rise() + L.bodyH / 2 + 5, down = rise() - L.bodyH / 2 - 5;   // the hit box is 4 px wider than the body all round
-    return {
-      x: clamp(r.left + (r.width > 2 * m ? clamp(seat.px, m, r.width - m) : r.width / 2), hx, innerWidth - hx),
-      y: clamp(r.top, up, innerHeight + down),
-    };
+    const m = L.bodyW / 2 + 10, hx = L.bodyW / 2 + 5, up = rise() + L.bodyH / 2 + 5;   // the hit box is 4 px wider than the body all round, and 1 px more for the device pixel it is placed on
+    const x = r.left + (r.width > 2 * m ? clamp(seat.px, m, r.width - m) : r.width / 2), y = r.top, c = clipOf(seat.chain);
+    return { x: x > c.l && x < c.r ? clamp(x, hx, innerWidth - hx) : x, y: y > c.t && y < c.b ? Math.max(y, up) : y };   // (no clamp at the bottom: a spot above the clip's bottom has its hit box above the window's)
   };
   const setMood = (m: CinderMood) => {
     if (m !== mood) drv.wobble();

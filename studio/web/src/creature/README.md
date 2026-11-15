@@ -9,7 +9,7 @@ it is talking to. Cinder is what shows first, and what shows whenever the creatu
 `hooks/use-cinder.ts` is the one door. A page calls `useCinder('<home selector>')` and gets a `KilnCinderLive` (`work`, `home`, `sit`, `follow`,
 `mood`, `react`, `attend`, `say`, `hush`, `state`). `hooks/character.ts` keeps one character for the page whose calls go to the current body: Cinder
 first, then the creature once its code has loaded and WebGL works (`swap` carries over the home, mood, place and follow, and waits while Cinder is
-in a hand). Never import `@/creature` from a page or a component: only the hook does. `{ only: 'cinder' }` keeps the creature off one page.
+in a hand). Never import `@/creature` from a product page or component: only the hook does (the playground below drives `live()` itself, to show every call). `{ only: 'cinder' }` keeps the creature off one page.
 
 ## Files
 
