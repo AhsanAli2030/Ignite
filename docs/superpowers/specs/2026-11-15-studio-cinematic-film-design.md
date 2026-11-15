@@ -126,7 +126,8 @@ Budgets for a 12 s clip at 1920 (smaller frames and shorter clips get proportion
   - phone crops centred on the subject;
   - the sharpest-frame poster replaced the boxing clip's focus-pull frame.
 - **`kit:fit --pages /kit/cinematic`:** everything fits (19 looks, desktop and phone, still / no-JS / motion; all 13
-  planted misfits caught). The first run found 333 misfits, all fixed.
+  planted misfits caught). The first run found 333 misfits, all fixed. After all of it, `/kit/depth` and `/kit/webgl`
+  still fit (22 looks each). Run together, the three galleries crashed the measuring browser; run one at a time, they pass.
 - **22 interaction checks pass:**
   - a clip plays, AV1 is offered first, and the page switch pauses and resumes every clip;
   - the knockout is cut, then opens as it zooms, and its words arrive;
