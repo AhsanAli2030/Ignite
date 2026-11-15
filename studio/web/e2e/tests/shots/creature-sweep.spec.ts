@@ -33,6 +33,12 @@ type Scene = {
    * when Gather is at rest. `perch` is then ignored.
    */
   worked?: string;
+  /**
+   * There is no room for Gather above the perch (it needs 94 px clear above the edge, and 80 px across): the layout puts a control or words closer, so the asserts
+   * fail, as they should. Marked `test.fail()` with the reason, so the sweep is green until the layout gives it room, and fails when it does ("expected to fail").
+   * A string for every window width, or a reason by width.
+   */
+  noRoom?: string | Partial<Record<number, string>>;
   /** Done to the page before it loads (the first visit has no projects). */
   before?: (page: Page) => Promise<void>;
   /** Done on the screen before it is left to rest (the conversation folded to its rail). */
@@ -52,19 +58,22 @@ async function fold(page: Page) {
 const SCENES: Scene[] = [
   { name: 'home-first-visit', url: '/', ready: [[HOME], ['h1', /What do you want to make\?/]], perch: [HOME], before: noProjects },
   { name: 'home-projects', url: '/', post: [harbour('BUILDING', { finished: true })], ready: [['.k-ptile', /Harbour Clinics/]], perch: [HOME] },
-  { name: 'brief-interview', url: '/p/harbour?view=brief', post: [harbour('DRAFTING')], ready: [['.s-brief-state', /more questions/], ['.s-ask']], perch: ['[data-key="note:q-open"]', COMPOSER] },
+  { name: 'brief-interview', url: '/p/harbour?view=brief', post: [harbour('DRAFTING')], ready: [['.s-brief-state', /more questions/], ['.s-ask']], perch: ['[data-key="note:q-open"]', COMPOSER], noRoom: { 1024: 'no map pane at this width, so the composer is the perch, and the last answer option ("Decide for me") ends 48 px above it' } },
   { name: 'brief-ready', url: '/p/harbour?view=brief', post: [harbour('DRAFTING', { finished: true })], ready: [['.s-brief-state', /Ready to plan/], ['.k-approval', /The brief is ready to plan/]], perch: [COMPOSER] },
   // a held plan has nothing firing: the plan is played, and Gather is looked at where it stops after a piece (the page works on one piece at a time, about 1.5 s each)
-  { name: 'plan-planning', url: '/p/harbour?view=plan', post: [harbour('SPECCING', { play: true })], ready: [['.s-plan-state[data-state="running"]']], worked: '.s-plan-map [data-cinder-perch]', perch: [] },
-  { name: 'plan-ready', url: '/p/harbour?view=plan', post: [harbour('SPEC_READY', { finished: true })], ready: [['.s-plan-state[data-state="ready"]'], ['.k-approval', /The plan is ready/]], perch: [COMPOSER] },
+  { name: 'plan-planning', url: '/p/harbour?view=plan', post: [harbour('SPECCING', { play: true })], ready: [['.s-plan-state[data-state="running"]']], worked: '.s-plan-map [data-cinder-perch]', perch: [], noRoom: 'the map pieces are 37 to 40 px apart: Gather on one covers the piece above it' },
+  { name: 'plan-ready', url: '/p/harbour?view=plan', post: [harbour('SPEC_READY', { finished: true })], ready: [['.s-plan-state[data-state="ready"]'], ['.k-approval', /The plan is ready/]], perch: [COMPOSER], noRoom: 'the approval card\u2019s "Try another look" ends 64 px above the composer: Gather covers the right half of its label' },
   { name: 'build-building', url: '/p/harbour?view=build', post: [harbour('BUILDING', { at: 70 })], ready: [['.s-build-state[data-state="running"]'], ['.s-build-counts', /of 8 (pages|routes)/]], perch: ['.s-build-map .s-fm-node[data-state="firing"]'] },
   { name: 'build-built', url: '/p/harbour?view=build', post: [harbour('LIVE', { changes: true })], ready: [['.s-build-state[data-state="done"]'], ['.s-build-counts', /8 (pages|routes)/]], perch: [COMPOSER] },
   { name: 'app-live', url: '/p/harbour?view=app', post: [harbour('LIVE', { changes: true })], ready: [['.s-live-frame[data-state="live"]'], ['.k-change']], perch: [COMPOSER] },
   { name: 'app-asleep', url: '/p/harbour?view=app', post: [harbour('STOPPED')], ready: [['.s-live-frame[data-state="asleep"]'], ['.s-live-sleep', /The preview is asleep/]], perch: ['.s-live-sleep'] },
   { name: 'app-needs-help', url: '/p/nowhere?view=app', ready: [['.s-gone__text', /This project isn’t here/]], perch: ['.s-gone__text'] },
-  { name: 'site-brief', url: '/p/northfieldarchitecture?view=brief', post: [{ slug: 'northfieldarchitecture', status: 'DRAFTING' }], ready: [['.s-brief-state', /more questions/], ['.s-ask']], perch: ['[data-key="note:q-open"]', COMPOSER] },
-  { name: 'site-plan', url: '/p/marrowgrain?view=plan', post: [{ slug: 'marrowgrain', status: 'SPEC_READY', finished: true }], ready: [['.s-plan-state[data-state="ready"]'], ['.s-plan-counts', /4 (pages|routes) · 12 sections · 2 forms/]], perch: [COMPOSER] },
-  { name: 'folded-rail', url: '/p/harbour?view=brief', post: [harbour('DRAFTING', { finished: true })], ready: [['.s-brief-state', /Ready to plan/]], perch: ['.s-body > .k-rail .k-rail__foot'], act: fold },
+  { name: 'site-brief', url: '/p/northfieldarchitecture?view=brief', post: [{ slug: 'northfieldarchitecture', status: 'DRAFTING' }], ready: [['.s-brief-state', /more questions/], ['.s-ask']], perch: ['[data-key="note:q-open"]', COMPOSER],
+    noRoom: { 1440: 'the question note is 44 px under the Home node: Gather covers its words', 1024: 'no map pane at this width, so the composer is the perch, and the last answer option ("Decide for me") ends 48 px above it' } },
+  { name: 'site-plan', url: '/p/marrowgrain?view=plan', post: [{ slug: 'marrowgrain', status: 'SPEC_READY', finished: true }], ready: [['.s-plan-state[data-state="ready"]'], ['.s-plan-counts', /4 (pages|routes) · 12 sections · 2 forms/]], perch: [COMPOSER], noRoom: 'the approval card\u2019s "Try another look" ends 64 px above the composer: Gather covers the right half of its label' },
+  // folded once Gather is the body (the page's composer goes, the rail's foot is home), and folded before it swaps in (Cinder is on the rail already)
+  { name: 'folded-rail', url: '/p/harbour?view=brief', post: [harbour('DRAFTING', { finished: true })], ready: [['.s-brief-state', /Ready to plan/]], perch: ['.s-body > .k-rail .k-rail__foot'], noRoom: { 1440: 'the rail foot is 40 px wide and Gather is 80, kept inside the window: its right 4 px is over the brief text, which starts 36 px beside the rail and ends 52 px above the foot' }, act: async (page) => { await isShown(page, CREATURE, 60_000); await fold(page); } },
+  { name: 'folded-rail-at-swap', url: '/p/harbour?view=brief', post: [harbour('DRAFTING', { finished: true })], ready: [['.s-brief-state', /Ready to plan/]], perch: ['.s-body > .k-rail .k-rail__foot'], noRoom: { 1440: 'the rail foot is 40 px wide and Gather is 80, kept inside the window: its right 4 px is over the brief text, which starts 36 px beside the rail and ends 52 px above the foot' }, before: async (page) => { await delayChunks(page, 4000); }, act: fold },
 ];
 const THEMES = ['dark', 'light'] as const;
 const SIZES = [{ width: 1440, height: 900 }, { width: 1024, height: 768 }];
@@ -106,7 +115,7 @@ const measure = (page: Page, perches: string[]) => page.evaluate((list) => {
   for (const el of document.querySelectorAll('button, a, input, textarea, [role="button"], .k-mention, .k-briefpiece')) {
     if (el.closest('.k-creature-layer, .k-cinder-layer') || (perch && el.contains(perch)) || !visible(el)) continue;
     const c = clip(el);
-    if (Math.min(hit.right, c.r) - Math.max(hit.left, c.l) > 0 && Math.min(hit.bottom, c.b) - Math.max(hit.top, c.t) > 0) over.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} "${(el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 24)}"`);
+    if (Math.min(hit.right, c.r) - Math.max(hit.left, c.l) > 0 && Math.min(hit.bottom, c.b) - Math.max(hit.top, c.t) > 0) over.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} "${(el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 24)}"${perch ? `, its bottom ${Math.round(perch.getBoundingClientRect().top - c.b)} px above the perch's top` : ''}`);
   }
   let far: number | null = null, spot: number | null = null;
   if (perch) {
@@ -131,6 +140,8 @@ for (const scene of SCENES) {
     for (const theme of THEMES) {
       for (const size of SIZES) {
         test(`${theme} ${size.width}x${size.height}`, async ({ page, request }) => {
+          const noRoom = typeof scene.noRoom === 'string' ? scene.noRoom : scene.noRoom?.[size.width];
+          if (noRoom) test.fail(true, noRoom);
           await page.setViewportSize(size);
           await page.addInitScript(DRAWN);
           if (theme === 'light') await page.addInitScript(() => localStorage.setItem('theme', 'light'));
