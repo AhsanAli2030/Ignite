@@ -293,6 +293,9 @@
     .kit-shader-scrim[data-at] { background: linear-gradient(to bottom, transparent 4%, var(--scrim) 26% 80%, transparent 98%); }
   }
 
+  /* A WebGL canvas laid over cards that take the pointer themselves (ProductLineup, Compare3D, MaterialStudy). */
+  [data-webgl-passive] * { pointer-events: none !important; }
+
   /* Type3D: words hinged at their baseline, swung up in turn. Flat unless it is running and below the fold at load. */
   .kit-type3d-word {
     display: inline-block;

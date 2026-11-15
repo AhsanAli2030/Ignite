@@ -5,17 +5,17 @@
  * SceneSection import() it), so a page pays for it only where it draws. Scenes take the site's colours, light themselves
  * with Lightformers (no environment map to download) and, given a scroll progress, move with the page.
  */
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment, Float, Lightformer, MeshDistortMaterial, MeshTransmissionMaterial, PointMaterial, Points, Stage, useGLTF } from '@react-three/drei';
 import type { MotionValue } from 'motion/react';
-import { Suspense, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
 import type { Palette } from './internal';
 
-export const PRESETS = ['blob', 'glass', 'particles', 'waves', 'terrain', 'orbit', 'ribbons'] as const;
+export const PRESETS = ['blob', 'glass', 'particles', 'waves', 'terrain', 'orbit', 'ribbons', 'pedestal', 'liquid', 'crystal'] as const;
 export type Preset = (typeof PRESETS)[number];
 
-type SceneOpts = { palette: Palette; still: boolean; seed: number; intensity: number; progress?: MotionValue<number>; phone: boolean };
+type SceneOpts = { palette: Palette; still: boolean; seed: number; intensity: number; progress?: MotionValue<number>; phone: boolean; pointer: { current: [number, number] } };
 
 /** A small, seeded random: the same scene every visit. */
 function seeded(seed: number) {
@@ -236,7 +236,131 @@ function Ribbons(o: SceneOpts) {
   );
 }
 
-const SCENES: Record<Preset, (o: SceneOpts) => React.ReactElement> = { blob: Blob, glass: Glass, particles: Particles, waves: Waves, terrain: Terrain, orbit: Orbit, ribbons: Ribbons };
+
+function Pedestal(o: SceneOpts) {
+  const top = useRef<THREE.Group>(null);
+  useFrame((state, dt) => {
+    const g = top.current;
+    if (!g) return;
+    if (!o.still) g.rotation.y += dt * 0.35;
+    g.position.y = 0.55 + (o.still ? 0 : Math.sin(state.clock.elapsedTime * 1.1) * 0.08) - p(o) * 0.4;
+  });
+  return (
+    <group position={[o.phone ? 0 : 1.3, -0.25, 0]} scale={o.phone ? 0.7 : 0.85}>
+      <mesh position={[0, -0.75, 0]}><cylinderGeometry args={[1.6, 1.7, 0.4, 96]} /><meshStandardMaterial color={o.palette.surface} roughness={0.5} /></mesh>
+      <mesh position={[0, -0.38, 0]}><cylinderGeometry args={[1.15, 1.2, 0.34, 96]} /><meshStandardMaterial color={o.palette.surface} roughness={0.45} /></mesh>
+      <group ref={top}>
+        <mesh><torusKnotGeometry args={[0.42, 0.15, 220, 32]} /><meshPhysicalMaterial color={o.palette.accent} roughness={0.15} metalness={0.2} clearcoat={1} /></mesh>
+      </group>
+      <ContactShadows position={[0, -0.2, 0]} opacity={0.45} scale={4} blur={2.4} far={2} />
+    </group>
+  );
+}
+
+function Liquid(o: SceneOpts) {
+  // glossy drops that wobble as they drift, one following the pointer
+  const drops = useMemo(() => {
+    const rnd = seeded(o.seed);
+    return Array.from({ length: o.phone ? 4 : 6 }, (_, i) => ({ ph: rnd() * 6, sp: 0.25 + rnd() * 0.35, r: 0.8 + rnd() * 1.1, size: i === 0 ? 1.05 : 0.28 + rnd() * 0.4, tilt: rnd() * 0.8 }));
+  }, [o.seed, o.phone]);
+  const refs = useRef<(THREE.Mesh | null)[]>([]);
+  const t = useRef(0);
+  useFrame((_, dt) => {
+    if (!o.still) t.current += dt;
+    const [px, py] = o.pointer.current;
+    drops.forEach((d, i) => {
+      const m = refs.current[i];
+      if (!m) return;
+      if (i === 0) {
+        m.position.x = THREE.MathUtils.damp(m.position.x, px * 0.5, 2.5, dt);
+        m.position.y = THREE.MathUtils.damp(m.position.y, -py * 0.4 - p(o) * 0.5, 2.5, dt);
+        return;
+      }
+      const a = t.current * d.sp + d.ph;
+      m.position.set(Math.cos(a) * d.r * 1.3, Math.sin(a * 1.3) * d.r * 0.55 + Math.sin(d.tilt) * 0.3 - p(o) * 0.4, Math.sin(a) * d.r * 0.7);
+    });
+  });
+  return (
+    <group position={[o.phone ? 0 : 1.3, 0, 0]}>
+      {drops.map((d, i) => (
+        <mesh key={i} ref={(m) => { refs.current[i] = m; }} scale={d.size}>
+          <sphereGeometry args={[1, o.phone ? 48 : 96, o.phone ? 48 : 96]} />
+          <MeshDistortMaterial color={i % 3 === 2 ? o.palette.mark : o.palette.accent} distort={(i === 0 ? 0.35 : 0.25) * o.intensity} speed={o.still ? 0 : 1.6} roughness={0.06} metalness={0.1} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function Crystal(o: SceneOpts) {
+  const group = useRef<THREE.Group>(null);
+  const shards = useMemo(() => {
+    const rnd = seeded(o.seed);
+    return Array.from({ length: o.phone ? 4 : 6 }, (_, i) => ({
+      pos: [(rnd() - 0.5) * 2.8, (rnd() - 0.5) * 2.2, (rnd() - 0.5) * 1.2] as [number, number, number],
+      rot: [rnd() * 3, rnd() * 3, rnd() * 3] as [number, number, number],
+      scale: 0.3 + rnd() * 0.38, kind: i % 2,
+    }));
+  }, [o.seed, o.phone]);
+  useFrame((_, dt) => {
+    const g = group.current;
+    if (!g) return;
+    if (!o.still) g.rotation.y += dt * 0.07;
+    g.rotation.x = p(o) * 0.5;
+  });
+  const mat = { thickness: 0.6, roughness: 0.02, transmission: 1, ior: 1.5, chromaticAberration: 0.08, backside: true, samples: o.phone ? 3 : 5, resolution: o.phone ? 256 : 512 } as const;
+  return (
+    <group position={[o.phone ? 0 : 1.3, 0, 0]}>
+      <mesh position={[0.4, 0.2, -3]}><sphereGeometry args={[1.2, 48, 48]} /><meshStandardMaterial color={o.palette.accent} emissive={o.palette.accent} emissiveIntensity={0.35} roughness={0.5} /></mesh>
+      <group ref={group}>
+        {shards.map((s, i) => (
+          <Float key={i} speed={o.still ? 0 : 1 + (i % 3) * 0.3} rotationIntensity={0.8} floatIntensity={0.8}>
+            <mesh position={s.pos} rotation={s.rot} scale={s.scale}>
+              {s.kind ? <octahedronGeometry args={[1, 0]} /> : <icosahedronGeometry args={[1, 0]} />}
+              <MeshTransmissionMaterial {...mat} color="#ffffff" distortion={0.15} />
+            </mesh>
+          </Float>
+        ))}
+      </group>
+    </group>
+  );
+}
+
+/** Every scene leans a little towards the pointer (or a finger), and the camera drifts with it. */
+function Lean({ o, children }: { o: SceneOpts; children: ReactNode }) {
+  const g = useRef<THREE.Group>(null);
+  const { camera } = useThree();
+  const home = useMemo(() => camera.position.clone(), [camera]);
+  useFrame((_, dt) => {
+    if (o.still || !g.current) return;
+    const [px, py] = o.pointer.current;
+    g.current.rotation.y = THREE.MathUtils.damp(g.current.rotation.y, px * 0.18, 2.5, dt);
+    g.current.rotation.x = THREE.MathUtils.damp(g.current.rotation.x, py * 0.1, 2.5, dt);
+    camera.position.x = THREE.MathUtils.damp(camera.position.x, home.x + px * 0.35, 2, dt);
+    camera.position.y = THREE.MathUtils.damp(camera.position.y, home.y - py * 0.2, 2, dt);
+    camera.lookAt(0, 0, 0);
+  });
+  return <group ref={g}>{children}</group>;
+}
+
+/** The pointer over the page, as -1 … 1 across the scene's own box: the scene sits behind words, so it listens on the window. */
+function usePagePointer(still: boolean) {
+  const pointer = useRef<[number, number]>([0, 0]);
+  const { gl } = useThree();
+  useEffect(() => {
+    if (still) return;
+    const on = (e: PointerEvent) => {
+      const r = gl.domElement.getBoundingClientRect();
+      if (e.clientY < r.top - 100 || e.clientY > r.bottom + 100) return;
+      pointer.current = [Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1)), Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1))];
+    };
+    window.addEventListener('pointermove', on, { passive: true });
+    return () => window.removeEventListener('pointermove', on);
+  }, [gl, still]);
+  return pointer;
+}
+
+const SCENES: Record<Preset, (o: SceneOpts) => React.ReactElement> = { blob: Blob, glass: Glass, particles: Particles, waves: Waves, terrain: Terrain, orbit: Orbit, ribbons: Ribbons, pedestal: Pedestal, liquid: Liquid, crystal: Crystal };
 
 function ModelScene({ url, autoRotate, ...o }: SceneOpts & { url: string; autoRotate: boolean }) {
   // meshopt is how Studio compresses every model
@@ -273,9 +397,16 @@ export interface SceneCanvasProps {
 }
 
 /** One canvas: a procedural preset or a model, lit, transparent over the section's own colour. */
-export default function SceneCanvas({ preset = 'blob', model, palette, still, running, seed = 7, intensity = 1, autoRotate = true, progress, phone, onReady, onLost }: SceneCanvasProps) {
-  const o: SceneOpts = { palette, still, seed, intensity: Math.max(0.2, Math.min(2, intensity)), progress, phone };
+/** The drawn scene, given the page's pointer. */
+function Drawn({ preset, ...rest }: Omit<SceneOpts, 'pointer'> & { preset: Preset }) {
+  const pointer = usePagePointer(rest.still);
+  const o: SceneOpts = { ...rest, pointer };
   const Scene = SCENES[preset] ?? Blob;
+  return <Lean o={o}><Scene {...o} /></Lean>;
+}
+
+export default function SceneCanvas({ preset = 'blob', model, palette, still, running, seed = 7, intensity = 1, autoRotate = true, progress, phone, onReady, onLost }: SceneCanvasProps) {
+  const o = { palette, still, seed, intensity: Math.max(0.2, Math.min(2, intensity)), progress, phone, pointer: { current: [0, 0] as [number, number] } };
   return (
     <Canvas
       dpr={[1, phone ? 1.5 : 1.75]}
@@ -288,7 +419,7 @@ export default function SceneCanvas({ preset = 'blob', model, palette, still, ru
       }}
     >
       <Lights palette={palette} />
-      <Suspense fallback={null}>{model ? <ModelScene url={model} autoRotate={autoRotate} {...o} /> : <Scene {...o} />}</Suspense>
+      <Suspense fallback={null}>{model ? <ModelScene url={model} autoRotate={autoRotate} {...o} /> : <Drawn preset={preset} {...o} />}</Suspense>
     </Canvas>
   );
 }

@@ -28,8 +28,16 @@ export const MOTION_EFFECTS = [
 export const CINEMATIC_EFFECTS = ['video', 'video-band', 'parallax-layers', 'scroll-video'] as const;
 /** The 3D parallax pieces (no WebGL): only on a site whose style is depth. */
 export const DEPTH_EFFECTS = ['depth-scene', 'depth-dolly', 'tilt-reveal', 'card-stack-3d', 'carousel-3d', 'type-3d', 'depth-floor'] as const;
-/** The three.js pieces: only on a site whose style is webgl. */
-export const WEBGL_EFFECTS = ['scene-3d', 'model-3d', 'scene-scroll'] as const;
+/**
+ * The three.js pieces: only on a site whose style is webgl. The first three are scenes; the rest are the showroom, a
+ * product the visitor holds: turns, zooms, recolours, tours and compares.
+ */
+export const WEBGL_EFFECTS = [
+  'scene-3d', 'model-3d', 'scene-scroll',
+  'product-hero', 'product-viewer', 'model-lineup', 'model-configure', 'model-tour', 'model-explode', 'model-compare', 'material-study',
+] as const;
+/** The showroom effects: each one shows a chosen model (or several) that the visitor can handle. */
+export const SHOWROOM_EFFECTS = ['product-hero', 'product-viewer', 'model-lineup', 'model-configure', 'model-tour', 'model-explode', 'model-compare'] as const;
 /** Every style's pieces: a section's motion may name any of them, and the plan's checks allow only its own style's. */
 export const STYLE_EFFECTS = [...CINEMATIC_EFFECTS, ...DEPTH_EFFECTS, ...WEBGL_EFFECTS] as const;
 
@@ -95,20 +103,74 @@ export type MotionEffect = (typeof MOTION_EFFECTS)[number];
 export type CinematicEffect = (typeof CINEMATIC_EFFECTS)[number];
 export type StyleEffect = (typeof STYLE_EFFECTS)[number];
 
+/** The fixed cameras every model is rendered from (by Studio) and can be turned to (on the site). */
+export const MODEL_VIEWS = ['front', 'side', 'back', 'top', 'three-quarter'] as const;
+export type ModelView = (typeof MODEL_VIEWS)[number];
+
+/** Surfaces a look can paint a part in: the kit's finishes (studio/sitekit/src/kit/webgl/product/finishes.ts). */
+export const MODEL_FINISHES = ['leather', 'suede', 'knit', 'canvas', 'rubber', 'metal', 'brushed-metal', 'gloss', 'matte', 'velvet', 'wood', 'glass'] as const;
+export type ModelFinish = (typeof MODEL_FINISHES)[number];
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const vec3 = z.tuple([z.number(), z.number(), z.number()]);
+
+/** A colourway: the model's own variant (KHR_materials_variants), or its parts painted (by material name). */
+export const modelLookSchema = z.object({
+  name: z.string().min(1).max(40),
+  /** The swatch's colour, as the visitor sees it on the button. */
+  swatch: z.string().regex(HEX),
+  variant: z.string().optional(),
+  paint: z.record(z.string(), z.object({ color: z.string().regex(HEX).optional(), finish: z.enum(MODEL_FINISHES).optional() })).optional(),
+});
+export type ModelLook = z.infer<typeof modelLookSchema>;
+
 /**
- * A 3D model a WebGL site uses, as `model:<key>`: a CC0 model from Poly Haven, made into one optimised GLB in
- * site-specs/<slug>/models/<key>/ (copied to the site's public/media/models/<key>/).
+ * A feature pinned on the model: chosen on one of Studio's renders (`view`, x and y across it, 0 to 1) and resolved by
+ * Studio to the point on the surface (`point`, `normal`, in the model's normalised space: centred, longest side 2).
+ */
+export const modelHotspotSchema = z.object({
+  id: z.string().regex(/^[a-z][a-z0-9-]{0,30}$/),
+  title: z.string().min(1).max(60),
+  text: z.string().max(240).default(''),
+  view: z.enum(MODEL_VIEWS),
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  point: vec3,
+  normal: vec3,
+});
+export type ModelHotspot = z.infer<typeof modelHotspotSchema>;
+
+/**
+ * A 3D model a WebGL site uses, as `model:<key>`, made into one optimised GLB in site-specs/<slug>/models/<key>/ (copied
+ * to the site's public/media/models/<key>/). It came from Poly Haven, the Khronos sample models, the person's own upload,
+ * Sketchfab, or was made from one of their photos; Studio inspected and rendered it, and the Plan named its parts, its
+ * looks and its features.
  */
 export const siteModelSchema = z.object({
   key: z.string().regex(MODEL_KEY),
-  /** `polyhaven:<id>`. */
+  /** `polyhaven:<id>`, `khronos:<name>`, `upload:<asset key>`, `sketchfab:<uid>` or `ai:<provider>:<task>`. */
   source: z.string(),
   name: z.string().default(''),
   alt: z.string().default(''),
+  /** The line the footer shows (empty for the person's own). */
   credit: z.string().default(''),
+  licence: z.string().default(''),
+  /** Where it came from, for a credit that links. */
+  link: z.string().default(''),
   triangles: z.number().default(0),
   bytes: z.number().default(0),
-  files: z.object({ glb: z.string(), poster: z.string() }),
+  /** `views`: Studio's renders of it from each fixed camera (and `poster`, the three-quarter one). */
+  files: z.object({ glb: z.string(), poster: z.string(), views: z.record(z.string(), z.string()).optional() }),
+  /** Its materials in the order three.js meets them, each with the part the Plan said it is ("upper", "sole"). */
+  materials: z.array(z.object({ name: z.string(), area: z.string().default('') })).default([]),
+  /** How many separate meshes: an exploded view needs three or more. */
+  meshes: z.number().default(0),
+  /** Its own colourways (KHR_materials_variants), by name. */
+  variants: z.array(z.string()).default([]),
+  looks: z.array(modelLookSchema).max(8).default([]),
+  hotspots: z.array(modelHotspotSchema).max(8).default([]),
+  /** Its size before it was normalised, in its own units. */
+  size: vec3.optional(),
 });
 export type SiteModel = z.infer<typeof siteModelSchema>;
 

@@ -72,12 +72,37 @@ export interface SiteVideo {
 /** Clips by key, used as `video:<key>`. */
 export type SiteVideos = Record<string, SiteVideo>;
 
+/** A colourway of a model: one of its own variants, or its parts painted (by material name). */
+export interface SiteModelLook {
+  name: string;
+  swatch: string;
+  variant?: string;
+  paint?: Record<string, { color?: string; finish?: string }>;
+}
+
+/** A feature pinned on a model's surface (normalised space: centred, longest side 2). */
+export interface SiteModelHotspot {
+  id: string;
+  title: string;
+  text: string;
+  point: [number, number, number];
+  normal: [number, number, number];
+}
+
 /** A 3D model on a WebGL site, prepared by Studio: one optimised GLB and a still of it, paths under public/. */
 export interface SiteModel {
   glb: string;
   poster: string;
   alt: string;
   name: string;
+  /** Its parts, by material name, with what each is ("upper", "sole"); only named ones can be painted. */
+  parts?: { material: string; area: string }[];
+  /** Its own colourways, by name. */
+  variants?: string[];
+  looks?: SiteModelLook[];
+  hotspots?: SiteModelHotspot[];
+  /** Separate meshes in it: an exploded view needs three or more. */
+  meshes?: number;
 }
 
 /** 3D models by key, used as `model:<key>`. */
