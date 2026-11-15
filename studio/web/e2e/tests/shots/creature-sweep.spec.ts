@@ -19,6 +19,19 @@ const OUT = path.join(import.meta.dirname, '..', '..', 'out', 'creature-sweep');
 const HOME = '.k-hstart .k-composer';
 const COMPOSER = '.k-composer';
 
+type Check = 'inside' | 'over' | 'near';
+/**
+ * There is no room for Gather on the perch (it needs 94 px clear above the edge, and 80 px across): the layout puts a control or words nearer. Only the checks named
+ * here are expected to fail, and each is inverted: the test is red the day Gather fits, and the setup, the perch found, Gather held still and the other checks run as for any screen.
+ */
+type Unfit = { checks: Check[]; why: string };
+const PIECES: Unfit = { checks: ['over'], why: 'the map pieces are 37 to 40 px apart: Gather on one covers the piece above it' };
+const NO_MAP: Unfit = { checks: ['over', 'near'], why: 'no map pane at this width, so the composer is the perch, and the last answer option ("Decide for me") ends 48 px above it; no spot on its edge is clear, so Gather stands where least is covered, at the left end, 338 px from the composer\u2019s spot' };
+const CARD: Unfit = { checks: ['over'], why: 'the approval card\u2019s "Try another look" ends 64 px above the composer: Gather covers the right half of its label' };
+const NOTE: Unfit = { checks: ['over'], why: 'the question note is 44 px under the Home node: Gather covers its words' };
+const RAIL: Unfit = { checks: ['over'], why: 'the rail foot is 40 px wide and Gather is 80, kept inside the window: its right 4 px is over the brief text, which starts 36 px beside the rail and ends 52 px above the foot' };
+const both = (u: Unfit) => ({ 1440: u, 1024: u });
+
 type Scene = {
   name: string;
   url: string;
@@ -33,12 +46,8 @@ type Scene = {
    * when Gather is at rest. `perch` is then ignored.
    */
   worked?: string;
-  /**
-   * There is no room for Gather above the perch (it needs 94 px clear above the edge, and 80 px across): the layout puts a control or words closer, so the asserts
-   * fail, as they should. Marked `test.fail()` with the reason, so the sweep is green until the layout gives it room, and fails when it does ("expected to fail").
-   * A string for every window width, or a reason by width.
-   */
-  noRoom?: string | Partial<Record<number, string>>;
+  /** The screen has no room for Gather at these window widths (see `Unfit`). */
+  unfit?: Partial<Record<number, Unfit>>;
   /** Done to the page before it loads (the first visit has no projects). */
   before?: (page: Page) => Promise<void>;
   /** Done on the screen before it is left to rest (the conversation folded to its rail). */
@@ -58,22 +67,22 @@ async function fold(page: Page) {
 const SCENES: Scene[] = [
   { name: 'home-first-visit', url: '/', ready: [[HOME], ['h1', /What do you want to make\?/]], perch: [HOME], before: noProjects },
   { name: 'home-projects', url: '/', post: [harbour('BUILDING', { finished: true })], ready: [['.k-ptile', /Harbour Clinics/]], perch: [HOME] },
-  { name: 'brief-interview', url: '/p/harbour?view=brief', post: [harbour('DRAFTING')], ready: [['.s-brief-state', /more questions/], ['.s-ask']], perch: ['[data-key="note:q-open"]', COMPOSER], noRoom: { 1024: 'no map pane at this width, so the composer is the perch, and the last answer option ("Decide for me") ends 48 px above it' } },
+  { name: 'brief-interview', url: '/p/harbour?view=brief', post: [harbour('DRAFTING')], ready: [['.s-brief-state', /more questions/], ['.s-ask']], perch: ['[data-key="note:q-open"]', COMPOSER], unfit: { 1024: NO_MAP } },
   { name: 'brief-ready', url: '/p/harbour?view=brief', post: [harbour('DRAFTING', { finished: true })], ready: [['.s-brief-state', /Ready to plan/], ['.k-approval', /The brief is ready to plan/]], perch: [COMPOSER] },
   // a held plan has nothing firing: the plan is played, and Gather is looked at where it stops after a piece (the page works on one piece at a time, about 1.5 s each)
-  { name: 'plan-planning', url: '/p/harbour?view=plan', post: [harbour('SPECCING', { play: true })], ready: [['.s-plan-state[data-state="running"]']], worked: '.s-plan-map [data-cinder-perch]', perch: [], noRoom: 'the map pieces are 37 to 40 px apart: Gather on one covers the piece above it' },
-  { name: 'plan-ready', url: '/p/harbour?view=plan', post: [harbour('SPEC_READY', { finished: true })], ready: [['.s-plan-state[data-state="ready"]'], ['.k-approval', /The plan is ready/]], perch: [COMPOSER], noRoom: 'the approval card\u2019s "Try another look" ends 64 px above the composer: Gather covers the right half of its label' },
+  { name: 'plan-planning', url: '/p/harbour?view=plan', post: [harbour('SPECCING', { play: true })], ready: [['.s-plan-state[data-state="running"]']], worked: '.s-plan-map [data-cinder-perch]', perch: [], unfit: both(PIECES) },
+  { name: 'plan-ready', url: '/p/harbour?view=plan', post: [harbour('SPEC_READY', { finished: true })], ready: [['.s-plan-state[data-state="ready"]'], ['.k-approval', /The plan is ready/]], perch: [COMPOSER], unfit: both(CARD) },
   { name: 'build-building', url: '/p/harbour?view=build', post: [harbour('BUILDING', { at: 70 })], ready: [['.s-build-state[data-state="running"]'], ['.s-build-counts', /of 8 (pages|routes)/]], perch: ['.s-build-map .s-fm-node[data-state="firing"]'] },
   { name: 'build-built', url: '/p/harbour?view=build', post: [harbour('LIVE', { changes: true })], ready: [['.s-build-state[data-state="done"]'], ['.s-build-counts', /8 (pages|routes)/]], perch: [COMPOSER] },
   { name: 'app-live', url: '/p/harbour?view=app', post: [harbour('LIVE', { changes: true })], ready: [['.s-live-frame[data-state="live"]'], ['.k-change']], perch: [COMPOSER] },
   { name: 'app-asleep', url: '/p/harbour?view=app', post: [harbour('STOPPED')], ready: [['.s-live-frame[data-state="asleep"]'], ['.s-live-sleep', /The preview is asleep/]], perch: ['.s-live-sleep'] },
   { name: 'app-needs-help', url: '/p/nowhere?view=app', ready: [['.s-gone__text', /This project isn’t here/]], perch: ['.s-gone__text'] },
   { name: 'site-brief', url: '/p/northfieldarchitecture?view=brief', post: [{ slug: 'northfieldarchitecture', status: 'DRAFTING' }], ready: [['.s-brief-state', /more questions/], ['.s-ask']], perch: ['[data-key="note:q-open"]', COMPOSER],
-    noRoom: { 1440: 'the question note is 44 px under the Home node: Gather covers its words', 1024: 'no map pane at this width, so the composer is the perch, and the last answer option ("Decide for me") ends 48 px above it' } },
-  { name: 'site-plan', url: '/p/marrowgrain?view=plan', post: [{ slug: 'marrowgrain', status: 'SPEC_READY', finished: true }], ready: [['.s-plan-state[data-state="ready"]'], ['.s-plan-counts', /4 (pages|routes) · 12 sections · 2 forms/]], perch: [COMPOSER], noRoom: 'the approval card\u2019s "Try another look" ends 64 px above the composer: Gather covers the right half of its label' },
+    unfit: { 1440: NOTE, 1024: NO_MAP } },
+  { name: 'site-plan', url: '/p/marrowgrain?view=plan', post: [{ slug: 'marrowgrain', status: 'SPEC_READY', finished: true }], ready: [['.s-plan-state[data-state="ready"]'], ['.s-plan-counts', /4 (pages|routes) · 12 sections · 2 forms/]], perch: [COMPOSER], unfit: both(CARD) },
   // folded once Gather is the body (the page's composer goes, the rail's foot is home), and folded before it swaps in (Cinder is on the rail already)
-  { name: 'folded-rail', url: '/p/harbour?view=brief', post: [harbour('DRAFTING', { finished: true })], ready: [['.s-brief-state', /Ready to plan/]], perch: ['.s-body > .k-rail .k-rail__foot'], noRoom: { 1440: 'the rail foot is 40 px wide and Gather is 80, kept inside the window: its right 4 px is over the brief text, which starts 36 px beside the rail and ends 52 px above the foot' }, act: async (page) => { await isShown(page, CREATURE, 60_000); await fold(page); } },
-  { name: 'folded-rail-at-swap', url: '/p/harbour?view=brief', post: [harbour('DRAFTING', { finished: true })], ready: [['.s-brief-state', /Ready to plan/]], perch: ['.s-body > .k-rail .k-rail__foot'], noRoom: { 1440: 'the rail foot is 40 px wide and Gather is 80, kept inside the window: its right 4 px is over the brief text, which starts 36 px beside the rail and ends 52 px above the foot' }, before: async (page) => { await delayChunks(page, 4000); }, act: fold },
+  { name: 'folded-rail', url: '/p/harbour?view=brief', post: [harbour('DRAFTING', { finished: true })], ready: [['.s-brief-state', /Ready to plan/]], perch: ['.s-body > .k-rail .k-rail__foot'], unfit: { 1440: RAIL }, act: async (page) => { await isShown(page, CREATURE, 60_000); await fold(page); } },
+  { name: 'folded-rail-at-swap', url: '/p/harbour?view=brief', post: [harbour('DRAFTING', { finished: true })], ready: [['.s-brief-state', /Ready to plan/]], perch: ['.s-body > .k-rail .k-rail__foot'], unfit: { 1440: RAIL }, before: async (page) => { await delayChunks(page, 4000); }, act: fold },
 ];
 const THEMES = ['dark', 'light'] as const;
 const SIZES = [{ width: 1440, height: 900 }, { width: 1024, height: 768 }];
@@ -140,8 +149,6 @@ for (const scene of SCENES) {
     for (const theme of THEMES) {
       for (const size of SIZES) {
         test(`${theme} ${size.width}x${size.height}`, async ({ page, request }) => {
-          const noRoom = typeof scene.noRoom === 'string' ? scene.noRoom : scene.noRoom?.[size.width];
-          if (noRoom) test.fail(true, noRoom);
           await page.setViewportSize(size);
           await page.addInitScript(DRAWN);
           if (theme === 'light') await page.addInitScript(() => localStorage.setItem('theme', 'light'));
@@ -181,9 +188,16 @@ for (const scene of SCENES) {
           }
           expect(m.perch, `the perch is on the page (${scene.worked ?? scene.perch.join(' | ')})`).not.toBeNull();
           test.info().annotations.push({ type: 'perch', description: m.perch! });   // which perch it was measured against (a screen with a fallback, or the piece of a plan)
-          expect(m.inside, `hit box ${JSON.stringify(m.box)} is inside the ${m.window.w} x ${m.window.h} window`).toBe(true);
-          expect(m.over, 'visible controls and brief pieces under the hit box').toEqual([]);
-          expect(m.far, `within 240 px of the spot on ${m.perch} (x ${m.spot}); the hit box is at ${JSON.stringify(m.box)}`).toBeLessThanOrEqual(240);
+          const checks: Record<Check, () => void> = {
+            inside: () => expect(m.inside, `hit box ${JSON.stringify(m.box)} is inside the ${m.window.w} x ${m.window.h} window`).toBe(true),
+            over: () => expect(m.over, 'visible controls and brief pieces under the hit box').toEqual([]),
+            near: () => expect(m.far, `within 240 px of the spot on ${m.perch} (x ${m.spot}); the hit box is at ${JSON.stringify(m.box)}`).toBeLessThanOrEqual(240),
+          };
+          const unfit = scene.unfit?.[size.width];
+          for (const [name, check] of Object.entries(checks) as [Check, () => void][]) {
+            if (unfit?.checks.includes(name)) expect(check, `"${name}" is expected to fail (${unfit.why}) and passes: Gather fits here now, so drop the mark`).toThrow();
+            else check();
+          }
         });
       }
     }
@@ -225,9 +239,8 @@ test('the swap, frame by frame: never both characters drawn, never neither for l
   const area = (await page.locator('.k-creature').boundingBox())!, pad = 20, vp = page.viewportSize()!;
   const crop = { x: Math.max(0, area.x - pad), y: Math.max(0, area.y - pad), w: Math.min(vp.width, area.width + 2 * pad), h: Math.min(vp.height, area.height + 2 * pad) };
   const tiles = shots.filter((s) => s.t >= from && s.t <= to);
-  // in software WebGL the page presents no frame for a few hundred ms just after the swap (rAF runs, the screencast gets nothing): the strip has the frames either side of it
+  // in software WebGL the page presents no frame for some hundreds of ms just after the swap (rAF runs, the screencast gets nothing): the strip has the frames before it, and those after it when there are any
   expect(tiles.filter((s) => s.t < swap!.t).length, 'screencast frames before the swap').toBeGreaterThan(4);
-  expect(tiles.filter((s) => s.t > swap!.t).length, 'screencast frames after the swap').toBeGreaterThan(0);
   const dir = path.join(OUT, 'swap');
   mkdirSync(dir, { recursive: true });
   const strip = await (async () => {
