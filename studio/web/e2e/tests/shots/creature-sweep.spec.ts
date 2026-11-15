@@ -2,7 +2,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '../../fixtures';
-import { CINDER, CREATURE, DRAWN, bodyBox, delayChunks, isShown } from '../../creature-kit';
+import { CINDER, CREATURE, DRAWN, bodyBox, delayChunks, eyesShow, isShown } from '../../creature-kit';
 import { film } from '../../film-kit';
 
 /**
@@ -183,7 +183,7 @@ for (const scene of SCENES) {
             inside: () => expect(m.inside, `hit box ${JSON.stringify(m.box)} is inside the ${m.window.w} x ${m.window.h} window`).toBe(true),
             over: () => expect(m.over, 'visible controls and brief pieces under the hit box').toEqual([]),
             near: () => expect(m.far, `within 240 px of the spot on ${m.perch} (x ${m.spot}); the hit box is at ${JSON.stringify(m.box)}`).toBeLessThanOrEqual(240),
-            seen: () => expect(m.box.h, `its eyes show: the hit box (${JSON.stringify(m.box)}, size ${m.k}) is at least peek ${m.peek} x size, and 4 px at the top less 1 at the bottom, tall`).toBeGreaterThanOrEqual(m.peek * m.k + 4 * m.k - 1),
+            seen: () => expect(eyesShow(m.box.h, m.k, m.peek), `its eyes show: the hit box (${JSON.stringify(m.box)}, size ${m.k}) is at least peek ${m.peek} x size tall`).toBe(true),
             cut: () => { if (m.box.h > 0 && m.box.h < WHOLE * m.k - 1) expect(Math.abs(m.box.y + m.box.h - m.edge!), `sunk (hit box ${m.box.h} px of ${WHOLE * m.k}): the hit box ends at the top edge of ${m.perch} (${m.edge})`).toBeLessThanOrEqual(2); },
           };
           for (const check of Object.values(checks)) check();

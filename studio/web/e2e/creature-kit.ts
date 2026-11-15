@@ -33,6 +33,14 @@ export const shown = (page: Page, layer: typeof CINDER | typeof CREATURE) => pag
 }, [layer, BODY[layer]] as const);
 export const isShown = (page: Page, layer: typeof CINDER | typeof CREATURE, timeout = 10_000) => expect.poll(() => shown(page, layer), { timeout }).toBe(true);
 
+/**
+ * px that the part of the body that shows may be short of what its eyes need: the runtime keeps a size it already has until the room passes that size's threshold by this much
+ * (live.ts `sizeAt`), so a size kept through a moving layout is allowed to show that much less.
+ */
+export const KEPT_SLOP = 3;
+/** Its eyes show: the hit box is at least `peek * k` (the part of the body that shows) and 4 px at the top less 1 at the bottom, at size `k`, less what a kept size may lack. */
+export const eyesShow = (h: number, k: number, peek: number) => h >= peek * k + 4 * k - 1 - KEPT_SLOP;
+
 /** The bounding box of the character's hit box (the creature's, or with `hit` Cinder's). */
 export const bodyBox = (page: Page, hit = CREATURE_HIT) => page.locator(hit).boundingBox();
 

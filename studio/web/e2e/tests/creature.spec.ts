@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect, consoleErrors } from '../fixtures';
-import { CINDER, CINDER_HIT, CREATURE, CREATURE_HIT, DRAWN, bodyBox, delayChunks, isShown, shown } from '../creature-kit';
+import { CINDER, CINDER_HIT, CREATURE, CREATURE_HIT, DRAWN, bodyBox, delayChunks, eyesShow, isShown, shown } from '../creature-kit';
 
 /**
  * Gather's swap (hooks/use-cinder.ts, hooks/character.ts, creature/): every page starts on Cinder, the 3D creature arrives in a chunk of its own
@@ -24,22 +24,44 @@ test.afterEach(async ({ page }) => {
 
 type Box = { x: number; y: number; width: number; height: number };
 
-/** `page.addInitScript(sampleHit)`: in every animation frame the layer is shown in, `window.__at` gets where the hit box is and how much of the body is drawn. */
+type At = { x: number; y: number; o: number; h: number; k: number };
+/** `page.addInitScript(sampleHit)`: in every animation frame the layer is shown in, `window.__at` gets where the hit box is, how tall, how much of the body is drawn, and its size. */
 const sampleHit = () => {
-  const w = window as unknown as { __at: { x: number; y: number; o: number }[] };
+  const w = window as unknown as { __at: { x: number; y: number; o: number; h: number; k: number }[] };
   w.__at = [];
   const tick = () => {
     const layer = document.querySelector('.k-creature-layer'), group = document.querySelector('.k-creature'), hit = document.querySelector('.k-creature__hit');
-    if (layer && !layer.hasAttribute('hidden') && group && hit && w.__at.length < 6000) { const r = hit.getBoundingClientRect(); w.__at.push({ x: r.left, y: r.top, o: window.__drawn(group) }); }
+    if (layer && !layer.hasAttribute('hidden') && group && hit && w.__at.length < 6000) {
+      const r = hit.getBoundingClientRect();
+      w.__at.push({ x: r.left, y: r.top, o: window.__drawn(group), h: r.height, k: new DOMMatrix(getComputedStyle(group).transform).a });
+    }
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
 };
+const hitFrames = (page: Page) => page.evaluate(() => (window as unknown as { __at: At[] }).__at);
 const WHOLE = 84;   // the hit box of a whole Gather at full size: 76 px, and 4 px all round (place.ts BODY_PX)
 /** The size it is drawn at, and how far down from its top its eyes end at full size (px). */
 const sizeOf = (page: Page) => page.evaluate(() => { const g = document.querySelector('.k-creature') as HTMLElement; return { k: new DOMMatrix(getComputedStyle(g).transform).a, peek: +g.getAttribute('data-peek')! }; });
-/** Its eyes show: the part of the body that shows is at least `peek * k`, and the hit box is that, and 4 px at the top, less 1 at the bottom, at its size. */
-const eyesShow = (h: number, k: number, peek: number) => h >= peek * k + 4 * k - 1;
+
+type Probe = { h: number; top: number; above: number; aboveKey: string | null; x: number; y: number };
+/** The hit box when it stands on a map piece that has another piece above it (not the top of its column): its height, its top, the piece above's bottom and `data-key`. */
+const onLower = (page: Page) => page.evaluate((): Probe | null => {
+  const hit = document.querySelector('.k-creature__hit')!.getBoundingClientRect(), pieces = [...document.querySelectorAll('.s-plan-map [data-cinder-perch]')].map((e) => ({ e, r: e.getBoundingClientRect() }));
+  const on = pieces.find((p) => Math.abs(p.r.top - hit.bottom) <= 3 && hit.left + hit.width / 2 >= p.r.left && hit.left + hit.width / 2 <= p.r.right);
+  const up = on && pieces.filter((p) => p !== on && p.r.bottom <= on.r.top + 1 && p.r.left < hit.right && p.r.right > hit.left).sort((a, c) => c.r.bottom - a.r.bottom)[0];
+  return up ? { h: hit.height, top: hit.top, above: up.r.bottom, aboveKey: up.e.getAttribute('data-key'), x: hit.left + hit.width / 2, y: hit.top + hit.height / 2 } : null;
+});
+/** Waits until it is at rest on such a piece (the same box in two looks 250 ms apart: the page works on one piece at a time, about 1.5 s each). */
+async function restOnLower(page: Page) {
+  let rest = null as Probe | null;
+  await expect.poll(async () => {
+    const [a, c] = [await onLower(page), (await page.waitForTimeout(250), await onLower(page))];
+    rest = a && c && a.top === c.top && a.h === c.h ? c : null;
+    return !!rest;
+  }, { message: 'at rest on a piece below the top of its column', timeout: 60_000, intervals: [50] }).toBe(true);
+  return rest!;
+}
 
 /** The box stands on the perch: its bottom is within 24 px above the perch's top edge, its middle inside the perch. */
 const above = (box: Box | null, perch: Box | null) => {
@@ -352,8 +374,8 @@ test.describe('Gather peeks', () => {
     expect(await sunk(), 'still behind the edge under a press').toBe(true);
     await page.mouse.move(b.x + b.width / 2 + 30, b.y - 60, { steps: 6 });
     await expect.poll(() => page.evaluate(() => (document.querySelector('.k-creature__hit') as HTMLElement).hasAttribute('data-pressed'))).toBe(true);
+    await expect.poll(async () => (await sizeOf(page)).k, { message: 'full size when carried', timeout: 5000 }).toBe(1);
     await expect.poll(height, { message: 'whole when carried', timeout: 5000 }).toBeGreaterThanOrEqual(WHOLE - 1);
-    expect((await sizeOf(page)).k, 'full size when carried').toBe(1);
     // let go over the composer: it lands there and is behind its edge again
     const p = (await perch.boundingBox())!;
     await page.mouse.move(p.x + p.width / 2, p.y - 40, { steps: 8 });
@@ -366,29 +388,16 @@ test.describe('Gather peeks', () => {
     await expect(page.locator('.s-plan-state[data-state="running"]')).toBeVisible();
     await isShown(page, CREATURE, 30_000);
     await page.mouse.move(2, 2);
-    type Probe = { h: number; top: number; above: number; x: number; y: number };
-    /** The hit box when it stands on a piece that has another piece above it (not the top of its column): its height, its top, the piece above's bottom. */
-    const onLower = () => page.evaluate((): Probe | null => {
-      const hit = document.querySelector('.k-creature__hit')!.getBoundingClientRect(), pieces = [...document.querySelectorAll('.s-plan-map [data-cinder-perch]')].map((e) => e.getBoundingClientRect());
-      const on = pieces.find((r) => Math.abs(r.top - hit.bottom) <= 3 && hit.left + hit.width / 2 >= r.left && hit.left + hit.width / 2 <= r.right);
-      const above = on && pieces.filter((r) => r !== on && r.bottom <= on.top + 1 && r.left < hit.right && r.right > hit.left).sort((a, c) => c.bottom - a.bottom)[0];
-      return above ? { h: hit.height, top: hit.top, above: above.bottom, x: hit.left + hit.width / 2, y: hit.top + hit.height / 2 } : null;
-    });
-    let rest = null as Probe | null;
-    await expect.poll(async () => {
-      const [a, c] = [await onLower(), (await page.waitForTimeout(250), await onLower())];
-      rest = a && c && a.top === c.top && a.h === c.h ? c : null;
-      return !!rest;
-    }, { message: 'at rest on a piece below the top of its column', timeout: 60_000, intervals: [50] }).toBe(true);
+    const rest = await restOnLower(page);
     const small = await sizeOf(page);
     expect(small.k, 'smaller between the pieces (a full-size head would show only its dome)').toBeLessThan(1);
-    expect(eyesShow(rest!.h, small.k, small.peek), `its eyes show (hit box ${JSON.stringify(rest)}, size ${small.k}, peek ${small.peek})`).toBe(true);
-    expect(rest!.top, 'nothing of it is over the piece above').toBeGreaterThanOrEqual(rest!.above);
-    await page.mouse.move(rest!.x, rest!.y);
+    expect(eyesShow(rest.h, small.k, small.peek), `its eyes show (hit box ${JSON.stringify(rest)}, size ${small.k}, peek ${small.peek})`).toBe(true);
+    expect(rest.top, 'nothing of it is over the piece above').toBeGreaterThanOrEqual(rest.above);
+    await page.mouse.move(rest.x, rest.y);
     await page.mouse.down();
-    await page.mouse.move(rest!.x + 40, rest!.y - 80, { steps: 6 });
-    await expect.poll(height, { message: 'full size when carried', timeout: 5000 }).toBeGreaterThanOrEqual(WHOLE - 1);
-    expect((await sizeOf(page)).k, 'full size when carried').toBe(1);
+    await page.mouse.move(rest.x + 40, rest.y - 80, { steps: 6 });
+    await expect.poll(async () => (await sizeOf(page)).k, { message: 'full size when carried', timeout: 5000 }).toBe(1);
+    await expect.poll(height, { message: 'whole when carried', timeout: 5000 }).toBeGreaterThanOrEqual(WHOLE - 1);
     await page.mouse.up();
   });
 
@@ -403,10 +412,40 @@ test.describe('Gather peeks', () => {
     const perch = page.locator('.k-composer').first();
     await expect.poll(async () => { const [b, p] = [await bodyBox(page), await perch.boundingBox()]; return !!b && !!p && Math.abs(b.y + b.height - p.y) <= 2 && b.height < WHOLE - 10; }, { message: 'sunk behind the composer\'s edge', timeout: 15_000 }).toBe(true);
     await page.waitForTimeout(1500);   // a few beats of looking again: a change of room is a fade or a set, never a glide
-    const at = await page.evaluate(() => (window as unknown as { __at: { x: number; y: number; o: number }[] }).__at);
+    const at = await hitFrames(page);
     expect(at.filter((s) => s.o > 0.5).length, 'frames it was drawn in').toBeGreaterThan(30);
     const jumps = at.slice(1).flatMap((s, i) => (s.o > 0.5 && at[i].o > 0.5 ? [Math.hypot(s.x - at[i].x, s.y - at[i].y)] : []));
     expect(Math.max(0, ...jumps), 'the largest move between two frames it was drawn above 0.5 in (px)').toBeLessThanOrEqual(40);
+  });
+
+  test('reduced motion: on a map piece below the top of its column it ends smaller with its eyes showing, and size and sinking are set when the room changes, never run', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(sampleHit);
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'SPECCING', onePlan: true, play: true } })).ok()).toBe(true);
+    await page.goto('/p/harbour?view=plan');
+    await expect(page.locator('.s-plan-state[data-state="running"]')).toBeVisible();
+    await isShown(page, CREATURE, 30_000);
+    await page.mouse.move(2, 2);
+    // at rest on a lower piece, the piece above it moves down 6 px (at once: the page's own transitions would make the room change over several beats): the room over it is less, and its size or its sinking has to follow, while it is drawn
+    const shift = (key: string | null, to: string) => page.evaluate(([k, t]) => { const el = document.querySelector(`[data-key="${k}"]`) as HTMLElement; el.style.transition = t ? 'none' : ''; el.style.transform = t; return (window as unknown as { __at: unknown[] }).__at.length; }, [key, to] as const);
+    let frames: At[] = [];
+    for (let tries = 0; tries < 6 && !frames.length; tries++) {
+      const rest = await restOnLower(page);
+      const mark = await shift(rest.aboveKey, 'translateY(6px)');
+      await page.waitForTimeout(700);
+      const seen = (await hitFrames(page)).slice(mark);
+      await shift(rest.aboveKey, '');
+      if (seen.length > 20 && seen.every((f) => f.o > 0.5)) frames = seen;   // it stayed on the piece the whole time (the page moves on after about 1.5 s: then another try)
+    }
+    expect(frames.length, 'frames drawn on one piece while the room over it changed').toBeGreaterThan(20);
+    const distinct = (pick: (f: At) => number) => new Set(frames.map((f) => pick(f).toFixed(2))).size;
+    const runs = frames.reduce<string[]>((r, f) => { const v = `k ${f.k.toFixed(2)} h ${f.h.toFixed(2)}`; return r.at(-1) === v ? r : [...r, v]; }, []);
+    expect(distinct((f) => f.h), `the part that shows changed, and by one set (not run through in-between values): ${runs.join(' | ')}`).toBe(2);
+    expect(distinct((f) => f.k), 'its size took at most two values (no in-between ones)').toBeLessThanOrEqual(2);
+    const end = frames[frames.length - 1], { peek } = await sizeOf(page);
+    expect(end.k, 'smaller between the pieces').toBeLessThan(1);
+    expect(eyesShow(end.h, end.k, peek), `its eyes show (hit box ${end.h} px, size ${end.k}, peek ${peek})`).toBe(true);
   });
 });
 
