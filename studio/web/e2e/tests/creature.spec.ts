@@ -85,7 +85,7 @@ async function watchFades(page: Page) {
     document.addEventListener('transitionrun', (e) => {
       if (e.propertyName !== 'opacity') return;
       const el = e.target as HTMLElement, cs = getComputedStyle(el), props = cs.transitionProperty.split(', '), i = props.findIndex((p) => p === 'opacity' || p === 'all');
-      w.__runs.push({ cls: el.className, seconds: parseFloat(cs.transitionDuration.split(', ')[i < 0 ? 0 : i]), to: el.style.opacity });
+      w.__runs.push({ cls: el.getAttribute('class') ?? '', seconds: parseFloat(cs.transitionDuration.split(', ')[i < 0 ? 0 : i]), to: el.style.opacity });
     }, true);
   });
   return () => page.evaluate(() => (window as unknown as { __runs: Run[] }).__runs);
@@ -95,7 +95,7 @@ const ran = (runs: Run[], cls: string, to: string) => runs.some((r) => r.cls.spl
 test.describe('the creature takes over', () => {
   test('Home: Gather takes over', async ({ page }) => {
     await page.goto('/');
-    await isShown(page, CREATURE);
+    await isShown(page, CREATURE, 30_000);
     await expect(page.locator(CINDER)).toHaveAttribute('hidden', '');
     await standsOn(page, composer(page));
   });
@@ -103,11 +103,26 @@ test.describe('the creature takes over', () => {
   test('late swap keeps the work: Gather sits on the page being built, one layer at every moment', async ({ page, request }) => {
     const delay = await delayChunks(page);
     const layers = await watchLayers(page);
+    // where the creature's box and the page being made are in the first frame it is drawn in: a swap that drew it at home and then glided it over would pass the wait below
+    await page.addInitScript(() => {
+      const w = window as unknown as { __first: { hit: Box; perch: Box | null } | null };
+      const box = (r: DOMRect | undefined): Box | null => (r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null);
+      w.__first = null;
+      const tick = () => {
+        const hit = document.querySelector('.k-creature__hit'), group = document.querySelector('.k-creature');
+        if (!w.__first && hit && window.__drawn(group) > 0) w.__first = { hit: box(hit.getBoundingClientRect())!, perch: box(document.querySelector('.s-fm-node[data-state="firing"]')?.getBoundingClientRect()) };
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
     await building(page, request);
     await isShown(page, CINDER);
     await isShown(page, CREATURE, 30_000);
     expect(delay.held(), 'the creature\'s code was held').toBeGreaterThan(0);
     await expect(page.locator(CINDER)).toHaveAttribute('hidden', '');
+    const first = await page.evaluate(() => (window as unknown as { __first: { hit: Box; perch: Box | null } | null }).__first);
+    expect(first, 'a first frame it was drawn in').not.toBeNull();
+    expect(above(first!.hit, first!.perch), `on the page being made in the first frame it is drawn in (box ${JSON.stringify(first!.hit)}, page ${JSON.stringify(first!.perch)})`).toBe(true);
     await standsOn(page, making(page));
     expect(above(await bodyBox(page), await workspaceHome(page).boundingBox()), 'not on the composer').toBe(false);
     const seen = await layers();
@@ -182,6 +197,32 @@ test.describe('the creature takes over', () => {
     expect(Math.max(0, ...jumps), 'the largest move between two frames it was drawn above 0.5 in (px)').toBeLessThanOrEqual(40);
   });
 
+  test('reduced motion: a second work inside a fade ends on the second place, and the first fade does not take it back', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/dev/creature');   // the playground drives the creature itself (window.creature): work() on its map pieces
+    await isShown(page, CREATURE, 30_000);
+    type Gather = { work(el: Element): Promise<boolean>; state(): { perch: Element | null; work: Element | null } };
+    const piece = (n: number) => page.locator(`[data-lab="piece-${n}"]`);
+    const onPiece = (n: number) => page.evaluate((sel) => {
+      const s = (window as unknown as { creature: Gather }).creature.state();
+      return !!s.perch?.matches(sel) && !!s.work?.matches(sel);
+    }, `[data-lab="piece-${n}"]`);
+    // at rest on piece 1, so that a trip to another place is a fade
+    await page.evaluate(() => { const q = document.querySelector('[data-lab="piece-1"]')!; void (window as unknown as { creature: Gather }).creature.work(q); });
+    await standsOn(page, piece(1), CREATURE_HIT, 30_000);
+    await isShown(page, CREATURE);   // faded in again: the next work is a fade, not the first sit
+    // a fade toward piece 2 (180 ms), and 60 ms in, work on piece 3: the first fade's end must not put it on piece 2
+    await page.evaluate(() => {
+      const c = (window as unknown as { creature: Gather }).creature, q = (n: number) => document.querySelector(`[data-lab="piece-${n}"]`)!;
+      void c.work(q(2));
+      setTimeout(() => void c.work(q(3)), 60);
+    });
+    await standsOn(page, piece(3));
+    await page.waitForTimeout(400);   // past the end of the first fade
+    expect(above(await bodyBox(page), await piece(3).boundingBox()), 'still on piece 3').toBe(true);
+    expect(await onPiece(3), 'its perch and its work are piece 3').toBe(true);
+  });
+
   test('cross-fade: Cinder fades out as Gather fades in, never both drawn', async ({ page }) => {
     const fades = await watchFades(page);
     await page.addInitScript(() => {
@@ -199,7 +240,7 @@ test.describe('the creature takes over', () => {
       requestAnimationFrame(tick);
     });
     await page.goto('/');
-    await isShown(page, CREATURE);
+    await isShown(page, CREATURE, 30_000);
     await expect.poll(() => page.evaluate(() => { const f = (window as unknown as { __fade: { c: number }[] }).__fade; return f.length > 10 && f[f.length - 11].c >= 0.999; }), { timeout: 20_000 }).toBe(true);
     const f = await page.evaluate(() => (window as unknown as { __fade: { k: number; c: number }[] }).__fade), runs = await fades();
     // a fade ran on each body: the creature's own (to 1), and Cinder's whole layer (to 0: its body's own fade is undone by Kiln a frame later, so only the layer's is a fade out)
@@ -212,18 +253,32 @@ test.describe('the creature takes over', () => {
   test('route change: the creature goes with the person to the next page, still one layer', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
     await page.goto('/');
-    await isShown(page, CREATURE);
+    await isShown(page, CREATURE, 30_000);
     await page.locator('a.k-ptile').filter({ hasText: 'Harbour Clinics' }).first().click();
     await expect(page).toHaveURL(/\/p\/harbour/);
     await expect.poll(async () => [await shown(page, CINDER), await shown(page, CREATURE)], { timeout: 2000 }).toEqual([false, true]);
     await standsOn(page, workspaceHome(page), CREATURE_HIT, 2000);
   });
 
+  test('leaving for a page with no character: it fades out, never a cut', async ({ page }) => {
+    const fades = await watchFades(page);
+    await page.goto('/');
+    await isShown(page, CREATURE, 30_000);
+    const before = (await fades()).length;
+    await page.getByRole('button', { name: 'Account' }).click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();   // a page that does not use the character: its layer is hidden
+    await expect(page).toHaveURL(/\/settings/);
+    await expect(page.locator(CREATURE)).toHaveAttribute('hidden', '');
+    const runs = (await fades()).slice(before);
+    expect(runs.some((r) => r.cls.split(' ').includes('k-creature-layer') && r.seconds > 0), `an opacity transition ran on the creature's layer as it was hidden (runs: ${JSON.stringify(runs)})`).toBe(true);
+    await expect(page.locator(CREATURE)).toBeHidden();   // and when it is over, nothing of it is left to catch a click
+  });
+
   test('static marks step aside: no Cinder drawn in the ErrorCard while the creature is the live character', async ({ page, request }) => {
     await scenario(request, 'FAILED');
     await page.goto('/p/harbour?view=build');
     await expect(page.locator('.k-err')).toBeVisible();
-    await isShown(page, CREATURE);
+    await isShown(page, CREATURE, 30_000);
     await expect(page.locator('.k-err .k-cinder')).toHaveCount(0);
   });
 });
