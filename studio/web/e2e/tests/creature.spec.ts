@@ -24,6 +24,23 @@ test.afterEach(async ({ page }) => {
 
 type Box = { x: number; y: number; width: number; height: number };
 
+/** `page.addInitScript(sampleHit)`: in every animation frame the layer is shown in, `window.__at` gets where the hit box is and how much of the body is drawn. */
+const sampleHit = () => {
+  const w = window as unknown as { __at: { x: number; y: number; o: number }[] };
+  w.__at = [];
+  const tick = () => {
+    const layer = document.querySelector('.k-creature-layer'), group = document.querySelector('.k-creature'), hit = document.querySelector('.k-creature__hit');
+    if (layer && !layer.hasAttribute('hidden') && group && hit && w.__at.length < 6000) { const r = hit.getBoundingClientRect(); w.__at.push({ x: r.left, y: r.top, o: window.__drawn(group) }); }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+};
+const WHOLE = 84;   // the hit box of a whole Gather at full size: 76 px, and 4 px all round (place.ts BODY_PX)
+/** The size it is drawn at, and how far down from its top its eyes end at full size (px). */
+const sizeOf = (page: Page) => page.evaluate(() => { const g = document.querySelector('.k-creature') as HTMLElement; return { k: new DOMMatrix(getComputedStyle(g).transform).a, peek: +g.getAttribute('data-peek')! }; });
+/** Its eyes show: the part of the body that shows is at least `peek * k`, and the hit box is that, and 4 px at the top, less 1 at the bottom, at its size. */
+const eyesShow = (h: number, k: number, peek: number) => h >= peek * k + 4 * k - 1;
+
 /** The box stands on the perch: its bottom is within 24 px above the perch's top edge, its middle inside the perch. */
 const above = (box: Box | null, perch: Box | null) => {
   if (!box || !perch) return false;
@@ -155,16 +172,7 @@ test.describe('the creature takes over', () => {
     test.setTimeout(90_000);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const fades = await watchFades(page);
-    await page.addInitScript(() => {
-      const w = window as unknown as { __at: { x: number; y: number; o: number }[] };
-      w.__at = [];
-      const tick = () => {
-        const layer = document.querySelector('.k-creature-layer'), group = document.querySelector('.k-creature'), hit = document.querySelector('.k-creature__hit');
-        if (layer && !layer.hasAttribute('hidden') && group && hit && w.__at.length < 6000) { const r = hit.getBoundingClientRect(); w.__at.push({ x: r.left, y: r.top, o: window.__drawn(group) }); }
-        requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    });
+    await page.addInitScript(sampleHit);
     // a build that plays on: the character works on the page being written and goes to the next one when it is made, a trip
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', onePlan: true, play: true } })).ok()).toBe(true);
     await page.goto('/p/harbour');
@@ -322,7 +330,6 @@ test.describe('a perch in a scroller', () => {
 
 test.describe('Gather peeks', () => {
   test('peeks: with little room above its perch it stands behind the edge (smaller where its eyes would not show), whole when carried, behind it again when let go', async ({ page, request }) => {
-    const WHOLE = 84;   // the hit box of a whole Gather: 76 px, and 4 px all round (place.ts BODY_PX)
     await scenario(request, 'SPEC_READY');
     await page.goto('/p/harbour?view=plan');
     await expect(page.locator('.k-approval').filter({ hasText: /The plan is ready/ })).toBeVisible();
@@ -334,14 +341,19 @@ test.describe('Gather peeks', () => {
     const sunk = async () => { const [b, p] = [await bodyBox(page), await perch.boundingBox()]; return !!b && !!p && Math.abs(b.y + b.height - p.y) <= 2 && b.height < WHOLE - 10 && b.x + b.width / 2 >= p.x && b.x + b.width / 2 <= p.x + p.width; };
     await expect.poll(sunk, { message: 'sunk behind the composer\'s edge', timeout: 15_000 }).toBe(true);
     const [b, t] = [(await bodyBox(page))!, (await again.boundingBox())!];
+    const full = await sizeOf(page);
+    expect(full.k, 'full size where its eyes show at full size').toBe(1);
+    expect(eyesShow(b.height, full.k, full.peek), `its eyes show (hit box ${b.height} px, peek ${full.peek})`).toBe(true);
     expect(b.x < t.x + t.width && b.x + b.width > t.x && b.y < t.y + t.height && b.y + b.height > t.y, `Gather's hit box ${JSON.stringify(b)} is over "Try another look" ${JSON.stringify(t)}`).toBe(false);
-    // pressed and carried: whole
+    // a press alone leaves it where it is; carried, it is whole, at full size
     await page.mouse.move(b.x + b.width / 2, b.y + b.height - 10);
     await page.mouse.down();
-    await expect.poll(height, { message: 'whole under a hand', timeout: 5000 }).toBeGreaterThanOrEqual(WHOLE - 1);
+    await page.waitForTimeout(600);
+    expect(await sunk(), 'still behind the edge under a press').toBe(true);
     await page.mouse.move(b.x + b.width / 2 + 30, b.y - 60, { steps: 6 });
     await expect.poll(() => page.evaluate(() => (document.querySelector('.k-creature__hit') as HTMLElement).hasAttribute('data-pressed'))).toBe(true);
-    expect(await height(), 'whole when carried').toBeGreaterThanOrEqual(WHOLE - 1);
+    await expect.poll(height, { message: 'whole when carried', timeout: 5000 }).toBeGreaterThanOrEqual(WHOLE - 1);
+    expect((await sizeOf(page)).k, 'full size when carried').toBe(1);
     // let go over the composer: it lands there and is behind its edge again
     const p = (await perch.boundingBox())!;
     await page.mouse.move(p.x + p.width / 2, p.y - 40, { steps: 8 });
@@ -368,13 +380,33 @@ test.describe('Gather peeks', () => {
       rest = a && c && a.top === c.top && a.h === c.h ? c : null;
       return !!rest;
     }, { message: 'at rest on a piece below the top of its column', timeout: 60_000, intervals: [50] }).toBe(true);
-    expect(rest!.h, `the part that shows (hit box ${JSON.stringify(rest)}) is at least 30 px tall`).toBeGreaterThanOrEqual(30);
+    const small = await sizeOf(page);
+    expect(small.k, 'smaller between the pieces (a full-size head would show only its dome)').toBeLessThan(1);
+    expect(eyesShow(rest!.h, small.k, small.peek), `its eyes show (hit box ${JSON.stringify(rest)}, size ${small.k}, peek ${small.peek})`).toBe(true);
     expect(rest!.top, 'nothing of it is over the piece above').toBeGreaterThanOrEqual(rest!.above);
     await page.mouse.move(rest!.x, rest!.y);
     await page.mouse.down();
     await page.mouse.move(rest!.x + 40, rest!.y - 80, { steps: 6 });
     await expect.poll(height, { message: 'full size when carried', timeout: 5000 }).toBeGreaterThanOrEqual(WHOLE - 1);
+    expect((await sizeOf(page)).k, 'full size when carried').toBe(1);
     await page.mouse.up();
+  });
+
+  test('reduced motion: on Plan ready it ends sunk, and from the swap on it moves no more than 40 px between two frames drawn above 0.5', async ({ page, request }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(sampleHit);
+    await scenario(request, 'SPEC_READY');
+    await page.goto('/p/harbour?view=plan');
+    await expect(page.locator('.k-approval').filter({ hasText: /The plan is ready/ })).toBeVisible();
+    await isShown(page, CREATURE, 30_000);
+    await page.mouse.move(2, 2);
+    const perch = page.locator('.k-composer').first();
+    await expect.poll(async () => { const [b, p] = [await bodyBox(page), await perch.boundingBox()]; return !!b && !!p && Math.abs(b.y + b.height - p.y) <= 2 && b.height < WHOLE - 10; }, { message: 'sunk behind the composer\'s edge', timeout: 15_000 }).toBe(true);
+    await page.waitForTimeout(1500);   // a few beats of looking again: a change of room is a fade or a set, never a glide
+    const at = await page.evaluate(() => (window as unknown as { __at: { x: number; y: number; o: number }[] }).__at);
+    expect(at.filter((s) => s.o > 0.5).length, 'frames it was drawn in').toBeGreaterThan(30);
+    const jumps = at.slice(1).flatMap((s, i) => (s.o > 0.5 && at[i].o > 0.5 ? [Math.hypot(s.x - at[i].x, s.y - at[i].y)] : []));
+    expect(Math.max(0, ...jumps), 'the largest move between two frames it was drawn above 0.5 in (px)').toBeLessThanOrEqual(40);
   });
 });
 
