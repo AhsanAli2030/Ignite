@@ -1,0 +1,81 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "createTable",
+    "label": "Add table",
+    "roles": "OWNER",
+    "input": {"name": {"type": "string", "required": true, "max": 60, "label": "Table name"}, "seats": {"type": "int", "required": true, "min": 1, "max": 50, "label": "Seats"}, "x": {"type": "int", "required": true, "min": 0, "label": "Plan X"}, "y": {"type": "int", "required": true, "min": 0, "label": "Plan Y"}, "width": {"type": "int", "required": true, "min": 1, "label": "Width"}, "height": {"type": "int", "required": true, "min": 1, "label": "Height"}, "bookableOnline": {"type": "boolean", "label": "Bookable online", "default": false}},
+    "steps": [
+      {"find": "Table", "where": {"name": "$input.name"}, "as": "dup", "require": false},
+      {"assert": {"$dup.id": {"isNull": true}}, "message": "A table with that name already exists."},
+      {
+        "create": "Table",
+        "data": {"name": "$input.name", "seats": "$input.seats", "x": "$input.x", "y": "$input.y", "width": "$input.width", "height": "$input.height", "bookableOnline": "$input.bookableOnline"},
+        "as": "t"
+      }
+    ],
+    "returns": {"id": "$t.id", "message": "Table added."},
+    "implements": ["R28", "R34"]
+  },
+  {
+    "name": "updateTable",
+    "label": "Save table layout",
+    "subject": "Table",
+    "roles": "OWNER",
+    "input": {"name": {"type": "string", "required": true, "max": 60, "label": "Table name"}, "seats": {"type": "int", "required": true, "min": 1, "max": 50, "label": "Seats"}, "x": {"type": "int", "required": true, "min": 0, "label": "Plan X"}, "y": {"type": "int", "required": true, "min": 0, "label": "Plan Y"}, "width": {"type": "int", "required": true, "min": 1, "label": "Width"}, "height": {"type": "int", "required": true, "min": 1, "label": "Height"}, "bookableOnline": {"type": "boolean", "label": "Bookable online", "default": false}},
+    "steps": [
+      {"find": "Table", "where": {"name": "$input.name", "id": {"ne": "$row.id"}}, "as": "dup", "require": false},
+      {"assert": {"$dup.id": {"isNull": true}}, "message": "A table with that name already exists."},
+      {"set": {
+        "name": "$input.name",
+        "seats": "$input.seats",
+        "x": "$input.x",
+        "y": "$input.y",
+        "width": "$input.width",
+        "height": "$input.height",
+        "bookableOnline": "$input.bookableOnline"
+      }}
+    ],
+    "ui": {"successToast": "Layout saved."},
+    "implements": ["R28", "R34"]
+  },
+  {
+    "name": "createMenuItem",
+    "label": "Add menu item",
+    "roles": "OWNER",
+    "input": {"name": {"type": "string", "required": true, "max": 120, "label": "Name"}, "description": {"type": "text", "max": 1000, "label": "Description"}, "category": {"type": "enumOf", "of": "MenuItem.category", "required": true, "label": "Category"}, "price": {"type": "money", "required": true, "min": 0, "label": "Price"}, "allergens": {"type": "string", "max": 200, "label": "Allergens"}, "available": {
+      "type": "boolean",
+      "label": "Available tonight",
+      "default": true
+    }},
+    "steps": [
+      {
+        "create": "MenuItem",
+        "data": {"name": "$input.name", "description": "$input.description", "category": "$input.category", "price": "$input.price", "allergens": "$input.allergens", "available": "$input.available"},
+        "as": "m"
+      }
+    ],
+    "returns": {"id": "$m.id", "message": "Menu item added."}
+  },
+  {
+    "name": "updateMenuItem",
+    "label": "Edit menu item",
+    "subject": "MenuItem",
+    "roles": "OWNER",
+    "input": {"name": {"type": "string", "required": true, "max": 120, "label": "Name"}, "description": {"type": "text", "max": 1000, "label": "Description"}, "category": {"type": "enumOf", "of": "MenuItem.category", "required": true, "label": "Category"}, "price": {"type": "money", "required": true, "min": 0, "label": "Price"}, "allergens": {"type": "string", "max": 200, "label": "Allergens"}, "available": {
+      "type": "boolean",
+      "label": "Available tonight",
+      "default": true
+    }},
+    "steps": [
+      {"set": {
+        "name": "$input.name",
+        "description": "$input.description",
+        "category": "$input.category",
+        "price": "$input.price",
+        "allergens": "$input.allergens",
+        "available": "$input.available"
+      }}
+    ],
+    "ui": {"successToast": "Menu item saved."}
+  }
+]}

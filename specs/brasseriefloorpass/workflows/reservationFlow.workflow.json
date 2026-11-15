@@ -1,0 +1,131 @@
+{
+  "kind": "stateMachine",
+  "name": "reservationFlow",
+  "label": "Reservation",
+  "subject": "Reservation",
+  "initial": "CONFIRMED",
+  "states": ["CONFIRMED", "SEATED", "COMPLETED", "NO_SHOW", "CANCELLED"],
+  "final": ["COMPLETED", "NO_SHOW", "CANCELLED"],
+  "transitions": [
+    {"action": "seat", "label": "Seat guests", "from": ["CONFIRMED"], "to": "SEATED", "roles": "FLOOR_STAFF|OWNER", "implements": ["R8"]},
+    {"action": "complete", "label": "Complete", "from": ["SEATED"], "to": "COMPLETED", "roles": "FLOOR_STAFF|OWNER", "implements": ["R8"]},
+    {
+      "action": "markNoShow",
+      "label": "Mark no-show",
+      "from": ["CONFIRMED"],
+      "to": "NO_SHOW",
+      "roles": "FLOOR_STAFF|OWNER",
+      "pre": {"where": [
+        {"test": {"$now": {"gte": {"shift": ["$row.startsAt", "PT15M"]}}}, "message": "A table is held for 15 minutes after the booking time."}
+      ]},
+      "implements": ["R7", "R8"]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["CONFIRMED"],
+      "to": "CANCELLED",
+      "roles": "FLOOR_STAFF|OWNER|GUEST",
+      "effects": [
+        {"notify": {
+          "to": {"roles": ["OWNER", "FLOOR_STAFF"]},
+          "title": "Booking cancelled: {guestName} at {datetime:startsAt}",
+          "kind": "reservations"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this booking?", "danger": true},
+      "implements": ["R8", "R9", "R25"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "bookOnline",
+      "label": "Book a table",
+      "roles": "GUEST",
+      "input": {"table": {"type": "ref", "entity": "Table", "required": true, "label": "Table"}, "guestName": {"type": "string", "required": true, "max": 120, "label": "Your name"}, "guestPhone": {"type": "string", "required": true, "max": 40, "label": "Phone"}, "guestEmail": {"type": "string", "max": 160, "label": "Email"}, "partySize": {"type": "int", "required": true, "min": 1, "max": 50, "label": "Party size"}, "startsAt": {"type": "datetime", "required": true, "label": "Booking time"}, "notes": {"type": "text", "max": 1000, "label": "Notes"}},
+      "pre": {"where": [{"test": {"$input.startsAt": {"gt": "$now"}}, "message": "Pick a time in the future."}]},
+      "steps": [
+        {"find": "Table", "id": "$input.table", "as": "t"},
+        {"assert": {"$t.bookableOnline": true}, "message": "That table can't be booked online."},
+        {"assert": {"$input.partySize": {"lte": "$t.seats"}}, "message": "Your party is larger than the table's seats."},
+        {"adjust": "Table", "id": "$input.table", "field": "bookingSeq", "by": 1, "min": 0, "message": "That table is busy, try again."},
+        {
+          "find": "Reservation",
+          "where": {"table": "$input.table", "state": ["CONFIRMED", "SEATED"], "startsAt": {"lt": {"shift": ["$input.startsAt", {"minutes": 90}]}}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash.id": {"isNull": true}}, "message": "That table is already booked at that time."},
+        {
+          "create": "Reservation",
+          "data": {"table": "$input.table", "guestName": "$input.guestName", "guestPhone": "$input.guestPhone", "guestEmail": "$input.guestEmail", "partySize": "$input.partySize", "startsAt": "$input.startsAt", "durationMinutes": 90, "endsAt": {"shift": ["$input.startsAt", {"minutes": 90}]}, "source": "ONLINE", "notes": "$input.notes", "guestUser": "$actor.id"},
+          "as": "r"
+        },
+        {"notify": {
+          "to": {"roles": ["OWNER", "FLOOR_STAFF"]},
+          "title": "Online booking: {$input.guestName}, party of {$input.partySize}",
+          "body": "{datetime:$input.startsAt}",
+          "kind": "reservations"
+        }}
+      ],
+      "returns": {"id": "$r.id", "message": "You're booked. See you then."},
+      "implements": ["R1", "R2", "R3", "R4", "R5", "R24", "R32"]
+    },
+    {
+      "name": "createReservation",
+      "label": "New reservation",
+      "roles": "FLOOR_STAFF|OWNER",
+      "input": {"table": {"type": "ref", "entity": "Table", "required": true, "label": "Table"}, "guestName": {"type": "string", "required": true, "max": 120, "label": "Guest name"}, "guestPhone": {"type": "string", "required": true, "max": 40, "label": "Phone"}, "guestEmail": {"type": "string", "max": 160, "label": "Email"}, "partySize": {"type": "int", "required": true, "min": 1, "max": 50, "label": "Party size"}, "startsAt": {"type": "datetime", "required": true, "label": "Booking time"}, "durationMinutes": {"type": "int", "required": true, "min": 1, "max": 600, "label": "Duration (minutes)", "default": 90}, "source": {"type": "enum", "values": ["PHONE", "WALK_IN"], "label": "Source", "default": "PHONE"}, "notes": {
+        "type": "text",
+        "max": 1000,
+        "label": "Notes"
+      }},
+      "steps": [
+        {"find": "Table", "id": "$input.table", "as": "t"},
+        {"assert": {"$input.partySize": {"lte": "$t.seats"}}, "message": "The party is larger than the table's seats."},
+        {"adjust": "Table", "id": "$input.table", "field": "bookingSeq", "by": 1, "min": 0, "message": "That table is busy, try again."},
+        {
+          "find": "Reservation",
+          "where": {"table": "$input.table", "state": ["CONFIRMED", "SEATED"], "startsAt": {"lt": {"shift": ["$input.startsAt", {"minutes": "$input.durationMinutes"}]}}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash.id": {"isNull": true}}, "message": "That table is already booked at that time."},
+        {
+          "create": "Reservation",
+          "data": {"table": "$input.table", "guestName": "$input.guestName", "guestPhone": "$input.guestPhone", "guestEmail": "$input.guestEmail", "partySize": "$input.partySize", "startsAt": "$input.startsAt", "durationMinutes": "$input.durationMinutes", "endsAt": {"shift": ["$input.startsAt", {"minutes": "$input.durationMinutes"}]}, "source": "$input.source", "notes": "$input.notes"},
+          "as": "r"
+        }
+      ],
+      "returns": {"id": "$r.id", "message": "Reservation saved."},
+      "implements": ["R4", "R5", "R32"]
+    },
+    {
+      "name": "rebook",
+      "label": "Move booking",
+      "subject": "Reservation",
+      "roles": "FLOOR_STAFF|OWNER",
+      "when": ["CONFIRMED"],
+      "input": {"table": {"type": "ref", "entity": "Table", "required": true, "label": "Table"}, "startsAt": {"type": "datetime", "required": true, "label": "Booking time"}},
+      "steps": [
+        {"find": "Table", "id": "$input.table", "as": "t"},
+        {"assert": {"$row.partySize": {"lte": "$t.seats"}}, "message": "The party is larger than that table's seats."},
+        {"adjust": "Table", "id": "$input.table", "field": "bookingSeq", "by": 1, "min": 0, "message": "That table is busy, try again."},
+        {
+          "find": "Reservation",
+          "where": {"table": "$input.table", "state": ["CONFIRMED", "SEATED"], "id": {"ne": "$row.id"}, "startsAt": {"lt": {"shift": ["$input.startsAt", {"minutes": "$row.durationMinutes"}]}}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash.id": {"isNull": true}}, "message": "That would overlap another booking."},
+        {"set": {
+          "table": "$input.table",
+          "startsAt": "$input.startsAt",
+          "endsAt": {"shift": ["$input.startsAt", {"minutes": "$row.durationMinutes"}]}
+        }}
+      ],
+      "ui": {"successToast": "Booking moved."},
+      "implements": ["R6"]
+    }
+  ]
+}

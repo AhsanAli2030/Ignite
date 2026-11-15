@@ -1,0 +1,34 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "resizeTable",
+    "label": "Change seats",
+    "subject": "SeatingTable",
+    "roles": "PLANNER|COUPLE",
+    "input": {"capacity": {"type": "int", "required": true, "min": 1, "label": "Seats"}},
+    "pre": {"where": [
+      {"test": {"$input.capacity": {"gte": "$row.seatsUsed"}}, "message": "Fewer seats than guests already seated."}
+    ]},
+    "steps": [{"set": {"capacity": "$input.capacity"}}],
+    "implements": ["R13"]
+  },
+  {
+    "name": "priceBudgetLine",
+    "label": "Set prices",
+    "subject": "BudgetItem",
+    "roles": "PLANNER",
+    "input": {"estimate": {"type": "money", "required": true, "min": 0, "label": "Estimate"}, "actual": {"type": "money", "min": 0, "label": "Actual"}, "vendorCost": {"type": "money", "min": 0, "label": "Vendor's price"}},
+    "steps": [
+      {"set": {
+        "estimate": "$input.estimate",
+        "actual": "$input.actual",
+        "vendorCost": "$input.vendorCost",
+        "vendorMargin": {"if": {"$input.vendorCost": {"isNull": true}}, "then": 0, "else": {
+          "max": [0, {"sub": [{"coalesce": ["$input.actual", "$input.estimate"]}, "$input.vendorCost"]}]
+        }}
+      }}
+    ],
+    "ui": {"successToast": "Prices saved."},
+    "implements": ["R6", "R7", "R33"]
+  },
+  {"name": "moveScheduleItem", "label": "Reorder", "subject": "ScheduleItem", "roles": "PLANNER", "input": {"sortOrder": {"type": "int", "required": true, "min": 0, "label": "Position"}}, "steps": [{"set": {"sortOrder": "$input.sortOrder"}}], "implements": ["R8"]}
+]}

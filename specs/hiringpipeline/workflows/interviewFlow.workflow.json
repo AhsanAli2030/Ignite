@@ -1,0 +1,63 @@
+{
+  "kind": "stateMachine",
+  "name": "interviewFlow",
+  "subject": "Interview",
+  "initial": "SCHEDULED",
+  "states": ["SCHEDULED", "COMPLETED", "CANCELLED"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {"action": "complete", "label": "Mark completed", "from": ["SCHEDULED"], "to": "COMPLETED", "roles": "RECRUITER|INTERVIEWER"},
+    {"action": "cancel", "label": "Cancel", "from": ["SCHEDULED"], "to": "CANCELLED", "roles": "RECRUITER"}
+  ],
+  "procedures": [
+    {
+      "name": "submitScorecard",
+      "label": "Submit scorecard",
+      "subject": "Interview",
+      "roles": "INTERVIEWER",
+      "input": {"skillsRating": {"type": "int", "required": true, "min": 1, "max": 5, "label": "Skills (1-5)"}, "cultureRating": {"type": "int", "required": true, "min": 1, "max": 5, "label": "Culture (1-5)"}, "communicationRating": {"type": "int", "required": true, "min": 1, "max": 5, "label": "Communication (1-5)"}, "recommendation": {"type": "enumOf", "of": "Scorecard.recommendation", "required": true, "label": "Recommendation"}, "comments": {
+        "type": "text",
+        "required": true,
+        "max": 5000,
+        "label": "Comments"
+      }},
+      "steps": [
+        {
+          "create": "Scorecard",
+          "data": {"interview": "$row.id", "candidate": "$row.candidate", "skillsRating": "$input.skillsRating", "cultureRating": "$input.cultureRating", "communicationRating": "$input.communicationRating", "recommendation": "$input.recommendation", "comments": "$input.comments", "submittedAt": "$now"},
+          "as": "s"
+        },
+        {"aggregate": {
+          "entity": "Candidate",
+          "id": "$row.candidate",
+          "set": {"scorecardCount": {
+            "fn": "count",
+            "of": "Scorecard",
+            "via": "candidate",
+            "where": {"submittedAt": {"isNull": false}}
+          }}
+        }}
+      ],
+      "returns": {"id": "$s.id", "message": "Scorecard submitted."}
+    },
+    {
+      "name": "scheduleInterview",
+      "label": "Schedule interview",
+      "roles": "RECRUITER",
+      "input": {"candidate": {"type": "ref", "entity": "Candidate", "required": true, "label": "Candidate"}, "interviewer": {"type": "ref", "entity": "User", "required": true, "label": "Interviewer"}, "interviewerName": {"type": "string", "required": true, "label": "Interviewers"}, "scheduledAt": {"type": "datetime", "required": true, "label": "When"}, "round": {"type": "enumOf", "of": "Interview.round", "required": true, "label": "Round"}, "location": {"type": "string", "label": "Location or link"}},
+      "steps": [
+        {
+          "create": "Interview",
+          "data": {"candidate": "$input.candidate", "interviewer": "$input.interviewer", "interviewerName": "$input.interviewerName", "scheduledAt": "$input.scheduledAt", "round": "$input.round", "location": "$input.location"},
+          "as": "i"
+        },
+        {"notify": {
+          "to": "$input.interviewer",
+          "title": "Interview scheduled for {datetime:$input.scheduledAt}",
+          "link": "myInterviews"
+        }}
+      ],
+      "returns": {"id": "$i.id", "message": "Interview scheduled."}
+    }
+  ]
+}

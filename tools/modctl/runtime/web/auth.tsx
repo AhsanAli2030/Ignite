@@ -13,7 +13,8 @@ import { authService } from '@/lib/services/auth.service';
 import { transformUser } from '@/lib/services/auth.types';
 import { useAuthStore } from '@/lib/stores';
 import { cn } from '@/lib/utils';
-import { api, errorMessage } from './api';
+import { account, api, errorCode, errorMessage, type SignInAnswer } from './api';
+import { ResendConfirmation, TwoFactorStep } from './account';
 import type { BlockProps } from './blocks-data';
 import { Brand } from './layouts';
 import { landingFor, pathFor, SPEC } from './spec';
@@ -190,17 +191,40 @@ export function AuthFormBlock({ block, ctx }: BlockProps) {
   const reg = named ?? SPEC.registration;
   const set = (k: string, v: unknown) => setValues((s) => ({ ...s, [k]: v }));
 
+  const [ticket, setTicket] = React.useState<string | null>(null);
+  const [unconfirmed, setUnconfirmed] = React.useState<string | null>(null);
+  const [sentConfirm, setSentConfirm] = React.useState(false);
   const signIn = async (email: string, password: string, who = 'form') => {
     setBusy(who);
     setProblem(undefined);
+    setUnconfirmed(null);
     try {
+      if (SPEC.account) {
+        // U2/U5: the answer may be the second step, or a session for a role that must set up two-factor first
+        const a = await account.signIn(email, password);
+        if (a.twoFactor) {
+          setTicket(a.twoFactor.ticket);
+          setBusy(null);
+          return;
+        }
+        afterSignIn(a);
+        return;
+      }
       const res = await authService.login({ email, password });
       login(res.user);
       router.replace(nextOr(ctx, res.user.roles));
     } catch (err) {
+      if (errorCode(err) === 'VERIFY_EMAIL') setUnconfirmed(email);
       setProblem(errorMessage(err, t('auth.signIn.failed')));
       setBusy(null);
     }
+  };
+  const afterSignIn = (a: SignInAnswer) => {
+    if (!a.user) return;
+    const user = transformUser(a.user);
+    login(user);
+    const next = nextOr(ctx, user.roles);
+    router.replace(a.twoFactorSetup ? `/two-factor/setup?next=${encodeURIComponent(next)}` : next);
   };
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -209,6 +233,14 @@ export function AuthFormBlock({ block, ctx }: BlockProps) {
     setProblem(undefined);
     try {
       const res = await api.register(values, named?.route);
+      // U2: a role that confirms its address first: the link is in its inbox
+      if ((res as { verify?: boolean }).verify) {
+        setUnconfirmed(values.email ?? '');
+        setProblem(undefined);
+        setBusy(null);
+        setSentConfirm(true);
+        return;
+      }
       const user = transformUser(res.user);
       login(user);
       toast.success(t('auth.register.welcome', { name: user.firstName }));
@@ -225,6 +257,23 @@ export function AuthFormBlock({ block, ctx }: BlockProps) {
   const nextQ = ctx.query.next ? `?next=${encodeURIComponent(ctx.query.next)}` : '';
   const textFields = (reg?.fields ?? []).filter((f) => f.type !== 'boolean');
   const toggles = (reg?.fields ?? []).filter((f) => f.type === 'boolean');
+
+  if (sentConfirm && unconfirmed) {
+    return (
+      <div className="grid gap-4 animate-in fade-in slide-in-from-bottom-2 duration-500 motion-reduce:animate-none">
+        <h1 className="ds-display ds-page text-[28px] font-semibold leading-tight tracking-tight">{t('account.signUp.checkTitle')}</h1>
+        <p role="status" className="text-sm text-muted-foreground">{t('account.signUp.checkInbox', { email: unconfirmed })}</p>
+        <ResendConfirmation email={unconfirmed} />
+      </div>
+    );
+  }
+  if (ticket) {
+    return (
+      <div className="animate-in fade-in slide-in-from-bottom-2 duration-500 motion-reduce:animate-none">
+        <TwoFactorStep ticket={ticket} onDone={(a) => afterSignIn(a)} onRestart={() => setTicket(null)} />
+      </div>
+    );
+  }
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-2 duration-500 motion-reduce:animate-none">
@@ -279,15 +328,36 @@ export function AuthFormBlock({ block, ctx }: BlockProps) {
               <Switch id={`f-${f.name}`} checked={!!values[f.name]} onCheckedChange={(v) => set(f.name, v)} />
             </label>
           ))}
+        {!isRegister && SPEC.account?.reset && (
+          <Link href="/forgot" className="-mt-2 justify-self-end rounded text-[13px] font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+            {t('account.forgot.link')}
+          </Link>
+        )}
         {problem && (
           <p role="alert" className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-sm text-danger">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {problem}
           </p>
         )}
+        {unconfirmed && <ResendConfirmation email={unconfirmed} />}
         <Button type="submit" size="lg" className="mt-1 h-11 rounded-xl text-[15px]" disabled={busy !== null}>
           {busy === 'form' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {isRegister ? t('auth.register.submit') : t('auth.signIn.submit')}
         </Button>
+        {!isRegister && SPEC.account?.magicLink && (
+          <Button asChild type="button" variant="outline" size="lg" className="h-11 rounded-xl text-[15px]">
+            <Link href="/sign-in-link">
+              <Mail className="mr-2 h-4 w-4" aria-hidden /> {t('account.magic.instead')}
+            </Link>
+          </Button>
+        )}
+        {!isRegister && !otherHref && SPEC.tenancy?.signUp && (
+          <p className="text-center text-sm text-muted-foreground">
+            {t('account.signUp.prompt')}{' '}
+            <Link href={`/signup${nextQ}`} className="font-semibold text-primary hover:underline">
+              {t('account.signUp.link')}
+            </Link>
+          </p>
+        )}
         {otherHref && (
           <p className="text-center text-sm text-muted-foreground">
             {isRegister ? t('auth.register.haveAccount') : t('auth.signIn.noAccount')}{' '}

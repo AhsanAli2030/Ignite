@@ -24,6 +24,7 @@ const FALLBACK: Record<DimensionKey, string> = {
   lifecycles: 'Take the most important piece of work from the moment it arrives to the moment it’s finished: what are the steps, and who moves it along?',
   rules: 'Where does it go wrong today — a double booking, a missed payment, someone seeing what they shouldn’t? I’ll build in a guard for it.',
   screens: 'When each person opens the app first thing, what do they need to see before anything else?',
+  components: 'Is there anything on screen that has to work a particular way — a calendar you drag bookings on, a signature on a tablet, a map, a player that remembers where you stopped?',
   notifications: 'Which moments shouldn’t wait for someone to check — and who needs to hear about them?',
   reports: 'At the end of the month, which two or three numbers tell you it’s going well?',
   design: 'I’ll propose a look that suits the business — any colours or brands you’d like it to feel close to, or shall I choose?',

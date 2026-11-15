@@ -1,0 +1,238 @@
+{
+  "kind": "stateMachine",
+  "name": "purchaseOrderFlow",
+  "label": "Purchase order",
+  "subject": "PurchaseOrder",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "PENDING_APPROVAL", "APPROVED", "SENT", "PART_RECEIVED", "RECEIVED", "CANCELLED"],
+  "final": ["RECEIVED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "submit",
+      "label": "Submit for approval",
+      "from": ["DRAFT"],
+      "to": "PENDING_APPROVAL",
+      "roles": "STAFF|MANAGER",
+      "pre": {"where": [
+        {"test": {"$row.total": {"gt": 100000}}, "message": "Orders of 1000.00 EUR or less can be approved straight away."}
+      ]},
+      "effects": [
+        {"notify": {
+          "to": {"roles": ["MANAGER"]},
+          "title": "PO {number} awaits your approval",
+          "body": "Total {money:total}",
+          "link": "/app/purchase-orders/{id}",
+          "kind": "approvals"
+        }}
+      ],
+      "implements": ["R3", "R28"]
+    },
+    {
+      "action": "approveSmall",
+      "label": "Approve",
+      "from": ["DRAFT"],
+      "to": "APPROVED",
+      "roles": "STAFF|MANAGER",
+      "pre": {
+        "where": [
+          {"test": {"$row.total": {"lte": 100000}}, "message": "Orders over 1000.00 EUR must be approved by the manager."}
+        ],
+        "exists": [
+          {"entity": "PurchaseOrderLine", "where": {"purchaseOrder": "$row.id"}, "message": "Add at least one line first."}
+        ]
+      },
+      "implements": ["R4"]
+    },
+    {
+      "action": "approve",
+      "label": "Approve",
+      "from": ["PENDING_APPROVAL"],
+      "to": "APPROVED",
+      "roles": "MANAGER",
+      "effects": [
+        {"if": {"$row.raisedBy": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": "$row.raisedBy",
+            "title": "PO {number} was approved",
+            "body": "You can send it to the supplier.",
+            "link": "/app/purchase-orders/{id}",
+            "kind": "approvals"
+          }}
+        ]}
+      ],
+      "implements": ["R3", "R30"]
+    },
+    {
+      "action": "reject",
+      "label": "Reject",
+      "from": ["PENDING_APPROVAL"],
+      "to": "DRAFT",
+      "roles": "MANAGER",
+      "pre": {"requireNote": "Why is this order rejected?"},
+      "effects": [
+        {"if": {"$row.raisedBy": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": "$row.raisedBy",
+            "title": "PO {number} was rejected",
+            "body": "{$note}",
+            "link": "/app/purchase-orders/{id}",
+            "kind": "approvals"
+          }}
+        ]}
+      ],
+      "ui": {"danger": true},
+      "implements": ["R22", "R30"]
+    },
+    {"action": "send", "label": "Mark sent to supplier", "from": ["APPROVED"], "to": "SENT", "roles": "STAFF|MANAGER"},
+    {
+      "action": "receivePart",
+      "label": "Receive part",
+      "from": ["SENT", "PART_RECEIVED"],
+      "to": "PART_RECEIVED",
+      "roles": "STAFF|MANAGER",
+      "input": {"location": {"type": "ref", "entity": "Location", "required": true, "label": "Receive into location"}, "lines": {
+        "type": "lines",
+        "from": "$row.lines",
+        "quantity": {"min": 1, "max": {"sub": ["$item.quantityOrdered", {"coalesce": ["$item.quantityReceived", 0]}]}},
+        "min": 1,
+        "display": ["product", "quantityOrdered", "quantityReceived"]
+      }},
+      "effects": [
+        {"use": "receiveLines"},
+        {"assert": {"$po.receivedQty": {"lt": "$po.orderedQty"}}, "message": "Everything has arrived: use Receive all."}
+      ],
+      "implements": ["R7", "R8", "R9", "R23", "R25"]
+    },
+    {
+      "action": "receiveAll",
+      "label": "Receive all",
+      "from": ["SENT", "PART_RECEIVED"],
+      "to": "RECEIVED",
+      "roles": "STAFF|MANAGER",
+      "input": {"location": {"type": "ref", "entity": "Location", "required": true, "label": "Receive into location"}, "lines": {
+        "type": "lines",
+        "from": "$row.lines",
+        "quantity": {"min": 1, "max": {"sub": ["$item.quantityOrdered", {"coalesce": ["$item.quantityReceived", 0]}]}},
+        "min": 1,
+        "display": ["product", "quantityOrdered", "quantityReceived"]
+      }},
+      "effects": [
+        {"use": "receiveLines"},
+        {"assert": {"$po.receivedQty": "$po.orderedQty"}, "message": "Some lines are still outstanding: use Receive part."}
+      ],
+      "implements": ["R7", "R9", "R23", "R25"]
+    },
+    {"action": "cancel", "label": "Cancel", "from": ["DRAFT", "PENDING_APPROVAL", "APPROVED", "SENT"], "to": "CANCELLED", "roles": "MANAGER", "pre": {"requireNote": "Why is this order cancelled?"}, "ui": {"confirm": "Cancel this purchase order?", "danger": true}, "implements": ["R22"]},
+    {"action": "cancelBalance", "label": "Close short (cancel balance)", "from": ["PART_RECEIVED"], "to": "RECEIVED", "roles": "MANAGER", "pre": {"requireNote": "Why is the balance being cancelled?"}, "ui": {"confirm": "Close this order short? The outstanding balance is cancelled.", "danger": true}, "implements": [
+      "R8"
+    ]},
+    {
+      "action": "flagOverdueSent",
+      "label": "Flag overdue",
+      "from": ["SENT"],
+      "to": "SENT",
+      "roles": "system",
+      "effects": [
+        {"set": {"overdueNotifiedAt": "$now"}},
+        {"notify": {
+          "to": {"roles": ["MANAGER"]},
+          "title": "PO {number} is overdue",
+          "link": "/app/purchase-orders/{id}",
+          "kind": "overdue"
+        }}
+      ],
+      "timeout": {"after": "P1D", "since": "expectedDate", "where": {"overdueNotifiedAt": {"isNull": true}}},
+      "implements": ["R29"]
+    },
+    {
+      "action": "flagOverduePart",
+      "label": "Flag overdue",
+      "from": ["PART_RECEIVED"],
+      "to": "PART_RECEIVED",
+      "roles": "system",
+      "effects": [
+        {"set": {"overdueNotifiedAt": "$now"}},
+        {"notify": {
+          "to": {"roles": ["MANAGER"]},
+          "title": "PO {number} is overdue",
+          "link": "/app/purchase-orders/{id}",
+          "kind": "overdue"
+        }}
+      ],
+      "timeout": {"after": "P1D", "since": "expectedDate", "where": {"overdueNotifiedAt": {"isNull": true}}},
+      "implements": ["R29"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "createPurchaseOrder",
+      "label": "New purchase order",
+      "roles": "STAFF|MANAGER",
+      "input": {"supplier": {"type": "ref", "entity": "Supplier", "required": true, "label": "Supplier"}, "expectedDate": {"type": "date", "label": "Expected delivery"}, "notes": {"type": "text", "max": 2000, "label": "Notes"}},
+      "steps": [
+        {
+          "create": "PurchaseOrder",
+          "data": {"supplier": "$input.supplier", "expectedDate": "$input.expectedDate", "notes": "$input.notes", "total": 0, "raisedBy": "$actor.id"},
+          "as": "po"
+        }
+      ],
+      "returns": {"id": "$po.id", "message": "Purchase order created."},
+      "implements": ["R20"]
+    },
+    {
+      "name": "addPoLine",
+      "label": "Add line",
+      "subject": "PurchaseOrder",
+      "roles": "STAFF|MANAGER",
+      "when": ["DRAFT"],
+      "input": {"product": {"type": "ref", "entity": "Product", "required": true, "label": "Product"}, "quantityOrdered": {"type": "int", "required": true, "min": 1, "label": "Quantity"}, "unitCost": {"type": "money", "required": true, "min": 0, "label": "Unit cost"}},
+      "steps": [
+        {
+          "create": "PurchaseOrderLine",
+          "data": {"purchaseOrder": "$row.id", "product": "$input.product", "quantityOrdered": "$input.quantityOrdered", "quantityReceived": 0, "unitCost": "$input.unitCost", "lineTotal": {"mul": ["$input.quantityOrdered", "$input.unitCost"]}},
+          "as": "ln"
+        },
+        {"aggregate": {
+          "entity": "PurchaseOrder",
+          "id": "$row.id",
+          "set": {"total": {"fn": "sum", "of": "PurchaseOrderLine.lineTotal", "via": "purchaseOrder"}, "orderedQty": {"fn": "sum", "of": "PurchaseOrderLine.quantityOrdered", "via": "purchaseOrder"}}
+        }}
+      ],
+      "returns": {"id": "$ln.id", "message": "Line added."},
+      "implements": ["R19", "R20", "R24"]
+    }
+  ],
+  "fragments": {"receiveLines": [
+    {"each": "$input.lines", "as": "line", "do": [
+      {"find": "PurchaseOrderLine", "id": "$line.item", "as": "pl"},
+      {"assert": {"$pl.purchaseOrder": "$row.id"}, "message": "That line is not on this order."},
+      {
+        "assert": {"$line.quantity": {
+          "lte": {"sub": ["$pl.quantityOrdered", {"coalesce": ["$pl.quantityReceived", 0]}]}
+        }},
+        "message": "Cannot receive more than the outstanding quantity."
+      },
+      {
+        "set": {"quantityReceived": {"add": [{"coalesce": ["$pl.quantityReceived", 0]}, "$line.quantity"]}},
+        "on": "$pl"
+      },
+      {
+        "create": "StockMovement",
+        "data": {"type": "RECEIPT", "product": "$pl.product", "toLocation": "$input.location", "quantity": "$line.quantity", "reference": "$row.number", "movedAt": "$now", "recordedBy": "$actor.id", "purchaseOrderLine": "$pl.id"},
+        "as": "rmv"
+      },
+      {"use": "addStock", "with": {"product": "$pl.product", "location": "$input.location", "qty": "$line.quantity"}},
+      {"use": "refreshTotal", "with": {"product": "$pl.product"}}
+    ]},
+    {"aggregate": {
+      "entity": "PurchaseOrder",
+      "id": "$row.id",
+      "set": {"orderedQty": {"fn": "sum", "of": "PurchaseOrderLine.quantityOrdered", "via": "purchaseOrder"}, "receivedQty": {
+        "fn": "sum",
+        "of": "PurchaseOrderLine.quantityReceived",
+        "via": "purchaseOrder"
+      }}
+    }},
+    {"find": "PurchaseOrder", "id": "$row.id", "as": "po"}
+  ]}
+}

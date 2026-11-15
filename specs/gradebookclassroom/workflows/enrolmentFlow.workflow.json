@@ -1,0 +1,12 @@
+{"kind": "stateMachine", "name": "enrolmentFlow", "subject": "Enrolment", "initial": "ACTIVE", "states": ["ACTIVE", "COMPLETED", "WITHDRAWN"], "final": ["COMPLETED", "WITHDRAWN"], "transitions": [
+  {"action": "complete", "label": "Mark completed", "from": ["ACTIVE"], "to": "COMPLETED", "roles": "TEACHER|SCHOOL_ADMIN", "effects": [
+    {"set": {"completedAt": "$now"}},
+    {"create": "Certificate", "data": {
+      "enrolment": "$row.id",
+      "issuedOn": "$now",
+      "pdfFile": {"fmt": "/certificates/{reference}.pdf"}
+    }},
+    {"notify": {"to": "$row.student.user", "title": "Your certificate is ready", "kind": "certificates"}}
+  ]},
+  {"action": "withdraw", "label": "Withdraw", "from": ["ACTIVE"], "to": "WITHDRAWN", "roles": "STUDENT|SCHOOL_ADMIN", "effects": [{"set": {"withdrawnAt": "$now"}}], "ui": {"confirm": "Withdraw from this course?", "danger": true}}
+]}

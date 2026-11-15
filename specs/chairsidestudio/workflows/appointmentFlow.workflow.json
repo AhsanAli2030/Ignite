@@ -1,0 +1,229 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment",
+  "subject": "Appointment",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "CHECKED_IN", "IN_SERVICE", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {"action": "checkIn", "label": "Check in", "from": ["BOOKED"], "to": "CHECKED_IN", "roles": "FRONT_DESK|STYLIST|OWNER", "implements": ["R19"]},
+    {"action": "startService", "label": "Start service", "from": ["CHECKED_IN"], "to": "IN_SERVICE", "roles": "STYLIST|OWNER", "implements": ["R19"]},
+    {
+      "action": "complete",
+      "label": "Complete",
+      "from": ["IN_SERVICE"],
+      "to": "COMPLETED",
+      "roles": "STYLIST|FRONT_DESK|OWNER",
+      "input": {"colourSwatch": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "label": "Hair colour (#RRGGBB)"}, "colourFormula": {
+        "type": "text",
+        "label": "Colour formula"
+      }},
+      "effects": [
+        {"set": {"completedAt": "$now"}},
+        {"if": {"$input.colourSwatch": {"isNull": false}}, "then": [
+          {"set": {"colourSwatch": "$input.colourSwatch", "colourFormula": "$input.colourFormula"}},
+          {"find": "ClientProfile", "id": "$row.client", "as": "cl"},
+          {"set": {"lastColourSwatch": "$input.colourSwatch"}, "on": "$cl"}
+        ]},
+        {"notify": {
+          "to": "$row.client.user",
+          "title": "How was your visit? Rate it",
+          "body": "Give one to five stars.",
+          "link": "rate-visit",
+          "kind": "ratings"
+        }}
+      ],
+      "implements": ["R12", "R13", "R17", "R19"]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["BOOKED"],
+      "to": "CANCELLED",
+      "roles": "CLIENT|FRONT_DESK|OWNER",
+      "pre": {"requireNote": "Why is it being cancelled?", "where": [
+        {
+          "test": {"any": [
+            {"$actor.role": {"ne": "CLIENT"}},
+            {"$row.startsAt": {"gte": {"shift": ["$now", "PT24H"]}}}
+          ]},
+          "message": "Less than 24 hours to go: please call the salon to cancel."
+        }
+      ]},
+      "effects": [
+        {"set": {"cancelledAt": "$now", "slotKey": null}},
+        {"if": {"$row.startsAt": {"lt": {"shift": ["$now", "PT24H"]}}}, "then": [
+          {"set": {"lateCancellation": true}},
+          {"notify": {
+            "to": {"roles": ["FRONT_DESK"]},
+            "title": "Late cancellation: {date:startsAt}",
+            "body": "{$note}",
+            "kind": "cancellations"
+          }}
+        ]},
+        {"if": {"$actor.role": "CLIENT"}, "then": [
+          {"notify": {
+            "to": "$row.stylist.user",
+            "title": "A client cancelled their slot on {date:startsAt}",
+            "body": "{$note}",
+            "kind": "cancellations"
+          }}
+        ]}
+      ],
+      "ui": {"confirm": "Cancel this appointment?", "danger": true},
+      "implements": ["R7", "R8", "R21"]
+    },
+    {"action": "markNoShow", "label": "Mark no-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "FRONT_DESK|OWNER", "effects": [{"set": {"slotKey": null}}], "ui": {"danger": true}, "implements": ["R20"]}
+  ],
+  "procedures": [
+    {
+      "name": "book",
+      "label": "Book an appointment",
+      "roles": "CLIENT|FRONT_DESK|OWNER",
+      "input": {"service": {"type": "ref", "entity": "Service", "required": true, "label": "Service"}, "stylist": {"type": "ref", "entity": "StylistProfile", "required": true, "label": "Stylist"}, "client": {"type": "ref", "entity": "ClientProfile", "label": "Client"}, "startsAt": {"type": "datetime", "required": true, "label": "Starts"}, "source": {"type": "enumOf", "of": "Appointment.source", "label": "Booked via"}, "repeat": {"type": "boolean", "label": "Repeat every 6 weeks"}, "notes": {
+        "type": "text",
+        "label": "Notes"
+      }},
+      "pre": {"where": [{"test": {"$input.startsAt": {"gt": "$now"}}, "message": "That time is in the past."}]},
+      "steps": [
+        {"find": "Service", "id": "$input.service", "as": "svc"},
+        {"find": "StylistProfile", "id": "$input.stylist", "as": "sty"},
+        {"assert": {"any": [{"$actor.role": {"ne": "CLIENT"}}, {"$svc.active": true}]}, "message": "That service can't be booked online."},
+        {"assert": {"any": [{"$actor.role": {"ne": "CLIENT"}}, {"$sty.active": true}]}, "message": "That stylist isn't taking bookings."},
+        {
+          "find": "ClientProfile",
+          "id": {"if": {"$actor.role": "CLIENT"}, "then": "$actor.clientProfile.id", "else": "$input.client"},
+          "as": "cl",
+          "message": "Choose the client to book for."
+        },
+        {"adjust": "StylistProfile", "id": "$input.stylist", "field": "bookingSeq", "by": 1, "min": 0, "message": "The diary is busy, try again."},
+        {
+          "find": "Appointment",
+          "where": {"stylist": "$input.stylist", "state": {"nin": ["CANCELLED"]}, "startsAt": {"lt": {"shift": ["$input.startsAt", {"minutes": "$svc.durationMinutes"}]}}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "clash0",
+          "require": false
+        },
+        {"assert": {"$clash0.id": {"isNull": true}}, "message": "That stylist is already booked at that time."},
+        {
+          "create": "Appointment",
+          "data": {"client": "$cl.id", "stylist": "$input.stylist", "service": "$input.service", "startsAt": "$input.startsAt", "endsAt": {"shift": ["$input.startsAt", {"minutes": "$svc.durationMinutes"}]}, "source": {"if": {"$actor.role": "CLIENT"}, "then": "ONLINE", "else": {"coalesce": ["$input.source", "PHONE"]}}, "repeatEvery6Weeks": {"coalesce": ["$input.repeat", false]}, "notes": "$input.notes", "slotKey": {
+            "fmt": "{$input.stylist}-{datetime:$input.startsAt}"
+          }},
+          "as": "first"
+        },
+        {"notify": {"to": "$sty.user", "title": "New booking on {date:$input.startsAt}", "kind": "bookings"}},
+        {"if": {"$input.repeat": true}, "then": [
+          {"set": {"repeatGroup": "$first.id"}, "on": "$first"},
+          {"use": "bookRepeat", "with": {"days": 42}},
+          {"use": "bookRepeat", "with": {"days": 84}},
+          {"use": "bookRepeat", "with": {"days": 126}},
+          {"use": "bookRepeat", "with": {"days": 168}}
+        ]}
+      ],
+      "returns": {"id": "$first.id", "message": "Booked."},
+      "implements": ["R1", "R3", "R4", "R11", "R23", "R25", "R21"]
+    },
+    {
+      "name": "reschedule",
+      "label": "Move appointment",
+      "subject": "Appointment",
+      "roles": "FRONT_DESK|OWNER",
+      "when": ["BOOKED", "CHECKED_IN"],
+      "input": {"startsAt": {"type": "datetime", "required": true, "label": "New start"}, "stylist": {"type": "ref", "entity": "StylistProfile", "label": "Stylist"}},
+      "pre": {"where": [{"test": {"$input.startsAt": {"gt": "$now"}}, "message": "That time is in the past."}]},
+      "steps": [
+        {"find": "StylistProfile", "id": {"coalesce": ["$input.stylist", "$row.stylist"]}, "as": "tsty"},
+        {"adjust": "StylistProfile", "id": "$tsty.id", "field": "bookingSeq", "by": 1, "min": 0, "message": "The diary is busy, try again."},
+        {
+          "find": "Appointment",
+          "where": {"id": {"ne": "$row.id"}, "stylist": "$tsty.id", "state": {"nin": ["CANCELLED"]}, "startsAt": {"lt": {"shift": ["$input.startsAt", {"minutes": "$row.service.durationMinutes"}]}}, "endsAt": {
+            "gt": "$input.startsAt"
+          }},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash.id": {"isNull": true}}, "message": "That overlaps another appointment."},
+        {"set": {
+          "startsAt": "$input.startsAt",
+          "endsAt": {"shift": ["$input.startsAt", {"minutes": "$row.service.durationMinutes"}]},
+          "stylist": "$tsty.id",
+          "slotKey": {"fmt": "{$tsty.id}-{datetime:$input.startsAt}"}
+        }}
+      ],
+      "ui": {"successToast": "Appointment moved."},
+      "implements": ["R1", "R3", "R10"]
+    },
+    {"name": "recordLateFee", "label": "Record late fee", "subject": "Appointment", "roles": "FRONT_DESK|OWNER", "when": ["CANCELLED"], "input": {"fee": {"type": "money", "required": true, "min": 0, "label": "Late fee"}}, "pre": {"where": [{"test": {"$row.lateCancellation": true}, "message": "Only late cancellations can carry a fee."}]}, "steps": [{"set": {"feeCharged": "$input.fee"}}], "ui": {"successToast": "Fee recorded."}, "implements": [
+      "R9"
+    ]},
+    {
+      "name": "rateVisit",
+      "label": "Rate your visit",
+      "subject": "Appointment",
+      "roles": "CLIENT",
+      "when": ["COMPLETED"],
+      "input": {"stars": {"type": "enumOf", "of": "VisitRating.stars", "required": true, "label": "Stars"}, "comment": {
+        "type": "text",
+        "label": "Comment"
+      }},
+      "steps": [
+        {"update": "Appointment", "where": {"id": "$row.id", "rated": false}, "set": {"rated": true}, "require": true, "message": "This visit has already been rated."},
+        {"create": "VisitRating", "data": {
+          "appointment": "$row.id",
+          "stylist": "$row.stylist",
+          "stars": "$input.stars",
+          "comment": "$input.comment",
+          "submittedAt": "$now"
+        }},
+        {"aggregate": {
+          "entity": "StylistProfile",
+          "id": "$row.stylist",
+          "set": {"ratingCount": {"fn": "count", "of": "VisitRating", "via": "stylist"}, "ratingAvg": {"fn": "avg", "of": "VisitRating.stars", "via": "stylist", "scale": 10}}
+        }}
+      ],
+      "ui": {"successToast": "Thanks for your rating."},
+      "implements": ["R17", "R18"]
+    }
+  ],
+  "fragments": {"bookRepeat": {
+    "params": {"days": {"doc": "days after the first visit"}},
+    "steps": [
+      {
+        "find": "Appointment",
+        "where": {"stylist": "$input.stylist", "state": {"nin": ["CANCELLED"]}, "startsAt": {"lt": {"shift": [{"shift": ["$input.startsAt", {"days": "{@days}"}]}, {"minutes": "$svc.durationMinutes"}]}}, "endsAt": {
+          "gt": {"shift": ["$input.startsAt", {"days": "{@days}"}]}
+        }},
+        "as": "clash",
+        "require": false
+      },
+      {
+        "if": {"$clash.id": {"isNull": true}},
+        "then": [
+          {"create": "Appointment", "data": {
+            "client": "$cl.id",
+            "stylist": "$input.stylist",
+            "service": "$input.service",
+            "startsAt": {"shift": ["$input.startsAt", {"days": "{@days}"}]},
+            "endsAt": {"shift": [
+              {"shift": ["$input.startsAt", {"days": "{@days}"}]},
+              {"minutes": "$svc.durationMinutes"}
+            ]},
+            "source": {"if": {"$actor.role": "CLIENT"}, "then": "ONLINE", "else": {"coalesce": ["$input.source", "PHONE"]}},
+            "repeatEvery6Weeks": true,
+            "repeatGroup": "$first.id",
+            "notes": "$input.notes",
+            "slotKey": {"fmt": "{$input.stylist}-{@days}-{datetime:$input.startsAt}"}
+          }}
+        ],
+        "else": [
+          {"notify": {
+            "to": "$actor.id",
+            "title": "Repeat skipped: the slot {@days} days after {date:$input.startsAt} is taken",
+            "kind": "bookings"
+          }}
+        ]
+      }
+    ]
+  }}
+}

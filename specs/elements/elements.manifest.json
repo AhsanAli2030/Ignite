@@ -150,7 +150,8 @@
       {
         "model": "Project",
         "fields": {"name": "string", "code": "string", "colour": {"values": ["TEAL", "AMBER", "VIOLET", "ROSE"], "default": "TEAL"}},
-        "api": {"list": "ADMIN", "detail": "ADMIN", "create": "ADMIN", "update": "ADMIN"}
+        "api": {"list": "ADMIN", "detail": "ADMIN", "create": "ADMIN", "update": "ADMIN"},
+        "import": true
       },
       {
         "model": "Task",
@@ -162,7 +163,8 @@
         "invariants": [
           {"test": {"$row.progress": {"gte": 0, "lte": 100}}, "message": "Progress is between 0 and 100"},
           {"test": {"$row.dueOn": {"gte": "$row.startsOn"}}, "message": "A task can't end before it starts"}
-        ]
+        ],
+        "comments": true
       },
       {
         "model": "TaskLink",
@@ -172,6 +174,227 @@
         "invariants": [
           {"acyclic": {"from": "task", "to": "blocker"}, "message": "That link would make a loop: this task already waits on that one"}
         ]
+      },
+      {
+        "model": "TimeLog",
+        "fields": {"task": {"relation": "Task", "onDelete": "Cascade", "inverse": "timeLogs"}, "person": {"relation": "User", "default": "$actor", "onDelete": "Cascade"}, "on": "date", "minutes": "int", "note": "string?"},
+        "invariants": [{"test": {"$row.minutes": {"gt": 0}}, "message": "Log at least a minute"}],
+        "api": {"list": "ADMIN", "detail": "ADMIN", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"}
+      },
+      {"model": "GearTag", "fields": {"name": "string!unique", "colour": "color?"}, "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      }},
+      {
+        "model": "Gear",
+        "label": ["name"],
+        "fields": {"name": "string", "slug": "slug<-name", "sku": "code(6)", "weightKg": "decimal(8,2)", "markup": "percent?", "setupTime": "duration?", "opensAt": "time?", "colour": "color?", "website": "url?", "contact": "email?", "phone": "phone?", "tags": {"relation": "GearTag", "many": true, "inverse": "gear"}, "labels": "string[]", "days": {"values": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"], "many": true}, "photo": "image?", "gallery": "image[]", "manual": "file?", "location": "geo?", "address": "address?", "specs": "json?", "notes": "markdown?", "description": "richtext?", "pin": "secret?"},
+        "search": {"fulltext": ["name", "description"]},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["photo", "name", "weightKg", "tags", "days", "colour"], "form": [
+          "name",
+          "weightKg",
+          "markup",
+          "setupTime",
+          "opensAt",
+          "colour",
+          "website",
+          "contact",
+          "phone",
+          "tags",
+          "labels",
+          "days",
+          "photo",
+          "gallery",
+          "manual",
+          "location",
+          "address",
+          "specs",
+          "notes",
+          "description",
+          "pin"
+        ]}
+      },
+      {"model": "Stylist", "label": ["name"], "fields": {"name": "string!unique", "role": "string?", "active": "boolean=true"}, "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN",
+        "update": "ADMIN"
+      }},
+      {"model": "Service", "label": ["name"], "fields": {"name": "string!unique", "minutes": "int", "priceCents": "money"}, "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN",
+        "update": "ADMIN"
+      }},
+      {
+        "model": "Appointment",
+        "label": ["title"],
+        "fields": {
+          "title": "string",
+          "stylist": {"relation": "Stylist", "onDelete": "Restrict", "inverse": "appointments"},
+          "service": {"relation": "Service", "onDelete": "SetNull", "inverse": "appointments", "optional": true},
+          "startsAt": "datetime",
+          "endsAt": "datetime"
+        },
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN|MEMBER", "update": "ADMIN"},
+        "ui": {"list": ["title", "stylist", "startsAt", "endsAt"], "dateField": "startsAt"},
+        "invariants": [
+          {"test": {"$row.endsAt": {"gt": "$row.startsAt"}}, "message": "An appointment ends after it starts"}
+        ]
+      },
+      {"model": "Class", "label": ["name"], "fields": {"name": "string!unique", "coach": "string?", "startsAt": "datetime", "repeats": "recurrence?"}, "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN",
+        "update": "ADMIN"
+      }},
+      {
+        "model": "Availability",
+        "fields": {"startsAt": "datetime", "endsAt": "datetime", "person": {"relation": "User", "default": "$actor", "onDelete": "Cascade"}, "note": "string?"},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN|MEMBER", "update": "ADMIN|MEMBER", "delete": "ADMIN|MEMBER"},
+        "ui": {"dateField": "startsAt"}
+      },
+      {"model": "Exercise", "label": ["name"], "fields": {"name": "string", "sets": "int=3", "reps": "int=10", "photo": "image?", "position": "int=0"}, "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN",
+        "update": "ADMIN|MEMBER"
+      }},
+      {
+        "model": "Survey",
+        "fields": {"slug": "string!unique", "title": "string", "kind": {"values": ["SURVEY", "QUIZ", "POLL"], "default": "SURVEY"}, "form": "form?"},
+        "label": ["title"],
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN", "update": "ADMIN"}
+      },
+      {
+        "model": "Response",
+        "fields": {"survey": {"relation": "Survey", "onDelete": "Cascade", "inverse": "responses"}, "answers": "json", "score": {"computed": {"score": ["$row.survey.form", "$row.answers"]}, "type": "int"}, "choice": "string?"},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN|MEMBER"}
+      },
+      {
+        "model": "Delivery",
+        "fields": {"number": "string!unique", "customer": "string", "address": "string", "signature": "signature?", "signedAt": "datetime?", "proof": "image?", "marked": "image?", "layer": "json?"},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN|MEMBER", "update": "ADMIN|MEMBER", "delete": "ADMIN"}
+      },
+      {"model": "Sketch", "fields": {"title": "string", "image": "image?", "layer": "json?"}, "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN|MEMBER",
+        "update": "ADMIN|MEMBER",
+        "delete": "ADMIN"
+      }},
+      {"model": "Snippet", "fields": {"title": "string", "language": "string", "code": "source?", "page": "source?", "output": "text?"}, "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN|MEMBER",
+        "update": "ADMIN|MEMBER",
+        "delete": "ADMIN"
+      }},
+      {"model": "Update", "fields": {"title": "string", "body": "text", "author": "string", "postedAt": "datetime=now"}, "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN"
+      }},
+      {"model": "Scan", "fields": {"code": "string", "note": "string?", "mood": "string?", "colour": "color?"}, "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN|MEMBER"}},
+      {
+        "model": "Lesson",
+        "label": ["title"],
+        "fields": {"key": "string!unique", "title": "string", "summary": "text?", "video": "video?", "poster": "image?", "captions": "file?", "position": "int=0"},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"}
+      },
+      {
+        "model": "Episode",
+        "label": ["title"],
+        "fields": {"key": "string!unique", "title": "string", "host": "string", "audio": "audio?", "cover": "image?", "position": "int=0"},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"}
+      },
+      {"model": "Handout", "label": ["title"], "fields": {"key": "string!unique", "title": "string", "file": "pdf?"}, "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      }},
+      {
+        "model": "Story",
+        "label": ["title"],
+        "fields": {"title": "string", "caption": "text?", "photo": "image?", "author": "string", "authorPhoto": "image?", "postedAt": "datetime"},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"}
+      },
+      {
+        "model": "Post",
+        "label": ["title"],
+        "fields": {"title": "string?", "body": "text", "photos": "image[]", "author": "string", "authorPhoto": "image?", "postedAt": "datetime", "commentCount": "int=0"},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"}
+      },
+      {"model": "Product", "label": ["name"], "fields": {"name": "string", "sku": "string!unique", "ean": "string", "priceCents": "money", "size": "string?"}, "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      }},
+      {
+        "model": "Match",
+        "label": ["home", "away"],
+        "unique": [["round", "slot"]],
+        "fields": {"round": "int", "slot": "int", "home": "string?", "away": "string?", "homeScore": "int?", "awayScore": "int?", "winner": "string?", "playedAt": "datetime?"},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN", "update": "ADMIN"}
+      },
+      {
+        "model": "Player",
+        "label": ["name"],
+        "fields": {"name": "string", "team": "string?", "avatarUrl": "string?", "points": "int=0", "previousRank": "int?", "bestSeconds": "int?", "user": {"relation": "User", "onDelete": "SetNull", "optional": true}},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN", "update": "ADMIN"}
+      },
+      {
+        "model": "Person",
+        "label": ["name"],
+        "fields": {"name": "string", "role": "string", "team": {"values": ["LEADERSHIP", "DESIGN", "ENGINEERING", "OPERATIONS"], "default": "ENGINEERING"}, "avatarUrl": "string?", "manager": {
+          "relation": "Person",
+          "onDelete": "SetNull",
+          "optional": true,
+          "tree": true,
+          "inverse": "reports"
+        }},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"}
+      },
+      {
+        "model": "Table",
+        "label": ["name"],
+        "fields": {"name": "string", "x": "int", "y": "int", "w": "int?", "h": "int?", "shape": {"values": ["RECT", "ROUND", "SEAT"], "default": "RECT"}, "rotation": "int=0", "seats": "int=2", "status": {"values": ["FREE", "RESERVED", "OCCUPIED"], "default": "FREE"}, "zone": {"values": ["MAIN", "TERRACE", "BAR"], "default": "MAIN"}},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"}
+      },
+      {
+        "model": "Seat",
+        "label": ["label"],
+        "fields": {"label": "string", "x": "int", "y": "int", "shape": {"values": ["SEAT", "SPACE"], "default": "SEAT"}, "status": {"values": ["OPEN", "HELD", "SOLD"], "default": "OPEN"}, "section": {"values": ["STALLS", "CIRCLE"], "default": "STALLS"}},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "update": "ADMIN"}
+      },
+      {
+        "model": "TableBooking",
+        "label": ["guestName"],
+        "fields": {"guestName": "string", "guests": "int=2", "table": {"relation": "Table", "onDelete": "Cascade", "inverse": "bookings"}},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN|MEMBER"}
+      },
+      {
+        "model": "Sticky",
+        "label": ["text"],
+        "fields": {"text": "string", "x": "int=0", "y": "int=0", "color": "string?", "parent": {"relation": "Sticky", "onDelete": "SetNull", "optional": true, "inverse": "children"}, "lane": {
+          "values": ["WENT_WELL", "TO_IMPROVE", "ACTIONS"],
+          "default": "WENT_WELL"
+        }},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN|MEMBER", "update": "ADMIN|MEMBER", "delete": "ADMIN|MEMBER"}
+      },
+      {
+        "model": "Zone",
+        "label": ["name"],
+        "fields": {"name": "string", "kind": {"values": ["DELIVERY", "PICKUP"], "default": "DELIVERY"}, "colour": "color?", "area": "area?", "hubLatE6": "int?", "hubLngE6": "int?"},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN", "update": "ADMIN"}
       }
     ],
     "chat": {"direct": ["ADMIN"], "groups": "ADMIN", "records": [{"entity": "Task", "members": ["$row.createdById"], "staff": "ADMIN"}], "calls": true}
@@ -319,7 +542,30 @@
         {"label": "Files", "page": "files", "icon": "Paperclip"},
         {"label": "Board", "page": "board", "icon": "Columns3"},
         {"label": "Timeline", "page": "timeline", "icon": "GanttChart"},
-        {"label": "Messages", "page": "messages", "icon": "MessagesSquare", "badge": "chat"}
+        {"label": "Work", "page": "work", "icon": "Briefcase", "roles": "ADMIN"},
+        {"label": "Messages", "page": "messages", "icon": "MessagesSquare", "badge": "chat"},
+        {"label": "Field kinds", "page": "kinds", "icon": "SlidersHorizontal"},
+        {"label": "Record forms", "page": "forms", "icon": "FilePen", "roles": "ADMIN"}
+      ]},
+      {"label": "Components", "items": [
+        {"label": "Booking", "page": "booking", "icon": "CalendarClock"},
+        {"label": "Availability", "page": "availability", "icon": "Grid3x3"},
+        {"label": "Sortable list", "page": "sortable", "icon": "ListOrdered"},
+        {"label": "Moving bookings", "page": "schedule-move", "icon": "CalendarRange"},
+        {"label": "Form builder", "page": "formbuild", "icon": "Component"},
+        {"label": "Fill in a form", "page": "formfill", "icon": "Component"},
+        {"label": "Capture", "page": "capture", "icon": "PenLine"},
+        {"label": "Scanned", "page": "scanned", "icon": "Component"},
+        {"label": "Media", "page": "media", "icon": "PlayCircle"},
+        {"label": "Social", "page": "social", "icon": "Heart"},
+        {"label": "Codes", "page": "codes", "icon": "QrCode"},
+        {"label": "Bracket", "page": "bracket", "icon": "Component"},
+        {"label": "Leaderboard", "page": "leaderboard", "icon": "Component"},
+        {"label": "Timer", "page": "timer", "icon": "Component"},
+        {"label": "Tree", "page": "tree", "icon": "Component"},
+        {"label": "Floor plan", "page": "plan", "icon": "LayoutDashboard"},
+        {"label": "Whiteboard", "page": "whiteboard", "icon": "StickyNote"},
+        {"label": "Zones", "page": "zones", "icon": "MapPinned"}
       ]}
     ]},
     "views": {"placeCard": {
@@ -576,7 +822,7 @@
               {"el": "div", "class": "@tiers", "children": [
                 {"el": "div", "class": "@tier", "children": [
                   {"el": "p", "text": "Simple", "class": "@tierLabel"},
-                  {"el": "locationReporter"}
+                  {"el": "locationReporter", "demoLat": 38.7139, "demoLng": -9.1394}
                 ]},
                 {"el": "div", "class": "@tier", "children": [
                   {"el": "p", "text": "Professional", "class": "@tierLabel"},
@@ -2244,6 +2490,82 @@
           ]}
         ]}
       ]},
+      {"id": "work", "surface": "studio", "path": "/studio/work", "title": "Work", "load": {"task": {"entity": "Task", "by": {"id": "$query.task"}}}, "view": [
+        {"el": "header", "class": "mx-auto w-full max-w-7xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+          {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+          {"el": "h1", "text": "Work with records", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+          {"el": "p", "text": "A list and the chosen task beside it, its facts changed in place, a menu per row, the owner's card, comments, its history, a timer and the week of time, a job run in the background, a first-visit tour, a checklist, ⌘K, printable paper and a spreadsheet import.", "class": "max-w-2xl text-base text-muted-foreground"},
+          {"el": "div", "class": "flex flex-wrap items-center gap-2 pt-2", "children": [
+            {"el": "tour", "id": "gallery-work", "steps": [
+              {"target": "[data-el=\"splitView\"]", "title": "A list and the chosen one", "text": "Choose a task: it opens beside the list, and the address keeps it."},
+              {"target": "[data-el=\"commandPalette\"]", "title": "Find anything", "text": "⌘K (Ctrl+K) searches every record you may read."},
+              {"target": "[data-el=\"jobProgress\"]", "title": "Work in the background", "text": "A job walks many records a batch at a time; its progress shows as it runs."}
+            ]},
+            {"el": "commandPalette"}
+          ]}
+        ]},
+        {"el": "div", "class": "mx-auto grid w-full max-w-7xl gap-6 px-4 pb-16 sm:px-6", "children": [
+          {"el": "splitView", "param": "task", "record": "$page.task", "empty": "Choose a task to see it here", "children": [
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Task", "sort": "title:asc"},
+              "as": "t",
+              "columns": [{"label": "Task", "value": "{$t.title}"}, {"label": "Status", "status": "$t.state"}],
+              "to": {"page": "work", "query": {"task": "$t.id"}},
+              "rowActions": ["moves", "edit", "delete"],
+              "caption": "Tasks"
+            },
+            {"el": "div", "class": "grid gap-5", "children": [
+              {"el": "div", "class": "grid gap-1", "children": [
+                {"el": "p", "text": "{$page.task.project.name}", "class": "text-xs font-semibold uppercase tracking-wider text-muted-foreground"},
+                {"el": "h2", "text": "{$page.task.title}", "class": "text-xl font-semibold"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2 text-sm text-muted-foreground", "when": {"$page.task.owner": {"isNull": false}}, "children": [
+                {"el": "span", "text": "Owned by"},
+                {"el": "personCard", "variant": "chip", "person": "$page.task.owner", "sub": "Task owner", "children": [
+                  {"el": "p", "text": "{$page.task.progress}% done", "class": "text-muted-foreground"}
+                ]}
+              ]},
+              {"el": "timeTracker", "entity": "TimeLog", "record": "$page.task"},
+              {"el": "facts", "record": "$page.task", "fields": ["priority", "dueOn", "progress", "milestone"], "edit": true},
+              {"el": "comments", "record": "$page.task"},
+              {"el": "activityLog", "record": "$page.task", "variant": "compact", "comments": false}
+            ]}
+          ]},
+          {"el": "div", "class": "grid gap-6 lg:grid-cols-2", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-0", "children": [
+              {"el": "p", "text": "Setup checklist", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "steps", "variant": "checklist", "id": "gallery-work", "title": "Try the work page", "items": [
+                {"label": "Choose a task", "done": "$page.task", "hint": "Any row of the list"},
+                {"label": "Move it forward", "done": "$page.task.progress", "hint": "Change its progress in place"},
+                {"label": "See the time page", "to": {"page": "work"}, "hint": "Your week, below"}
+              ]}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-0", "children": [
+              {"el": "p", "text": "Background job", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "jobProgress", "variant": "panel", "job": "finishNearlyDone", "confirm": "Every task at 90% or more is set to 100%."}
+            ]}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Time (timesheet)", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "timeTracker", "variant": "timesheet", "entity": "TimeLog"}
+          ]},
+          {"el": "div", "class": "grid gap-6 lg:grid-cols-2", "children": [
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Paper (document)", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "document", "variant": "report", "title": "Task report", "children": [
+                {"el": "p", "text": "Choose a task to print its report.", "when": {"$page.task": {"isNull": true}}},
+                {"el": "facts", "record": "$page.task", "fields": ["priority", "dueOn", "progress"], "when": {"$page.task": {"isNull": false}}}
+              ]}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-0", "children": [
+              {"el": "p", "text": "Import (projects)", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "importWizard", "entity": "Project", "variant": "panel"}
+            ]}
+          ]}
+        ]}
+      ]},
       {"id": "messages", "surface": "studio", "path": "/studio/messages", "title": "Messages", "view": [
         {"el": "header", "class": "mx-auto w-full max-w-7xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
           {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
@@ -2276,7 +2598,7 @@
         "surface": "studio",
         "path": "/studio/variants",
         "title": "Variants",
-        "load": {"task": {"entity": "Task", "by": {"id": "tsk-03"}}, "place": {"entity": "Place", "source": "public", "by": {"slug": "ridge-cabin"}}},
+        "load": {"task": {"entity": "Task", "by": {"id": "tsk-03"}}, "place": {"entity": "Place", "source": "public", "by": {"slug": "ridge-cabin"}}, "gear": {"entity": "Gear", "by": {"slug": "softbox-kit"}}, "stylist": {"entity": "Stylist", "by": {"id": "sty-ana"}}, "yoga": {"entity": "Class", "by": {"name": "Morning yoga"}}, "survey": {"entity": "Survey", "by": {"slug": "visit-feedback"}}, "quiz": {"entity": "Survey", "by": {"slug": "safety-quiz"}}, "poll": {"entity": "Survey", "by": {"slug": "next-workshop"}}, "delivery": {"entity": "Delivery", "by": {"number": "D-1041"}}, "sketch": {"entity": "Sketch", "by": {"id": "skt-01"}}, "snippet": {"entity": "Snippet", "by": {"id": "snp-01"}}, "update": {"entity": "Update", "by": {"id": "upd-01"}}, "lesson": {"entity": "Lesson", "by": {"key": "l2"}}, "episode": {"entity": "Episode", "by": {"key": "e1"}}, "handout": {"entity": "Handout", "by": {"key": "h1"}}, "product": {"entity": "Product", "by": {"sku": "SBX-6090"}}},
         "view": [
           {"el": "header", "class": "px-6 pb-4 pt-10", "children": [
             {"el": "h1", "text": "Every variant, side by side", "class": "ds-display text-3xl font-semibold text-foreground"},
@@ -2803,10 +3125,1319 @@
                 {"el": "p", "text": "planted--paint", "class": "mb-2 font-mono text-xs text-muted-foreground"},
                 {"el": "notificationCenter", "limit": 5, "variant": "list"}
               ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--fileInput--dropzone w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "fileInput--dropzone", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "fileInput", "record": "$page.gear", "field": "manual", "variant": "dropzone"}
+              ]},
+              {"el": "div", "class": "cell cell--fileInput--button w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "fileInput--button", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "fileInput", "record": "$page.gear", "field": "manual", "variant": "button"}
+              ]},
+              {"el": "div", "class": "cell cell--fileInput--avatar w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "fileInput--avatar", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "fileInput", "record": "$page.gear", "field": "photo", "variant": "avatar"}
+              ]},
+              {"el": "div", "class": "cell cell--fileInput--gallery w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "fileInput--gallery", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "fileInput", "record": "$page.gear", "field": "gallery", "variant": "gallery"}
+              ]},
+              {"el": "div", "class": "cell cell--fileInput--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "fileInput--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "fileInput", "record": "$page.gear", "field": "manual"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--richText--minimal w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "richText--minimal", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "richText", "record": "$page.gear", "field": "description", "variant": "minimal"}
+              ]},
+              {"el": "div", "class": "cell cell--richText--toolbar w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "richText--toolbar", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "richText", "record": "$page.gear", "field": "description", "variant": "toolbar"}
+              ]},
+              {"el": "div", "class": "cell cell--richText--document w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "richText--document", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "richText", "record": "$page.gear", "field": "description", "variant": "document"}
+              ]},
+              {"el": "div", "class": "cell cell--richText--bubble w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "richText--bubble", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "richText", "record": "$page.gear", "field": "description", "variant": "bubble"}
+              ]},
+              {"el": "div", "class": "cell cell--richText--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "richText--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "richText", "record": "$page.gear", "field": "description"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--prose--article w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "prose--article", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "prose", "record": "$page.gear", "field": "notes", "variant": "article"}
+              ]},
+              {"el": "div", "class": "cell cell--prose--compact w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "prose--compact", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "prose", "record": "$page.gear", "field": "notes", "variant": "compact"}
+              ]},
+              {"el": "div", "class": "cell cell--prose--card w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "prose--card", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "prose", "record": "$page.gear", "field": "notes", "variant": "card"}
+              ]},
+              {"el": "div", "class": "cell cell--prose--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "prose--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "prose", "record": "$page.gear", "field": "notes"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--keyValue--table w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "keyValue--table", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "keyValue", "record": "$page.gear", "field": "specs", "variant": "table"}
+              ]},
+              {"el": "div", "class": "cell cell--keyValue--tree w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "keyValue--tree", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "keyValue", "record": "$page.gear", "field": "specs", "variant": "tree"}
+              ]},
+              {"el": "div", "class": "cell cell--keyValue--inline w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "keyValue--inline", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "keyValue", "record": "$page.gear", "field": "specs", "variant": "inline"}
+              ]},
+              {"el": "div", "class": "cell cell--keyValue--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "keyValue--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "keyValue", "record": "$page.gear", "field": "specs"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--slotPicker--list w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "slotPicker--list", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "slotPicker", "variant": "list", "bookings": {"entity": "Appointment"}, "start": "startsAt", "end": "endsAt", "resource": "stylist", "resources": {"entity": "Stylist"}, "hours": ["09:00", "18:00"], "length": 45, "step": 15}
+              ]},
+              {"el": "div", "class": "cell cell--slotPicker--grid w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "slotPicker--grid", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "slotPicker", "variant": "grid", "bookings": {"entity": "Appointment"}, "start": "startsAt", "end": "endsAt", "resource": "stylist", "who": "$page.stylist", "hours": ["09:00", "18:00"], "length": 45, "step": 30}
+              ]},
+              {"el": "div", "class": "cell cell--slotPicker--chips w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "slotPicker--chips", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "slotPicker", "variant": "chips", "bookings": {"entity": "Appointment"}, "start": "startsAt", "end": "endsAt", "hours": ["09:00", "12:00", "13:00", "17:30"], "length": 30}
+              ]},
+              {"el": "div", "class": "cell cell--slotPicker--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "slotPicker--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "slotPicker", "bookings": {"entity": "Appointment"}, "start": "startsAt", "end": "endsAt", "resource": "stylist", "resources": {"entity": "Stylist"}, "hours": ["09:00", "18:00"], "length": 45, "step": 15}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--recurrence--sentence w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "recurrence--sentence", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "recurrence", "variant": "sentence", "record": "$page.yoga", "field": "repeats", "from": "$page.yoga.startsAt"}
+              ]},
+              {"el": "div", "class": "cell cell--recurrence--panel w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "recurrence--panel", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "recurrence", "variant": "panel", "record": "$page.yoga", "field": "repeats", "from": "$page.yoga.startsAt"}
+              ]},
+              {"el": "div", "class": "cell cell--recurrence--calendar w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "recurrence--calendar", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "recurrence", "variant": "calendar", "record": "$page.yoga", "field": "repeats", "from": "$page.yoga.startsAt"}
+              ]},
+              {"el": "div", "class": "cell cell--recurrence--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "recurrence--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "recurrence", "record": "$page.yoga", "field": "repeats", "from": "$page.yoga.startsAt"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--availabilityGrid--paint w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "availabilityGrid--paint", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "availabilityGrid", "variant": "paint", "source": {"entity": "Availability"}, "start": "startsAt", "end": "endsAt", "person": "person", "count": 5, "hours": ["08:00", "18:00"]}
+              ]},
+              {"el": "div", "class": "cell cell--availabilityGrid--heat w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "availabilityGrid--heat", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "availabilityGrid", "variant": "heat", "mode": "group", "source": {"entity": "Availability"}, "start": "startsAt", "end": "endsAt", "person": "person", "count": 5, "hours": ["08:00", "18:00"]}
+              ]},
+              {"el": "div", "class": "cell cell--availabilityGrid--compact w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "availabilityGrid--compact", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "availabilityGrid", "variant": "compact", "mode": "group", "source": {"entity": "Availability"}, "start": "startsAt", "end": "endsAt", "person": "person", "count": 5, "hours": ["08:00", "18:00"]}
+              ]},
+              {"el": "div", "class": "cell cell--availabilityGrid--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "availabilityGrid--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "availabilityGrid", "source": {"entity": "Availability"}, "start": "startsAt", "end": "endsAt", "person": "person", "count": 5, "hours": ["08:00", "18:00"]}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--sortableList--handles w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "sortableList--handles", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "sortableList", "variant": "handles", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "text": "{$t.project.name}"}
+              ]},
+              {"el": "div", "class": "cell cell--sortableList--cards w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "sortableList--cards", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "sortableList", "variant": "cards", "source": {"entity": "Exercise"}, "as": "x", "title": "{$x.name}", "text": "{$x.sets} × {$x.reps}", "image": "$x.photo", "order": "position", "handle": true}
+              ]},
+              {"el": "div", "class": "cell cell--sortableList--compact w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "sortableList--compact", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "sortableList", "variant": "compact", "source": {"entity": "Exercise"}, "as": "x", "title": "{$x.name}", "order": "position"}
+              ]},
+              {"el": "div", "class": "cell cell--sortableList--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "sortableList--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "sortableList", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "text": "{$t.project.name}"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--formBuilder--canvas w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "formBuilder--canvas", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "formBuilder", "record": "$page.survey", "field": "form", "variant": "canvas"}
+              ]},
+              {"el": "div", "class": "cell cell--formBuilder--list w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "formBuilder--list", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "formBuilder", "record": "$page.survey", "field": "form", "variant": "list"}
+              ]},
+              {"el": "div", "class": "cell cell--formBuilder--split w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "formBuilder--split", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "formBuilder", "record": "$page.quiz", "field": "form", "variant": "split", "quiz": true}
+              ]},
+              {"el": "div", "class": "cell cell--formBuilder--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "formBuilder--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "formBuilder", "record": "$page.survey", "field": "form"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--formRenderer--stacked w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "formRenderer--stacked", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "formRenderer", "variant": "stacked", "form": "$page.survey.form", "record": "$page.survey", "create": "Response", "answers": "answers", "link": "survey"}
+              ]},
+              {"el": "div", "class": "cell cell--formRenderer--steps w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "formRenderer--steps", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "formRenderer", "variant": "steps", "mode": "quiz", "form": "$page.quiz.form", "record": "$page.quiz", "create": "Response", "answers": "answers", "link": "survey", "score": "score"}
+              ]},
+              {"el": "div", "class": "cell cell--formRenderer--cards w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "formRenderer--cards", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "formRenderer", "variant": "cards", "form": "$page.survey.form", "record": "$page.survey", "create": "Response", "answers": "answers", "link": "survey"}
+              ]},
+              {"el": "div", "class": "cell cell--formRenderer--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "formRenderer--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "formRenderer", "form": "$page.survey.form", "record": "$page.survey", "create": "Response", "answers": "answers", "link": "survey"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--signaturePad--box w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "signaturePad--box", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "signaturePad", "record": "$page.delivery", "field": "signature", "variant": "box"}
+              ]},
+              {"el": "div", "class": "cell cell--signaturePad--line w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "signaturePad--line", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "signaturePad", "record": "$page.delivery", "field": "signature", "variant": "line"}
+              ]},
+              {"el": "div", "class": "cell cell--signaturePad--sheet w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "signaturePad--sheet", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "signaturePad", "record": "$page.delivery", "field": "signature", "variant": "sheet"}
+              ]},
+              {"el": "div", "class": "cell cell--signaturePad--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "signaturePad--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "signaturePad", "record": "$page.delivery", "field": "signature"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--sketch--canvas w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "sketch--canvas", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "sketch", "record": "$page.sketch", "field": "image", "layer": "layer", "variant": "canvas"}
+              ]},
+              {"el": "div", "class": "cell cell--sketch--annotate w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "sketch--annotate", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "sketch", "record": "$page.delivery", "field": "marked", "photo": "proof", "layer": "layer", "variant": "annotate"}
+              ]},
+              {"el": "div", "class": "cell cell--sketch--markup w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "sketch--markup", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "sketch", "record": "$page.delivery", "field": "marked", "photo": "proof", "layer": "layer", "variant": "markup"}
+              ]},
+              {"el": "div", "class": "cell cell--sketch--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "sketch--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "sketch", "record": "$page.sketch", "field": "image", "layer": "layer"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--colorPicker--swatches w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "colorPicker--swatches", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "colorPicker", "record": "$page.gear", "field": "colour", "variant": "swatches"}
+              ]},
+              {"el": "div", "class": "cell cell--colorPicker--popover w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "colorPicker--popover", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "colorPicker", "record": "$page.gear", "field": "colour", "variant": "popover"}
+              ]},
+              {"el": "div", "class": "cell cell--colorPicker--inline w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "colorPicker--inline", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "colorPicker", "record": "$page.gear", "field": "colour", "variant": "inline"}
+              ]},
+              {"el": "div", "class": "cell cell--colorPicker--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "colorPicker--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "colorPicker", "record": "$page.gear", "field": "colour"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--codeEditor--editor w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "codeEditor--editor", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "codeEditor", "record": "$page.snippet", "field": "code", "language": "javascript", "output": "$page.snippet.output", "variant": "editor"}
+              ]},
+              {"el": "div", "class": "cell cell--codeEditor--split w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "codeEditor--split", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "codeEditor", "record": "$page.snippet", "field": "code", "language": "javascript", "output": "$page.snippet.output", "variant": "split"}
+              ]},
+              {"el": "div", "class": "cell cell--codeEditor--inline w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "codeEditor--inline", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "codeEditor", "record": "$page.snippet", "field": "code", "language": "javascript", "output": "$page.snippet.output", "variant": "inline"}
+              ]},
+              {"el": "div", "class": "cell cell--codeEditor--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "codeEditor--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "codeEditor", "record": "$page.snippet", "field": "code", "language": "javascript", "output": "$page.snippet.output"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--scanner--viewfinder w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "scanner--viewfinder", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "scanner", "to": "scanned", "variant": "viewfinder"}
+              ]},
+              {"el": "div", "class": "cell cell--scanner--sheet w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "scanner--sheet", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "scanner", "to": "scanned", "variant": "sheet"}
+              ]},
+              {"el": "div", "class": "cell cell--scanner--button w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "scanner--button", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "scanner", "to": "scanned", "variant": "button"}
+              ]},
+              {"el": "div", "class": "cell cell--scanner--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "scanner--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "scanner", "to": "scanned"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--emojiPicker--popover w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "emojiPicker--popover", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "emojiPicker", "variant": "popover"}
+              ]},
+              {"el": "div", "class": "cell cell--emojiPicker--inline w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "emojiPicker--inline", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "emojiPicker", "variant": "inline"}
+              ]},
+              {"el": "div", "class": "cell cell--emojiPicker--bar w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "emojiPicker--bar", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "emojiPicker", "variant": "bar"}
+              ]},
+              {"el": "div", "class": "cell cell--emojiPicker--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "emojiPicker--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "emojiPicker"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--reactions--chips w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "reactions--chips", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "reactions", "record": "$page.update", "entity": "Update", "variant": "chips"}
+              ]},
+              {"el": "div", "class": "cell cell--reactions--bar w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "reactions--bar", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "reactions", "record": "$page.update", "entity": "Update", "variant": "bar"}
+              ]},
+              {"el": "div", "class": "cell cell--reactions--stack w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "reactions--stack", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "reactions", "record": "$page.update", "entity": "Update", "variant": "stack"}
+              ]},
+              {"el": "div", "class": "cell cell--reactions--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "reactions--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "reactions", "record": "$page.update", "entity": "Update"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--mediaPlayer--theatre w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "mediaPlayer--theatre", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "mediaPlayer", "variant": "theatre", "record": "$page.lesson", "field": "video", "poster": "$page.lesson.poster"}
+              ]},
+              {"el": "div", "class": "cell cell--mediaPlayer--inline w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "mediaPlayer--inline", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "mediaPlayer", "variant": "inline", "record": "$page.lesson", "field": "video", "poster": "$page.lesson.poster", "label": "{$page.lesson.title}", "description": "{$page.lesson.summary}"}
+              ]},
+              {"el": "div", "class": "cell cell--mediaPlayer--playlist w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "mediaPlayer--playlist", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "mediaPlayer", "variant": "playlist", "source": {"entity": "Lesson", "sort": "position:asc"}, "media": "video", "as": "l", "title": "{$l.title}", "text": "{$l.summary}", "cover": "$l.poster"}
+              ]},
+              {"el": "div", "class": "cell cell--mediaPlayer--mini w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "mediaPlayer--mini", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "mediaPlayer", "variant": "mini", "record": "$page.episode", "field": "audio", "label": "{$page.episode.title}"}
+              ]},
+              {"el": "div", "class": "cell cell--mediaPlayer--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "mediaPlayer--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "mediaPlayer", "record": "$page.lesson", "field": "video", "poster": "$page.lesson.poster"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--pdfViewer--frame w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "pdfViewer--frame", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "pdfViewer", "variant": "frame", "record": "$page.handout", "field": "file", "height": "36rem"}
+              ]},
+              {"el": "div", "class": "cell cell--pdfViewer--pages w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "pdfViewer--pages", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "pdfViewer", "variant": "pages", "record": "$page.handout", "field": "file", "height": "40rem"}
+              ]},
+              {"el": "div", "class": "cell cell--pdfViewer--thumbnails w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "pdfViewer--thumbnails", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "pdfViewer", "variant": "thumbnails", "record": "$page.handout", "field": "file", "height": "36rem"}
+              ]},
+              {"el": "div", "class": "cell cell--pdfViewer--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "pdfViewer--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "pdfViewer", "record": "$page.handout", "field": "file", "height": "36rem"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--stories--circles w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "stories--circles", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "stories", "variant": "circles", "source": {"entity": "Story"}, "as": "s", "image": "photo", "title": "{$s.title}", "text": "{$s.caption}", "at": "postedAt", "group": "author", "avatar": "$s.authorPhoto"}
+              ]},
+              {"el": "div", "class": "cell cell--stories--cards w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "stories--cards", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "stories", "variant": "cards", "source": {"entity": "Story"}, "as": "s", "image": "photo", "title": "{$s.title}", "text": "{$s.caption}", "at": "postedAt", "group": "author", "avatar": "$s.authorPhoto"}
+              ]},
+              {"el": "div", "class": "cell cell--stories--strip w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "stories--strip", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "stories", "variant": "strip", "source": {"entity": "Story"}, "as": "s", "image": "photo", "title": "{$s.title}", "text": "{$s.caption}", "at": "postedAt", "group": "author", "avatar": "$s.authorPhoto"}
+              ]},
+              {"el": "div", "class": "cell cell--stories--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "stories--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "stories", "source": {"entity": "Story"}, "as": "s", "image": "photo", "title": "{$s.title}", "text": "{$s.caption}", "at": "postedAt", "group": "author", "avatar": "$s.authorPhoto"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--feed--cards w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "feed--cards", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "feed", "variant": "cards", "source": {"entity": "Post"}, "as": "p", "title": "{$p.title}", "text": "{$p.body}", "image": "photos", "author": "{$p.author}", "avatar": "$p.authorPhoto", "at": "postedAt", "comments": "$p.commentCount", "limit": 4}
+              ]},
+              {"el": "div", "class": "cell cell--feed--compact w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "feed--compact", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "feed", "variant": "compact", "source": {"entity": "Post"}, "as": "p", "title": "{$p.title}", "text": "{$p.body}", "image": "photos", "author": "{$p.author}", "avatar": "$p.authorPhoto", "at": "postedAt", "comments": "$p.commentCount", "limit": 6}
+              ]},
+              {"el": "div", "class": "cell cell--feed--media w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "feed--media", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "feed", "variant": "media", "source": {"entity": "Post"}, "as": "p", "text": "{$p.body}", "image": "photos", "author": "{$p.author}", "avatar": "$p.authorPhoto", "at": "postedAt", "limit": 9}
+              ]},
+              {"el": "div", "class": "cell cell--feed--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "feed--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "feed", "source": {"entity": "Post"}, "as": "p", "title": "{$p.title}", "text": "{$p.body}", "image": "photos", "author": "{$p.author}", "avatar": "$p.authorPhoto", "at": "postedAt", "comments": "$p.commentCount", "limit": 4}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--qrCode--card w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "qrCode--card", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "qrCode", "variant": "card", "to": {"page": "place", "params": {"slug": "ridge-cabin"}}, "label": "Ridge Cabin", "caption": "Scan to see the cabin on your phone"}
+              ]},
+              {"el": "div", "class": "cell cell--qrCode--badge w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "qrCode--badge", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "qrCode", "variant": "badge", "value": "WIFI:T:WPA;S:Studio Guest;P:softbox-2026;;", "label": "Studio Wi-Fi", "caption": "Scan to join"}
+              ]},
+              {"el": "div", "class": "cell cell--qrCode--ticket w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "qrCode--ticket", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "qrCode", "variant": "ticket", "to": {"page": "place", "params": {"slug": "ridge-cabin"}}, "label": "Portrait week · evening session", "caption": "Show this at the door", "details": [
+                  {"label": "Date", "value": "Thu 19 Nov"},
+                  {"label": "Time", "value": "18:30"},
+                  {"label": "Room", "value": "North studio"}
+                ]}
+              ]},
+              {"el": "div", "class": "cell cell--qrCode--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "qrCode--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "qrCode", "to": {"page": "place", "params": {"slug": "ridge-cabin"}}, "label": "Ridge Cabin", "caption": "Scan to see the cabin on your phone"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--barcode--plain w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "barcode--plain", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "barcode", "variant": "plain", "value": "$page.product.sku", "caption": "{$page.product.name}"}
+              ]},
+              {"el": "div", "class": "cell cell--barcode--framed w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "barcode--framed", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "barcode", "variant": "framed", "value": "$page.product.ean", "format": "EAN13", "label": "{$page.product.name}", "extra": "{money:$page.product.priceCents}"}
+              ]},
+              {"el": "div", "class": "cell cell--barcode--tag w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "barcode--tag", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "barcode", "variant": "tag", "value": "$page.product.ean", "format": "EAN13", "label": "{$page.product.name}", "extra": "{money:$page.product.priceCents}", "caption": "{$page.product.size}", "size": "sm", "print": true}
+              ]},
+              {"el": "div", "class": "cell cell--barcode--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "barcode--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "barcode", "value": "$page.product.sku", "caption": "{$page.product.name}"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--labels--sheet w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "labels--sheet", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "labels", "variant": "sheet", "source": {"entity": "Product"}, "as": "p", "code": "sku", "title": "{$p.name}", "text": "{$p.size}", "extra": "{money:$p.priceCents}", "per": 3}
+              ]},
+              {"el": "div", "class": "cell cell--labels--roll w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "labels--roll", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "labels", "variant": "roll", "source": {"entity": "Product"}, "as": "p", "code": "sku", "title": "{$p.name}", "text": "{$p.size}", "extra": "{money:$p.priceCents}"}
+              ]},
+              {"el": "div", "class": "cell cell--labels--cards w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "labels--cards", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "labels", "variant": "cards", "source": {"entity": "Product"}, "as": "p", "code": "ean", "format": "EAN13", "title": "{$p.name}", "text": "{$p.size}", "extra": "{money:$p.priceCents}"}
+              ]},
+              {"el": "div", "class": "cell cell--labels--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "labels--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "labels", "source": {"entity": "Product"}, "as": "p", "code": "sku", "title": "{$p.name}", "text": "{$p.size}", "extra": "{money:$p.priceCents}", "per": 3}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--bracket--tree w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "bracket--tree", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "bracket", "source": {"entity": "Match"}, "round": "round", "slot": "slot", "as": "m", "home": "{$m.home}", "away": "{$m.away}", "homeScore": "homeScore", "awayScore": "awayScore", "winner": "{$m.winner}", "at": "playedAt", "label": "Spring cup", "live": 30, "variant": "tree"}
+              ]},
+              {"el": "div", "class": "cell cell--bracket--mirrored w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "bracket--mirrored", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "bracket", "source": {"entity": "Match"}, "round": "round", "slot": "slot", "as": "m", "home": "{$m.home}", "away": "{$m.away}", "homeScore": "homeScore", "awayScore": "awayScore", "winner": "{$m.winner}", "at": "playedAt", "label": "Spring cup", "live": 30, "variant": "mirrored"}
+              ]},
+              {"el": "div", "class": "cell cell--bracket--list w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "bracket--list", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "bracket", "source": {"entity": "Match"}, "round": "round", "slot": "slot", "as": "m", "home": "{$m.home}", "away": "{$m.away}", "homeScore": "homeScore", "awayScore": "awayScore", "winner": "{$m.winner}", "at": "playedAt", "label": "Spring cup", "live": 30, "variant": "list"}
+              ]},
+              {"el": "div", "class": "cell cell--bracket--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "bracket--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "bracket", "source": {"entity": "Match"}, "round": "round", "slot": "slot", "as": "m", "home": "{$m.home}", "away": "{$m.away}", "homeScore": "homeScore", "awayScore": "awayScore", "winner": "{$m.winner}", "at": "playedAt", "label": "Spring cup", "live": 30}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--leaderboard--podium w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "leaderboard--podium", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "leaderboard", "source": {"entity": "Player"}, "field": "points", "previous": "previousRank", "as": "p", "name": "{$p.name}", "subtitle": "{$p.team}", "avatar": "$p.avatarUrl", "user": "user", "variant": "podium", "limit": 8}
+              ]},
+              {"el": "div", "class": "cell cell--leaderboard--table w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "leaderboard--table", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "leaderboard", "source": {"entity": "Player"}, "field": "points", "previous": "previousRank", "as": "p", "name": "{$p.name}", "subtitle": "{$p.team}", "avatar": "$p.avatarUrl", "user": "user", "variant": "table", "limit": 8}
+              ]},
+              {"el": "div", "class": "cell cell--leaderboard--compact w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "leaderboard--compact", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "leaderboard", "source": {"entity": "Player"}, "field": "points", "previous": "previousRank", "as": "p", "name": "{$p.name}", "subtitle": "{$p.team}", "avatar": "$p.avatarUrl", "user": "user", "variant": "compact", "limit": 8}
+              ]},
+              {"el": "div", "class": "cell cell--leaderboard--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "leaderboard--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "leaderboard", "source": {"entity": "Player"}, "field": "points", "previous": "previousRank", "as": "p", "name": "{$p.name}", "subtitle": "{$p.team}", "avatar": "$p.avatarUrl", "user": "user", "limit": 8}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--timer--dial w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "timer--dial", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "timer", "variant": "dial", "mode": "intervals", "label": "Circuit", "steps": [
+                  {"name": "Warm up", "seconds": 60},
+                  {"name": "Squats", "seconds": 40},
+                  {"name": "Rest", "seconds": 20},
+                  {"name": "Push-ups", "seconds": 40},
+                  {"name": "Rest", "seconds": 20},
+                  {"name": "Plank", "seconds": 45},
+                  {"name": "Cool down", "seconds": 60}
+                ]}
+              ]},
+              {"el": "div", "class": "cell cell--timer--digits w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "timer--digits", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "timer", "variant": "digits", "mode": "intervals", "label": "Circuit", "steps": [
+                  {"name": "Warm up", "seconds": 60},
+                  {"name": "Squats", "seconds": 40},
+                  {"name": "Rest", "seconds": 20},
+                  {"name": "Push-ups", "seconds": 40},
+                  {"name": "Rest", "seconds": 20},
+                  {"name": "Plank", "seconds": 45},
+                  {"name": "Cool down", "seconds": 60}
+                ]}
+              ]},
+              {"el": "div", "class": "cell cell--timer--bar w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "timer--bar", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "timer", "variant": "bar", "mode": "intervals", "label": "Circuit", "steps": [
+                  {"name": "Warm up", "seconds": 60},
+                  {"name": "Squats", "seconds": 40},
+                  {"name": "Rest", "seconds": 20},
+                  {"name": "Push-ups", "seconds": 40},
+                  {"name": "Rest", "seconds": 20},
+                  {"name": "Plank", "seconds": 45},
+                  {"name": "Cool down", "seconds": 60}
+                ]}
+              ]},
+              {"el": "div", "class": "cell cell--timer--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "timer--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "timer", "mode": "intervals", "label": "Circuit", "steps": [
+                  {"name": "Warm up", "seconds": 60},
+                  {"name": "Squats", "seconds": 40},
+                  {"name": "Rest", "seconds": 20},
+                  {"name": "Push-ups", "seconds": 40},
+                  {"name": "Rest", "seconds": 20},
+                  {"name": "Plank", "seconds": 45},
+                  {"name": "Cool down", "seconds": 60}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--tree--outline w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "tree--outline", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "tree", "variant": "outline", "source": {"entity": "Person"}, "parent": "manager", "as": "p", "title": "{$p.name}", "text": "{$p.role}", "avatar": "$p.avatarUrl", "expanded": 3}
+              ]},
+              {"el": "div", "class": "cell cell--tree--org w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "tree--org", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "tree", "variant": "org", "source": {"entity": "Person"}, "parent": "manager", "as": "p", "title": "{$p.name}", "text": "{$p.role}", "avatar": "$p.avatarUrl", "expanded": 3, "height": "h-[30rem]"}
+              ]},
+              {"el": "div", "class": "cell cell--tree--folders w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "tree--folders", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "tree", "variant": "folders", "source": {"entity": "Person"}, "parent": "manager", "as": "p", "title": "{$p.name}", "text": "{$p.role}", "avatar": "$p.avatarUrl"}
+              ]},
+              {"el": "div", "class": "cell cell--tree--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "tree--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "tree", "source": {"entity": "Person"}, "parent": "manager", "as": "p", "title": "{$p.name}", "text": "{$p.role}", "avatar": "$p.avatarUrl", "expanded": 3}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--plan--blueprint w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "plan--blueprint", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "plan", "variant": "blueprint", "source": {"entity": "Table"}, "as": "t", "label": "{$t.name}", "w": "w", "h": "h", "shape": "shape", "rotation": "rotation", "capacity": "seats", "status": "status", "group": "zone", "mode": "view"}
+              ]},
+              {"el": "div", "class": "cell cell--plan--filled w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "plan--filled", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "plan", "variant": "filled", "source": {"entity": "Table"}, "as": "t", "label": "{$t.name}", "w": "w", "h": "h", "shape": "shape", "rotation": "rotation", "capacity": "seats", "status": "status", "group": "zone", "mode": "pick", "multiple": true}
+              ]},
+              {"el": "div", "class": "cell cell--plan--list w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "plan--list", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "plan", "variant": "list", "source": {"entity": "Table"}, "as": "t", "label": "{$t.name}", "w": "w", "h": "h", "shape": "shape", "rotation": "rotation", "capacity": "seats", "status": "status", "group": "zone", "mode": "view"}
+              ]},
+              {"el": "div", "class": "cell cell--plan--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "plan--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "plan", "source": {"entity": "Table"}, "as": "t", "label": "{$t.name}", "w": "w", "h": "h", "shape": "shape", "rotation": "rotation", "capacity": "seats", "status": "status", "group": "zone", "mode": "view"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-6", "children": [
+              {"el": "div", "class": "cell cell--whiteboard--board w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "whiteboard--board", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "whiteboard", "variant": "board", "source": {"entity": "Sticky"}, "text": "text", "color": "color", "link": "parent", "group": "lane"}
+              ]},
+              {"el": "div", "class": "cell cell--whiteboard--mindmap w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "whiteboard--mindmap", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "whiteboard", "variant": "mindmap", "source": {"entity": "Sticky"}, "text": "text", "color": "color", "link": "parent", "group": "lane"}
+              ]},
+              {"el": "div", "class": "cell cell--whiteboard--columns w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "whiteboard--columns", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "whiteboard", "variant": "columns", "source": {"entity": "Sticky"}, "text": "text", "color": "color", "link": "parent", "group": "lane"}
+              ]},
+              {"el": "div", "class": "cell cell--whiteboard--preset w-[960px] shrink-0 rounded-2xl border border-dashed border-border p-4", "children": [
+                {"el": "p", "text": "whiteboard--preset", "class": "mb-2 font-mono text-xs text-muted-foreground"},
+                {"el": "whiteboard", "source": {"entity": "Sticky"}, "text": "text", "color": "color", "link": "parent", "group": "lane"}
+              ]}
             ]}
           ]}
         ]
-      }
+      },
+      {"id": "kinds", "surface": "studio", "path": "/studio/kinds", "title": "Field kinds", "view": [
+        {"el": "header", "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+          {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+          {"el": "h1", "text": "Every kind of field", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+          {"el": "p", "text": "Decimals, percents, durations, times of day, colours, links, phone numbers, tags, several choices, many-to-many, images, files, a point, an address, JSON, markdown, rich text and a secret: a table that shows each the way it reads, and a form (New, or a row's Edit) that edits each with its own control.", "class": "max-w-2xl text-base text-muted-foreground"}
+        ]},
+        {"el": "div", "class": "mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6", "children": [{"el": "block", "block": {"type": "crud", "entity": "Gear"}}]}
+      ]},
+      {"id": "gear", "surface": "studio", "path": "/studio/kinds/[slug]", "title": "{$page.gear.name}", "load": {"gear": {"entity": "Gear", "by": {"slug": "$param.slug"}}}, "state": {"showSpecs": true, "editor": "minimal"}, "view": [
+        {"el": "header", "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+          {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+          {"el": "h1", "text": "One record, its rich fields", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+          {"el": "p", "text": "The same record through the new elements: facts that draw each field by its kind, prose for its markdown and rich text, its JSON as names and values, its files changed in place, and its rich text written in place (saved as you type).", "class": "max-w-2xl text-base text-muted-foreground"}
+        ]},
+        {"el": "div", "class": "mx-auto grid w-full max-w-6xl gap-6 px-4 pb-16 sm:px-6", "children": [
+          {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Facts, each field by its kind", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {
+              "el": "facts",
+              "record": "$page.gear",
+              "fields": ["photo", "weightKg", "markup", "setupTime", "opensAt", "colour", "website", "contact", "phone", "tags", "labels", "days", "location", "address", "manual"],
+              "variant": "list"
+            }
+          ]},
+          {"el": "div", "class": "grid gap-6 lg:grid-cols-2", "children": [
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "roles": "ADMIN", "children": [
+              {"el": "p", "text": "Edit in place: only what changed is sent", "class": "mb-4 text-sm font-medium text-muted-foreground"},
+              {"el": "form", "edit": "$page.gear", "name": "editGear", "fields": [
+                "name",
+                "weightKg",
+                "tags",
+                "colour",
+                {"name": "website", "when": {"$form.colour": {"isNull": false}}}
+              ]}
+            ]},
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Worked out on the page", "class": "mb-4 text-sm font-medium text-muted-foreground"},
+              {
+                "el": "dl",
+                "class": "grid gap-3 text-sm",
+                "let": {"grams": {"mul": ["$page.gear.weightKg", 1000]}, "tagCount": {"len": "$page.gear.tags"}, "perTag": {"div": ["$page.gear.weightKg", {"max": [{"len": "$page.gear.tags"}, 1]}]}, "shout": {"upper": "$page.gear.name"}},
+                "children": [
+                  {"el": "div", "class": "flex justify-between gap-4", "children": [
+                    {"el": "dt", "text": "In grams", "class": "text-muted-foreground"},
+                    {"el": "dd", "text": "{$grams} g", "class": "font-medium tabular-nums"}
+                  ]},
+                  {"el": "div", "class": "flex justify-between gap-4", "children": [
+                    {"el": "dt", "text": "Tags", "class": "text-muted-foreground"},
+                    {"el": "dd", "text": "{$tagCount}", "class": "font-medium tabular-nums"}
+                  ]},
+                  {"el": "div", "class": "flex justify-between gap-4", "children": [
+                    {"el": "dt", "text": "Weight for each tag", "class": "text-muted-foreground"},
+                    {"el": "dd", "text": "{decimal:$perTag} kg", "class": "font-medium tabular-nums"}
+                  ]},
+                  {"el": "div", "class": "flex justify-between gap-4", "children": [
+                    {"el": "dt", "text": "Its name, loud", "class": "text-muted-foreground"},
+                    {"el": "dd", "text": "{$shout}", "class": "font-medium"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "div", "class": "grid gap-6 lg:grid-cols-2", "children": [
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Prose: markdown", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "prose", "record": "$page.gear", "field": "notes", "variant": "compact"}
+            ]},
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Prose: rich text, clamped", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "prose", "record": "$page.gear", "field": "description", "clamp": 3}
+            ]}
+          ]},
+          {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Structured data", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "div", "class": "mb-4 flex flex-wrap gap-2", "children": [
+              {"el": "button", "action": {"toggle": "showSpecs"}, "text": "Show or hide", "class": "inline-flex h-9 items-center rounded-lg border border-border px-3 text-sm font-medium aria-pressed:bg-muted"}
+            ]},
+            {"el": "div", "when": {"$state.showSpecs": true}, "class": "grid gap-6 lg:grid-cols-3", "children": [
+              {"el": "keyValue", "record": "$page.gear", "field": "specs", "variant": "table", "label": "Table"},
+              {"el": "keyValue", "record": "$page.gear", "field": "specs", "variant": "tree", "label": "Tree"},
+              {"el": "keyValue", "record": "$page.gear", "field": "specs", "variant": "inline", "label": "One line"}
+            ]}
+          ]},
+          {"el": "div", "class": "grid gap-6 lg:grid-cols-3", "children": [
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Avatar", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "fileInput", "record": "$page.gear", "field": "photo", "variant": "avatar"}
+            ]},
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "A document", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "fileInput", "record": "$page.gear", "field": "manual", "variant": "button", "hint": "A PDF or an office document, up to 20 MB"}
+            ]},
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "A drop area", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "fileInput", "record": "$page.gear", "field": "photo"}
+            ]}
+          ]},
+          {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "A gallery", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "fileInput", "record": "$page.gear", "field": "gallery", "variant": "gallery", "label": "Photos"}
+          ]},
+          {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Rich text, written in place", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "div", "class": "mb-4 flex flex-wrap gap-2", "children": [
+              {"el": "button", "action": {"set": {"editor": "minimal"}}, "text": "Minimal", "class": "inline-flex h-9 items-center rounded-lg border border-border px-3 text-sm font-medium", "classIf": [{"when": {"$state.editor": "minimal"}, "class": "bg-muted"}]},
+              {"el": "button", "action": {"set": {"editor": "toolbar"}}, "text": "Toolbar", "class": "inline-flex h-9 items-center rounded-lg border border-border px-3 text-sm font-medium", "classIf": [{"when": {"$state.editor": "toolbar"}, "class": "bg-muted"}]},
+              {"el": "button", "action": {"set": {"editor": "document"}}, "text": "Document", "class": "inline-flex h-9 items-center rounded-lg border border-border px-3 text-sm font-medium", "classIf": [{"when": {"$state.editor": "document"}, "class": "bg-muted"}]}
+            ]},
+            {"el": "richText", "when": {"$state.editor": "minimal"}, "record": "$page.gear", "field": "description", "label": "Description"},
+            {"el": "richText", "when": {"$state.editor": "toolbar"}, "record": "$page.gear", "field": "description", "variant": "toolbar", "save": "button", "label": "Description", "maxLength": 5000},
+            {"el": "richText", "when": {"$state.editor": "document"}, "record": "$page.gear", "field": "description", "variant": "document", "label": "Description"}
+          ]}
+        ]}
+      ]},
+      {"id": "forms", "surface": "studio", "path": "/studio/forms", "title": "Record forms", "view": [
+        {"el": "header", "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+          {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+          {"el": "h1", "text": "Forms that make and change records", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+          {"el": "p", "text": "A form names its entity and the kit draws the right control for every field: a searchable picker for related rows, a field that shows itself only when it matters, one that is required only sometimes, a value worked out as you type, and a wizard that branches on your answers, keeps a draft and puts its step in the address bar.", "class": "max-w-2xl text-base text-muted-foreground"}
+        ]},
+        {"el": "div", "class": "mx-auto grid w-full max-w-6xl gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-2", "roles": "ADMIN", "children": [
+          {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "A new item, its fields drawn by the kit", "class": "mb-4 text-sm font-medium text-muted-foreground"},
+            {
+              "el": "form",
+              "create": "Gear",
+              "name": "newGear",
+              "columns": 2,
+              "fields": [
+                "name",
+                "weightKg",
+                {"name": "setupTime", "when": {"$form.weightKg": {"gte": 20}}, "hint": "Shown for gear of 20 kg or more"},
+                {"name": "manual", "requiredWhen": {"$form.weightKg": {"gte": 50}}, "hint": "Required from 50 kg"},
+                "tags",
+                "colour",
+                "markup"
+              ],
+              "onDone": {"to": {"page": "gear", "params": {"slug": "$result.slug"}}, "toast": "Added {$result.name}"}
+            }
+          ]},
+          {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Its own markup, with a value worked out as you type", "class": "mb-4 text-sm font-medium text-muted-foreground"},
+            {
+              "el": "form",
+              "create": "Gear",
+              "name": "quickGear",
+              "class": "grid gap-4",
+              "children": [
+                {"el": "field", "name": "name"},
+                {"el": "field", "name": "weightKg"},
+                {
+                  "el": "p",
+                  "let": {"grams": {"mul": ["$form.weightKg", 1000]}, "band": {"if": {"$form.weightKg": {"gte": 20}}, "then": "heavy", "else": "light"}},
+                  "when": {"$form.weightKg": {"isNull": false}},
+                  "class": "rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground",
+                  "text": "That is {$grams} g: {$band} gear."
+                },
+                {"el": "error"},
+                {"el": "button", "action": "submit", "text": "Add it", "class": "inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground"}
+              ],
+              "onDone": {"to": {"page": "gear", "params": {"slug": "$result.slug"}}}
+            }
+          ]},
+          {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "A task: its project found by search (only teal and amber ones); a due date only when it is urgent", "class": "mb-4 text-sm font-medium text-muted-foreground"},
+            {
+              "el": "form",
+              "create": "Task",
+              "name": "newTask",
+              "fields": [
+                "title",
+                {"name": "project", "where": {"colour": ["TEAL", "AMBER"]}},
+                "priority",
+                {"name": "dueOn", "requiredWhen": {"$form.priority": "URGENT"}},
+                "summary"
+              ],
+              "onDone": {"toast": "Task “{$result.title}” added"}
+            }
+          ]},
+          {"el": "div", "class": "rounded-3xl border border-border bg-card p-6 lg:col-span-2", "children": [
+            {"el": "p", "text": "A wizard: heavy gear gets a set-up step; what you type is kept until you finish", "class": "mb-4 text-sm font-medium text-muted-foreground"},
+            {
+              "el": "wizard",
+              "create": "Gear",
+              "name": "gearWizard",
+              "draft": true,
+              "param": "step",
+              "class": "grid gap-6",
+              "header": [{"el": "steps", "variant": "bar"}],
+              "steps": [
+                {"id": "basics", "title": "Basics", "fields": ["name", "weightKg"]},
+                {"id": "setup", "title": "Setting up", "when": {"$form.weightKg": {"gte": 20}}, "fields": ["setupTime", "manual"]},
+                {"id": "look", "title": "Look", "fields": ["colour", "tags"]}
+              ],
+              "onDone": {"to": {"page": "gear", "params": {"slug": "$result.slug"}}, "toast": "Added {$result.name}"}
+            }
+          ]}
+        ]}
+      ]},
+      {
+        "id": "booking",
+        "surface": "studio",
+        "path": "/studio/booking",
+        "title": "Booking",
+        "load": {"service": {"entity": "Service", "by": {"id": "svc-cut"}}, "stylist": {"entity": "Stylist", "by": {"id": "sty-ana"}}, "yoga": {"entity": "Class", "by": {"name": "Morning yoga"}}},
+        "view": [
+          {"el": "pageHeader", "title": "Free times, booked in a click", "lead": "Opening hours minus what is already booked, per stylist or anyone free."},
+          {"el": "div", "class": "mx-auto grid w-full max-w-6xl gap-6 px-4 pb-16 sm:px-6", "children": [
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "In a form: the pick fills its start", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "form", "create": "Appointment", "name": "newAppointment", "class": "grid gap-4", "children": [
+                {"el": "field", "name": "title"},
+                {"el": "field", "name": "stylist"},
+                {
+                  "el": "slotPicker",
+                  "bookings": {"entity": "Appointment"},
+                  "start": "startsAt",
+                  "end": "endsAt",
+                  "resource": "stylist",
+                  "who": "$page.stylist",
+                  "week": {"mon": ["09:00", "12:30", "13:30", "18:00"], "tue": ["09:00", "18:00"], "wed": ["09:00", "18:00"], "thu": ["09:00", "20:00"], "fri": ["09:00", "18:00"], "sat": ["10:00", "16:00"]},
+                  "length": 45,
+                  "step": 15,
+                  "input": "startsAt",
+                  "endInput": "endsAt"
+                },
+                {"el": "error"},
+                {"el": "button", "action": "submit", "text": "Book it", "class": "inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground"}
+              ]}
+            ]},
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Anyone free, booked by an action", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "slotPicker", "variant": "grid", "bookings": {"entity": "Appointment"}, "start": "startsAt", "end": "endsAt", "resource": "stylist", "resources": {"entity": "Stylist"}, "hours": ["09:00", "18:00"], "closed": ["sun"], "lengthFrom": "$page.service.minutes", "step": 15, "buffer": 10, "days": 21, "minNotice": 2, "run": {"procedure": "bookAppointment"}, "inputName": "startsAt", "resourceName": "stylist"}
+            ]},
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Phone-first chips, opening a page with the time", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "slotPicker", "variant": "chips", "bookings": {"entity": "Appointment"}, "start": "startsAt", "end": "endsAt", "hours": ["09:00", "12:00", "13:00", "17:30"], "closed": ["sat", "sun"], "length": 30, "to": {"page": "booking"}, "param": "start"}
+            ]},
+            {"el": "div", "class": "grid gap-6 lg:grid-cols-2", "children": [
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "recurrence", "record": "$page.yoga", "field": "repeats", "from": "$page.yoga.startsAt"}
+              ]},
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "recurrence", "record": "$page.yoga", "field": "repeats", "variant": "calendar", "from": "$page.yoga.startsAt"}
+              ]}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "availability", "surface": "studio", "path": "/studio/availability", "title": "Availability", "view": [
+        {"el": "pageHeader", "title": "When is everyone free?", "lead": "Paint your own free hours; the group view shows when most people can meet."},
+        {"el": "div", "class": "mx-auto grid w-full max-w-6xl gap-6 px-4 pb-16 sm:px-6", "children": [
+          {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "availabilityGrid", "source": {"entity": "Availability"}, "start": "startsAt", "end": "endsAt", "person": "person", "count": 5, "hours": ["08:00", "18:00"], "title": "When are you free?"}
+          ]},
+          {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "availabilityGrid", "variant": "heat", "mode": "group", "source": {"entity": "Availability"}, "start": "startsAt", "end": "endsAt", "person": "person", "count": 5, "hours": ["08:00", "18:00"], "title": "When can everyone meet?", "live": 15}
+          ]}
+        ]}
+      ]},
+      {"id": "sortable", "surface": "studio", "path": "/studio/sortable", "title": "Sortable list", "view": [
+        {"el": "pageHeader", "title": "Put things in order", "lead": "Drag, or use the keyboard; saved by the entity's rank or an order field."},
+        {"el": "div", "class": "mx-auto grid w-full max-w-6xl gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-2", "children": [
+          {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "sortableList", "source": {"entity": "Exercise"}, "as": "x", "title": "{$x.name}", "text": "{$x.sets} × {$x.reps}", "image": "$x.photo", "order": "position", "label": "Today's workout"}
+          ]},
+          {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "roles": "ADMIN", "children": [
+            {"el": "sortableList", "variant": "compact", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "label": "Backlog (by rank)"}
+          ]}
+        ]}
+      ]},
+      {"id": "schedule-move", "surface": "studio", "path": "/studio/schedule-move", "title": "Moving bookings", "roles": "ADMIN", "view": [
+        {"el": "pageHeader", "title": "Moving bookings", "lead": "Drag an appointment to another time or stylist, or stretch its end."},
+        {"el": "div", "class": "mx-auto grid w-full max-w-6xl gap-6 px-4 pb-16 sm:px-6", "children": [
+          {"el": "schedule", "variant": "grid", "view": "day", "move": true, "snap": 15, "source": {"entity": "Appointment"}, "start": "startsAt", "end": "endsAt", "resource": "stylist", "laneSource": {"entity": "Stylist"}, "laneTitle": "name", "laneNote": "role", "open": 8, "close": 19, "as": "b", "title": "{$b.title}"},
+          {"el": "schedule", "variant": "timeline", "view": "week", "moveRun": {"procedure": "reschedule"}, "snap": 30, "source": {"entity": "Appointment"}, "start": "startsAt", "end": "endsAt", "resource": "stylist", "laneSource": {"entity": "Stylist"}, "laneTitle": "name", "open": 8, "close": 19, "as": "b", "title": "{$b.title}"}
+        ]}
+      ]},
+      {
+        "id": "formbuild",
+        "surface": "studio",
+        "path": "/studio/form-builder",
+        "title": "Form builder",
+        "load": {"survey": {"entity": "Survey", "by": {"slug": "visit-feedback"}}, "quiz": {"entity": "Survey", "by": {"slug": "safety-quiz"}}, "blank": {"entity": "Survey", "by": {"slug": "new-form"}}},
+        "view": [
+          {"el": "formBuilder", "record": "$page.survey", "field": "form"},
+          {"el": "formBuilder", "record": "$page.quiz", "field": "form", "variant": "split", "quiz": true, "save": "button", "label": "Quiz questions"},
+          {"el": "formBuilder", "record": "$page.blank", "field": "form", "variant": "list"}
+        ]
+      },
+      {
+        "id": "formfill",
+        "surface": "studio",
+        "path": "/studio/form-fill",
+        "title": "Fill in a form",
+        "load": {"survey": {"entity": "Survey", "by": {"slug": "visit-feedback"}}, "quiz": {"entity": "Survey", "by": {"slug": "safety-quiz"}}, "poll": {"entity": "Survey", "by": {"slug": "next-workshop"}}},
+        "view": [
+          {"el": "formRenderer", "form": "$page.survey.form", "record": "$page.survey", "create": "Response", "answers": "answers", "link": "survey", "again": true},
+          {"el": "formRenderer", "variant": "steps", "mode": "quiz", "form": "$page.quiz.form", "record": "$page.quiz", "create": "Response", "answers": "answers", "link": "survey", "score": "score"},
+          {"el": "formRenderer", "variant": "cards", "mode": "poll", "results": "afterVote", "form": "$page.poll.form", "record": "$page.poll", "create": "Response", "answers": "answers", "link": "survey"},
+          {"el": "formRenderer", "mode": "poll", "results": "always", "form": "$page.poll.form", "record": "$page.poll", "create": "Response", "answers": "answers", "link": "survey"}
+        ]
+      },
+      {
+        "id": "capture",
+        "surface": "studio",
+        "path": "/studio/capture",
+        "title": "Capture",
+        "load": {"delivery": {"entity": "Delivery", "by": {"number": "D-1041"}}, "signed": {"entity": "Delivery", "by": {"number": "D-1042"}}, "sketch": {"entity": "Sketch", "by": {"id": "skt-01"}}, "snippet": {"entity": "Snippet", "by": {"id": "snp-01"}}, "query": {"entity": "Snippet", "by": {"id": "snp-02"}}, "html": {"entity": "Snippet", "by": {"id": "snp-03"}}, "gear": {"entity": "Gear", "by": {"slug": "softbox-kit"}}},
+        "view": [
+          {"el": "header", "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+            {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+            {"el": "h1", "text": "Capture: sign, draw, pick, code, scan, react", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+            {"el": "p", "text": "Elements that take something from the person: a signature, a drawing over a photo, a colour, program code, a scanned code, an emoji, a reaction. Each saves to its record in place.", "class": "max-w-2xl text-base text-muted-foreground"}
+          ]},
+          {"el": "div", "class": "mx-auto grid w-full max-w-6xl gap-6 px-4 pb-16 sm:px-6", "children": [
+            {"el": "div", "class": "grid gap-6 lg:grid-cols-2", "children": [
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "p", "text": "Sign for delivery D-1041", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+                {"el": "signaturePad", "record": "$page.delivery", "field": "signature", "hint": "Sign with a finger, a mouse or a pen, or type your name"}
+              ]},
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "p", "text": "Already signed (D-1042), read only", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+                {"el": "signaturePad", "record": "$page.signed", "field": "signature", "readOnly": true, "variant": "line"}
+              ]}
+            ]},
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "On a phone: a full-width pad in a sheet", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "signaturePad", "record": "$page.delivery", "field": "signature", "variant": "sheet", "save": "button", "label": "Customer signature"}
+            ]},
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Mark the damage on the parcel photo", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "sketch", "record": "$page.delivery", "field": "marked", "photo": "proof", "layer": "layer", "variant": "markup", "label": "Damage report", "hint": "Pin each mark and say what it is"}
+            ]},
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "A blank board", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "sketch", "record": "$page.sketch", "field": "image", "layer": "layer", "variant": "canvas"}
+            ]},
+            {"el": "div", "class": "grid gap-6 lg:grid-cols-2", "children": [
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "p", "text": "A colour, from the theme", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+                {"el": "colorPicker", "record": "$page.gear", "field": "colour"}
+              ]},
+              {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+                {"el": "p", "text": "The full picker", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+                {"el": "colorPicker", "record": "$page.gear", "field": "colour", "variant": "inline", "label": "Kit colour"}
+              ]}
+            ]},
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Code, saved as you type", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "codeEditor", "record": "$page.snippet", "field": "code", "language": "javascript"}
+            ]},
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "A query beside its result", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "codeEditor", "record": "$page.query", "field": "code", "language": "sql", "variant": "split", "output": "$page.query.output", "save": "button"}
+            ]},
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "HTML that previews itself", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "codeEditor", "record": "$page.html", "field": "page", "language": "html", "variant": "split", "lines": 10}
+            ]},
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Scan a code to open it", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "scanner", "to": "scanned", "param": "code", "formats": ["qr", "code128", "ean13"], "hint": "Try any QR code, or type D-1041"}
+            ]},
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Keep a scan, with a note and a mood", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {
+                "el": "form",
+                "create": "Scan",
+                "name": "newScan",
+                "class": "grid max-w-xl gap-4",
+                "children": [
+                  {"el": "scanner", "input": "code", "variant": "button", "label": "Parcel code"},
+                  {"el": "field", "name": "note"},
+                  {"el": "emojiPicker", "input": "note", "label": "Add an emoji"},
+                  {"el": "emojiPicker", "input": "mood", "mode": "replace", "variant": "bar", "label": "How did it go?", "quick": ["😀", "🙂", "😐", "🙁", "😫", "🤒"]},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "text": "Keep the scan", "class": "justify-self-start rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90"}
+                ],
+                "onDone": {"toast": "Kept {$result.code}"}
+              }
+            ]},
+            {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Updates, with reactions", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "each", "source": {"entity": "Update", "sort": "postedAt:desc"}, "as": "u", "class": "grid gap-4", "children": [
+                {"el": "article", "class": "grid gap-2 rounded-2xl border border-border p-4", "children": [
+                  {"el": "h3", "text": "{$u.title}", "class": "font-semibold text-foreground"},
+                  {"el": "p", "text": "{$u.body}", "class": "text-sm text-muted-foreground"},
+                  {"el": "reactions", "record": "$u", "entity": "Update"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "scanned", "surface": "studio", "path": "/studio/capture/scanned", "title": "Scanned", "view": [
+        {"el": "header", "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+          {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+          {"el": "h1", "text": "You scanned", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+          {"el": "p", "text": "The scanner opened this page with the code in the address.", "class": "max-w-2xl text-base text-muted-foreground"}
+        ]},
+        {"el": "div", "class": "mx-auto grid w-full max-w-6xl gap-6 px-4 pb-16 sm:px-6", "children": [
+          {"el": "div", "class": "rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "The code", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "p", "text": "{$query.code}", "class": "font-mono text-2xl text-foreground"}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "media",
+        "surface": "studio",
+        "path": "/studio/media",
+        "title": "Media",
+        "load": {"lesson": {"entity": "Lesson", "by": {"key": "l2"}}, "episode": {"entity": "Episode", "by": {"key": "e1"}}, "handout": {"entity": "Handout", "by": {"key": "h1"}}, "product": {"entity": "Product", "by": {"sku": "SBX-6090"}}},
+        "view": [
+          {"el": "header", "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+            {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+            {"el": "h1", "text": "Video, sound and documents", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+            {"el": "p", "text": "A lesson video three ways, a whole course as a playlist, a podcast episode as a small bar, and a handbook read in the page. Each person's place is remembered.", "class": "max-w-2xl text-base text-muted-foreground"}
+          ]},
+          {"el": "div", "class": "mx-auto grid w-full max-w-6xl gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-2", "children": [
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Simple", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "mediaPlayer", "record": "$page.lesson", "field": "video"}
+            ]},
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "A card with its title", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "mediaPlayer", "variant": "inline", "record": "$page.lesson", "field": "video", "poster": "$page.lesson.poster", "label": "{$page.lesson.title}", "description": "{$page.lesson.summary}"}
+            ]},
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6 lg:col-span-2", "children": [
+              {"el": "p", "text": "Every lesson, one after another", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "mediaPlayer", "variant": "playlist", "source": {"entity": "Lesson", "sort": "position:asc"}, "media": "video", "as": "l", "title": "{$l.title}", "text": "{$l.summary}", "cover": "$l.poster"}
+            ]},
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "A podcast episode", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "mediaPlayer", "variant": "mini", "record": "$page.episode", "field": "audio", "label": "{$page.episode.title}"}
+            ]},
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "All the episodes", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "mediaPlayer", "variant": "playlist", "source": {"entity": "Episode", "sort": "position:asc"}, "media": "audio", "as": "e", "title": "{$e.title}", "text": "{$e.host}", "cover": "$e.cover"}
+            ]},
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6 lg:col-span-2", "children": [
+              {"el": "p", "text": "The handbook, with page thumbnails", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "pdfViewer", "variant": "thumbnails", "record": "$page.handout", "field": "file", "height": "36rem"}
+            ]},
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6 lg:col-span-2", "children": [
+              {"el": "p", "text": "One page at a time", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "pdfViewer", "variant": "pages", "record": "$page.handout", "field": "file", "height": "40rem"}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "social", "surface": "studio", "path": "/studio/social", "title": "Social", "view": [
+        {"el": "header", "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+          {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+          {"el": "h1", "text": "Stories and a feed", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+          {"el": "p", "text": "Updates told in pictures, ringed until you have seen them, and a feed that keeps loading as you scroll, with likes and a New posts pill.", "class": "max-w-2xl text-base text-muted-foreground"}
+        ]},
+        {"el": "div", "class": "mx-auto grid w-full max-w-6xl gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-2", "children": [
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6 lg:col-span-2", "children": [
+            {"el": "p", "text": "Stories", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "stories", "variant": "circles", "source": {"entity": "Story"}, "as": "s", "image": "photo", "title": "{$s.title}", "text": "{$s.caption}", "at": "postedAt", "group": "author", "avatar": "$s.authorPhoto"}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6 lg:col-span-2", "children": [
+            {"el": "p", "text": "The newest story", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "stories", "variant": "strip", "source": {"entity": "Story"}, "as": "s", "image": "photo", "title": "{$s.title}", "text": "{$s.caption}", "at": "postedAt", "group": "author", "avatar": "$s.authorPhoto"}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "The feed", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "feed", "variant": "cards", "source": {"entity": "Post"}, "as": "p", "title": "{$p.title}", "text": "{$p.body}", "image": "photos", "author": "{$p.author}", "avatar": "$p.authorPhoto", "at": "postedAt", "comments": "$p.commentCount", "limit": 4}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Photos first", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "feed", "variant": "media", "source": {"entity": "Post"}, "as": "p", "text": "{$p.body}", "image": "photos", "author": "{$p.author}", "avatar": "$p.authorPhoto", "at": "postedAt", "limit": 9}
+          ]}
+        ]}
+      ]},
+      {"id": "codes", "surface": "studio", "path": "/studio/codes", "title": "Codes", "load": {"product": {"entity": "Product", "by": {"sku": "SBX-6090"}}}, "view": [
+        {"el": "header", "class": "mx-auto w-full max-w-6xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+          {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+          {"el": "h1", "text": "QR codes, barcodes and labels", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+          {"el": "p", "text": "Drawn in the page, never by an outside service: download them, print them alone, or print a whole sheet of labels.", "class": "max-w-2xl text-base text-muted-foreground"}
+        ]},
+        {"el": "div", "class": "mx-auto grid w-full max-w-6xl gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-2", "children": [
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "A QR code for a page", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "qrCode", "variant": "card", "to": {"page": "place", "params": {"slug": "ridge-cabin"}}, "label": "Ridge Cabin", "caption": "Scan to see the cabin on your phone"}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6 lg:col-span-2", "children": [
+            {"el": "p", "text": "A ticket", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "qrCode", "variant": "ticket", "to": {"page": "place", "params": {"slug": "ridge-cabin"}}, "label": "Portrait week · evening session", "caption": "Show this at the door", "details": [
+              {"label": "Date", "value": "Thu 19 Nov"},
+              {"label": "Time", "value": "18:30"},
+              {"label": "Room", "value": "North studio"}
+            ]}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "A price tag", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "barcode", "variant": "tag", "value": "$page.product.ean", "format": "EAN13", "label": "{$page.product.name}", "extra": "{money:$page.product.priceCents}", "caption": "{$page.product.size}", "size": "sm", "print": true}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "A barcode in a frame", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "barcode", "variant": "framed", "value": "$page.product.ean", "format": "EAN13", "label": "{$page.product.name}", "extra": "{money:$page.product.priceCents}"}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6 lg:col-span-2", "children": [
+            {"el": "p", "text": "A sheet of labels", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "labels", "variant": "sheet", "source": {"entity": "Product"}, "as": "p", "code": "sku", "title": "{$p.name}", "text": "{$p.size}", "extra": "{money:$p.priceCents}", "per": 3}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6 lg:col-span-2", "children": [
+            {"el": "p", "text": "Shelf-edge cards", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "labels", "variant": "cards", "source": {"entity": "Product"}, "as": "p", "code": "ean", "format": "EAN13", "title": "{$p.name}", "text": "{$p.size}", "extra": "{money:$p.priceCents}"}
+          ]}
+        ]}
+      ]},
+      {"id": "bracket", "surface": "studio", "path": "/studio/bracket", "title": "Bracket", "view": [
+        {"el": "header", "class": "mx-auto w-full max-w-7xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+          {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+          {"el": "h1", "text": "A cup from its matches", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+          {"el": "p", "text": "Rounds as columns joined by lines, winners marked and the round being played lit. A match with no row yet is filled from the winners that feed it. Arrow keys follow the lines; zoom with the buttons or ctrl + wheel.", "class": "max-w-2xl text-base text-muted-foreground"}
+        ]},
+        {"el": "div", "class": "mx-auto grid w-full max-w-7xl gap-6 px-4 pb-16 sm:px-6", "children": [
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Simple", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "bracket", "source": {"entity": "Match"}, "round": "round", "slot": "slot", "as": "m", "home": "{$m.home}", "away": "{$m.away}", "homeScore": "homeScore", "awayScore": "awayScore", "winner": "{$m.winner}"}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Professional: dates, live, the classic tree", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "bracket", "source": {"entity": "Match"}, "round": "round", "slot": "slot", "as": "m", "home": "{$m.home}", "away": "{$m.away}", "homeScore": "homeScore", "awayScore": "awayScore", "winner": "{$m.winner}", "at": "playedAt", "label": "Spring cup", "live": 30}
+          ]},
+          {"el": "div", "class": "grid gap-6 xl:grid-cols-2", "children": [
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Two halves meeting at the final", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "bracket", "source": {"entity": "Match"}, "round": "round", "slot": "slot", "as": "m", "home": "{$m.home}", "away": "{$m.away}", "homeScore": "homeScore", "awayScore": "awayScore", "winner": "{$m.winner}", "at": "playedAt", "label": "Spring cup", "live": 30, "variant": "mirrored"}
+            ]},
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Rounds stacked, for phones", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "bracket", "source": {"entity": "Match"}, "round": "round", "slot": "slot", "as": "m", "home": "{$m.home}", "away": "{$m.away}", "homeScore": "homeScore", "awayScore": "awayScore", "winner": "{$m.winner}", "at": "playedAt", "label": "Spring cup", "live": 30, "variant": "list"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "leaderboard", "surface": "studio", "path": "/studio/leaderboard", "title": "Leaderboard", "view": [
+        {"el": "header", "class": "mx-auto w-full max-w-7xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+          {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+          {"el": "h1", "text": "Who is ahead", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+          {"el": "p", "text": "Ranked by a score with ties sharing a place, arrows for who moved since last week, and your own row marked. On a podium, as a table, or as a narrow list with bars.", "class": "max-w-2xl text-base text-muted-foreground"}
+        ]},
+        {"el": "div", "class": "mx-auto grid w-full max-w-7xl gap-6 px-4 pb-16 sm:px-6", "children": [
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Simple", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "leaderboard", "source": {"entity": "Player"}, "field": "points", "as": "p", "name": "{$p.name}"}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Professional: a podium with movement", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "leaderboard", "source": {"entity": "Player"}, "field": "points", "previous": "previousRank", "as": "p", "name": "{$p.name}", "subtitle": "{$p.team}", "avatar": "$p.avatarUrl", "user": "user", "limit": 10}
+          ]},
+          {"el": "div", "class": "grid gap-6 xl:grid-cols-2", "children": [
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "A ranked table", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "leaderboard", "source": {"entity": "Player"}, "field": "points", "previous": "previousRank", "as": "p", "name": "{$p.name}", "subtitle": "{$p.team}", "avatar": "$p.avatarUrl", "user": "user", "variant": "table", "limit": 8}
+            ]},
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Fastest laps (lowest first, as durations), in a sidebar", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "leaderboard", "variant": "compact", "source": {"entity": "Player"}, "field": "bestSeconds", "order": "asc", "format": "duration", "as": "p", "name": "{$p.name}", "limit": 6, "label": "Fastest laps"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "timer", "surface": "studio", "path": "/studio/timer", "title": "Timer", "view": [
+        {"el": "header", "class": "mx-auto w-full max-w-7xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+          {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+          {"el": "h1", "text": "Timers that keep time", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+          {"el": "p", "text": "A stopwatch with laps, a countdown and interval rounds. Time comes from the clock, so a phone that sleeps is still right when it wakes. Space starts and pauses, L laps, R resets, N skips.", "class": "max-w-2xl text-base text-muted-foreground"}
+        ]},
+        {"el": "div", "class": "mx-auto grid w-full max-w-7xl gap-6 px-4 pb-16 sm:px-6", "children": [
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Simple: a five-minute countdown", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "timer", "mode": "countdown", "seconds": 300}
+          ]},
+          {"el": "div", "class": "grid gap-6 xl:grid-cols-2", "children": [
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Intervals on a dial", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "timer", "variant": "dial", "mode": "intervals", "label": "Tabata", "work": 20, "rest": 10, "rounds": 8}
+            ]},
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "A stopwatch with laps", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "timer", "variant": "digits", "mode": "stopwatch", "label": "Lap timer"}
+            ]}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "A workout's steps, as big digits", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {
+              "el": "timer",
+              "variant": "digits",
+              "mode": "intervals",
+              "label": "Morning circuit",
+              "steps": [
+                {"name": "Warm up", "seconds": 60},
+                {"name": "Squats", "seconds": 40},
+                {"name": "Rest", "seconds": 20},
+                {"name": "Push-ups", "seconds": 40},
+                {"name": "Rest", "seconds": 20},
+                {"name": "Plank", "seconds": 45},
+                {"name": "Cool down", "seconds": 60}
+              ],
+              "sound": true
+            }
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Slim, for a card or a header", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "timer", "variant": "bar", "mode": "intervals", "label": "Pomodoro", "work": 1500, "rest": 300, "rounds": 4}
+          ]}
+        ]}
+      ]},
+      {"id": "tree", "surface": "studio", "path": "/studio/tree", "title": "Tree", "view": [
+        {"el": "header", "class": "mx-auto w-full max-w-7xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+          {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+          {"el": "h1", "text": "Who reports to whom", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+          {"el": "p", "text": "One relation to the same entity makes a hierarchy: an outline like a file tree, an org chart laid out by dagre, or columns like the Finder. Search keeps the matches and the path to them; whoever may edit moves a person under another by dragging, or with Ctrl+X and Ctrl+V.", "class": "max-w-2xl text-base text-muted-foreground"}
+        ]},
+        {"el": "div", "class": "mx-auto grid w-full max-w-7xl gap-6 px-4 pb-16 sm:px-6", "children": [
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Simple", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "tree", "source": {"entity": "Person"}, "parent": "manager"}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Professional: an org chart you can rearrange", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "tree", "variant": "org", "source": {"entity": "Person", "sort": "name:asc"}, "parent": "manager", "as": "p", "title": "{$p.name}", "text": "{$p.role}", "avatar": "$p.avatarUrl", "badge": "{$p.team}", "expanded": 3, "move": true}
+          ]},
+          {"el": "div", "class": "grid gap-6 xl:grid-cols-2", "children": [
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "An outline with every level open", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "tree", "variant": "outline", "source": {"entity": "Person"}, "parent": "manager", "as": "p", "title": "{$p.name}", "text": "{$p.role}", "avatar": "$p.avatarUrl", "expanded": 4, "move": true}
+            ]},
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Columns, one per level", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "tree", "variant": "folders", "source": {"entity": "Person"}, "parent": "manager", "as": "p", "title": "{$p.name}", "text": "{$p.role}", "avatar": "$p.avatarUrl", "height": "h-96"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "plan", "surface": "studio", "path": "/studio/plan", "title": "Floor plan", "view": [
+        {"el": "header", "class": "mx-auto w-full max-w-7xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+          {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+          {"el": "h1", "text": "Tables, desks and seats in their places", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+          {"el": "p", "text": "Rows keep their own place on a layout. Edit moves, resizes and turns them (snapped to a grid, every change saved at once); pick chooses one or several, refusing the taken ones; view shows each one's details. Pan, pinch and zoom, and show one section at a time.", "class": "max-w-2xl text-base text-muted-foreground"}
+        ]},
+        {"el": "div", "class": "mx-auto grid w-full max-w-7xl gap-6 px-4 pb-16 sm:px-6", "children": [
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Simple: the floor as it stands", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "plan", "source": {"entity": "Table"}, "label": "{$p.name}"}
+          ]},
+          {"el": "div", "roles": "ADMIN", "class": "min-w-0", "children": [
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Professional: arrange the floor (admins)", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "plan", "variant": "blueprint", "source": {"entity": "Table"}, "as": "t", "label": "{$t.name}", "w": "w", "h": "h", "shape": "shape", "rotation": "rotation", "capacity": "seats", "status": "status", "group": "zone", "mode": "edit", "create": true, "minimap": true}
+            ]}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Book a table: the plan picks it in a form", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {
+              "el": "form",
+              "create": "TableBooking",
+              "name": "bookTable",
+              "class": "grid gap-4",
+              "children": [
+                {"el": "field", "name": "guestName"},
+                {"el": "field", "name": "guests"},
+                {"el": "plan", "variant": "list", "source": {"entity": "Table"}, "as": "t", "label": "{$t.name}", "w": "w", "h": "h", "shape": "shape", "rotation": "rotation", "capacity": "seats", "status": "status", "group": "zone", "mode": "pick", "input": "table"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "text": "Book it", "class": "inline-flex h-11 items-center justify-center justify-self-start rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground"}
+              ],
+              "onDone": {"toast": "Booked {$result.guestName}"}
+            }
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "A seat map: choose up to four", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "plan", "variant": "filled", "mode": "pick", "multiple": true, "max": 4, "source": {"entity": "Seat"}, "as": "s", "label": "{$s.label}", "shape": "shape", "status": "status", "taken": ["SOLD", "HELD"], "group": "section", "grid": 4}
+          ]}
+        ]}
+      ]},
+      {"id": "whiteboard", "surface": "studio", "path": "/studio/whiteboard", "title": "Whiteboard", "view": [
+        {"el": "header", "class": "mx-auto w-full max-w-7xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+          {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+          {"el": "h1", "text": "Notes on a board", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+          {"el": "p", "text": "Sticky notes that keep their place: drag them or move them with the keys, write in place, colour them with the theme's tones, link them into a mind map and tidy it, or sort them into lanes. Every change is saved on the note at once.", "class": "max-w-2xl text-base text-muted-foreground"}
+        ]},
+        {"el": "div", "class": "mx-auto grid w-full max-w-7xl gap-6 px-4 pb-16 sm:px-6", "children": [
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Simple: a board of notes", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "whiteboard", "source": {"entity": "Sticky"}}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "A mind map, tidied from its roots", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "whiteboard", "variant": "mindmap", "source": {"entity": "Sticky"}, "text": "text", "color": "color", "link": "parent", "group": "lane", "height": "h-[34rem]"}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "A retrospective in lanes", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "whiteboard", "variant": "columns", "source": {"entity": "Sticky"}, "text": "text", "color": "color", "link": "parent", "group": "lane"}
+          ]}
+        ]}
+      ]},
+      {"id": "zones", "surface": "studio", "path": "/studio/zones", "title": "Zones", "load": {"zone": {"entity": "Zone", "by": {"id": "zon-04"}}}, "view": [
+        {"el": "header", "class": "mx-auto w-full max-w-7xl px-4 sm:px-6 grid gap-3 pb-4 pt-12", "children": [
+          {"el": "p", "text": "Studio", "class": "text-xs font-semibold uppercase tracking-[0.2em] text-primary"},
+          {"el": "h1", "text": "Delivery zones on a map", "class": "ds-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl"},
+          {"el": "p", "text": "Draw a zone by clicking its corners (or with the keyboard's crosshair), drag a corner to move it, close it and keep it on the record. The other zones sit under it, each named; the read-only map shows them all.", "class": "max-w-2xl text-base text-muted-foreground"}
+        ]},
+        {"el": "div", "class": "mx-auto grid w-full max-w-7xl gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-2", "children": [
+          {"el": "div", "roles": "ADMIN", "class": "min-w-0", "children": [
+            {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+              {"el": "p", "text": "Draw {$page.zone.name}", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+              {"el": "map", "draw": "area", "record": "$page.zone", "field": "area", "source": {"entity": "Zone"}, "lat": "hubLatE6", "lng": "hubLngE6", "areas": "area", "as": "z", "title": "{$z.name}", "category": "kind", "height": "h-[28rem]"}
+            ]}
+          ]},
+          {"el": "div", "class": "min-w-0 rounded-3xl border border-border bg-card p-6", "children": [
+            {"el": "p", "text": "Every zone", "class": "mb-3 text-sm font-medium text-muted-foreground"},
+            {"el": "map", "source": {"entity": "Zone"}, "lat": "hubLatE6", "lng": "hubLngE6", "areas": "area", "as": "z", "title": "{$z.name}", "category": "kind", "height": "h-80"}
+          ]}
+        ]}
+      ]}
     ],
     "labels": {
       "entities": {"Place": {"name": "Place", "plural": "Places", "icon": "House"}},

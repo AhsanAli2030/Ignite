@@ -10,6 +10,7 @@ import { Diagnostics } from './diagnostics';
 import { emitAppApi } from './emit/api';
 import { emitPlatform } from './emit/platform';
 import { userInversePins } from './emit/prisma';
+import { APP_PIN_MARK } from '../codemod/prisma';
 import { emitSeed } from './emit/seed';
 import { emitAppWeb } from './emit/web';
 import { loadApp, upperFirst, type AppModel, type LoadScope } from './model';
@@ -28,7 +29,7 @@ export function planApp(app: string, opts: { specDir?: string; designFrom?: stri
   validateApp(model, d);
   // The data scope stops before the web app: there is no frontend to emit yet.
   const web = opts.scope === 'data' ? [] : emitAppWeb(model, d);
-  const files: EmitFile[] = [...emitPlatform(), ...emitAppApi(model, d), emitSeed(model, d), ...web];
+  const files: EmitFile[] = [...emitPlatform(model), ...emitAppApi(model, d), emitSeed(model, d), ...web];
   parseViews(web, model.manifestFile, d);
   if (opts.strictBehaviour) d.promoteBehaviour();
   // a mistake in the tests is reported with the rest, but only now: it says nothing about the app, so it must not change what is emitted
@@ -45,7 +46,7 @@ export function planApp(app: string, opts: { specDir?: string; designFrom?: stri
       { name: `${A}Module`, from: `./${model.name}/${model.name}.module` },
     ],
     roles: model.roles.filter((r) => !r.chassis).map((r) => r.name),
-    identity: userInversePins(model).map((p) => ({ schema: 'api/prisma/schema/auth.prisma', model: 'User', field: p.field, type: p.type })),
+    identity: userInversePins(model).map((p) => ({ schema: 'api/prisma/schema/auth.prisma', model: 'User', field: p.field, type: p.type, comment: APP_PIN_MARK })),
     seed: [{ name: `seed${A}`, from: `./seed-${model.name}`, call: `await seed${A}(prisma);` }],
   };
   return { model, files: [...byPath.values()], pins, diagnostics: d };

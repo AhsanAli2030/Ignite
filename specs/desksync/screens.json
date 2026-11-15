@@ -1,0 +1,1118 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "DeskSync",
+      "kind": "home",
+      "about": "Public landing for the hybrid office: what DeskSync does (book a desk from the floor map, repeat Tuesday/Thursday, find a team day), with sign-in call to action"
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How it works",
+      "kind": "content",
+      "about": "Plain explanation of booking a desk, booking a room in 30-minute slots, repeating bookings, team day polls and check-in"
+    },
+    {
+      "id": "office-guide",
+      "surface": "site",
+      "path": "/office-guide",
+      "title": "Office guide",
+      "kind": "content",
+      "about": "House rules for the floor: 80 desks, 6 meeting rooms, zones (quiet, collaborative, window, standing), check-in and no-show policy"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with demo accounts for staff, team lead and facilities"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create account",
+      "kind": "auth",
+      "about": "Staff register themselves to start booking desks and rooms"
+    },
+    {
+      "id": "today",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "My day",
+      "kind": "dashboard",
+      "about": "Everyone's start page: today's booking with a check-in button, next upcoming bookings, today's office occupancy and open team day polls waiting for your days",
+      "custom": true
+    },
+    {
+      "id": "floor-map",
+      "surface": "desk",
+      "path": "/desk/floor-map",
+      "title": "Floor map",
+      "roles": "STAFF|TEAM_LEAD|FACILITIES|ADMIN",
+      "kind": "dashboard",
+      "entity": "Desk",
+      "about": "Interactive floor plan: pick a date, see free and taken desks and rooms, click a free desk to book it for the day or as a repeating Tuesday/Thursday booking",
+      "custom": true
+    },
+    {
+      "id": "book-desk",
+      "surface": "desk",
+      "path": "/desk/book/[id]",
+      "title": "Book desk",
+      "roles": "STAFF|TEAM_LEAD|FACILITIES|ADMIN",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Step flow for one desk: choose date and hours, optionally repeat weekly on chosen weekdays until a date no later than 31 December, then confirm; shows which repeated days were skipped",
+      "lead": "Confirm the desk, the day and whether it repeats",
+      "custom": true
+    },
+    {
+      "id": "room-day",
+      "surface": "desk",
+      "path": "/desk/rooms",
+      "title": "Room day view",
+      "roles": "STAFF|TEAM_LEAD|FACILITIES|ADMIN",
+      "kind": "dashboard",
+      "entity": "Room",
+      "about": "One row per meeting room, 30-minute slots 08:00–18:00; click a free slot, choose how many consecutive slots and confirm; a just-taken message refreshes the row",
+      "custom": true
+    },
+    {
+      "id": "my-bookings",
+      "surface": "desk",
+      "path": "/desk/bookings",
+      "title": "My bookings",
+      "roles": "STAFF|TEAM_LEAD|FACILITIES|ADMIN",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Upcoming and past bookings with state, check in and cancel; filter by state and type",
+      "lead": "Everything you have booked, upcoming and past",
+      "empty": "You have no bookings yet. Open the floor map and click a desk to book one."
+    },
+    {
+      "id": "booking",
+      "surface": "desk",
+      "path": "/desk/bookings/[id]",
+      "title": "Booking",
+      "roles": "STAFF|TEAM_LEAD|FACILITIES|ADMIN",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "Booking details, state timeline, check in, complete, cancel this day and cancel the whole series",
+      "lead": "One booking, its timeline and what you can do"
+    },
+    {
+      "id": "team-planner",
+      "surface": "desk",
+      "path": "/desk/team-days",
+      "title": "Team days",
+      "kind": "list",
+      "entity": "TeamPlan",
+      "about": "Team day polls with window, state and chosen day; leads open new polls",
+      "lead": "Polls to find a day the team can come in together",
+      "empty": "No team day polls yet. A team lead can open one for a date window."
+    },
+    {
+      "id": "team-plan",
+      "surface": "desk",
+      "path": "/desk/team-days/[id]",
+      "title": "Team day poll",
+      "roles": "STAFF|TEAM_LEAD|FACILITIES|ADMIN",
+      "kind": "record",
+      "entity": "TeamPlan",
+      "about": "Heat grid of days: darker means more people can come; only the team lead picks the chosen day, cancels the poll, and then books a room",
+      "lead": "Who can come in, day by day",
+      "custom": true
+    },
+    {
+      "id": "team-plan-new",
+      "surface": "desk",
+      "path": "/desk/team-days/new",
+      "title": "Open a team poll",
+      "roles": "TEAM_LEAD|FACILITIES|ADMIN",
+      "kind": "form",
+      "entity": "TeamPlan",
+      "about": "Create a team day poll with team, window start and end, expected people and a note",
+      "lead": "Choose the team and the window of days to compare"
+    },
+    {
+      "id": "paint-days",
+      "surface": "desk",
+      "path": "/desk/team-days/[id]/paint",
+      "title": "Paint my days",
+      "roles": "STAFF|TEAM_LEAD",
+      "kind": "form",
+      "entity": "Availability",
+      "about": "when2meet-style grid: click or drag across days in the poll window to mark the days you can come in, with an optional note, then save",
+      "lead": "Paint the days you can come in",
+      "custom": true
+    },
+    {
+      "id": "my-availability",
+      "surface": "desk",
+      "path": "/desk/my-days",
+      "title": "My painted days",
+      "roles": "STAFF|TEAM_LEAD",
+      "kind": "list",
+      "entity": "Availability",
+      "about": "Own availability across polls, filter by poll and by yes/no",
+      "lead": "The days you told your teams you can come in",
+      "empty": "You have not painted any days. Open a team poll and paint the days you can come in."
+    },
+    {
+      "id": "notifications",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "STAFF|TEAM_LEAD|FACILITIES|ADMIN",
+      "kind": "inbox",
+      "about": "Skipped repeat days, chosen team days and desks taken out of service that affect your bookings"
+    },
+    {
+      "id": "profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Profile",
+      "kind": "settings",
+      "entity": "Employee",
+      "about": "Own employee details and notification preferences",
+      "lead": "Your name, job title and email"
+    },
+    {
+      "id": "occupancy",
+      "surface": "office",
+      "path": "/office",
+      "title": "Occupancy",
+      "roles": "FACILITIES|ADMIN",
+      "kind": "dashboard",
+      "about": "Ring of today's booked desks against 80-desk capacity, calendar heatmap shading each day by how full the office is, upcoming desk and room occupancy, no-shows this week",
+      "custom": true
+    },
+    {
+      "id": "layout-editor",
+      "surface": "office",
+      "path": "/office/layout",
+      "title": "Layout editor",
+      "roles": "FACILITIES|ADMIN",
+      "kind": "dashboard",
+      "entity": "Desk",
+      "about": "Drag desks and rooms around the floor plan and save the new positions",
+      "custom": true
+    },
+    {
+      "id": "desks",
+      "surface": "office",
+      "path": "/office/desks",
+      "title": "Desks",
+      "roles": "FACILITIES|ADMIN",
+      "kind": "list",
+      "entity": "Desk",
+      "about": "Desks by zone with equipment and in-service flag; search and filter by zone",
+      "lead": "Every desk on the floor and whether it is in service",
+      "empty": "No desks yet. Add the first desk, then place it in the layout editor."
+    },
+    {
+      "id": "desk-detail",
+      "surface": "office",
+      "path": "/office/desks/[id]",
+      "title": "Desk",
+      "roles": "FACILITIES|ADMIN",
+      "kind": "record",
+      "entity": "Desk",
+      "about": "Desk details, position, equipment; edit or take out of service",
+      "lead": "One desk and its upcoming bookings"
+    },
+    {
+      "id": "desk-new",
+      "surface": "office",
+      "path": "/office/desks/new",
+      "title": "Add a desk",
+      "roles": "FACILITIES|ADMIN",
+      "kind": "form",
+      "entity": "Desk",
+      "about": "Create a desk with label, zone, equipment and starting position",
+      "lead": "Label, zone and equipment for a new desk"
+    },
+    {
+      "id": "rooms",
+      "surface": "office",
+      "path": "/office/rooms",
+      "title": "Meeting rooms",
+      "roles": "FACILITIES|ADMIN",
+      "kind": "list",
+      "entity": "Room",
+      "about": "Rooms with capacity, equipment and in-service flag",
+      "lead": "The meeting rooms and their capacity",
+      "empty": "No meeting rooms yet. Add one so people can book it."
+    },
+    {
+      "id": "room-detail",
+      "surface": "office",
+      "path": "/office/rooms/[id]",
+      "title": "Meeting room",
+      "roles": "FACILITIES|ADMIN",
+      "kind": "record",
+      "entity": "Room",
+      "about": "Room details, capacity, equipment; edit or take out of service",
+      "lead": "One room and its details"
+    },
+    {
+      "id": "room-new",
+      "surface": "office",
+      "path": "/office/rooms/new",
+      "title": "Add a room",
+      "roles": "FACILITIES|ADMIN",
+      "kind": "form",
+      "entity": "Room",
+      "about": "Create a meeting room",
+      "lead": "Name, capacity and equipment for a meeting room"
+    },
+    {
+      "id": "all-bookings",
+      "surface": "office",
+      "path": "/office/bookings",
+      "title": "All bookings",
+      "roles": "FACILITIES|ADMIN",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All bookings with owner, desk or room, date and state; filter by state, type and date; mark no show",
+      "lead": "Every desk and room booking in the office",
+      "empty": "No bookings yet. They appear as soon as staff book from the floor map."
+    },
+    {
+      "id": "all-booking",
+      "surface": "office",
+      "path": "/office/bookings/[id]",
+      "title": "Booking",
+      "roles": "FACILITIES|ADMIN",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "Booking detail with state timeline, check in, cancel and mark no show",
+      "lead": "One booking and what facilities can do"
+    },
+    {
+      "id": "all-team-plans",
+      "surface": "office",
+      "path": "/office/team-days",
+      "title": "Team day polls",
+      "roles": "FACILITIES|ADMIN",
+      "kind": "list",
+      "entity": "TeamPlan",
+      "about": "All polls with team, window, state and chosen day; open one",
+      "lead": "Every team's poll for a day to come in together",
+      "empty": "No team polls yet. Team leads open them from Team days."
+    },
+    {
+      "id": "all-availability",
+      "surface": "office",
+      "path": "/office/availability",
+      "title": "Painted days",
+      "roles": "FACILITIES|ADMIN",
+      "kind": "list",
+      "entity": "Availability",
+      "about": "All availability rows by poll, member and day, filter by can come in",
+      "lead": "Every day people have said they can come in",
+      "empty": "Nobody has painted days yet."
+    },
+    {
+      "id": "people",
+      "surface": "office",
+      "path": "/office/people",
+      "title": "People",
+      "roles": "FACILITIES|ADMIN",
+      "kind": "list",
+      "entity": "Employee",
+      "about": "Employees with job title and email",
+      "lead": "Everyone who can book on this floor",
+      "empty": "No people yet. They appear when they register."
+    },
+    {
+      "id": "teams",
+      "surface": "office",
+      "path": "/office/teams",
+      "title": "Teams",
+      "roles": "FACILITIES|ADMIN",
+      "kind": "list",
+      "entity": "Team",
+      "about": "Teams with their lead",
+      "lead": "Teams and who leads them",
+      "empty": "No teams yet. Add a team so leads can open polls."
+    },
+    {
+      "id": "team-new",
+      "surface": "office",
+      "path": "/office/teams/new",
+      "title": "Add a team",
+      "roles": "FACILITIES|ADMIN",
+      "kind": "form",
+      "entity": "Team",
+      "about": "Create a team",
+      "lead": "Name a team and choose its lead"
+    },
+    {
+      "id": "reports",
+      "surface": "office",
+      "path": "/office/reports",
+      "title": "Weekly report",
+      "roles": "FACILITIES|ADMIN",
+      "kind": "content",
+      "about": "Weekly occupancy and no-shows: average desk occupancy per day, average room occupancy per day, number of no-shows, with the heatmap of booked desks against 80",
+      "custom": true
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "desk": {
+      "layout": "account",
+      "access": "STAFF|TEAM_LEAD|FACILITIES|ADMIN",
+      "basePath": "/desk",
+      "home": "today",
+      "menu": "desk"
+    },
+    "office": {
+      "layout": "console",
+      "access": "FACILITIES|ADMIN",
+      "basePath": "/office",
+      "home": "occupancy",
+      "menu": "office"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "How it works",
+        "page": "how-it-works"
+      },
+      {
+        "label": "Office guide",
+        "page": "office-guide"
+      }
+    ],
+    "notifications": {
+      "roles": "STAFF|TEAM_LEAD|FACILITIES|ADMIN",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in to book",
+          "page": "login",
+          "icon": "Armchair"
+        },
+        {
+          "label": "Join your office",
+          "page": "join",
+          "icon": "DoorOpen"
+        }
+      ],
+      "byRole": {
+        "STAFF": [
+          {
+            "label": "My day",
+            "page": "today",
+            "icon": "Sunrise"
+          },
+          {
+            "label": "Floor map",
+            "page": "floor-map",
+            "icon": "Map"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Team days",
+            "page": "team-planner",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ],
+        "TEAM_LEAD": [
+          {
+            "label": "Team days",
+            "page": "team-planner",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "Floor map",
+            "page": "floor-map",
+            "icon": "Map"
+          },
+          {
+            "label": "Room day",
+            "page": "room-day",
+            "icon": "Presentation"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ],
+        "FACILITIES": [
+          {
+            "label": "Occupancy",
+            "page": "occupancy",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Layout editor",
+            "page": "layout-editor",
+            "icon": "Move"
+          },
+          {
+            "label": "All bookings",
+            "page": "all-bookings",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Floor map",
+            "page": "floor-map",
+            "icon": "Map"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Occupancy",
+            "page": "occupancy",
+            "icon": "Gauge"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Contact"
+          },
+          {
+            "label": "All bookings",
+            "page": "all-bookings",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Weekly report",
+            "page": "reports",
+            "icon": "ChartColumn"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© DeskSync",
+    "about": "Desks, rooms and team days for our hybrid office.",
+    "columns": [
+      {
+        "title": "Office",
+        "links": [
+          {
+            "label": "How it works",
+            "page": "how-it-works"
+          },
+          {
+            "label": "Office guide",
+            "page": "office-guide"
+          }
+        ]
+      },
+      {
+        "title": "Get started",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Join",
+            "page": "join"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "My day",
+            "page": "today",
+            "icon": "Sunrise"
+          },
+          {
+            "label": "Floor map",
+            "page": "floor-map",
+            "icon": "Map"
+          },
+          {
+            "label": "Room day view",
+            "page": "room-day",
+            "icon": "Presentation"
+          }
+        ]
+      },
+      {
+        "label": "Bookings",
+        "items": [
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "CalendarCheck",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "CONFIRMED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Team",
+        "items": [
+          {
+            "label": "Team days",
+            "page": "team-planner",
+            "icon": "UsersRound",
+            "badge": {
+              "entity": "TeamPlan",
+              "states": [
+                "OPEN"
+              ]
+            }
+          },
+          {
+            "label": "My painted days",
+            "page": "my-availability",
+            "icon": "Paintbrush",
+            "roles": "STAFF|TEAM_LEAD"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "office": [
+      {
+        "label": "Watch",
+        "items": [
+          {
+            "label": "Occupancy",
+            "page": "occupancy",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Weekly report",
+            "page": "reports",
+            "icon": "ChartColumn"
+          }
+        ]
+      },
+      {
+        "label": "Floor",
+        "items": [
+          {
+            "label": "Layout editor",
+            "page": "layout-editor",
+            "icon": "Move"
+          },
+          {
+            "label": "Desks",
+            "page": "desks",
+            "icon": "Armchair"
+          },
+          {
+            "label": "Meeting rooms",
+            "page": "rooms",
+            "icon": "Presentation"
+          }
+        ]
+      },
+      {
+        "label": "Bookings",
+        "items": [
+          {
+            "label": "All bookings",
+            "page": "all-bookings",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "CONFIRMED"
+              ]
+            }
+          },
+          {
+            "label": "Team day polls",
+            "page": "all-team-plans",
+            "icon": "UsersRound",
+            "badge": {
+              "entity": "TeamPlan",
+              "states": [
+                "OPEN"
+              ]
+            }
+          },
+          {
+            "label": "Painted days",
+            "page": "all-availability",
+            "icon": "Paintbrush"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Contact"
+          },
+          {
+            "label": "Teams",
+            "page": "teams",
+            "icon": "Network"
+          }
+        ]
+      },
+      {
+        "label": "Staff view",
+        "items": [
+          {
+            "label": "Floor map",
+            "page": "floor-map",
+            "icon": "Map"
+          },
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Employee": {
+        "name": "Person",
+        "plural": "People",
+        "icon": "Contact"
+      },
+      "Team": {
+        "name": "Team",
+        "plural": "Teams",
+        "icon": "Network"
+      },
+      "Desk": {
+        "name": "Desk",
+        "plural": "Desks",
+        "icon": "Armchair"
+      },
+      "Room": {
+        "name": "Meeting room",
+        "plural": "Meeting rooms",
+        "icon": "Presentation"
+      },
+      "TeamMember": {
+        "name": "Team member",
+        "plural": "Team members",
+        "icon": "UserCheck"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "CalendarCheck"
+      },
+      "TeamPlan": {
+        "name": "Team day poll",
+        "plural": "Team day polls",
+        "icon": "UsersRound"
+      },
+      "Availability": {
+        "name": "Painted day",
+        "plural": "Painted days",
+        "icon": "Paintbrush"
+      }
+    },
+    "states": {
+      "bookingFlow": {
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "info",
+          "customerText": "Booked",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "success",
+          "customerText": "You're in",
+          "icon": "LogIn"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "muted",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "neutral",
+          "icon": "CircleX"
+        },
+        "NO_SHOW": {
+          "text": "No show",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      },
+      "teamPlanFlow": {
+        "OPEN": {
+          "text": "Collecting availability",
+          "tone": "info",
+          "icon": "Paintbrush"
+        },
+        "CONFIRMED": {
+          "text": "Day chosen",
+          "tone": "success",
+          "icon": "CalendarHeart"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "neutral",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "enums": {
+      "Desk.zone": {
+        "QUIET": {
+          "text": "Quiet",
+          "icon": "VolumeX"
+        },
+        "COLLABORATIVE": {
+          "text": "Collaborative",
+          "icon": "Users"
+        },
+        "WINDOW": {
+          "text": "Window",
+          "icon": "Sun"
+        },
+        "STANDING": {
+          "text": "Standing",
+          "icon": "ArrowUpFromLine"
+        }
+      },
+      "Booking.kind": {
+        "DESK": {
+          "text": "Desk",
+          "icon": "Armchair"
+        },
+        "ROOM": {
+          "text": "Room",
+          "icon": "Presentation"
+        }
+      },
+      "Booking.repeat": {
+        "NONE": {
+          "text": "Once"
+        },
+        "WEEKLY": {
+          "text": "Weekly",
+          "icon": "Repeat"
+        }
+      }
+    },
+    "fields": {
+      "Desk.positionX": "Floor plan X",
+      "Desk.positionY": "Floor plan Y",
+      "Room.positionX": "Floor plan X",
+      "Room.positionY": "Floor plan Y",
+      "Booking.repeatDays": "Repeat on",
+      "Booking.repeatUntil": "Repeat until",
+      "Availability.canCome": "Can come in",
+      "TeamPlan.chosenDate": "Chosen day"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "STAFF": "floor-map",
+      "TEAM_LEAD": "team-planner",
+      "FACILITIES": "occupancy",
+      "ADMIN": "occupancy",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Employee": {
+      "api": {
+        "list": "ADMIN|STAFF|TEAM_LEAD|FACILITIES",
+        "detail": "ADMIN|STAFF|TEAM_LEAD|FACILITIES",
+        "create": "ADMIN",
+        "update": "ADMIN|FACILITIES|STAFF|TEAM_LEAD",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "jobTitle"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "jobTitle"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "Team": {
+      "api": {
+        "list": "ADMIN|STAFF|TEAM_LEAD|FACILITIES",
+        "detail": "ADMIN|STAFF|TEAM_LEAD|FACILITIES",
+        "create": "ADMIN|FACILITIES",
+        "update": "ADMIN|FACILITIES",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "lead"
+        ],
+        "form": [
+          "name",
+          "lead"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "Desk": {
+      "api": {
+        "list": "ADMIN|STAFF|TEAM_LEAD|FACILITIES",
+        "detail": "ADMIN|STAFF|TEAM_LEAD|FACILITIES",
+        "create": "ADMIN|FACILITIES",
+        "update": "ADMIN|FACILITIES",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "label",
+          "zone",
+          "equipment",
+          "active"
+        ],
+        "form": [
+          "label",
+          "zone",
+          "equipment",
+          "positionX",
+          "positionY",
+          "active"
+        ],
+        "search": [
+          "label",
+          "equipment"
+        ]
+      }
+    },
+    "Room": {
+      "api": {
+        "list": "ADMIN|STAFF|TEAM_LEAD|FACILITIES",
+        "detail": "ADMIN|STAFF|TEAM_LEAD|FACILITIES",
+        "create": "ADMIN|FACILITIES",
+        "update": "ADMIN|FACILITIES",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "capacity",
+          "equipment",
+          "active"
+        ],
+        "form": [
+          "name",
+          "capacity",
+          "equipment",
+          "positionX",
+          "positionY",
+          "active"
+        ],
+        "search": [
+          "name",
+          "equipment"
+        ]
+      }
+    },
+    "TeamMember": {
+      "api": {
+        "list": "ADMIN|STAFF|TEAM_LEAD|FACILITIES",
+        "detail": "ADMIN|STAFF|TEAM_LEAD|FACILITIES",
+        "create": "ADMIN|FACILITIES|TEAM_LEAD",
+        "update": "ADMIN|FACILITIES",
+        "delete": "ADMIN|FACILITIES|TEAM_LEAD"
+      },
+      "ui": {
+        "list": [
+          "team",
+          "user"
+        ],
+        "form": [
+          "team",
+          "user"
+        ]
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "ADMIN|STAFF|TEAM_LEAD|FACILITIES",
+        "detail": "ADMIN|STAFF|TEAM_LEAD|FACILITIES",
+        "create": "ADMIN|FACILITIES",
+        "update": "ADMIN|FACILITIES",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "kind",
+          "desk",
+          "room",
+          "date",
+          "startsAt",
+          "endsAt",
+          "owner"
+        ],
+        "form": [
+          "owner",
+          "kind",
+          "desk",
+          "room",
+          "date",
+          "startsAt",
+          "endsAt",
+          "title",
+          "attendees",
+          "repeat",
+          "repeatDays",
+          "repeatUntil"
+        ],
+        "search": [
+          "title",
+          "seriesId"
+        ],
+        "dateField": "date"
+      }
+    },
+    "TeamPlan": {
+      "api": {
+        "list": "ADMIN|STAFF|TEAM_LEAD|FACILITIES",
+        "detail": "ADMIN|STAFF|TEAM_LEAD|FACILITIES",
+        "create": "ADMIN|TEAM_LEAD|FACILITIES",
+        "update": "ADMIN|TEAM_LEAD|FACILITIES",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "team",
+          "windowStart",
+          "windowEnd",
+          "chosenDate",
+          "expectedPeople"
+        ],
+        "form": [
+          "team",
+          "createdBy",
+          "windowStart",
+          "windowEnd",
+          "chosenDate",
+          "expectedPeople",
+          "note"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "windowStart"
+      },
+      "detail": {
+        "include": {
+          "availabilities": [
+            "member",
+            "date",
+            "canCome",
+            "note"
+          ]
+        }
+      }
+    },
+    "Availability": {
+      "api": {
+        "list": "ADMIN|STAFF|TEAM_LEAD|FACILITIES",
+        "detail": "ADMIN|STAFF|TEAM_LEAD|FACILITIES",
+        "create": "STAFF|TEAM_LEAD|ADMIN",
+        "update": "STAFF|TEAM_LEAD|ADMIN",
+        "delete": "STAFF|TEAM_LEAD|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "plan",
+          "member",
+          "date",
+          "canCome",
+          "note"
+        ],
+        "form": [
+          "plan",
+          "member",
+          "date",
+          "canCome",
+          "note"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "date"
+      }
+    }
+  }
+}

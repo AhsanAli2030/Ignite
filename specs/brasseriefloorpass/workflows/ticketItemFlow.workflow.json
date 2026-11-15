@@ -1,0 +1,3 @@
+{"kind": "stateMachine", "name": "ticketItemFlow", "label": "Ticket item", "subject": "TicketItem", "initial": "ORDERED", "states": ["ORDERED", "CANCELLED"], "final": ["CANCELLED"], "transitions": [
+  {"action": "cancelItem", "label": "Cancel dish", "from": ["ORDERED"], "to": "CANCELLED", "roles": "FLOOR_STAFF|OWNER", "pre": {"requireNote": "Why is this dish being cancelled?"}, "ui": {"confirm": "Cancel this dish?", "danger": true}, "implements": ["R18"]}
+]}

@@ -1,0 +1,70 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "editBillLine",
+    "label": "Change line",
+    "subject": "BillLine",
+    "roles": "FRONT_DESK",
+    "input": {"description": {"type": "string", "required": true, "max": 200, "label": "Description"}, "quantity": {"type": "int", "required": true, "min": 1, "label": "Quantity"}, "unitPrice": {"type": "money", "required": true, "min": 0, "label": "Unit price"}},
+    "pre": {"where": [{"test": {"$row.bill.state": "DRAFT"}, "message": "Only a draft bill can be changed."}]},
+    "steps": [
+      {"set": {
+        "description": "$input.description",
+        "quantity": "$input.quantity",
+        "unitPrice": "$input.unitPrice",
+        "amount": {"mul": ["$input.quantity", "$input.unitPrice"]}
+      }},
+      {"aggregate": {
+        "entity": "Bill",
+        "id": "$row.bill",
+        "set": {"totalAmount": {"fn": "sum", "of": "BillLine.amount", "via": "bill"}}
+      }}
+    ],
+    "ui": {"successToast": "Line changed."},
+    "implements": ["R15", "R18", "R24"]
+  },
+  {
+    "name": "recordVaccination",
+    "label": "Record vaccination",
+    "roles": "VET",
+    "input": {"pet": {"type": "ref", "entity": "Pet", "required": true, "label": "Pet"}, "vaccine": {"type": "string", "required": true, "label": "Vaccine"}, "givenOn": {"type": "date", "required": true, "label": "Given on"}, "intervalMonths": {"type": "int", "min": 1, "max": 120, "label": "Booster interval (months)"}, "nextDueOn": {"type": "date", "label": "Next due on (override)"}, "batchNumber": {"type": "string", "label": "Batch number"}},
+    "steps": [
+      {
+        "create": "Vaccination",
+        "data": {"pet": "$input.pet", "vaccine": "$input.vaccine", "givenOn": "$input.givenOn", "intervalMonths": "$input.intervalMonths", "batchNumber": "$input.batchNumber", "nextDueOn": {
+          "if": {"$input.nextDueOn": {"isNull": false}},
+          "then": "$input.nextDueOn",
+          "else": {"if": {"$input.intervalMonths": {"isNull": false}}, "then": {"call": "addMonths", "args": ["$input.givenOn", "$input.intervalMonths"]}, "else": null}
+        }},
+        "as": "v"
+      }
+    ],
+    "returns": {"id": "$v.id", "message": "Vaccination recorded."},
+    "implements": ["R12", "R21"]
+  },
+  {
+    "name": "registerPet",
+    "label": "Register a pet",
+    "roles": "PET_OWNER|FRONT_DESK",
+    "input": {"name": {"type": "string", "required": true, "label": "Name"}, "species": {"type": "enumOf", "of": "Pet.species", "required": true, "label": "Species"}, "breed": {"type": "string", "label": "Breed"}, "dateOfBirth": {"type": "date", "required": true, "label": "Date of birth"}, "weightKg": {"type": "int", "min": 0, "label": "Weight (kg)"}, "owner": {"type": "ref", "entity": "Owner", "label": "Owner (front desk)"}},
+    "steps": [
+      {
+        "assert": {"any": [
+          {"$actor.role": "FRONT_DESK", "$input.owner": {"isNull": false}},
+          {"$actor.role": "PET_OWNER"}
+        ]},
+        "message": "Choose the owner."
+      },
+      {
+        "create": "Pet",
+        "data": {"name": "$input.name", "species": "$input.species", "breed": "$input.breed", "dateOfBirth": "$input.dateOfBirth", "weightKg": "$input.weightKg", "owner": {
+          "if": {"$actor.role": "FRONT_DESK"},
+          "then": "$input.owner",
+          "else": "$actor.owner.id"
+        }},
+        "as": "p"
+      }
+    ],
+    "returns": {"id": "$p.id", "message": "Pet registered."},
+    "implements": ["R28"]
+  }
+]}

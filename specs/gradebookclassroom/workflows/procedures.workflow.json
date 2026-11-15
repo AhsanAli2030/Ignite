@@ -1,0 +1,200 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "markLessonDone",
+    "label": "Mark lesson done",
+    "subject": "Lesson",
+    "roles": "STUDENT",
+    "steps": [
+      {"find": "Enrolment", "where": {"course": "$row.course", "student": "$actor.student.id", "state": "ACTIVE"}, "as": "en", "message": "You are not enrolled in this course."},
+      {"find": "LessonCompletion", "where": {"enrolment": "$en.id", "lesson": "$row.id"}, "as": "dup", "require": false},
+      {"if": {"$dup": {"isNull": true}}, "then": [
+        {"create": "LessonCompletion", "data": {"enrolment": "$en.id", "lesson": "$row.id", "completedAt": "$now"}},
+        {"aggregate": {
+          "entity": "Enrolment",
+          "id": "$en.id",
+          "set": {"lessonsDone": {"fn": "count", "of": "LessonCompletion", "via": "enrolment"}}
+        }},
+        {"aggregate": {
+          "entity": "Course",
+          "id": "$row.course",
+          "set": {"lessonCount": {"fn": "count", "of": "Lesson", "via": "course"}}
+        }},
+        {"find": "Enrolment", "id": "$en.id", "as": "en2"},
+        {"find": "Course", "id": "$row.course", "as": "co"},
+        {"update": "Enrolment", "where": {"id": "$en.id"}, "set": {
+          "progressPercent": {"min": [
+            100,
+            {"mulDiv": ["$en2.lessonsDone", 100, {"max": [1, "$co.lessonCount"]}], "round": "floor"}
+          ]}
+        }}
+      ]}
+    ],
+    "returns": {"message": "Lesson marked done."}
+  },
+  {
+    "name": "handIn",
+    "label": "Hand in work",
+    "subject": "Assignment",
+    "roles": "STUDENT",
+    "input": {"answerText": {"type": "text", "label": "Answer"}, "fileUrl": {
+      "type": "string",
+      "pattern": "(?i)\\.(pdf|docx?)$",
+      "label": "File (PDF or Word)"
+    }},
+    "steps": [
+      {"find": "Enrolment", "where": {"course": "$row.course", "student": "$actor.student.id", "state": "ACTIVE"}, "as": "en", "message": "You are not enrolled in this course."},
+      {
+        "create": "Submission",
+        "data": {"assignment": "$row.id", "enrolment": "$en.id", "answerText": "$input.answerText", "fileUrl": "$input.fileUrl", "submittedAt": "$now", "isLate": {"if": {"$now": {"gt": "$row.dueDate"}}, "then": true, "else": false}},
+        "as": "sub"
+      },
+      {"find": "Course", "id": "$row.course", "as": "co"},
+      {"notify": {"to": "$co.teacher", "title": "New work handed in: {title}", "kind": "submissions"}}
+    ],
+    "returns": {"id": "$sub.id", "message": "Handed in."}
+  },
+  {
+    "name": "addLesson",
+    "label": "Add lesson",
+    "subject": "Course",
+    "roles": "TEACHER|SCHOOL_ADMIN",
+    "input": {"title": {"type": "string", "required": true, "label": "Title"}, "content": {"type": "text", "required": true, "label": "Content"}, "videoUrl": {"type": "string", "label": "Video link"}},
+    "steps": [
+      {
+        "create": "Lesson",
+        "data": {"course": "$row.id", "title": "$input.title", "content": "$input.content", "videoUrl": "$input.videoUrl", "position": {"add": ["$row.lessonCount", 1]}},
+        "as": "l"
+      },
+      {"aggregate": {
+        "entity": "Course",
+        "id": "$row.id",
+        "set": {"lessonCount": {"fn": "count", "of": "Lesson", "via": "course"}}
+      }}
+    ],
+    "returns": {"id": "$l.id", "message": "Lesson added."}
+  },
+  {"name": "moveLesson", "label": "Set lesson position", "subject": "Lesson", "roles": "TEACHER|SCHOOL_ADMIN", "input": {"position": {"type": "int", "required": true, "min": 1, "label": "Order in course"}}, "steps": [{"set": {"position": "$input.position"}}], "ui": {
+    "successToast": "Lesson moved."
+  }},
+  {
+    "name": "addAssignment",
+    "label": "Add assignment",
+    "subject": "Course",
+    "roles": "TEACHER|SCHOOL_ADMIN",
+    "input": {"title": {"type": "string", "required": true, "label": "Title"}, "instructions": {"type": "text", "required": true, "label": "Instructions"}, "dueDate": {"type": "datetime", "required": true, "label": "Due"}, "maxScore": {"type": "int", "min": 1, "max": 1000, "label": "Maximum score", "default": 100}},
+    "steps": [
+      {
+        "create": "Assignment",
+        "data": {"course": "$row.id", "title": "$input.title", "instructions": "$input.instructions", "dueDate": "$input.dueDate", "maxScore": {"coalesce": ["$input.maxScore", 100]}},
+        "as": "a"
+      }
+    ],
+    "returns": {"id": "$a.id", "message": "Assignment added."}
+  },
+  {
+    "name": "addQuiz",
+    "label": "Add quiz",
+    "subject": "Course",
+    "roles": "TEACHER|SCHOOL_ADMIN",
+    "input": {"title": {"type": "string", "required": true, "label": "Title"}, "passMarkPercent": {"type": "int", "min": 1, "max": 100, "label": "Pass mark %", "default": 60}, "instructions": {"type": "text", "label": "Instructions"}},
+    "pre": {"notExists": [
+      {"entity": "Quiz", "where": {"course": "$row.id"}, "message": "This course already has a quiz."}
+    ]},
+    "steps": [
+      {
+        "create": "Quiz",
+        "data": {"course": "$row.id", "title": "$input.title", "passMarkPercent": {"coalesce": ["$input.passMarkPercent", 60]}, "instructions": "$input.instructions"},
+        "as": "q"
+      }
+    ],
+    "returns": {"id": "$q.id", "message": "Quiz added."}
+  },
+  {
+    "name": "addQuizQuestion",
+    "label": "Add question",
+    "subject": "Quiz",
+    "roles": "TEACHER|SCHOOL_ADMIN",
+    "input": {"position": {"type": "int", "required": true, "min": 1, "label": "Order in quiz"}, "prompt": {"type": "text", "required": true, "label": "Question"}, "optionA": {"type": "string", "required": true, "label": "Option A"}, "optionB": {"type": "string", "required": true, "label": "Option B"}, "optionC": {"type": "string", "label": "Option C"}, "optionD": {"type": "string", "label": "Option D"}, "correctOption": {
+      "type": "enumOf",
+      "of": "QuizQuestion.correctOption",
+      "required": true,
+      "label": "Correct answer"
+    }},
+    "steps": [
+      {
+        "create": "QuizQuestion",
+        "data": {"quiz": "$row.id", "position": "$input.position", "prompt": "$input.prompt", "optionA": "$input.optionA", "optionB": "$input.optionB", "optionC": "$input.optionC", "optionD": "$input.optionD", "correctOption": "$input.correctOption"},
+        "as": "qq"
+      },
+      {"aggregate": {
+        "entity": "Quiz",
+        "id": "$row.id",
+        "set": {"questionCount": {"fn": "count", "of": "QuizQuestion", "via": "quiz"}}
+      }}
+    ],
+    "returns": {"id": "$qq.id", "message": "Question added."}
+  },
+  {
+    "name": "takeQuiz",
+    "label": "Take quiz",
+    "subject": "Quiz",
+    "roles": "STUDENT",
+    "input": {"answers": {
+      "type": "lines",
+      "from": "$row.questions",
+      "quantity": {"min": 1, "max": 4},
+      "min": 1,
+      "display": ["prompt"]
+    }},
+    "pre": {"where": [{"test": {"$row.questionCount": {"gt": 0}}, "message": "This quiz has no questions yet."}]},
+    "steps": [
+      {"find": "Enrolment", "where": {"course": "$row.course", "student": "$actor.student.id", "state": "ACTIVE"}, "as": "en", "message": "You are not enrolled in this course."},
+      {"find": "QuizAttempt", "where": {"quiz": "$row.id", "enrolment": "$en.id", "resetAt": {"isNull": true}}, "orderBy": "attemptNumber:desc", "as": "last", "require": false},
+      {"assert": {"any": [{"$last": {"isNull": true}}, {"$last.attemptNumber": {"lt": 3}}]}, "message": "You have used all 3 attempts."},
+      {
+        "create": "QuizAttempt",
+        "data": {"quiz": "$row.id", "enrolment": "$en.id", "answers": "submitted", "takenAt": "$now", "scorePercent": 0, "attemptNumber": {
+          "if": {"$last": {"isNull": true}},
+          "then": 1,
+          "else": {"add": ["$last.attemptNumber", 1]}
+        }},
+        "as": "att"
+      },
+      {"each": "$input.answers", "as": "a", "do": [
+        {"find": "QuizQuestion", "id": "$a.item", "as": "qq"},
+        {
+          "if": {"any": [
+            {"$qq.correctOption": "A", "$a.quantity": 1},
+            {"$qq.correctOption": "B", "$a.quantity": 2},
+            {"$qq.correctOption": "C", "$a.quantity": 3},
+            {"$qq.correctOption": "D", "$a.quantity": 4}
+          ]},
+          "then": [
+            {"adjust": "QuizAttempt", "id": "$att.id", "field": "scorePercent", "by": 1, "min": 0, "message": "Could not score."}
+          ]
+        }
+      ]},
+      {"find": "QuizAttempt", "id": "$att.id", "as": "raw"},
+      {"update": "QuizAttempt", "where": {"id": "$att.id"}, "set": {
+        "scorePercent": {"mulDiv": ["$raw.scorePercent", 100, "$row.questionCount"], "round": "floor"}
+      }},
+      {"find": "QuizAttempt", "id": "$att.id", "as": "done"},
+      {"update": "QuizAttempt", "where": {"id": "$att.id"}, "set": {
+        "passed": {"if": {"$done.scorePercent": {"gte": "$row.passMarkPercent"}}, "then": true, "else": false}
+      }}
+    ],
+    "returns": {"id": "$att.id", "message": "Quiz scored. See your result in Quiz attempts."}
+  },
+  {
+    "name": "resetQuizAttempts",
+    "label": "Reset quiz attempts",
+    "roles": "TEACHER|SCHOOL_ADMIN",
+    "input": {"quiz": {"type": "ref", "entity": "Quiz", "required": true, "label": "Quiz"}, "enrolment": {"type": "ref", "entity": "Enrolment", "required": true, "label": "Enrolment"}},
+    "steps": [
+      {"update": "QuizAttempt", "where": {"quiz": "$input.quiz", "enrolment": "$input.enrolment", "resetAt": {"isNull": true}}, "set": {
+        "resetAt": "$now"
+      }}
+    ],
+    "returns": {"message": "Attempts reset. The student can try again."}
+  }
+]}

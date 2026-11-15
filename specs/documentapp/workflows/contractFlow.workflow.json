@@ -1,0 +1,199 @@
+{
+  "kind": "stateMachine",
+  "name": "contractFlow",
+  "label": "Contract",
+  "subject": "Contract",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "IN_REVIEW", "OUT_FOR_SIGNATURE", "AWAITING_COUNTERSIGNATURE", "SIGNED", "ARCHIVED", "EXPIRED", "DECLINED"],
+  "final": ["ARCHIVED", "EXPIRED", "DECLINED"],
+  "transitions": [
+    {"action": "submitForReview", "label": "Submit for legal review", "from": ["DRAFT"], "to": "IN_REVIEW", "roles": "AUTHOR", "effects": [
+      {"create": "AuditEvent", "data": {
+        "contract": "$row.id",
+        "action": "SUBMITTED",
+        "actor": "$actor.id",
+        "occurredAt": "$now"
+      }},
+      {"notify": {"to": {"roles": ["LEGAL"]}, "title": "{title} is waiting for legal review", "kind": "approvals"}}
+    ]},
+    {"action": "approve", "label": "Approve and send for signature", "from": ["IN_REVIEW"], "to": "OUT_FOR_SIGNATURE", "roles": "LEGAL", "effects": [
+      {"create": "Signatory", "data": {
+        "contract": "$row.id",
+        "name": "$row.counterpartyName",
+        "email": "$row.counterpartyEmail",
+        "party": "CLIENT"
+      }},
+      {"create": "AuditEvent", "data": {
+        "contract": "$row.id",
+        "action": "APPROVED",
+        "actor": "$actor.id",
+        "occurredAt": "$now"
+      }},
+      {"create": "AuditEvent", "data": {
+        "contract": "$row.id",
+        "action": "SENT",
+        "actor": "$actor.id",
+        "occurredAt": "$now"
+      }},
+      {"notify": {"to": {"roles": ["AUTHOR"]}, "title": "{title} was approved and sent for signature"}}
+    ]},
+    {"action": "sendBack", "label": "Send back to author", "from": ["IN_REVIEW"], "to": "DRAFT", "roles": "LEGAL", "pre": {"requireNote": "Tell the author what to change"}, "effects": [
+      {"create": "AuditEvent", "data": {
+        "contract": "$row.id",
+        "action": "SENT_BACK",
+        "actor": "$actor.id",
+        "occurredAt": "$now",
+        "note": "$note"
+      }},
+      {"notify": {"to": {"roles": ["AUTHOR"]}, "title": "{title} was sent back", "body": "{$note}"}}
+    ]},
+    {
+      "action": "clientsSigned",
+      "label": "Sign",
+      "from": ["OUT_FOR_SIGNATURE"],
+      "to": "AWAITING_COUNTERSIGNATURE",
+      "roles": "SIGNER",
+      "pre": {
+        "exists": [
+          {"entity": "Signatory", "where": {"contract": "$row.id", "party": "CLIENT", "signature": {"isNull": false}}, "message": "A drawn signature is required"}
+        ],
+        "notExists": [
+          {"entity": "Signatory", "where": {"contract": "$row.id", "party": "CLIENT", "signature": {"isNull": true}}, "message": "Every client signatory must sign first"}
+        ]
+      },
+      "effects": [
+        {"create": "Signatory", "data": {
+          "contract": "$row.id",
+          "name": "$row.assignedPartnerEmail",
+          "email": "$row.assignedPartnerEmail",
+          "party": "PARTNER"
+        }},
+        {"create": "AuditEvent", "data": {
+          "contract": "$row.id",
+          "action": "SIGNED",
+          "actor": "$actor.id",
+          "occurredAt": "$now",
+          "note": "Client signed"
+        }},
+        {"notify": {"to": {"roles": ["PARTNER"]}, "title": "{title} awaits your countersignature", "kind": "approvals"}}
+      ]
+    },
+    {
+      "action": "decline",
+      "label": "Decline",
+      "from": ["OUT_FOR_SIGNATURE"],
+      "to": "DECLINED",
+      "roles": "SIGNER",
+      "pre": {"requireNote": "Please tell us why you are declining"},
+      "effects": [
+        {"set": {"declineReason": "$note"}},
+        {"create": "AuditEvent", "data": {
+          "contract": "$row.id",
+          "action": "DECLINED",
+          "actor": "$actor.id",
+          "occurredAt": "$now",
+          "note": "$note"
+        }},
+        {"notify": {"to": {"roles": ["AUTHOR"]}, "title": "{title} was declined", "body": "{$note}"}}
+      ],
+      "ui": {"danger": true}
+    },
+    {
+      "action": "countersign",
+      "label": "Countersign",
+      "from": ["AWAITING_COUNTERSIGNATURE"],
+      "to": "SIGNED",
+      "roles": "PARTNER",
+      "pre": {"exists": [
+        {"entity": "Signatory", "where": {"contract": "$row.id", "party": "PARTNER", "signature": {"isNull": false}}, "message": "A drawn signature is required"}
+      ]},
+      "effects": [
+        {"set": {"signedAt": "$now"}},
+        {"create": "AuditEvent", "data": {
+          "contract": "$row.id",
+          "action": "SIGNED",
+          "actor": "$actor.id",
+          "occurredAt": "$now",
+          "note": "Countersigned"
+        }},
+        {"notify": {"to": {"roles": ["AUTHOR"]}, "title": "{title} is fully signed"}}
+      ]
+    },
+    {"action": "expire", "label": "Mark expired", "from": ["OUT_FOR_SIGNATURE", "AWAITING_COUNTERSIGNATURE"], "to": "EXPIRED", "roles": "ADMIN", "effects": [
+      {"create": "AuditEvent", "data": {
+        "contract": "$row.id",
+        "action": "EXPIRED",
+        "actor": "$actor.id",
+        "occurredAt": "$now"
+      }}
+    ]},
+    {
+      "action": "autoExpire",
+      "label": "Expire past deadline",
+      "from": ["OUT_FOR_SIGNATURE", "AWAITING_COUNTERSIGNATURE"],
+      "to": "EXPIRED",
+      "roles": "system",
+      "effects": [
+        {"create": "AuditEvent", "data": {
+          "contract": "$row.id",
+          "action": "EXPIRED",
+          "actor": "system",
+          "occurredAt": "$now",
+          "note": "Signing deadline passed"
+        }},
+        {"notify": {"to": {"roles": ["AUTHOR"]}, "title": "{title} expired"}}
+      ],
+      "timeout": {"after": "P1D", "at": "expiryDate"}
+    },
+    {"action": "archive", "label": "Archive", "from": ["SIGNED"], "to": "ARCHIVED", "roles": "ADMIN|AUTHOR", "effects": [
+      {"create": "AuditEvent", "data": {
+        "contract": "$row.id",
+        "action": "ARCHIVED",
+        "actor": "$actor.id",
+        "occurredAt": "$now"
+      }}
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "copyToDraft",
+      "label": "Copy to new draft",
+      "subject": "Contract",
+      "roles": "AUTHOR",
+      "when": ["DECLINED"],
+      "steps": [
+        {
+          "create": "Contract",
+          "data": {"title": {"concat": ["$row.title", " (copy)"]}, "folder": "$row.folder", "counterpartyName": "$row.counterpartyName", "counterpartyEmail": "$row.counterpartyEmail", "body": "$row.body", "value": "$row.value", "assignedPartnerEmail": "$row.assignedPartnerEmail", "declineReason": "$row.declineReason", "copiedFrom": "$row.id"},
+          "as": "c"
+        },
+        {"create": "AuditEvent", "data": {
+          "contract": "$c.id",
+          "action": "CREATED",
+          "actor": "$actor.id",
+          "occurredAt": "$now",
+          "note": "Copied from a declined contract"
+        }}
+      ],
+      "returns": {"id": "$c.id", "message": "New draft created."}
+    },
+    {
+      "name": "recordView",
+      "label": "Record first view",
+      "subject": "Contract",
+      "roles": "SIGNER|PARTNER",
+      "steps": [
+        {"find": "AuditEvent", "where": {"contract": "$row.id", "action": "VIEWED"}, "as": "v", "require": false},
+        {"if": {"$v": {"isNull": true}}, "then": [
+          {"create": "AuditEvent", "data": {
+            "contract": "$row.id",
+            "action": "VIEWED",
+            "actor": "$actor.id",
+            "occurredAt": "$now"
+          }}
+        ]}
+      ],
+      "returns": {"message": "Recorded."}
+    }
+  ]
+}

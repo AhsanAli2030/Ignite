@@ -1,0 +1,1521 @@
+{
+  "version": 2,
+  "app": {"name": "lessonlyacademy", "title": "Lessonly Academy", "description": "We run an online academy. Teachers publish courses with lessons and videos, students study and take tests, and we give certificates.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5560, "apiPort": 5561}},
+  "backend": {
+    "roles": [
+      {"name": "TEACHER", "label": "Teacher", "staff": true, "description": "Creates and publishes courses, lessons and tests"},
+      {"name": "STUDENT", "label": "Student", "staff": false, "description": "Enrols, studies lessons, takes tests, earns certificates"}
+    ],
+    "scopes": [
+      {"role": "TEACHER", "principal": "Teacher", "userField": "user", "entities": [{"entity": "Course", "via": "teacher"}]},
+      {"role": "STUDENT", "principal": "User", "entities": [
+        {"entity": "Teacher", "via": "user"},
+        {"entity": "Course", "via": "owner"},
+        {"entity": "Enrolment", "via": "student"},
+        {"entity": "LessonCompletion", "via": "student"},
+        {"entity": "TestAttempt", "via": "student"},
+        {"entity": "Certificate", "via": "student"},
+        {"entity": "Lesson", "through": "course"},
+        {"entity": "Test", "through": "course"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Teacher",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "email!unique", "bio": "text?"},
+        "api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "ADMIN", "update": "ADMIN|TEACHER", "delete": "ADMIN"},
+        "ui": {"list": ["fullName", "email"], "form": ["user", "fullName", "email", "bio"], "search": ["fullName", "email"], "public": ["fullName", "bio"]}
+      },
+      {
+        "model": "Course",
+        "label": ["title"],
+        "fields": {"slug": "slug<-title", "title": "string", "summary": "text", "coverImage": "image?", "teacher": {"relation": "Teacher", "onDelete": "Restrict", "inverse": "courses"}, "owner": {"relation": "User", "onDelete": "SetNull", "optional": true}, "reviewNote": "text?", "submittedAt": "datetime?", "publishedAt": "datetime?", "archivedAt": "datetime?"},
+        "system": ["submittedAt", "publishedAt", "archivedAt"],
+        "api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "TEACHER|ADMIN", "update": "TEACHER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["title", "teacher", "state", "reviewNote"], "form": ["title", "summary", "coverImage", "teacher"], "search": ["title", "summary"], "public": ["title", "slug", "summary", "coverImage", "teacher"], "publicKey": "slug"},
+        "publicWhere": {"state": ["PUBLISHED"]},
+        "detail": {"include": {"lessons": ["title", "position"], "tests": ["title", "passMarkPercent"]}}
+      },
+      {
+        "model": "Lesson",
+        "label": ["title"],
+        "fields": {"title": "string", "course": {"relation": "Course", "onDelete": "Restrict", "inverse": "lessons"}, "content": "richtext", "video": "video?", "position": "int"},
+        "unique": [["course", "position"]],
+        "api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "TEACHER|ADMIN", "update": "TEACHER|ADMIN", "delete": "TEACHER|ADMIN"},
+        "ui": {"list": ["title", "course", "position"], "form": ["title", "course", "content", "video", "position"], "search": ["title"]},
+        "detail": {"include": {"comments": ["author", "body", "postedAt"]}}
+      },
+      {
+        "model": "Enrolment",
+        "label": ["student", "course"],
+        "fields": {"student": {"relation": "User", "onDelete": "Restrict", "default": "$actor"}, "course": {"relation": "Course", "onDelete": "Restrict", "inverse": "enrolments"}, "startedOn": "date=today", "lastLesson": {"relation": "Lesson", "onDelete": "SetNull", "optional": true}, "progressPercent": "int=0", "lastPositionSeconds": "int?", "completedAt": "datetime?", "certifiedAt": "datetime?"},
+        "system": ["completedAt", "certifiedAt"],
+        "unique": [["student", "course"]],
+        "api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "STUDENT|ADMIN", "update": "STUDENT|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["student", "course", "progressPercent", "state", "startedOn"], "form": ["course"], "search": []}
+      },
+      {
+        "model": "LessonCompletion",
+        "label": ["lesson"],
+        "fields": {"student": {"relation": "User", "onDelete": "Cascade", "default": "$actor"}, "enrolment": {"relation": "Enrolment", "onDelete": "Cascade", "inverse": "completions"}, "lesson": {"relation": "Lesson", "onDelete": "Cascade", "inverse": "completions"}, "completedAt": "datetime=now"},
+        "unique": [["enrolment", "lesson"]],
+        "api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "STUDENT|ADMIN"},
+        "ui": {"list": ["student", "lesson", "completedAt"], "form": ["enrolment", "lesson"]}
+      },
+      {
+        "model": "Test",
+        "label": ["title"],
+        "fields": {"title": "string", "course": {"relation": "Course", "onDelete": "Restrict", "inverse": "tests"}, "questions": "form", "passMarkPercent": "int=70"},
+        "invariants": [{"test": {"$row.passMarkPercent": {"gte": 0}}, "message": "Pass mark can't be negative"}],
+        "api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "TEACHER|ADMIN", "update": "TEACHER|ADMIN", "delete": "TEACHER|ADMIN"},
+        "ui": {"list": ["title", "course", "passMarkPercent"], "form": ["title", "course", "questions", "passMarkPercent"], "search": ["title"]}
+      },
+      {
+        "model": "TestAttempt",
+        "label": ["test", "takenAt"],
+        "fields": {"student": {"relation": "User", "onDelete": "Restrict", "default": "$actor"}, "test": {"relation": "Test", "onDelete": "Restrict", "inverse": "attempts"}, "takenAt": "datetime=now", "answers": "json?", "scorePercent": "int=0", "passed": "boolean=false"},
+        "system": ["scorePercent", "passed"],
+        "api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "STUDENT"},
+        "ui": {"list": ["student", "test", "takenAt", "scorePercent", "passed"], "form": ["test", "answers"], "search": []}
+      },
+      {
+        "model": "Certificate",
+        "label": ["certificateNumber"],
+        "fields": {"student": {"relation": "User", "onDelete": "Restrict", "default": "$actor"}, "course": {"relation": "Course", "onDelete": "Restrict", "inverse": "certificates"}, "issuedOn": "date=today", "certificateNumber": "string!unique", "document": "pdf?", "studentName": "string"},
+        "system": ["certificateNumber"],
+        "numbering": {"field": "certificateNumber", "prefix": "CERT-", "pad": 5, "start": 1},
+        "unique": [["student", "course"]],
+        "api": {"list": "ADMIN|STUDENT", "detail": "ADMIN|STUDENT", "update": "ADMIN"},
+        "ui": {"list": ["certificateNumber", "studentName", "course", "issuedOn"], "form": ["document"], "search": ["certificateNumber", "studentName"]}
+      },
+      {
+        "model": "Comment",
+        "label": ["body"],
+        "fields": {"lesson": {"relation": "Lesson", "onDelete": "Cascade", "inverse": "comments"}, "author": {"relation": "User", "onDelete": "Restrict", "default": "$actor"}, "body": "text", "postedAt": "datetime=now", "mentioned": "string[]"},
+        "api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "ADMIN|TEACHER|STUDENT", "delete": "ADMIN"},
+        "ui": {"list": ["lesson", "author", "body", "postedAt", "mentioned"], "form": ["lesson", "body"], "search": ["body"], "dateField": "postedAt"}
+      },
+      {
+        "model": "PointEntry",
+        "label": ["reason", "points"],
+        "fields": {"student": {"relation": "User", "onDelete": "Restrict", "default": "$actor"}, "course": {"relation": "Course", "onDelete": "SetNull", "optional": true}, "reason": {"values": ["LESSON_COMPLETED", "TEST_PASSED", "COMMENT_POSTED"]}, "points": "int", "earnedOn": "date=today"},
+        "indexes": [["earnedOn"]],
+        "api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|STUDENT"},
+        "ui": {"list": ["student", "reason", "points", "course", "earnedOn"], "form": [], "search": [], "dateField": "earnedOn"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "albert-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Lessonly Academy", "tagline": "Study at your own pace, finish with a certificate", "logoIcon": "GraduationCap"},
+    "design": {
+      "colors": {"background": "#F6F1E4", "foreground": "#1F2A24", "primary": "#0F4D3A", "primaryForeground": "#FFFFFF", "card": "#FFFCF4", "muted": "#EAE3D0", "mutedForeground": "#58604F", "accent": "#8A5E00", "border": "#D8CEB4", "dark": {
+        "background": "#121A16",
+        "foreground": "#EEEBDD",
+        "primary": "#7FCDA8",
+        "primaryForeground": "#0C1A13",
+        "card": "#1A241F",
+        "muted": "#25312A",
+        "mutedForeground": "#B3B8A9",
+        "accent": "#E2A93B",
+        "border": "#34423A"
+      }},
+      "typography": {"heading": "bitter", "body": "albert-sans", "headingWeight": 600, "headingTracking": "tight"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "deep", "radius": "md"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"ruledRow": "border-t border-border py-5 flex items-baseline justify-between gap-6", "paperCard": "bg-card text-foreground border border-border rounded-2xl p-6 md:p-8", "quietCard": "bg-muted text-foreground rounded-2xl p-6", "leadLine": "text-title font-medium leading-snug text-foreground", "bodyReading": "text-base leading-relaxed text-foreground", "marginNote": "text-sm text-muted-foreground leading-relaxed", "labelPlate": "text-xs uppercase tracking-wider text-muted-foreground", "figureLine": "text-lg text-foreground border-b border-border pb-1", "chapterBand": "bg-muted text-foreground py-20 md:py-28", "darkChapter": "bg-foreground text-background py-20 md:py-28", "ringButton": "bg-muted text-foreground rounded-lg ring-1 ring-border px-4 py-2", "primaryAction": "bg-primary text-primary-foreground rounded-xl px-5 py-2.5 font-medium", "softPanel": "bg-card border border-border rounded-3xl p-8 md:p-12"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-medium tracking-tight text-foreground",
+          "lead": "text-muted-foreground leading-relaxed",
+          "eyebrow": "text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "bg-card border border-border rounded-2xl",
+          "title": "font-medium text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "text"},
+        "emptyState": {"variant": "dashed"},
+        "dataTable": {"variant": "rows", "parts": {"row": "border-t border-border", "head": "text-muted-foreground"}},
+        "tabs": {"variant": "vertical"},
+        "calendar": {"variant": "grid", "parts": {"day": "rounded-lg hover:bg-muted", "header": "font-medium text-foreground"}},
+        "gallery": {"variant": "single", "parts": {"tile": "rounded-xl", "caption": "text-sm text-muted-foreground"}},
+        "schedule": {"variant": "cards"},
+        "thread": {"variant": "lines"},
+        "chart": {"variant": "split", "parts": {"title": "text-foreground font-medium", "bar": "fill-primary"}},
+        "figures": {"variant": "inline"},
+        "brand": {"variant": "name", "parts": {"wordmark": "text-foreground font-medium"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-muted-foreground hover:text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "lanes", "parts": {
+          "column": "border-t border-border",
+          "card": "bg-card rounded-xl border border-border shadow-md"
+        }},
+        "gantt": {"variant": "table"},
+        "attachments": {"variant": "dropzone", "parts": {
+          "zone": "rounded-xl border-dashed border-border bg-card",
+          "chip": "bg-muted text-foreground"
+        }},
+        "notificationCenter": {"variant": "feed", "parts": {"item": "border-b border-border", "itemTitle": "font-medium text-foreground"}},
+        "mediaPlayer": {"variant": "theatre", "parts": {"frame": "rounded-xl shadow-lg", "title": "font-medium text-foreground"}},
+        "pdfViewer": {"variant": "frame", "parts": {"toolbar": "bg-muted text-foreground", "page": "shadow-lg"}},
+        "leaderboard": {"variant": "table", "parts": {"row": "border-t border-border", "score": "font-semibold text-foreground"}},
+        "formRenderer": {"variant": "stacked", "parts": {
+          "question": "border-t border-border pt-5",
+          "label": "font-medium text-foreground"
+        }}
+      },
+      "page": {"wide": "mx-auto w-full max-w-6xl px-6 md:px-10 py-16 md:py-24", "narrow": "mx-auto w-full max-w-2xl px-6 py-14 md:py-20"},
+      "density": "spacious",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "login", "registerPage": "register", "landing": {
+      "ADMIN": "review-queue",
+      "TEACHER": "teacher-courses",
+      "STUDENT": "student-home",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "mx-auto w-full max-w-6xl px-6 md:px-10 py-3 flex items-center justify-between gap-6", "children": [
+              {"el": "brand", "variant": "stacked", "tagline": true},
+              {"el": "navLinks", "variant": "underline", "class": "text-sm", "label": "Academy", "links": [
+                {"label": "Courses", "to": "catalogue"},
+                {"label": "Join the academy", "to": "register", "when": "signedOut"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+                {"el": "mobileNav", "variant": "full", "side": "right", "label": "Contents"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border bg-background", "children": [
+            {"el": "div", "class": "mx-auto w-full max-w-6xl px-6 md:px-10 py-14 grid gap-10 md:grid-cols-[2fr_1fr]", "children": [
+              {"el": "div", "class": "max-w-xl", "children": [
+                {"el": "p", "class": "@bodyReading text-lg", "text": "We started this academy so that good teachers could put a whole course in one place and students could pick it up where they left off, a lesson at a time. If something here doesn't read well, tell us."},
+                {"el": "p", "class": "@marginNote mt-4", "text": "Maya Okafor, for everyone who teaches at Lessonly Academy"}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-3 md:items-end", "children": [{"el": "brand", "variant": "name"}, {"el": "smallPrint", "variant": "stacked"}]}
+            ]}
+          ]}
+        ]
+      }},
+      "learn": {"layout": "account", "access": "STUDENT", "basePath": "/learn", "home": "student-home", "menu": "learn", "chrome": {
+        "main": "min-w-0",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Your study", "class": "border-r border-border bg-background", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "name", "label": "Study"}]},
+            {"el": "navLinks", "variant": "list", "menu": "learn", "label": "Your study", "class": "px-2 py-4"},
+            {"el": "div", "class": "mt-auto px-4 py-4 border-t border-border flex items-center justify-between gap-3", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "align": "start"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-4 px-5 py-3 border-b border-border bg-background", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+              {"el": "mobileNav", "menu": "learn", "label": "Menu", "account": false, "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 md:px-10 py-10", "children": [
+            {"el": "div", "class": "max-w-2xl", "children": [
+              {"el": "p", "class": "@bodyReading", "text": "We read every course before it goes live, so what you study here has been checked by someone who cares. Take your time; your place is kept."},
+              {"el": "p", "class": "@marginNote mt-3", "text": "— Maya Okafor, for the Lessonly Academy team"}
+            ]},
+            {"el": "div", "class": "mt-8", "children": [{"el": "smallPrint", "variant": "inline"}]}
+          ]}
+        ]
+      }},
+      "teach": {"layout": "console", "access": "TEACHER", "basePath": "/teach", "home": "teacher-dashboard", "menu": "teach", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Teaching", "class": "border-r border-border bg-background", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "name", "label": "Teach"}]},
+            {"el": "navLinks", "variant": "list", "menu": "teach", "label": "Teaching", "class": "px-2 py-4"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 px-4 py-4 border-t border-border", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+              {"el": "bell"},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "teach", "label": "Menu"},
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 md:px-10 py-4", "children": [
+            {"el": "p", "class": "@marginNote", "text": "Courses you submit go to the academy admin for review before students can see them."}
+          ]}
+        ]
+      }},
+      "admin": {"layout": "console", "access": "ADMIN", "basePath": "/admin", "home": "admin-dashboard", "menu": "admin", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Academy office", "class": "border-r border-border bg-background", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "name", "label": "Office"}]},
+            {"el": "navLinks", "variant": "list", "menu": "admin", "label": "Academy office", "class": "px-2 py-4"},
+            {"el": "div", "class": "mt-auto flex items-center gap-3 border-t border-border px-4 py-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"},
+              {"el": "bell"},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "admin", "label": "Menu"},
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3", "children": [
+            {"el": "p", "class": "@marginNote", "text": "Lessonly Academy office · courses are published only after your review"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "Courses", "page": "catalogue"}], "notifications": {"roles": "ADMIN|TEACHER|STUDENT", "page": "student-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "BookOpen"}],
+      "byRole": {
+        "STUDENT": [
+          {"label": "My learning", "page": "student-home", "icon": "GraduationCap"},
+          {"label": "My certificates", "page": "my-certificates", "icon": "Award"},
+          {"label": "Leaderboard", "page": "leaderboard", "icon": "Trophy"},
+          {"label": "Profile", "page": "student-profile", "icon": "Settings"}
+        ],
+        "TEACHER": [
+          {"label": "Teaching today", "page": "teacher-dashboard", "icon": "PenLine"},
+          {"label": "My courses", "page": "teacher-courses", "icon": "Library"},
+          {"label": "Discussions", "page": "teacher-discussions", "icon": "MessagesSquare"},
+          {"label": "Profile", "page": "teacher-profile", "icon": "Settings"}
+        ],
+        "ADMIN": [
+          {"label": "Academy overview", "page": "admin-dashboard", "icon": "School"},
+          {"label": "Course review", "page": "review-queue", "icon": "ClipboardCheck"},
+          {"label": "Certificates", "page": "admin-certificates", "icon": "Award"},
+          {"label": "Settings", "page": "admin-settings", "icon": "Settings"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Lessonly Academy", "about": "Video courses by our own teachers, with tests and certificates.", "columns": [
+      {"title": "Learn", "links": [
+        {"label": "Course catalogue", "page": "catalogue"},
+        {"label": "Join", "page": "register"},
+        {"label": "Sign in", "page": "login"}
+      ]}
+    ]},
+    "menus": {
+      "learn": [
+        {"label": "Study", "items": [
+          {"label": "My learning", "page": "student-home", "icon": "GraduationCap"},
+          {"label": "Find a course", "page": "enrol", "icon": "Search"},
+          {"label": "Test results", "page": "my-attempts", "icon": "ListChecks"},
+          {"label": "Certificates", "page": "my-certificates", "icon": "Award"}
+        ]},
+        {"label": "Community", "items": [
+          {"label": "My points", "page": "my-points", "icon": "Star"},
+          {"label": "Leaderboard", "page": "leaderboard", "icon": "Trophy"},
+          {"label": "Notifications", "page": "student-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "student-profile", "icon": "Settings"}
+        ]}
+      ],
+      "teach": [
+        {"label": "Teach", "items": [
+          {"label": "Teaching today", "page": "teacher-dashboard", "icon": "PenLine"},
+          {"label": "My courses", "page": "teacher-courses", "icon": "Library", "badge": {"entity": "Course", "states": ["DRAFT"]}},
+          {"label": "Tests", "page": "teacher-tests", "icon": "FileQuestion"}
+        ]},
+        {"label": "Students", "items": [
+          {"label": "Progress", "page": "teacher-progress", "icon": "TrendingUp"},
+          {"label": "Test results", "page": "teacher-attempts", "icon": "ListChecks"},
+          {"label": "Discussions", "page": "teacher-discussions", "icon": "MessagesSquare"},
+          {"label": "Leaderboard", "page": "teacher-leaderboard", "icon": "Trophy"}
+        ]},
+        {"label": "You", "items": [
+          {"label": "Notifications", "page": "teacher-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "teacher-profile", "icon": "Settings"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Review", "items": [
+          {"label": "Academy overview", "page": "admin-dashboard", "icon": "School"},
+          {"label": "Course review", "page": "review-queue", "icon": "ClipboardCheck", "badge": {"entity": "Course", "states": ["IN_REVIEW"]}},
+          {"label": "All courses", "page": "admin-courses", "icon": "Library"},
+          {"label": "Teachers", "page": "admin-teachers", "icon": "UserPen"}
+        ]},
+        {"label": "Students", "items": [
+          {"label": "Enrolments", "page": "admin-enrolments", "icon": "Users"},
+          {"label": "Test results", "page": "admin-attempts", "icon": "ListChecks"},
+          {"label": "Certificates", "page": "admin-certificates", "icon": "Award"},
+          {"label": "Points log", "page": "admin-points", "icon": "Star"},
+          {"label": "Leaderboard", "page": "admin-leaderboard", "icon": "Trophy"},
+          {"label": "Discussions", "page": "admin-discussions", "icon": "MessagesSquare"}
+        ]},
+        {"label": "You", "items": [
+          {"label": "Notifications", "page": "admin-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "admin-settings", "icon": "Settings"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Teacher": {"name": "Teacher", "plural": "Teachers", "icon": "UserPen"}, "Course": {"name": "Course", "plural": "Courses", "icon": "Library"}, "Lesson": {"name": "Lesson", "plural": "Lessons", "icon": "BookOpen"}, "Enrolment": {"name": "Enrolment", "plural": "Enrolments", "icon": "Users"}, "LessonCompletion": {"name": "Lesson done", "plural": "Lessons done", "icon": "CheckCheck"}, "Test": {"name": "Test", "plural": "Tests", "icon": "FileQuestion"}, "TestAttempt": {"name": "Test attempt", "plural": "Test attempts", "icon": "ListChecks"}, "Certificate": {"name": "Certificate", "plural": "Certificates", "icon": "Award"}, "Comment": {"name": "Lesson comment", "plural": "Lesson comments", "icon": "MessageSquare"}, "PointEntry": {"name": "Points earned", "plural": "Points earned", "icon": "Star"}},
+      "states": {
+        "courseFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PenLine"}, "IN_REVIEW": {"text": "In review", "tone": "warning", "icon": "ClipboardCheck"}, "PUBLISHED": {"text": "Published", "tone": "success", "icon": "BadgeCheck"}, "ARCHIVED": {"text": "Archived", "tone": "neutral", "icon": "Archive"}},
+        "enrolmentFlow": {"IN_PROGRESS": {"text": "In progress", "tone": "info", "icon": "BookOpen"}, "COMPLETED": {"text": "Completed", "tone": "primary", "icon": "CheckCheck"}, "CERTIFIED": {"text": "Certified", "tone": "success", "icon": "Award"}}
+      },
+      "enums": {"PointEntry.reason": {
+        "LESSON_COMPLETED": {"text": "Lesson completed", "icon": "BookCheck"},
+        "TEST_PASSED": {"text": "Test passed", "icon": "Trophy"},
+        "COMMENT_POSTED": {"text": "Comment posted", "icon": "MessageSquare"}
+      }},
+      "fields": {"Enrolment.progressPercent": "Progress %", "Enrolment.lastPositionSeconds": "Video position (seconds)", "Test.passMarkPercent": "Pass mark %", "TestAttempt.scorePercent": "Score %", "Course.reviewNote": "Reviewer's note"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Lessonly Academy", "layout": "full", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "max-w-4xl py-6 md:py-12", "children": [
+            {"el": "splitText", "level": "h1", "by": "line", "class": "ds-display text-display leading-tight", "text": "Our teachers write every course themselves, film every lesson, and keep your place so you can come back on a Tuesday night and carry on from the exact minute you stopped."},
+            {"el": "a", "to": "catalogue", "class": "inline-block mt-10 text-lg underline underline-offset-8 decoration-primary text-foreground", "text": "Look through the courses"}
+          ]},
+          {"el": "div", "class": "mt-16 grid gap-10 md:grid-cols-[1fr_3fr]", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Open for enrolment"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "border-b border-border",
+              "source": {"entity": "Course", "public": true, "limit": 6},
+              "as": "c",
+              "empty": [
+                {"el": "emptyState", "icon": "Library", "title": "Our first courses are still being written.", "text": "Make an account now and you can enrol the day they open.", "action": {"label": "Join the academy", "to": "register"}}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "course-public", "params": {"slug": "$c.slug"}}, "class": "@ruledRow hover:bg-muted px-2", "children": [
+                  {"el": "span", "class": "ds-display text-xl text-foreground", "text": "{$c.title}"},
+                  {"el": "span", "class": "@marginNote text-right", "text": "{$c.teacher}"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-12 md:grid-cols-[1fr_2fr] items-start", "children": [
+            {"el": "div", "class": "flex flex-col gap-6", "children": [
+              {"el": "use", "view": "academySeal"},
+              {"el": "h2", "class": "ds-display text-title", "text": "Every course ends with a seal"}
+            ]},
+            {"el": "timeline", "variant": "rows", "items": [
+              {"title": "Read and watch", "text": "Each lesson is written out and filmed by its teacher. The video remembers the minute you stopped."},
+              {"title": "Take the test", "text": "Multiple choice, marked the moment you send it. Most courses ask for 70%, and you can try again as often as you like."},
+              {"title": "Keep the certificate", "text": "Pass and it is issued at once, with your name, the course and its own number, ready to print or save as a PDF."}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "md", "width": "narrow", "children": [
+          {"el": "div", "class": "flex flex-wrap gap-6 items-center justify-between border-t border-border pt-8", "children": [
+            {"el": "p", "class": "@bodyReading", "text": "Starting is free, and the first lesson opens the moment you enrol."},
+            {"el": "a", "to": "register", "when": "signedOut", "class": "@primaryAction", "text": "Join the academy"},
+            {"el": "a", "to": "student-home", "roles": "STUDENT", "class": "@primaryAction", "text": "Back to my learning"}
+          ]}
+        ]}
+      ]},
+      {"id": "catalogue", "surface": "site", "path": "/courses", "title": "Course catalogue", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "bookmarkRibbon"},
+          {"el": "div", "children": [
+            {"el": "h1", "class": "ds-display text-display", "text": "Courses"},
+            {"el": "p", "class": "@marginNote mt-2", "text": "Every course our teachers have published and kept open."}
+          ]}
+        ]},
+        {"el": "form", "action": {"query": "catalogue"}, "initial": {"q": "$query.q"}, "class": "mt-10 flex gap-3 max-w-xl", "children": [
+          {"el": "input", "name": "q", "type": "text", "placeholder": "Search by title, e.g. watercolour", "label": "Search courses"},
+          {"el": "button", "action": "submit", "class": "@ringButton", "text": "Search"}
+        ]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "mt-10 border-b border-border",
+          "source": {"entity": "Course", "public": true, "limit": 60, "query": {"q": "$query.q"}},
+          "as": "c",
+          "empty": [
+            {"el": "emptyState", "icon": "Search", "title": "No course matches that title.", "text": "Try a shorter word, or clear the search to see every course.", "action": {"label": "Show every course", "to": "catalogue"}}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "course-public", "params": {"slug": "$c.slug"}}, "class": "border-t border-border py-6 grid gap-6 md:grid-cols-[160px_1fr] items-start hover:bg-muted", "children": [
+              {"el": "img", "src": "{$c.coverImage.url}", "alt": "", "width": 160, "class": "w-full aspect-[4/3] object-cover rounded-lg bg-muted"},
+              {"el": "span", "class": "flex flex-col gap-2", "children": [
+                {"el": "span", "class": "ds-display text-2xl text-foreground", "text": "{$c.title}"},
+                {"el": "span", "class": "@marginNote", "text": "Taught by {$c.teacher}"},
+                {"el": "span", "class": "@bodyReading line-clamp-2", "text": "{$c.summary}"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "course-public", "surface": "site", "path": "/courses/[slug]", "title": "{$page.course.title}", "layout": "wide", "load": {"course": {"entity": "Course", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "catalogue", "class": "@marginNote underline underline-offset-4", "text": "All courses"},
+        {"el": "div", "class": "grid gap-12 md:grid-cols-[3fr_2fr] mt-8", "children": [
+          {"el": "article", "children": [
+            {"el": "use", "view": "bookmarkRibbon"},
+            {"el": "h1", "class": "ds-display text-display mt-4", "text": "{$page.course.title}"},
+            {"el": "p", "class": "@marginNote mt-3", "text": "Taught by {$page.course.teacher}"},
+            {"el": "prose", "value": "{$page.course.summary}", "variant": "article", "class": "mt-8"},
+            {"el": "div", "class": "mt-10 border-t border-border pt-8 flex flex-wrap items-center gap-6", "children": [
+              {"el": "a", "to": {"page": "enrol"}, "roles": "STUDENT", "class": "@primaryAction", "text": "Enrol on this course"},
+              {"el": "a", "when": "signedOut", "to": {"page": "login", "next": true}, "class": "@primaryAction", "text": "Sign in to enrol"},
+              {"el": "p", "class": "@marginNote", "text": "Lessons open as soon as you enrol; the test sits at the end of the course."}
+            ]}
+          ]},
+          {"el": "aside", "children": [
+            {"el": "gallery", "cover": "{$page.course.coverImage.url}", "variant": "single", "alt": "{$page.course.title}"}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "mx-auto w-full max-w-xl px-6 py-16 md:py-24", "children": [
+          {"el": "brand", "variant": "name"},
+          {"el": "h1", "class": "ds-display text-display leading-tight mt-12", "text": "Your book is open at the page you left it."},
+          {"el": "p", "class": "@marginNote mt-4", "text": "Sign in with the email you joined with."},
+          {"el": "form", "action": {"auth": "signIn"}, "class": "mt-10 flex flex-col gap-6", "children": [
+            {"el": "field", "name": "email", "label": "Email"},
+            {"el": "field", "name": "password", "label": "Password"},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "class": "@primaryAction self-start", "text": "Sign in", "pendingText": "Opening your book…"}
+          ]},
+          {"el": "p", "class": "@marginNote mt-10 border-t border-border pt-6", "children": [
+            "New to the academy? ",
+            {"el": "a", "to": "register", "class": "underline underline-offset-4 text-foreground", "text": "Make a student account"}
+          ]}
+        ]}
+      ]},
+      {"id": "register", "surface": "site", "path": "/join", "title": "Join the academy", "layout": "auth", "view": [
+        {"el": "div", "class": "mx-auto w-full max-w-xl px-6 py-16 md:py-24", "children": [
+          {"el": "brand", "variant": "name"},
+          {"el": "h1", "class": "ds-display text-display leading-tight mt-12", "text": "Start a new exercise book."},
+          {"el": "p", "class": "@marginNote mt-4", "text": "A student account lets you enrol on any published course, keep your place in every lesson, and collect your certificates."},
+          {"el": "form", "action": {"auth": "signIn"}, "class": "mt-10", "submit": "Sign in"},
+          {"el": "p", "class": "@marginNote mt-10 border-t border-border pt-6", "children": [
+            "Already studying with us? ",
+            {"el": "a", "to": "login", "class": "underline underline-offset-4 text-foreground", "text": "Sign in"}
+          ]}
+        ]}
+      ]},
+      {"id": "student-home", "surface": "learn", "path": "/learn", "title": "My learning", "roles": "STUDENT", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "bookmarkRibbon"},
+          {"el": "pageHeader", "title": "Your exercise book, open where you left it", "lead": "Welcome back, {$user.firstName}."}
+        ]},
+        {"el": "div", "class": "mt-8 max-w-3xl", "children": [
+          {"el": "figures", "variant": "inline", "items": [
+            {"label": "courses you are studying", "entity": "Enrolment", "state": ["IN_PROGRESS"], "to": "student-home"},
+            {"label": "points earned in the last 30 days", "entity": "PointEntry", "metric": "sum.points", "period": "30d", "to": "my-points"},
+            {"label": "certificates on your shelf", "entity": "Certificate", "to": "my-certificates"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "@leadLine", "text": "Courses in progress"},
+          {
+            "el": "each",
+            "source": {"entity": "Enrolment", "filter": {"state": ["IN_PROGRESS", "COMPLETED"]}, "sort": "startedOn:desc", "limit": 20},
+            "as": "e",
+            "tag": "ul",
+            "class": "mt-4 border-b border-border",
+            "empty": [
+              {"el": "emptyState", "icon": "BookOpen", "title": "You are not on a course yet", "text": "Pick a course to start; your place in it will be kept here.", "action": {"label": "Find a course", "to": "enrol"}}
+            ],
+            "children": [
+              {"el": "li", "class": "@ruledRow items-center", "children": [
+                {"el": "div", "class": "flex items-center gap-5 min-w-0", "children": [
+                  {"el": "meter", "value": "$e.progressPercent", "max": 100, "variant": "ring", "format": "percent", "size": "md", "label": "Finished"},
+                  {"el": "div", "class": "min-w-0", "children": [
+                    {"el": "a", "class": "ds-display text-xl text-foreground hover:underline", "to": {"page": "my-course", "params": {"id": "$e.id"}}, "text": "{$e.course}"},
+                    {"el": "p", "class": "@marginNote", "text": "Started {date:$e.startedOn} · {$e.progressPercent}% done"},
+                    {"el": "p", "class": "@marginNote", "when": {"$e.lastLesson": {"isNull": false}}, "text": "You left off at {$e.lastLesson}"}
+                  ]}
+                ]},
+                {"el": "div", "class": "flex items-center gap-4 shrink-0", "children": [
+                  {"el": "a", "class": "@primaryAction", "when": {"$e.lastLesson": {"isNull": false}}, "to": {"page": "lesson-page", "params": {"id": "$e.lastLesson.id"}}, "text": "Continue"},
+                  {"el": "a", "class": "@ringButton", "when": {"$e.lastLesson": {"isNull": true}}, "to": {"page": "my-course", "params": {"id": "$e.id"}}, "text": "Open course"},
+                  {"el": "div", "children": [{"el": "status", "value": "$e.state", "audience": "customer"}]}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "mt-16 grid gap-12 md:grid-cols-2", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Latest certificate"},
+            {
+              "el": "each",
+              "source": {"entity": "Certificate", "sort": "issuedOn:desc", "limit": 1},
+              "as": "c",
+              "class": "mt-3",
+              "empty": [
+                {"el": "p", "class": "@marginNote mt-3", "text": "Pass a course test and your certificate is issued here straight away."}
+              ],
+              "children": [
+                {"el": "a", "class": "block border-t border-border pt-4", "to": {"page": "certificate-view", "params": {"id": "$c.id"}}, "children": [
+                  {"el": "span", "class": "ds-display text-2xl text-foreground block", "text": "{$c.course}"},
+                  {"el": "span", "class": "@marginNote block mt-1", "text": "No. {$c.certificateNumber} · issued {date:$c.issuedOn}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Recent test results"},
+            {
+              "el": "each",
+              "source": {"entity": "TestAttempt", "sort": "takenAt:desc", "limit": 3},
+              "as": "t",
+              "tag": "ul",
+              "class": "mt-3",
+              "empty": [
+                {"el": "p", "class": "@marginNote mt-3", "text": "No tests taken yet. Each course ends with one, and you can retake it as often as you like."}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow py-3", "children": [
+                  {"el": "span", "class": "text-foreground", "text": "{$t.test}"},
+                  {"el": "span", "class": "ds-display text-foreground", "text": "{$t.scorePercent}%"}
+                ]}
+              ]
+            },
+            {"el": "a", "class": "@marginNote underline mt-3 inline-block", "to": "my-attempts", "text": "All results"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-course", "surface": "learn", "path": "/learn/courses/[id]", "title": "{$page.e.course}", "roles": "STUDENT", "layout": "narrow", "load": {"e": {"entity": "Enrolment", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "pageHeader", "back": {"to": "student-home", "label": "My learning"}, "title": "{$page.e.course}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.e.state", "audience": "customer"}]}
+        ]},
+        {"el": "div", "class": "flex items-center gap-6 py-6", "children": [
+          {"el": "meter", "value": "$page.e.progressPercent", "max": 100, "variant": "ring", "format": "percent", "label": "Finished", "size": "lg"},
+          {"el": "div", "children": [
+            {"el": "p", "class": "@leadLine", "text": "You are {$page.e.progressPercent}% of the way through."},
+            {"el": "p", "class": "@marginNote", "when": {"$page.e.lastLesson": {"isNull": false}}, "text": "You left off at {$page.e.lastLesson}. Started {date:$page.e.startedOn}."}
+          ]}
+        ]},
+        {"el": "section", "class": "py-6", "children": [
+          {"el": "h2", "class": "@labelPlate pb-2", "text": "Lessons"},
+          {
+            "el": "each",
+            "source": {"entity": "Lesson", "filter": {"where": {"course": "$page.e.course"}}, "sort": "position:asc", "limit": 100},
+            "as": "l",
+            "children": [
+              {"el": "a", "class": "@ruledRow hover:text-primary", "to": {"page": "lesson-page", "params": {"id": "$l.id"}}, "children": [
+                {"el": "span", "class": "ds-display text-lg", "text": "{$l.position}. {$l.title}"},
+                {"el": "span", "class": "@marginNote", "text": "Open"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "BookOpen", "title": "No lessons yet", "text": "The teacher is still writing this course. Check back soon."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "py-6", "children": [
+          {"el": "h2", "class": "@labelPlate pb-2", "text": "The course test"},
+          {
+            "el": "each",
+            "source": {"entity": "Test", "filter": {"where": {"course": "$page.e.course"}}, "limit": 10},
+            "as": "t",
+            "children": [
+              {"el": "a", "class": "@ruledRow hover:text-primary", "to": {"page": "take-test", "params": {"id": "$t.id"}}, "children": [
+                {"el": "span", "class": "ds-display text-lg", "text": "{$t.title}"},
+                {"el": "span", "class": "@marginNote", "text": "Pass mark {$t.passMarkPercent}%"}
+              ]}
+            ],
+            "empty": [{"el": "p", "class": "@marginNote", "text": "This course has no test yet."}]
+          }
+        ]},
+        {"el": "div", "class": "border-t border-border pt-6 flex flex-wrap items-center gap-4", "children": [
+          {"el": "button", "class": "@primaryAction", "action": {"transition": "enrolmentFlow.completeCourse", "record": "$page.e"}, "text": "Mark course completed", "pendingText": "Saving…"},
+          {"el": "button", "class": "@primaryAction", "action": {"transition": "enrolmentFlow.certify", "record": "$page.e"}, "text": "Claim my certificate", "pendingText": "Issuing…"},
+          {"el": "p", "class": "@marginNote", "text": "Finish every lesson to complete the course; pass its test to earn your certificate."}
+        ]}
+      ]},
+      {"id": "enrol", "surface": "learn", "path": "/learn/enrol", "title": "Enrol on a course", "roles": "STUDENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Enrol on a course", "lead": "Pick one of the academy's published courses."},
+        {"el": "form", "action": {"procedure": "enrol"}, "onDone": {"to": "student-home", "toast": "You're enrolled. Your first lesson is waiting."}, "children": [
+          {"el": "choice", "name": "course", "as": "c", "source": {"entity": "Course", "filter": {"state": ["PUBLISHED"]}, "sort": "title:asc", "limit": 100}, "option": {
+            "class": "@ruledRow cursor-pointer aria-checked:text-primary",
+            "children": [
+              {"el": "span", "class": "ds-display text-lg", "text": "{$c.title}"},
+              {"el": "span", "class": "@marginNote", "text": "{$c.teacher}"}
+            ]
+          }},
+          {"el": "error"},
+          {"el": "div", "class": "pt-8 flex flex-col gap-3", "children": [
+            {"el": "button", "class": "@primaryAction self-start", "action": "submit", "text": "Start studying", "pendingText": "Enrolling…"},
+            {"el": "p", "class": "@marginNote", "text": "The course appears in My learning straight away, ready at lesson one."}
+          ]}
+        ]}
+      ]},
+      {"id": "lesson-page", "surface": "learn", "path": "/learn/lessons/[id]", "title": "{$page.lesson.title}", "roles": "STUDENT", "layout": "wide", "load": {"lesson": {"entity": "Lesson", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "student-home", "class": "@marginNote inline-flex items-center gap-2 hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to my learning"]},
+        {"el": "header", "class": "mt-8 flex items-start gap-5", "children": [
+          {"el": "use", "view": "bookmarkRibbon"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "{$page.lesson.course} · lesson {$page.lesson.position}"},
+            {"el": "h1", "class": "ds-display text-display mt-2 leading-tight", "text": "{$page.lesson.title}"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-10", "when": {"$page.lesson.video": {"isNull": false}}, "children": [
+          {"el": "mediaPlayer", "record": "$page.lesson", "field": "video", "label": "{$page.lesson.title}"},
+          {"el": "p", "class": "@marginNote mt-3", "text": "The video picks up where you stopped last time."}
+        ]},
+        {"el": "article", "class": "mx-auto mt-12 max-w-2xl", "children": [
+          {"el": "prose", "record": "$page.lesson", "field": "content", "variant": "article"}
+        ]},
+        {"el": "section", "class": "mx-auto mt-14 max-w-2xl @ruledRow flex-col items-start md:flex-row md:items-center", "children": [
+          {"el": "p", "class": "@bodyReading", "text": "Finished reading and watching? Marking it done moves your progress on and adds 10 points to this month."},
+          {"el": "button", "class": "@primaryAction shrink-0", "action": {"procedure": "completeLesson", "record": "$page.lesson"}, "text": "Mark lesson done", "pendingText": "Saving…"}
+        ]},
+        {"el": "section", "class": "mx-auto mt-16 max-w-2xl border-t border-border pt-10", "children": [
+          {"el": "h2", "class": "ds-display text-title", "text": "Discussion"},
+          {"el": "p", "class": "@marginNote mt-1 mb-6", "text": "Ask a question or share a thought. Type @ and a teacher's name to bring them in."},
+          {"el": "each", "source": {"entity": "Comment", "filter": {"where": {"lesson": "$page.lesson"}}, "sort": "postedAt:asc", "limit": 100}, "as": "c", "empty": [{"el": "p", "class": "@marginNote", "text": "No comments yet."}], "children": [
+            {"el": "div", "class": "@ruledRow flex-col items-start", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "{datetime:$c.postedAt}"},
+              {"el": "p", "class": "@bodyReading", "text": "{$c.body}"}
+            ]}
+          ]},
+          {"el": "form", "create": "Comment", "fields": ["lesson", "body"], "initial": {"lesson": "$page.lesson"}, "class": "mt-8", "submit": "Post comment"}
+        ]}
+      ]},
+      {"id": "take-test", "surface": "learn", "path": "/learn/tests/[id]", "title": "{$page.test.title}", "roles": "STUDENT", "layout": "narrow", "load": {"test": {"entity": "Test", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-attempts", "label": "Test results"}, "eyebrow": "{$page.test.course}", "title": "{$page.test.title}", "lead": "Pass mark {$page.test.passMarkPercent}%. Your score appears as soon as you send your answers, and you can try again as often as you like."},
+        {"el": "formRenderer", "mode": "quiz", "form": "$page.test.questions", "record": "$page.test", "create": "TestAttempt", "answers": "answers", "link": "test", "score": "scorePercent", "submit": "Send my answers", "thanks": "Your answers are in.", "again": true},
+        {"el": "section", "class": "pt-12", "children": [
+          {"el": "h2", "class": "@labelPlate pb-2", "text": "Your goes at this test"},
+          {
+            "el": "each",
+            "source": {"entity": "TestAttempt", "filter": {"where": {"test": "$page.test"}}, "sort": "takenAt:desc", "limit": 20},
+            "live": 5,
+            "as": "a",
+            "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "span", "class": "@marginNote", "text": "{datetime:$a.takenAt}"},
+                {"el": "span", "class": "ds-display text-lg", "text": "{$a.scorePercent}%"},
+                {"el": "span", "when": {"$a.passed": true}, "text": "Passed"},
+                {"el": "span", "when": {"$a.passed": false}, "class": "text-muted-foreground", "text": "Not yet"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@marginNote", "text": "No attempts yet. Answer the questions above to see your score."}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "my-attempts", "surface": "learn", "path": "/learn/results", "title": "Test results", "roles": "STUDENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Test results", "lead": "Every go you have had at a course test, newest first."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "TestAttempt", "sort": "takenAt:desc"},
+          "as": "a",
+          "columns": [
+            {"label": "Test", "value": "{$a.test}"},
+            {"label": "Taken", "value": "{datetime:$a.takenAt}", "hide": "sm", "sort": "takenAt"},
+            {"label": "Score", "value": "{$a.scorePercent}%", "align": "end", "sort": "scorePercent"},
+            {"label": "Result", "value": "{$a.passed}", "align": "end"}
+          ],
+          "pageSize": 25,
+          "caption": "Your test attempts",
+          "empty": "No test results yet. Finish a course's lessons, then open its test from the course page."
+        }
+      ]},
+      {"id": "my-certificates", "surface": "learn", "path": "/learn/certificates", "title": "Certificates", "roles": "STUDENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Certificates", "lead": "Every course you have passed. Open one to print it or save it as a PDF."},
+        {"el": "div", "class": "mt-8", "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "Certificate", "sort": "issuedOn:desc"},
+            "as": "c",
+            "columns": [
+              {"label": "Course", "value": "{$c.course}"},
+              {"label": "Certificate no.", "value": "{$c.certificateNumber}", "hide": "sm"},
+              {"label": "Issued", "value": "{date:$c.issuedOn}", "align": "end"}
+            ],
+            "to": {"page": "certificate-view", "params": {"id": "$c.id"}},
+            "caption": "Your certificates",
+            "empty": "No certificates yet. Finish a course and pass its test, and your certificate appears here the same moment."
+          }
+        ]}
+      ]},
+      {"id": "certificate-view", "surface": "learn", "path": "/learn/certificates/[id]", "title": "Certificate {$page.cert.certificateNumber}", "roles": "STUDENT", "layout": "wide", "load": {"cert": {"entity": "Certificate", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-certificates", "label": "All certificates"}, "title": "Your certificate", "lead": "Print it, or choose Save as PDF in the print dialog."},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "document", "variant": "certificate", "title": "Certificate of completion", "children": [
+            {"el": "div", "class": "flex flex-col items-center text-center gap-6 py-6", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "This certifies that"},
+              {"el": "p", "class": "ds-display text-display text-foreground", "text": "{$page.cert.studentName}"},
+              {"el": "p", "class": "@bodyReading", "text": "has completed the course and passed its test"},
+              {"el": "p", "class": "ds-display text-title text-foreground", "text": "{$page.cert.course}"},
+              {"el": "use", "view": "academySeal"},
+              {"el": "p", "class": "@marginNote", "text": "Issued {date:$page.cert.issuedOn} · Certificate no. {$page.cert.certificateNumber}"},
+              {"el": "p", "class": "@marginNote", "text": "Lessonly Academy"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "when": {"$page.cert.document": {"isNull": false}}, "children": [
+          {"el": "h2", "class": "@leadLine", "text": "The certificate PDF"},
+          {"el": "p", "class": "@marginNote mt-1", "text": "The copy the academy keeps on file."},
+          {"el": "div", "class": "mt-4", "children": [
+            {"el": "pdfViewer", "record": "$page.cert", "field": "document", "label": "Certificate PDF", "height": "70vh"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-points", "surface": "learn", "path": "/learn/points", "title": "My points", "roles": "STUDENT", "layout": "wide", "view": [
+        {"el": "div", "let": {"monthStart": {"startOf": ["$now", "month"]}}, "children": [
+          {"el": "pageHeader", "title": "My points", "lead": "Ten for each lesson done, fifty for a passed test, two for a comment. The count starts fresh on the 1st."},
+          {"el": "p", "class": "@leadLine mt-6", "children": [
+            "So far this month you have ",
+            {"el": "span", "class": "ds-display text-primary", "children": [
+              {"el": "stat", "source": {"entity": "PointEntry", "range": {"days": 31, "from": "$monthStart"}}, "metric": "sum.points"}
+            ]},
+            " points."
+          ]},
+          {"el": "section", "class": "mt-10", "children": [
+            {"el": "calendar", "variant": "grid", "months": 1, "source": {"entity": "PointEntry", "sort": "earnedOn:asc"}, "date": "earnedOn", "heat": "count"}
+          ]},
+          {"el": "section", "class": "mt-16", "children": [
+            {"el": "h2", "class": "ds-display text-title mb-4", "text": "This month, entry by entry"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "PointEntry", "range": {"days": 31, "from": "$monthStart"}, "sort": "earnedOn:desc"},
+              "as": "e",
+              "caption": "Points earned this month",
+              "columns": [
+                {"label": "Date", "value": "{date:$e.earnedOn}", "sort": "earnedOn"},
+                {"label": "Reason", "value": "{$e.reason}"},
+                {"label": "Course", "value": "{$e.course}", "hide": "sm"},
+                {"label": "Points", "value": "{$e.points}", "align": "end", "total": "sum:points"}
+              ],
+              "empty": "No points yet this month. Finish a lesson to earn your first ten."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "leaderboard", "surface": "learn", "path": "/learn/leaderboard", "title": "Leaderboard", "roles": "STUDENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Leaderboard", "lead": "Points earned this calendar month. Everyone starts again on the 1st."},
+        {"el": "leaderboard", "source": {"entity": "PointEntry", "range": {"days": 31}}, "field": "points", "as": "p", "name": "{$p.student.firstName} {$p.student.lastName}", "subtitle": "{$p.reason}", "user": "student", "limit": 20, "label": "This month's leaders"}
+      ]},
+      {"id": "student-inbox", "surface": "learn", "path": "/learn/notifications", "title": "Notifications", "roles": "STUDENT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "student-profile", "surface": "learn", "path": "/learn/profile", "title": "Profile", "roles": "STUDENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Profile", "lead": "Your name as it prints on certificates, your sign-in and what we tell you about."},
+        {"el": "dl", "children": [
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@labelPlate", "text": "Name"},
+            {"el": "dd", "class": "@bodyReading", "text": "{$user.fullName}"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@labelPlate", "text": "Email"},
+            {"el": "dd", "class": "@bodyReading", "text": "{$user.email}"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "button", "action": "signOut", "class": "@ringButton", "text": "Sign out"}
+        ]}
+      ]},
+      {"id": "teacher-dashboard", "surface": "teach", "path": "/teach", "title": "Teaching today", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Teaching today", "lead": "What changed on your courses, and what is waiting for you.", "children": [{"el": "use", "view": "bookmarkRibbon"}]},
+        {"el": "p", "class": "@leadLine max-w-3xl", "children": [
+          "You have ",
+          {"el": "span", "class": "ds-display", "children": [{"el": "stat", "source": {"entity": "Course", "filter": {"state": ["DRAFT"]}}}]},
+          " courses in draft, ",
+          {"el": "span", "class": "ds-display", "children": [
+            {"el": "stat", "source": {"entity": "Course", "filter": {"state": ["IN_REVIEW"]}}}
+          ]},
+          " with the reviewer and ",
+          {"el": "span", "class": "ds-display", "children": [
+            {"el": "stat", "source": {"entity": "Course", "filter": {"state": ["PUBLISHED"]}}}
+          ]},
+          " published. ",
+          {"el": "span", "class": "ds-display", "children": [{"el": "stat", "source": {"entity": "Enrolment", "period": "7d"}}]},
+          " students started one of them this week."
+        ]},
+        {"el": "section", "class": "mt-14 border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "text-title ds-display", "text": "Sent back to you"},
+          {"el": "p", "class": "@marginNote mt-1", "text": "Drafts with a reviewer's note. Fix what it asks, then submit again."},
+          {
+            "el": "each",
+            "source": {"entity": "Course", "filter": {"state": ["DRAFT"]}, "sort": "title:asc", "limit": 20},
+            "live": 30,
+            "as": "c",
+            "tag": "div",
+            "class": "mt-4",
+            "empty": [
+              {"el": "emptyState", "icon": "BadgeCheck", "title": "Nothing sent back", "text": "Every course you submitted is with the reviewer or already published."}
+            ],
+            "children": [
+              {"el": "div", "when": {"$c.reviewNote": {"isNull": false}}, "class": "border-t border-border py-5", "children": [
+                {"el": "div", "class": "flex items-baseline justify-between gap-6", "children": [
+                  {"el": "a", "class": "ds-display text-lg hover:underline", "to": {"page": "teacher-course", "params": {"id": "$c.id"}}, "text": "{$c.title}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$c.state"}]}
+                ]},
+                {"el": "p", "class": "@marginNote mt-2 border-l-2 border-accent pl-3", "text": "{$c.reviewNote}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-14 border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "text-title ds-display", "text": "Comments on your lessons"},
+          {"el": "p", "class": "@marginNote mt-1", "text": "The latest from your students. Open a lesson to reply."},
+          {
+            "el": "each",
+            "source": {"entity": "Comment", "sort": "postedAt:desc", "limit": 6},
+            "live": 30,
+            "as": "m",
+            "tag": "div",
+            "class": "mt-4",
+            "empty": [
+              {"el": "emptyState", "icon": "MessageSquare", "title": "No comments yet", "text": "When students discuss a lesson, their comments show up here."}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "div", "class": "min-w-0", "children": [
+                  {"el": "p", "class": "@bodyReading", "text": "{$m.body}"},
+                  {"el": "p", "class": "@marginNote mt-1", "children": [
+                    "{$m.author.firstName} {$m.author.lastName} on ",
+                    {"el": "a", "class": "underline", "to": {"page": "teacher-lesson", "params": {"id": "$m.lesson.id"}}, "text": "{$m.lesson}"}
+                  ]}
+                ]},
+                {"el": "time", "class": "@marginNote shrink-0", "text": "{relative:$m.postedAt}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-14 border-t border-border pt-8 grid gap-10 md:grid-cols-2", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title ds-display", "text": "How tests are going"},
+            {"el": "p", "class": "@marginNote mt-1", "text": "Attempts on your tests that passed, and those that did not reach the pass mark."},
+            {"el": "chart", "type": "donut", "source": {"entity": "TestAttempt", "limit": 100}, "group": "passed", "field": "count", "title": "Test attempts by result"}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title ds-display", "text": "New enrolments"},
+            {"el": "p", "class": "@marginNote mt-1", "text": "Students starting your courses, week by week."},
+            {"el": "chart", "source": {"entity": "Enrolment", "limit": 100}, "field": "count", "date": "startedOn", "by": "week", "periods": 8, "mark": "line", "title": "Enrolments per week", "compare": true}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14 border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "text-title ds-display", "text": "Your courses"},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "Course", "sort": "title:asc"},
+            "as": "c",
+            "caption": "Your courses",
+            "columns": [
+              {"label": "Course", "value": "{$c.title}"},
+              {"label": "Status", "status": "$c.state", "align": "end"}
+            ],
+            "to": {"page": "teacher-course", "params": {"id": "$c.id"}},
+            "empty": "No courses yet. Start one from My courses."
+          }
+        ]}
+      ]},
+      {"id": "teacher-courses", "surface": "teach", "path": "/teach/courses", "title": "My courses", "roles": "TEACHER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Your courses and where each stands in review", "actions": [{"label": "New course", "to": "course-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "teacher-courses"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search courses", "placeholder": "Search courses"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Course", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Teacher", "value": "{$r.teacher}"},
+              {"label": "Reviewer's note", "value": "{$r.reviewNote}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "teacher-course", "params": {"id": "$r.id"}},
+            "caption": "My courses",
+            "empty": "You have no courses yet. Create your first one."
+          }
+        ]}
+      ]},
+      {"id": "course-new", "surface": "teach", "path": "/teach/courses/new", "title": "New course", "roles": "TEACHER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "teacher-courses", "label": "My courses"}, "lead": "Give the course a title, summary and cover"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Course",
+          "mode": "create",
+          "fields": ["title", "summary", "coverImage", "teacher"],
+          "onSuccess": {"page": "teacher-courses"}
+        }}
+      ]},
+      {"id": "teacher-course", "surface": "teach", "path": "/teach/courses/[id]", "title": "Course", "roles": "TEACHER", "layout": "wide", "load": {"r": {"entity": "Course", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "teacher-courses", "label": "My courses"},
+          "title": "{$page.r.title}",
+          "lead": "Lessons, tests and review status",
+          "actions": [
+            {"label": "Edit", "to": {"page": "course-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "courseFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "lessons",
+            "columns": ["title", "position"],
+            "title": "Lessons"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "tests",
+            "columns": ["title", "passMarkPercent"],
+            "title": "Tests"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "courseFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "course-edit", "surface": "teach", "path": "/teach/courses/[id]/edit", "title": "Edit course", "roles": "TEACHER", "layout": "narrow", "load": {"r": {"entity": "Course", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "teacher-courses", "label": "My courses"}, "lead": "Fix what the reviewer asked for, then resubmit"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Course",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["title", "summary", "coverImage", "teacher"],
+          "onSuccess": {"page": "teacher-courses"}
+        }}
+      ]},
+      {"id": "lesson-new", "surface": "teach", "path": "/teach/courses/[id]/lessons/new", "title": "New lesson", "roles": "TEACHER", "layout": "narrow", "load": {"course": {"entity": "Course", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "bookmarkRibbon"},
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "teacher-course", "params": {"id": "$page.course.id"}}, "label": "{$page.course.title}"},
+          "title": "New lesson",
+          "lead": "For {$page.course.title}. Students read it formatted, with the video above."
+        },
+        {"el": "form", "create": "Lesson", "class": "mt-10 flex flex-col gap-8", "initial": {"course": "$page.course.id"}, "onDone": {"to": {"page": "teacher-lesson", "params": {"id": "$result.id"}}, "toast": "Lesson saved: {$result.title}"}, "children": [
+          {"el": "field", "name": "title", "label": "Lesson title", "placeholder": "e.g. Reading a balance sheet"},
+          {"el": "field", "name": "position", "label": "Order in the course", "hint": "1 is the first lesson students open."},
+          {"el": "field", "name": "content", "label": "Lesson content", "placeholder": "Write the lesson. Use headings, bold, bullet lists and links."},
+          {"el": "field", "name": "video", "label": "Lesson video", "hint": "Optional. Students can pause and pick up where they stopped."},
+          {"el": "error"},
+          {"el": "p", "class": "@marginNote", "text": "The lesson joins the course straight away. Students see it once the course is published."},
+          {"el": "button", "action": "submit", "class": "@primaryAction self-start", "text": "Save lesson", "pendingText": "Saving…"}
+        ]}
+      ]},
+      {"id": "lesson-edit", "surface": "teach", "path": "/teach/lessons/[id]/edit", "title": "Edit lesson", "roles": "TEACHER", "layout": "narrow", "load": {"lesson": {"entity": "Lesson", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "bookmarkRibbon"},
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "teacher-lesson", "params": {"id": "$page.lesson.id"}}, "label": "Back to the lesson"},
+          "title": "{$page.lesson.title}",
+          "lead": "Changes to the text save as you write. Students see them the next time they open the lesson."
+        },
+        {"el": "richText", "record": "$page.lesson", "field": "content", "variant": "document", "label": "Lesson content", "placeholder": "Start with a heading, then write the lesson…"},
+        {"el": "div", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@leadLine", "text": "Title, video and order"},
+          {"el": "form", "edit": "$page.lesson", "fields": ["title", "video", "position"], "submit": "Save lesson", "onDone": {
+            "to": {"page": "teacher-lesson", "params": {"id": "$page.lesson.id"}},
+            "toast": "Lesson saved"
+          }},
+          {"el": "p", "class": "@marginNote mt-3", "text": "A new video replaces the old one; students resume from the start of it."}
+        ]}
+      ]},
+      {"id": "teacher-lesson", "surface": "teach", "path": "/teach/lessons/[id]", "title": "{$page.lesson.title}", "roles": "TEACHER", "layout": "narrow", "load": {"lesson": {"entity": "Lesson", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "teacher-course", "params": {"id": "$page.lesson.course.id"}}, "label": "{$page.lesson.course}"},
+          "eyebrow": "Lesson {$page.lesson.position}",
+          "title": "{$page.lesson.title}",
+          "lead": "As your students read it.",
+          "actions": [
+            {"label": "Edit lesson", "to": {"page": "lesson-edit", "params": {"id": "$page.lesson.id"}}, "icon": "PenLine", "variant": "outline"}
+          ]
+        },
+        {"el": "div", "when": {"$page.lesson.video": {"isNull": false}}, "class": "mt-8", "children": [
+          {"el": "mediaPlayer", "record": "$page.lesson", "field": "video", "label": "{$page.lesson.title}"}
+        ]},
+        {"el": "div", "class": "mt-10", "children": [
+          {"el": "prose", "record": "$page.lesson", "field": "content", "variant": "article"}
+        ]},
+        {"el": "section", "class": "mt-16 border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "text-title ds-display", "text": "Discussion"},
+          {"el": "p", "class": "@marginNote mt-1 mb-6", "text": "Reply to students here. Type @ and a colleague's name to bring them in; they get a notification."},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "lesson",
+            "include": "comments",
+            "columns": ["author", "body", "postedAt"]
+          }}
+        ]}
+      ]},
+      {"id": "teacher-tests", "surface": "teach", "path": "/teach/tests", "title": "Tests", "roles": "TEACHER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "The end-of-course tests you have written", "actions": [{"label": "New test", "to": "test-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "teacher-tests"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search tests", "placeholder": "Search tests"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Test", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Course", "value": "{$r.course}"},
+              {"label": "Pass mark %", "value": "{$r.passMarkPercent}", "hide": "sm"}
+            ],
+            "to": {"page": "teacher-test", "params": {"id": "$r.id"}},
+            "caption": "Tests",
+            "empty": "No tests yet. Add one to a course so students can earn certificates."
+          }
+        ]}
+      ]},
+      {"id": "test-new", "surface": "teach", "path": "/teach/tests/new", "title": "New test", "roles": "TEACHER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "teacher-tests", "label": "Tests"}, "lead": "Multiple choice questions and a pass mark (70% by default)"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Test",
+          "mode": "create",
+          "fields": ["title", "course", "questions", "passMarkPercent"],
+          "onSuccess": {"page": "teacher-tests"}
+        }}
+      ]},
+      {"id": "teacher-test", "surface": "teach", "path": "/teach/tests/[id]", "title": "Test", "roles": "TEACHER", "layout": "wide", "load": {"r": {"entity": "Test", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "teacher-tests", "label": "Tests"}, "title": "{$page.r.title}", "lead": "Questions and pass mark"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "teacher-attempts", "surface": "teach", "path": "/teach/results", "title": "Test results", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "How students are doing on your tests"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "TestAttempt", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Test", "value": "{$r.test}"},
+              {"label": "Taken at", "value": "{date:$r.takenAt}"},
+              {"label": "Score %", "value": "{$r.scorePercent}", "hide": "sm"},
+              {"label": "Passed", "value": "{$r.passed}", "hide": "sm"}
+            ],
+            "caption": "Test results",
+            "empty": "Nobody has taken your tests yet."
+          }
+        ]}
+      ]},
+      {"id": "teacher-progress", "surface": "teach", "path": "/teach/progress", "title": "Student progress", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Where each student is on your courses"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Enrolment", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Course", "value": "{$r.course}"},
+              {"label": "Progress %", "value": "{$r.progressPercent}"},
+              {"label": "Started on", "value": "{date:$r.startedOn}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "caption": "Student progress",
+            "empty": "No students are enrolled on your courses yet."
+          }
+        ]}
+      ]},
+      {"id": "teacher-discussions", "surface": "teach", "path": "/teach/discussions", "title": "Discussions", "roles": "TEACHER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Recent lesson comments, with your mentions highlighted"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "teacher-discussions"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search lesson comments", "placeholder": "Search lesson comments"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Comment", "sort": "postedAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Lesson", "value": "{$r.lesson}"},
+              {"label": "Body", "value": "{$r.body}"},
+              {"label": "Posted at", "value": "{date:$r.postedAt}", "hide": "sm"},
+              {"label": "Mentioned", "value": "{$r.mentioned}", "hide": "sm"}
+            ],
+            "caption": "Discussions",
+            "empty": "No comments on your lessons yet."
+          }
+        ]}
+      ]},
+      {"id": "teacher-leaderboard", "surface": "teach", "path": "/teach/leaderboard", "title": "Leaderboard", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Leaderboard", "lead": "Students ranked by points earned this month. It starts fresh on the 1st."},
+        {"el": "leaderboard", "source": {"entity": "PointEntry", "sort": "points:desc", "limit": 100}, "as": "p", "field": "points", "name": "{$p.student.firstName} {$p.student.lastName}", "subtitle": "{$p.reason}", "format": "number", "limit": 20, "label": "This month's points"},
+        {"el": "p", "class": "@marginNote mt-8", "text": "10 points for a lesson completed, 50 for a test passed, 2 for a comment (up to 10 a day)."}
+      ]},
+      {"id": "teacher-inbox", "surface": "teach", "path": "/teach/notifications", "title": "Notifications", "roles": "TEACHER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "teacher-profile", "surface": "teach", "path": "/teach/profile", "title": "Profile", "roles": "TEACHER", "layout": "narrow", "load": {"me": {"principal": "Teacher"}}, "view": [
+        {"el": "pageHeader", "title": "Profile", "lead": "Your name, sign-in email and bio. Students see your name on every course you teach."},
+        {"el": "form", "edit": "$page.me", "fields": ["fullName", "email", "bio"], "submit": "Save profile", "onDone": {"to": "teacher-profile", "toast": "Profile saved"}}
+      ]},
+      {"id": "admin-dashboard", "surface": "admin", "path": "/admin", "title": "Academy overview", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "bookmarkRibbon"},
+          {"el": "pageHeader", "eyebrow": "This week at the academy", "title": "Academy overview"}
+        ]},
+        {"el": "section", "class": "max-w-3xl py-8", "children": [
+          {"el": "p", "class": "@leadLine", "children": [
+            "Courses waiting for your review: ",
+            {"el": "stat", "source": {"entity": "Course", "filter": {"state": ["IN_REVIEW"]}}},
+            ". Students started ",
+            {"el": "stat", "source": {"entity": "Enrolment", "period": "7d"}},
+            " new enrolments in the last seven days, and ",
+            {"el": "stat", "source": {"entity": "Certificate", "period": "30d"}},
+            " certificates were issued this past month."
+          ]},
+          {"el": "p", "class": "@marginNote mt-4", "text": "Open the review queue to publish a course or send it back with a note for its teacher."},
+          {"el": "a", "to": "review-queue", "class": "@primaryAction inline-flex mt-6", "text": "Go to course review"}
+        ]},
+        {"el": "section", "class": "border-t border-border py-10", "children": [
+          {"el": "h2", "class": "text-title font-medium mb-6", "text": "Waiting in review"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Course", "filter": {"state": ["IN_REVIEW"]}, "sort": "submittedAt:asc", "limit": 10},
+            "as": "c",
+            "columns": [
+              {"label": "Course", "value": "{$c.title}"},
+              {"label": "Teacher", "value": "{$c.teacher}", "hide": "sm"},
+              {"label": "Submitted", "value": "{relative:$c.submittedAt}", "hide": "md"},
+              {"label": "State", "status": "$c.state"}
+            ],
+            "to": {"page": "admin-course", "params": {"id": "$c.id"}},
+            "empty": "Nothing is waiting. New submissions from teachers will appear here.",
+            "caption": "Courses waiting in review"
+          }
+        ]},
+        {"el": "section", "class": "border-t border-border py-10 grid gap-10 md:grid-cols-2", "children": [
+          {"el": "chart", "source": {"entity": "Enrolment", "limit": 100}, "field": "count", "date": "startedOn", "by": "week", "periods": 12, "mark": "area", "title": "New enrolments by week", "compare": true},
+          {"el": "chart", "type": "donut", "source": {"entity": "TestAttempt", "limit": 100}, "field": "count", "group": "passed", "title": "Test attempts passed and failed"}
+        ]},
+        {"el": "section", "class": "border-t border-border py-10", "children": [
+          {"el": "h2", "class": "text-title font-medium mb-2", "text": "Pass rate by test"},
+          {"el": "p", "class": "@marginNote mb-6", "text": "Passed attempts per test; compare with the attempts below to see where students struggle."},
+          {"el": "chart", "type": "bars", "source": {"entity": "TestAttempt", "filter": {"where": {"passed": true}}, "limit": 100}, "field": "count", "group": "test", "title": "Passed attempts per test"}
+        ]},
+        {"el": "section", "class": "border-t border-border py-10", "children": [
+          {"el": "chart", "source": {"entity": "Certificate", "limit": 100}, "field": "count", "date": "issuedOn", "by": "month", "periods": 6, "mark": "column", "title": "Certificates issued"}
+        ]}
+      ]},
+      {"id": "review-queue", "surface": "admin", "path": "/admin/review", "title": "Course review", "roles": "ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Courses waiting for you to publish or send back"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "review-queue"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search courses", "placeholder": "Search courses"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Course", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Teacher", "value": "{$r.teacher}"},
+              {"label": "Reviewer's note", "value": "{$r.reviewNote}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "admin-course", "params": {"id": "$r.id"}},
+            "caption": "Course review",
+            "empty": "Nothing is waiting in review."
+          }
+        ]}
+      ]},
+      {"id": "admin-course", "surface": "admin", "path": "/admin/courses/[id]", "title": "Course", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Course", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "review-queue", "label": "Course review"}, "title": "{$page.r.title}", "lead": "Read it through, then decide", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "courseFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "lessons",
+            "columns": ["title", "position"],
+            "title": "Lessons"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "tests",
+            "columns": ["title", "passMarkPercent"],
+            "title": "Tests"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "courseFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "admin-courses", "surface": "admin", "path": "/admin/courses", "title": "All courses", "roles": "ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every course in every state"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "admin-courses"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search courses", "placeholder": "Search courses"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Course", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Teacher", "value": "{$r.teacher}"},
+              {"label": "Reviewer's note", "value": "{$r.reviewNote}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "admin-course", "params": {"id": "$r.id"}},
+            "caption": "All courses",
+            "empty": "No courses exist yet."
+          }
+        ]}
+      ]},
+      {"id": "admin-teachers", "surface": "admin", "path": "/admin/teachers", "title": "Teachers", "roles": "ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "The people who publish courses"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "admin-teachers"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search teachers", "placeholder": "Search teachers"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Teacher", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [{"label": "Full name", "value": "{$r.fullName}"}, {"label": "Email", "value": "{$r.email}"}],
+            "caption": "Teachers",
+            "empty": "No teachers yet."
+          }
+        ]}
+      ]},
+      {"id": "admin-enrolments", "surface": "admin", "path": "/admin/enrolments", "title": "Enrolments", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who is on which course, and how far"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Enrolment", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Course", "value": "{$r.course}"},
+              {"label": "Progress %", "value": "{$r.progressPercent}"},
+              {"label": "Started on", "value": "{date:$r.startedOn}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "admin-enrolment", "params": {"id": "$r.id"}},
+            "caption": "Enrolments",
+            "empty": "No enrolments yet."
+          }
+        ]}
+      ]},
+      {"id": "admin-enrolment", "surface": "admin", "path": "/admin/enrolments/[id]", "title": "Enrolment", "roles": "ADMIN", "layout": "narrow", "load": {"e": {"entity": "Enrolment", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-enrolments", "label": "All enrolments"}, "title": "{$page.e.student.firstName} {$page.e.student.lastName} on {$page.e.course}", "children": [{"el": "div", "children": [{"el": "status", "value": "$page.e.state"}]}]},
+        {"el": "section", "class": "py-6", "children": [
+          {"el": "meter", "value": "$page.e.progressPercent", "max": 100, "label": "Progress through the course", "format": "percent", "tone": "primary"}
+        ]},
+        {"el": "facts", "record": "$page.e", "items": [{"label": "Student", "value": "{$page.e.student.firstName} {$page.e.student.lastName}"}], "fields": [
+          "course",
+          "startedOn",
+          "lastLesson",
+          "progressPercent",
+          "lastPositionSeconds",
+          "completedAt",
+          "certifiedAt"
+        ]},
+        {"el": "section", "class": "border-t border-border mt-8 pt-6", "children": [
+          {"el": "p", "class": "@marginNote mb-4", "text": "Mark completed once every lesson is done; certify once the student has passed the course test. Certifying issues the certificate and tells the student."},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "button", "class": "@primaryAction", "action": {"transition": "enrolmentFlow.completeCourse", "record": "$page.e"}, "text": "Mark completed", "pendingText": "Marking…", "unavailable": "disable"},
+            {"el": "button", "class": "@ringButton", "action": {"transition": "enrolmentFlow.certify", "record": "$page.e"}, "text": "Certify", "pendingText": "Certifying…", "unavailable": "disable"}
+          ]}
+        ]},
+        {"el": "section", "class": "border-t border-border mt-10 pt-6", "children": [
+          {"el": "h2", "class": "text-title font-medium mb-4", "text": "History"},
+          {"el": "block", "block": {"type": "timeline", "record": "e", "workflow": "enrolmentFlow"}}
+        ]}
+      ]},
+      {"id": "admin-attempts", "surface": "admin", "path": "/admin/results", "title": "Test results", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every test attempt"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "TestAttempt", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Test", "value": "{$r.test}"},
+              {"label": "Taken at", "value": "{date:$r.takenAt}"},
+              {"label": "Score %", "value": "{$r.scorePercent}", "hide": "sm"},
+              {"label": "Passed", "value": "{$r.passed}", "hide": "sm"}
+            ],
+            "caption": "Test results",
+            "empty": "No attempts yet."
+          }
+        ]}
+      ]},
+      {"id": "admin-certificates", "surface": "admin", "path": "/admin/certificates", "title": "Certificates", "roles": "ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every certificate issued"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "admin-certificates"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search certificates", "placeholder": "Search certificates"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Certificate", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Certificate number", "value": "{$r.certificateNumber}"},
+              {"label": "Student name", "value": "{$r.studentName}"},
+              {"label": "Course", "value": "{$r.course}", "hide": "sm"},
+              {"label": "Issued on", "value": "{date:$r.issuedOn}", "hide": "sm"}
+            ],
+            "to": {"page": "admin-certificate", "params": {"id": "$r.id"}},
+            "caption": "Certificates",
+            "empty": "No certificates issued yet."
+          }
+        ]}
+      ]},
+      {"id": "admin-certificate", "surface": "admin", "path": "/admin/certificates/[id]", "title": "Certificate {$page.c.certificateNumber}", "roles": "ADMIN", "layout": "wide", "load": {"c": {"entity": "Certificate", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-certificates", "label": "All certificates"}, "title": "Certificate {$page.c.certificateNumber}", "lead": "Issued to {$page.c.studentName} on {date:$page.c.issuedOn}"},
+        {"el": "document", "variant": "certificate", "title": "Certificate of completion", "children": [
+          {"el": "div", "class": "flex flex-col items-center text-center gap-4 py-6", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Lessonly Academy certifies that"},
+            {"el": "p", "class": "text-display font-medium", "text": "{$page.c.studentName}"},
+            {"el": "p", "class": "@bodyReading", "text": "has completed the course and passed its test"},
+            {"el": "p", "class": "text-title font-medium", "text": "{$page.c.course}"},
+            {"el": "use", "view": "academySeal"},
+            {"el": "p", "class": "@marginNote", "text": "Issued {date:$page.c.issuedOn} · Certificate number {$page.c.certificateNumber}"}
+          ]}
+        ]},
+        {"el": "section", "class": "border-t border-border mt-12 pt-8", "children": [
+          {"el": "h2", "class": "text-title font-medium mb-4", "text": "Certificate PDF"},
+          {"el": "pdfViewer", "when": {"$page.c.document": {"isNull": false}}, "record": "$page.c", "field": "document", "label": "Certificate PDF", "height": "70vh"},
+          {"el": "p", "when": {"$page.c.document": {"isNull": true}}, "class": "@marginNote mb-4", "text": "No PDF is attached yet. The printable page above is the certificate; attach a PDF here if you keep a signed copy."},
+          {"el": "fileInput", "record": "$page.c", "field": "document", "variant": "button", "label": "Attach or replace the PDF"}
+        ]}
+      ]},
+      {"id": "admin-points", "surface": "admin", "path": "/admin/points", "title": "Points log", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every points entry"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "PointEntry", "sort": "earnedOn:desc", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Reason", "value": "{$r.reason}"},
+              {"label": "Points", "value": "{$r.points}"},
+              {"label": "Course", "value": "{$r.course}", "hide": "sm"},
+              {"label": "Earned on", "value": "{date:$r.earnedOn}", "hide": "sm"}
+            ],
+            "caption": "Points log",
+            "empty": "No points earned yet."
+          }
+        ]}
+      ]},
+      {"id": "admin-leaderboard", "surface": "admin", "path": "/admin/leaderboard", "title": "Leaderboard", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "bookmarkRibbon"},
+          {"el": "pageHeader", "title": "Leaderboard", "lead": "Students ranked by the points they earned this calendar month. It starts fresh on the 1st."}
+        ]},
+        {"el": "div", "class": "py-6", "let": {"monthStart": {"startOf": ["$now", "month"]}}, "children": [
+          {
+            "el": "leaderboard",
+            "variant": "table",
+            "source": {"entity": "PointEntry", "range": {"days": 31, "from": "$monthStart"}, "limit": 100},
+            "as": "p",
+            "field": "points",
+            "name": "{$p.student.firstName} {$p.student.lastName}",
+            "user": "student",
+            "format": "number",
+            "limit": 20,
+            "label": "This month's points"
+          }
+        ]},
+        {"el": "p", "class": "@marginNote border-t border-border pt-4", "text": "Points: 10 for a lesson completed, 50 for a test passed, 2 for a comment (up to 10 a day)."},
+        {"el": "a", "to": "admin-points", "class": "@ringButton inline-flex mt-4", "text": "Open the points log"}
+      ]},
+      {"id": "admin-discussions", "surface": "admin", "path": "/admin/discussions", "title": "Discussions", "roles": "ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Recent lesson comments across courses"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "admin-discussions"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search lesson comments", "placeholder": "Search lesson comments"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Comment", "sort": "postedAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Lesson", "value": "{$r.lesson}"},
+              {"label": "Body", "value": "{$r.body}"},
+              {"label": "Posted at", "value": "{date:$r.postedAt}", "hide": "sm"},
+              {"label": "Mentioned", "value": "{$r.mentioned}", "hide": "sm"}
+            ],
+            "caption": "Discussions",
+            "empty": "No comments yet."
+          }
+        ]}
+      ]},
+      {"id": "admin-inbox", "surface": "admin", "path": "/admin/notifications", "title": "Notifications", "roles": "ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "admin-settings", "surface": "admin", "path": "/admin/settings", "title": "Settings", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "Your account in the academy office: your name and email, password, signed-in devices and how you hear about new submissions."},
+        {"el": "block", "block": {"type": "notifications", "limit": 20}}
+      ]}
+    ],
+    "views": {
+      "bookmarkRibbon": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M30 8 L66 8 L66 88 L48 72 L30 88 Z", "fill": "mark", "stroke": "foreground", "strokeWidth": 2.5, "round": true},
+          {"kind": "line", "x1": 30, "y1": 20, "x2": 66, "y2": 20, "stroke": "background", "strokeWidth": 2, "opacity": 0.6, "round": true}
+        ]}
+      ],
+      "academySeal": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 38, "fill": "primary", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 29, "fill": "none", "stroke": "primary-foreground", "strokeWidth": 2, "strokeDasharray": "3 4", "round": true},
+          {"kind": "path", "d": "M33 49 L44 60 L64 36", "fill": "none", "stroke": "primary-foreground", "strokeWidth": 5, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto w-full max-w-2xl px-6 py-24", "children": [
+        {"el": "use", "view": "bookmarkRibbon"},
+        {"el": "h1", "class": "ds-display text-display mt-6", "text": "This page isn't in the book."},
+        {"el": "p", "class": "@bodyReading mt-6 text-muted-foreground", "text": "The link may be old, or the course may have been taken down. The catalogue has every course we teach right now."},
+        {"el": "a", "to": "catalogue", "class": "inline-block mt-8 underline underline-offset-4 text-foreground", "text": "Browse the courses"}
+      ]}
+    ]
+  }
+}

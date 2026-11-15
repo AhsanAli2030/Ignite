@@ -1,0 +1,1485 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Forkful",
+      "kind": "home",
+      "about": "Magazine-style front page: big hero photo, category bar, top-rated and newest published recipes, most-cooked this week, and a call to join and post a recipe"
+    },
+    {
+      "id": "discover",
+      "surface": "site",
+      "path": "/discover",
+      "title": "Discover recipes",
+      "kind": "list",
+      "entity": "Recipe",
+      "about": "Photo grid of published recipes: search by title or tag, filter by category, total time and rating, sort by newest, top rated or most cooked",
+      "lead": "Every published recipe, ready to cook",
+      "empty": "No recipes match yet. Clear a filter or post the first one."
+    },
+    {
+      "id": "recipe",
+      "surface": "site",
+      "path": "/recipes/[id]",
+      "title": "Recipe",
+      "kind": "record",
+      "entity": "Recipe",
+      "about": "Square main photo with thumbnail row opening full screen, title with average stars, tags, ingredients, formatted method, like, save, report, print and Cook along buttons, comments with replies, and reviews with a 1-5 star input",
+      "lead": "Photos, ingredients, method and what cooks think",
+      "custom": true
+    },
+    {
+      "id": "recipe-print",
+      "surface": "site",
+      "path": "/recipes/[id]/print",
+      "title": ": recipe card",
+      "kind": "record",
+      "entity": "Recipe",
+      "about": "Printable card with only title, one photo, ingredients and numbered steps; no comments, reviews or buttons; fits one page",
+      "lead": "A clean one-page card",
+      "custom": true
+    },
+    {
+      "id": "cooks",
+      "surface": "site",
+      "path": "/cooks",
+      "title": "Cooks",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "Directory of cooks with photo, name and bio, searchable by name",
+      "lead": "The home cooks behind the recipes",
+      "empty": "No cooks have set up a page yet."
+    },
+    {
+      "id": "cook-profile",
+      "surface": "site",
+      "path": "/cooks/[id]",
+      "title": "Cook profile",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "A cook's photo, bio, published recipes and a follow button",
+      "lead": "A cook's page",
+      "custom": true
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password; demo accounts for Maya and Tom; photo of a laden table beside the form"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Join Forkful",
+      "kind": "auth",
+      "about": "Create a member account with a display name, then start posting and cooking along"
+    },
+    {
+      "id": "kitchen-today",
+      "surface": "kitchen",
+      "path": "/kitchen",
+      "title": "Kitchen today",
+      "kind": "dashboard",
+      "about": "KPIs and charts for the signed-in person: for members my recipes, average rating, likes and cook sessions over time; for moderators and admins open reports and recipes hidden pending review"
+    },
+    {
+      "id": "home-feed",
+      "surface": "kitchen",
+      "path": "/kitchen/feed",
+      "title": "Home feed",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Recipe",
+      "about": "Published recipes from cooks I follow, newest first, loading more on scroll, each with a like button and comment count",
+      "lead": "New recipes from cooks you follow",
+      "empty": "Follow a few cooks and their new recipes will show up here.",
+      "custom": true
+    },
+    {
+      "id": "cook-along",
+      "surface": "kitchen",
+      "path": "/kitchen/cook/[id]",
+      "title": "Cook along:",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Recipe",
+      "about": "Full-screen walk through ingredients then numbered steps; each step has a timer button using its step timer that counts down on screen; starts a cook session and marks it finished on the last step",
+      "lead": "Step by step, hands free",
+      "custom": true
+    },
+    {
+      "id": "new-recipe",
+      "surface": "kitchen",
+      "path": "/kitchen/recipes/new",
+      "title": "Post a recipe",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "Recipe",
+      "about": "Form with square-cropped main photo, title, category, times, servings, ingredient lines, tags as chips and rich-text method; saves as draft, then publish",
+      "lead": "Share a dish with the community",
+      "custom": true
+    },
+    {
+      "id": "edit-recipe",
+      "surface": "kitchen",
+      "path": "/kitchen/recipes/[id]/edit",
+      "title": "Edit",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "Recipe",
+      "about": "Edit my own recipe, publish or move it back to draft; for a hidden recipe, edit and add a note to the moderator",
+      "lead": "Change your recipe"
+    },
+    {
+      "id": "my-kitchen",
+      "surface": "kitchen",
+      "path": "/kitchen/recipes",
+      "title": "My kitchen",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Recipe",
+      "about": "My recipes with state, rating, likes and cook counts, with filters by state; open, edit or publish",
+      "lead": "Your recipes in every state",
+      "empty": "You haven't posted anything yet. Post your first recipe."
+    },
+    {
+      "id": "favourites",
+      "surface": "kitchen",
+      "path": "/kitchen/favourites",
+      "title": "Saved recipes",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Favourite",
+      "about": "My saved recipes with photo, date saved and my personal note",
+      "lead": "Recipes you saved to cook later",
+      "empty": "Nothing saved yet. Tap save on any recipe."
+    },
+    {
+      "id": "favourite",
+      "surface": "kitchen",
+      "path": "/kitchen/favourites/[id]",
+      "title": "Saved:",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Favourite",
+      "about": "A saved recipe with the date saved and an editable personal note",
+      "lead": "Your note on a saved recipe"
+    },
+    {
+      "id": "following",
+      "surface": "kitchen",
+      "path": "/kitchen/following",
+      "title": "Following",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Follow",
+      "about": "Cooks I follow with date followed and the new-recipe alert switch",
+      "lead": "Cooks whose recipes you follow",
+      "empty": "You aren't following anyone yet. Visit a cook's page to follow."
+    },
+    {
+      "id": "follow",
+      "surface": "kitchen",
+      "path": "/kitchen/following/[id]",
+      "title": "Following",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Follow",
+      "about": "One followed cook with the switch for alerts on new recipes and an unfollow action",
+      "lead": "Alerts for this cook"
+    },
+    {
+      "id": "my-reviews",
+      "surface": "kitchen",
+      "path": "/kitchen/reviews",
+      "title": "My reviews",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Review",
+      "about": "Reviews I wrote with stars, comment and attempt photo; also replies on reviews of my own recipes",
+      "lead": "Ratings you've left on recipes",
+      "empty": "You haven't reviewed a recipe yet. Cook one and tell us how it went."
+    },
+    {
+      "id": "review-new",
+      "surface": "kitchen",
+      "path": "/kitchen/reviews/new",
+      "title": "Review a recipe",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "Review",
+      "about": "Pick 1-5 stars, add a comment and a square-cropped photo of your attempt; one review per recipe and not your own",
+      "lead": "Rate it and show your attempt"
+    },
+    {
+      "id": "review-reply",
+      "surface": "kitchen",
+      "path": "/kitchen/reviews/[id]",
+      "title": "Review of",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Review",
+      "about": "A review with stars, comment and photo; the recipe's author can add one public reply",
+      "lead": "A review and your reply"
+    },
+    {
+      "id": "recipe-ingredients",
+      "surface": "kitchen",
+      "path": "/kitchen/recipes/[id]/ingredients",
+      "title": "Ingredients ·",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Ingredient",
+      "about": "Ingredient lines of one of my recipes with quantity, unit and note; reorder, add or remove",
+      "lead": "The ingredient lines of this recipe",
+      "empty": "No ingredients yet. A recipe needs at least one to publish."
+    },
+    {
+      "id": "ingredient-new",
+      "surface": "kitchen",
+      "path": "/kitchen/recipes/[id]/ingredients/new",
+      "title": "Add ingredient",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "Ingredient",
+      "about": "Add or edit an ingredient with name, quantity, unit and note",
+      "lead": "One line of the shopping list"
+    },
+    {
+      "id": "recipe-photos",
+      "surface": "kitchen",
+      "path": "/kitchen/recipes/[id]/photos",
+      "title": "Photos of",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "RecipePhoto",
+      "about": "Extra photos of my recipe in order with captions; the main photo comes first",
+      "lead": "The thumbnail row on your recipe page",
+      "empty": "No extra photos yet. Add some to show the dish from every angle."
+    },
+    {
+      "id": "photo-new",
+      "surface": "kitchen",
+      "path": "/kitchen/recipes/[id]/photos/new",
+      "title": "Add photo",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "RecipePhoto",
+      "about": "Upload a photo, crop to a square, set its order and caption",
+      "lead": "Crop to a square and save"
+    },
+    {
+      "id": "recipe-timers",
+      "surface": "kitchen",
+      "path": "/kitchen/recipes/[id]/timers",
+      "title": "Step timers ·",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "StepTimer",
+      "about": "Timers of my recipe by step with duration and whether detected automatically; change, remove or add",
+      "lead": "Countdowns used in cook-along",
+      "empty": "No timers yet. Steps that mention a time get one when the method is saved."
+    },
+    {
+      "id": "timer-edit",
+      "surface": "kitchen",
+      "path": "/kitchen/recipes/[id]/timers/new",
+      "title": "Add a step timer",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "StepTimer",
+      "about": "Set the step number and duration in seconds for a timer",
+      "lead": "Set how long a step takes"
+    },
+    {
+      "id": "cook-history",
+      "surface": "kitchen",
+      "path": "/kitchen/cooked",
+      "title": "Cooked so far",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "CookSession",
+      "about": "My cook sessions with recipe, start time and whether I reached the last step",
+      "lead": "Every time you cooked along",
+      "empty": "You haven't cooked along yet. Open a recipe and press Cook along."
+    },
+    {
+      "id": "cook-session",
+      "surface": "kitchen",
+      "path": "/kitchen/cooked/[id]",
+      "title": "Cooked:",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "CookSession",
+      "about": "One cook session with recipe, start and whether finished, with a link to cook it again or review it",
+      "lead": "One cook-along"
+    },
+    {
+      "id": "my-comments",
+      "surface": "kitchen",
+      "path": "/kitchen/comments",
+      "title": "My comments",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Comment",
+      "about": "Comments I posted and replies to them, with the recipe they're under",
+      "lead": "What you've said under recipes",
+      "empty": "You haven't commented yet."
+    },
+    {
+      "id": "comment-new",
+      "surface": "kitchen",
+      "path": "/kitchen/comments/new",
+      "title": "Write a comment",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "Comment",
+      "about": "Write a comment or reply on a recipe",
+      "lead": "Join the conversation"
+    },
+    {
+      "id": "my-likes",
+      "surface": "kitchen",
+      "path": "/kitchen/likes",
+      "title": "Liked",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Like",
+      "about": "Likes I gave to recipes and comments with date",
+      "lead": "Recipes and comments you've liked",
+      "empty": "Nothing liked yet."
+    },
+    {
+      "id": "like",
+      "surface": "kitchen",
+      "path": "/kitchen/likes/[id]",
+      "title": "Like",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Like",
+      "about": "One like with its recipe or comment and date, with an unlike action",
+      "lead": "A like you gave"
+    },
+    {
+      "id": "report-new",
+      "surface": "kitchen",
+      "path": "/kitchen/report/new",
+      "title": "Report",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "Report",
+      "about": "Report a recipe or review with a reason and details; once per recipe per member",
+      "lead": "Tell moderators what's wrong"
+    },
+    {
+      "id": "my-reports",
+      "surface": "kitchen",
+      "path": "/kitchen/reports",
+      "title": "My reports",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Report",
+      "about": "Reports I submitted with reason, state and the moderator's decision",
+      "lead": "Reports you've sent and how they ended",
+      "empty": "You haven't reported anything."
+    },
+    {
+      "id": "profile",
+      "surface": "kitchen",
+      "path": "/kitchen/profile",
+      "title": "My cook page",
+      "roles": "MEMBER",
+      "kind": "settings",
+      "entity": "MemberProfile",
+      "about": "Edit display name, about me and photo",
+      "lead": "How other cooks see you"
+    },
+    {
+      "id": "notifications",
+      "surface": "kitchen",
+      "path": "/kitchen/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Likes, comments, reviews, moderation decisions and new recipes from cooks I follow"
+    },
+    {
+      "id": "mod-dashboard",
+      "surface": "console",
+      "path": "/moderation",
+      "title": "Moderation desk",
+      "roles": "MODERATOR|ADMIN",
+      "kind": "dashboard",
+      "about": "KPIs and charts: open reports, recipes hidden pending review, reports by reason and by week, newly posted recipes"
+    },
+    {
+      "id": "report-queue",
+      "surface": "console",
+      "path": "/moderation/reports",
+      "title": "Report queue",
+      "roles": "MODERATOR|ADMIN",
+      "kind": "list",
+      "entity": "Report",
+      "about": "Open reports first with the recipe or review reported, reason and reporter; filter by state and reason; open one",
+      "lead": "Reports waiting for a decision",
+      "empty": "The queue is clear. Nothing has been reported."
+    },
+    {
+      "id": "report",
+      "surface": "console",
+      "path": "/moderation/reports/[id]",
+      "title": "Report on",
+      "roles": "MODERATOR|ADMIN",
+      "kind": "record",
+      "entity": "Report",
+      "about": "The report with the recipe or review in question beside it; uphold or dismiss with a required note",
+      "lead": "Judge the report",
+      "custom": true
+    },
+    {
+      "id": "mod-recipes",
+      "surface": "console",
+      "path": "/moderation/recipes",
+      "title": "Recipes",
+      "roles": "MODERATOR|ADMIN",
+      "kind": "list",
+      "entity": "Recipe",
+      "about": "Recipes by state with report count and author's note; filter hidden pending review; open one",
+      "lead": "Every recipe, hidden ones first",
+      "empty": "No recipes yet."
+    },
+    {
+      "id": "mod-recipe",
+      "surface": "console",
+      "path": "/moderation/recipes/[id]",
+      "title": "Recipe",
+      "roles": "MODERATOR|ADMIN",
+      "kind": "record",
+      "entity": "Recipe",
+      "about": "Recipe with ingredients, method, author's note and its reports; restore or remove with a required note",
+      "lead": "Look closely, then restore or remove"
+    },
+    {
+      "id": "mod-reviews",
+      "surface": "console",
+      "path": "/moderation/reviews",
+      "title": "Reviews",
+      "roles": "MODERATOR|ADMIN",
+      "kind": "list",
+      "entity": "Review",
+      "about": "All reviews with recipe, stars and removed flag; search and filter by rating",
+      "lead": "Reviews across all recipes",
+      "empty": "No reviews yet."
+    },
+    {
+      "id": "mod-review",
+      "surface": "console",
+      "path": "/moderation/reviews/[id]",
+      "title": "Review",
+      "roles": "MODERATOR|ADMIN",
+      "kind": "record",
+      "entity": "Review",
+      "about": "A review with comment, photo, author reply and any reports against it",
+      "lead": "A review and its reports"
+    },
+    {
+      "id": "mod-members",
+      "surface": "console",
+      "path": "/moderation/members",
+      "title": "Members",
+      "roles": "MODERATOR|ADMIN",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "Cook pages with name and bio; search by name; open one",
+      "lead": "Everyone who cooks here",
+      "empty": "No members yet."
+    },
+    {
+      "id": "mod-comments",
+      "surface": "console",
+      "path": "/moderation/comments",
+      "title": "Comments",
+      "roles": "MODERATOR|ADMIN",
+      "kind": "list",
+      "entity": "Comment",
+      "about": "Latest comments with author and recipe; search text",
+      "lead": "Recent comments on recipes",
+      "empty": "No comments yet."
+    },
+    {
+      "id": "weekly-summary",
+      "surface": "console",
+      "path": "/moderation/weekly",
+      "title": "Weekly summary",
+      "roles": "MODERATOR|ADMIN",
+      "kind": "dashboard",
+      "about": "Reports opened, upheld and dismissed this week, top-rated recipes of the week and most-cooked recipes of the week",
+      "custom": true
+    },
+    {
+      "id": "mod-inbox",
+      "surface": "console",
+      "path": "/moderation/notifications",
+      "title": "Notifications",
+      "roles": "MODERATOR|ADMIN",
+      "kind": "inbox",
+      "about": "Auto-hidden recipes, author notes asking for another look and the weekly summary"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "kitchen": {
+      "layout": "account",
+      "access": "MEMBER|MODERATOR|ADMIN",
+      "basePath": "/kitchen",
+      "home": "kitchen-today",
+      "menu": "kitchen"
+    },
+    "console": {
+      "layout": "console",
+      "access": "MODERATOR|ADMIN",
+      "basePath": "/moderation",
+      "home": "mod-dashboard",
+      "menu": "console"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Discover",
+        "page": "discover"
+      },
+      {
+        "label": "Cooks",
+        "page": "cooks"
+      }
+    ],
+    "search": {
+      "page": "discover",
+      "param": "q",
+      "placeholder": "Search recipes or tags"
+    },
+    "notifications": {
+      "roles": "MEMBER|MODERATOR|ADMIN",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "ChefHat"
+        }
+      ],
+      "byRole": {
+        "MEMBER": [
+          {
+            "label": "Your feed",
+            "page": "home-feed",
+            "icon": "Newspaper"
+          },
+          {
+            "label": "My kitchen",
+            "page": "my-kitchen",
+            "icon": "CookingPot"
+          },
+          {
+            "label": "Saved recipes",
+            "page": "favourites",
+            "icon": "Bookmark"
+          },
+          {
+            "label": "My cook page",
+            "page": "profile",
+            "icon": "Soup"
+          }
+        ],
+        "MODERATOR": [
+          {
+            "label": "Moderation desk",
+            "page": "mod-dashboard",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "Report queue",
+            "page": "report-queue",
+            "icon": "Flag"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Moderation desk",
+            "page": "mod-dashboard",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "Kitchen today",
+            "page": "kitchen-today",
+            "icon": "UtensilsCrossed"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Forkful",
+    "about": "A community of home cooks sharing recipes, rating them and cooking along.",
+    "columns": [
+      {
+        "title": "Cook",
+        "links": [
+          {
+            "label": "Discover recipes",
+            "page": "discover"
+          },
+          {
+            "label": "Meet the cooks",
+            "page": "cooks"
+          }
+        ]
+      },
+      {
+        "title": "Join",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Create an account",
+            "page": "join"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "kitchen": [
+      {
+        "label": "Cook",
+        "items": [
+          {
+            "label": "Kitchen today",
+            "page": "kitchen-today",
+            "icon": "UtensilsCrossed"
+          },
+          {
+            "label": "Home feed",
+            "page": "home-feed",
+            "icon": "Newspaper",
+            "roles": "MEMBER"
+          },
+          {
+            "label": "Post a recipe",
+            "page": "new-recipe",
+            "icon": "PlusCircle",
+            "roles": "MEMBER"
+          },
+          {
+            "label": "My kitchen",
+            "page": "my-kitchen",
+            "icon": "CookingPot",
+            "roles": "MEMBER"
+          },
+          {
+            "label": "Cooked so far",
+            "page": "cook-history",
+            "icon": "Timer",
+            "roles": "MEMBER"
+          }
+        ]
+      },
+      {
+        "label": "Collection",
+        "items": [
+          {
+            "label": "Saved recipes",
+            "page": "favourites",
+            "icon": "Bookmark",
+            "roles": "MEMBER"
+          },
+          {
+            "label": "Following",
+            "page": "following",
+            "icon": "UserPlus",
+            "roles": "MEMBER"
+          },
+          {
+            "label": "My reviews",
+            "page": "my-reviews",
+            "icon": "Star",
+            "roles": "MEMBER"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My cook page",
+            "page": "profile",
+            "icon": "Soup",
+            "roles": "MEMBER"
+          },
+          {
+            "label": "My reports",
+            "page": "my-reports",
+            "icon": "Flag",
+            "roles": "MEMBER"
+          }
+        ]
+      }
+    ],
+    "console": [
+      {
+        "label": "Moderation",
+        "items": [
+          {
+            "label": "Moderation desk",
+            "page": "mod-dashboard",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "Report queue",
+            "page": "report-queue",
+            "icon": "Flag",
+            "badge": {
+              "entity": "Report",
+              "states": [
+                "OPEN"
+              ]
+            }
+          },
+          {
+            "label": "Recipes",
+            "page": "mod-recipes",
+            "icon": "CookingPot",
+            "badge": {
+              "entity": "Recipe",
+              "states": [
+                "HIDDEN"
+              ]
+            }
+          },
+          {
+            "label": "Reviews",
+            "page": "mod-reviews",
+            "icon": "Star"
+          },
+          {
+            "label": "Comments",
+            "page": "mod-comments",
+            "icon": "MessageSquare"
+          }
+        ]
+      },
+      {
+        "label": "Community",
+        "items": [
+          {
+            "label": "Members",
+            "page": "mod-members",
+            "icon": "Users"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "weekly-summary",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Notifications",
+            "page": "mod-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Recipe": {
+        "name": "Recipe",
+        "plural": "Recipes",
+        "icon": "CookingPot"
+      },
+      "Ingredient": {
+        "name": "Ingredient",
+        "plural": "Ingredients",
+        "icon": "Carrot"
+      },
+      "Review": {
+        "name": "Review",
+        "plural": "Reviews",
+        "icon": "Star"
+      },
+      "Favourite": {
+        "name": "Saved recipe",
+        "plural": "Saved recipes",
+        "icon": "Bookmark"
+      },
+      "Report": {
+        "name": "Report",
+        "plural": "Reports",
+        "icon": "Flag"
+      },
+      "MemberProfile": {
+        "name": "Cook",
+        "plural": "Cooks",
+        "icon": "ChefHat"
+      },
+      "Follow": {
+        "name": "Follow",
+        "plural": "Following",
+        "icon": "UserPlus"
+      },
+      "Comment": {
+        "name": "Comment",
+        "plural": "Comments",
+        "icon": "MessageCircle"
+      },
+      "Like": {
+        "name": "Like",
+        "plural": "Likes",
+        "icon": "Heart"
+      },
+      "RecipePhoto": {
+        "name": "Photo",
+        "plural": "Photos",
+        "icon": "Camera"
+      },
+      "StepTimer": {
+        "name": "Step timer",
+        "plural": "Step timers",
+        "icon": "Timer"
+      },
+      "CookSession": {
+        "name": "Cook session",
+        "plural": "Cook sessions",
+        "icon": "Flame"
+      }
+    },
+    "states": {
+      "recipeFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "PUBLISHED": {
+          "text": "Published",
+          "tone": "success",
+          "icon": "BookOpenCheck"
+        },
+        "HIDDEN": {
+          "text": "Hidden pending review",
+          "tone": "warning",
+          "icon": "EyeOff"
+        },
+        "REMOVED": {
+          "text": "Removed",
+          "tone": "danger",
+          "icon": "Trash2"
+        }
+      },
+      "reportFlow": {
+        "OPEN": {
+          "text": "Open",
+          "tone": "warning",
+          "icon": "Flag"
+        },
+        "UPHELD": {
+          "text": "Upheld",
+          "tone": "danger",
+          "icon": "Gavel"
+        },
+        "DISMISSED": {
+          "text": "Dismissed",
+          "tone": "neutral",
+          "icon": "CircleOff"
+        }
+      }
+    },
+    "enums": {
+      "Recipe.category": {
+        "BREAKFAST": {
+          "text": "Breakfast",
+          "icon": "Egg"
+        },
+        "STARTER": {
+          "text": "Starter",
+          "icon": "Salad"
+        },
+        "MAIN": {
+          "text": "Main",
+          "icon": "UtensilsCrossed"
+        },
+        "SIDE": {
+          "text": "Side",
+          "icon": "Wheat"
+        },
+        "DESSERT": {
+          "text": "Dessert",
+          "icon": "IceCreamCone"
+        },
+        "BAKING": {
+          "text": "Baking",
+          "icon": "Croissant"
+        },
+        "DRINK": {
+          "text": "Drink",
+          "icon": "CupSoda"
+        },
+        "SNACK": {
+          "text": "Snack",
+          "icon": "Cookie"
+        }
+      },
+      "Report.reason": {
+        "SPAM": {
+          "text": "Spam"
+        },
+        "OFFENSIVE": {
+          "text": "Offensive"
+        },
+        "COPIED_FROM_ELSEWHERE": {
+          "text": "Copied from elsewhere"
+        },
+        "UNSAFE_ADVICE": {
+          "text": "Unsafe advice"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      },
+      "Ingredient.unit": {
+        "G": {
+          "text": "g"
+        },
+        "KG": {
+          "text": "kg"
+        },
+        "ML": {
+          "text": "ml"
+        },
+        "L": {
+          "text": "l"
+        },
+        "TSP": {
+          "text": "tsp"
+        },
+        "TBSP": {
+          "text": "tbsp"
+        },
+        "CUP": {
+          "text": "cup"
+        },
+        "PIECE": {
+          "text": "piece"
+        },
+        "PINCH": {
+          "text": "pinch"
+        }
+      }
+    },
+    "fields": {
+      "Recipe.prepMinutes": "Prep time (minutes)",
+      "Recipe.cookMinutes": "Cook time (minutes)",
+      "Recipe.moderatorNote": "Note to moderator",
+      "Recipe.averageRating": "Average rating",
+      "Review.authorReply": "Author's reply",
+      "Follow.notifyNewRecipes": "Alert me to new recipes",
+      "Report.decisionNote": "Moderator note"
+    },
+    "formats": {
+      "Recipe.photo": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      },
+      "Review.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "RecipePhoto.image": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "MemberProfile.avatar": {
+        "avatar": true
+      },
+      "Recipe.author": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "MEMBER": "home-feed",
+      "MODERATOR": "report-queue",
+      "ADMIN": "mod-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "MemberProfile": {
+      "api": {
+        "list": "MEMBER|MODERATOR|ADMIN",
+        "detail": "MEMBER|MODERATOR|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "avatar",
+          "displayName",
+          "bio"
+        ],
+        "form": [
+          "user",
+          "displayName",
+          "bio",
+          "avatar"
+        ],
+        "search": [
+          "displayName",
+          "bio"
+        ],
+        "public": [
+          "displayName",
+          "bio",
+          "avatar"
+        ]
+      },
+      "detail": {
+        "include": {
+          "recipes": [
+            "title",
+            "photo",
+            "category",
+            "averageRating"
+          ]
+        }
+      }
+    },
+    "Recipe": {
+      "api": {
+        "list": "MEMBER|MODERATOR|ADMIN",
+        "detail": "MEMBER|MODERATOR|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|MODERATOR|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "title",
+          "author",
+          "category",
+          "prepMinutes",
+          "cookMinutes",
+          "averageRating",
+          "likeCount",
+          "cookCount"
+        ],
+        "form": [
+          "author",
+          "title",
+          "summary",
+          "photo",
+          "category",
+          "prepMinutes",
+          "cookMinutes",
+          "servings",
+          "method",
+          "tags",
+          "moderatorNote"
+        ],
+        "search": [
+          "title",
+          "tags",
+          "summary"
+        ],
+        "public": [
+          "title",
+          "summary",
+          "photo",
+          "category",
+          "prepMinutes",
+          "cookMinutes",
+          "servings",
+          "method",
+          "tags",
+          "author",
+          "averageRating",
+          "reviewCount",
+          "likeCount",
+          "cookCount",
+          "publishedAt",
+          "code"
+        ],
+        "publicKey": "code",
+        "filters": {
+          "minRating": {
+            "field": "averageRating",
+            "op": "gte"
+          },
+          "maxPrep": {
+            "field": "prepMinutes",
+            "op": "lte"
+          },
+          "maxCook": {
+            "field": "cookMinutes",
+            "op": "lte"
+          },
+          "categories": {
+            "field": "category",
+            "op": "in"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "PUBLISHED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "ingredients": [
+            "name",
+            "quantity",
+            "unit",
+            "note"
+          ],
+          "photos": [
+            "image",
+            "position",
+            "caption"
+          ],
+          "timers": [
+            "stepNumber",
+            "seconds"
+          ],
+          "reviews": [
+            "reviewer",
+            "rating",
+            "comment",
+            "photo",
+            "authorReply"
+          ],
+          "comments": [
+            "author",
+            "body",
+            "postedOn",
+            "replyTo"
+          ]
+        }
+      }
+    },
+    "Ingredient": {
+      "api": {
+        "list": "MEMBER|MODERATOR|ADMIN",
+        "detail": "MEMBER|MODERATOR|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN",
+        "delete": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "quantity",
+          "unit",
+          "note"
+        ],
+        "form": [
+          "recipe",
+          "name",
+          "quantity",
+          "unit",
+          "note",
+          "position"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "recipe",
+          "name",
+          "quantity",
+          "unit",
+          "note",
+          "position"
+        ]
+      }
+    },
+    "Review": {
+      "api": {
+        "list": "MEMBER|MODERATOR|ADMIN",
+        "detail": "MEMBER|MODERATOR|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "recipe",
+          "reviewer",
+          "rating",
+          "comment",
+          "photo"
+        ],
+        "form": [
+          "recipe",
+          "reviewer",
+          "rating",
+          "comment",
+          "photo",
+          "authorReply"
+        ],
+        "search": [
+          "comment"
+        ],
+        "public": [
+          "recipe",
+          "reviewer",
+          "rating",
+          "comment",
+          "photo",
+          "authorReply"
+        ],
+        "filters": {
+          "minRating": {
+            "field": "rating",
+            "op": "gte"
+          }
+        }
+      }
+    },
+    "Favourite": {
+      "api": {
+        "list": "MEMBER|ADMIN",
+        "detail": "MEMBER|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN",
+        "delete": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "recipe",
+          "savedOn",
+          "note"
+        ],
+        "form": [
+          "recipe",
+          "note"
+        ],
+        "search": [
+          "note"
+        ]
+      }
+    },
+    "Follow": {
+      "api": {
+        "list": "MEMBER|ADMIN",
+        "detail": "MEMBER|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN",
+        "delete": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "followed",
+          "followedOn",
+          "notifyNewRecipes"
+        ],
+        "form": [
+          "follower",
+          "followed",
+          "notifyNewRecipes"
+        ],
+        "search": []
+      }
+    },
+    "Comment": {
+      "api": {
+        "list": "MEMBER|MODERATOR|ADMIN",
+        "detail": "MEMBER|MODERATOR|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN",
+        "delete": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "recipe",
+          "author",
+          "body",
+          "postedOn"
+        ],
+        "form": [
+          "recipe",
+          "author",
+          "body",
+          "replyTo"
+        ],
+        "search": [
+          "body"
+        ],
+        "public": [
+          "recipe",
+          "author",
+          "body",
+          "postedOn",
+          "replyTo"
+        ]
+      }
+    },
+    "RecipePhoto": {
+      "api": {
+        "list": "MEMBER|MODERATOR|ADMIN",
+        "detail": "MEMBER|MODERATOR|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN",
+        "delete": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "image",
+          "position",
+          "caption"
+        ],
+        "form": [
+          "recipe",
+          "image",
+          "position",
+          "caption"
+        ],
+        "search": [
+          "caption"
+        ],
+        "public": [
+          "recipe",
+          "image",
+          "position",
+          "caption"
+        ]
+      }
+    },
+    "StepTimer": {
+      "api": {
+        "list": "MEMBER|MODERATOR|ADMIN",
+        "detail": "MEMBER|MODERATOR|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN",
+        "delete": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "stepNumber",
+          "seconds",
+          "autoDetected"
+        ],
+        "form": [
+          "recipe",
+          "stepNumber",
+          "seconds"
+        ],
+        "search": []
+      }
+    },
+    "CookSession": {
+      "api": {
+        "list": "MEMBER|MODERATOR|ADMIN",
+        "detail": "MEMBER|MODERATOR|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "recipe",
+          "startedOn",
+          "finished"
+        ],
+        "form": [
+          "recipe",
+          "finished"
+        ],
+        "search": []
+      }
+    },
+    "Report": {
+      "api": {
+        "list": "MEMBER|MODERATOR|ADMIN",
+        "detail": "MEMBER|MODERATOR|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "update": "MODERATOR|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "recipe",
+          "review",
+          "reason",
+          "reporter",
+          "decisionNote"
+        ],
+        "form": [
+          "recipe",
+          "review",
+          "reason",
+          "details"
+        ],
+        "search": [
+          "details"
+        ],
+        "filters": {
+          "reasons": {
+            "field": "reason",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "Like": {
+      "api": {
+        "list": "MEMBER|ADMIN",
+        "detail": "MEMBER|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "delete": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "recipe",
+          "comment",
+          "likedOn"
+        ],
+        "form": [
+          "recipe",
+          "member",
+          "comment"
+        ],
+        "search": []
+      }
+    }
+  }
+}

@@ -1,0 +1,1417 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Matchday League",
+      "kind": "home",
+      "about": "Opens with a stories-style row of round highlights (today's approved results and approved match photos, newest first, hidden when none), then next fixtures, latest results and the top of the table",
+      "custom": true
+    },
+    {
+      "id": "season",
+      "surface": "site",
+      "path": "/season",
+      "title": "Season at a glance",
+      "kind": "dashboard",
+      "about": "KPIs for approved matches, goals scored and top of the table, a chart of goals per match week and the cup stage reached",
+      "custom": true
+    },
+    {
+      "id": "table",
+      "surface": "site",
+      "path": "/table",
+      "title": "League table",
+      "kind": "list",
+      "entity": "LeagueStanding",
+      "about": "Ranked standings with played, won, drawn, lost, goals for and against, goal difference and points; click a club to open its page",
+      "lead": "Every club ranked by points, then goal difference, then goals scored",
+      "empty": "No approved results yet, so the table is empty. It fills in as the organiser approves results."
+    },
+    {
+      "id": "results",
+      "surface": "site",
+      "path": "/results",
+      "title": "Fixtures and results",
+      "kind": "list",
+      "entity": "Fixture",
+      "about": "Public list of fixtures with kick-off, venue and score once approved; filter by state, search by team, open one",
+      "lead": "Every league match, upcoming and played",
+      "empty": "No fixtures are published yet. Check back once the organiser sets the schedule."
+    },
+    {
+      "id": "match",
+      "surface": "site",
+      "path": "/matches/[id]",
+      "title": "v",
+      "kind": "record",
+      "entity": "Fixture",
+      "about": "Fixture details, approved result and the gallery of approved match photos; tapping a photo opens it full screen in a viewer",
+      "lead": "Teams, kick-off, result and photos from this match"
+    },
+    {
+      "id": "cup",
+      "surface": "site",
+      "path": "/cup",
+      "title": "Cup bracket",
+      "kind": "list",
+      "entity": "CupMatch",
+      "about": "Knockout bracket from Round of 16 to the Final; winners (or penalty winners) appear in the next round once approved",
+      "lead": "The knockout bracket, filling in as results are approved",
+      "empty": "The cup draw has not been made yet.",
+      "custom": true
+    },
+    {
+      "id": "clubs",
+      "surface": "site",
+      "path": "/clubs",
+      "title": "Clubs",
+      "kind": "list",
+      "entity": "Team",
+      "about": "All clubs with home ground; search by name and open a club page",
+      "lead": "The sixteen clubs of the league",
+      "empty": "No clubs have been added yet."
+    },
+    {
+      "id": "team-page",
+      "surface": "site",
+      "path": "/clubs/[id]",
+      "title": "Club page",
+      "kind": "record",
+      "entity": "Team",
+      "about": "Club details, squad list, recent results and a line chart of league position week by week from the stored weekly standings",
+      "lead": "Squad, recent results and the season so far",
+      "custom": true
+    },
+    {
+      "id": "vote",
+      "surface": "site",
+      "path": "/vote",
+      "title": "Player of the month",
+      "kind": "form",
+      "entity": "Vote",
+      "about": "Shows the organiser's nominees for the current month with their reasons; a fan picks one and enters an email. One vote per email per month",
+      "lead": "Back one of this month's shortlisted players",
+      "custom": true
+    },
+    {
+      "id": "vote-results",
+      "surface": "site",
+      "path": "/vote/results",
+      "title": "Vote results",
+      "kind": "dashboard",
+      "about": "Live bar chart of votes per nominee this month, refreshing as votes arrive, with the current leader",
+      "custom": true
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for organisers, managers, referees, players and fans, with demo account cards"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create an account",
+      "kind": "auth",
+      "about": "Fans register with an email to follow the league and vote"
+    },
+    {
+      "id": "team-calendar",
+      "surface": "team",
+      "path": "/my-team",
+      "title": "Fixtures calendar",
+      "roles": "TEAM_MANAGER|PLAYER",
+      "kind": "dashboard",
+      "about": "Clickable month calendar of league fixtures, with your own team's matches highlighted; click a match to open its details",
+      "custom": true
+    },
+    {
+      "id": "squad",
+      "surface": "team",
+      "path": "/my-team/squad",
+      "title": "Squad",
+      "roles": "TEAM_MANAGER|PLAYER",
+      "kind": "list",
+      "entity": "Player",
+      "about": "Your team's players with shirt number and position; managers add and edit",
+      "lead": "The players on your team",
+      "empty": "No players in your squad yet. A manager can add the first one."
+    },
+    {
+      "id": "squad-new",
+      "surface": "team",
+      "path": "/my-team/squad/new",
+      "title": "Add player",
+      "roles": "TEAM_MANAGER",
+      "kind": "form",
+      "entity": "Player",
+      "about": "Form to add a player with team, shirt number, position and email",
+      "lead": "Add someone to your squad"
+    },
+    {
+      "id": "team-chat",
+      "surface": "team",
+      "path": "/my-team/chat",
+      "title": "Team chat",
+      "roles": "TEAM_MANAGER|PLAYER",
+      "kind": "messages",
+      "about": "Your own team's chat, oldest to newest, with a box to post; no other team's messages are visible",
+      "custom": true
+    },
+    {
+      "id": "team-photos",
+      "surface": "team",
+      "path": "/my-team/photos",
+      "title": "Match photos",
+      "roles": "TEAM_MANAGER",
+      "kind": "list",
+      "entity": "MatchPhoto",
+      "about": "Photos for your matches with approval state and rejection reason",
+      "lead": "Photos you uploaded and whether they are approved",
+      "empty": "You have not uploaded any photos. Pick a match and add one."
+    },
+    {
+      "id": "team-photo-new",
+      "surface": "team",
+      "path": "/my-team/photos/new",
+      "title": "Upload a photo",
+      "roles": "TEAM_MANAGER",
+      "kind": "form",
+      "entity": "MatchPhoto",
+      "about": "Choose a fixture, upload an image and add a caption; it stays hidden until the organiser approves it",
+      "lead": "Add a photo to one of your matches"
+    },
+    {
+      "id": "team-inbox",
+      "surface": "team",
+      "path": "/my-team/notifications",
+      "title": "Notifications",
+      "roles": "TEAM_MANAGER|PLAYER",
+      "kind": "inbox",
+      "about": "Fixture changes, weekly round-ups and photo decisions"
+    },
+    {
+      "id": "team-settings",
+      "surface": "team",
+      "path": "/my-team/profile",
+      "title": "Profile",
+      "roles": "TEAM_MANAGER|PLAYER",
+      "kind": "settings",
+      "about": "Personal details and sign-in settings",
+      "lead": "Your name, email and password"
+    },
+    {
+      "id": "my-matches",
+      "surface": "referee",
+      "path": "/referee",
+      "title": "My matches",
+      "roles": "REFEREE",
+      "kind": "list",
+      "entity": "Fixture",
+      "about": "Fixtures assigned to the signed-in referee, soonest first, with state and a link to enter the result",
+      "lead": "Matches you are assigned to",
+      "empty": "No matches are assigned to you yet. The organiser will assign you."
+    },
+    {
+      "id": "my-match",
+      "surface": "referee",
+      "path": "/referee/matches/[id]",
+      "title": "v",
+      "roles": "REFEREE",
+      "kind": "record",
+      "entity": "Fixture",
+      "about": "Fixture details with goal entry and a Submit result button for the assigned referee, plus the match note",
+      "lead": "Enter the official score and submit it",
+      "custom": true
+    },
+    {
+      "id": "ref-cup",
+      "surface": "referee",
+      "path": "/referee/cup",
+      "title": "Cup matches",
+      "roles": "REFEREE",
+      "kind": "list",
+      "entity": "CupMatch",
+      "about": "Cup matches assigned to the referee with round, teams and score entry including penalties",
+      "lead": "Cup ties you officiate",
+      "empty": "No cup ties are assigned to you."
+    },
+    {
+      "id": "ref-photos",
+      "surface": "referee",
+      "path": "/referee/photos",
+      "title": "Match photos",
+      "roles": "REFEREE",
+      "kind": "list",
+      "entity": "MatchPhoto",
+      "about": "Your uploaded photos with approval state",
+      "lead": "Photos you uploaded and their approval status",
+      "empty": "You have not uploaded any photos yet."
+    },
+    {
+      "id": "ref-photo-new",
+      "surface": "referee",
+      "path": "/referee/photos/new",
+      "title": "Upload a photo",
+      "roles": "REFEREE",
+      "kind": "form",
+      "entity": "MatchPhoto",
+      "about": "Choose a fixture, upload an image and caption it; hidden until approved",
+      "lead": "Add a photo to a match you officiated"
+    },
+    {
+      "id": "ref-inbox",
+      "surface": "referee",
+      "path": "/referee/notifications",
+      "title": "Notifications",
+      "roles": "REFEREE",
+      "kind": "inbox",
+      "about": "New assignments, postponements and reschedules"
+    },
+    {
+      "id": "dashboard",
+      "surface": "ops",
+      "path": "/league",
+      "title": "Dashboard",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "dashboard",
+      "about": "Results awaiting approval, photos awaiting review, upcoming fixtures, cup progress and a chart of goals per week",
+      "custom": true
+    },
+    {
+      "id": "ops-calendar",
+      "surface": "ops",
+      "path": "/league/calendar",
+      "title": "Fixtures calendar",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "dashboard",
+      "about": "Clickable calendar of every fixture by kick-off; click one to open it",
+      "custom": true
+    },
+    {
+      "id": "fixtures",
+      "surface": "ops",
+      "path": "/league/fixtures",
+      "title": "Fixtures",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "list",
+      "entity": "Fixture",
+      "about": "All fixtures with state, referee and score; filter by state, search by team, approve or send back submitted results",
+      "lead": "Every league match, from scheduled to approved",
+      "empty": "No fixtures yet. Create the first one."
+    },
+    {
+      "id": "fixture-new",
+      "surface": "ops",
+      "path": "/league/fixtures/new",
+      "title": "Create fixture",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "form",
+      "entity": "Fixture",
+      "about": "Choose home and away teams, kick-off, venue and referee; a team cannot play itself or have two matches at the same time",
+      "lead": "Set up a match between two clubs"
+    },
+    {
+      "id": "fixture-detail",
+      "surface": "ops",
+      "path": "/league/fixtures/[id]",
+      "title": "v",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "record",
+      "entity": "Fixture",
+      "about": "Fixture with submit, approve, send back, postpone, reschedule and cancel actions, history and its photos",
+      "lead": "Result, state moves and photos for this match"
+    },
+    {
+      "id": "cup-matches",
+      "surface": "ops",
+      "path": "/league/cup",
+      "title": "Cup matches",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "list",
+      "entity": "CupMatch",
+      "about": "Cup ties with round, slot, teams and state; schedule, assign referees and approve results",
+      "lead": "Every cup tie by round",
+      "empty": "No cup ties exist yet."
+    },
+    {
+      "id": "cup-match",
+      "surface": "ops",
+      "path": "/league/cup/[id]",
+      "title": "Cup tie:",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "record",
+      "entity": "CupMatch",
+      "about": "Cup tie with schedule, approve and send back actions; shows the winner and which next-round slot it feeds",
+      "lead": "Teams, score, penalties and the next round"
+    },
+    {
+      "id": "teams",
+      "surface": "ops",
+      "path": "/league/teams",
+      "title": "Teams",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "list",
+      "entity": "Team",
+      "about": "All clubs with ground and manager contact",
+      "lead": "The clubs in your league",
+      "empty": "No teams yet. Add the first club."
+    },
+    {
+      "id": "team-new",
+      "surface": "ops",
+      "path": "/league/teams/new",
+      "title": "Add team",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "form",
+      "entity": "Team",
+      "about": "Form for name, short name, ground and manager contact",
+      "lead": "Register a club"
+    },
+    {
+      "id": "team-detail",
+      "surface": "ops",
+      "path": "/league/teams/[id]",
+      "title": "Team",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "record",
+      "entity": "Team",
+      "about": "Club record with squad list and edit",
+      "lead": "Club details and squad"
+    },
+    {
+      "id": "players",
+      "surface": "ops",
+      "path": "/league/players",
+      "title": "Players",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "list",
+      "entity": "Player",
+      "about": "All players across clubs; filter by team and position",
+      "lead": "Every registered player",
+      "empty": "No players registered yet."
+    },
+    {
+      "id": "referees",
+      "surface": "ops",
+      "path": "/league/referees",
+      "title": "Referees",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "list",
+      "entity": "Referee",
+      "about": "Referees with contact details",
+      "lead": "Match officials you can assign",
+      "empty": "No referees yet. Add one to assign matches."
+    },
+    {
+      "id": "referee-new",
+      "surface": "ops",
+      "path": "/league/referees/new",
+      "title": "Add referee",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "form",
+      "entity": "Referee",
+      "about": "Form for name, email and phone",
+      "lead": "Register a match official"
+    },
+    {
+      "id": "nominees",
+      "surface": "ops",
+      "path": "/league/nominees",
+      "title": "Nominees",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "list",
+      "entity": "Nomination",
+      "about": "Nominations by month with reasons",
+      "lead": "Shortlisted players per month, up to five",
+      "empty": "No nominees for this month yet. Shortlist up to five players."
+    },
+    {
+      "id": "nominee-new",
+      "surface": "ops",
+      "path": "/league/nominees/new",
+      "title": "Add nominee",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "form",
+      "entity": "Nomination",
+      "about": "Choose a player, the month and why; refused beyond five per month",
+      "lead": "Shortlist a player for a month"
+    },
+    {
+      "id": "votes",
+      "surface": "ops",
+      "path": "/league/votes",
+      "title": "Votes",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "list",
+      "entity": "Vote",
+      "about": "Votes with player, month and voter email; filter by month",
+      "lead": "Every vote cast",
+      "empty": "No votes have been cast yet."
+    },
+    {
+      "id": "chat-messages",
+      "surface": "ops",
+      "path": "/league/chat",
+      "title": "Chat messages",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "messages",
+      "about": "All team conversations for moderation: read any club's chat and remove a message",
+      "custom": true
+    },
+    {
+      "id": "photo-approvals",
+      "surface": "ops",
+      "path": "/league/photos",
+      "title": "Photo approvals",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "list",
+      "entity": "MatchPhoto",
+      "about": "Match photos with thumbnail, fixture and uploader, with approve and reject (with reason) buttons",
+      "lead": "Photos waiting for your decision",
+      "empty": "No photos are waiting. Nice and quiet."
+    },
+    {
+      "id": "weekly-standings",
+      "surface": "ops",
+      "path": "/league/weekly-standings",
+      "title": "Weekly standings",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "list",
+      "entity": "StandingSnapshot",
+      "about": "Per team and week: position, points and goal difference; filter by team",
+      "lead": "Stored positions that feed each club's season chart",
+      "empty": "No weekly standings stored yet."
+    },
+    {
+      "id": "weekly-standing-new",
+      "surface": "ops",
+      "path": "/league/weekly-standings/new",
+      "title": "Add weekly standing",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "form",
+      "entity": "StandingSnapshot",
+      "about": "Manual entry of team, week ending, position, points and goal difference",
+      "lead": "Record or correct a week's position"
+    },
+    {
+      "id": "ops-inbox",
+      "surface": "ops",
+      "path": "/league/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "inbox",
+      "about": "Submitted results and uploaded photos awaiting you"
+    },
+    {
+      "id": "ops-settings",
+      "surface": "ops",
+      "path": "/league/settings",
+      "title": "Settings",
+      "roles": "ADMIN|ORGANISER",
+      "kind": "settings",
+      "about": "Personal details and password",
+      "lead": "Your profile and sign-in"
+    },
+    {
+      "id": "ref-messages",
+      "surface": "referee",
+      "path": "/referee/messages",
+      "title": "Messages",
+      "roles": "REFEREE",
+      "kind": "messages",
+      "about": "Conversations with the organiser about assigned matches"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "team": {
+      "layout": "account",
+      "access": "TEAM_MANAGER|PLAYER",
+      "basePath": "/my-team",
+      "home": "team-calendar",
+      "menu": "team"
+    },
+    "referee": {
+      "layout": "console",
+      "access": "REFEREE",
+      "basePath": "/referee",
+      "home": "my-matches",
+      "menu": "referee"
+    },
+    "ops": {
+      "layout": "console",
+      "access": "ADMIN|ORGANISER",
+      "basePath": "/league",
+      "home": "dashboard",
+      "menu": "ops"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "ADMIN|ORGANISER|TEAM_MANAGER|PLAYER|REFEREE",
+      "page": "team-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Shirt"
+        }
+      ],
+      "byRole": {
+        "ADMIN": [
+          {
+            "label": "League HQ",
+            "page": "dashboard",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Fixtures",
+            "page": "fixtures",
+            "icon": "CalendarDays"
+          }
+        ],
+        "ORGANISER": [
+          {
+            "label": "League HQ",
+            "page": "dashboard",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Results to approve",
+            "page": "fixtures",
+            "icon": "Flag"
+          },
+          {
+            "label": "Photo approvals",
+            "page": "photo-approvals",
+            "icon": "Camera"
+          }
+        ],
+        "TEAM_MANAGER": [
+          {
+            "label": "Fixtures calendar",
+            "page": "team-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My squad",
+            "page": "squad",
+            "icon": "Users"
+          },
+          {
+            "label": "Team chat",
+            "page": "team-chat",
+            "icon": "MessagesSquare"
+          }
+        ],
+        "PLAYER": [
+          {
+            "label": "Match calendar",
+            "page": "team-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Team chat",
+            "page": "team-chat",
+            "icon": "MessagesSquare"
+          }
+        ],
+        "REFEREE": [
+          {
+            "label": "My matches",
+            "page": "my-matches",
+            "icon": "Flag"
+          },
+          {
+            "label": "Cup ties",
+            "page": "ref-cup",
+            "icon": "Trophy"
+          }
+        ],
+        "FAN": [
+          {
+            "label": "Vote now",
+            "page": "vote",
+            "icon": "Star"
+          },
+          {
+            "label": "League table",
+            "page": "table",
+            "icon": "ListOrdered"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Matchday League",
+    "about": "Fixtures, results, tables and the cup for our amateur football league.",
+    "columns": [
+      {
+        "title": "The league",
+        "links": [
+          {
+            "label": "League table",
+            "page": "table"
+          },
+          {
+            "label": "Fixtures and results",
+            "page": "results"
+          },
+          {
+            "label": "Cup bracket",
+            "page": "cup"
+          },
+          {
+            "label": "Clubs",
+            "page": "clubs"
+          }
+        ]
+      },
+      {
+        "title": "Fans",
+        "links": [
+          {
+            "label": "Player of the month",
+            "page": "vote"
+          },
+          {
+            "label": "Vote results",
+            "page": "vote-results"
+          },
+          {
+            "label": "Season at a glance",
+            "page": "season"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "ops": [
+      {
+        "label": "Matchday",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Fixtures",
+            "page": "fixtures",
+            "icon": "Goal",
+            "badge": {
+              "entity": "Fixture",
+              "states": [
+                "RESULT_SUBMITTED"
+              ]
+            }
+          },
+          {
+            "label": "Cup matches",
+            "page": "cup-matches",
+            "icon": "Trophy"
+          },
+          {
+            "label": "Photo approvals",
+            "page": "photo-approvals",
+            "icon": "Camera",
+            "badge": {
+              "entity": "MatchPhoto",
+              "states": [
+                "PENDING"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Clubs and people",
+        "items": [
+          {
+            "label": "Teams",
+            "page": "teams",
+            "icon": "Shield"
+          },
+          {
+            "label": "Players",
+            "page": "players",
+            "icon": "Users"
+          },
+          {
+            "label": "Referees",
+            "page": "referees",
+            "icon": "Flag"
+          },
+          {
+            "label": "Nominees",
+            "page": "nominees",
+            "icon": "Star"
+          },
+          {
+            "label": "Chat moderation",
+            "page": "chat-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Notifications",
+            "page": "ops-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "ops-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ],
+    "team": [
+      {
+        "label": "My team",
+        "items": [
+          {
+            "label": "Fixtures calendar",
+            "page": "team-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Squad",
+            "page": "squad",
+            "icon": "Users"
+          },
+          {
+            "label": "Team chat",
+            "page": "team-chat",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Match photos",
+            "page": "team-photos",
+            "icon": "Camera"
+          },
+          {
+            "label": "Notifications",
+            "page": "team-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "team-settings",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ],
+    "referee": [
+      {
+        "label": "Officiating",
+        "items": [
+          {
+            "label": "My matches",
+            "page": "my-matches",
+            "icon": "Flag"
+          },
+          {
+            "label": "Cup ties",
+            "page": "ref-cup",
+            "icon": "Trophy"
+          },
+          {
+            "label": "Match photos",
+            "page": "ref-photos",
+            "icon": "Camera"
+          },
+          {
+            "label": "Messages",
+            "page": "ref-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Notifications",
+            "page": "ref-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Team": {
+        "name": "Team",
+        "plural": "Teams",
+        "icon": "Shield"
+      },
+      "Player": {
+        "name": "Player",
+        "plural": "Players",
+        "icon": "Users"
+      },
+      "Referee": {
+        "name": "Referee",
+        "plural": "Referees",
+        "icon": "Flag"
+      },
+      "Fixture": {
+        "name": "Fixture",
+        "plural": "Fixtures",
+        "icon": "Goal"
+      },
+      "CupMatch": {
+        "name": "Cup match",
+        "plural": "Cup matches",
+        "icon": "Trophy"
+      },
+      "Vote": {
+        "name": "Vote",
+        "plural": "Votes",
+        "icon": "Vote"
+      },
+      "Nomination": {
+        "name": "Nominee",
+        "plural": "Nominees",
+        "icon": "Star"
+      },
+      "MatchPhoto": {
+        "name": "Match photo",
+        "plural": "Match photos",
+        "icon": "Camera"
+      },
+      "StandingSnapshot": {
+        "name": "Weekly standing",
+        "plural": "Weekly standings",
+        "icon": "LineChart"
+      },
+      "LeagueStanding": {
+        "name": "Standing",
+        "plural": "League table",
+        "icon": "ListOrdered"
+      }
+    },
+    "states": {
+      "fixtureFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "RESULT_SUBMITTED": {
+          "text": "Result submitted",
+          "tone": "warning",
+          "icon": "ClipboardCheck"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "POSTPONED": {
+          "text": "Postponed",
+          "tone": "warning",
+          "icon": "CalendarX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "cupMatchFlow": {
+        "AWAITING_TEAMS": {
+          "text": "Awaiting teams",
+          "tone": "muted",
+          "icon": "Hourglass"
+        },
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "RESULT_SUBMITTED": {
+          "text": "Result submitted",
+          "tone": "warning",
+          "icon": "ClipboardCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "Trophy"
+        }
+      },
+      "matchPhotoFlow": {
+        "PENDING": {
+          "text": "Awaiting approval",
+          "tone": "warning",
+          "icon": "Clock"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "icon": "XCircle"
+        }
+      }
+    },
+    "enums": {
+      "CupMatch.round": {
+        "ROUND_OF_16": {
+          "text": "Round of 16"
+        },
+        "QUARTER_FINAL": {
+          "text": "Quarter-final"
+        },
+        "SEMI_FINAL": {
+          "text": "Semi-final"
+        },
+        "FINAL": {
+          "text": "Final"
+        }
+      },
+      "Player.position": {
+        "GOALKEEPER": {
+          "text": "Goalkeeper"
+        },
+        "DEFENDER": {
+          "text": "Defender"
+        },
+        "MIDFIELDER": {
+          "text": "Midfielder"
+        },
+        "FORWARD": {
+          "text": "Forward"
+        }
+      }
+    },
+    "fields": {
+      "Fixture.homeGoals": "Home goals",
+      "Fixture.awayGoals": "Away goals",
+      "LeagueStanding.goalsFor": "Goals for",
+      "LeagueStanding.goalsAgainst": "Goals against",
+      "LeagueStanding.goalDifference": "GD",
+      "StandingSnapshot.weekEnding": "Week ending"
+    },
+    "formats": {
+      "MatchPhoto.photo": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "ADMIN": "dashboard",
+      "ORGANISER": "dashboard",
+      "TEAM_MANAGER": "team-calendar",
+      "PLAYER": "team-calendar",
+      "REFEREE": "my-matches",
+      "FAN": "vote",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Team": {
+      "api": {
+        "list": "ADMIN|ORGANISER|TEAM_MANAGER|REFEREE|PLAYER|FAN",
+        "detail": "ADMIN|ORGANISER|TEAM_MANAGER|REFEREE|PLAYER|FAN",
+        "create": "ADMIN|ORGANISER",
+        "update": "ADMIN|ORGANISER|TEAM_MANAGER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "shortName",
+          "homeGround",
+          "contactEmail"
+        ],
+        "form": [
+          "name",
+          "shortName",
+          "homeGround",
+          "contactEmail",
+          "contactPhone",
+          "manager"
+        ],
+        "search": [
+          "name",
+          "shortName"
+        ],
+        "public": [
+          "name",
+          "shortName",
+          "homeGround"
+        ]
+      },
+      "detail": {
+        "include": {
+          "players": [
+            "name",
+            "shirtNumber",
+            "position"
+          ]
+        }
+      }
+    },
+    "Player": {
+      "api": {
+        "list": "ADMIN|ORGANISER|TEAM_MANAGER|PLAYER",
+        "detail": "ADMIN|ORGANISER|TEAM_MANAGER|PLAYER",
+        "create": "ADMIN|ORGANISER|TEAM_MANAGER",
+        "update": "ADMIN|ORGANISER|TEAM_MANAGER",
+        "delete": "ADMIN|ORGANISER|TEAM_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "team",
+          "shirtNumber",
+          "position"
+        ],
+        "form": [
+          "name",
+          "team",
+          "shirtNumber",
+          "position",
+          "email"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "team",
+          "shirtNumber",
+          "position"
+        ]
+      }
+    },
+    "Referee": {
+      "api": {
+        "list": "ADMIN|ORGANISER|REFEREE",
+        "detail": "ADMIN|ORGANISER|REFEREE",
+        "create": "ADMIN|ORGANISER",
+        "update": "ADMIN|ORGANISER",
+        "delete": "ADMIN|ORGANISER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "name",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      }
+    },
+    "Nomination": {
+      "api": {
+        "list": "ADMIN|ORGANISER|FAN|PLAYER|TEAM_MANAGER",
+        "detail": "ADMIN|ORGANISER|FAN|PLAYER|TEAM_MANAGER",
+        "create": "ADMIN|ORGANISER",
+        "update": "ADMIN|ORGANISER",
+        "delete": "ADMIN|ORGANISER"
+      },
+      "ui": {
+        "list": [
+          "player",
+          "month",
+          "reason"
+        ],
+        "form": [
+          "player",
+          "month",
+          "reason"
+        ],
+        "dateField": "month",
+        "public": [
+          "player",
+          "month",
+          "reason"
+        ],
+        "filters": {
+          "month": {
+            "field": "month",
+            "op": "eq"
+          }
+        }
+      }
+    },
+    "Vote": {
+      "api": {
+        "list": "ADMIN|ORGANISER|FAN|PLAYER|TEAM_MANAGER|REFEREE",
+        "detail": "ADMIN|ORGANISER",
+        "create": "FAN|PLAYER|TEAM_MANAGER|ADMIN|ORGANISER",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "player",
+          "month",
+          "voterEmail",
+          "castAt"
+        ],
+        "form": [
+          "player",
+          "month",
+          "voterEmail"
+        ],
+        "dateField": "castAt",
+        "filters": {
+          "month": {
+            "field": "month",
+            "op": "eq"
+          }
+        }
+      }
+    },
+    "MatchPhoto": {
+      "api": {
+        "list": "ADMIN|ORGANISER|TEAM_MANAGER|REFEREE",
+        "detail": "ADMIN|ORGANISER|TEAM_MANAGER|REFEREE",
+        "create": "ADMIN|ORGANISER|TEAM_MANAGER|REFEREE",
+        "update": "ADMIN|ORGANISER",
+        "delete": "ADMIN|ORGANISER"
+      },
+      "ui": {
+        "list": [
+          "fixture",
+          "caption",
+          "uploadedByEmail",
+          "uploadedAt"
+        ],
+        "form": [
+          "fixture",
+          "caption",
+          "uploadedByEmail"
+        ],
+        "search": [
+          "caption"
+        ],
+        "dateField": "uploadedAt",
+        "public": [
+          "fixture",
+          "caption",
+          "uploadedAt"
+        ]
+      },
+      "publicWhere": {
+        "state": [
+          "APPROVED"
+        ]
+      }
+    },
+    "StandingSnapshot": {
+      "api": {
+        "list": "ADMIN|ORGANISER|TEAM_MANAGER|REFEREE|PLAYER|FAN",
+        "detail": "ADMIN|ORGANISER|TEAM_MANAGER|REFEREE|PLAYER|FAN",
+        "create": "ADMIN|ORGANISER",
+        "update": "ADMIN|ORGANISER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "team",
+          "weekEnding",
+          "position",
+          "points",
+          "goalDifference"
+        ],
+        "form": [
+          "team",
+          "weekEnding",
+          "position",
+          "points",
+          "goalDifference"
+        ],
+        "dateField": "weekEnding",
+        "public": [
+          "team",
+          "weekEnding",
+          "position",
+          "points",
+          "goalDifference"
+        ]
+      }
+    },
+    "LeagueStanding": {
+      "api": {
+        "list": "ADMIN|ORGANISER|TEAM_MANAGER|REFEREE|PLAYER|FAN",
+        "detail": "ADMIN|ORGANISER|TEAM_MANAGER|REFEREE|PLAYER|FAN"
+      },
+      "ui": {
+        "list": [
+          "position",
+          "team",
+          "played",
+          "won",
+          "drawn",
+          "lost",
+          "goalsFor",
+          "goalsAgainst",
+          "goalDifference",
+          "points"
+        ],
+        "public": [
+          "position",
+          "team",
+          "played",
+          "won",
+          "drawn",
+          "lost",
+          "goalsFor",
+          "goalsAgainst",
+          "goalDifference",
+          "points"
+        ]
+      }
+    },
+    "Fixture": {
+      "api": {
+        "list": "ADMIN|ORGANISER|TEAM_MANAGER|REFEREE|PLAYER|FAN",
+        "detail": "ADMIN|ORGANISER|TEAM_MANAGER|REFEREE|PLAYER|FAN",
+        "create": "ADMIN|ORGANISER",
+        "update": "ADMIN|ORGANISER|REFEREE",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "homeTeam",
+          "awayTeam",
+          "kickoff",
+          "venue",
+          "referee",
+          "homeGoals",
+          "awayGoals"
+        ],
+        "form": [
+          "homeTeam",
+          "awayTeam",
+          "kickoff",
+          "venue",
+          "referee",
+          "homeGoals",
+          "awayGoals",
+          "matchNote"
+        ],
+        "search": [
+          "venue"
+        ],
+        "dateField": "kickoff",
+        "public": [
+          "homeTeam",
+          "awayTeam",
+          "kickoff",
+          "venue",
+          "homeGoals",
+          "awayGoals"
+        ]
+      },
+      "publicWhere": {
+        "state": [
+          "SCHEDULED",
+          "APPROVED",
+          "POSTPONED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "photos": [
+            "caption",
+            "state"
+          ]
+        }
+      }
+    },
+    "CupMatch": {
+      "api": {
+        "list": "ADMIN|ORGANISER|TEAM_MANAGER|REFEREE|PLAYER|FAN",
+        "detail": "ADMIN|ORGANISER|TEAM_MANAGER|REFEREE|PLAYER|FAN",
+        "create": "ADMIN|ORGANISER",
+        "update": "ADMIN|ORGANISER|REFEREE",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "round",
+          "slot",
+          "homeTeam",
+          "awayTeam",
+          "kickoff",
+          "referee",
+          "homeGoals",
+          "awayGoals",
+          "winner"
+        ],
+        "form": [
+          "round",
+          "slot",
+          "homeTeam",
+          "awayTeam",
+          "kickoff",
+          "referee",
+          "homeGoals",
+          "awayGoals",
+          "homePens",
+          "awayPens",
+          "nextMatch",
+          "nextSide"
+        ],
+        "dateField": "kickoff",
+        "public": [
+          "round",
+          "slot",
+          "homeTeam",
+          "awayTeam",
+          "kickoff",
+          "homeGoals",
+          "awayGoals",
+          "homePens",
+          "awayPens",
+          "winner"
+        ]
+      },
+      "publicWhere": {
+        "state": [
+          "AWAITING_TEAMS",
+          "SCHEDULED",
+          "RESULT_SUBMITTED",
+          "COMPLETED"
+        ]
+      }
+    }
+  }
+}

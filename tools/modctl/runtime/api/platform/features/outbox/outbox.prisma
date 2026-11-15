@@ -1,0 +1,25 @@
+// P1: messages the app sends (email now; SMS, push and webhooks later), queued inside the write that caused them:
+// a write that rolls back sends nothing. Until a real provider is set up they are kept for the dev Mailbox.
+model AppOutbox {
+  id            String    @id @default(cuid())
+  /// email (sms, push, webhook later)
+  channel       String    @db.VarChar(16)
+  to            String    @db.VarChar(191)
+  toUserId      String?
+  subject       String    @db.VarChar(255)
+  text          String    @db.Text
+  html          String?   @db.MediumText
+  template      String?   @db.VarChar(64)
+  /// queued | sent | failed
+  status        String    @db.VarChar(16)
+  provider      String?   @db.VarChar(32)
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  sentAt        DateTime?
+  error         String?   @db.Text
+  createdAt     DateTime  @default(now())
+
+  @@index([status, nextAttemptAt])
+  @@index([toUserId, createdAt])
+  @@index([to, createdAt])
+}

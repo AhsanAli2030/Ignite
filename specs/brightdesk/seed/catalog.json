@@ -1,0 +1,20 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/seed.v2.schema.json",
+  "Customer": [
+    {"id": "cus-1", "name": "Lumen Coffee", "email": "hello@lumen.example", "company": "Lumen Coffee Ltd", "plan": "PRO"},
+    {"id": "cus-2", "name": "Northwind Bikes", "email": "ops@northwind.example", "company": "Northwind", "plan": "ENTERPRISE"},
+    {"id": "cus-3", "name": "Mara Quinn", "email": "mara@quinn.example", "plan": "FREE"},
+    {"id": "cus-4", "name": "Saltmarsh Books", "email": "team@saltmarsh.example", "company": "Saltmarsh", "plan": "PRO"},
+    {"id": "cus-5", "name": "Orla Byrne", "email": "orla@byrne.example", "plan": "FREE"}
+  ],
+  "Ticket": [
+    {"id": "tk-1", "subject": "Card declined at checkout", "customer": "cus-1", "assignee": "agent@brightdesk.dev", "priority": "HIGH", "channel": "EMAIL", "state": "OPEN", "body": "<p>Our customers see “card declined” since this morning, but the bank says the cards are fine.</p>"},
+    {"id": "tk-2", "subject": "How do I export last month's orders?", "customer": "cus-3", "priority": "NORMAL", "channel": "CHAT", "state": "NEW", "body": "<p>I need a spreadsheet of everything from October for my accountant.</p>"},
+    {"id": "tk-3", "subject": "Invoices show the wrong VAT number", "customer": "cus-2", "assignee": "agent2@brightdesk.dev", "priority": "URGENT", "channel": "EMAIL", "state": "OPEN", "body": "<p>All invoices since Monday carry our old VAT number. Our auditors start Friday.</p>"},
+    {"id": "tk-4", "subject": "Add two more seats", "customer": "cus-4", "assignee": "agent@brightdesk.dev", "priority": "LOW", "channel": "PHONE", "state": "WAITING", "body": "<p>They want two more seats but haven't said which plan yet.</p>"},
+    {"id": "tk-5", "subject": "Password reset email never arrives", "customer": "cus-5", "priority": "HIGH", "channel": "EMAIL", "state": "NEW", "body": "<p>Tried three times, nothing in spam either.</p>"},
+    {"id": "tk-6", "subject": "Shipping labels print blank", "customer": "cus-2", "assignee": "agent2@brightdesk.dev", "priority": "NORMAL", "channel": "CHAT", "state": "SOLVED", "body": "<p>Labels came out empty on the old printer driver.</p>"},
+    {"id": "tk-7", "subject": "Can we change our company name?", "customer": "cus-1", "priority": "LOW", "channel": "EMAIL", "state": "NEW", "body": "<p>We rebranded and want the new name on everything.</p>"},
+    {"id": "tk-8", "subject": "App slow on Monday mornings", "customer": "cus-4", "assignee": "agent@brightdesk.dev", "priority": "NORMAL", "channel": "EMAIL", "state": "OPEN", "body": "<p>Pages take ten seconds to load between 9 and 10.</p>"}
+  ]
+}

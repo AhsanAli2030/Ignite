@@ -1,0 +1,6 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "invoiceFlow", "label": "Sending", "subject": "Invoice", "initial": "DRAFT", "states": ["DRAFT", "SENT", "VOID"], "final": ["VOID"], "transitions": [
+  {"action": "send", "label": "Send", "from": "DRAFT", "to": "SENT", "roles": "@MANAGERS", "pre": {
+    "where": [{"test": {"$row.lineCount": {"gt": 0}}, "message": "Add at least one line first"}]
+  }},
+  {"action": "void", "label": "Void", "from": ["DRAFT", "SENT"], "to": "VOID", "roles": "OWNER", "pre": {"requireNote": "Say why it is void"}}
+]}

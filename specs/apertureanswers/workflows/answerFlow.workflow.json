@@ -1,0 +1,105 @@
+{
+  "kind": "stateMachine",
+  "name": "answerFlow",
+  "label": "Answer",
+  "subject": "Answer",
+  "initial": "VISIBLE",
+  "states": ["VISIBLE", "HIDDEN"],
+  "final": [],
+  "transitions": [
+    {
+      "action": "hide",
+      "label": "Hide answer",
+      "from": ["VISIBLE"],
+      "to": "HIDDEN",
+      "roles": "MODERATOR|ADMIN|system",
+      "pre": {"requireNote": "Why is it being hidden?"},
+      "effects": [
+        {"notify": {
+          "to": "$row.author.user",
+          "title": "Your answer was hidden by a moderator",
+          "body": "{$note}",
+          "kind": "moderation"
+        }}
+      ],
+      "ui": {"danger": true}
+    },
+    {"action": "restore", "label": "Restore answer", "from": ["HIDDEN"], "to": "VISIBLE", "roles": "MODERATOR|ADMIN"}
+  ],
+  "procedures": [
+    {
+      "name": "voteAnswer",
+      "label": "Vote",
+      "subject": "Answer",
+      "roles": "MEMBER",
+      "when": ["VISIBLE"],
+      "input": {"value": {"type": "enumOf", "of": "Vote.value", "required": true, "label": "Vote"}},
+      "pre": {"where": [
+        {"test": {"$actor.memberProfile.state": "ACTIVE"}, "message": "Banned members cannot vote.", "status": 403},
+        {"test": {"$row.author": {"ne": "$actor.memberProfile.id"}}, "message": "You can't vote on your own post."}
+      ]},
+      "steps": [
+        {"find": "Vote", "where": {"answer": "$row.id", "voter": "$actor.memberProfile.id"}, "as": "v", "require": false},
+        {
+          "if": {"$v": {"isNull": true}},
+          "then": [
+            {"create": "Vote", "data": {
+              "answer": "$row.id",
+              "voter": "$actor.memberProfile.id",
+              "value": "$input.value"
+            }},
+            {
+              "if": {"$input.value": "UP"},
+              "then": [
+                {"adjust": "Answer", "id": "$row.id", "field": "score", "by": 1, "message": "Could not vote."},
+                {"adjust": "MemberProfile", "id": "$row.author", "field": "reputation", "by": 10, "message": "Could not vote."}
+              ],
+              "else": [{"adjust": "Answer", "id": "$row.id", "field": "score", "by": -1, "message": "Could not vote."}]
+            }
+          ],
+          "else": [
+            {"assert": {"$v.value": {"ne": "$input.value"}}, "message": "You already voted that way."},
+            {"update": "Vote", "where": {"id": "$v.id"}, "set": {"value": "$input.value"}},
+            {
+              "if": {"$input.value": "UP"},
+              "then": [
+                {"adjust": "Answer", "id": "$row.id", "field": "score", "by": 2, "message": "Could not vote."},
+                {"adjust": "MemberProfile", "id": "$row.author", "field": "reputation", "by": 10, "message": "Could not vote."}
+              ],
+              "else": [
+                {"adjust": "Answer", "id": "$row.id", "field": "score", "by": -2, "message": "Could not vote."},
+                {"adjust": "MemberProfile", "id": "$row.author", "field": "reputation", "by": -10, "message": "Could not vote."}
+              ]
+            }
+          ]
+        }
+      ],
+      "ui": {"successToast": "Vote recorded."}
+    },
+    {
+      "name": "reportAnswer",
+      "label": "Report",
+      "subject": "Answer",
+      "roles": "MEMBER",
+      "input": {"reason": {"type": "enumOf", "of": "Report.reason", "required": true, "label": "Reason"}, "details": {"type": "text", "max": 2000, "label": "Details"}},
+      "pre": {"where": [
+        {"test": {"$actor.memberProfile.state": "ACTIVE"}, "message": "Banned members cannot report.", "status": 403}
+      ]},
+      "steps": [
+        {"create": "Report", "data": {
+          "reporter": "$actor.memberProfile.id",
+          "answer": "$row.id",
+          "reason": "$input.reason",
+          "details": "$input.details"
+        }},
+        {"notify": {
+          "to": {"roles": ["MODERATOR"]},
+          "title": "New report on an answer",
+          "link": "/app/reports",
+          "kind": "moderation"
+        }}
+      ],
+      "ui": {"successToast": "Thanks, a moderator will take a look."}
+    }
+  ]
+}

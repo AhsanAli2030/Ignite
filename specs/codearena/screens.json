@@ -1,0 +1,1792 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "CodeArena",
+      "kind": "home",
+      "about": "Landing page: learn to code with lessons, videos and in-browser challenges; featured published courses, how the weekly challenge and tournament work, and join/sign-in buttons",
+      "custom": true
+    },
+    {
+      "id": "courses",
+      "surface": "site",
+      "path": "/courses",
+      "title": "Courses",
+      "kind": "list",
+      "entity": "Course",
+      "about": "Published courses with level; search and filter by level, open one",
+      "lead": "Ten courses, from first print statement to advanced algorithms",
+      "empty": "No courses are published yet. Check back soon."
+    },
+    {
+      "id": "course-public",
+      "surface": "site",
+      "path": "/courses/[slug]",
+      "title": "Course",
+      "kind": "record",
+      "entity": "Course",
+      "about": "A published course: summary, level and a call to join and enrol",
+      "lead": "What you will learn and how it is taught"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password; demo accounts for student, instructor and admin"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Join CodeArena",
+      "kind": "auth",
+      "about": "Students create their own account to start learning"
+    },
+    {
+      "id": "learn-home",
+      "surface": "learn",
+      "path": "/learn",
+      "title": "My learning",
+      "roles": "STUDENT",
+      "kind": "dashboard",
+      "about": "Where I left off, next lesson to open, a progress ring per module, current coding streak and the live weekly challenge",
+      "custom": true
+    },
+    {
+      "id": "learn-courses",
+      "surface": "learn",
+      "path": "/learn/courses",
+      "title": "Courses",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Course",
+      "about": "Published courses with level; open one to see its modules and lessons",
+      "lead": "Every course you can take",
+      "empty": "No courses are published yet. Check back soon."
+    },
+    {
+      "id": "learn-course",
+      "surface": "learn",
+      "path": "/learn/courses/[id]",
+      "title": "Course",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Course",
+      "about": "A course with its modules, a progress ring per module and its lessons in order, locked or unlocked, plus an enrol button",
+      "lead": "Work through the lessons in order",
+      "custom": true
+    },
+    {
+      "id": "learn-module",
+      "surface": "learn",
+      "path": "/learn/modules/[id]",
+      "title": "Module",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Module",
+      "about": "One module: its lessons in order with locked, unlocked or completed status",
+      "lead": "The lessons in this module"
+    },
+    {
+      "id": "learn-lesson",
+      "surface": "learn",
+      "path": "/learn/lessons/[id]",
+      "title": "Lesson",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Lesson",
+      "about": "Video, formatted lesson text with code blocks, in-page code editor with the lesson's language and starter code, and the quiz at the end; shows locked or unlocked state and completes the lesson on a passed quiz",
+      "lead": "Watch, read, try the code, then take the quiz",
+      "custom": true
+    },
+    {
+      "id": "learn-enroll",
+      "surface": "learn",
+      "path": "/learn/enroll",
+      "title": "Enrol on a course",
+      "roles": "STUDENT",
+      "kind": "form",
+      "entity": "Enrollment",
+      "about": "Choose a published course to enrol on; the first lesson unlocks straight away",
+      "lead": "Pick a course and start with lesson one"
+    },
+    {
+      "id": "learn-enrollments",
+      "surface": "learn",
+      "path": "/learn/enrollments",
+      "title": "My courses",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Enrollment",
+      "about": "My places on courses with enrolment date and progress percent",
+      "lead": "The courses you are taking",
+      "empty": "You have not enrolled on a course yet. Pick one to begin."
+    },
+    {
+      "id": "learn-progress",
+      "surface": "learn",
+      "path": "/learn/progress",
+      "title": "My lessons",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "LessonProgress",
+      "about": "Each of my lessons with locked, unlocked or completed status and quiz score",
+      "lead": "Every lesson and where you stand on it",
+      "empty": "Enrol on a course and your lessons will appear here."
+    },
+    {
+      "id": "learn-attempts",
+      "surface": "learn",
+      "path": "/learn/quiz-attempts",
+      "title": "Quiz attempts",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "QuizAttempt",
+      "about": "All my quiz tries with score and pass or fail; 70% passes and retakes are unlimited",
+      "lead": "Every quiz you have tried",
+      "empty": "No quiz attempts yet. Finish a lesson and take its quiz."
+    },
+    {
+      "id": "learn-challenges",
+      "surface": "learn",
+      "path": "/learn/challenges",
+      "title": "Challenges",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Challenge",
+      "about": "Coding challenges by language and difficulty with points; open one to solve it",
+      "lead": "Pick a problem and write the code",
+      "empty": "No challenges have been set yet."
+    },
+    {
+      "id": "learn-challenge",
+      "surface": "learn",
+      "path": "/learn/challenges/[id]",
+      "title": "Challenge",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Challenge",
+      "about": "The problem, a code editor with starter code, a run-and-submit button and my earlier submissions for it",
+      "lead": "Write your solution and submit it against the tests",
+      "custom": true
+    },
+    {
+      "id": "learn-submissions",
+      "surface": "learn",
+      "path": "/learn/submissions",
+      "title": "My submissions",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "My code runs with result and points earned",
+      "lead": "Everything you have submitted",
+      "empty": "No submissions yet. Open a challenge and submit your first solution."
+    },
+    {
+      "id": "learn-submission",
+      "surface": "learn",
+      "path": "/learn/submissions/[id]",
+      "title": "Submission ·",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Submission",
+      "about": "One submission: the code, result and points",
+      "lead": "What you sent and how it did"
+    },
+    {
+      "id": "learn-competitions",
+      "surface": "learn",
+      "path": "/learn/competitions",
+      "title": "Competitions",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Competition",
+      "about": "Weekly challenges and tournaments with status and dates",
+      "lead": "Compete for the top of the board",
+      "empty": "No competitions are scheduled yet."
+    },
+    {
+      "id": "learn-competition",
+      "surface": "learn",
+      "path": "/learn/competitions/[id]",
+      "title": "Competition",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Competition",
+      "about": "One competition: dates, its challenges and, for a tournament, its matches",
+      "lead": "Challenges, dates and standings"
+    },
+    {
+      "id": "learn-leaderboard",
+      "surface": "learn",
+      "path": "/learn/leaderboard",
+      "title": "Weekly leaderboard",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "Rank, student and points for the current weekly challenge; ties go to whoever scored first; resets each week",
+      "lead": "This week's standings",
+      "custom": true
+    },
+    {
+      "id": "learn-bracket",
+      "surface": "learn",
+      "path": "/learn/bracket",
+      "title": "Tournament bracket",
+      "roles": "STUDENT",
+      "kind": "dashboard",
+      "about": "The knockout bracket: each match with its two students and the winner moving on to the next round; byes shown as single-student matches",
+      "custom": true
+    },
+    {
+      "id": "learn-activity",
+      "surface": "learn",
+      "path": "/learn/activity",
+      "title": "Coding days",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "CodingActivity",
+      "about": "One row per day I coded with run count and minutes",
+      "lead": "The days you coded",
+      "empty": "No coding days yet. Run some code to start a streak."
+    },
+    {
+      "id": "learn-profile",
+      "surface": "learn",
+      "path": "/learn/profile",
+      "title": "My profile",
+      "roles": "STUDENT",
+      "kind": "settings",
+      "about": "Coding streak heatmap shaded by runs per day, current streak, points total and recent quiz attempts",
+      "lead": "Your streak, points and quiz history",
+      "custom": true
+    },
+    {
+      "id": "learn-inbox",
+      "surface": "learn",
+      "path": "/learn/notifications",
+      "title": "Notifications",
+      "roles": "STUDENT",
+      "kind": "inbox",
+      "about": "Lessons unlocked, weekly challenges going live or closing, and tournament matches ready"
+    },
+    {
+      "id": "teach-home",
+      "surface": "teach",
+      "path": "/teach",
+      "title": "Teaching overview",
+      "roles": "INSTRUCTOR",
+      "kind": "dashboard",
+      "about": "My courses, student progress per course and recent submissions",
+      "custom": true
+    },
+    {
+      "id": "teach-courses",
+      "surface": "teach",
+      "path": "/teach/courses",
+      "title": "My courses",
+      "roles": "INSTRUCTOR",
+      "kind": "list",
+      "entity": "Course",
+      "about": "Courses I teach with level and status; open one or create a new course",
+      "lead": "The courses you run",
+      "empty": "You have no courses yet. Create your first one."
+    },
+    {
+      "id": "teach-course",
+      "surface": "teach",
+      "path": "/teach/courses/[id]",
+      "title": "Course",
+      "roles": "INSTRUCTOR",
+      "kind": "record",
+      "entity": "Course",
+      "about": "A course with its modules and enrolments, and a publish button for drafts",
+      "lead": "Modules, lessons and who is enrolled"
+    },
+    {
+      "id": "teach-course-new",
+      "surface": "teach",
+      "path": "/teach/courses/new",
+      "title": "New course",
+      "roles": "INSTRUCTOR",
+      "kind": "form",
+      "entity": "Course",
+      "about": "Create a course with title, summary and level; it starts as a draft",
+      "lead": "Start a draft course"
+    },
+    {
+      "id": "teach-course-edit",
+      "surface": "teach",
+      "path": "/teach/courses/[id]/edit",
+      "title": "Edit course",
+      "roles": "INSTRUCTOR",
+      "kind": "form",
+      "entity": "Course",
+      "about": "Change a course's title, summary and level",
+      "lead": "Update the course details"
+    },
+    {
+      "id": "teach-modules",
+      "surface": "teach",
+      "path": "/teach/modules",
+      "title": "Modules",
+      "roles": "INSTRUCTOR",
+      "kind": "list",
+      "entity": "Module",
+      "about": "Modules by course in order",
+      "lead": "The groups of lessons in your courses",
+      "empty": "No modules yet. Add one to a course."
+    },
+    {
+      "id": "teach-module-new",
+      "surface": "teach",
+      "path": "/teach/modules/new",
+      "title": "New module",
+      "roles": "INSTRUCTOR",
+      "kind": "form",
+      "entity": "Module",
+      "about": "Add a module to a course with its order",
+      "lead": "Group lessons inside a course"
+    },
+    {
+      "id": "teach-lessons",
+      "surface": "teach",
+      "path": "/teach/lessons",
+      "title": "Lessons",
+      "roles": "INSTRUCTOR",
+      "kind": "list",
+      "entity": "Lesson",
+      "about": "Lessons by module and order with minutes and editor language",
+      "lead": "All lessons you have written",
+      "empty": "No lessons yet. Write the first one."
+    },
+    {
+      "id": "teach-lesson",
+      "surface": "teach",
+      "path": "/teach/lessons/[id]",
+      "title": "Lesson",
+      "roles": "INSTRUCTOR",
+      "kind": "record",
+      "entity": "Lesson",
+      "about": "A lesson as students see it with its quiz questions, plus edit",
+      "lead": "Video, text, starter code and quiz"
+    },
+    {
+      "id": "teach-lesson-new",
+      "surface": "teach",
+      "path": "/teach/lessons/new",
+      "title": "New lesson",
+      "roles": "INSTRUCTOR",
+      "kind": "form",
+      "entity": "Lesson",
+      "about": "Write a lesson: module, order, video link, text with code blocks, minutes, editor language and starter code",
+      "lead": "Add a lesson to a module"
+    },
+    {
+      "id": "teach-questions",
+      "surface": "teach",
+      "path": "/teach/quiz-questions",
+      "title": "Quiz questions",
+      "roles": "INSTRUCTOR",
+      "kind": "list",
+      "entity": "QuizQuestion",
+      "about": "Multiple-choice questions by lesson with the correct answer",
+      "lead": "The questions that end each lesson",
+      "empty": "No quiz questions yet. Add one to a lesson."
+    },
+    {
+      "id": "teach-question-new",
+      "surface": "teach",
+      "path": "/teach/quiz-questions/new",
+      "title": "New quiz question",
+      "roles": "INSTRUCTOR",
+      "kind": "form",
+      "entity": "QuizQuestion",
+      "about": "Add a question to a lesson with two to four options and the correct answer",
+      "lead": "Questions are marked automatically"
+    },
+    {
+      "id": "teach-challenges",
+      "surface": "teach",
+      "path": "/teach/challenges",
+      "title": "Challenges",
+      "roles": "INSTRUCTOR",
+      "kind": "list",
+      "entity": "Challenge",
+      "about": "Challenges by language and difficulty with points",
+      "lead": "Problems students solve in the browser",
+      "empty": "No challenges yet. Write the first problem."
+    },
+    {
+      "id": "teach-challenge",
+      "surface": "teach",
+      "path": "/teach/challenges/[id]",
+      "title": "Challenge",
+      "roles": "INSTRUCTOR",
+      "kind": "record",
+      "entity": "Challenge",
+      "about": "A challenge with problem, starter code, test cases and recent submissions",
+      "lead": "Problem, tests and how students did"
+    },
+    {
+      "id": "teach-challenge-new",
+      "surface": "teach",
+      "path": "/teach/challenges/new",
+      "title": "New challenge",
+      "roles": "INSTRUCTOR",
+      "kind": "form",
+      "entity": "Challenge",
+      "about": "Create a challenge with problem, language, difficulty, starter code, test cases and points",
+      "lead": "Set a new coding problem"
+    },
+    {
+      "id": "teach-submissions",
+      "surface": "teach",
+      "path": "/teach/submissions",
+      "title": "Submissions",
+      "roles": "INSTRUCTOR",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "All students' code runs with result and points",
+      "lead": "What students have submitted",
+      "empty": "No submissions yet."
+    },
+    {
+      "id": "teach-enrollments",
+      "surface": "teach",
+      "path": "/teach/enrollments",
+      "title": "Enrolments",
+      "roles": "INSTRUCTOR",
+      "kind": "list",
+      "entity": "Enrollment",
+      "about": "Students' places on courses with progress percent",
+      "lead": "Who is taking which course",
+      "empty": "Nobody has enrolled yet."
+    },
+    {
+      "id": "teach-progress",
+      "surface": "teach",
+      "path": "/teach/progress",
+      "title": "Student progress",
+      "roles": "INSTRUCTOR",
+      "kind": "list",
+      "entity": "LessonProgress",
+      "about": "Each student's lessons by status with quiz score",
+      "lead": "Where every student is stuck or flying",
+      "empty": "No lesson progress yet."
+    },
+    {
+      "id": "teach-attempts",
+      "surface": "teach",
+      "path": "/teach/quiz-attempts",
+      "title": "Quiz attempts",
+      "roles": "INSTRUCTOR",
+      "kind": "list",
+      "entity": "QuizAttempt",
+      "about": "All quiz tries with score and pass or fail",
+      "lead": "How students fare on quizzes",
+      "empty": "No quiz attempts yet."
+    },
+    {
+      "id": "teach-competitions",
+      "surface": "teach",
+      "path": "/teach/competitions",
+      "title": "Competitions",
+      "roles": "INSTRUCTOR",
+      "kind": "list",
+      "entity": "Competition",
+      "about": "Weekly challenges and tournaments with status",
+      "lead": "What is running and what is next",
+      "empty": "No competitions yet."
+    },
+    {
+      "id": "teach-matches",
+      "surface": "teach",
+      "path": "/teach/matches",
+      "title": "Tournament matches",
+      "roles": "INSTRUCTOR",
+      "kind": "list",
+      "entity": "TournamentMatch",
+      "about": "All matches by round with status; record a winner once both students have submitted",
+      "lead": "Every knockout match",
+      "empty": "No tournament matches yet."
+    },
+    {
+      "id": "teach-bracket",
+      "surface": "teach",
+      "path": "/teach/bracket",
+      "title": "Tournament bracket",
+      "roles": "INSTRUCTOR",
+      "kind": "dashboard",
+      "about": "The knockout bracket with students, scores and winners moving on",
+      "custom": true
+    },
+    {
+      "id": "teach-leaderboard",
+      "surface": "teach",
+      "path": "/teach/leaderboard",
+      "title": "Weekly leaderboard",
+      "roles": "INSTRUCTOR",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "Rank, student and points for the current weekly challenge",
+      "lead": "This week's standings",
+      "custom": true
+    },
+    {
+      "id": "teach-reports",
+      "surface": "teach",
+      "path": "/teach/reports",
+      "title": "Weekly progress report",
+      "roles": "INSTRUCTOR",
+      "kind": "dashboard",
+      "about": "Per course: students enrolled, average progress, lessons completed this week, quiz pass rate and average attempts per quiz",
+      "custom": true
+    },
+    {
+      "id": "teach-inbox",
+      "surface": "teach",
+      "path": "/teach/notifications",
+      "title": "Notifications",
+      "roles": "INSTRUCTOR",
+      "kind": "inbox",
+      "about": "Notices for instructors"
+    },
+    {
+      "id": "admin-home",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Administration",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Competitions to schedule or start, tournament matches awaiting players and enrolment counts",
+      "custom": true
+    },
+    {
+      "id": "admin-courses",
+      "surface": "admin",
+      "path": "/admin/courses",
+      "title": "Courses",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Course",
+      "about": "Every course with level and status; publish or archive",
+      "lead": "All courses on the platform",
+      "empty": "No courses yet."
+    },
+    {
+      "id": "admin-course",
+      "surface": "admin",
+      "path": "/admin/courses/[id]",
+      "title": "Course",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Course",
+      "about": "A course with modules and enrolments; publish a draft or archive with a note",
+      "lead": "Status, modules and enrolments"
+    },
+    {
+      "id": "admin-students",
+      "surface": "admin",
+      "path": "/admin/students",
+      "title": "Students",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Student",
+      "about": "Every student with email and join date",
+      "lead": "Everyone learning here",
+      "empty": "No students have joined yet."
+    },
+    {
+      "id": "admin-student",
+      "surface": "admin",
+      "path": "/admin/students/[id]",
+      "title": "Student",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Student",
+      "about": "A student with enrolments and recent submissions",
+      "lead": "Courses and activity for this student"
+    },
+    {
+      "id": "admin-enrollments",
+      "surface": "admin",
+      "path": "/admin/enrollments",
+      "title": "Enrolments",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Enrollment",
+      "about": "All enrolments with progress percent",
+      "lead": "Enrolment counts per course",
+      "empty": "Nobody has enrolled yet."
+    },
+    {
+      "id": "admin-challenges",
+      "surface": "admin",
+      "path": "/admin/challenges",
+      "title": "Challenges",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Challenge",
+      "about": "All challenges by language and difficulty",
+      "lead": "The problem bank",
+      "empty": "No challenges yet."
+    },
+    {
+      "id": "admin-competitions",
+      "surface": "admin",
+      "path": "/admin/competitions",
+      "title": "Competitions",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Competition",
+      "about": "Weekly challenges and tournaments; schedule, start and end them",
+      "lead": "Run the term's contests",
+      "empty": "No competitions yet. Create one."
+    },
+    {
+      "id": "admin-competition",
+      "surface": "admin",
+      "path": "/admin/competitions/[id]",
+      "title": "Competition",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Competition",
+      "about": "One competition with its challenges and matches; schedule, start or end it",
+      "lead": "Dates, challenges and status"
+    },
+    {
+      "id": "admin-competition-new",
+      "surface": "admin",
+      "path": "/admin/competitions/new",
+      "title": "New competition",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Competition",
+      "about": "Create a weekly challenge or tournament with its dates",
+      "lead": "Draft a contest, then schedule it"
+    },
+    {
+      "id": "admin-matches",
+      "surface": "admin",
+      "path": "/admin/matches",
+      "title": "Tournament matches",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "TournamentMatch",
+      "about": "All matches by round and status; those waiting for players first",
+      "lead": "Matches to set up and record",
+      "empty": "No matches yet. Schedule a tournament first."
+    },
+    {
+      "id": "admin-match",
+      "surface": "admin",
+      "path": "/admin/matches/[id]",
+      "title": "Match R ·",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "TournamentMatch",
+      "about": "One match: players, set challenge, scores; set players and record the winner",
+      "lead": "Set players, then record the winner"
+    },
+    {
+      "id": "admin-bracket",
+      "surface": "admin",
+      "path": "/admin/bracket",
+      "title": "Tournament bracket",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "The knockout bracket with students, scores and winners moving on",
+      "custom": true
+    },
+    {
+      "id": "admin-submissions",
+      "surface": "admin",
+      "path": "/admin/submissions",
+      "title": "Submissions",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "All code runs with result and points",
+      "lead": "Everything students have submitted",
+      "empty": "No submissions yet."
+    },
+    {
+      "id": "admin-activity",
+      "surface": "admin",
+      "path": "/admin/activity",
+      "title": "Coding days",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "CodingActivity",
+      "about": "Coding days per student with runs and minutes",
+      "lead": "How much students are coding",
+      "empty": "No coding activity yet."
+    },
+    {
+      "id": "admin-reports",
+      "surface": "admin",
+      "path": "/admin/reports",
+      "title": "Weekly progress report",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Per course: students enrolled, average progress, lessons completed this week, quiz pass rate and average attempts per quiz",
+      "custom": true
+    },
+    {
+      "id": "admin-inbox",
+      "surface": "admin",
+      "path": "/admin/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN",
+      "kind": "inbox",
+      "about": "Matches waiting for players and other notices"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "learn": {
+      "layout": "account",
+      "access": "STUDENT",
+      "basePath": "/learn",
+      "home": "learn-home",
+      "menu": "learn"
+    },
+    "teach": {
+      "layout": "console",
+      "access": "INSTRUCTOR",
+      "basePath": "/teach",
+      "home": "teach-home",
+      "menu": "teach"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-home",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Courses",
+        "page": "courses"
+      }
+    ],
+    "notifications": {
+      "roles": "STUDENT|INSTRUCTOR|ADMIN",
+      "page": "learn-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Terminal"
+        },
+        {
+          "label": "Start coding",
+          "page": "join",
+          "icon": "Code"
+        }
+      ],
+      "byRole": {
+        "STUDENT": [
+          {
+            "label": "My learning",
+            "page": "learn-home",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "My streak",
+            "page": "learn-profile",
+            "icon": "Flame"
+          },
+          {
+            "label": "My submissions",
+            "page": "learn-submissions",
+            "icon": "FileCode"
+          }
+        ],
+        "INSTRUCTOR": [
+          {
+            "label": "Teaching desk",
+            "page": "teach-home",
+            "icon": "Presentation"
+          },
+          {
+            "label": "My courses",
+            "page": "teach-courses",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "Progress report",
+            "page": "teach-reports",
+            "icon": "ChartBar"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Control room",
+            "page": "admin-home",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "Competitions",
+            "page": "admin-competitions",
+            "icon": "Trophy"
+          },
+          {
+            "label": "Bracket",
+            "page": "admin-bracket",
+            "icon": "GitFork"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© CodeArena",
+    "about": "Learn to code with lessons, videos and challenges you solve in the browser.",
+    "columns": [
+      {
+        "title": "Learn",
+        "links": [
+          {
+            "label": "Courses",
+            "page": "courses"
+          },
+          {
+            "label": "Join",
+            "page": "join"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "learn": [
+      {
+        "label": "Learn",
+        "items": [
+          {
+            "label": "My learning",
+            "page": "learn-home",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Courses",
+            "page": "learn-courses",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "My courses",
+            "page": "learn-enrollments",
+            "icon": "Library"
+          },
+          {
+            "label": "My lessons",
+            "page": "learn-progress",
+            "icon": "ListChecks"
+          }
+        ]
+      },
+      {
+        "label": "Compete",
+        "items": [
+          {
+            "label": "Challenges",
+            "page": "learn-challenges",
+            "icon": "Swords"
+          },
+          {
+            "label": "Submissions",
+            "page": "learn-submissions",
+            "icon": "FileCode"
+          },
+          {
+            "label": "Leaderboard",
+            "page": "learn-leaderboard",
+            "icon": "Medal"
+          },
+          {
+            "label": "Competitions",
+            "page": "learn-competitions",
+            "icon": "Trophy"
+          },
+          {
+            "label": "Bracket",
+            "page": "learn-bracket",
+            "icon": "GitFork"
+          }
+        ]
+      },
+      {
+        "label": "Me",
+        "items": [
+          {
+            "label": "Profile & streak",
+            "page": "learn-profile",
+            "icon": "Flame"
+          },
+          {
+            "label": "Notifications",
+            "page": "learn-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "teach": [
+      {
+        "label": "Teach",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "teach-home",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "My courses",
+            "page": "teach-courses",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "Modules",
+            "page": "teach-modules",
+            "icon": "Layers"
+          },
+          {
+            "label": "Lessons",
+            "page": "teach-lessons",
+            "icon": "FileText"
+          },
+          {
+            "label": "Quiz questions",
+            "page": "teach-questions",
+            "icon": "CircleHelp"
+          }
+        ]
+      },
+      {
+        "label": "Students",
+        "items": [
+          {
+            "label": "Enrolments",
+            "page": "teach-enrollments",
+            "icon": "Users"
+          },
+          {
+            "label": "Student progress",
+            "page": "teach-progress",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Progress report",
+            "page": "teach-reports",
+            "icon": "ChartBar"
+          }
+        ]
+      },
+      {
+        "label": "Challenges",
+        "items": [
+          {
+            "label": "Challenges",
+            "page": "teach-challenges",
+            "icon": "Swords"
+          },
+          {
+            "label": "Submissions",
+            "page": "teach-submissions",
+            "icon": "FileCode"
+          },
+          {
+            "label": "Leaderboard",
+            "page": "teach-leaderboard",
+            "icon": "Medal"
+          },
+          {
+            "label": "Notifications",
+            "page": "teach-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Administration",
+            "page": "admin-home",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Progress report",
+            "page": "admin-reports",
+            "icon": "ChartBar"
+          },
+          {
+            "label": "Notifications",
+            "page": "admin-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Contests",
+        "items": [
+          {
+            "label": "Competitions",
+            "page": "admin-competitions",
+            "icon": "Trophy",
+            "badge": {
+              "entity": "Competition",
+              "states": [
+                "DRAFT",
+                "UPCOMING"
+              ]
+            }
+          },
+          {
+            "label": "Matches",
+            "page": "admin-matches",
+            "icon": "Swords",
+            "badge": {
+              "entity": "TournamentMatch",
+              "states": [
+                "WAITING"
+              ]
+            }
+          },
+          {
+            "label": "Bracket",
+            "page": "admin-bracket",
+            "icon": "GitFork"
+          },
+          {
+            "label": "Challenges",
+            "page": "admin-challenges",
+            "icon": "FileCode"
+          },
+          {
+            "label": "Submissions",
+            "page": "admin-submissions",
+            "icon": "Terminal"
+          }
+        ]
+      },
+      {
+        "label": "School",
+        "items": [
+          {
+            "label": "Courses",
+            "page": "admin-courses",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "Students",
+            "page": "admin-students",
+            "icon": "Users"
+          },
+          {
+            "label": "Enrolments",
+            "page": "admin-enrollments",
+            "icon": "Library"
+          },
+          {
+            "label": "Coding days",
+            "page": "admin-activity",
+            "icon": "CalendarDays"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Student": {
+        "name": "Student",
+        "plural": "Students",
+        "icon": "GraduationCap"
+      },
+      "Course": {
+        "name": "Course",
+        "plural": "Courses",
+        "icon": "BookOpen"
+      },
+      "Module": {
+        "name": "Module",
+        "plural": "Modules",
+        "icon": "Layers"
+      },
+      "Lesson": {
+        "name": "Lesson",
+        "plural": "Lessons",
+        "icon": "FileText"
+      },
+      "QuizQuestion": {
+        "name": "Quiz question",
+        "plural": "Quiz questions",
+        "icon": "CircleHelp"
+      },
+      "Enrollment": {
+        "name": "Enrolment",
+        "plural": "Enrolments",
+        "icon": "Library"
+      },
+      "LessonProgress": {
+        "name": "Lesson progress",
+        "plural": "Lesson progress",
+        "icon": "ListChecks"
+      },
+      "Challenge": {
+        "name": "Challenge",
+        "plural": "Challenges",
+        "icon": "Swords"
+      },
+      "Competition": {
+        "name": "Competition",
+        "plural": "Competitions",
+        "icon": "Trophy"
+      },
+      "CompetitionChallenge": {
+        "name": "Competition challenge",
+        "plural": "Competition challenges",
+        "icon": "Link"
+      },
+      "Submission": {
+        "name": "Submission",
+        "plural": "Submissions",
+        "icon": "FileCode"
+      },
+      "QuizAttempt": {
+        "name": "Quiz attempt",
+        "plural": "Quiz attempts",
+        "icon": "ClipboardCheck"
+      },
+      "CodingActivity": {
+        "name": "Coding day",
+        "plural": "Coding days",
+        "icon": "Flame"
+      },
+      "TournamentMatch": {
+        "name": "Match",
+        "plural": "Tournament matches",
+        "icon": "GitFork"
+      }
+    },
+    "states": {
+      "lessonProgressFlow": {
+        "LOCKED": {
+          "text": "Locked",
+          "tone": "muted",
+          "icon": "Lock"
+        },
+        "UNLOCKED": {
+          "text": "Open",
+          "tone": "info",
+          "icon": "LockOpen"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      },
+      "submissionFlow": {
+        "RUNNING": {
+          "text": "Running",
+          "tone": "info",
+          "icon": "Loader"
+        },
+        "PASSED": {
+          "text": "Passed",
+          "tone": "success",
+          "icon": "Check"
+        },
+        "FAILED": {
+          "text": "Failed",
+          "tone": "danger",
+          "icon": "X"
+        }
+      },
+      "courseFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "Pencil"
+        },
+        "PUBLISHED": {
+          "text": "Published",
+          "tone": "success",
+          "icon": "Globe"
+        },
+        "ARCHIVED": {
+          "text": "Archived",
+          "tone": "neutral",
+          "icon": "Archive"
+        }
+      },
+      "competitionFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "Pencil"
+        },
+        "UPCOMING": {
+          "text": "Upcoming",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "LIVE": {
+          "text": "Live",
+          "tone": "success",
+          "icon": "Radio"
+        },
+        "ENDED": {
+          "text": "Ended",
+          "tone": "neutral",
+          "icon": "Flag"
+        }
+      },
+      "tournamentMatchFlow": {
+        "WAITING": {
+          "text": "Waiting for players",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "READY": {
+          "text": "Ready",
+          "tone": "info",
+          "icon": "Play"
+        },
+        "PLAYED": {
+          "text": "Played",
+          "tone": "success",
+          "icon": "Check"
+        }
+      }
+    },
+    "enums": {
+      "Course.level": {
+        "BEGINNER": {
+          "text": "Beginner"
+        },
+        "INTERMEDIATE": {
+          "text": "Intermediate"
+        },
+        "ADVANCED": {
+          "text": "Advanced"
+        }
+      },
+      "Challenge.language": {
+        "JAVA_SCRIPT": {
+          "text": "JavaScript"
+        },
+        "PYTHON": {
+          "text": "Python"
+        },
+        "TYPE_SCRIPT": {
+          "text": "TypeScript"
+        },
+        "JAVA": {
+          "text": "Java"
+        }
+      },
+      "Lesson.editorLanguage": {
+        "JAVA_SCRIPT": {
+          "text": "JavaScript"
+        },
+        "PYTHON": {
+          "text": "Python"
+        },
+        "TYPE_SCRIPT": {
+          "text": "TypeScript"
+        },
+        "JAVA": {
+          "text": "Java"
+        }
+      },
+      "Challenge.difficulty": {
+        "EASY": {
+          "text": "Easy"
+        },
+        "MEDIUM": {
+          "text": "Medium"
+        },
+        "HARD": {
+          "text": "Hard"
+        }
+      },
+      "Competition.kind": {
+        "WEEKLY_CHALLENGE": {
+          "text": "Weekly challenge"
+        },
+        "TOURNAMENT": {
+          "text": "Tournament"
+        }
+      }
+    },
+    "fields": {
+      "Enrollment.progressPercent": "Progress %",
+      "LessonProgress.quizScore": "Quiz score %",
+      "Challenge.testCases": "Test cases",
+      "QuizAttempt.scorePercent": "Score %",
+      "CodingActivity.runCount": "Code runs"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "STUDENT": "learn-home",
+      "INSTRUCTOR": "teach-home",
+      "ADMIN": "admin-home",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Student": {
+      "api": {
+        "list": "STUDENT|INSTRUCTOR|ADMIN",
+        "detail": "STUDENT|INSTRUCTOR|ADMIN",
+        "update": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "joinedOn"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "enrollments": [
+            "course",
+            "enrolledOn",
+            "progressPercent"
+          ],
+          "submissions": [
+            "challenge",
+            "score",
+            "submittedAt"
+          ]
+        }
+      }
+    },
+    "Course": {
+      "api": {
+        "list": "STUDENT|INSTRUCTOR|ADMIN",
+        "detail": "STUDENT|INSTRUCTOR|ADMIN",
+        "create": "INSTRUCTOR|ADMIN",
+        "update": "INSTRUCTOR|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "level",
+          "state"
+        ],
+        "form": [
+          "slug",
+          "title",
+          "summary",
+          "level"
+        ],
+        "search": [
+          "title",
+          "summary"
+        ],
+        "public": [
+          "slug",
+          "title",
+          "summary",
+          "level"
+        ],
+        "publicKey": "slug"
+      },
+      "publicWhere": {
+        "state": [
+          "PUBLISHED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "modules": [
+            "title",
+            "position"
+          ],
+          "enrollments": [
+            "student",
+            "enrolledOn",
+            "progressPercent"
+          ]
+        }
+      }
+    },
+    "Module": {
+      "api": {
+        "list": "STUDENT|INSTRUCTOR|ADMIN",
+        "detail": "STUDENT|INSTRUCTOR|ADMIN",
+        "create": "INSTRUCTOR|ADMIN",
+        "update": "INSTRUCTOR|ADMIN",
+        "delete": "INSTRUCTOR|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "course",
+          "title",
+          "position"
+        ],
+        "form": [
+          "course",
+          "title",
+          "position"
+        ],
+        "search": [
+          "title"
+        ]
+      },
+      "detail": {
+        "include": {
+          "lessons": [
+            "title",
+            "position",
+            "durationMinutes"
+          ]
+        }
+      }
+    },
+    "Challenge": {
+      "api": {
+        "list": "STUDENT|INSTRUCTOR|ADMIN",
+        "detail": "STUDENT|INSTRUCTOR|ADMIN",
+        "create": "INSTRUCTOR|ADMIN",
+        "update": "INSTRUCTOR|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "language",
+          "difficulty",
+          "points"
+        ],
+        "form": [
+          "slug",
+          "title",
+          "description",
+          "language",
+          "difficulty",
+          "starterCode",
+          "testCases",
+          "points"
+        ],
+        "search": [
+          "title",
+          "description"
+        ]
+      },
+      "detail": {
+        "include": {
+          "submissions": [
+            "student",
+            "state",
+            "score",
+            "submittedAt"
+          ]
+        }
+      }
+    },
+    "Competition": {
+      "api": {
+        "list": "STUDENT|INSTRUCTOR|ADMIN",
+        "detail": "STUDENT|INSTRUCTOR|ADMIN",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "kind",
+          "state",
+          "startsAt",
+          "endsAt"
+        ],
+        "form": [
+          "title",
+          "kind",
+          "startsAt",
+          "endsAt"
+        ],
+        "search": [
+          "title"
+        ]
+      },
+      "detail": {
+        "include": {
+          "challenges": [
+            "challenge",
+            "position"
+          ],
+          "matches": [
+            "round",
+            "slot",
+            "studentA",
+            "studentB",
+            "state"
+          ]
+        }
+      }
+    },
+    "Lesson": {
+      "api": {
+        "list": "STUDENT|INSTRUCTOR|ADMIN",
+        "detail": "STUDENT|INSTRUCTOR|ADMIN",
+        "create": "INSTRUCTOR|ADMIN",
+        "update": "INSTRUCTOR|ADMIN",
+        "delete": "INSTRUCTOR|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "module",
+          "title",
+          "position",
+          "durationMinutes",
+          "editorLanguage"
+        ],
+        "form": [
+          "module",
+          "title",
+          "position",
+          "videoUrl",
+          "body",
+          "durationMinutes",
+          "editorLanguage",
+          "exerciseStarterCode"
+        ],
+        "search": [
+          "title"
+        ],
+        "filters": {
+          "language": {
+            "field": "editorLanguage",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "CompetitionChallenge": {
+      "api": {
+        "list": "STUDENT|INSTRUCTOR|ADMIN",
+        "detail": "STUDENT|INSTRUCTOR|ADMIN",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "competition",
+          "challenge",
+          "position"
+        ],
+        "form": [
+          "competition",
+          "challenge",
+          "position"
+        ]
+      }
+    },
+    "Enrollment": {
+      "api": {
+        "list": "STUDENT|INSTRUCTOR|ADMIN",
+        "detail": "STUDENT|INSTRUCTOR|ADMIN",
+        "create": "STUDENT|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "student",
+          "course",
+          "enrolledOn",
+          "progressPercent"
+        ],
+        "form": [
+          "course"
+        ]
+      },
+      "detail": {
+        "include": {
+          "lessonProgress": [
+            "lesson",
+            "state",
+            "quizScore"
+          ]
+        }
+      }
+    },
+    "QuizQuestion": {
+      "api": {
+        "list": "STUDENT|INSTRUCTOR|ADMIN",
+        "detail": "INSTRUCTOR|ADMIN",
+        "create": "INSTRUCTOR|ADMIN",
+        "update": "INSTRUCTOR|ADMIN",
+        "delete": "INSTRUCTOR|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "lesson",
+          "prompt",
+          "correctOption"
+        ],
+        "form": [
+          "lesson",
+          "prompt",
+          "optionA",
+          "optionB",
+          "optionC",
+          "optionD",
+          "correctOption"
+        ],
+        "search": [
+          "prompt"
+        ]
+      }
+    },
+    "LessonProgress": {
+      "api": {
+        "list": "STUDENT|INSTRUCTOR|ADMIN",
+        "detail": "STUDENT|INSTRUCTOR|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "enrollment",
+          "lesson",
+          "state",
+          "quizScore",
+          "completedAt"
+        ],
+        "form": []
+      }
+    },
+    "Submission": {
+      "api": {
+        "list": "STUDENT|INSTRUCTOR|ADMIN",
+        "detail": "STUDENT|INSTRUCTOR|ADMIN",
+        "create": "STUDENT"
+      },
+      "ui": {
+        "list": [
+          "student",
+          "challenge",
+          "competition",
+          "state",
+          "score",
+          "submittedAt"
+        ],
+        "form": [
+          "challenge",
+          "competition",
+          "code"
+        ]
+      }
+    },
+    "CodingActivity": {
+      "api": {
+        "list": "STUDENT|INSTRUCTOR|ADMIN",
+        "detail": "STUDENT|INSTRUCTOR|ADMIN",
+        "create": "STUDENT|ADMIN",
+        "update": "STUDENT|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "student",
+          "day",
+          "runCount",
+          "minutesCoded"
+        ],
+        "form": [
+          "day",
+          "runCount",
+          "minutesCoded"
+        ],
+        "dateField": "day"
+      }
+    },
+    "TournamentMatch": {
+      "api": {
+        "list": "STUDENT|INSTRUCTOR|ADMIN",
+        "detail": "STUDENT|INSTRUCTOR|ADMIN",
+        "create": "ADMIN",
+        "update": "ADMIN|INSTRUCTOR",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "competition",
+          "round",
+          "slot",
+          "studentA",
+          "studentB",
+          "state"
+        ],
+        "form": [
+          "competition",
+          "round",
+          "slot",
+          "challenge",
+          "studentA",
+          "studentB",
+          "scoreA",
+          "scoreB",
+          "winner"
+        ]
+      }
+    },
+    "QuizAttempt": {
+      "api": {
+        "list": "STUDENT|INSTRUCTOR|ADMIN",
+        "detail": "STUDENT|INSTRUCTOR|ADMIN",
+        "create": "STUDENT"
+      },
+      "ui": {
+        "list": [
+          "lessonProgress",
+          "scorePercent",
+          "passed",
+          "attemptedAt"
+        ],
+        "form": [
+          "lessonProgress",
+          "scorePercent"
+        ]
+      }
+    }
+  }
+}

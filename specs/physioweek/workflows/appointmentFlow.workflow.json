@@ -1,0 +1,147 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment",
+  "subject": "Appointment",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "CHECKED_IN", "COMPLETED", "CANCELLED", "LATE_CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "LATE_CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {"action": "checkIn", "label": "Check in", "from": ["BOOKED"], "to": "CHECKED_IN", "roles": "RECEPTIONIST", "pre": {
+      "exists": [
+        {"entity": "ConsentForm", "where": {"patient": "$row.patient"}, "message": "The patient has not signed the consent form yet."}
+      ]
+    }},
+    {"action": "complete", "label": "Complete", "from": ["CHECKED_IN"], "to": "COMPLETED", "roles": "THERAPIST"},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["BOOKED"],
+      "to": "CANCELLED",
+      "roles": "PATIENT|RECEPTIONIST",
+      "pre": {"requireNote": "Why is it being cancelled?"},
+      "effects": [
+        {"set": {"cancelNote": "$note"}},
+        {"create": "NotificationProfile", "data": {
+          "recipient": "RECEPTIONIST",
+          "message": {"fmt": "Appointment on {datetime:$row.startsAt} was cancelled"},
+          "appointment": "$row.id"
+        }},
+        {"create": "NotificationProfile", "data": {
+          "recipient": "THERAPIST",
+          "message": {"fmt": "Appointment on {datetime:$row.startsAt} was cancelled"},
+          "appointment": "$row.id"
+        }},
+        {"if": {"$row.startsAt": {"lt": {"shift": ["$now", "P1D"]}}}, "then": [
+          {"create": "NotificationProfile", "data": {
+            "recipient": "RECEPTIONIST",
+            "message": {"fmt": "Late cancellation warning: appointment on {datetime:$row.startsAt} was cancelled under 24 hours before the start. Mark it as a late cancellation if appropriate."},
+            "appointment": "$row.id"
+          }}
+        ]}
+      ],
+      "implements": ["R4", "R5"]
+    },
+    {
+      "action": "markLateCancel",
+      "label": "Mark as late cancellation",
+      "from": ["BOOKED"],
+      "to": "LATE_CANCELLED",
+      "roles": "RECEPTIONIST",
+      "pre": {"requireNote": "Add a note", "where": [
+        {"test": {"$row.startsAt": {"lt": {"shift": ["$now", "P1D"]}}}, "message": "Only appointments starting in under 24 hours can be marked late."}
+      ]},
+      "effects": [{"set": {"cancelNote": "$note"}}]
+    },
+    {"action": "markNoShow", "label": "Mark no-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "RECEPTIONIST|THERAPIST", "ui": {"danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "bookSession",
+      "label": "Book a session",
+      "roles": "PATIENT",
+      "input": {"therapist": {"type": "ref", "entity": "Therapist", "required": true, "label": "Therapist"}, "sessionType": {"type": "enumOf", "of": "Appointment.sessionType", "required": true, "label": "Session type"}, "startsAt": {"type": "datetime", "required": true, "label": "Start"}, "reason": {
+        "type": "text",
+        "max": 2000,
+        "label": "Reason for visit"
+      }},
+      "pre": {"where": [{"test": {"$input.startsAt": {"gt": "$now"}}, "message": "Pick a time in the future."}]},
+      "steps": [
+        {"adjust": "Therapist", "id": "$input.therapist", "field": "bookingSeq", "by": 1, "min": 0, "message": "Could not reserve the therapist's diary, try again."},
+        {
+          "create": "Appointment",
+          "data": {
+            "patient": "$actor.patient.id",
+            "therapist": "$input.therapist",
+            "startsAt": "$input.startsAt",
+            "endsAt": {"shift": [
+              "$input.startsAt",
+              {"minutes": {"if": {"$input.sessionType": "INITIAL_ASSESSMENT"}, "then": 60, "else": 30}}
+            ]},
+            "sessionType": "$input.sessionType",
+            "reason": "$input.reason"
+          },
+          "as": "appt"
+        },
+        {
+          "find": "Appointment",
+          "where": {"therapist": "$input.therapist", "state": ["BOOKED", "CHECKED_IN"], "startsAt": {"lt": "$appt.endsAt"}, "endsAt": {"gt": "$appt.startsAt"}, "id": {"ne": "$appt.id"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That therapist is not free for the whole slot."},
+        {"create": "NotificationProfile", "data": {
+          "recipient": "RECEPTIONIST",
+          "message": {"fmt": "New booking on {datetime:$appt.startsAt}"},
+          "appointment": "$appt.id"
+        }},
+        {"create": "NotificationProfile", "data": {
+          "recipient": "THERAPIST",
+          "message": {"fmt": "New booking on {datetime:$appt.startsAt}"},
+          "appointment": "$appt.id"
+        }}
+      ],
+      "returns": {"id": "$appt.id", "message": "You're booked."}
+    },
+    {
+      "name": "writeSessionNote",
+      "label": "Write session note",
+      "subject": "Appointment",
+      "roles": "THERAPIST",
+      "when": ["CHECKED_IN", "COMPLETED"],
+      "input": {"notes": {"type": "text", "required": true, "max": 10000, "label": "Treatment notes"}, "plan": {"type": "text", "max": 5000, "label": "Plan for next visit"}, "painScore": {"type": "int", "min": 0, "max": 10, "label": "Pain score (0-10)"}},
+      "steps": [
+        {
+          "create": "SessionNote",
+          "data": {"appointment": "$row.id", "notes": "$input.notes", "plan": "$input.plan", "painScore": "$input.painScore", "writtenAt": "$now"},
+          "as": "sn"
+        }
+      ],
+      "returns": {"id": "$sn.id", "message": "Session note saved."}
+    },
+    {
+      "name": "requestSeries",
+      "label": "Request a recurring series",
+      "roles": "THERAPIST",
+      "input": {"patient": {"type": "ref", "entity": "Patient", "required": true, "label": "Patient"}, "therapist": {"type": "ref", "entity": "Therapist", "required": true, "label": "Therapist"}, "sessionType": {"type": "enumOf", "of": "AppointmentSeries.sessionType", "required": true, "label": "Session type"}, "weekdays": {"type": "string", "required": true, "label": "Days of the week"}, "startTime": {"type": "string", "required": true, "label": "Start time"}, "firstDate": {"type": "date", "required": true, "label": "First week starting"}, "weeks": {
+        "type": "int",
+        "required": true,
+        "min": 1,
+        "max": 26,
+        "label": "Number of weeks"
+      }},
+      "steps": [
+        {
+          "create": "AppointmentSeries",
+          "data": {"patient": "$input.patient", "therapist": "$input.therapist", "sessionType": "$input.sessionType", "weekdays": "$input.weekdays", "startTime": "$input.startTime", "firstDate": "$input.firstDate", "weeks": "$input.weeks"},
+          "as": "s"
+        },
+        {"create": "NotificationProfile", "data": {
+          "recipient": "RECEPTIONIST",
+          "message": {"fmt": "A series of {$input.weeks} weeks ({$input.weekdays} at {$input.startTime}) was requested; its appointments are not created automatically, please book the dates."}
+        }}
+      ],
+      "returns": {"id": "$s.id", "message": "Series recorded. Its appointments are not created automatically; the receptionist has been told to book the dates."}
+    }
+  ]
+}

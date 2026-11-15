@@ -1,0 +1,24 @@
+{"kind": "stateMachine", "name": "reportFlow", "label": "Report", "subject": "Report", "initial": "PENDING", "states": ["PENDING", "ACTIONED", "DISMISSED"], "final": ["ACTIONED", "DISMISSED"], "transitions": [
+  {"action": "actionReport", "label": "Hide post and close report", "from": ["PENDING"], "to": "ACTIONED", "roles": "MODERATOR|ADMIN", "pre": {"requireNote": "Why is the post being hidden?"}, "effects": [
+    {"set": {"decisionNote": "$note"}},
+    {"if": {"$row.question": {"isNull": false}}, "then": [
+      {"transition": {
+        "workflow": "questionFlow",
+        "action": "hide",
+        "target": "$row.question",
+        "when": ["OPEN", "ANSWERED", "CLOSED"],
+        "note": "$note"
+      }}
+    ]},
+    {"if": {"$row.answer": {"isNull": false}}, "then": [
+      {"transition": {
+        "workflow": "answerFlow",
+        "action": "hide",
+        "target": "$row.answer",
+        "when": ["VISIBLE"],
+        "note": "$note"
+      }}
+    ]}
+  ]},
+  {"action": "dismissReport", "label": "Leave post and dismiss", "from": ["PENDING"], "to": "DISMISSED", "roles": "MODERATOR|ADMIN", "pre": {"requireNote": "Why is the report being dismissed?"}, "effects": [{"set": {"decisionNote": "$note"}}]}
+]}

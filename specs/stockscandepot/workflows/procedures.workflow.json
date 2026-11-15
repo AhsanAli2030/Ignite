@@ -1,0 +1,159 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "setCount",
+    "label": "Set count",
+    "subject": "StocktakeLine",
+    "roles": "STOCK_CONTROLLER",
+    "input": {"count": {"type": "int", "required": true, "min": 0, "label": "Counted quantity"}},
+    "pre": {"where": [
+      {"test": {"$row.stocktake.state": "COUNTING"}, "message": "Counts can only be typed while the stocktake is Counting."}
+    ]},
+    "steps": [
+      {"set": {
+        "countedQty": "$input.count",
+        "overLimit": {
+          "if": {"any": [
+            {"$input.count": {"gt": {"add": ["$row.expectedQty", 5]}}},
+            {"$input.count": {"lt": {"sub": ["$row.expectedQty", 5]}}},
+            {"$input.count": {"gt": {"mulDiv": ["$row.expectedQty", 102, 100], "round": "floor"}}},
+            {"$row.expectedQty": {"gt": {"mulDiv": ["$input.count", 100, 98], "round": "floor"}}}
+          ]},
+          "then": true,
+          "else": false
+        }
+      }}
+    ],
+    "returns": {"message": "Count saved."},
+    "implements": ["R21", "R22", "R2"]
+  },
+  {
+    "name": "receiveStock",
+    "label": "Receive stock",
+    "roles": "FLOOR_STAFF|STOCK_CONTROLLER|MANAGER",
+    "input": {"product": {"type": "ref", "entity": "Product", "required": true, "label": "Product"}, "scannedBarcode": {"type": "string", "label": "Scanned barcode"}, "quantity": {"type": "int", "required": true, "min": 1, "label": "Quantity"}, "location": {"type": "ref", "entity": "Location", "required": true, "label": "Shelf location"}, "confirm": {
+      "type": "boolean",
+      "label": "Confirm despite warnings",
+      "default": false
+    }},
+    "steps": [
+      {"find": "Product", "id": "$input.product", "as": "p"},
+      {"find": "Location", "id": "$input.location", "as": "loc"},
+      {
+        "find": "StockLevel",
+        "where": {"location": "$input.location", "product": {"ne": "$input.product"}, "quantity": {"gt": 0}},
+        "as": "other",
+        "require": false
+      },
+      {
+        "assert": {"any": [
+          {"$input.confirm": true},
+          {"$input.scannedBarcode": {"isNull": true}},
+          {"$input.scannedBarcode": "$p.barcode"}
+        ]},
+        "message": "Warning: the scanned barcode doesn't match this product."
+      },
+      {"assert": {"any": [{"$input.confirm": true}, {"$loc.active": true}]}, "message": "Warning: this shelf location is not in use."},
+      {
+        "assert": {"any": [
+          {"$input.confirm": true},
+          {"$p.reorderLevel": {"isNull": true}},
+          {"$p.reorderLevel": {"lte": 0}},
+          {"$input.quantity": {"lte": {"mul": ["$p.reorderLevel", 10]}}}
+        ]},
+        "message": "Warning: that is more than 10 times the reorder level."
+      },
+      {"assert": {"any": [{"$input.confirm": true}, {"$other": {"isNull": true}}]}, "message": "Warning: this shelf already holds a different product."},
+      {"find": "StockLevel", "where": {"product": "$input.product", "location": "$input.location"}, "as": "sl", "require": false},
+      {
+        "if": {"$sl": {"isNull": true}},
+        "then": [
+          {"create": "StockLevel", "data": {
+            "product": "$input.product",
+            "location": "$input.location",
+            "quantity": "$input.quantity"
+          }}
+        ],
+        "else": [
+          {"adjust": "StockLevel", "id": "$sl.id", "field": "quantity", "by": "$input.quantity", "min": 0, "message": "Stock can't go below zero."}
+        ]
+      },
+      {"create": "StockMovement", "data": {
+        "product": "$input.product",
+        "toLocation": "$input.location",
+        "quantity": "$input.quantity",
+        "type": "RECEIPT",
+        "movedAt": "$now",
+        "actedBy": "$actor.id"
+      }}
+    ],
+    "returns": {"message": "Stock received."},
+    "implements": ["R1", "R3", "R5", "R6", "R32"]
+  },
+  {
+    "name": "moveStock",
+    "label": "Move stock",
+    "roles": "FLOOR_STAFF|STOCK_CONTROLLER|MANAGER",
+    "input": {"product": {"type": "ref", "entity": "Product", "required": true, "label": "Product"}, "scannedBarcode": {"type": "string", "label": "Scanned barcode"}, "from": {"type": "ref", "entity": "Location", "required": true, "label": "From location"}, "to": {"type": "ref", "entity": "Location", "required": true, "label": "To location"}, "quantity": {"type": "int", "required": true, "min": 1, "label": "Quantity"}, "confirm": {
+      "type": "boolean",
+      "label": "Confirm despite warnings",
+      "default": false
+    }},
+    "pre": {"where": [{"test": {"$input.from": {"ne": "$input.to"}}, "message": "Pick two different locations."}]},
+    "steps": [
+      {"find": "Product", "id": "$input.product", "as": "p"},
+      {"find": "Location", "id": "$input.to", "as": "loc"},
+      {
+        "find": "StockLevel",
+        "where": {"location": "$input.to", "product": {"ne": "$input.product"}, "quantity": {"gt": 0}},
+        "as": "other",
+        "require": false
+      },
+      {
+        "assert": {"any": [
+          {"$input.confirm": true},
+          {"$input.scannedBarcode": {"isNull": true}},
+          {"$input.scannedBarcode": "$p.barcode"}
+        ]},
+        "message": "Warning: the scanned barcode doesn't match this product."
+      },
+      {"assert": {"any": [{"$input.confirm": true}, {"$loc.active": true}]}, "message": "Warning: this shelf location is not in use."},
+      {
+        "assert": {"any": [
+          {"$input.confirm": true},
+          {"$p.reorderLevel": {"isNull": true}},
+          {"$p.reorderLevel": {"lte": 0}},
+          {"$input.quantity": {"lte": {"mul": ["$p.reorderLevel", 10]}}}
+        ]},
+        "message": "Warning: that is more than 10 times the reorder level."
+      },
+      {"assert": {"any": [{"$input.confirm": true}, {"$other": {"isNull": true}}]}, "message": "Warning: this shelf already holds a different product."},
+      {"find": "StockLevel", "where": {"product": "$input.product", "location": "$input.from"}, "as": "src", "message": "That product isn't held at the from location."},
+      {"adjust": "StockLevel", "id": "$src.id", "field": "quantity", "by": {"neg": "$input.quantity"}, "min": 0, "message": "The from location doesn't hold that much."},
+      {"find": "StockLevel", "where": {"product": "$input.product", "location": "$input.to"}, "as": "dst", "require": false},
+      {
+        "if": {"$dst": {"isNull": true}},
+        "then": [
+          {"create": "StockLevel", "data": {
+            "product": "$input.product",
+            "location": "$input.to",
+            "quantity": "$input.quantity"
+          }}
+        ],
+        "else": [
+          {"adjust": "StockLevel", "id": "$dst.id", "field": "quantity", "by": "$input.quantity", "min": 0, "message": "Stock can't go below zero."}
+        ]
+      },
+      {"create": "StockMovement", "data": {
+        "product": "$input.product",
+        "fromLocation": "$input.from",
+        "toLocation": "$input.to",
+        "quantity": "$input.quantity",
+        "type": "MOVE",
+        "movedAt": "$now",
+        "actedBy": "$actor.id"
+      }}
+    ],
+    "returns": {"message": "Stock moved."},
+    "implements": ["R1", "R2", "R3", "R4", "R6", "R32"]
+  }
+]}

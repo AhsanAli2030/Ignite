@@ -1,0 +1,1200 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "FlexFlow Studio",
+      "kind": "home",
+      "about": "Public front door: bold dark hero with neon lime call to book, today's upcoming classes with places left, the three disciplines (yoga, spin, HIIT), the two ways to pay and a join button",
+      "custom": true
+    },
+    {
+      "id": "classes-public",
+      "surface": "site",
+      "path": "/classes",
+      "title": "Timetable",
+      "kind": "list",
+      "entity": "ClassSession",
+      "about": "Upcoming scheduled classes filterable by discipline and day, showing instructor, room and whether places are left or it is waitlist only; opens the class page",
+      "lead": "Every class coming up at the studio, with places left",
+      "empty": "No classes are scheduled yet. Check back soon."
+    },
+    {
+      "id": "class-public",
+      "surface": "site",
+      "path": "/classes/[id]",
+      "title": "Class",
+      "kind": "record",
+      "entity": "ClassSession",
+      "about": "One class: discipline, start time, duration, room, instructor and places left, with a sign-in or join button to book",
+      "lead": "Time, room, instructor and how full it is"
+    },
+    {
+      "id": "pricing",
+      "surface": "site",
+      "path": "/pricing",
+      "title": "Memberships",
+      "kind": "list",
+      "entity": "MembershipPlan",
+      "about": "The active plans side by side with price, credits and how long each is valid, with a join button",
+      "lead": "Unlimited monthly or a 10-class pack",
+      "empty": "Plans are being set up. Ask at the front desk."
+    },
+    {
+      "id": "teachers",
+      "surface": "site",
+      "path": "/teachers",
+      "title": "Instructors",
+      "kind": "list",
+      "entity": "Instructor",
+      "about": "Instructor cards with name and specialities",
+      "lead": "The people who lead your class",
+      "empty": "Instructors will appear here soon."
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password, with one-click demo accounts for owner, instructor and members, on a dark photo panel"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Join FlexFlow",
+      "kind": "auth",
+      "about": "Members register themselves with name, email and password"
+    },
+    {
+      "id": "my-bookings",
+      "surface": "member",
+      "path": "/me",
+      "title": "My bookings",
+      "roles": "MEMBER",
+      "kind": "dashboard",
+      "about": "Member's home: upcoming booked classes, waitlist spots with position, membership status with credits remaining or grace-period warning, and a button to browse the schedule",
+      "custom": true
+    },
+    {
+      "id": "schedule",
+      "surface": "member",
+      "path": "/me/schedule",
+      "title": "Weekly schedule",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "ClassSession",
+      "about": "Weekly calendar grid of classes by day and room with discipline filters; each class shows places left and a Book or Join waitlist button using the book procedure",
+      "lead": "Pick a class and book it, or join the waitlist when full",
+      "custom": true
+    },
+    {
+      "id": "member-class",
+      "surface": "member",
+      "path": "/me/classes/[id]",
+      "title": "Class",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "ClassSession",
+      "about": "One class with instructor, room, time and places left, with the Book this class action",
+      "lead": "Details and booking for this class"
+    },
+    {
+      "id": "member-bookings",
+      "surface": "member",
+      "path": "/me/bookings",
+      "title": "Booking history",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The member's own bookings with class, date and state; open one to cancel",
+      "lead": "Every class you have booked, waitlisted or attended",
+      "empty": "You have not booked a class yet. Head to the schedule."
+    },
+    {
+      "id": "member-booking",
+      "surface": "member",
+      "path": "/me/bookings/[id]",
+      "title": "Booking",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with class details, waitlist position if any, and a Cancel booking action noting the credit is returned only up to 12 hours before the class",
+      "lead": "Your place in this class"
+    },
+    {
+      "id": "member-plans",
+      "surface": "member",
+      "path": "/me/plans",
+      "title": "Membership plans",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "MembershipPlan",
+      "about": "Unlimited and 10-class pack options with price and validity",
+      "lead": "What the studio offers and what you have",
+      "empty": "No plans are on offer right now."
+    },
+    {
+      "id": "my-membership",
+      "surface": "member",
+      "path": "/me/membership",
+      "title": "My membership",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Membership",
+      "about": "The member's own memberships with plan, status, credits remaining and end date",
+      "lead": "Your plans, credits left and end dates",
+      "empty": "You have no membership yet. Ask the studio to set one up."
+    },
+    {
+      "id": "member-membership",
+      "surface": "member",
+      "path": "/me/membership/[id]",
+      "title": "Membership",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Membership",
+      "about": "One membership with status, credits remaining, end date and any grace period",
+      "lead": "Plan, dates and credits"
+    },
+    {
+      "id": "member-profile",
+      "surface": "member",
+      "path": "/me/profile",
+      "title": "Profile",
+      "roles": "MEMBER",
+      "kind": "settings",
+      "entity": "Member",
+      "about": "Member sees their details and the theme choice",
+      "lead": "Your contact details at the studio"
+    },
+    {
+      "id": "member-inbox",
+      "surface": "member",
+      "path": "/me/notifications",
+      "title": "Notifications",
+      "roles": "MEMBER",
+      "kind": "inbox",
+      "about": "Waitlist promotions, class cancellations and failed payment notices"
+    },
+    {
+      "id": "my-classes",
+      "surface": "instructor",
+      "path": "/teach",
+      "title": "My classes",
+      "roles": "INSTRUCTOR",
+      "kind": "dashboard",
+      "about": "Instructor's home: next classes with roster counts and waitlist, classes still to be marked, and a shortcut to each roster",
+      "custom": true
+    },
+    {
+      "id": "teach-classes",
+      "surface": "instructor",
+      "path": "/teach/classes",
+      "title": "All my classes",
+      "roles": "INSTRUCTOR",
+      "kind": "list",
+      "entity": "ClassSession",
+      "about": "The instructor's own classes by date with discipline, room, places taken and state",
+      "lead": "Your classes, upcoming and past",
+      "empty": "No classes are assigned to you yet."
+    },
+    {
+      "id": "class-roster",
+      "surface": "instructor",
+      "path": "/teach/classes/[id]",
+      "title": "Roster ·",
+      "roles": "INSTRUCTOR",
+      "kind": "record",
+      "entity": "ClassSession",
+      "about": "Roster of booked and waitlisted members for one class with mark attended and no-show buttons, and mark class completed",
+      "lead": "Who is booked and waitlisted",
+      "custom": true
+    },
+    {
+      "id": "teach-bookings",
+      "surface": "instructor",
+      "path": "/teach/bookings",
+      "title": "Roster bookings",
+      "roles": "INSTRUCTOR",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Bookings on the instructor's own classes with member, class and state",
+      "lead": "Bookings for your classes",
+      "empty": "No bookings in your classes yet."
+    },
+    {
+      "id": "teach-inbox",
+      "surface": "instructor",
+      "path": "/teach/notifications",
+      "title": "Notifications",
+      "roles": "INSTRUCTOR",
+      "kind": "inbox",
+      "about": "Notices such as cancelled classes"
+    },
+    {
+      "id": "owner-dashboard",
+      "surface": "studio",
+      "path": "/studio",
+      "title": "Studio dashboard",
+      "roles": "OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "Today's classes, fill rate, waitlist lengths, memberships past due or expiring, and bookings per week chart",
+      "custom": true
+    },
+    {
+      "id": "studio-schedule",
+      "surface": "studio",
+      "path": "/studio/schedule",
+      "title": "Weekly schedule",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "ClassSession",
+      "about": "Weekly calendar of classes by day and room with places taken; click to open a class, add a class or cancel it",
+      "lead": "The whole week by day and room",
+      "custom": true
+    },
+    {
+      "id": "studio-classes",
+      "surface": "studio",
+      "path": "/studio/classes",
+      "title": "Classes",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "ClassSession",
+      "about": "All classes filter by discipline, state and instructor, showing places taken and waitlist",
+      "lead": "Every class, past and to come",
+      "empty": "No classes yet. Add the first one."
+    },
+    {
+      "id": "studio-class-new",
+      "surface": "studio",
+      "path": "/studio/classes/new",
+      "title": "Add a class",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "ClassSession",
+      "about": "Create a class",
+      "lead": "Type, instructor, time, room and capacity"
+    },
+    {
+      "id": "studio-class",
+      "surface": "studio",
+      "path": "/studio/classes/[id]",
+      "title": "Class",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "ClassSession",
+      "about": "One class with its bookings and waitlist, mark completed, and cancel with a note; edit details",
+      "lead": "Class details, roster and actions"
+    },
+    {
+      "id": "studio-members",
+      "surface": "studio",
+      "path": "/studio/members",
+      "title": "Members",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Member",
+      "about": "Find members by name or email with joined date",
+      "lead": "Everyone who attends",
+      "empty": "No members yet. Add one or wait for sign-ups."
+    },
+    {
+      "id": "studio-member-new",
+      "surface": "studio",
+      "path": "/studio/members/new",
+      "title": "Add a member",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "Member",
+      "about": "Create a member",
+      "lead": "Name and contact details"
+    },
+    {
+      "id": "studio-member",
+      "surface": "studio",
+      "path": "/studio/members/[id]",
+      "title": "Member",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Member",
+      "about": "One member with their memberships and recent bookings",
+      "lead": "Contact details, memberships and bookings"
+    },
+    {
+      "id": "studio-plans",
+      "surface": "studio",
+      "path": "/studio/plans",
+      "title": "Plans",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "MembershipPlan",
+      "about": "Plans with kind, price, credits, validity and active flag",
+      "lead": "What the studio sells",
+      "empty": "No plans yet. Create Unlimited or the 10-class pack."
+    },
+    {
+      "id": "studio-plan-new",
+      "surface": "studio",
+      "path": "/studio/plans/new",
+      "title": "Create a plan",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "MembershipPlan",
+      "about": "Create a plan with the createPlan procedure",
+      "lead": "Name, kind, price, credits and validity"
+    },
+    {
+      "id": "studio-plan",
+      "surface": "studio",
+      "path": "/studio/plans/[id]",
+      "title": "Plan",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "MembershipPlan",
+      "about": "One plan, editable, with its memberships",
+      "lead": "Price and validity"
+    },
+    {
+      "id": "studio-memberships",
+      "surface": "studio",
+      "path": "/studio/memberships",
+      "title": "Memberships",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Membership",
+      "about": "All memberships filter by state and plan",
+      "lead": "Every membership with status, credits left and end date",
+      "empty": "No memberships sold yet. Record a sale."
+    },
+    {
+      "id": "studio-sell",
+      "surface": "studio",
+      "path": "/studio/memberships/sell",
+      "title": "Record a sale",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "Membership",
+      "about": "Record a membership sale choosing member, plan and start date with the sellMembership procedure",
+      "lead": "Sell a plan to a member"
+    },
+    {
+      "id": "studio-membership",
+      "surface": "studio",
+      "path": "/studio/memberships/[id]",
+      "title": "Membership",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Membership",
+      "about": "One membership with actions to record payment failed, payment sorted, expire or cancel with a note",
+      "lead": "Status, credits and renewal"
+    },
+    {
+      "id": "studio-bookings",
+      "surface": "studio",
+      "path": "/studio/bookings",
+      "title": "Bookings",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All bookings filterable by state and class",
+      "lead": "All bookings and waitlists",
+      "empty": "No bookings yet."
+    },
+    {
+      "id": "studio-booking",
+      "surface": "studio",
+      "path": "/studio/bookings/[id]",
+      "title": "Booking",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with promote, cancel and attendance actions",
+      "lead": "Member, class and credit"
+    },
+    {
+      "id": "studio-instructors",
+      "surface": "studio",
+      "path": "/studio/instructors",
+      "title": "Instructors",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Instructor",
+      "about": "Instructors with specialities",
+      "lead": "Your teaching team",
+      "empty": "No instructors yet. Add one."
+    },
+    {
+      "id": "studio-instructor-new",
+      "surface": "studio",
+      "path": "/studio/instructors/new",
+      "title": "Add an instructor",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "Instructor",
+      "about": "Create an instructor",
+      "lead": "Name, email and specialities"
+    },
+    {
+      "id": "studio-instructor",
+      "surface": "studio",
+      "path": "/studio/instructors/[id]",
+      "title": "Instructor",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Instructor",
+      "about": "One instructor with their classes",
+      "lead": "Details and classes taught"
+    },
+    {
+      "id": "studio-reports",
+      "surface": "studio",
+      "path": "/studio/reports",
+      "title": "Reports",
+      "roles": "OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "Bookings per week chart, class fill rate by discipline and slot, and most popular classes ranked by bookings and waitlist",
+      "custom": true
+    },
+    {
+      "id": "studio-inbox",
+      "surface": "studio",
+      "path": "/studio/notifications",
+      "title": "Notifications",
+      "roles": "OWNER|ADMIN",
+      "kind": "inbox",
+      "about": "Nearly full classes and members past grace period"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "member": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/me",
+      "home": "my-bookings",
+      "menu": "member"
+    },
+    "instructor": {
+      "layout": "console",
+      "access": "INSTRUCTOR",
+      "basePath": "/teach",
+      "home": "my-classes",
+      "menu": "instructor"
+    },
+    "studio": {
+      "layout": "console",
+      "access": "OWNER|ADMIN",
+      "basePath": "/studio",
+      "home": "owner-dashboard",
+      "menu": "studio"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Timetable",
+        "page": "classes-public"
+      },
+      {
+        "label": "Memberships",
+        "page": "pricing"
+      },
+      {
+        "label": "Instructors",
+        "page": "teachers"
+      }
+    ],
+    "notifications": {
+      "roles": "MEMBER",
+      "page": "member-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Join the studio",
+          "page": "join",
+          "icon": "Zap"
+        }
+      ],
+      "byRole": {
+        "MEMBER": [
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Book a class",
+            "page": "schedule",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My membership",
+            "page": "my-membership",
+            "icon": "BadgeCheck"
+          },
+          {
+            "label": "Profile",
+            "page": "member-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "INSTRUCTOR": [
+          {
+            "label": "My classes",
+            "page": "my-classes",
+            "icon": "Megaphone"
+          },
+          {
+            "label": "Rosters",
+            "page": "teach-bookings",
+            "icon": "ClipboardCheck"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Studio dashboard",
+            "page": "owner-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Schedule",
+            "page": "studio-schedule",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "Reports",
+            "page": "studio-reports",
+            "icon": "ChartColumn"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Studio dashboard",
+            "page": "owner-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Members",
+            "page": "studio-members",
+            "icon": "Users"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© FlexFlow Studio",
+    "about": "Yoga, spin and HIIT for people who like to sweat.",
+    "columns": [
+      {
+        "title": "Studio",
+        "links": [
+          {
+            "label": "Timetable",
+            "page": "classes-public"
+          },
+          {
+            "label": "Memberships",
+            "page": "pricing"
+          },
+          {
+            "label": "Instructors",
+            "page": "teachers"
+          }
+        ]
+      },
+      {
+        "title": "Members",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Join",
+            "page": "join"
+          }
+        ]
+      }
+    ],
+    "trust": [
+      {
+        "icon": "Clock",
+        "title": "Cancel up to 12 hours before",
+        "text": "Your credit comes back"
+      },
+      {
+        "icon": "ListOrdered",
+        "title": "Full class? Join the waitlist",
+        "text": "Promoted automatically when a place opens"
+      }
+    ]
+  },
+  "menus": {
+    "member": [
+      {
+        "label": "Train",
+        "items": [
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Weekly schedule",
+            "page": "schedule",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Booking history",
+            "page": "member-bookings",
+            "icon": "History"
+          }
+        ]
+      },
+      {
+        "label": "Membership",
+        "items": [
+          {
+            "label": "My membership",
+            "page": "my-membership",
+            "icon": "BadgeCheck"
+          },
+          {
+            "label": "Plans",
+            "page": "member-plans",
+            "icon": "Layers"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "member-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "member-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "instructor": [
+      {
+        "label": "Teaching",
+        "items": [
+          {
+            "label": "My classes",
+            "page": "my-classes",
+            "icon": "Megaphone"
+          },
+          {
+            "label": "All my classes",
+            "page": "teach-classes",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Roster bookings",
+            "page": "teach-bookings",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "Notifications",
+            "page": "teach-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "studio": [
+      {
+        "label": "Studio",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "owner-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Weekly schedule",
+            "page": "studio-schedule",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "Classes",
+            "page": "studio-classes",
+            "icon": "Dumbbell"
+          },
+          {
+            "label": "Bookings",
+            "page": "studio-bookings",
+            "icon": "Ticket",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "WAITLISTED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Members",
+            "page": "studio-members",
+            "icon": "Users"
+          },
+          {
+            "label": "Instructors",
+            "page": "studio-instructors",
+            "icon": "Megaphone"
+          }
+        ]
+      },
+      {
+        "label": "Money",
+        "items": [
+          {
+            "label": "Memberships",
+            "page": "studio-memberships",
+            "icon": "BadgeCheck",
+            "badge": {
+              "entity": "Membership",
+              "states": [
+                "PAST_DUE"
+              ]
+            }
+          },
+          {
+            "label": "Plans",
+            "page": "studio-plans",
+            "icon": "Layers"
+          },
+          {
+            "label": "Record a sale",
+            "page": "studio-sell",
+            "icon": "HandCoins"
+          }
+        ]
+      },
+      {
+        "label": "Insight",
+        "items": [
+          {
+            "label": "Reports",
+            "page": "studio-reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Notifications",
+            "page": "studio-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Member": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "Users"
+      },
+      "Instructor": {
+        "name": "Instructor",
+        "plural": "Instructors",
+        "icon": "Megaphone"
+      },
+      "MembershipPlan": {
+        "name": "Plan",
+        "plural": "Plans",
+        "icon": "Layers"
+      },
+      "Membership": {
+        "name": "Membership",
+        "plural": "Memberships",
+        "icon": "BadgeCheck"
+      },
+      "ClassSession": {
+        "name": "Class",
+        "plural": "Classes",
+        "icon": "Dumbbell"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "Ticket"
+      }
+    },
+    "states": {
+      "bookingFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "WAITLISTED": {
+          "text": "Waitlisted",
+          "tone": "warning",
+          "icon": "ListOrdered"
+        },
+        "ATTENDED": {
+          "text": "Attended",
+          "tone": "primary",
+          "icon": "Medal"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      },
+      "membershipFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "PAST_DUE": {
+          "text": "Payment failed (grace)",
+          "tone": "warning",
+          "icon": "TriangleAlert"
+        },
+        "EXHAUSTED": {
+          "text": "No credits left",
+          "tone": "danger",
+          "icon": "BatteryLow"
+        },
+        "EXPIRED": {
+          "text": "Expired",
+          "tone": "muted",
+          "icon": "CalendarX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      },
+      "classSessionFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "ClassSession.discipline": {
+        "YOGA": {
+          "text": "Yoga",
+          "icon": "Flower2"
+        },
+        "SPIN": {
+          "text": "Spin",
+          "icon": "Bike"
+        },
+        "HIIT": {
+          "text": "HIIT",
+          "icon": "Flame"
+        }
+      },
+      "MembershipPlan.kind": {
+        "UNLIMITED": {
+          "text": "Unlimited monthly",
+          "icon": "Infinity"
+        },
+        "CLASS_PACK": {
+          "text": "10-class pack",
+          "icon": "Ticket"
+        }
+      }
+    },
+    "bands": {
+      "ClassSession.waitlistCount": [
+        {
+          "lt": 1,
+          "text": "No waitlist",
+          "tone": "muted"
+        },
+        {
+          "text": "Waitlist",
+          "tone": "warning"
+        }
+      ]
+    },
+    "fields": {
+      "ClassSession.startsAt": "Starts at",
+      "ClassSession.durationMinutes": "Duration (minutes)",
+      "ClassSession.placesTaken": "Places taken",
+      "ClassSession.waitlistCount": "On waitlist",
+      "Membership.creditsRemaining": "Credits left",
+      "Membership.graceEndsOn": "Grace ends on",
+      "MembershipPlan.validDays": "Valid for (days)",
+      "MembershipPlan.price": "Price"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "MEMBER": "my-bookings",
+      "INSTRUCTOR": "my-classes",
+      "OWNER": "owner-dashboard",
+      "ADMIN": "owner-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Instructor": {
+      "api": {
+        "list": "OWNER|INSTRUCTOR|MEMBER|ADMIN",
+        "detail": "OWNER|INSTRUCTOR|MEMBER|ADMIN",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "specialities"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "specialities"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "specialities"
+        ],
+        "public": [
+          "fullName",
+          "specialities"
+        ]
+      },
+      "detail": {
+        "include": {}
+      }
+    },
+    "MembershipPlan": {
+      "api": {
+        "list": "OWNER|MEMBER|ADMIN",
+        "detail": "OWNER|MEMBER|ADMIN",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "kind",
+          "price",
+          "credits",
+          "validDays",
+          "active"
+        ],
+        "form": [
+          "name",
+          "kind",
+          "price",
+          "credits",
+          "validDays",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "kind",
+          "price",
+          "credits",
+          "validDays",
+          "active"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Member": {
+      "api": {
+        "list": "OWNER|ADMIN",
+        "detail": "OWNER|MEMBER|ADMIN",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "fullName",
+          "email",
+          "phone",
+          "joinedOn"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "notes"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "code"
+        ]
+      }
+    },
+    "Membership": {
+      "api": {
+        "list": "OWNER|MEMBER|ADMIN",
+        "detail": "OWNER|MEMBER|ADMIN",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "member",
+          "plan",
+          "startDate",
+          "endDate",
+          "creditsRemaining"
+        ],
+        "form": [
+          "member",
+          "plan",
+          "startDate"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    },
+    "ClassSession": {
+      "api": {
+        "list": "OWNER|INSTRUCTOR|MEMBER|ADMIN",
+        "detail": "OWNER|INSTRUCTOR|MEMBER|ADMIN",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "discipline",
+          "startsAt",
+          "instructor",
+          "room",
+          "capacity",
+          "placesTaken",
+          "waitlistCount"
+        ],
+        "form": [
+          "title",
+          "discipline",
+          "startsAt",
+          "durationMinutes",
+          "capacity",
+          "instructor",
+          "room"
+        ],
+        "search": [
+          "title",
+          "room"
+        ],
+        "dateField": "startsAt",
+        "public": [
+          "title",
+          "discipline",
+          "startsAt",
+          "durationMinutes",
+          "capacity",
+          "instructor",
+          "room",
+          "placesTaken",
+          "waitlistCount",
+          "nearlyFull"
+        ],
+        "filters": {
+          "disciplines": {
+            "field": "discipline",
+            "op": "in"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "SCHEDULED"
+        ]
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "OWNER|INSTRUCTOR|MEMBER|ADMIN",
+        "detail": "OWNER|INSTRUCTOR|MEMBER|ADMIN",
+        "create": "OWNER|MEMBER|ADMIN",
+        "update": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "member",
+          "classSession",
+          "bookedAt",
+          "waitlistPosition"
+        ],
+        "form": [
+          "member",
+          "classSession"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "bookedAt"
+      }
+    }
+  }
+}

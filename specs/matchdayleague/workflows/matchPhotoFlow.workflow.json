@@ -1,0 +1,25 @@
+{"kind": "stateMachine", "name": "matchPhotoFlow", "label": "Match photo", "subject": "MatchPhoto", "initial": "PENDING", "states": ["PENDING", "APPROVED", "REJECTED"], "final": ["APPROVED", "REJECTED"], "transitions": [
+  {
+    "action": "approvePhoto",
+    "label": "Approve photo",
+    "from": "PENDING",
+    "to": "APPROVED",
+    "roles": "ORGANISER",
+    "effects": [
+      {"if": {"$row.uploadedBy": {"isNull": false}}, "then": [
+        {"notify": {"to": "$row.uploadedBy", "title": "Your match photo was approved", "kind": "photos"}}
+      ]}
+    ],
+    "implements": ["R12"]
+  },
+  {"action": "rejectPhoto", "label": "Reject photo", "from": "PENDING", "to": "REJECTED", "roles": "ORGANISER", "pre": {"requireNote": "Why is the photo rejected?"}, "effects": [
+    {"if": {"$row.uploadedBy": {"isNull": false}}, "then": [
+      {"notify": {
+        "to": "$row.uploadedBy",
+        "title": "Your match photo was rejected",
+        "body": "{$note}",
+        "kind": "photos"
+      }}
+    ]}
+  ]}
+]}

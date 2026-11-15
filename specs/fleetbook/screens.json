@@ -1,0 +1,881 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "FleetBook",
+      "kind": "home",
+      "about": "Sporty black, white and red landing page: pick pickup and return dates and go straight to the cars free for them, three category tiles (Economy, SUV, Van), a few featured cars with price per day, and the pay-at-the-counter promise",
+      "custom": true
+    },
+    {
+      "id": "browse",
+      "surface": "site",
+      "path": "/cars",
+      "title": "Find a car",
+      "kind": "list",
+      "entity": "Car",
+      "about": "Pick pickup and return dates and see only the cars free for them, each with photo, category, seats, transmission and daily price; filter by category, seats and transmission; start a booking without an account",
+      "lead": "Pick your dates and see what is free.",
+      "empty": "No cars are free for those dates. Try other dates or another category.",
+      "custom": true
+    },
+    {
+      "id": "car-detail",
+      "surface": "site",
+      "path": "/cars/[id]",
+      "title": "Car",
+      "kind": "record",
+      "entity": "Car",
+      "about": "One car: photo, make and model, category, seats, transmission, daily rate, and a Book this car button that carries the chosen dates",
+      "lead": "Everything about this car before you book it."
+    },
+    {
+      "id": "availability",
+      "surface": "site",
+      "path": "/availability",
+      "title": "Fleet today",
+      "kind": "dashboard",
+      "about": "A public glance at the fleet: how many cars of each category are listed and bookable, with a link to find a car for your dates"
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How it works",
+      "kind": "content",
+      "about": "Book online, pay at the counter, show your licence at pickup, return the car with the same fuel level; late returns add one extra day"
+    },
+    {
+      "id": "rental-terms",
+      "surface": "site",
+      "path": "/rental-terms",
+      "title": "Rental terms",
+      "kind": "content",
+      "about": "Plain rules: drivers must be 21 or over on the pickup date, licence needed, 10% off rentals of 7 days or more, one extra day charged for a late return, no online payment"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password; a customer who was booking comes back to their chosen car and dates"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create account",
+      "kind": "auth",
+      "about": "Create a customer account with name, email, phone, driving licence number, date of birth and password"
+    },
+    {
+      "id": "account-home",
+      "surface": "account",
+      "path": "/account",
+      "title": "My trips",
+      "roles": "CUSTOMER",
+      "kind": "dashboard",
+      "about": "The customer's next reserved booking with pickup date and car, a count of past rentals, and a shortcut to find another car"
+    },
+    {
+      "id": "my-bookings",
+      "surface": "account",
+      "path": "/account/bookings",
+      "title": "My bookings",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The customer's own bookings with status, dates, car and price, and a cancel button while a booking is still reserved",
+      "lead": "Your upcoming and past rentals.",
+      "empty": "You have not booked a car yet. Find one and pick your dates."
+    },
+    {
+      "id": "my-booking",
+      "surface": "account",
+      "path": "/account/bookings/[id]",
+      "title": "Booking",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking: car, pickup and return dates, total price to pay at the counter, mileage and fuel recorded, status, and cancel while reserved",
+      "lead": "Your reservation and what to bring to the counter."
+    },
+    {
+      "id": "book-car",
+      "surface": "account",
+      "path": "/account/book/[id]",
+      "title": "Book this car",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Confirm car, pickup and return dates, driving licence number and date of birth (under 21 on pickup cannot book), see days times daily rate with 10% off for 7 days or more, pay at the counter, then confirm",
+      "lead": "Check the dates and price, then confirm.",
+      "custom": true
+    },
+    {
+      "id": "my-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "My details",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "CustomerProfile",
+      "about": "Edit name, phone, driving licence number and date of birth",
+      "lead": "Keep your licence details current so pickup is quick."
+    },
+    {
+      "id": "today",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today",
+      "roles": "COUNTER_STAFF|OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "Pickups and returns due today with late returns flagged; buttons to mark picked up (mileage and fuel) or returned (mileage, fuel, actual return date)",
+      "custom": true
+    },
+    {
+      "id": "fleet-calendar",
+      "surface": "desk",
+      "path": "/desk/calendar",
+      "title": "Fleet calendar",
+      "roles": "COUNTER_STAFF|OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "One row per car showing its bookings across the month, coloured by status; open a booking from the bar",
+      "custom": true
+    },
+    {
+      "id": "bookings",
+      "surface": "desk",
+      "path": "/desk/bookings",
+      "title": "Bookings",
+      "roles": "COUNTER_STAFF|OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All bookings with reference, customer, car, dates and state; filter by state and dates, search by reference or customer, open one",
+      "lead": "Every reservation, pickup and return.",
+      "empty": "No bookings yet. They appear here when customers book online or staff add one."
+    },
+    {
+      "id": "booking",
+      "surface": "desk",
+      "path": "/desk/bookings/[id]",
+      "title": "Booking",
+      "roles": "COUNTER_STAFF|OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with customer, car, dates, price, mileage and fuel at pickup and return, late charge, and the moves: mark picked up, mark returned, cancel",
+      "lead": "Hand the car over, take it back, or cancel.",
+      "custom": true
+    },
+    {
+      "id": "booking-new",
+      "surface": "desk",
+      "path": "/desk/bookings/new",
+      "title": "New booking",
+      "roles": "COUNTER_STAFF|OWNER|ADMIN",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Create a booking at the counter for a customer: choose customer, car, dates and notes",
+      "lead": "Book a car for a walk-in or phone customer."
+    },
+    {
+      "id": "cars",
+      "surface": "desk",
+      "path": "/desk/cars",
+      "title": "Fleet",
+      "roles": "COUNTER_STAFF|OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Car",
+      "about": "All cars with photo, plate, category, rate, mileage and status; filter by category and status, search by plate or model",
+      "lead": "Every car and whether it can be booked.",
+      "empty": "No cars in the fleet yet. The owner adds the first one."
+    },
+    {
+      "id": "car",
+      "surface": "desk",
+      "path": "/desk/cars/[id]",
+      "title": "Car",
+      "roles": "COUNTER_STAFF|OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Car",
+      "about": "One car with details and rate, and moves: mark in maintenance with a note, back in service, retire (owner)",
+      "lead": "Details and condition of this car."
+    },
+    {
+      "id": "car-new",
+      "surface": "desk",
+      "path": "/desk/cars/new",
+      "title": "Add a car",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "Car",
+      "about": "Add a car: plate, make, model, category, seats, transmission, daily rate, mileage, photo",
+      "lead": "Put a new car in the fleet."
+    },
+    {
+      "id": "car-edit",
+      "surface": "desk",
+      "path": "/desk/cars/[id]/edit",
+      "title": "Edit car",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "Car",
+      "about": "Change a car's details, daily rate, mileage, photo and whether it is open for booking",
+      "lead": "Update rates and details."
+    },
+    {
+      "id": "customers",
+      "surface": "desk",
+      "path": "/desk/customers",
+      "title": "Customers",
+      "roles": "COUNTER_STAFF|OWNER|ADMIN",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "All customers with name, email, phone and licence number; search by name, email or licence",
+      "lead": "People who have booked with you.",
+      "empty": "No customers yet. They appear when someone creates an account."
+    },
+    {
+      "id": "customer",
+      "surface": "desk",
+      "path": "/desk/customers/[id]",
+      "title": "Customer",
+      "roles": "COUNTER_STAFF|OWNER|ADMIN",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "One customer's details, licence number, date of birth and all their bookings",
+      "lead": "Who they are and what they have rented."
+    },
+    {
+      "id": "customer-new",
+      "surface": "desk",
+      "path": "/desk/customers/new",
+      "title": "Add a customer",
+      "roles": "COUNTER_STAFF|OWNER|ADMIN",
+      "kind": "form",
+      "entity": "CustomerProfile",
+      "about": "Register a customer at the counter with name, email, phone, licence number and date of birth",
+      "lead": "Add someone who is booking in person."
+    },
+    {
+      "id": "owner-dashboard",
+      "surface": "desk",
+      "path": "/desk/overview",
+      "title": "Business overview",
+      "roles": "OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "Bookings and revenue KPIs, bookings per week chart, how busy each car is (days rented), and the cars out now",
+      "custom": true
+    },
+    {
+      "id": "weekly-report",
+      "surface": "desk",
+      "path": "/desk/weekly-summary",
+      "title": "Weekly summary",
+      "roles": "OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "Last week's bookings, revenue and days rented per car in a table and bar chart",
+      "custom": true
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "My settings",
+      "kind": "settings",
+      "about": "Staff member's own name, password and display preferences",
+      "lead": "Your sign-in and display settings."
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "account-home",
+      "menu": "account"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "COUNTER_STAFF|OWNER|ADMIN",
+      "basePath": "/desk",
+      "home": "today",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Find a car",
+        "page": "browse"
+      },
+      {
+        "label": "How it works",
+        "page": "how-it-works"
+      },
+      {
+        "label": "Rental terms",
+        "page": "rental-terms"
+      }
+    ],
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Key"
+        },
+        {
+          "label": "Join and drive",
+          "page": "join",
+          "icon": "Gauge"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "My trips",
+            "page": "account-home",
+            "icon": "Route"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "COUNTER_STAFF": [
+          {
+            "label": "Today's counter",
+            "page": "today",
+            "icon": "KeyRound"
+          },
+          {
+            "label": "Fleet calendar",
+            "page": "fleet-calendar",
+            "icon": "CalendarRange"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Business overview",
+            "page": "owner-dashboard",
+            "icon": "ChartNoAxesCombined"
+          },
+          {
+            "label": "Today's counter",
+            "page": "today",
+            "icon": "KeyRound"
+          },
+          {
+            "label": "Fleet",
+            "page": "cars",
+            "icon": "CarFront"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Business overview",
+            "page": "owner-dashboard",
+            "icon": "ChartNoAxesCombined"
+          },
+          {
+            "label": "Bookings",
+            "page": "bookings",
+            "icon": "ClipboardList"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© FleetBook",
+    "about": "Small fleet, quick handovers. Book online, pay at the counter.",
+    "columns": [
+      {
+        "title": "Rent",
+        "links": [
+          {
+            "label": "Find a car",
+            "page": "browse"
+          },
+          {
+            "label": "How it works",
+            "page": "how-it-works"
+          },
+          {
+            "label": "Rental terms",
+            "page": "rental-terms"
+          }
+        ]
+      },
+      {
+        "title": "Account",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Create account",
+            "page": "join"
+          }
+        ]
+      }
+    ],
+    "trust": [
+      {
+        "icon": "Banknote",
+        "title": "Pay at the counter",
+        "text": "No online payment"
+      },
+      {
+        "icon": "Percent",
+        "title": "10% off a week or more",
+        "text": "Applied automatically"
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "My rentals",
+        "items": [
+          {
+            "label": "My trips",
+            "page": "account-home",
+            "icon": "Route"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Find a car",
+            "page": "browse",
+            "icon": "Search"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Counter",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "KeyRound",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "RESERVED"
+              ]
+            }
+          },
+          {
+            "label": "Fleet calendar",
+            "page": "fleet-calendar",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "Bookings",
+            "page": "bookings",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "New booking",
+            "page": "booking-new",
+            "icon": "CirclePlus"
+          }
+        ]
+      },
+      {
+        "label": "Fleet and people",
+        "items": [
+          {
+            "label": "Fleet",
+            "page": "cars",
+            "icon": "CarFront"
+          },
+          {
+            "label": "Add a car",
+            "page": "car-new",
+            "icon": "CarFront",
+            "roles": "OWNER|ADMIN"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          },
+          {
+            "label": "Add a customer",
+            "page": "customer-new",
+            "icon": "UserPlus"
+          }
+        ]
+      },
+      {
+        "label": "Business",
+        "roles": "OWNER|ADMIN",
+        "items": [
+          {
+            "label": "Business overview",
+            "page": "owner-dashboard",
+            "icon": "ChartNoAxesCombined",
+            "roles": "OWNER|ADMIN"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "weekly-report",
+            "icon": "FileBarChart",
+            "roles": "OWNER|ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "Me",
+        "items": [
+          {
+            "label": "My settings",
+            "page": "desk-profile",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Car": {
+        "name": "Car",
+        "plural": "Cars",
+        "icon": "CarFront"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "CalendarCheck"
+      },
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      }
+    },
+    "states": {
+      "carFlow": {
+        "AVAILABLE": {
+          "text": "Available",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "IN_MAINTENANCE": {
+          "text": "In maintenance",
+          "tone": "warning",
+          "icon": "Wrench"
+        },
+        "RETIRED": {
+          "text": "Retired",
+          "tone": "muted",
+          "icon": "Archive"
+        }
+      },
+      "bookingFlow": {
+        "RESERVED": {
+          "text": "Reserved",
+          "tone": "info",
+          "customerText": "Reserved: see you at the counter",
+          "icon": "CalendarClock"
+        },
+        "PICKED_UP": {
+          "text": "Picked up",
+          "tone": "primary",
+          "customerText": "You have the car",
+          "icon": "Key"
+        },
+        "RETURNED": {
+          "text": "Returned",
+          "tone": "success",
+          "customerText": "Returned: thanks",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Car.category": {
+        "ECONOMY": {
+          "text": "Economy",
+          "icon": "Car"
+        },
+        "SUV": {
+          "text": "SUV",
+          "icon": "Truck"
+        },
+        "VAN": {
+          "text": "Van",
+          "icon": "Bus"
+        }
+      },
+      "Car.transmission": {
+        "MANUAL": {
+          "text": "Manual"
+        },
+        "AUTOMATIC": {
+          "text": "Automatic"
+        }
+      },
+      "Booking.pickupFuel": {
+        "EMPTY": {
+          "text": "Empty"
+        },
+        "QUARTER": {
+          "text": "Quarter"
+        },
+        "HALF": {
+          "text": "Half"
+        },
+        "THREE_QUARTERS": {
+          "text": "Three quarters"
+        },
+        "FULL": {
+          "text": "Full"
+        }
+      },
+      "Booking.returnFuel": {
+        "EMPTY": {
+          "text": "Empty"
+        },
+        "QUARTER": {
+          "text": "Quarter"
+        },
+        "HALF": {
+          "text": "Half"
+        },
+        "THREE_QUARTERS": {
+          "text": "Three quarters"
+        },
+        "FULL": {
+          "text": "Full"
+        }
+      }
+    },
+    "fields": {
+      "Car.dailyRate": "Daily rate",
+      "Car.registration": "Registration plate",
+      "Car.active": "Open for booking",
+      "Booking.startDate": "Pickup date",
+      "Booking.endDate": "Return date",
+      "Booking.lateFee": "Late charge",
+      "CustomerProfile.licenceNumber": "Driving licence number"
+    },
+    "formats": {
+      "Car.photo": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      },
+      "Booking.customer": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "CUSTOMER": "account-home",
+      "COUNTER_STAFF": "today",
+      "OWNER": "owner-dashboard",
+      "ADMIN": "owner-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "CustomerProfile": {
+      "api": {
+        "list": "COUNTER_STAFF|OWNER|ADMIN",
+        "detail": "COUNTER_STAFF|OWNER|CUSTOMER|ADMIN",
+        "create": "CUSTOMER|COUNTER_STAFF|OWNER|ADMIN",
+        "update": "CUSTOMER|COUNTER_STAFF|OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "licenceNumber",
+          "dateOfBirth"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "phone",
+          "licenceNumber",
+          "dateOfBirth"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "licenceNumber"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "car",
+            "startDate",
+            "endDate",
+            "state",
+            "totalPrice"
+          ]
+        }
+      }
+    },
+    "Car": {
+      "api": {
+        "list": "CUSTOMER|COUNTER_STAFF|OWNER|ADMIN",
+        "detail": "CUSTOMER|COUNTER_STAFF|OWNER|ADMIN",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "registration",
+          "make",
+          "model",
+          "category",
+          "seats",
+          "transmission",
+          "dailyRate",
+          "currentMileage",
+          "state"
+        ],
+        "form": [
+          "registration",
+          "make",
+          "model",
+          "category",
+          "seats",
+          "transmission",
+          "dailyRate",
+          "currentMileage",
+          "photo",
+          "active"
+        ],
+        "search": [
+          "registration",
+          "make",
+          "model"
+        ],
+        "public": [
+          "registration",
+          "make",
+          "model",
+          "category",
+          "seats",
+          "transmission",
+          "dailyRate",
+          "photo",
+          "state"
+        ],
+        "publicKey": "registration",
+        "filters": {
+          "seats": {
+            "field": "seats",
+            "op": "gte"
+          },
+          "maxRate": {
+            "field": "dailyRate",
+            "op": "lte"
+          },
+          "minSeats": {
+            "field": "seats",
+            "op": "gte"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "AVAILABLE"
+        ]
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "CUSTOMER|COUNTER_STAFF|OWNER|ADMIN",
+        "detail": "CUSTOMER|COUNTER_STAFF|OWNER|ADMIN",
+        "create": "CUSTOMER|COUNTER_STAFF|OWNER|ADMIN",
+        "update": "COUNTER_STAFF|OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "car",
+          "startDate",
+          "endDate",
+          "state",
+          "totalPrice"
+        ],
+        "form": [
+          "customer",
+          "car",
+          "startDate",
+          "endDate",
+          "notes"
+        ],
+        "search": [
+          "reference",
+          "notes"
+        ],
+        "dateField": "startDate",
+        "filters": {
+          "pickupFrom": {
+            "field": "startDate",
+            "op": "gte"
+          },
+          "returnBy": {
+            "field": "endDate",
+            "op": "lte"
+          }
+        }
+      },
+      "detail": {
+        "include": {}
+      }
+    }
+  }
+}

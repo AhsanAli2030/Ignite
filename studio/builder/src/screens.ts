@@ -9,7 +9,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import type { Brief, RawEntity, RawRole, RawWorkflow, ScreensPlan } from 'studio-shared';
+import { COMPONENTS, type Brief, type ComponentSpec, type RawEntity, type RawRole, type RawWorkflow, type ScreensPlan } from 'studio-shared';
+import { componentsForScreens, plannedComponents } from './components-plan.ts';
 import { def, doneTool, reply, zodWhy, type Agent } from './agent.ts';
 import { log } from './events.ts';
 import { Checker, pointer, stubPage, type Manifest, type Problem } from './checker.ts';
@@ -90,6 +91,14 @@ export function menuLoad(plan: ScreensPlan, surface: string): { role: string; li
 
 function qualityProblems(plan: ScreensPlan, ctx: ScreensCtx, entities: RawEntity[], roles: RawRole[]): string[] {
   const out: string[] = [];
+  // every component the person asked for is on a page; a page that places an element is a designed page
+  for (const c of plannedComponents(ctx.brief)) {
+    const at = plan.pages.filter((p) => p.components?.includes(c.id));
+    if (!at.length) out.push(`"${c.ask}" (${c.id}) is on no page: add "${c.id}" to the "components" of the page it belongs on`);
+    const s = (COMPONENTS as Record<string, ComponentSpec>)[c.id];
+    for (const p of at) if (s && s.via === 'element' && !p.custom) out.push(`page "${p.id}" holds ${c.id}, which needs its element placed: set "custom": true on it`);
+  }
+  for (const p of plan.pages) for (const id of p.components ?? []) if (!(id in COMPONENTS) && !ctx.brief.components.some((c) => c.id === id)) out.push(`page "${p.id}": "${id}" is not one of the brief's components`);
   const want = Math.max(24, Math.ceil(3 * ctx.brief.roles.length + 1.5 * entities.length));
   if (plan.pages.length < want) out.push(`pages: ${plan.pages.length} of at least ${want} — every record needs a list and a record page, every role a dashboard, plus inbox, profile and settings`);
   for (const r of ctx.brief.records) {
@@ -350,6 +359,7 @@ export function screensTask(brief: Brief, roles: RawRole[], entities: RawEntity[
       records.length ? `- At least two pages about each of these records (their "entity"): ${records.join(', ')}.` : '',
       `- Role expressions are role names joined with | ("${names.slice(-2).join('|')}"): never a list, never commas, never "*". ${groupNames.length ? `The groups you may use: ${groupNames.map((g) => `@${g}`).join(', ')}.` : 'This app has no role groups (no @NAME): write the roles out.'} What outsiders may read is "ui.public", not "api".`,
     ].filter(Boolean).join('\n'),
+    componentsForScreens(plannedComponents(brief)).trim(),
     'Plan the screens now with set_screens, then call done.',
   ].filter(Boolean).join('\n\n');
 }

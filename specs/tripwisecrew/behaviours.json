@@ -1,0 +1,124 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A trip's end date cannot be before its start date; a trip may start and end on the same day.", "kind": "validation", "mechanism": "capability", "why": "From the brief; a trip that ends before it starts has no days to plan."},
+    {"id": "R2", "text": "Only the organiser can confirm, decline or move an activity back to suggested; travellers can only suggest.", "kind": "permission", "mechanism": "workflow", "why": "From the brief and the activity lifecycle; the organiser decides the plan."},
+    {"id": "R3", "text": "Only the organiser can reorder activities; travellers see the order but cannot change it.", "kind": "permission", "mechanism": "workflow", "why": "From the brief: only the organiser reorders."},
+    {"id": "R4", "text": "Dragging an activity up or down within a day renumbers that day's activities 1, 2, 3… in the new order; dragging only works within the same day.", "kind": "automation", "mechanism": "workflow", "why": "From the brief: drag-to-reorder within a day sets the order in day."},
+    {"id": "R5", "text": "The map joins a trip's stops with a route line in day order, then order within the day; activities without both latitude and longitude are listed beside the map but not drawn.", "kind": "computation", "mechanism": "capability", "why": "From the brief; the route shows how the days connect."},
+    {"id": "R6", "text": "A traveller can join a trip only through an invitation the organiser creates for their email address.", "kind": "permission", "mechanism": "workflow", "why": "From the brief; trips are private to the invited group."},
+    {"id": "R7", "text": "A traveller can only see trips (itinerary, map, activities, chat) where their invitation has been accepted.", "kind": "permission", "mechanism": "capability", "why": "From the brief; travellers see only trips they were invited to and accepted."},
+    {"id": "R8", "text": "When the organiser revokes an invitation, the traveller immediately loses access to that trip and its chat; a revoked invitation cannot be accepted.", "kind": "permission", "mechanism": "workflow", "why": "Revoked is final in the invitation lifecycle; access must follow it."},
+    {"id": "R9", "text": "The budget split for a trip is the sum of its budget item amounts grouped by category, shown as a donut chart with the trip total.", "kind": "computation", "mechanism": "capability", "why": "From the brief and the budget report."},
+    {"id": "R10", "text": "An activity's day must fall between the trip's start date and end date, inclusive.", "kind": "validation", "mechanism": "workflow", "why": "An itinerary stop outside the trip's dates cannot be on the day-by-day plan."},
+    {"id": "R11", "text": "An activity suggested by a traveller starts as Suggested and records who suggested it; it goes to the end of its day's order.", "kind": "automation", "mechanism": "workflow", "why": "Today friends suggest ideas and the organiser confirms them."},
+    {"id": "R12", "text": "Declining a suggested activity requires a note giving the reason.", "kind": "validation", "mechanism": "workflow", "why": "The decline move needs a note in the lifecycle."},
+    {"id": "R13", "text": "A declined activity is final: it cannot be confirmed or moved back to suggested.", "kind": "validation", "mechanism": "workflow", "why": "Declined is a final state in the lifecycle."},
+    {"id": "R14", "text": "The My trip timeline and map show only confirmed activities; the Activities list shows every activity with its status.", "kind": "computation", "mechanism": "capability", "why": "From the screens: travellers follow the confirmed plan while seeing suggestions in the list."},
+    {"id": "R15", "text": "Only the organiser and accepted travellers of a trip can read and post in its group chat; each message records who sent it and the time it was sent automatically.", "kind": "permission", "mechanism": "capability", "why": "The chat is private to the trip's group."},
+    {"id": "R16", "text": "A chat message cannot be empty or only spaces.", "kind": "validation", "mechanism": "capability", "why": "An empty message adds nothing to the chat."},
+    {"id": "R17", "text": "A budget item amount must be greater than zero.", "kind": "validation", "mechanism": "capability", "why": "A planned cost of zero or less would distort the split."},
+    {"id": "R18", "text": "Only the organiser can see and change a trip's budget.", "kind": "permission", "mechanism": "capability", "why": "The budget screen and report are for the organiser only."},
+    {"id": "R19", "text": "Latitude must be between -90 and 90 and longitude between -180 and 180, and they are given together or not at all.", "kind": "validation", "mechanism": "capability", "why": "A half-located or impossible point cannot be drawn on the map."},
+    {"id": "R20", "text": "Only the organiser can create trips, edit trip details and invite travellers.", "kind": "permission", "mechanism": "capability", "why": "The organiser creates the trip and invites travellers."},
+    {"id": "R21", "text": "The same email address cannot have two open (Invited or Accepted) invitations to the same trip.", "kind": "validation", "mechanism": "workflow", "why": "A traveller is either in the group or not; duplicates confuse who has accepted."},
+    {"id": "R22", "text": "Only the signed-in traveller whose email matches the invitation can accept it, and acceptance records the time it was accepted.", "kind": "permission", "mechanism": "workflow", "why": "Nobody can join a trip on someone else's invitation."},
+    {"id": "R23", "text": "When a traveller suggests an activity, the organiser gets an in-app notification.", "kind": "automation", "mechanism": "workflow", "why": "From the brief's notifications."},
+    {"id": "R24", "text": "When the organiser confirms, declines, moves back or changes an activity, the organiser and the trip's accepted travellers get an in-app notification.", "kind": "automation", "mechanism": "workflow", "why": "From the brief's notifications."},
+    {"id": "R25", "text": "When a chat message is posted, everyone else in the trip (organiser and accepted travellers) gets an in-app notification; the sender does not.", "kind": "automation", "mechanism": "workflow", "why": "From the brief's notifications."},
+    {"id": "R26", "text": "When the organiser invites an email address, the traveller with that email gets an in-app invitation they can accept; no email is sent by the app.", "kind": "automation", "mechanism": "workflow", "why": "From the brief's notifications; the app has no email sending."},
+    {"id": "R27", "text": "Each week before a trip's start date, the organiser gets a pre-departure summary in the app showing, per upcoming trip, how many activities are confirmed versus still suggested.", "kind": "automation", "mechanism": "workflow", "why": "From the brief's weekly pre-departure summary report."},
+    {"id": "R28", "text": "A trip's tags are split on commas, trimmed of spaces, empty pieces dropped, and shown as small chips on the trip.", "kind": "computation", "mechanism": "capability", "why": "From the trip's tags field notes."},
+    {"id": "R29", "text": "The trips calendar shows each trip as a span from its start date to its end date with its tag chips; clicking it opens the trip plan.", "kind": "computation", "mechanism": "capability", "why": "From the trips calendar screen."},
+    {"id": "R30", "text": "If an activity has a start time, it must be on the activity's day.", "kind": "validation", "mechanism": "workflow", "why": "A start time on another day contradicts the day-by-day plan."},
+    {"id": "R31", "text": "The organiser can move a confirmed activity back to suggested, which takes it off the confirmed timeline until confirmed again.", "kind": "automation", "mechanism": "workflow", "why": "The reopen move in the activity lifecycle."},
+    {"id": "R32", "text": "A traveller can suggest activities only in trips where their invitation is accepted.", "kind": "permission", "mechanism": "workflow", "why": "Follows from travellers only seeing trips they have accepted."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Trip budget total (cents)", "formula": "flights + lodging + food + activities + transport + other", "examples": [
+      {
+        "given": {"flights": 120000, "lodging": 90000, "food": 30000, "activities": 15000, "transport": 5000, "other": 0},
+        "expect": 260000
+      },
+      {"given": {"flights": 0, "lodging": 0, "food": 0, "activities": 0, "transport": 0, "other": 0}, "expect": 0}
+    ]},
+    {"id": "K2", "name": "Category share of budget (percent, whole number)", "formula": "round(categoryTotal * 100 / max(tripTotal, 1))", "examples": [
+      {"given": {"categoryTotal": 120000, "tripTotal": 260000}, "expect": 46},
+      {"given": {"categoryTotal": 260000, "tripTotal": 260000}, "expect": 100},
+      {"given": {"categoryTotal": 0, "tripTotal": 0}, "expect": 0}
+    ]},
+    {"id": "K3", "name": "Trip length in days", "formula": "endDayNumber - startDayNumber + 1", "examples": [
+      {"given": {"startDayNumber": 10, "endDayNumber": 16}, "expect": 7},
+      {"given": {"startDayNumber": 10, "endDayNumber": 10}, "expect": 1}
+    ]},
+    {"id": "K4", "name": "Pre-departure confirmed share (percent, whole number)", "formula": "round(confirmed * 100 / max(confirmed + suggested, 1))", "examples": [
+      {"given": {"confirmed": 6, "suggested": 2}, "expect": 75},
+      {"given": {"confirmed": 0, "suggested": 5}, "expect": 0},
+      {"given": {"confirmed": 0, "suggested": 0}, "expect": 0}
+    ]},
+    {"id": "K5", "name": "Route line segments on the map", "formula": "max(drawnStops - 1, 0)", "examples": [
+      {"given": {"drawnStops": 3}, "expect": 2},
+      {"given": {"drawnStops": 1}, "expect": 0},
+      {"given": {"drawnStops": 0}, "expect": 0}
+    ]},
+    {"id": "K6", "name": "Day number of an activity in the trip", "formula": "activityDayNumber - startDayNumber + 1", "examples": [
+      {"given": {"activityDayNumber": 12, "startDayNumber": 10}, "expect": 3},
+      {"given": {"activityDayNumber": 10, "startDayNumber": 10}, "expect": 1}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "ORGANISER",
+      "title": "Plan a trip and shape the itinerary",
+      "steps": ["Create a trip with name, destination and dates from the date picker", "Add tags and see the trip on the trips calendar", "Invite travellers by email address", "Add activities to days with a place and coordinates", "Confirm or decline travellers' suggestions", "Drag activities to reorder each day", "Check the route on the map"],
+      "cases": ["C1", "C2", "C3", "C5", "C7", "C8", "C9", "C10", "C12", "C13", "C14", "C15", "C16", "C20", "C21", "C28", "C29", "C30"]
+    },
+    {
+      "id": "J2",
+      "role": "ORGANISER",
+      "title": "Track the budget and readiness before departure",
+      "steps": ["Open the trip's budget", "Add budget items by category", "Read the donut chart split and total", "Read the weekly pre-departure summary"],
+      "cases": ["C24", "C25", "C27"]
+    },
+    {
+      "id": "J3",
+      "role": "TRAVELLER",
+      "title": "Join a trip, follow the plan, suggest and chat",
+      "steps": ["Accept the invitation", "Open My trip to see the confirmed timeline and map", "Suggest an activity", "Chat with the group"],
+      "cases": ["C4", "C6", "C11", "C17", "C18", "C19", "C22", "C23", "C26", "C31"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Organiser creates a week-long trip", "rules": ["R1", "R20"], "kind": "happy", "expect": "Maya creates 'Lisbon Summer' to Lisbon from 10 June 2027 to 16 June 2027; the trip is saved and shown as 7 days long."},
+    {"id": "C2", "title": "End date before start date is refused", "rules": ["R1"], "kind": "refusal", "expect": "Saving a trip with start 16 June 2027 and end 10 June 2027 is refused with a message that the end date cannot be before the start date; no trip is saved."},
+    {"id": "C3", "title": "Same-day trip is allowed", "rules": ["R1"], "kind": "edge", "expect": "A trip starting and ending on 10 June 2027 is saved and shown as 1 day long."},
+    {"id": "C4", "title": "Traveller suggests an activity", "rules": ["R11", "R23", "R32"], "kind": "happy", "expect": "Theo (accepted on 'Lisbon Summer') suggests 'Tram 28 ride' on 12 June 2027 when that day already has 2 activities; it is saved as Suggested with suggested by Theo Brooks, order in day 3, and Maya gets one in-app notification."},
+    {"id": "C5", "title": "Organiser confirms a suggestion", "rules": ["R2", "R24", "R14"], "kind": "happy", "expect": "Maya confirms 'Tram 28 ride'; its status becomes Confirmed, it appears on the My trip timeline and map for Theo and Priya, and Maya, Theo and Priya each get an in-app notification."},
+    {"id": "C6", "title": "Traveller cannot confirm or decline", "rules": ["R2"], "kind": "refusal", "expect": "Theo tries to confirm or decline a Suggested activity; the action is refused and the activity stays Suggested."},
+    {"id": "C7", "title": "Decline needs a note", "rules": ["R12", "R24"], "kind": "refusal", "expect": "Maya declining 'Night kayaking' with no note is refused and it stays Suggested; declining with the note 'Too late after the flight' sets it to Declined, keeps the note, and notifies the organiser and accepted travellers."},
+    {"id": "C8", "title": "Declined activity is final", "rules": ["R13"], "kind": "refusal", "expect": "Trying to confirm or move back to suggested a Declined activity is refused; it stays Declined."},
+    {"id": "C9", "title": "Confirmed activity moved back to suggested", "rules": ["R31", "R14", "R2"], "kind": "happy", "expect": "Maya moves 'Tram 28 ride' back to suggested; its status is Suggested, it disappears from the My trip timeline and map, and still shows in the Activities list with status Suggested."},
+    {"id": "C10", "title": "Organiser reorders a day by dragging", "rules": ["R4", "R3", "R24"], "kind": "happy", "expect": "On 12 June 2027 the order is A=1, B=2, C=3; Maya drags C to the top; the order becomes C=1, A=2, B=3 and the change is notified to the group."},
+    {"id": "C11", "title": "Traveller cannot reorder", "rules": ["R3"], "kind": "refusal", "expect": "Priya tries to change the order of activities on a day; the change is refused and the order in day stays as it was."},
+    {"id": "C12", "title": "Drag does not move an activity to another day", "rules": ["R4"], "kind": "edge", "expect": "Dragging an activity from 12 June onto 13 June is not accepted as a reorder; the activity stays on 12 June with its order unchanged."},
+    {"id": "C13", "title": "Activity day outside the trip is refused", "rules": ["R10"], "kind": "refusal", "expect": "Adding an activity on 17 June 2027 to a trip running 10–16 June 2027 is refused; adding one on 16 June 2027 is accepted as day 7."},
+    {"id": "C14", "title": "Map draws only located stops in sequence", "rules": ["R5", "R14"], "kind": "happy", "expect": "Confirmed activities: day 1 order 1 (located), day 1 order 2 (no coordinates), day 2 order 1 (located), day 2 order 2 (located). The map draws 3 stops joined by 2 route segments in the order day 1#1 → day 2#1 → day 2#2; all 4 activities are listed, the unlocated one marked as not on the map."},
+    {"id": "C15", "title": "Bad coordinates are refused", "rules": ["R19"], "kind": "refusal", "expect": "Saving an activity with latitude 95 is refused; saving with latitude 38.7 and no longitude is refused; saving with latitude 38.7 and longitude -9.14 is accepted; saving with neither is accepted."},
+    {"id": "C16", "title": "Organiser invites a traveller", "rules": ["R6", "R20", "R26"], "kind": "happy", "expect": "Maya invites priya@example.com to 'Lisbon Summer'; an invitation is saved as Invited with the invited time, and Priya sees it in the app with an Accept action."},
+    {"id": "C17", "title": "Traveller cannot create trips or invite", "rules": ["R20", "R6"], "kind": "refusal", "expect": "Theo tries to create a trip or invite someone; both are refused and nothing is saved."},
+    {"id": "C18", "title": "Traveller accepts and sees the trip", "rules": ["R7", "R22"], "kind": "happy", "expect": "Priya accepts her invitation; it becomes Accepted with the accepted time recorded, and 'Lisbon Summer' appears in her trips with its timeline, map, activities and chat."},
+    {"id": "C19", "title": "No access before acceptance or on someone else's invitation", "rules": ["R7", "R22"], "kind": "refusal", "expect": "Before accepting, Priya cannot open 'Lisbon Summer'; Theo trying to accept Priya's invitation is refused and it stays Invited."},
+    {"id": "C20", "title": "Duplicate invitation is refused", "rules": ["R21"], "kind": "refusal", "expect": "Inviting priya@example.com again to 'Lisbon Summer' while her invitation is Invited or Accepted is refused; after it is revoked a new invitation is allowed."},
+    {"id": "C21", "title": "Revoking removes access", "rules": ["R8"], "kind": "happy", "expect": "Maya revokes Theo's accepted invitation; it becomes Revoked, Theo can no longer open the trip, its activities or its chat, and the revoked invitation cannot be accepted."},
+    {"id": "C22", "title": "Group chat message", "rules": ["R15", "R25"], "kind": "happy", "expect": "Priya posts 'Who's up for pastéis on day 2?'; it is saved with Priya as sender and the time sent, shows in the trip chat, and Maya and Theo each get an in-app notification while Priya does not."},
+    {"id": "C23", "title": "Empty message and outsiders are refused", "rules": ["R16", "R15"], "kind": "refusal", "expect": "Posting a message of only spaces is refused; a traveller not accepted on the trip cannot read or post in its chat."},
+    {"id": "C24", "title": "Budget split by category", "rules": ["R9", "R18"], "kind": "happy", "expect": "Items: Flights 800.00 + 400.00, Lodging 900.00, Food 300.00, Activities 150.00, Transport 50.00. Totals: Flights 1,200.00, Lodging 900.00, Food 300.00, Activities 150.00, Transport 50.00, Other 0.00; trip total 2,600.00; Flights is 46% of the donut and Lodging 35%."},
+    {"id": "C25", "title": "Zero or negative budget amount refused", "rules": ["R17"], "kind": "refusal", "expect": "Saving a budget item of 0.00 or -20.00 is refused; 0.01 is accepted."},
+    {"id": "C26", "title": "Traveller cannot see the budget", "rules": ["R18"], "kind": "refusal", "expect": "Theo tries to open the trip budget or add a budget item; it is refused."},
+    {"id": "C27", "title": "Weekly pre-departure summary", "rules": ["R27"], "kind": "happy", "expect": "A week before 'Lisbon Summer' starts, with 6 confirmed and 2 suggested activities (declined not counted), Maya's summary shows 6 confirmed, 2 suggested, 75% confirmed; a trip that has already started is not included."},
+    {"id": "C28", "title": "Tags shown as chips", "rules": ["R28"], "kind": "edge", "expect": "Tags 'beach, culture , ,hiking' show as 3 chips: beach, culture, hiking."},
+    {"id": "C29", "title": "Trips calendar", "rules": ["R29"], "kind": "happy", "expect": "'Lisbon Summer' shows on the calendar spanning 10–16 June 2027 with its tag chips; clicking it opens its trip plan."},
+    {"id": "C30", "title": "Start time must be on the activity's day", "rules": ["R30"], "kind": "refusal", "expect": "An activity on 12 June 2027 with start time 13 June 2027 09:00 is refused; with start time 12 June 2027 09:00 it is accepted."},
+    {"id": "C31", "title": "Traveller cannot suggest in a trip not accepted", "rules": ["R32"], "kind": "refusal", "expect": "Priya, with her invitation to 'Alps Hike' still Invited, tries to suggest an activity there; it is refused and nothing is saved."}
+  ]
+}

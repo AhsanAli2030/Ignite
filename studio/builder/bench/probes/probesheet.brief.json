@@ -1,0 +1,254 @@
+{
+ "app": {
+  "name": "Stockgrid",
+  "slug": "probesheet",
+  "oneLiner": "Inventory for a warehouse: staff edit stock levels in a spreadsheet-like grid, import supplier price lists from CSV/Excel, and print barcode labels.",
+  "audience": "Warehouse staff",
+  "locale": "en-GB",
+  "currency": "USD",
+  "timezone": "Europe/London"
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "Wholesale inventory",
+  "scale": "Small to start",
+  "today": "Spreadsheets and email",
+  "goals": "Fast bulk editing and imports instead of spreadsheets",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "roles": [
+  {
+   "key": "staff",
+   "label": "Staff",
+   "description": "Counts and edits stock",
+   "staff": true,
+   "landsOn": "grid"
+  },
+  {
+   "key": "manager",
+   "label": "Manager",
+   "description": "Imports price lists, reviews value",
+   "staff": true,
+   "landsOn": "value"
+  }
+ ],
+ "records": [
+  {
+   "key": "product",
+   "label": "Product",
+   "description": "A stock item",
+   "fields": [
+    {
+     "key": "sku",
+     "label": "SKU",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "name",
+     "label": "Name",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "qty",
+     "label": "Quantity",
+     "type": "number",
+     "required": true
+    },
+    {
+     "key": "cost",
+     "label": "Cost",
+     "type": "money",
+     "required": true
+    },
+    {
+     "key": "location",
+     "label": "Bin location",
+     "type": "text",
+     "required": false
+    }
+   ]
+  },
+  {
+   "key": "supplier",
+   "label": "Supplier",
+   "description": "A supplier",
+   "fields": [
+    {
+     "key": "name",
+     "label": "Name",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "email",
+     "label": "Email",
+     "type": "email",
+     "required": false
+    }
+   ]
+  },
+  {
+   "key": "stockMove",
+   "label": "Stock move",
+   "description": "A change to stock",
+   "fields": [
+    {
+     "key": "product",
+     "label": "Product",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "product",
+      "many": false
+     }
+    },
+    {
+     "key": "delta",
+     "label": "Change",
+     "type": "number",
+     "required": true
+    },
+    {
+     "key": "reason",
+     "label": "Reason",
+     "type": "text",
+     "required": true
+    }
+   ]
+  }
+ ],
+ "lifecycles": [
+  {
+   "record": "stockMove",
+   "states": [
+    {
+     "key": "PENDING",
+     "label": "Pending"
+    },
+    {
+     "key": "APPLIED",
+     "label": "Applied",
+     "final": true
+    },
+    {
+     "key": "REJECTED",
+     "label": "Rejected",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "apply",
+     "label": "Apply",
+     "from": [
+      "PENDING"
+     ],
+     "to": "APPLIED",
+     "roles": [
+      "manager"
+     ]
+    },
+    {
+     "key": "reject",
+     "label": "Reject",
+     "from": [
+      "PENDING"
+     ],
+     "to": "REJECTED",
+     "roles": [
+      "manager"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "text": "Staff edit quantity and cost directly in grid cells, with keyboard navigation, like a spreadsheet.",
+   "kind": "validation"
+  },
+  {
+   "text": "Managers upload a CSV or Excel price list and costs update for matching SKUs.",
+   "kind": "automation"
+  },
+  {
+   "text": "Each product prints a barcode label; scanning a barcode opens the product.",
+   "kind": "automation"
+  },
+  {
+   "text": "Quantity below reorder level emails the supplier.",
+   "kind": "automation"
+  }
+ ],
+ "screens": [
+  {
+   "key": "grid",
+   "title": "Stock",
+   "roles": [
+    "staff",
+    "manager"
+   ],
+   "purpose": "Editable grid of products",
+   "kind": "list"
+  },
+  {
+   "key": "value",
+   "title": "Stock value",
+   "roles": [
+    "manager"
+   ],
+   "purpose": "Value by location, imports",
+   "kind": "dashboard"
+  }
+ ],
+ "notifications": [
+  {
+   "when": "Stock is low",
+   "to": "The manager"
+  }
+ ],
+ "reports": [
+  {
+   "title": "Stock value",
+   "measures": "Value by location and supplier",
+   "roles": [
+    "manager"
+   ]
+  }
+ ],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "density": "comfortable",
+  "corners": "rounded",
+  "darkMode": true,
+  "fromPerson": false
+ },
+ "demo": {
+  "personas": [
+   {
+    "name": "Sam",
+    "role": "staff",
+    "story": "Counts stock"
+   },
+   {
+    "name": "Priya",
+    "role": "manager",
+    "story": "Buys stock"
+   }
+  ],
+  "volume": "small"
+ },
+ "openQuestions": []
+}

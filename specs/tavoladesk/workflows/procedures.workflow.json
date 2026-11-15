@@ -1,0 +1,38 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "addTable",
+    "label": "Add table",
+    "roles": "OWNER",
+    "input": {"number": {"type": "int", "required": true, "min": 1, "label": "Table number"}, "seats": {"type": "int", "required": true, "min": 1, "max": 8, "label": "Seats"}, "area": {"type": "enumOf", "of": "Table.area", "required": true, "label": "Area"}},
+    "pre": {"notExists": [
+      {"entity": "Table", "where": {"number": "$input.number"}, "message": "That table number is already used."}
+    ]},
+    "steps": [
+      {
+        "create": "Table",
+        "data": {"number": "$input.number", "seats": "$input.seats", "area": "$input.area", "active": true},
+        "as": "t"
+      }
+    ],
+    "returns": {"id": "$t.id", "message": "Table added."},
+    "implements": ["R18", "R20"]
+  },
+  {
+    "name": "addMenuItem",
+    "label": "Add menu item",
+    "roles": "OWNER",
+    "input": {"name": {"type": "string", "required": true, "max": 120, "label": "Name"}, "description": {"type": "text", "label": "Description"}, "category": {"type": "enumOf", "of": "MenuItem.category", "required": true, "label": "Category"}, "price": {"type": "money", "required": true, "min": 0, "label": "Price"}, "dietary": {
+      "type": "string",
+      "label": "Dietary info"
+    }},
+    "steps": [
+      {
+        "create": "MenuItem",
+        "data": {"name": "$input.name", "description": "$input.description", "category": "$input.category", "price": "$input.price", "dietary": "$input.dietary", "available": true},
+        "as": "m"
+      }
+    ],
+    "returns": {"id": "$m.id", "message": "Menu item added."},
+    "implements": ["R18", "R21"]
+  }
+]}

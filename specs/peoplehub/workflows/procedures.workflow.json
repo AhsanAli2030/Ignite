@@ -1,0 +1,25 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "addFormField",
+    "label": "Add field",
+    "subject": "FormTemplate",
+    "roles": "HR",
+    "input": {"label": {"type": "string", "required": true, "max": 120, "label": "Label"}, "fieldType": {"type": "enumOf", "of": "FormField.fieldType", "required": true, "label": "Field type"}, "required": {"type": "boolean", "label": "Required", "default": false}, "choices": {
+      "type": "string",
+      "max": 500,
+      "label": "Choices (comma separated)"
+    }},
+    "steps": [
+      {"find": "FormField", "where": {"form": "$row.id"}, "orderBy": "position:desc", "as": "last", "require": false},
+      {
+        "create": "FormField",
+        "data": {"form": "$row.id", "label": "$input.label", "fieldType": "$input.fieldType", "required": "$input.required", "choices": "$input.choices", "position": {"add": [{"coalesce": ["$last.position", 0]}, 1]}},
+        "as": "f"
+      }
+    ],
+    "returns": {"id": "$f.id", "message": "Field added."}
+  },
+  {"name": "moveFormField", "label": "Reorder field", "subject": "FormField", "roles": "HR", "input": {"position": {"type": "int", "required": true, "min": 1, "label": "New position"}}, "steps": [{"set": {"position": "$input.position"}}], "ui": {
+    "successToast": "Field moved."
+  }}
+]}

@@ -1,0 +1,269 @@
+{
+ "app": {
+  "name": "Clockwise",
+  "slug": "probetime",
+  "oneLiner": "Timesheets and payroll: staff clock in and out, managers approve weekly timesheets, payroll exports a CSV of hours and pay.",
+  "audience": "Hourly staff, managers and payroll",
+  "locale": "en-GB",
+  "currency": "USD",
+  "timezone": "Europe/London"
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "Workforce time tracking",
+  "scale": "Small to start",
+  "today": "Spreadsheets and email",
+  "goals": "Accurate hours and pay without retyping",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "roles": [
+  {
+   "key": "staff",
+   "label": "Staff",
+   "description": "Clocks in and out",
+   "staff": true,
+   "landsOn": "clock"
+  },
+  {
+   "key": "manager",
+   "label": "Manager",
+   "description": "Approves timesheets",
+   "staff": true,
+   "landsOn": "approvals"
+  },
+  {
+   "key": "payroll",
+   "label": "Payroll",
+   "description": "Runs pay",
+   "staff": true,
+   "landsOn": "payrun"
+  }
+ ],
+ "records": [
+  {
+   "key": "shift",
+   "label": "Shift",
+   "description": "A clock-in to clock-out",
+   "fields": [
+    {
+     "key": "start",
+     "label": "Clock in",
+     "type": "datetime",
+     "required": true
+    },
+    {
+     "key": "end",
+     "label": "Clock out",
+     "type": "datetime",
+     "required": false
+    },
+    {
+     "key": "breakMinutes",
+     "label": "Break minutes",
+     "type": "number",
+     "required": false
+    }
+   ],
+   "ownedBy": "staff"
+  },
+  {
+   "key": "timesheet",
+   "label": "Timesheet",
+   "description": "A week of shifts",
+   "fields": [
+    {
+     "key": "weekOf",
+     "label": "Week of",
+     "type": "date",
+     "required": true
+    },
+    {
+     "key": "hours",
+     "label": "Hours",
+     "type": "number",
+     "required": false
+    }
+   ],
+   "ownedBy": "staff"
+  },
+  {
+   "key": "rate",
+   "label": "Pay rate",
+   "description": "Hourly rate per person",
+   "fields": [
+    {
+     "key": "hourly",
+     "label": "Hourly rate",
+     "type": "money",
+     "required": true
+    },
+    {
+     "key": "overtimeAfter",
+     "label": "Overtime after hours",
+     "type": "number",
+     "required": true
+    }
+   ]
+  }
+ ],
+ "lifecycles": [
+  {
+   "record": "timesheet",
+   "states": [
+    {
+     "key": "OPEN",
+     "label": "Open"
+    },
+    {
+     "key": "SUBMITTED",
+     "label": "Submitted"
+    },
+    {
+     "key": "APPROVED",
+     "label": "Approved",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "submit",
+     "label": "Submit",
+     "from": [
+      "OPEN"
+     ],
+     "to": "SUBMITTED",
+     "roles": [
+      "staff"
+     ]
+    },
+    {
+     "key": "approve",
+     "label": "Approve",
+     "from": [
+      "SUBMITTED"
+     ],
+     "to": "APPROVED",
+     "roles": [
+      "manager"
+     ]
+    },
+    {
+     "key": "reject",
+     "label": "Reject",
+     "from": [
+      "SUBMITTED"
+     ],
+     "to": "OPEN",
+     "roles": [
+      "manager"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "text": "Hours worked = clock-out minus clock-in minus break, in minutes.",
+   "kind": "computation"
+  },
+  {
+   "text": "Hours over 40 a week are paid at 1.5x.",
+   "kind": "computation"
+  },
+  {
+   "text": "Payroll downloads a CSV of approved hours and pay per person.",
+   "kind": "automation"
+  },
+  {
+   "text": "Payroll can upload a CSV of new staff.",
+   "kind": "automation"
+  },
+  {
+   "text": "Every Monday at 9am open timesheets are submitted automatically.",
+   "kind": "automation"
+  }
+ ],
+ "screens": [
+  {
+   "key": "clock",
+   "title": "Clock",
+   "roles": [
+    "staff"
+   ],
+   "purpose": "Clock in/out, my week",
+   "kind": "dashboard"
+  },
+  {
+   "key": "approvals",
+   "title": "Approvals",
+   "roles": [
+    "manager"
+   ],
+   "purpose": "Timesheets to approve",
+   "kind": "list"
+  },
+  {
+   "key": "payrun",
+   "title": "Pay run",
+   "roles": [
+    "payroll"
+   ],
+   "purpose": "Approved hours and pay, export",
+   "kind": "list"
+  }
+ ],
+ "notifications": [
+  {
+   "when": "A timesheet is rejected",
+   "to": "The staff member"
+  }
+ ],
+ "reports": [
+  {
+   "title": "Hours by person",
+   "measures": "Regular and overtime hours per week",
+   "roles": [
+    "manager",
+    "payroll"
+   ]
+  }
+ ],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "density": "comfortable",
+  "corners": "rounded",
+  "darkMode": true,
+  "fromPerson": false
+ },
+ "demo": {
+  "personas": [
+   {
+    "name": "Sam",
+    "role": "staff",
+    "story": "Works the evening shift"
+   },
+   {
+    "name": "Daniel",
+    "role": "manager",
+    "story": "Runs the floor"
+   },
+   {
+    "name": "Priya",
+    "role": "payroll",
+    "story": "Pays everyone"
+   }
+  ],
+  "volume": "small"
+ },
+ "openQuestions": []
+}

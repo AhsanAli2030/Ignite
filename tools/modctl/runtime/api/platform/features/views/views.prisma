@@ -1,0 +1,17 @@
+// P12: a list's filters, columns and order, kept under a name: by one person, or shared with everyone who may read
+// the list (in a workspace app, everyone in the workspace).
+model AppSavedView {
+  id          String   @id @default(cuid())
+  entity      String   @db.VarChar(64)
+  name        String   @db.VarChar(80)
+  ownerId     String
+  workspaceId String?
+  shared      Boolean  @default(false)
+  /// { filters, sort, columns, q … } as the list element keeps them
+  query       Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([entity, ownerId])
+  @@index([entity, workspaceId, shared])
+}

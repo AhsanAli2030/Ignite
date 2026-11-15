@@ -1,0 +1,80 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "createPriceBand",
+    "label": "Add price band",
+    "roles": "MANAGER",
+    "input": {"name": {"type": "string", "required": true, "label": "Name"}, "price": {"type": "money", "required": true, "min": 0, "label": "Price"}, "description": {"type": "string", "label": "Description"}},
+    "steps": [
+      {
+        "create": "PriceBand",
+        "data": {"name": "$input.name", "price": "$input.price", "description": "$input.description"},
+        "as": "pb"
+      }
+    ],
+    "returns": {"id": "$pb.id", "message": "Price band added."},
+    "implements": ["R7", "R21"]
+  },
+  {"name": "setBandPrice", "label": "Change price", "subject": "PriceBand", "roles": "MANAGER", "input": {"price": {"type": "money", "required": true, "min": 0, "label": "Price"}}, "steps": [{"set": {"price": "$input.price"}}], "ui": {"successToast": "Price updated."}, "implements": ["R7", "R21"]},
+  {
+    "name": "createProduction",
+    "label": "Add production",
+    "roles": "MANAGER",
+    "input": {"slug": {"type": "string", "required": true, "label": "Slug"}, "title": {"type": "string", "required": true, "label": "Title"}, "synopsis": {"type": "text", "label": "Synopsis"}, "runtimeMinutes": {"type": "int", "required": true, "min": 1, "max": 600, "label": "Runtime (minutes)"}, "openingDate": {"type": "date", "required": true, "label": "Opening date"}, "closingDate": {
+      "type": "date",
+      "required": true,
+      "label": "Closing date"
+    }},
+    "pre": {"where": [
+      {"test": {"$input.closingDate": {"gte": "$input.openingDate"}}, "message": "The closing date can't be before the opening date."}
+    ]},
+    "steps": [
+      {
+        "create": "Production",
+        "data": {"slug": "$input.slug", "title": "$input.title", "synopsis": "$input.synopsis", "runtimeMinutes": "$input.runtimeMinutes", "openingDate": "$input.openingDate", "closingDate": "$input.closingDate"},
+        "as": "p"
+      }
+    ],
+    "returns": {"id": "$p.id", "message": "Production added."},
+    "implements": ["R20"]
+  },
+  {
+    "name": "createSeat",
+    "label": "Add seat",
+    "roles": "MANAGER",
+    "input": {"section": {"type": "enumOf", "of": "Seat.section", "required": true, "label": "Section"}, "row": {"type": "string", "required": true, "label": "Row"}, "number": {"type": "int", "required": true, "min": 1, "label": "Seat number"}, "priceBand": {"type": "ref", "entity": "PriceBand", "required": true, "label": "Price band"}, "accessible": {"type": "boolean", "label": "Accessible", "default": false}},
+    "pre": {"notExists": [
+      {"entity": "Seat", "where": {"section": "$input.section", "row": "$input.row", "number": "$input.number"}, "message": "That seat already exists."}
+    ]},
+    "steps": [
+      {
+        "create": "Seat",
+        "data": {"section": "$input.section", "row": "$input.row", "number": "$input.number", "priceBand": "$input.priceBand", "accessible": "$input.accessible"},
+        "as": "s"
+      }
+    ],
+    "returns": {"id": "$s.id", "message": "Seat added."},
+    "implements": ["R22"]
+  },
+  {"name": "setPriceAdjustment", "label": "Set price adjustment", "subject": "Performance", "roles": "MANAGER", "input": {"percent": {"type": "int", "required": true, "min": -100, "max": 100, "label": "Price adjustment (%)"}}, "steps": [{"set": {"priceAdjustmentPercent": "$input.percent"}}], "ui": {"successToast": "Price adjustment saved."}, "implements": [
+    "R7",
+    "R21"
+  ]},
+  {
+    "name": "createMapLocation",
+    "label": "Add map pin",
+    "roles": "MANAGER",
+    "input": {"name": {"type": "string", "required": true, "label": "Name"}, "kind": {"type": "enumOf", "of": "MapLocation.kind", "required": true, "label": "Kind"}, "address": {"type": "string", "required": true, "label": "Address"}, "latitudeMicro": {"type": "int", "required": true, "min": -90000000, "max": 90000000, "label": "Latitude (degrees × 1,000,000)"}, "longitudeMicro": {"type": "int", "required": true, "min": -180000000, "max": 180000000, "label": "Longitude (degrees × 1,000,000)"}, "notes": {
+      "type": "string",
+      "label": "Notes"
+    }},
+    "steps": [
+      {
+        "create": "MapLocation",
+        "data": {"name": "$input.name", "kind": "$input.kind", "address": "$input.address", "latitudeMicro": "$input.latitudeMicro", "longitudeMicro": "$input.longitudeMicro", "notes": "$input.notes"},
+        "as": "m"
+      }
+    ],
+    "returns": {"id": "$m.id", "message": "Pin added."},
+    "implements": ["R27"]
+  }
+]}

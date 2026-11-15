@@ -1,0 +1,463 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C31", "title": "Bad service refused", "rules": ["R22"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createService",
+      "with": {"name": "Zero minutes {uid}", "category": "CUT", "durationMinutes": 0, "price": 1000},
+      "expect": "refused"
+    },
+    {
+      "as": "o",
+      "do": "createService",
+      "with": {"name": "Negative price {uid}", "category": "CUT", "durationMinutes": 30, "price": -100},
+      "expect": "refused"
+    },
+    {"as": "o", "do": "createService", "with": {"name": "Free trim {uid}", "category": "CUT", "durationMinutes": 30, "price": 0}, "save": "ok", "check": [
+      {"path": "$ok.durationMinutes", "equals": 30},
+      {"path": "$ok.price", "equals": 0}
+    ]}
+  ]},
+  {"id": "C13", "title": "Fee refused when not allowed", "rules": ["R9"], "actors": {"c": {"register": "clientSignup"}, "fd": {"role": "FRONT_DESK"}, "s": {"role": "STYLIST"}}, "steps": [
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"service": "ref:Service:name=Balayage", "stylist": "ref:StylistProfile:name=Jonas Berg", "startsAt": "now+16d@10:00"},
+      "save": "a"
+    },
+    {"as": "fd", "do": "recordLateFee", "on": "$a", "with": {"fee": 5000}, "expect": "refused"},
+    {"as": "fd", "do": "recordLateFee", "on": "$a", "with": {"fee": -500}, "expect": "refused"},
+    {"as": "s", "do": "recordLateFee", "on": "$a", "with": {"fee": 5000}, "expect": 403},
+    {"read": "Appointment", "on": "$a", "as": "fd", "save": "row", "check": [{"path": "$row.feeCharged", "equals": 0}]}
+  ]},
+  {"id": "C34", "title": "Only the owner manages services and stylists", "rules": ["R24"], "actors": {"o": {"role": "OWNER"}, "fd": {"role": "FRONT_DESK"}, "s": {"role": "STYLIST"}}, "steps": [
+    {"as": "o", "do": "updateService", "on": "ref:Service:name=Full head colour", "with": {"durationMinutes": 30, "price": 10000}, "save": "u", "check": [{"path": "$u.price", "equals": 10000}]},
+    {"as": "fd", "do": "updateService", "on": "ref:Service:name=Full head colour", "with": {"durationMinutes": 30, "price": 20000}, "expect": 403},
+    {"as": "s", "do": "updateService", "on": "ref:Service:name=Full head colour", "with": {"durationMinutes": 30, "price": 20000}, "expect": 403},
+    {
+      "as": "fd",
+      "do": "updateStylistHours",
+      "on": "ref:StylistProfile:name=Jonas Berg",
+      "with": {"workingHours": "Mon-Fri 08:00-12:00", "workStartMinute": 480, "workEndMinute": 720, "workingDays": "Mon, Tue, Wed, Thu, Fri"},
+      "expect": 403
+    },
+    {
+      "as": "s",
+      "do": "updateStylistHours",
+      "on": "ref:StylistProfile:name=Jonas Berg",
+      "with": {"workingHours": "Mon-Fri 08:00-12:00", "workStartMinute": 480, "workEndMinute": 720, "workingDays": "Mon, Tue, Wed, Thu, Fri"},
+      "expect": 403
+    }
+  ]},
+  {"id": "C15", "title": "Bad drag refused", "rules": ["R10", "R1"], "actors": {"c": {"register": "clientSignup"}, "fd": {"role": "FRONT_DESK"}}, "steps": [
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"service": "ref:Service:name=Balayage", "stylist": "ref:StylistProfile:name=Jonas Berg", "startsAt": "now+30d@10:00"},
+      "save": "a1"
+    },
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"service": "ref:Service:name=Balayage", "stylist": "ref:StylistProfile:name=Jonas Berg", "startsAt": "now+30d@13:00"},
+      "save": "a2"
+    },
+    {"as": "fd", "do": "reschedule", "on": "$a2", "with": {"startsAt": "now+30d@10:15"}, "expect": "refused"},
+    {"as": "fd", "do": "reschedule", "on": "$a2", "with": {"startsAt": "now+30d@17:00"}, "expect": "refused"},
+    {"read": "Appointment", "on": "$a2", "as": "fd", "save": "row", "check": [
+      {"path": "$row.startsAt", "equals": "$a2.startsAt"},
+      {"path": "$row.stylistId", "equals": "ref:StylistProfile:name=Jonas Berg"}
+    ]}
+  ]},
+  {"id": "C16", "title": "Stylist and client cannot reschedule", "rules": ["R10"], "actors": {"c": {"register": "clientSignup"}, "s": {"role": "STYLIST"}}, "steps": [
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"service": "ref:Service:name=Balayage", "stylist": "ref:StylistProfile:name=Jonas Berg", "startsAt": "now+37d@10:00"},
+      "save": "a"
+    },
+    {"as": "s", "do": "reschedule", "on": "$a", "with": {"startsAt": "now+37d@14:00"}, "expect": 403},
+    {"as": "c", "do": "reschedule", "on": "$a", "with": {"startsAt": "now+37d@14:00", "stylist": "ref:StylistProfile:name=Amara Okafor"}, "expect": 403},
+    {"read": "Appointment", "on": "$a", "as": "c", "save": "row", "check": [
+      {"path": "$row.startsAt", "equals": "$a.startsAt"},
+      {"path": "$row.stylistId", "equals": "ref:StylistProfile:name=Jonas Berg"}
+    ]}
+  ]},
+  {
+    "id": "C17",
+    "title": "Repeat every 6 weeks",
+    "rules": ["R11"],
+    "actors": {"c": {"register": "clientSignup"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "book",
+        "with": {"service": "ref:Service:name=Balayage", "stylist": "ref:StylistProfile:name=Jonas Berg", "startsAt": "now+2d@10:00", "repeat": true},
+        "save": "a"
+      },
+      {"list": "Appointment", "query": {"limit": 10}, "as": "c", "save": "rows", "check": [
+        {"path": "$rows.total", "equals": 5},
+        {"path": "$rows.data.0.state", "equals": "BOOKED"},
+        {"path": "$rows.data.0.repeatGroup", "equals": "$rows.data.4.repeatGroup"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C18", "title": "Repeat skips a taken slot", "rules": ["R11", "R1"], "actors": {"c": {"register": "clientSignup"}, "o": {"register": "clientSignup"}}, "steps": [
+    {
+      "as": "o",
+      "do": "book",
+      "with": {"service": "ref:Service:name=Balayage", "stylist": "ref:StylistProfile:name=Jonas Berg", "startsAt": "now+107d@11:00"},
+      "save": "taken"
+    },
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"service": "ref:Service:name=Balayage", "stylist": "ref:StylistProfile:name=Jonas Berg", "startsAt": "now+23d@11:00", "repeat": true},
+      "save": "a"
+    },
+    {"list": "Appointment", "query": {"limit": 10}, "as": "c", "save": "rows", "check": [{"path": "$rows.total", "equals": 4}]}
+  ]},
+  {"id": "C24", "title": "Owner hides a piece", "rules": ["R15"], "actors": {"o": {"role": "OWNER"}, "s": {"role": "STYLIST"}}, "steps": [
+    {"as": "o", "do": "hidePiece", "on": "seed-portfolio-item-3"},
+    {"read": "PortfolioItem", "on": "seed-portfolio-item-3", "as": "o", "save": "row", "check": [{"path": "$row.hiddenByOwner", "equals": true}]},
+    {"as": "s", "do": "unhidePiece", "on": "seed-portfolio-item-3", "expect": 403},
+    {"read": "PortfolioItem", "on": "seed-portfolio-item-3", "as": "o", "save": "row2", "check": [{"path": "$row2.hiddenByOwner", "equals": true}]}
+  ]},
+  {
+    "id": "C14",
+    "title": "Front desk drags an appointment",
+    "rules": ["R10", "R3"],
+    "actors": {"c": {"register": "clientSignup"}, "fd": {"role": "FRONT_DESK"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "book",
+        "with": {"service": "ref:Service:name=Women's cut and blow-dry", "stylist": "ref:StylistProfile:name=Jonas Berg", "startsAt": "now+9d@10:00"},
+        "save": "a"
+      },
+      {"as": "fd", "do": "reschedule", "on": "$a", "with": {"startsAt": "now+9d@14:00", "stylist": "ref:StylistProfile:name=Amara Okafor"}},
+      {"read": "Appointment", "on": "$a", "as": "fd", "save": "row", "check": [
+        {"path": "$row.stylistId", "equals": "ref:StylistProfile:name=Amara Okafor"},
+        {"path": "$row.state", "equals": "BOOKED"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C3", "title": "Only slots inside working hours are offered", "rules": ["R2"], "actors": {"owner": {"role": "OWNER"}, "c": {"register": "clientSignup"}}, "steps": [
+    {
+      "as": "owner",
+      "do": "createService",
+      "with": {"name": "Long colour {uid}", "category": "CUT", "durationMinutes": 120, "price": 9500, "active": true},
+      "save": "svc"
+    },
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"service": "$svc.id", "stylist": "ref:StylistProfile:name=Jonas Berg", "startsAt": "now+23d@16:00"},
+      "expect": "refused"
+    },
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"service": "$svc.id", "stylist": "ref:StylistProfile:name=Jonas Berg", "startsAt": "now+23d@08:00"},
+      "expect": "refused"
+    },
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"service": "$svc.id", "stylist": "ref:StylistProfile:name=Jonas Berg", "startsAt": "now+22d@10:00"},
+      "expect": "refused"
+    },
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"service": "$svc.id", "stylist": "ref:StylistProfile:name=Jonas Berg", "startsAt": "now+23d@15:30"},
+      "save": "latest"
+    },
+    {"read": "Appointment", "on": "$latest", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "BOOKED"}]}
+  ]},
+  {"id": "C4", "title": "Inactive services and stylists not offered online", "rules": ["R2"], "actors": {"owner": {"role": "OWNER"}, "c": {"register": "clientSignup"}}, "steps": [
+    {
+      "as": "owner",
+      "do": "createService",
+      "with": {"name": "Hidden service {uid}", "category": "CUT", "durationMinutes": 30, "price": 4000, "active": false},
+      "save": "off"
+    },
+    {
+      "as": "owner",
+      "do": "createService",
+      "with": {"name": "Open service {uid}", "category": "CUT", "durationMinutes": 30, "price": 4000, "active": true},
+      "save": "on"
+    },
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"service": "$off.id", "stylist": "ref:StylistProfile:name=Jonas Berg", "startsAt": "now+30d@10:00"},
+      "expect": "refused"
+    },
+    {"as": "owner", "do": "updateStylistHours", "on": "ref:StylistProfile:name=Lucy Hartley", "with": {
+      "workingHours": "Tue-Fri 09:00-17:00",
+      "workStartMinute": 540,
+      "workEndMinute": 1020,
+      "workingDays": "Tue, Wed, Thu, Fri",
+      "active": false
+    }},
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"service": "$on.id", "stylist": "ref:StylistProfile:name=Lucy Hartley", "startsAt": "now+37d@10:00"},
+      "expect": "refused"
+    },
+    {"as": "owner", "do": "updateStylistHours", "on": "ref:StylistProfile:name=Lucy Hartley", "with": {
+      "workingHours": "Tue-Fri 09:00-17:00",
+      "workStartMinute": 540,
+      "workEndMinute": 1020,
+      "workingDays": "Tue, Wed, Thu, Fri",
+      "active": true
+    }}
+  ]},
+  {"id": "C5", "title": "Client sees only their own bookings", "rules": ["R4"], "actors": {"owner": {"role": "OWNER"}, "a": {"register": "clientSignup"}, "b": {"register": "clientSignup"}}, "steps": [
+    {"get": "me/client-profile", "as": "a", "save": "ap"},
+    {
+      "as": "owner",
+      "do": "createService",
+      "with": {"name": "Cut {uid}", "category": "CUT", "durationMinutes": 30, "price": 4000, "active": true},
+      "save": "svc"
+    },
+    {
+      "as": "a",
+      "do": "book",
+      "with": {"service": "$svc.id", "stylist": "ref:StylistProfile:name=Jonas Berg", "startsAt": "now+44d@10:00"},
+      "save": "appt"
+    },
+    {"list": "Appointment", "query": {}, "as": "a", "save": "mine", "check": [{"path": "$mine.total", "equals": 1}]},
+    {"list": "Appointment", "query": {}, "as": "b", "save": "theirs", "check": [{"path": "$theirs.total", "equals": 0}]},
+    {"read": "Appointment", "on": "$appt", "as": "b", "expect": 403},
+    {
+      "as": "b",
+      "do": "book",
+      "with": {"service": "$svc.id", "stylist": "ref:StylistProfile:name=Jonas Berg", "client": "$ap.id", "startsAt": "now+44d@14:00"},
+      "expect": "refused"
+    }
+  ]},
+  {
+    "id": "C7",
+    "title": "Front desk sees every stylist",
+    "rules": ["R6"],
+    "actors": {"fd": {"role": "FRONT_DESK"}},
+    "steps": [
+      {"list": "StylistProfile", "query": {}, "as": "fd", "save": "sty", "check": [{"path": "$sty.total", "gte": 5}]},
+      {"list": "Appointment", "query": {}, "as": "fd", "save": "appts", "check": [{"path": "$appts.total", "gte": 4}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C8",
+    "title": "Client cancels in good time",
+    "rules": ["R7", "R21"],
+    "actors": {"owner": {"role": "OWNER"}, "c": {"register": "clientSignup"}},
+    "steps": [
+      {"as": "owner", "do": "updateStylistHours", "on": "ref:StylistProfile:name=Amara Okafor", "with": {
+        "workingHours": "Mon-Sun 00:00-24:00",
+        "workStartMinute": 0,
+        "workEndMinute": 1440,
+        "workingDays": "Mon, Tue, Wed, Thu, Fri, Sat, Sun"
+      }},
+      {
+        "as": "owner",
+        "do": "createService",
+        "with": {"name": "Cut {uid}", "category": "CUT", "durationMinutes": 30, "price": 4000, "active": true},
+        "save": "svc"
+      },
+      {
+        "as": "c",
+        "do": "book",
+        "with": {"service": "$svc.id", "stylist": "ref:StylistProfile:name=Amara Okafor", "startsAt": "now+30d"},
+        "save": "appt"
+      },
+      {"clock": "+28d"},
+      {"as": "c", "do": "appointmentFlow.cancel", "on": "$appt", "with": {"note": "Can't make it"}},
+      {"read": "Appointment", "on": "$appt", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CANCELLED"},
+        {"path": "$row.lateCancellation", "equals": false},
+        {"path": "$row.feeCharged", "equals": 0}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C10", "title": "Cancel exactly 24 hours before", "rules": ["R7"], "actors": {"owner": {"role": "OWNER"}, "c": {"register": "clientSignup"}}, "steps": [
+    {"as": "owner", "do": "updateStylistHours", "on": "ref:StylistProfile:name=Amara Okafor", "with": {
+      "workingHours": "Mon-Sun 00:00-24:00",
+      "workStartMinute": 0,
+      "workEndMinute": 1440,
+      "workingDays": "Mon, Tue, Wed, Thu, Fri, Sat, Sun"
+    }},
+    {
+      "as": "owner",
+      "do": "createService",
+      "with": {"name": "Cut {uid}", "category": "CUT", "durationMinutes": 30, "price": 4000, "active": true},
+      "save": "svc"
+    },
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"service": "$svc.id", "stylist": "ref:StylistProfile:name=Amara Okafor", "startsAt": "now+32d"},
+      "save": "appt"
+    },
+    {"clock": "+31d"},
+    {"as": "c", "do": "appointmentFlow.cancel", "on": "$appt", "with": {"note": "Can't make it"}},
+    {"read": "Appointment", "on": "$appt", "as": "c", "save": "row", "check": [
+      {"path": "$row.state", "equals": "CANCELLED"},
+      {"path": "$row.lateCancellation", "equals": false}
+    ]}
+  ]},
+  {"id": "C12", "title": "Cancel without a note refused", "rules": ["R8"], "actors": {"owner": {"role": "OWNER"}, "fd": {"role": "FRONT_DESK"}, "c": {"register": "clientSignup"}}, "steps": [
+    {"get": "me/client-profile", "as": "c", "save": "cp"},
+    {"as": "owner", "do": "updateStylistHours", "on": "ref:StylistProfile:name=Amara Okafor", "with": {
+      "workingHours": "Mon-Sun 00:00-24:00",
+      "workStartMinute": 0,
+      "workEndMinute": 1440,
+      "workingDays": "Mon, Tue, Wed, Thu, Fri, Sat, Sun"
+    }},
+    {
+      "as": "owner",
+      "do": "createService",
+      "with": {"name": "Cut {uid}", "category": "CUT", "durationMinutes": 30, "price": 4000, "active": true},
+      "save": "svc"
+    },
+    {
+      "as": "fd",
+      "do": "book",
+      "with": {"service": "$svc.id", "stylist": "ref:StylistProfile:name=Amara Okafor", "client": "$cp.id", "startsAt": "now+34d", "source": "PHONE"},
+      "save": "appt"
+    },
+    {"as": "fd", "do": "appointmentFlow.cancel", "on": "$appt", "with": {"note": ""}, "expect": "refused"},
+    {"read": "Appointment", "on": "$appt", "as": "fd", "save": "row", "check": [{"path": "$row.state", "equals": "BOOKED"}]}
+  ]},
+  {
+    "id": "C1",
+    "title": "Tessa books Jonas online",
+    "rules": ["R2", "R3", "R21", "R25", "R4"],
+    "actors": {"owner": {"role": "OWNER"}, "c": {"register": "clientSignup"}},
+    "steps": [
+      {
+        "as": "owner",
+        "do": "createService",
+        "with": {"name": "Full head colour long {uid}", "category": "CUT", "durationMinutes": 120, "price": 9500, "active": true},
+        "save": "svc"
+      },
+      {
+        "as": "c",
+        "do": "book",
+        "with": {"service": "$svc.id", "stylist": "ref:StylistProfile:name=Jonas Berg", "startsAt": "now+9d@10:00"},
+        "save": "appt"
+      },
+      {"read": "Appointment", "on": "$appt", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "BOOKED"},
+        {"path": "$row.source", "equals": "ONLINE"},
+        {"path": "$row.lateCancellation", "equals": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C2", "title": "Overlapping booking refused", "rules": ["R1"], "actors": {"owner": {"role": "OWNER"}, "fd": {"role": "FRONT_DESK"}, "c": {"register": "clientSignup"}}, "steps": [
+    {"get": "me/client-profile", "as": "c", "save": "cp"},
+    {
+      "as": "owner",
+      "do": "createService",
+      "with": {"name": "Long colour {uid}", "category": "CUT", "durationMinutes": 120, "price": 9500, "active": true},
+      "save": "long"
+    },
+    {
+      "as": "owner",
+      "do": "createService",
+      "with": {"name": "Cut 45 {uid}", "category": "CUT", "durationMinutes": 45, "price": 4000, "active": true},
+      "save": "cut"
+    },
+    {
+      "as": "fd",
+      "do": "book",
+      "with": {"service": "$long.id", "stylist": "ref:StylistProfile:name=Jonas Berg", "client": "$cp.id", "startsAt": "now+16d@10:00", "source": "PHONE"},
+      "save": "first"
+    },
+    {
+      "as": "fd",
+      "do": "book",
+      "with": {"service": "$cut.id", "stylist": "ref:StylistProfile:name=Jonas Berg", "client": "$cp.id", "startsAt": "now+16d@11:00", "source": "PHONE"},
+      "expect": "refused"
+    },
+    {
+      "as": "fd",
+      "do": "book",
+      "with": {"service": "$cut.id", "stylist": "ref:StylistProfile:name=Jonas Berg", "client": "$cp.id", "startsAt": "now+16d@12:00", "source": "PHONE"},
+      "save": "second"
+    },
+    {"read": "Appointment", "on": "$second", "as": "fd", "save": "row", "check": [{"path": "$row.state", "equals": "BOOKED"}]},
+    {"as": "fd", "do": "appointmentFlow.cancel", "on": "$first", "with": {"note": "Client changed plans"}},
+    {
+      "as": "fd",
+      "do": "book",
+      "with": {"service": "$cut.id", "stylist": "ref:StylistProfile:name=Jonas Berg", "client": "$cp.id", "startsAt": "now+16d@11:00", "source": "PHONE"},
+      "save": "third"
+    }
+  ]},
+  {"id": "C9", "title": "Client late cancel refused", "rules": ["R7"], "actors": {"owner": {"role": "OWNER"}, "c": {"register": "clientSignup"}}, "steps": [
+    {"as": "owner", "do": "updateStylistHours", "on": "ref:StylistProfile:name=Amara Okafor", "with": {
+      "workingHours": "Mon-Sun 00:00-24:00",
+      "workStartMinute": 0,
+      "workEndMinute": 1440,
+      "workingDays": "Mon, Tue, Wed, Thu, Fri, Sat, Sun"
+    }},
+    {
+      "as": "owner",
+      "do": "createService",
+      "with": {"name": "Cut {uid}", "category": "CUT", "durationMinutes": 30, "price": 4000, "active": true},
+      "save": "svc"
+    },
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"service": "$svc.id", "stylist": "ref:StylistProfile:name=Amara Okafor", "startsAt": "now+31d"},
+      "save": "appt"
+    },
+    {"clock": "+721h"},
+    {"as": "c", "do": "appointmentFlow.cancel", "on": "$appt", "with": {"note": "Can't make it"}, "expect": "refused"},
+    {"read": "Appointment", "on": "$appt", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "BOOKED"}]}
+  ]},
+  {
+    "id": "C11",
+    "title": "Front desk late cancellation with fee",
+    "rules": ["R8", "R9", "R21"],
+    "actors": {"owner": {"role": "OWNER"}, "fd": {"role": "FRONT_DESK"}, "c": {"register": "clientSignup"}},
+    "steps": [
+      {"get": "me/client-profile", "as": "c", "save": "cp"},
+      {"as": "owner", "do": "updateStylistHours", "on": "ref:StylistProfile:name=Amara Okafor", "with": {
+        "workingHours": "Mon-Sun 00:00-24:00",
+        "workStartMinute": 0,
+        "workEndMinute": 1440,
+        "workingDays": "Mon, Tue, Wed, Thu, Fri, Sat, Sun"
+      }},
+      {
+        "as": "owner",
+        "do": "createService",
+        "with": {"name": "Cut {uid}", "category": "CUT", "durationMinutes": 30, "price": 4000, "active": true},
+        "save": "svc"
+      },
+      {
+        "as": "fd",
+        "do": "book",
+        "with": {"service": "$svc.id", "stylist": "ref:StylistProfile:name=Amara Okafor", "client": "$cp.id", "startsAt": "now+33d", "source": "PHONE"},
+        "save": "appt"
+      },
+      {"clock": "+789h"},
+      {"as": "fd", "do": "appointmentFlow.cancel", "on": "$appt", "with": {"note": "Client phoned, unwell"}},
+      {"as": "fd", "do": "recordLateFee", "on": "$appt", "with": {"fee": 2500}},
+      {"read": "Appointment", "on": "$appt", "as": "fd", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CANCELLED"},
+        {"path": "$row.lateCancellation", "equals": true},
+        {"path": "$row.feeCharged", "equals": 2500}
+      ]}
+    ],
+    "browser": true
+  }
+]}

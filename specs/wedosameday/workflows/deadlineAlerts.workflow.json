@@ -1,0 +1,12 @@
+{"kind": "schedule", "name": "deadlineAlerts", "every": "5 minutes", "steps": [
+  {"forEach": {"entity": "Job", "where": {"state": ["NEW", "ASSIGNED", "PICKED_UP"], "alertedAt": {"isNull": true}}}, "as": "j", "do": [
+    {"if": {"$j.deliverBy": {"lte": {"shift": ["$now", "PT30M"]}}}, "then": [
+      {"set": {"alertedAt": "$now"}, "on": "$j"},
+      {"notify": {
+        "to": {"roles": ["DISPATCHER"]},
+        "title": "{$j.reference} is due within 30 minutes",
+        "kind": "deadlines"
+      }}
+    ]}
+  ]}
+]}

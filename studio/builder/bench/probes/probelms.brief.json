@@ -1,0 +1,294 @@
+{
+ "app": {
+  "name": "Learnly",
+  "slug": "probelms",
+  "oneLiner": "Online courses: instructors upload video lessons and quizzes; students enrol, watch lessons, pass quizzes and get a PDF certificate.",
+  "audience": "Students and instructors",
+  "locale": "en-GB",
+  "currency": "USD",
+  "timezone": "Europe/London"
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "Online education",
+  "scale": "Small to start",
+  "today": "Spreadsheets and email",
+  "goals": "Students learn from video and get a certificate; instructors see progress",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "roles": [
+  {
+   "key": "student",
+   "label": "Student",
+   "description": "Takes courses",
+   "staff": false,
+   "landsOn": "myCourses"
+  },
+  {
+   "key": "instructor",
+   "label": "Instructor",
+   "description": "Builds courses",
+   "staff": true,
+   "landsOn": "myTeaching"
+  },
+  {
+   "key": "admin",
+   "label": "Admin",
+   "description": "Runs the school",
+   "staff": true,
+   "landsOn": "school"
+  }
+ ],
+ "records": [
+  {
+   "key": "course",
+   "label": "Course",
+   "description": "A course",
+   "fields": [
+    {
+     "key": "title",
+     "label": "Title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "price",
+     "label": "Price",
+     "type": "money",
+     "required": true
+    },
+    {
+     "key": "cover",
+     "label": "Cover",
+     "type": "image",
+     "required": false
+    }
+   ]
+  },
+  {
+   "key": "lesson",
+   "label": "Lesson",
+   "description": "One video lesson",
+   "fields": [
+    {
+     "key": "title",
+     "label": "Title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "course",
+     "label": "Course",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "course",
+      "many": false
+     }
+    },
+    {
+     "key": "video",
+     "label": "Video",
+     "type": "url",
+     "required": true,
+     "notes": "Uploaded video file, played in the page with resume position"
+    },
+    {
+     "key": "order",
+     "label": "Order",
+     "type": "number",
+     "required": true
+    }
+   ]
+  },
+  {
+   "key": "quiz",
+   "label": "Quiz question",
+   "description": "A multiple choice question at the end of a lesson",
+   "fields": [
+    {
+     "key": "question",
+     "label": "Question",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "lesson",
+     "label": "Lesson",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "lesson",
+      "many": false
+     }
+    },
+    {
+     "key": "choices",
+     "label": "Choices",
+     "type": "longText",
+     "required": true
+    },
+    {
+     "key": "answer",
+     "label": "Correct answer",
+     "type": "text",
+     "required": true
+    }
+   ]
+  },
+  {
+   "key": "enrolment",
+   "label": "Enrolment",
+   "description": "A student in a course",
+   "fields": [
+    {
+     "key": "course",
+     "label": "Course",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "course",
+      "many": false
+     }
+    },
+    {
+     "key": "progress",
+     "label": "Progress %",
+     "type": "number",
+     "required": false
+    }
+   ],
+   "ownedBy": "student"
+  }
+ ],
+ "lifecycles": [
+  {
+   "record": "enrolment",
+   "states": [
+    {
+     "key": "ACTIVE",
+     "label": "Learning"
+    },
+    {
+     "key": "COMPLETED",
+     "label": "Completed",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "complete",
+     "label": "Complete",
+     "from": [
+      "ACTIVE"
+     ],
+     "to": "COMPLETED",
+     "roles": [
+      "student"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "text": "Students watch lesson videos in the page and resume where they stopped.",
+   "kind": "automation"
+  },
+  {
+   "text": "A quiz is auto-marked; 80% passes the lesson.",
+   "kind": "computation"
+  },
+  {
+   "text": "Finishing every lesson issues a downloadable PDF certificate with the student's name.",
+   "kind": "automation"
+  },
+  {
+   "text": "Course price is paid by card at enrolment.",
+   "kind": "automation"
+  }
+ ],
+ "screens": [
+  {
+   "key": "myCourses",
+   "title": "My courses",
+   "roles": [
+    "student"
+   ],
+   "purpose": "Courses and progress, continue watching",
+   "kind": "dashboard"
+  },
+  {
+   "key": "myTeaching",
+   "title": "Teaching",
+   "roles": [
+    "instructor"
+   ],
+   "purpose": "Courses, lessons, quiz results",
+   "kind": "list"
+  },
+  {
+   "key": "school",
+   "title": "School",
+   "roles": [
+    "admin"
+   ],
+   "purpose": "All courses and enrolments",
+   "kind": "dashboard"
+  }
+ ],
+ "notifications": [
+  {
+   "when": "A student completes a course",
+   "to": "The instructor"
+  }
+ ],
+ "reports": [
+  {
+   "title": "Completion",
+   "measures": "Completion rate per course",
+   "roles": [
+    "admin",
+    "instructor"
+   ]
+  }
+ ],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "density": "comfortable",
+  "corners": "rounded",
+  "darkMode": true,
+  "fromPerson": false
+ },
+ "demo": {
+  "personas": [
+   {
+    "name": "Maya",
+    "role": "student",
+    "story": "Learning Spanish"
+   },
+   {
+    "name": "Daniel",
+    "role": "instructor",
+    "story": "Teaches Spanish"
+   },
+   {
+    "name": "Priya",
+    "role": "admin",
+    "story": "Runs the school"
+   }
+  ],
+  "volume": "small"
+ },
+ "openQuestions": []
+}

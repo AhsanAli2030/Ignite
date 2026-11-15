@@ -1,0 +1,76 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "checkOut",
+    "label": "Check out",
+    "roles": "LIBRARIAN",
+    "input": {"cardNumber": {"type": "string", "required": true, "label": "Member card"}, "barcode": {"type": "string", "required": true, "label": "Copy barcode"}},
+    "steps": [
+      {"find": "Member", "where": {"cardNumber": "$input.cardNumber"}, "as": "m", "message": "No member with that card."},
+      {"find": "Copy", "where": {"barcode": "$input.barcode"}, "as": "c", "message": "No copy with that barcode."},
+      {"update": "Copy", "where": {"id": "$c.id", "onLoan": false}, "set": {"onLoan": true}, "require": true, "message": "This copy is already on loan."},
+      {
+        "create": "Loan",
+        "data": {"copy": "$c.id", "member": "$m.id", "checkedOutOn": "$now", "dueOn": {"shift": ["$now", "P21D"]}, "renewalCount": 0},
+        "as": "l"
+      }
+    ],
+    "returns": {"id": "$l.id", "message": {"fmt": "Checked out. Due {date:$l.dueOn}."}}
+  },
+  {
+    "name": "checkInByBarcode",
+    "label": "Check in by barcode",
+    "roles": "LIBRARIAN",
+    "input": {"barcode": {"type": "string", "required": true, "label": "Copy barcode"}},
+    "steps": [
+      {"find": "Copy", "where": {"barcode": "$input.barcode"}, "as": "c", "message": "No copy with that barcode."},
+      {"find": "Loan", "where": {"copy": "$c.id", "state": ["OUT", "OVERDUE"]}, "as": "l", "message": "This copy is not on loan."},
+      {"transition": {"workflow": "loanFlow", "action": "checkIn", "target": "$l.id", "require": true}}
+    ],
+    "returns": {"message": "Checked in."}
+  },
+  {
+    "name": "reserve",
+    "label": "Reserve",
+    "subject": "Title",
+    "roles": "MEMBER",
+    "steps": [
+      {
+        "create": "Reservation",
+        "data": {"title": "$row.id", "member": "$actor.member.id", "reservedOn": "$now", "openKey": {"fmt": "{$row.id}:{$actor.member.id}"}},
+        "as": "r"
+      }
+    ],
+    "returns": {"id": "$r.id", "message": "Reserved. We'll tell you when it's ready."}
+  },
+  {
+    "name": "rate",
+    "label": "Rate this book",
+    "subject": "Title",
+    "roles": "MEMBER",
+    "input": {"stars": {"type": "int", "required": true, "min": 1, "max": 5, "label": "Stars"}},
+    "pre": {"exists": [
+      {"entity": "Loan", "where": {"member": "$actor.member.id", "copy.title": "$row.id"}, "message": "You can rate a book once you've borrowed it."}
+    ]},
+    "steps": [
+      {"find": "Rating", "where": {"title": "$row.id", "member": "$actor.member.id"}, "as": "old", "require": false},
+      {
+        "if": {"$old.id": {"isNull": true}},
+        "then": [
+          {"create": "Rating", "data": {
+            "title": "$row.id",
+            "member": "$actor.member.id",
+            "stars": "$input.stars",
+            "ratedOn": "$now"
+          }}
+        ],
+        "else": [{"set": {"stars": "$input.stars", "ratedOn": "$now"}, "on": "$old"}]
+      },
+      {"aggregate": {
+        "entity": "Title",
+        "id": "$row.id",
+        "set": {"ratingCount": {"fn": "count", "of": "Rating", "via": "title"}, "ratingAvg": {"fn": "avg", "of": "Rating.stars", "via": "title", "scale": 10}}
+      }}
+    ],
+    "returns": {"message": "Thanks for rating."}
+  }
+]}

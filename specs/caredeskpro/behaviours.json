@@ -1,0 +1,169 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A treatment plan's sessions are booked one at a time, and the number of appointments on a plan, not counting cancelled or no-show ones, can never be more than its sessions planned.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R2", "text": "An initial assessment comes before a plan, so an Initial assessment appointment cannot be linked to a treatment plan.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R3", "text": "Sessions can only be booked on a plan that is Active; a plan that is on hold, completed or discharged early takes no new bookings.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R4", "text": "An appointment linked to a plan must be for the same patient as that plan.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R5", "text": "A treatment plan must have at least 1 session planned, as a whole number, and its price per session cannot be negative.", "kind": "validation", "mechanism": "capability"},
+    {"id": "R6", "text": "A physio cannot be booked into two appointments whose times overlap; cancelled and no-show appointments don't count, and back-to-back appointments (one ends exactly when the next starts) are allowed.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R7", "text": "An appointment lasts a whole number of minutes, at least 15.", "kind": "validation", "mechanism": "capability"},
+    {"id": "R8", "text": "Only an active staff member whose job role is Physiotherapist can be booked as the physio on an appointment or be lead physio on a plan.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R9", "text": "A physio sees only their own diary: the appointments where they are the physio, and the plans where they are lead physio.", "kind": "permission", "mechanism": "capability"},
+    {"id": "R10", "text": "A physio sees treatment notes only for their own patients, meaning patients who have an appointment with them or a plan they lead.", "kind": "permission", "mechanism": "workflow"},
+    {"id": "R11", "text": "Front desk staff see only their own site: appointments at their site, and patients and invoices of patients whose home site is their site.", "kind": "permission", "mechanism": "capability"},
+    {"id": "R12", "text": "Treatment notes are clinical: only physios and the group manager can read them; front desk staff and patients cannot.", "kind": "permission", "mechanism": "capability"},
+    {"id": "R13", "text": "Patients see only their own appointments, their own treatment plans and their own invoices, and nothing belonging to any other patient.", "kind": "permission", "mechanism": "capability"},
+    {"id": "R14", "text": "A patient can book appointments only for themselves, and can cancel only their own appointments.", "kind": "permission", "mechanism": "workflow"},
+    {"id": "R15", "text": "A new booking must start in the future.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R16", "text": "Only the roles named for each step may take it: front desk or the manager check in, cancel or mark no-show; patients may also cancel; physios start treatment and complete visits; physios and the manager hold, resume or discharge plans early; only physios complete plans; front desk or the manager mark invoices paid; only the manager voids an invoice.", "kind": "permission", "mechanism": "workflow"},
+    {"id": "R17", "text": "A physio can start treatment on, complete, and write notes for only the appointments where they are the physio.", "kind": "permission", "mechanism": "workflow"},
+    {"id": "R18", "text": "Cancelling an appointment, putting a plan on hold, discharging a plan early and voiding an invoice all need a written reason.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R19", "text": "When an appointment on a plan is cancelled less than 24 hours before it starts, an invoice for the plan's full price per session is raised automatically: paid by Patient, reason Late cancellation, issued today, status Issued.", "kind": "automation", "mechanism": "workflow"},
+    {"id": "R20", "text": "When an appointment on a plan is marked no-show, an invoice for the plan's full price per session is raised automatically: paid by Patient, reason No-show, issued today, status Issued.", "kind": "automation", "mechanism": "workflow"},
+    {"id": "R21", "text": "Cancellations made 24 hours or more before the appointment starts are free of charge and raise no invoice.", "kind": "computation", "mechanism": "workflow"},
+    {"id": "R22", "text": "An appointment with no plan (such as an initial assessment) has no session price, so a late cancellation or no-show on it raises no automatic invoice; front desk can raise one by hand if needed.", "kind": "automation", "mechanism": "workflow"},
+    {"id": "R23", "text": "An invoice amount must be more than zero.", "kind": "validation", "mechanism": "capability"},
+    {"id": "R24", "text": "An invoice can only be marked paid once a payment method is recorded, and an invoice paid by an insurer must have payment method Insurer.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R25", "text": "A paid or void invoice can no longer be changed.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R26", "text": "A treatment note can only be written once its appointment is In treatment or Completed.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R27", "text": "Each appointment has at most one treatment note.", "kind": "validation", "mechanism": "capability"},
+    {"id": "R28", "text": "A pain score, when given, is a whole number from 0 to 10.", "kind": "validation", "mechanism": "capability"},
+    {"id": "R29", "text": "Only the group manager adds or changes sites and staff members.", "kind": "permission", "mechanism": "capability"},
+    {"id": "R30", "text": "A patient gets an in-app reminder 24 hours before each of their appointments that is still booked.", "kind": "automation", "mechanism": "workflow"},
+    {"id": "R31", "text": "When a patient is checked in, the front desk staff at that appointment's site get an in-app notification.", "kind": "automation", "mechanism": "workflow"},
+    {"id": "R32", "text": "When an invoice is still Issued (unpaid) 14 days after its issue date, the front desk staff at the patient's home site get an in-app notification to chase it.", "kind": "automation", "mechanism": "workflow"},
+    {"id": "R33", "text": "When a late cancellation or no-show raises a full-price invoice, the patient gets an in-app notification of the charge.", "kind": "automation", "mechanism": "workflow"},
+    {"id": "R34", "text": "A plan's progress is its completed appointments against its sessions planned, shown as 'X of Y' and as a whole percentage.", "kind": "computation", "mechanism": "workflow"},
+    {"id": "R35", "text": "Reports count by week (Monday to Sunday, UK time): no-shows plus late cancellations per site; completed appointments per physio; and paid invoice totals per site split by Patient and Insurer, where an invoice's site is its appointment's site, or the patient's home site if it has no appointment.", "kind": "computation", "mechanism": "capability"}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Sessions remaining on a plan (sessionsBooked counts appointments on the plan that are not Cancelled or No-show; a new booking is allowed only while this is above 0)", "formula": "sessionsPlanned - sessionsBooked", "examples": [
+      {"given": {"sessionsPlanned": 6, "sessionsBooked": 5}, "expect": 1},
+      {"given": {"sessionsPlanned": 6, "sessionsBooked": 6}, "expect": 0},
+      {"given": {"sessionsPlanned": 6, "sessionsBooked": 0}, "expect": 6}
+    ]},
+    {"id": "K2", "name": "Plan progress percentage", "formula": "round(sessionsCompleted * 100 / sessionsPlanned)", "examples": [
+      {"given": {"sessionsCompleted": 3, "sessionsPlanned": 6}, "expect": 50},
+      {"given": {"sessionsCompleted": 4, "sessionsPlanned": 6}, "expect": 67},
+      {"given": {"sessionsCompleted": 0, "sessionsPlanned": 6}, "expect": 0},
+      {"given": {"sessionsCompleted": 6, "sessionsPlanned": 6}, "expect": 100}
+    ]},
+    {"id": "K3", "name": "Cancellation charge in pence (minutesBeforeStart is whole minutes from cancelling to the start, rounded down; under 1440 charges full price, 1440 or more is free)", "formula": "pricePerSession * min(1, max(0, 1440 - minutesBeforeStart))", "examples": [
+      {"given": {"pricePerSession": 4500, "minutesBeforeStart": 600}, "expect": 4500},
+      {"given": {"pricePerSession": 4500, "minutesBeforeStart": 1439}, "expect": 4500},
+      {"given": {"pricePerSession": 4500, "minutesBeforeStart": 1440}, "expect": 0},
+      {"given": {"pricePerSession": 4500, "minutesBeforeStart": 4320}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Overlap in minutes between two appointments for the same physio (start minutes since midnight; anything above 0 refuses the booking)", "formula": "max(0, min(newStartMinute + newDurationMinutes, existingStartMinute + existingDurationMinutes) - max(newStartMinute, existingStartMinute))", "examples": [
+      {
+        "given": {"newStartMinute": 570, "newDurationMinutes": 45, "existingStartMinute": 540, "existingDurationMinutes": 45},
+        "expect": 15
+      },
+      {
+        "given": {"newStartMinute": 585, "newDurationMinutes": 45, "existingStartMinute": 540, "existingDurationMinutes": 45},
+        "expect": 0
+      },
+      {
+        "given": {"newStartMinute": 600, "newDurationMinutes": 30, "existingStartMinute": 540, "existingDurationMinutes": 45},
+        "expect": 0
+      },
+      {
+        "given": {"newStartMinute": 480, "newDurationMinutes": 120, "existingStartMinute": 540, "existingDurationMinutes": 45},
+        "expect": 45
+      }
+    ]},
+    {"id": "K5", "name": "Issued invoice needs chasing, 1 = yes, 0 = no (daysSinceIssued is whole calendar days from issue date to today)", "formula": "min(1, max(0, daysSinceIssued - 13))", "examples": [
+      {"given": {"daysSinceIssued": 14}, "expect": 1},
+      {"given": {"daysSinceIssued": 13}, "expect": 0},
+      {"given": {"daysSinceIssued": 30}, "expect": 1},
+      {"given": {"daysSinceIssued": 0}, "expect": 0}
+    ]},
+    {"id": "K6", "name": "Weekly paid income for a site in pence", "formula": "patientPaidTotal + insurerPaidTotal", "examples": [
+      {"given": {"patientPaidTotal": 120000, "insurerPaidTotal": 45000}, "expect": 165000},
+      {"given": {"patientPaidTotal": 0, "insurerPaidTotal": 0}, "expect": 0}
+    ]},
+    {"id": "K7", "name": "Weekly missed visits for a site", "formula": "noShows + lateCancellations", "examples": [
+      {"given": {"noShows": 3, "lateCancellations": 2}, "expect": 5},
+      {"given": {"noShows": 0, "lateCancellations": 0}, "expect": 0}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "patient",
+      "title": "Book the next session of my plan and keep track of my care",
+      "steps": ["Open My care and see the next appointment and plan progress", "Choose a time with the lead physio at the home site for the next plan session", "Confirm the booking and see it as Booked", "Open Invoices and see own invoices"],
+      "cases": ["C1", "C2", "C3", "C18", "C17", "C37"]
+    },
+    {
+      "id": "J2",
+      "role": "patient",
+      "title": "Cancel an appointment I can't make",
+      "steps": ["Open the upcoming appointment from My care", "Choose Cancel and give a reason", "See the appointment as Cancelled, and any late-cancellation charge in Invoices"],
+      "cases": ["C21", "C22", "C23", "C24"]
+    },
+    {
+      "id": "J3",
+      "role": "frontDesk",
+      "title": "Run today at my site: check in arrivals, mark no-shows and take payment",
+      "steps": ["Open Today at my site", "Check in an arriving patient", "Mark a patient who never arrived as no-show", "Open an issued invoice, record the payment method and mark it paid"],
+      "cases": ["C15", "C25", "C26", "C28", "C35", "C36"]
+    },
+    {
+      "id": "J4",
+      "role": "physio",
+      "title": "See my patients today, treat them and write the treatment note",
+      "steps": ["Open My diary", "Start treatment on a checked-in appointment", "Complete the appointment", "Write the treatment note with patient report, treatment given, pain score and home exercises"],
+      "cases": ["C39", "C13", "C20", "C30", "C31", "C32"]
+    },
+    {
+      "id": "J5",
+      "role": "admin",
+      "title": "Review the group's no-shows and income each Monday and sort out wrong charges",
+      "steps": ["Open Group overview", "Open the Weekly no-shows, Sessions per physio and Income by site reports", "Void a wrongly raised invoice with a reason"],
+      "cases": ["C38", "C40", "C19"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Maria's Active knee plan with Tom has 6 sessions planned at £45.00 and 5 appointments on it that are Booked or Completed; Maria books a Treatment session on the plan for next Tuesday 10:00, 45 minutes, with Tom at Leeds.", "rules": ["R1", "R14"], "kind": "edge", "expect": "The appointment is saved as Booked for Maria; the plan shows 6 sessions booked and 0 remaining."},
+    {"id": "C2", "title": "Maria's plan has 6 sessions planned and 6 appointments on it, none cancelled or no-show; front desk tries to book a 7th Treatment session on the plan.", "rules": ["R1"], "kind": "refusal", "expect": "The booking is refused with a message that all 6 planned sessions are already booked; the plan still has 6 appointments."},
+    {"id": "C3", "title": "Maria's plan has 6 sessions planned and 6 appointments on it, one of which is Cancelled; front desk books another Treatment session on the plan.", "rules": ["R1"], "kind": "edge", "expect": "The booking is accepted; the plan now counts 6 sessions booked and 0 remaining."},
+    {"id": "C4", "title": "Maria's plan is Active; front desk tries to book an Initial assessment linked to that plan.", "rules": ["R2"], "kind": "refusal", "expect": "The booking is refused and no appointment is created. The same Initial assessment without a plan is accepted."},
+    {"id": "C5", "title": "Maria's plan has been put On hold with 2 sessions remaining; Maria tries to book a session on the plan.", "rules": ["R3"], "kind": "refusal", "expect": "The booking is refused because the plan is not Active; the plan still has 2 sessions remaining."},
+    {"id": "C6", "title": "Front desk tries to book an appointment for patient John linked to Maria's Active plan.", "rules": ["R4"], "kind": "refusal", "expect": "The booking is refused; Maria's plan's session count is unchanged."},
+    {"id": "C7", "title": "Tom creates a plan for Maria with 0 sessions planned, then one with 6 sessions and price per session -£5.00, then one with 1 session at £0.00.", "rules": ["R5"], "kind": "refusal", "expect": "The first two are refused; the plan with 1 session at £0.00 is saved as Active."},
+    {"id": "C8", "title": "Tom has a Booked appointment tomorrow 09:00 for 45 minutes; front desk books another patient with Tom tomorrow at 09:30 for 45 minutes.", "rules": ["R6"], "kind": "refusal", "expect": "The booking is refused because it overlaps by 15 minutes; Tom still has one appointment tomorrow, at 09:00."},
+    {"id": "C9", "title": "Tom has a Booked appointment tomorrow 09:00 for 45 minutes; front desk books another patient with Tom tomorrow at 09:45 for 45 minutes.", "rules": ["R6"], "kind": "edge", "expect": "The booking is accepted; Tom has appointments at 09:00 and 09:45."},
+    {"id": "C10", "title": "Tom's appointment tomorrow at 09:00 for 45 minutes has been Cancelled; front desk books a different patient with Tom tomorrow at 09:00 for 45 minutes.", "rules": ["R6"], "kind": "edge", "expect": "The booking is accepted as Booked."},
+    {"id": "C11", "title": "Front desk books an appointment of 10 minutes, then one of 15 minutes.", "rules": ["R7"], "kind": "refusal", "expect": "The 10-minute booking is refused; the 15-minute booking is accepted."},
+    {"id": "C12", "title": "Ben is a Physiotherapist marked not active and Sam is Front desk; front desk tries to book an appointment with Ben, then one with Sam as the physio.", "rules": ["R8"], "kind": "refusal", "expect": "Both bookings are refused; no appointments are created."},
+    {"id": "C13", "title": "Today Tom has 3 appointments and Anna, another physio, has 4; Tom opens My diary and the Appointments list.", "rules": ["R9"], "kind": "happy", "expect": "Tom sees exactly his 3 appointments and none of Anna's."},
+    {"id": "C14", "title": "Anna wrote a treatment note for John, who has never had an appointment or plan with Tom; Tom opens Treatment notes and tries to open John's note directly.", "rules": ["R10"], "kind": "refusal", "expect": "John's note is not listed and opening it is refused. Tom can read notes for Maria, whose plan he leads."},
+    {"id": "C15", "title": "Sam works at Leeds; today Leeds has 8 appointments and Manchester has 5, and patient Lee's home site is Manchester; Sam opens Today at my site, Appointments, Patients and Invoices.", "rules": ["R11"], "kind": "refusal", "expect": "Sam sees the 8 Leeds appointments and none from Manchester; Lee is not in Sam's patient list and Lee's invoices are not in Sam's invoice list."},
+    {"id": "C16", "title": "Tom has written a note for Maria's last session; Sam (front desk) tries to open that treatment note.", "rules": ["R12"], "kind": "refusal", "expect": "Access is refused; Sam sees no treatment notes anywhere."},
+    {"id": "C17", "title": "Maria has 1 paid invoice of £45.00 and John has 2 invoices; Maria opens Invoices, then tries to open one of John's invoices and one of her own treatment notes.", "rules": ["R13", "R12"], "kind": "refusal", "expect": "Maria sees exactly her 1 invoice; opening John's invoice and the treatment note are both refused."},
+    {"id": "C18", "title": "Maria books a session for tomorrow 14:00, then tries to book one for yesterday 14:00, then tries to book one for John.", "rules": ["R14", "R15"], "kind": "refusal", "expect": "Tomorrow's booking is saved as Booked for Maria; the past booking and the booking for John are both refused."},
+    {"id": "C19", "title": "An invoice is Issued and an appointment is Booked; Sam (front desk) tries to void the invoice, Maria tries to check herself in, and Tom tries to mark the appointment no-show.", "rules": ["R16"], "kind": "refusal", "expect": "All three are refused; the invoice stays Issued and the appointment stays Booked."},
+    {"id": "C20", "title": "Tom's appointment with Maria is Checked in; Anna tries to start treatment on it, then Tom does.", "rules": ["R17"], "kind": "refusal", "expect": "Anna is refused and the appointment stays Checked in; when Tom starts it, it moves to In treatment."},
+    {"id": "C21", "title": "Maria's appointment is Booked; Maria cancels without a reason, then with reason 'Work clash'.", "rules": ["R18"], "kind": "refusal", "expect": "Without a reason is refused and the appointment stays Booked; with the reason it becomes Cancelled."},
+    {"id": "C22", "title": "Maria's plan session at £45.00 starts in 10 hours; Maria cancels it with a reason.", "rules": ["R19", "R33"], "kind": "happy", "expect": "The appointment is Cancelled; a new Issued invoice for Maria of £45.00 (4500 pence), paid by Patient, reason Late cancellation, issued today, linked to the appointment; Maria gets a notification of the charge."},
+    {"id": "C23", "title": "Maria's plan session at £45.00 starts in 1439 minutes (23 hours 59 minutes); front desk cancels it on her behalf with a reason.", "rules": ["R19"], "kind": "edge", "expect": "The appointment is Cancelled and an Issued invoice of £45.00 with reason Late cancellation is raised."},
+    {"id": "C24", "title": "Maria has two plan sessions at £45.00, one starting in exactly 24 hours and one in 3 days; Maria cancels both with a reason.", "rules": ["R21"], "kind": "edge", "expect": "Both are Cancelled and no invoice is raised for either; Maria's invoice count is unchanged."},
+    {"id": "C25", "title": "Maria's plan session at £45.00 was Booked for 09:00 today and she did not arrive; Sam marks it no-show.", "rules": ["R20", "R33"], "kind": "happy", "expect": "The appointment is No-show; a new Issued invoice for Maria of £45.00, paid by Patient, reason No-show, issued today; Maria gets a notification of the charge."},
+    {"id": "C26", "title": "Lee's Initial assessment has no plan and was Booked for 11:00 today; Sam marks it no-show.", "rules": ["R22"], "kind": "edge", "expect": "The appointment is No-show and no invoice is raised."},
+    {"id": "C27", "title": "Front desk raises an invoice for Maria of £0.00, then one of £45.00.", "rules": ["R23"], "kind": "refusal", "expect": "The £0.00 invoice is refused; the £45.00 invoice is saved as Issued."},
+    {"id": "C28", "title": "Maria has an Issued £45.00 invoice paid by Patient with no payment method and an Issued £60.00 insurer invoice; Sam marks the patient invoice paid with no method, then with Card; then marks the insurer invoice paid with Card, then with Insurer.", "rules": ["R24", "R16"], "kind": "refusal", "expect": "Without a method is refused; with Card the patient invoice becomes Paid. The insurer invoice with Card is refused; with Insurer it becomes Paid."},
+    {"id": "C29", "title": "Maria's £45.00 invoice is Paid; the manager tries to change its amount to £40.00.", "rules": ["R25"], "kind": "refusal", "expect": "Refused; the invoice is still £45.00 and Paid."},
+    {"id": "C30", "title": "Tom has one appointment still Booked and one In treatment; Tom writes a note for each, and Anna writes a note for Tom's In treatment appointment.", "rules": ["R26", "R17"], "kind": "refusal", "expect": "The note on the Booked appointment is refused; Tom's note on the In treatment appointment is saved; Anna's note is refused."},
+    {"id": "C31", "title": "Tom has already written a note for Maria's completed session; Tom writes a second note for the same appointment.", "rules": ["R27"], "kind": "refusal", "expect": "Refused; the appointment still has one note."},
+    {"id": "C32", "title": "Tom saves notes with pain score 11, then 0, then 10.", "rules": ["R28"], "kind": "edge", "expect": "11 is refused; 0 and 10 are saved."},
+    {"id": "C33", "title": "Tom tries to add a site and Sam tries to mark Tom not active; then Priya adds a site 'York'.", "rules": ["R29"], "kind": "refusal", "expect": "Tom's and Sam's changes are refused; Priya's York site is saved."},
+    {"id": "C34", "title": "Maria has a Booked appointment tomorrow at 10:00 and a Cancelled one tomorrow at 15:00; the time reaches 10:00 today and then 15:00 today.", "rules": ["R30"], "kind": "happy", "expect": "Maria has exactly one reminder, for the 10:00 appointment, and none for the cancelled one."},
+    {"id": "C35", "title": "Maria's appointment at Leeds is Booked, Sam works at Leeds and Jo at Manchester; Sam checks Maria in.", "rules": ["R31", "R16"], "kind": "happy", "expect": "The appointment is Checked in; Leeds front desk staff, including Sam, get a notification and Jo does not."},
+    {"id": "C36", "title": "Leeds patients have three invoices: one Issued 14 days ago, one Issued 13 days ago, and one issued 20 days ago that is Paid; the daily check runs.", "rules": ["R32"], "kind": "edge", "expect": "Leeds front desk get exactly one chase notification, for the invoice issued 14 days ago."},
+    {"id": "C37", "title": "Maria's 6-session plan has 3 Completed appointments, 1 Booked and 1 Cancelled; Maria opens her plan.", "rules": ["R34"], "kind": "happy", "expect": "Progress shows '3 of 6' and 50%."},
+    {"id": "C38", "title": "Last week at Leeds: 3 no-shows, 2 late cancellations, 1 free cancellation; Tom completed 18 appointments; paid invoices totalled £1,200.00 from patients and £450.00 from insurers, plus one £45.00 invoice still Issued; Priya opens the three reports on Monday.", "rules": ["R35"], "kind": "happy", "expect": "Weekly no-shows shows Leeds 5; Sessions per physio shows Tom 18; Income by site shows Leeds £1,650.00, split £1,200.00 Patient and £450.00 Insurer, leaving out the unpaid invoice."},
+    {"id": "C39", "title": "Maria's appointment with Tom at Leeds is Booked for today; Sam checks her in, Tom starts treatment, completes it and writes a note with pain score 3.", "rules": ["R16", "R17", "R26"], "kind": "happy", "expect": "The appointment is Completed with one treatment note by Tom, pain score 3; the plan's completed count goes up by 1."},
+    {"id": "C40", "title": "A £45.00 Late cancellation invoice was raised after the clinic cancelled the session; Priya voids it without a reason, then with reason 'Clinic cancelled'.", "rules": ["R16", "R18"], "kind": "refusal", "expect": "Without a reason is refused; with the reason the invoice becomes Void and is left out of the income report."}
+  ]
+}

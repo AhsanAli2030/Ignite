@@ -1,0 +1,535 @@
+{
+  "gaps": [
+    {
+      "need": "Run automatically on the 1st of each month: reset credits (R19), create DRAFT invoices for every membership/company and link extra purchases (R20, R24), notify the manager",
+      "why": "Timers fire only on transitions of one row's own date field, and steps can only loop over one record's child list, so no step can iterate over all memberships and companies or run on a calendar schedule.",
+      "closest": "A manager-run procedure 'runMonthlyBilling' (TypeScript module) that does the reset and invoice drafting for the current month, safe to re-run (no duplicate invoices). It does not run by itself and does not send the 'batch ready' notification."
+    },
+    {
+      "need": "Test C9: Unavailable resource cannot be booked",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C34: Retired plans can't be sold",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C35: Weekly space report figures",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Make the list and read routes for plans, bookings, invoices, memberships, resources and credit purchases answer (GET /deskcredit/plans, /bookings, /invoices, /memberships, /resources, /credit-purchases and /:id), as the failing tests expect.",
+      "why": "These tests fail with 404 on plain list and read routes, and those routes come from the data architect's entity API settings, not from workflows. Workflow files have no way to expose a list route or set access for it. The C19 failure is a bad seed target (\"seed-invoice-2\") in the test scenario, not a workflow step.",
+      "closest": "The workflows, procedures and state-machine actions are in place and were accepted by the checker. Nothing I could change in them would make these routes exist, so I left them unchanged. The entity API list and read settings need to be fixed on the data side."
+    }
+  ],
+  "api": {
+    "passed": 9,
+    "failed": 33,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 2195,
+        "error": "ADMIN GET plans: expected 403, got 404"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list Booking: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/bookings?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Booking: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/bookings?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 642
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 378
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C25",
+        "name": "Invalid credit quantities are refused",
+        "ok": false,
+        "ms": 535,
+        "error": "step 3 (GET /deskcredit/credit-purchases?): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/credit-purchases?\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C26",
+        "name": "Only the company admin buys for the pool",
+        "ok": false,
+        "ms": 1616,
+        "error": "find Plan:name=Starter: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/plans?q=Starter&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C27",
+        "name": "Pausing keeps confirmed bookings",
+        "ok": false,
+        "ms": 305,
+        "error": "find Plan:name=Starter: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/plans?q=Starter&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C28",
+        "name": "Cancelling a membership cancels and refunds future bookings",
+        "ok": false,
+        "ms": 332,
+        "error": "find Plan:name=Starter: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/plans?q=Starter&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C1",
+        "name": "Member books a meeting room and pays in credits",
+        "ok": false,
+        "ms": 3115,
+        "error": "step 8 (GET /deskcredit/bookings/undefined): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/bookings/undefined\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C29",
+        "name": "Voiding needs a reason and paid invoices are final",
+        "ok": false,
+        "ms": 1368,
+        "error": "step 6 (GET /deskcredit/invoices/cmwgpvkk60010jlr9nvd9uup5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/invoices/cmwgpvkk60010jlr9nvd9uup5\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C30",
+        "name": "Invoice moves are the manager's, overdue only after due date",
+        "ok": false,
+        "ms": 602,
+        "error": "step 9 (GET /deskcredit/invoices/cmwgpvl180017jlr9noklvdn0): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/invoices/cmwgpvl180017jlr9noklvdn0\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C2",
+        "name": "Low credit warning only once below 20%",
+        "ok": false,
+        "ms": 1052,
+        "error": "step 7 (GET /deskcredit/memberships/cmwgpvlny001gjlr9lcbua4bb): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/memberships/cmwgpvlny001gjlr9lcbua4bb\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C31",
+        "name": "Members cannot change the space's setup",
+        "ok": false,
+        "ms": 1275,
+        "error": "step 3 (GET /deskcredit/resources/cmwgpvmwt001qjlr93scjfeaz): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/resources/cmwgpvmwt001qjlr93scjfeaz\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C3",
+        "name": "Booking refused for too few credits",
+        "ok": false,
+        "ms": 1454,
+        "error": "step 8 (GET /deskcredit/memberships/cmwgpvnss001ujlr9vuf2exrt): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/memberships/cmwgpvnss001ujlr9vuf2exrt\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C32",
+        "name": "Only one live membership per member",
+        "ok": false,
+        "ms": 1286,
+        "error": "find Plan:name=Pro: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/plans?q=Pro&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C33",
+        "name": "Plan credits must match unlimited",
+        "ok": true,
+        "ms": 257
+      },
+      {
+        "id": "C4",
+        "name": "Booking that uses the last credits exactly",
+        "ok": false,
+        "ms": 3802,
+        "error": "step 6 (GET /deskcredit/bookings/undefined): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/bookings/undefined\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C5",
+        "name": "Unlimited plan is never blocked",
+        "ok": false,
+        "ms": 867,
+        "error": "step 4 (GET /deskcredit/memberships/cmwgpvsuc002mjlr9z3t35rvn): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/memberships/cmwgpvsuc002mjlr9z3t35rvn\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C6",
+        "name": "Bookings outside opening hours are refused",
+        "ok": false,
+        "ms": 481,
+        "error": "step 8 (GET /deskcredit/bookings/undefined): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/bookings/undefined\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C7",
+        "name": "Overlapping booking of the same resource is refused",
+        "ok": false,
+        "ms": 801,
+        "error": "step 10 (GET /deskcredit/bookings/undefined): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/bookings/undefined\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C8",
+        "name": "Zero-length bookings are refused",
+        "ok": false,
+        "ms": 552,
+        "error": "step 6 (GET /deskcredit/memberships/cmwgpvu7s003jjlr9gpfaiazy): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/memberships/cmwgpvu7s003jjlr9gpfaiazy\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C10",
+        "name": "Paused member cannot book",
+        "ok": false,
+        "ms": 546,
+        "error": "step 7 (GET /deskcredit/bookings?resource=%24desk.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/bookings?resource=%24desk.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C11",
+        "name": "Booking in the past is refused",
+        "ok": true,
+        "ms": 348
+      },
+      {
+        "id": "C14",
+        "name": "No-show forfeits credits and tells the manager",
+        "ok": false,
+        "ms": 512,
+        "error": "step 6 (bookingFlow.markNoShow): expected 2xx, got 404 {\"message\":\"Booking not found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C12",
+        "name": "Early cancellation refunds in full",
+        "ok": false,
+        "ms": 479,
+        "error": "step 8 (GET /deskcredit/memberships/cmwgpvvmg004cjlr9rmzk07nw): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/memberships/cmwgpvvmg004cjlr9rmzk07nw\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C15",
+        "name": "Only the right people move a booking",
+        "ok": false,
+        "ms": 730,
+        "error": "step 11 (bookingFlow.complete): expected 2xx, got 404 {\"message\":\"Booking not found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C16",
+        "name": "Members see only their own records",
+        "ok": false,
+        "ms": 732,
+        "error": "step 11 (GET /deskcredit/bookings?): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/bookings?\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C19",
+        "name": "Company admin sees only their company",
+        "ok": false,
+        "ms": 7,
+        "error": "bad target \"seed-invoice-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C20",
+        "name": "Credits reset each month without rollover",
+        "ok": false,
+        "ms": 296,
+        "error": "step 6 (GET /deskcredit/memberships/cmwgpvx28005xjlr995fb6lcj): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/memberships/cmwgpvx28005xjlr995fb6lcj\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C21",
+        "name": "Monthly draft invoice with extras",
+        "ok": false,
+        "ms": 1115,
+        "error": "step 7 (GET /deskcredit/invoices?): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/invoices?\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C22",
+        "name": "Extra credits are never billed twice",
+        "ok": false,
+        "ms": 736,
+        "error": "step 7 (GET /deskcredit/credit-purchases?): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/credit-purchases?\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C23",
+        "name": "One invoice per company, none for paused or cancelled",
+        "ok": false,
+        "ms": 1686,
+        "error": "step 17 (GET /deskcredit/invoices?company=%24co.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/invoices?company=%24co.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C24",
+        "name": "Buying extra credits",
+        "ok": false,
+        "ms": 447,
+        "error": "step 7 (GET /deskcredit/credit-purchases/undefined): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/credit-purchases/undefined\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C13",
+        "name": "Late cancellation forfeits the credits",
+        "ok": false,
+        "ms": 299,
+        "error": "step 7 (GET /deskcredit/memberships/cmwgpw0cu0082jlr9f7jleql6): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/memberships/cmwgpw0cu0082jlr9f7jleql6\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C17",
+        "name": "Company member draws on the shared pool",
+        "ok": false,
+        "ms": 217,
+        "error": "step 6 (GET /deskcredit/companies/cmwgpw0kd008gjlr9zo9kxyqf): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/companies/cmwgpw0kd008gjlr9zo9kxyqf\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C18",
+        "name": "Company admin adds and removes only their own people",
+        "ok": false,
+        "ms": 265,
+        "error": "find Company:name=Northwind Studio: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/companies?q=Northwind%20Studio&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      }
+    ]
+  },
+  "at": "2026-11-14T18:06:35.443Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: ADMIN GET plans: expected 403, got 404"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Booking: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/bookings?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Booking: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/bookings?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Invalid credit quantities are refused\" failed: step 3 (GET /deskcredit/credit-purchases?): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/credit-purchases?\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Only the company admin buys for the pool\" failed: find Plan:name=Starter: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/plans?q=Starter&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Pausing keeps confirmed bookings\" failed: find Plan:name=Starter: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/plans?q=Starter&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C28",
+      "message": "The test \"Cancelling a membership cancels and refunds future bookings\" failed: find Plan:name=Starter: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/plans?q=Starter&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Member books a meeting room and pays in credits\" failed: step 8 (GET /deskcredit/bookings/undefined): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/bookings/undefined\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C29",
+      "message": "The test \"Voiding needs a reason and paid invoices are final\" failed: step 6 (GET /deskcredit/invoices/cmwgpvkk60010jlr9nvd9uup5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/invoices/cmwgpvkk60010jlr9nvd9uup5\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C30",
+      "message": "The test \"Invoice moves are the manager's, overdue only after due date\" failed: step 9 (GET /deskcredit/invoices/cmwgpvl180017jlr9noklvdn0): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/invoices/cmwgpvl180017jlr9noklvdn0\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Low credit warning only once below 20%\" failed: step 7 (GET /deskcredit/memberships/cmwgpvlny001gjlr9lcbua4bb): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/memberships/cmwgpvlny001gjlr9lcbua4bb\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C31",
+      "message": "The test \"Members cannot change the space's setup\" failed: step 3 (GET /deskcredit/resources/cmwgpvmwt001qjlr93scjfeaz): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/resources/cmwgpvmwt001qjlr93scjfeaz\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Booking refused for too few credits\" failed: step 8 (GET /deskcredit/memberships/cmwgpvnss001ujlr9vuf2exrt): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/memberships/cmwgpvnss001ujlr9vuf2exrt\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"Only one live membership per member\" failed: find Plan:name=Pro: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/plans?q=Pro&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Booking that uses the last credits exactly\" failed: step 6 (GET /deskcredit/bookings/undefined): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/bookings/undefined\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Unlimited plan is never blocked\" failed: step 4 (GET /deskcredit/memberships/cmwgpvsuc002mjlr9z3t35rvn): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/memberships/cmwgpvsuc002mjlr9z3t35rvn\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Bookings outside opening hours are refused\" failed: step 8 (GET /deskcredit/bookings/undefined): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/bookings/undefined\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Overlapping booking of the same resource is refused\" failed: step 10 (GET /deskcredit/bookings/undefined): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/bookings/undefined\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Zero-length bookings are refused\" failed: step 6 (GET /deskcredit/memberships/cmwgpvu7s003jjlr9gpfaiazy): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/memberships/cmwgpvu7s003jjlr9gpfaiazy\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Paused member cannot book\" failed: step 7 (GET /deskcredit/bookings?resource=%24desk.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/bookings?resource=%24desk.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"No-show forfeits credits and tells the manager\" failed: step 6 (bookingFlow.markNoShow): expected 2xx, got 404 {\"message\":\"Booking not found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Early cancellation refunds in full\" failed: step 8 (GET /deskcredit/memberships/cmwgpvvmg004cjlr9rmzk07nw): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/memberships/cmwgpvvmg004cjlr9rmzk07nw\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Only the right people move a booking\" failed: step 11 (bookingFlow.complete): expected 2xx, got 404 {\"message\":\"Booking not found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Members see only their own records\" failed: step 11 (GET /deskcredit/bookings?): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/bookings?\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Company admin sees only their company\" failed: bad target \"seed-invoice-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Credits reset each month without rollover\" failed: step 6 (GET /deskcredit/memberships/cmwgpvx28005xjlr995fb6lcj): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/memberships/cmwgpvx28005xjlr995fb6lcj\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Monthly draft invoice with extras\" failed: step 7 (GET /deskcredit/invoices?): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/invoices?\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Extra credits are never billed twice\" failed: step 7 (GET /deskcredit/credit-purchases?): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/credit-purchases?\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"One invoice per company, none for paused or cancelled\" failed: step 17 (GET /deskcredit/invoices?company=%24co.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/invoices?company=%24co.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Buying extra credits\" failed: step 7 (GET /deskcredit/credit-purchases/undefined): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/credit-purchases/undefined\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Late cancellation forfeits the credits\" failed: step 7 (GET /deskcredit/memberships/cmwgpw0cu0082jlr9f7jleql6): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/memberships/cmwgpw0cu0082jlr9f7jleql6\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Company member draws on the shared pool\" failed: step 6 (GET /deskcredit/companies/cmwgpw0kd008gjlr9zo9kxyqf): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/companies/cmwgpw0kd008gjlr9zo9kxyqf\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Company admin adds and removes only their own people\" failed: find Company:name=Northwind Studio: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/deskcredit/companies?q=Northwind%20Studio&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "deskcredit",
+    "database": "deskcredit_proof_mwgq5sba",
+    "passed": 0,
+    "failed": 10,
+    "results": [
+      {
+        "id": "C27",
+        "name": "Pausing keeps confirmed bookings",
+        "ok": false,
+        "ms": 1565,
+        "error": "no page offers \"createMembership\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C28",
+        "name": "Cancelling a membership cancels and refunds future bookings",
+        "ok": false,
+        "ms": 475,
+        "error": "no page offers \"createMembership\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C1",
+        "name": "Member books a meeting room and pays in credits",
+        "ok": false,
+        "ms": 343,
+        "error": "no page offers \"createPlan\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C5",
+        "name": "Unlimited plan is never blocked",
+        "ok": false,
+        "ms": 408,
+        "error": "no page offers \"createPlan\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C14",
+        "name": "No-show forfeits credits and tells the manager",
+        "ok": false,
+        "ms": 444,
+        "error": "no page offers \"createPlan\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C12",
+        "name": "Early cancellation refunds in full",
+        "ok": false,
+        "ms": 699,
+        "error": "no page offers \"createPlan\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C20",
+        "name": "Credits reset each month without rollover",
+        "ok": false,
+        "ms": 553,
+        "error": "no page offers \"createPlan\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C21",
+        "name": "Monthly draft invoice with extras",
+        "ok": false,
+        "ms": 438,
+        "error": "no page offers \"createPlan\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C24",
+        "name": "Buying extra credits",
+        "ok": false,
+        "ms": 783,
+        "error": "no page offers \"createPlan\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C17",
+        "name": "Company member draws on the shared pool",
+        "ok": false,
+        "ms": 365,
+        "error": "no page offers \"createPlan\" to this person: the screens can't do what the API can"
+      }
+    ]
+  }
+}

@@ -1,0 +1,528 @@
+{
+  "gaps": [
+    {
+      "need": "Test C1: Rep sees only her own leads and deals",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C3: Rep hands three leads to a colleague",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C6: Lead without a company name is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C9: Qualifying a lead creates a deal",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: Stalled deal notifies owner and manager once",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C33: Inactive product can't be sold",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C34: Revenue by product counts only Won deals",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C35: Funnel counts and totals by stage",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C36: Rep's funnel covers only her deals",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C37: @mention notifies the picked colleague",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C39: Rep's map shows only her customers",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C40: Manager sees every office pin",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C41: Pin shows the customer and its open deals",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C42: Office needs valid coordinates for a pin",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C43: Company timeline in date order",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C44: Rep can't edit a colleague's activity",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C45: Only the manager changes products",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C47: My day shows today's follow-ups",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C48: Expected value by month",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C49: Donut shows each product's share",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C38: Note is stamped with author and time",
+      "why": "\"addNote\" is a procedure: write it alone, as \"addNote\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C5: Assigning to someone off the team is refused",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C30: Value cell editable only without product lines",
+      "why": "\"setValue\" is a procedure: write it alone, as \"setValue\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C32: Deal value is the sum of its lines",
+      "why": "\"addLine\" is a procedure: write it alone, as \"addLine\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C28: Rep edits expected close inline",
+      "why": "\"setCloseDate\" is a procedure: write it alone, as \"setCloseDate\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C29: Rep can't inline edit a colleague's deal",
+      "why": "no route \"me/user\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "A deal with no logged activity should stall 14 days after it was created (R14)",
+      "why": "The stall timer counts from Deal.lastActivityAt, which is empty on a deal with no activity, so the timer never fires for it. Making that field default to now needs a change by the data architect. My request was refused because the field already exists.",
+      "closest": "Deals stall 14 days after their last logged activity. Deals created by qualifying a lead start with the field set to now, so they do stall."
+    }
+  ],
+  "api": {
+    "passed": 15,
+    "failed": 18,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 2860
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 57
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 476
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 284
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 3
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 365
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C2",
+        "name": "Manager sees everything",
+        "ok": true,
+        "ms": 146
+      },
+      {
+        "id": "C7",
+        "name": "Disqualify without a reason is refused",
+        "ok": true,
+        "ms": 275
+      },
+      {
+        "id": "C8",
+        "name": "Disqualify with a reason",
+        "ok": true,
+        "ms": 455
+      },
+      {
+        "id": "C27",
+        "name": "Activity tied to nothing is refused",
+        "ok": false,
+        "ms": 133,
+        "error": "step 2 $rows.total: expected 0, got 14"
+      },
+      {
+        "id": "C12",
+        "name": "Manager reopens any disqualified lead",
+        "ok": true,
+        "ms": 351
+      },
+      {
+        "id": "C26",
+        "name": "Logging a call updates the lead's last contacted",
+        "ok": false,
+        "ms": 183,
+        "error": "bad target \"seed-lead-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C31",
+        "name": "Negative amounts are refused",
+        "ok": false,
+        "ms": 16,
+        "error": "bad target \"seed-deal-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C13",
+        "name": "Qualified lead can't change",
+        "ok": false,
+        "ms": 17,
+        "error": "bad target \"seed-lead-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C14",
+        "name": "Deal moves to the next stage",
+        "ok": false,
+        "ms": 66,
+        "error": "bad target \"seed-deal-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C15",
+        "name": "Skipping a stage is refused",
+        "ok": false,
+        "ms": 19,
+        "error": "bad target \"seed-deal-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C16",
+        "name": "Rep moves a deal back one stage",
+        "ok": false,
+        "ms": 47,
+        "error": "bad target \"seed-deal-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C17",
+        "name": "Losing without a reason is refused",
+        "ok": false,
+        "ms": 25,
+        "error": "bad target \"seed-deal-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C18",
+        "name": "Losing with a reason",
+        "ok": false,
+        "ms": 27,
+        "error": "bad target \"seed-deal-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C19",
+        "name": "Rep can't reopen a lost deal",
+        "ok": false,
+        "ms": 47,
+        "error": "bad target \"seed-deal-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C20",
+        "name": "Manager reopens a lost deal",
+        "ok": false,
+        "ms": 44,
+        "error": "bad target \"seed-deal-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C21",
+        "name": "Won deal is final",
+        "ok": false,
+        "ms": 131,
+        "error": "bad target \"seed-deal-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C22",
+        "name": "Stalled at 14 days, not at 13",
+        "ok": false,
+        "ms": 252,
+        "error": "bad target \"seed-deal-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C46",
+        "name": "Companies are shared",
+        "ok": true,
+        "ms": 536
+      },
+      {
+        "id": "C4",
+        "name": "Manager bulk-reassigns across reps",
+        "ok": false,
+        "ms": 41,
+        "error": "unknown entity User"
+      },
+      {
+        "id": "C10",
+        "name": "Rep reopens her own disqualified lead",
+        "ok": false,
+        "ms": 21,
+        "error": "unknown entity User"
+      },
+      {
+        "id": "C11",
+        "name": "Rep can't reopen a colleague's lead",
+        "ok": false,
+        "ms": 116,
+        "error": "step 2 $row.state: expected \"DISQUALIFIED\", got \"CONTACTED\""
+      },
+      {
+        "id": "C23",
+        "name": "Closed deals never stall; open deals with no activity do",
+        "ok": false,
+        "ms": 537,
+        "error": "step 7 $open.stalled: expected true, got false"
+      },
+      {
+        "id": "C25",
+        "name": "Logging activity clears the stall",
+        "ok": false,
+        "ms": 176,
+        "error": "step 3 $before.stalled: expected true, got false"
+      }
+    ]
+  },
+  "at": "2026-11-14T20:23:03.534Z",
+  "unproven": [
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Activity tied to nothing is refused\" failed: step 2 $rows.total: expected 0, got 14"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Logging a call updates the lead's last contacted\" failed: bad target \"seed-lead-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C31",
+      "message": "The test \"Negative amounts are refused\" failed: bad target \"seed-deal-4\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Qualified lead can't change\" failed: bad target \"seed-lead-4\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Deal moves to the next stage\" failed: bad target \"seed-deal-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Skipping a stage is refused\" failed: bad target \"seed-deal-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Rep moves a deal back one stage\" failed: bad target \"seed-deal-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Losing without a reason is refused\" failed: bad target \"seed-deal-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Losing with a reason\" failed: bad target \"seed-deal-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Rep can't reopen a lost deal\" failed: bad target \"seed-deal-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Manager reopens a lost deal\" failed: bad target \"seed-deal-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Won deal is final\" failed: bad target \"seed-deal-4\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Stalled at 14 days, not at 13\" failed: bad target \"seed-deal-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Manager bulk-reassigns across reps\" failed: unknown entity User"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Rep reopens her own disqualified lead\" failed: unknown entity User"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Rep can't reopen a colleague's lead\" failed: step 2 $row.state: expected \"DISQUALIFIED\", got \"CONTACTED\""
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Closed deals never stall; open deals with no activity do\" failed: step 7 $open.stalled: expected true, got false"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Logging activity clears the stall\" failed: step 3 $before.stalled: expected true, got false"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "pipelinepulse",
+    "database": "pipelinepulse_proof_mwgwhw0e",
+    "passed": 2,
+    "failed": 10,
+    "results": [
+      {
+        "id": "C2",
+        "name": "Manager sees everything",
+        "ok": true,
+        "ms": 302
+      },
+      {
+        "id": "C8",
+        "name": "Disqualify with a reason",
+        "ok": false,
+        "ms": 36,
+        "error": "no page offers \"leadFlow.disqualify\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C12",
+        "name": "Manager reopens any disqualified lead",
+        "ok": false,
+        "ms": 50,
+        "error": "no page offers \"leadFlow.reopen\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C26",
+        "name": "Logging a call updates the lead's last contacted",
+        "ok": false,
+        "ms": 125,
+        "error": "no page offers \"logActivity\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C14",
+        "name": "Deal moves to the next stage",
+        "ok": false,
+        "ms": 7,
+        "error": "bad target \"seed-deal-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C16",
+        "name": "Rep moves a deal back one stage",
+        "ok": false,
+        "ms": 8,
+        "error": "bad target \"seed-deal-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C18",
+        "name": "Losing with a reason",
+        "ok": false,
+        "ms": 13,
+        "error": "bad target \"seed-deal-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C20",
+        "name": "Manager reopens a lost deal",
+        "ok": false,
+        "ms": 13,
+        "error": "bad target \"seed-deal-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C46",
+        "name": "Companies are shared",
+        "ok": true,
+        "ms": 32
+      },
+      {
+        "id": "C4",
+        "name": "Manager bulk-reassigns across reps",
+        "ok": false,
+        "ms": 14,
+        "error": "unknown entity User"
+      },
+      {
+        "id": "C10",
+        "name": "Rep reopens her own disqualified lead",
+        "ok": false,
+        "ms": 5,
+        "error": "unknown entity User"
+      },
+      {
+        "id": "C25",
+        "name": "Logging activity clears the stall",
+        "ok": false,
+        "ms": 78,
+        "error": "step 3 $before.stalled: expected true, got false"
+      }
+    ]
+  }
+}

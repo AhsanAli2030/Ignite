@@ -4,7 +4,7 @@
  * Editors for each Brief section. Each works on a draft copy of the whole Brief through `set`,
  * which clones before mutating, so the section can simply assign into it.
  */
-import { FIELD_TYPES, RULE_KINDS, SCREEN_KINDS, type Brief } from 'studio-shared';
+import { COMPONENT_IDS, FIELD_TYPES, RULE_KINDS, SCREEN_KINDS, type Brief } from 'studio-shared';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
@@ -167,6 +167,23 @@ export function ScreensEdit({ d, set }: P) {
         </EditRow>
       ))}
       <AddButton onClick={() => set((x) => { x.screens.push({ key: `screen${x.screens.length + 1}`, title: '', roles: x.roles.slice(0, 1).map((r) => r.key), purpose: '', kind: 'list' }); })}>Add a screen</AddButton>
+    </div>
+  );
+}
+
+export function ComponentsEdit({ d, set }: P) {
+  const ids = [...COMPONENT_IDS, 'other'];
+  return (
+    <div className="space-y-3">
+      {d.components.map((c, i) => (
+        <EditRow key={i} label={c.id} onRemove={() => set((x) => { x.components.splice(i, 1); })}>
+          <Field label="Component"><Sel label="Component" value={c.id} options={ids} onChange={(v) => set((x) => { x.components[i].id = v; })} /></Field>
+          <Field label="In their words"><Input className={inp} value={c.ask} onChange={(e) => set((x) => { x.components[i].ask = e.target.value; })} /></Field>
+          <Field label="Screen (key)"><Input className={`${inp} studio-num`} value={c.screen ?? ''} onChange={(e) => set((x) => { x.components[i].screen = e.target.value || undefined; })} /></Field>
+          <Field label="Record.field (keys)"><Input className={`${inp} studio-num`} value={[c.record, c.field].filter(Boolean).join('.')} onChange={(e) => set((x) => { const [r, f] = e.target.value.split('.'); x.components[i].record = r || undefined; x.components[i].field = f || undefined; })} /></Field>
+        </EditRow>
+      ))}
+      <AddButton onClick={() => set((x) => { x.components.push({ id: 'other', ask: '', roles: [] }); })}>Add a component</AddButton>
     </div>
   );
 }

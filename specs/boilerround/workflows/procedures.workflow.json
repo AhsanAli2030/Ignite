@@ -1,0 +1,55 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookJob",
+    "label": "Book a job",
+    "roles": "SCHEDULER",
+    "input": {"customer": {"type": "ref", "entity": "Customer", "required": true, "label": "Customer"}, "boiler": {"type": "ref", "entity": "Boiler", "label": "Boiler"}, "jobType": {"type": "enumOf", "of": "Job.jobType", "required": true, "label": "Job type"}, "engineer": {"type": "ref", "entity": "Engineer", "label": "Engineer"}, "scheduledStart": {"type": "datetime", "label": "Start"}, "durationMins": {"type": "int", "required": true, "min": 15, "max": 600, "label": "Duration (mins)", "default": 60}, "problem": {"type": "text", "label": "Problem reported"}, "followUpOf": {
+      "type": "ref",
+      "entity": "Job",
+      "label": "Follow-up of"
+    }},
+    "steps": [
+      {
+        "create": "Job",
+        "data": {"customer": "$input.customer", "boiler": "$input.boiler", "jobType": "$input.jobType", "engineer": "$input.engineer", "scheduledStart": "$input.scheduledStart", "durationMins": "$input.durationMins", "problem": "$input.problem", "followUpOf": "$input.followUpOf"},
+        "as": "j"
+      }
+    ],
+    "returns": {"id": "$j.id", "message": "Job booked."}
+  },
+  {
+    "name": "submitJobSheet",
+    "label": "Submit job sheet",
+    "roles": "ENGINEER",
+    "input": {"job": {"type": "ref", "entity": "Job", "required": true, "label": "Job"}, "workDone": {"type": "text", "required": true, "max": 5000, "label": "Work done"}, "partsUsed": {"type": "text", "max": 2000, "label": "Parts used"}, "partsCost": {"type": "money", "required": true, "min": 0, "label": "Parts cost", "default": 0}, "outcome": {"type": "enumOf", "of": "JobSheet.outcome", "required": true, "label": "Outcome"}, "signedByName": {"type": "string", "max": 120, "label": "Signed by"}, "signature": {
+      "type": "text",
+      "label": "Signature"
+    }},
+    "steps": [
+      {
+        "create": "JobSheet",
+        "data": {"job": "$input.job", "workDone": "$input.workDone", "partsUsed": "$input.partsUsed", "partsCost": "$input.partsCost", "outcome": "$input.outcome", "signedByName": "$input.signedByName", "signature": "$input.signature", "signedAt": {"if": {"$input.signature": {"isNull": false}}, "then": "$now", "else": null}},
+        "as": "s"
+      }
+    ],
+    "returns": {"id": "$s.id", "message": "Job sheet saved."}
+  },
+  {
+    "name": "reportLocation",
+    "label": "Report position",
+    "roles": "ENGINEER",
+    "input": {"latitudeE6": {"type": "int", "required": true, "label": "Latitude (degrees x 1,000,000)"}, "longitudeE6": {"type": "int", "required": true, "label": "Longitude (degrees x 1,000,000)"}, "job": {"type": "ref", "entity": "Job", "label": "Current job"}},
+    "steps": [
+      {"find": "Engineer", "where": {"user": "$actor.id"}, "as": "eng", "message": "No engineer profile for this user."},
+      {"assert": {"$eng.onShift": true}, "message": "Positions are only sent while on shift."},
+      {"create": "EngineerLocation", "data": {
+        "engineer": "$eng.id",
+        "latitudeE6": "$input.latitudeE6",
+        "longitudeE6": "$input.longitudeE6",
+        "recordedAt": "$now",
+        "job": "$input.job"
+      }}
+    ],
+    "returns": {"message": "Position recorded."}
+  }
+]}

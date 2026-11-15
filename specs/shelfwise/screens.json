@@ -1,0 +1,1073 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Shelfwise",
+      "kind": "home",
+      "about": "Welcome to the town library: a search box front and centre, a shelf of newest and most-borrowed titles, upcoming events, opening reminders and a join-the-library call to action",
+      "custom": true
+    },
+    {
+      "id": "catalogue",
+      "surface": "site",
+      "path": "/catalogue",
+      "title": "Find a book",
+      "kind": "list",
+      "entity": "Title",
+      "about": "Masonry wall of book covers; search box suggests titles and authors as you type; filter by genre; each card shows author, average rating and whether a copy is on the shelf; tap a cover to open the book",
+      "lead": "Search the whole shelf by title or author",
+      "empty": "No books match yet. Try another word or clear the genre filter.",
+      "custom": true
+    },
+    {
+      "id": "book",
+      "surface": "site",
+      "path": "/catalogue/[id]",
+      "title": "Book",
+      "kind": "record",
+      "entity": "Title",
+      "about": "Cover, author, genre, summary, average rating, copies on the shelf versus out, a Reserve button for signed-in members when no copy is free, and 1 to 5 star rating for members who have borrowed it",
+      "lead": "Everything about this book and whether you can borrow it today",
+      "custom": true
+    },
+    {
+      "id": "whats-on",
+      "surface": "site",
+      "path": "/whats-on",
+      "title": "What's on",
+      "kind": "list",
+      "entity": "Event",
+      "about": "Upcoming library events by date with place and description, readable without signing in",
+      "lead": "Talks, story times and clubs at the library",
+      "empty": "No events are planned yet. Check back soon."
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password using the library card holder's account, with demo accounts for member and librarian"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Join the library",
+      "kind": "auth",
+      "about": "Members register themselves with name, email and phone and receive a card number"
+    },
+    {
+      "id": "member-home",
+      "surface": "account",
+      "path": "/account",
+      "title": "My shelf",
+      "roles": "MEMBER",
+      "kind": "dashboard",
+      "about": "Member overview: books due soonest, overdue loans highlighted, holds ready to collect, next events, and quick links to renew or search",
+      "custom": true
+    },
+    {
+      "id": "my-loans",
+      "surface": "account",
+      "path": "/account/loans",
+      "title": "My loans",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Loan",
+      "about": "Current loans with due dates, overdue flagged, and a Renew action while renewals remain and nobody is waiting",
+      "lead": "Books you have out and when they are due back",
+      "empty": "You have nothing out right now. Find a book to borrow."
+    },
+    {
+      "id": "my-loan",
+      "surface": "account",
+      "path": "/account/loans/[id]",
+      "title": "Loan of copy",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Loan",
+      "about": "Copy and title, checked out and due dates, renewals used out of 2, and the Renew button",
+      "lead": "One book you borrowed"
+    },
+    {
+      "id": "my-reservations",
+      "surface": "account",
+      "path": "/account/holds",
+      "title": "My holds",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Reservation",
+      "about": "Own reservations with state Waiting or Ready to collect, held-until date, and a Cancel action",
+      "lead": "Books you are waiting for",
+      "empty": "You have no holds. Reserve a title that is out on loan and it will appear here."
+    },
+    {
+      "id": "my-calendar",
+      "surface": "account",
+      "path": "/account/calendar",
+      "title": "My calendar",
+      "roles": "MEMBER",
+      "kind": "content",
+      "about": "Month calendar of own loan due dates and library events; clicking a day lists what is due or on that day",
+      "custom": true
+    },
+    {
+      "id": "my-history",
+      "surface": "account",
+      "path": "/account/history",
+      "title": "My history",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Loan",
+      "about": "Vertical timeline of every loan, newest on top, each showing borrow and return dates, scrolling down through older loans",
+      "lead": "Everything you have borrowed, newest first",
+      "empty": "Nothing borrowed yet. Your reading history will build here.",
+      "custom": true
+    },
+    {
+      "id": "my-ratings",
+      "surface": "account",
+      "path": "/account/ratings",
+      "title": "My ratings",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Rating",
+      "about": "Own star ratings by title with date rated",
+      "lead": "The books you have rated",
+      "empty": "You have not rated anything. Open a book you borrowed and tap the stars."
+    },
+    {
+      "id": "notifications",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notices",
+      "roles": "MEMBER",
+      "kind": "inbox",
+      "entity": "MemberNotice",
+      "about": "Notices such as due in 3 days, overdue and reservation ready, unread first, mark as read"
+    },
+    {
+      "id": "profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "My details",
+      "roles": "MEMBER",
+      "kind": "settings",
+      "entity": "Member",
+      "about": "Card number, joined date, and editable name, email and phone",
+      "lead": "Your card number and contact details"
+    },
+    {
+      "id": "desk",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Desk",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "dashboard",
+      "about": "Front desk workspace: scan a member card then scan book barcodes with the camera to check out, or scan barcodes to check in; shows the member's loans, due date and result of each scan, with counts of overdue loans and holds ready",
+      "custom": true
+    },
+    {
+      "id": "loans",
+      "surface": "desk",
+      "path": "/desk/loans",
+      "title": "Loans",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "list",
+      "entity": "Loan",
+      "about": "All loans with overdue first, filter by state, search by member or title, open one",
+      "lead": "Every loan, overdue first",
+      "empty": "No loans yet. Check a book out at the desk."
+    },
+    {
+      "id": "loan",
+      "surface": "desk",
+      "path": "/desk/loans/[id]",
+      "title": "Loan",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "record",
+      "entity": "Loan",
+      "about": "Copy, member, dates, renewals; actions to renew, check in, mark overdue, and mark lost with a note",
+      "lead": "One loan and what can be done with it"
+    },
+    {
+      "id": "copies",
+      "surface": "desk",
+      "path": "/desk/copies",
+      "title": "Copies and labels",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "list",
+      "entity": "Copy",
+      "about": "Copies by title, barcode, condition and shelf location, search by barcode, link to add a copy and print labels",
+      "lead": "Every physical copy with its barcode",
+      "empty": "No copies yet. Add a copy to a title."
+    },
+    {
+      "id": "copy",
+      "surface": "desk",
+      "path": "/desk/copies/[id]",
+      "title": "Copy",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "record",
+      "entity": "Copy",
+      "about": "Barcode, condition, shelf location, loan history and a print-label action",
+      "lead": "One copy and where it has been"
+    },
+    {
+      "id": "copy-new",
+      "surface": "desk",
+      "path": "/desk/copies/new",
+      "title": "Add a copy",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "form",
+      "entity": "Copy",
+      "about": "Choose title, condition and shelf location to create a copy",
+      "lead": "Pick the title; a unique barcode is assigned for the label"
+    },
+    {
+      "id": "members",
+      "surface": "desk",
+      "path": "/desk/members",
+      "title": "Members",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "list",
+      "entity": "Member",
+      "about": "Members with card numbers, search by name, email or card",
+      "lead": "Everyone with a library card",
+      "empty": "No members yet. Add one or let people join online."
+    },
+    {
+      "id": "member",
+      "surface": "desk",
+      "path": "/desk/members/[id]",
+      "title": "Member",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "record",
+      "entity": "Member",
+      "about": "Contact details, card number, current loans and holds",
+      "lead": "A member and what they have borrowed"
+    },
+    {
+      "id": "member-new",
+      "surface": "desk",
+      "path": "/desk/members/new",
+      "title": "Add a member",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "form",
+      "entity": "Member",
+      "about": "Name, email, phone and joined date; the card number is issued automatically",
+      "lead": "Sign someone up at the desk"
+    },
+    {
+      "id": "reservations",
+      "surface": "desk",
+      "path": "/desk/reservations",
+      "title": "Reservations",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "list",
+      "entity": "Reservation",
+      "about": "Holds by state with title and member; mark ready, collected or cancel",
+      "lead": "Holds waiting and ready to collect",
+      "empty": "No holds right now."
+    },
+    {
+      "id": "reservation",
+      "surface": "desk",
+      "path": "/desk/reservations/[id]",
+      "title": "Reservation",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "record",
+      "entity": "Reservation",
+      "about": "Title, member, reserved and held-until dates, with Mark ready, Collected and Cancel actions",
+      "lead": "One hold"
+    },
+    {
+      "id": "events",
+      "surface": "desk",
+      "path": "/desk/events",
+      "title": "Events",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "list",
+      "entity": "Event",
+      "about": "All library events by start time with location",
+      "lead": "What is on the members' calendar",
+      "empty": "No events yet. Add a talk or story time."
+    },
+    {
+      "id": "event-new",
+      "surface": "desk",
+      "path": "/desk/events/new",
+      "title": "Add an event",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "form",
+      "entity": "Event",
+      "about": "Name, start and end, location and description",
+      "lead": "Put something on the calendar"
+    },
+    {
+      "id": "event",
+      "surface": "desk",
+      "path": "/desk/events/[id]",
+      "title": "Event",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "record",
+      "entity": "Event",
+      "about": "Event details with edit and delete",
+      "lead": "Edit or remove this event"
+    },
+    {
+      "id": "titles",
+      "surface": "desk",
+      "path": "/desk/titles",
+      "title": "Titles",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "list",
+      "entity": "Title",
+      "about": "Titles with cover, author, genre, rating and copy counts, search by title, author or ISBN",
+      "lead": "The catalogue, one entry per edition",
+      "empty": "The catalogue is empty. Add your first title."
+    },
+    {
+      "id": "title-new",
+      "surface": "desk",
+      "path": "/desk/titles/new",
+      "title": "Add a title",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "form",
+      "entity": "Title",
+      "about": "Title, author, ISBN, genre, summary and cover",
+      "lead": "Add a new book to the catalogue"
+    },
+    {
+      "id": "title-edit",
+      "surface": "desk",
+      "path": "/desk/titles/[id]",
+      "title": "Title",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "record",
+      "entity": "Title",
+      "about": "Title details, edit, its copies with add-copy link and ratings",
+      "lead": "Edit this title and see its copies"
+    },
+    {
+      "id": "ratings",
+      "surface": "desk",
+      "path": "/desk/ratings",
+      "title": "Ratings",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "list",
+      "entity": "Rating",
+      "about": "Ratings by title and member with stars and date, and the option to remove an abusive or mistaken one",
+      "lead": "Every star rating members have left",
+      "empty": "No ratings yet."
+    },
+    {
+      "id": "reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Weekly summary",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "dashboard",
+      "about": "Loans by genre, most-borrowed titles and overdue items for the week (no fines)",
+      "custom": true
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Settings",
+      "roles": "LIBRARIAN|ADMIN",
+      "kind": "settings",
+      "about": "Theme, sign out and account details for staff",
+      "lead": "Your account and display preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/account",
+      "home": "member-home",
+      "menu": "account"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "LIBRARIAN|ADMIN",
+      "basePath": "/desk",
+      "home": "desk",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Find a book",
+        "page": "catalogue"
+      },
+      {
+        "label": "What's on",
+        "page": "whats-on"
+      }
+    ],
+    "search": {
+      "page": "catalogue",
+      "param": "q",
+      "placeholder": "Search titles and authors"
+    },
+    "notifications": {
+      "roles": "MEMBER",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "BookOpen"
+        }
+      ],
+      "byRole": {
+        "MEMBER": [
+          {
+            "label": "My shelf",
+            "page": "member-home",
+            "icon": "LibraryBig"
+          },
+          {
+            "label": "My loans",
+            "page": "my-loans",
+            "icon": "BookMarked"
+          },
+          {
+            "label": "My holds",
+            "page": "my-reservations",
+            "icon": "Hourglass"
+          },
+          {
+            "label": "My details",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ],
+        "LIBRARIAN": [
+          {
+            "label": "The desk",
+            "page": "desk",
+            "icon": "ScanBarcode"
+          },
+          {
+            "label": "Loans",
+            "page": "loans",
+            "icon": "ArrowLeftRight"
+          },
+          {
+            "label": "Settings",
+            "page": "desk-settings",
+            "icon": "Settings"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "The desk",
+            "page": "desk",
+            "icon": "ScanBarcode"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Settings",
+            "page": "desk-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Shelfwise town library",
+    "about": "Borrow, renew and reserve books from your town library.",
+    "columns": [
+      {
+        "title": "Library",
+        "links": [
+          {
+            "label": "Find a book",
+            "page": "catalogue"
+          },
+          {
+            "label": "What's on",
+            "page": "whats-on"
+          },
+          {
+            "label": "Join",
+            "page": "join"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Reading",
+        "items": [
+          {
+            "label": "My shelf",
+            "page": "member-home",
+            "icon": "LibraryBig"
+          },
+          {
+            "label": "Find a book",
+            "page": "catalogue",
+            "icon": "Search"
+          },
+          {
+            "label": "My loans",
+            "page": "my-loans",
+            "icon": "BookMarked"
+          },
+          {
+            "label": "My holds",
+            "page": "my-reservations",
+            "icon": "Hourglass",
+            "badge": {
+              "entity": "Reservation",
+              "states": [
+                "READY"
+              ]
+            }
+          },
+          {
+            "label": "My history",
+            "page": "my-history",
+            "icon": "History"
+          },
+          {
+            "label": "My ratings",
+            "page": "my-ratings",
+            "icon": "Star"
+          }
+        ]
+      },
+      {
+        "label": "Me",
+        "items": [
+          {
+            "label": "My calendar",
+            "page": "my-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Notices",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My details",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Counter",
+        "items": [
+          {
+            "label": "Desk",
+            "page": "desk",
+            "icon": "ScanBarcode"
+          },
+          {
+            "label": "Loans",
+            "page": "loans",
+            "icon": "ArrowLeftRight",
+            "badge": {
+              "entity": "Loan",
+              "states": [
+                "OVERDUE"
+              ]
+            }
+          },
+          {
+            "label": "Reservations",
+            "page": "reservations",
+            "icon": "Hourglass",
+            "badge": {
+              "entity": "Reservation",
+              "states": [
+                "WAITING",
+                "READY"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Catalogue",
+        "items": [
+          {
+            "label": "Titles",
+            "page": "titles",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "Copies and labels",
+            "page": "copies",
+            "icon": "Barcode"
+          },
+          {
+            "label": "Ratings",
+            "page": "ratings",
+            "icon": "Star"
+          },
+          {
+            "label": "Events",
+            "page": "events",
+            "icon": "CalendarDays"
+          }
+        ]
+      },
+      {
+        "label": "People and reports",
+        "items": [
+          {
+            "label": "Members",
+            "page": "members",
+            "icon": "Users"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Settings",
+            "page": "desk-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Title": {
+        "name": "Title",
+        "plural": "Titles",
+        "icon": "BookOpen"
+      },
+      "Copy": {
+        "name": "Copy",
+        "plural": "Copies",
+        "icon": "Barcode"
+      },
+      "Member": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "IdCard"
+      },
+      "Loan": {
+        "name": "Loan",
+        "plural": "Loans",
+        "icon": "BookMarked"
+      },
+      "Reservation": {
+        "name": "Hold",
+        "plural": "Holds",
+        "icon": "Hourglass"
+      },
+      "Event": {
+        "name": "Event",
+        "plural": "Events",
+        "icon": "CalendarDays"
+      },
+      "Rating": {
+        "name": "Rating",
+        "plural": "Ratings",
+        "icon": "Star"
+      },
+      "MemberNotice": {
+        "name": "Notice",
+        "plural": "Notices",
+        "icon": "Bell"
+      }
+    },
+    "states": {
+      "loanFlow": {
+        "OUT": {
+          "text": "Out",
+          "tone": "info",
+          "customerText": "On loan to you",
+          "icon": "BookMarked"
+        },
+        "OVERDUE": {
+          "text": "Overdue",
+          "tone": "danger",
+          "customerText": "Please bring it back",
+          "icon": "AlarmClock"
+        },
+        "RETURNED": {
+          "text": "Returned",
+          "tone": "success",
+          "customerText": "Returned",
+          "icon": "CheckCheck"
+        },
+        "LOST": {
+          "text": "Lost",
+          "tone": "muted",
+          "customerText": "Marked lost",
+          "icon": "CircleOff"
+        }
+      },
+      "reservationFlow": {
+        "WAITING": {
+          "text": "Waiting",
+          "tone": "warning",
+          "customerText": "In the queue",
+          "icon": "Hourglass"
+        },
+        "READY": {
+          "text": "Ready to collect",
+          "tone": "success",
+          "customerText": "Ready for you",
+          "icon": "PackageCheck"
+        },
+        "COLLECTED": {
+          "text": "Collected",
+          "tone": "muted",
+          "customerText": "Collected",
+          "icon": "CheckCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "X"
+        }
+      }
+    },
+    "enums": {
+      "Title.genre": {
+        "FICTION": {
+          "text": "Fiction"
+        },
+        "NON_FICTION": {
+          "text": "Non-fiction"
+        },
+        "CHILDREN": {
+          "text": "Children"
+        },
+        "YOUNG_ADULT": {
+          "text": "Young adult"
+        },
+        "REFERENCE": {
+          "text": "Reference"
+        },
+        "BIOGRAPHY": {
+          "text": "Biography"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      }
+    },
+    "fields": {
+      "Loan.dueOn": "Due on",
+      "Loan.renewalCount": "Renewals used",
+      "Copy.shelfLocation": "Shelf location",
+      "Member.cardNumber": "Card number"
+    },
+    "formats": {
+      "Title.cover": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      },
+      "Rating.stars": {
+        "rating": {
+          "scale": 5
+        }
+      },
+      "Member.name": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "MEMBER": "catalogue",
+      "LIBRARIAN": "desk",
+      "ADMIN": "desk",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Title": {
+      "api": {
+        "list": "MEMBER|LIBRARIAN|ADMIN",
+        "detail": "MEMBER|LIBRARIAN|ADMIN",
+        "create": "LIBRARIAN|ADMIN",
+        "update": "LIBRARIAN|ADMIN",
+        "delete": "LIBRARIAN|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "cover",
+          "name",
+          "author",
+          "genre",
+          "ratingAvg"
+        ],
+        "form": [
+          "name",
+          "author",
+          "isbn",
+          "genre",
+          "summary",
+          "cover"
+        ],
+        "search": [
+          "name",
+          "author",
+          "isbn"
+        ],
+        "public": [
+          "name",
+          "author",
+          "isbn",
+          "genre",
+          "summary",
+          "cover",
+          "ratingAvg",
+          "ratingCount"
+        ]
+      },
+      "detail": {
+        "include": {
+          "copies": [
+            "barcode",
+            "condition",
+            "shelfLocation",
+            "onLoan"
+          ]
+        }
+      }
+    },
+    "Member": {
+      "api": {
+        "list": "MEMBER|LIBRARIAN|ADMIN",
+        "detail": "MEMBER|LIBRARIAN|ADMIN",
+        "create": "LIBRARIAN|ADMIN",
+        "update": "MEMBER|LIBRARIAN|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "cardNumber",
+          "email",
+          "phone",
+          "joinedOn"
+        ],
+        "form": [
+          "name",
+          "email",
+          "phone",
+          "joinedOn"
+        ],
+        "search": [
+          "name",
+          "email",
+          "cardNumber"
+        ]
+      },
+      "detail": {
+        "include": {
+          "loans": [
+            "copy",
+            "checkedOutOn",
+            "dueOn",
+            "returnedOn"
+          ],
+          "reservations": [
+            "title",
+            "reservedOn",
+            "holdUntil"
+          ]
+        }
+      }
+    },
+    "Event": {
+      "api": {
+        "list": "MEMBER|LIBRARIAN|ADMIN",
+        "detail": "MEMBER|LIBRARIAN|ADMIN",
+        "create": "LIBRARIAN|ADMIN",
+        "update": "LIBRARIAN|ADMIN",
+        "delete": "LIBRARIAN|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "startsAt",
+          "endsAt",
+          "location"
+        ],
+        "form": [
+          "name",
+          "startsAt",
+          "endsAt",
+          "location",
+          "description"
+        ],
+        "search": [
+          "name",
+          "location"
+        ],
+        "dateField": "startsAt",
+        "public": [
+          "name",
+          "startsAt",
+          "endsAt",
+          "location",
+          "description"
+        ]
+      }
+    },
+    "Copy": {
+      "api": {
+        "list": "LIBRARIAN|ADMIN",
+        "detail": "LIBRARIAN|ADMIN",
+        "create": "LIBRARIAN|ADMIN",
+        "update": "LIBRARIAN|ADMIN",
+        "delete": "LIBRARIAN|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "barcode",
+          "title",
+          "condition",
+          "shelfLocation"
+        ],
+        "form": [
+          "title",
+          "condition",
+          "shelfLocation",
+          "onLoan"
+        ],
+        "search": [
+          "barcode"
+        ]
+      },
+      "detail": {
+        "include": {
+          "loans": [
+            "member",
+            "checkedOutOn",
+            "dueOn",
+            "returnedOn"
+          ]
+        }
+      }
+    },
+    "Loan": {
+      "api": {
+        "list": "MEMBER|LIBRARIAN|ADMIN",
+        "detail": "MEMBER|LIBRARIAN|ADMIN",
+        "create": "LIBRARIAN|ADMIN",
+        "update": "LIBRARIAN|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "copy",
+          "member",
+          "checkedOutOn",
+          "dueOn",
+          "returnedOn"
+        ],
+        "form": [
+          "copy",
+          "member"
+        ],
+        "dateField": "checkedOutOn"
+      }
+    },
+    "Reservation": {
+      "api": {
+        "list": "MEMBER|LIBRARIAN|ADMIN",
+        "detail": "MEMBER|LIBRARIAN|ADMIN",
+        "create": "LIBRARIAN|ADMIN",
+        "update": "LIBRARIAN|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "member",
+          "reservedOn",
+          "holdUntil"
+        ],
+        "form": [
+          "title",
+          "member"
+        ],
+        "dateField": "reservedOn"
+      }
+    },
+    "Rating": {
+      "api": {
+        "list": "MEMBER|LIBRARIAN|ADMIN",
+        "detail": "MEMBER|LIBRARIAN|ADMIN",
+        "create": "LIBRARIAN|ADMIN",
+        "update": "LIBRARIAN|ADMIN",
+        "delete": "LIBRARIAN|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "member",
+          "stars",
+          "ratedOn"
+        ],
+        "form": [
+          "title",
+          "member",
+          "stars"
+        ],
+        "dateField": "ratedOn"
+      }
+    },
+    "MemberNotice": {
+      "api": {
+        "list": "MEMBER|LIBRARIAN|ADMIN",
+        "detail": "MEMBER|LIBRARIAN|ADMIN",
+        "update": "MEMBER|LIBRARIAN|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "kind",
+          "message",
+          "readAt"
+        ]
+      }
+    }
+  }
+}

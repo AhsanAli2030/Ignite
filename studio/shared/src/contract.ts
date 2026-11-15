@@ -10,14 +10,16 @@ import type { RawEntity, RawField, RawRole, RawWorkflow } from './spec-graph';
 export type Contract = { roles: RawRole[]; entities: RawEntity[]; machines: RawWorkflow[] };
 
 const CHASSIS = new Set(['ADMIN', 'USER']);
-const RESERVED = new Set(['User', 'RefreshToken', 'Notification', 'AppSequence', 'WorkflowEvent', 'Role', 'Option']);
+const RESERVED = new Set(['User', 'RefreshToken', 'Notification', 'AppSequence', 'WorkflowEvent', 'Role', 'Option', 'AppAttachment', 'ChatConversation', 'ChatMember', 'ChatMessage', 'ChatReaction']);
+/** A brief record that is the app's notifications: the platform keeps those (the bell reads them), so it isn't a table. */
+const OWN_NOTIFICATIONS = /^(notification|alert|notice)s?$/i;
 
 /** frontDesk → FRONT_DESK */
 export const roleName = (key: string) => key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[^A-Za-z0-9_]/g, '_').toUpperCase();
 /** treatmentNote → TreatmentNote; a name the generator reserves gets a suffix (User → UserProfile). */
 export const modelName = (key: string) => {
   const p = key.replace(/[^A-Za-z0-9]+(.)/g, (_, c: string) => c.toUpperCase()).replace(/^./, (c) => c.toUpperCase());
-  return RESERVED.has(p) ? `${p}Profile` : p;
+  return RESERVED.has(p) || /^App[A-Z]/.test(p) ? `${p}Profile` : p;
 };
 const screaming = (s: string) => s.trim().replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase() || 'OTHER';
 
@@ -32,7 +34,24 @@ function field(f: BriefField): RawField | null {
     case 'boolean': return 'boolean=false';
     case 'enum': return f.options?.length ? { values: [...new Set(f.options.map(screaming))], ...(f.required ? {} : { optional: true }) } : `string${opt}`;
     case 'relation': return f.relation && !f.relation.many ? { relation: modelName(f.relation.to), onDelete: f.required ? 'Restrict' : 'SetNull', ...(f.required ? {} : { optional: true }) } : null;
-    default: return `string${opt}`; // text, email, phone, url, image
+    // the richer kinds keep what they are, so forms draw their control (a pad, an editor, a player) and not a text box
+    case 'email': return `email${opt}`;
+    case 'phone': return `phone${opt}`;
+    case 'url': return `url${opt}`;
+    case 'image': return `image${opt}`;
+    case 'richText': return `richtext${opt}`;
+    case 'signature': return `signature${opt}`;
+    case 'file': return `file${opt}`;
+    case 'video': return `video${opt}`;
+    case 'audio': return `audio${opt}`;
+    case 'pdf': return `pdf${opt}`;
+    case 'color': return `color${opt}`;
+    case 'tags': return 'string[]';
+    case 'code': return `source${opt}`;
+    case 'area': return `area${opt}`;
+    case 'form': return `form${opt}`;
+    case 'recurrence': return `recurrence${opt}`;
+    default: return `string${opt}`; // text
   }
 }
 
@@ -46,7 +65,7 @@ export function deriveContract(b: Brief): Contract {
   }
   const withLifecycle = new Set(b.lifecycles.map((l) => l.record));
 
-  const entities: RawEntity[] = b.records.map((r) => {
+  const entities: RawEntity[] = b.records.filter((r) => !OWN_NOTIFICATIONS.test(r.key)).map((r) => {
     const fields: Record<string, RawField> = {};
     for (const f of r.fields) {
       // a record with a lifecycle gets its `state` column from the workflow, not a status field

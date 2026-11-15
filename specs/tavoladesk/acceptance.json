@@ -1,0 +1,221 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C8", "title": "Party of 9 cannot book online", "rules": ["R5"], "actors": {"g": {"role": "GUEST"}}, "steps": [
+    {
+      "as": "g",
+      "do": "bookOnline",
+      "with": {"guestName": "Test {uid}", "phone": "+44 7700 900300", "partySize": 9, "startsAt": "now+{n}d@20:00"},
+      "expect": "refused"
+    },
+    {"list": "Reservation", "query": {"limit": 50}, "as": "g", "save": "rows"}
+  ]},
+  {"id": "C9", "title": "Party of 8 books online with a deposit", "rules": ["R5", "R6", "R2"], "actors": {"g": {"role": "GUEST"}}, "steps": [
+    {
+      "as": "g",
+      "do": "bookOnline",
+      "with": {"guestName": "Test {uid}", "phone": "+44 7700 900301", "partySize": 8, "startsAt": "now+{n}d@20:00"},
+      "save": "r"
+    },
+    {"read": "Reservation", "on": "$r", "as": "g", "save": "row", "check": [
+      {"path": "$row.state", "equals": "REQUESTED"},
+      {"path": "$row.depositAmount", "equals": 8000},
+      {"path": "$row.depositStatus", "equals": "PENDING"}
+    ]}
+  ]},
+  {
+    "id": "C10",
+    "title": "Party of 6 records a €60 deposit",
+    "rules": ["R6", "R2"],
+    "actors": {"g": {"role": "GUEST"}},
+    "steps": [
+      {
+        "as": "g",
+        "do": "bookOnline",
+        "with": {"guestName": "Chiara Bellini", "phone": "+44 7700 900211", "partySize": 6, "startsAt": "now+{n}d@20:00", "area": "TERRACE"},
+        "save": "r"
+      },
+      {"read": "Reservation", "on": "$r", "as": "g", "save": "row", "check": [
+        {"path": "$row.state", "equals": "REQUESTED"},
+        {"path": "$row.depositAmount", "equals": 6000},
+        {"path": "$row.depositStatus", "equals": "PENDING"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C11", "title": "Party of 5 needs no deposit", "rules": ["R6"], "actors": {"g": {"role": "GUEST"}}, "steps": [
+    {
+      "as": "g",
+      "do": "bookOnline",
+      "with": {"guestName": "Test {uid}", "phone": "+44 7700 900302", "partySize": 5, "startsAt": "now+{n}d@20:00"},
+      "save": "r"
+    },
+    {"read": "Reservation", "on": "$r", "as": "g", "save": "row", "check": [
+      {"path": "$row.depositAmount", "equals": 0},
+      {"path": "$row.depositStatus", "equals": "NOT_REQUIRED"}
+    ]}
+  ]},
+  {"id": "C12", "title": "Invalid bookings are refused", "rules": ["R10", "R11"], "actors": {"g": {"role": "GUEST"}}, "steps": [
+    {
+      "as": "g",
+      "do": "bookOnline",
+      "with": {"guestName": "Test {uid}", "phone": "+44 7700 900303", "partySize": 0, "startsAt": "now+{n}d@12:00"},
+      "expect": "refused"
+    },
+    {
+      "as": "g",
+      "do": "bookOnline",
+      "with": {"guestName": "Test {uid}", "phone": "+44 7700 900303", "partySize": 2, "startsAt": "now-1d@19:00"},
+      "expect": "refused"
+    },
+    {"as": "g", "do": "bookOnline", "with": {"guestName": "Test {uid}", "partySize": 2, "startsAt": "now+{n}d@12:00"}, "expect": "refused"}
+  ]},
+  {
+    "id": "C27",
+    "title": "Staff enter a phone booking",
+    "rules": ["R16"],
+    "actors": {"s": {"role": "FLOOR_STAFF"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "enterStaffBooking",
+        "with": {"guestName": "Phone Guest", "phone": "+44 7700 900927", "partySize": 4, "startsAt": "now+{n}d@19:00", "table": "ref:Table:number=26", "source": "PHONE"},
+        "save": "a"
+      },
+      {"read": "Reservation", "on": "$a", "as": "s", "save": "ra", "check": [
+        {"path": "$ra.source", "equals": "PHONE"},
+        {"path": "$ra.state", "equals": "CONFIRMED"},
+        {"path": "$ra.depositStatus", "equals": "NOT_REQUIRED"}
+      ]},
+      {
+        "as": "s",
+        "do": "enterStaffBooking",
+        "with": {"guestName": "Big Phone Guest", "phone": "+44 7700 900928", "partySize": 10, "startsAt": "now+{n}d@13:00", "table": "ref:Table:number=26", "source": "PHONE"},
+        "save": "b"
+      },
+      {"read": "Reservation", "on": "$b", "as": "s", "save": "rb", "check": [
+        {"path": "$rb.state", "equals": "CONFIRMED"},
+        {"path": "$rb.depositStatus", "equals": "NOT_REQUIRED"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C28", "title": "Staff cannot put a walk-in on a held table", "rules": ["R16", "R1"], "actors": {"s": {"role": "FLOOR_STAFF"}}, "steps": [
+    {
+      "as": "s",
+      "do": "enterStaffBooking",
+      "with": {"guestName": "Held Guest", "phone": "+44 7700 900929", "partySize": 4, "startsAt": "now+{n}d@19:00", "table": "ref:Table:number=26", "source": "PHONE"},
+      "save": "a"
+    },
+    {
+      "as": "s",
+      "do": "enterStaffBooking",
+      "with": {"guestName": "Walk In", "phone": "+44 7700 900930", "partySize": 2, "startsAt": "now+{n}d@20:00", "table": "ref:Table:number=26", "source": "WALK_IN"},
+      "expect": "refused"
+    }
+  ]},
+  {
+    "id": "C29",
+    "title": "Owner adds a dish",
+    "rules": ["R18", "R19"],
+    "actors": {"o": {"role": "OWNER"}},
+    "steps": [
+      {"as": "o", "do": "addMenuItem", "with": {"name": "Tagliatelle al ragù {uid}", "category": "PASTA", "price": 1450}, "save": "m"},
+      {"read": "MenuItem", "on": "$m", "as": "o", "save": "row", "check": [
+        {"path": "$row.category", "equals": "PASTA"},
+        {"path": "$row.price", "equals": 1450},
+        {"path": "$row.available", "equals": true}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C31", "title": "Negative price refused", "rules": ["R21"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {"as": "o", "do": "addMenuItem", "with": {"name": "Bad Price {uid}", "category": "PASTA", "price": -100}, "expect": "refused"}
+  ]},
+  {"id": "C34", "title": "Duplicate table number refused", "rules": ["R20"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {"as": "o", "do": "addTable", "with": {"number": 9034, "seats": 4, "area": "INSIDE"}, "save": "t"},
+    {"as": "o", "do": "addTable", "with": {"number": 9034, "seats": 4, "area": "INSIDE"}, "expect": "refused"}
+  ]},
+  {
+    "id": "C18",
+    "title": "Host confirms, seats and finishes a booking",
+    "rules": ["R13", "R22"],
+    "actors": {"s": {"role": "FLOOR_STAFF"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "enterStaffBooking",
+        "with": {"guestName": "Walk {uid}", "phone": "+44 7700 900306", "partySize": 4, "startsAt": "now+{n}d@19:00", "table": "ref:Table:number=59", "source": "PHONE"},
+        "save": "res",
+        "check": [{"path": "$res.state", "equals": "REQUESTED"}]
+      },
+      {"as": "s", "do": "reservationFlow.confirm", "on": "$res"},
+      {"read": "Reservation", "on": "$res", "as": "s", "save": "a", "check": [{"path": "$a.state", "equals": "CONFIRMED"}]},
+      {"as": "s", "do": "reservationFlow.seat", "on": "$res"},
+      {"read": "Reservation", "on": "$res", "as": "s", "save": "b", "check": [{"path": "$b.state", "equals": "SEATED"}]},
+      {"as": "s", "do": "reservationFlow.finish", "on": "$res"},
+      {"read": "Reservation", "on": "$res", "as": "s", "save": "c", "check": [{"path": "$c.state", "equals": "FINISHED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C24", "title": "Staff cancellation needs a reason and refunds the deposit", "rules": ["R14", "R13"], "actors": {"s": {"role": "FLOOR_STAFF"}}, "steps": [
+    {
+      "as": "s",
+      "do": "enterStaffBooking",
+      "with": {"guestName": "Party {uid}", "phone": "+44 7700 900312", "partySize": 6, "startsAt": "now+380h", "table": "ref:Table:number=59", "source": "PHONE"},
+      "save": "res"
+    },
+    {"as": "s", "do": "reservationFlow.confirm", "on": "$res"},
+    {"as": "s", "do": "markDepositPaid", "on": "$res"},
+    {"clock": "+378h"},
+    {"as": "s", "do": "reservationFlow.cancelByStaff", "on": "$res", "expect": "refused"},
+    {"read": "Reservation", "on": "$res", "as": "s", "save": "mid", "check": [{"path": "$mid.state", "equals": "CONFIRMED"}]},
+    {"as": "s", "do": "reservationFlow.cancelByStaff", "on": "$res", "with": {"note": "Kitchen closed, flood"}},
+    {"read": "Reservation", "on": "$res", "as": "s", "save": "row", "check": [
+      {"path": "$row.state", "equals": "CANCELLED"},
+      {"path": "$row.cancelReason", "equals": "Kitchen closed, flood"},
+      {"path": "$row.depositStatus", "equals": "REFUNDED"}
+    ]}
+  ]},
+  {
+    "id": "C22",
+    "title": "No-show after the 15-minute hold forfeits the deposit",
+    "rules": ["R4", "R8", "R1"],
+    "actors": {"s": {"role": "FLOOR_STAFF"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "enterStaffBooking",
+        "with": {"guestName": "Party {uid}", "phone": "+44 7700 900309", "partySize": 6, "startsAt": "now+300h", "table": "ref:Table:number=59", "source": "PHONE"},
+        "save": "res"
+      },
+      {"as": "s", "do": "reservationFlow.confirm", "on": "$res"},
+      {"as": "s", "do": "markDepositPaid", "on": "$res"},
+      {"clock": "+300h"},
+      {"clock": "+15m"},
+      {"as": "s", "do": "reservationFlow.markNoShow", "on": "$res"},
+      {"read": "Reservation", "on": "$res", "as": "s", "save": "row", "check": [
+        {"path": "$row.state", "equals": "NO_SHOW"},
+        {"path": "$row.depositStatus", "equals": "FORFEITED"}
+      ]},
+      {
+        "as": "s",
+        "do": "enterStaffBooking",
+        "with": {"guestName": "Walkin {uid}", "phone": "+44 7700 900310", "partySize": 6, "startsAt": "now+5m", "table": "ref:Table:number=59", "source": "WALK_IN"},
+        "save": "walk"
+      }
+    ],
+    "browser": true
+  },
+  {"id": "C23", "title": "No-show refused inside the hold", "rules": ["R4"], "actors": {"s": {"role": "FLOOR_STAFF"}}, "steps": [
+    {
+      "as": "s",
+      "do": "enterStaffBooking",
+      "with": {"guestName": "Party {uid}", "phone": "+44 7700 900311", "partySize": 4, "startsAt": "now+340h", "table": "ref:Table:number=26", "source": "PHONE"},
+      "save": "res"
+    },
+    {"as": "s", "do": "reservationFlow.confirm", "on": "$res"},
+    {"clock": "+340h"},
+    {"clock": "+14m"},
+    {"as": "s", "do": "reservationFlow.markNoShow", "on": "$res", "expect": "refused"},
+    {"read": "Reservation", "on": "$res", "as": "s", "save": "row", "check": [{"path": "$row.state", "equals": "CONFIRMED"}]}
+  ]}
+]}

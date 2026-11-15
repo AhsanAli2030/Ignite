@@ -523,6 +523,165 @@ const cases: Case[] = [
     where: /volt\.manifest\.json#\/frontend\/pages\/desk-session\/load\/other/,
     message: /a load reads/,
   },
+  // ── Wave 2: a record's richer fields, and a page's own state ─────────────────
+  {
+    name: 'a richText over a field that is not rich text',
+    mutate: (d) => {
+      d.backend.entities.find((e: Json) => e.model === 'Member').fields.bio = 'text?';
+      add(d, 'desk-member', { el: 'richText', record: '$page.member', field: 'bio' });
+    },
+    where: at('desk-member', '/field'),
+    message: /Member\.bio is text; a richText takes a richtext field/,
+  },
+  // ── the element families: each refuses what it can't do, by name ──────────────────────
+  {
+    name: 'a signaturePad over a text field',
+    mutate: (d) => add(d, 'desk-member', { el: 'signaturePad', record: '$page.member', field: 'firstName' }),
+    where: at('desk-member', '/field'),
+    message: /Member\.firstName is string; a signaturePad takes/,
+  },
+  {
+    name: 'a mediaPlayer over a field that holds no film or recording',
+    mutate: (d) => add(d, 'desk-member', { el: 'mediaPlayer', record: '$page.member', field: 'firstName' }),
+    where: at('desk-member', '/field'),
+    message: /Member\.firstName is string; this takes file/,
+  },
+  {
+    name: 'a plan placed by fields its rows lack',
+    mutate: (d) => add(d, 'desk-member', { el: 'plan', source: { entity: 'Member' }, x: 'posX', y: 'posY', label: '{$p.firstName}' }),
+    where: at('desk-member', '/x'),
+    message: /Member has no field "posX"/,
+  },
+  {
+    name: 'a formRenderer keeping answers on an entity with no json field',
+    mutate: (d) => add(d, 'desk-member', { el: 'formRenderer', form: '$page.member.firstName', create: 'Member', answers: 'firstName' }),
+    where: at('desk-member', '/answers'),
+    message: /firstName/,
+  },
+  {
+    name: 'a colorPicker given both a field and a form input',
+    mutate: (d) => {
+      d.backend.entities.find((e: Json) => e.model === 'Member').fields.colour = 'color?';
+      add(d, 'desk-member', { el: 'colorPicker', record: '$page.member', field: 'colour', input: 'colour' });
+    },
+    where: at('desk-member'),
+    message: /keeps a record's `field` or fills a form `input`, not both/,
+  },
+  {
+    name: 'a fileInput over a field that holds no file',
+    mutate: (d) => add(d, 'desk-member', { el: 'fileInput', record: '$page.member', field: 'firstName' }),
+    where: at('desk-member', '/field'),
+    message: /a fileInput takes a file field/,
+  },
+  {
+    name: 'a keyValue given both a field and a value',
+    mutate: (d) => {
+      d.backend.entities.find((e: Json) => e.model === 'Member').fields.prefs = 'json?';
+      add(d, 'desk-member', { el: 'keyValue', record: '$page.member', field: 'prefs', value: '$page.member' });
+    },
+    where: at('desk-member'),
+    message: /a record's `field` or a `value`, not both/,
+  },
+  {
+    name: "a prose field with no record to read it from",
+    mutate: (d) => add(d, 'desk-member', { el: 'prose', field: 'notes' }),
+    where: at('desk-member', '/record'),
+    message: /say which \("record": "\$page\.x"\)/,
+  },
+  {
+    name: '$state on a page that remembers nothing',
+    mutate: (d) => add(d, 'desk-member', { el: 'p', when: { '$state.open': true }, text: 'Open' }),
+    where: at('desk-member'),
+    message: /\$state needs the page to say what it remembers/,
+  },
+  {
+    name: 'a toggle of a state value that is not yes/no',
+    mutate: (d) => {
+      page(d, 'desk-member').state = { panel: 'list' };
+      add(d, 'desk-member', { el: 'button', action: { toggle: 'panel' }, text: 'Flip' });
+    },
+    where: at('desk-member', '/action/toggle'),
+    message: /only a yes\/no value toggles/,
+  },
+  {
+    name: 'a set of a state value the page never declared',
+    mutate: (d) => {
+      page(d, 'desk-member').state = { panel: 'list' };
+      add(d, 'desk-member', { el: 'button', action: { set: { pane: 'map' } }, text: 'Map' });
+    },
+    where: at('desk-member', '/action/set/pane'),
+    message: /the page's state has no "pane"/,
+  },
+  // ── Wave 3: forms that make and change records, values worked out on the page, wizards ──
+  {
+    name: 'a form that both runs an action and changes a record',
+    mutate: (d) => add(d, 'desk-member', { el: 'form', edit: '$page.member', action: { procedure: 'bookSession', record: '$page.member' } }),
+    where: at('desk-member'),
+    message: /a form does one thing: an `action`, `create` \(a new record\) or `edit` \(a record\)/,
+  },
+  {
+    name: 'a form that makes an entity that does not exist',
+    mutate: (d) => add(d, 'desk-member', { el: 'form', create: 'Membr' }),
+    where: at('desk-member', '/create'),
+    message: /unknown entity "Membr"/,
+  },
+  {
+    name: 'an edit form over a value, not a record',
+    mutate: (d) => add(d, 'desk-member', { el: 'form', edit: '$user.email' }),
+    where: at('desk-member', '/edit'),
+    message: /\$user\.email is not a record the page holds/,
+  },
+  {
+    name: 'an edit form listing a field the server works out',
+    mutate: (d) => {
+      d.backend.entities.find((e: Json) => e.model === 'Member').fields.fullName = { computed: '{firstName} {lastName}' };
+      add(d, 'desk-member', { el: 'form', edit: '$page.member', fields: ['firstName', 'fullName'] });
+    },
+    where: at('desk-member', '/fields/1'),
+    message: /Member\.fullName is worked out by the server/,
+  },
+  {
+    name: "a picker's condition on a field that picks nothing",
+    mutate: (d) => add(d, 'desk-member', { el: 'form', edit: '$page.member', fields: [{ name: 'firstName', where: { active: true } }] }),
+    where: at('desk-member', '/fields/0/where'),
+    message: /"where" narrows the rows a record picker offers; "firstName" is not one/,
+  },
+  {
+    name: 'a value only the server can make, worked out on a page',
+    mutate: (d) => add(d, 'desk-member', { el: 'p', let: { roll: { random: [1, 6] } }, text: '{$roll}' }),
+    where: at('desk-member', '/let/roll/random'),
+    message: /"random" is made by the server/,
+  },
+  {
+    name: 'a wizard step that lists fields in a wizard that makes nothing',
+    mutate: (d) =>
+      add(d, 'desk-member', {
+        el: 'wizard',
+        steps: [
+          { id: 'one', title: 'One', fields: ['firstName'] },
+          { id: 'two', title: 'Two', children: [{ el: 'p', text: 'Done' }] },
+        ],
+      }),
+    where: at('desk-member', '/steps/0/fields'),
+    message: /a step lists `fields` in a wizard that makes or changes a record/,
+  },
+  {
+    name: "a wizard's URL step named like the page's own query",
+    mutate: (d) => {
+      page(d, 'desk-member').query = { tab: 'string' };
+      add(d, 'desk-member', {
+        el: 'wizard',
+        edit: '$page.member',
+        param: 'tab',
+        steps: [
+          { id: 'name', title: 'Name', fields: ['firstName', 'lastName'] },
+          { id: 'goal', title: 'Goal', fields: ['goal'] },
+        ],
+      });
+    },
+    where: at('desk-member', '/param'),
+    message: /the page already reads "tab" from its URL/,
+  },
   // ── the elements that came from Studio's kit ─────────────────────────────────
   {
     name: 'a figure that reads nothing',
@@ -606,6 +765,64 @@ interface Clean {
   expect?: RegExp;
 }
 const valid: Clean[] = [
+  {
+    name: 'fileInput, richText, prose and keyValue over fields of their kinds, and page state, compile to their kit elements',
+    mutate: (d) => {
+      Object.assign(d.backend.entities.find((e: Json) => e.model === 'Member').fields, { avatar: 'image?', bio: 'richtext?', notesMd: 'markdown?', prefs: 'json?' });
+      page(d, 'desk-member').state = { open: false, pane: 'about' };
+      add(d, 'desk-member', { el: 'fileInput', record: '$page.member', field: 'avatar', variant: 'avatar' });
+      add(d, 'desk-member', { el: 'richText', record: '$page.member', field: 'bio' });
+      add(d, 'desk-member', { el: 'prose', record: '$page.member', field: 'notesMd', toc: true });
+      add(d, 'desk-member', { el: 'keyValue', record: '$page.member', field: 'prefs', variant: 'tree' });
+      add(d, 'desk-member', { el: 'button', action: { toggle: 'open' }, text: 'More' });
+      add(d, 'desk-member', { el: 'button', action: { set: { pane: 'history' } }, text: 'History' });
+      add(d, 'desk-member', { el: 'p', when: { '$state.open': true }, text: 'Pane {$state.pane}' });
+    },
+    file: 'web/src/app-gen/views/pages/desk-member.tsx',
+    expect: /ElFileInput[\s\S]*ElRichText[\s\S]*ElProse[\s\S]*ElKeyValue[\s\S]*v\.setState\?\.\(\{ open: !v\.state\?\.open \}\)/,
+  },
+  {
+    name: 'an edit form and an edit wizard (branch, draft, URL step) save through the record route; let values compile for the browser',
+    mutate: (d) => {
+      add(d, 'desk-member', {
+        el: 'form',
+        edit: '$page.member',
+        fields: ['firstName', 'lastName', { name: 'phone', when: { '$form.goal': 'ENDURANCE' } }, { name: 'goal', requiredWhen: { '$form.phone': { isNull: false } } }],
+        onDone: { toast: 'Saved {$result.firstName}' },
+      });
+      add(d, 'desk-member', {
+        el: 'wizard',
+        edit: '$page.member',
+        draft: true,
+        param: 'step',
+        steps: [
+          { id: 'name', title: 'Name', fields: ['firstName', 'lastName'] },
+          { id: 'reach', title: 'Reach', when: { '$form.goal': 'ENDURANCE' }, fields: ['phone'] },
+          { id: 'goal', title: 'Goal', fields: ['goal'] },
+        ],
+      });
+      add(d, 'desk-member', { el: 'p', let: { visits: { add: ['$page.member.classesAttended', 1] }, loud: { upper: '$page.member.firstName' } }, text: '{$loud}: visit {$visits}' });
+    },
+    file: 'web/src/app-gen/views/pages/desk-member.tsx',
+    expect:
+      /^(?=[\s\S]*useSave\("Member", \{ edit: true \}\))(?=[\s\S]*resetKey: v\.page\.member\?\.id)(?=[\s\S]*hidden: !\()(?=[\s\S]*\(x: ViewRow\) => \(\{ firstName: "First name")(?=[\s\S]*when: \(x: ViewRow\) => x\.goal === "ENDURANCE")(?=[\s\S]*draft: "desk-member:wizard")(?=[\s\S]*param: "step")(?=[\s\S]*toast: \(r: ViewRow\) =>)(?=[\s\S]*vx\.add\(v\.page\.member\?\.classesAttended, 1\))(?=[\s\S]*vx\.upper\(v\.page\.member\?\.firstName\))/,
+  },
+  {
+    name: "a fragment's own `state` param (a board column's workflow state) hides the page's $state inside it",
+    mutate: (d) => {
+      d.frontend.views = {
+        ...(d.frontend.views ?? {}),
+        stateNote: { params: { state: {}, label: {} }, children: [{ el: 'p', text: '{@label}: {@state}' }] },
+        stateOf: { params: { state: {} }, children: [{ el: 'p', text: 'Goal {$state.goal}' }] },
+      };
+      page(d, 'desk-member').state = { open: false };
+      add(d, 'desk-member', { el: 'use', view: 'stateNote', with: { state: 'BOOKED', label: 'Booked' } });
+      add(d, 'desk-member', { el: 'use', view: 'stateOf', with: { state: '$page.member' } });
+      add(d, 'desk-member', { el: 'p', when: { '$state.open': true }, text: 'Open' });
+    },
+    file: 'web/src/app-gen/views/pages/desk-member.tsx',
+    expect: /^(?=[\s\S]*"Booked: BOOKED")(?=[\s\S]*v\.page\.member\?\.goal)(?=[\s\S]*v\.state\?\.open)/,
+  },
   {
     name: 'widgets compile to one kit import each, with tokens-only props and the form they bind',
     mutate: (d) => {

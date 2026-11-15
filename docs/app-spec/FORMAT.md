@@ -114,6 +114,22 @@ size the place that draws it needs, with a `srcset`; full `https://` URLs and `/
 | Workflow files | `"../../../tools/modctl/schema/app/workflow.v2.schema.json"` |
 | Seed files | `"../../../tools/modctl/schema/app/seed.v2.schema.json"` |
 
+**Third-party integrations are not built yet.** A spec that asks for one is refused with what the app does
+instead, never with a bare "unknown key":
+
+| Asked for | What the app does instead |
+|---|---|
+| Sign-in with Google, Apple, Microsoft, GitHub or SSO | email and password; magic links and two-factor with the account features |
+| A real payment provider (Stripe, PayPal …) | simulated payments: the `checkout` capability takes a test card and keeps the records |
+| A real email provider (SMTP, Resend, SES …) | the Outbox and the dev Mailbox (`backend.emails`, §3.4) |
+| Text messages, WhatsApp, phone push | notifications in the app and by email (`notify.channels`, §6) |
+| Webhooks from other services; HTTP calls out | API keys for machines (later); steps, procedures and background jobs inside the app |
+| Google or Outlook calendar sync | calendar files and a feed (later) |
+| Geocoding, routes, places search | an `address` field typed in, a `geo` point picked on the map, straight-line distances |
+| Cloud storage or a CDN | files on the app server's disk (file and image fields, attachments) |
+| A captcha service | a hidden honeypot field and rate limits |
+| AI features | none yet: it will be the first integration, through a server-side adapter |
+
 ---
 
 ## 2. The manifest: `app`
@@ -136,6 +152,12 @@ size the place that draws it needs, with a `srcset`; full `https://` URLs and `/
 }
 ```
 
+- **`timezone`** is where the business is. Everything the server works out or writes uses it: what "today" and
+  "this month" are, schedules (§5.12), timers at a clock time, dates in notifications and emails. Pages show times
+  in the viewer's own zone.
+- **`money: "int64"`** (beside `currency`) keeps money in 64 bits, for amounts past 21 million in major units. Choose
+  it for a new app: it changes every money column. It can't be combined with `checkout`, `stay` or `dispatch`.
+
 ---
 
 ## 3. The manifest: `backend`
@@ -146,7 +168,10 @@ size the place that draws it needs, with a `srcset`; full `https://` URLs and `/
   "groups":   { "STAFF": "ADMIN|CATALOG_MANAGER|FULFILLMENT|SUPPORT", "OPS": "ADMIN|FULFILLMENT|SUPPORT" },
   "scopes":   [ … ],
   "settings": { … },
-  "entities": [ … ]
+  "entities": [ … ],
+  "emails":   { … },   // §3.4
+  "reports":  { … },   // §3.5
+  "reads":    { … }    // §3.5
 }
 ```
 
@@ -170,7 +195,7 @@ under `roles`. `staff: true` marks back-office roles, which can sign in to the c
 |---|---|
 | `principal` | The entity that represents a signed-in person of that role. Here, `Customer`. |
 | `userField` | Its relation to the chassis `User`. Here, `Customer.user`. |
-| `entities[].via` | The relation from each scoped entity to the principal. It may be optional (a guest's order has no owner, and only staff see it). |
+| `entities[].via` | The relation from each scoped entity to the principal. It may be optional (a guest's order has no owner, and only staff see it). It may also be a **path** of up to four relations that ends at the principal (`"appointment.patient"`: an invoice is the patient's whose appointment it is), or a **list** of them (`["sender", "recipient"]`: a message is its sender's and its recipient's). On create, the first one that points straight at the principal is filled in with the caller. |
 | `entities[].through` | Instead of `via`: the relation to a row this role already owns, for the parts of it (`{ "entity": "OrderLine", "through": "order" }`). The parent must come earlier in the list. |
 
 `"principal": "User"` (no `userField`) is for rows that point straight at the signed-in account, with no
@@ -185,6 +210,23 @@ What the generated API enforces for the scoped role:
   hide that field for the scoped role. A row owned `through` a parent names that parent, which must be
   the person's own (404 otherwise).
 - **Updates** can never move a row to another owner.
+- **Every id a request sends** names a row the caller could read (S2): a relation in a create or an update, a `ref`
+  input of an action (checked against its `where` too), a field sent with a transition, a card's neighbours on a
+  board. Another person's row answers 404 with the field named (`{ "errors": [{ "path": ["appointment"] }] }`), as
+  if it didn't exist. A trigger or a timer keeps the `where` and skips the ownership part.
+
+**Row filters (`rows`, on an entity).** Some rows are no role's business at all, whoever owns them:
+
+```json
+"rows": { "CUSTOMER": { "internal": false } }
+```
+
+A role's filter (a literal condition; a group like `@STAFF` applies to each of its roles) restricts its lists,
+reads, actions and notifications like a scope. On a create by that role its equalities are filled in (a customer's
+note is never internal); on an update they can't be changed.
+
+**Notifications to a role** about a record (`"to": { "roles": ["CUSTOMER"] }` in a step on that record) reach only
+the people of that role who may read it: its owners for a scoped role, nobody outside the role's row filter.
 
 In expressions, `$actor.customer` is the signed-in person's principal row (see §7).
 
@@ -214,8 +256,13 @@ environment variable.
 | `value` | The default value. |
 | `env` | An environment variable that overrides the value. |
 | `public` | When `true`, the value is exposed to the web app at `GET /<app>/settings`. |
+| `editable` | Roles that may change it while the app runs (a yes/no one is a feature flag): `"editable": "ADMIN"`. |
+| `hint` | A line shown under it where it is changed. |
 
-Read a setting as `$settings.<key>` (§7).
+Read a setting as `$settings.<key>` (§7). An `editable` setting is changed with `PATCH /settings/<key> { "value": … }`
+(its type checked; who and when kept), listed for its editors at `GET /settings/editable`, and counts at once
+everywhere: every rule, condition and default that reads it. A saved value survives a restart; the spec's value
+is what "reset" returns to. A field may default to one (`"maxKg": "int=$settings.defaultMaxKg"`).
 
 ### 3.3 Entities
 
@@ -258,18 +305,43 @@ Read a setting as `$settings.<key>` (§7).
 | `string` | VARCHAR(191) | single line |
 | `text` | TEXT | multi-line |
 | `int` | INT | |
-| `money` | INT | minor units; formatted with `app.currency` |
+| `money` | INT | minor units of `app.currency`: cents for USD (2 decimals), yen for JPY (0), fils for KWD (3) |
 | `boolean` | BOOLEAN | |
 | `date` | DATE | shown without a time; never shifted by time zone |
 | `datetime` | DATETIME(3) | |
+| `decimal`, `decimal(p,s)` | DECIMAL(p,s), 12,2 by default | a number with places (a weight, hours, a rate); a number in JSON, `"0,45"` accepted from a form |
+| `percent` | DECIMAL(7,4) | `12.5` is 12.5 % |
+| `time` | CHAR(5) | a time of day, `"14:30"` |
+| `duration` | INT | seconds; shown as "1 h 30 min" |
+| `email`, `url`, `phone`, `color` | VARCHAR(191) | checked text of that kind (a colour is `#rrggbb`) |
+| `slug<-title` | VARCHAR(191), unique | made by the server from another field, kept unique (`summer-sale`, `summer-sale-2`) |
+| `code`, `code(n)` | VARCHAR(191), unique | a code the server makes: `n` (4–32, 8 by default) letters and digits, never 0/O or 1/I |
+| `secret` | VARCHAR(191), hashed | write-only: stored hashed, never read back (a PIN, a door code) |
+| `json` | JSON | a structured value |
+| `address` | JSON | `{ line1, line2?, city, region?, postcode?, country }` |
+| `geo` | two FLOAT columns, `<name>Lat` and `<name>Lng` | a point, `{ "lat", "lng" }`; lists take `?near=<lat>,<lng>&within=<metres>`, nearest first |
+| `markdown` | TEXT, plus `<name>Html` | rendered and sanitised on the server when written |
+| `richtext` | MEDIUMTEXT | HTML, sanitised on the server; edited with the `richText` element, shown with `prose` |
+| `file`, `image` | JSON | `{ url, name, size, mime, width?, height? }`, uploaded first (`POST /attachments?entity=&field=`) and checked against the field |
+| `signature` | JSON | a drawn signature (a PNG): forms draw a signature pad, the record shows the signature; `signaturePad` places one |
+| `video`, `audio` | JSON | a film or a recording: forms take an upload, the record plays it (`mediaPlayer`, which remembers where each person stopped) |
+| `pdf` | JSON | a PDF document: forms take an upload, the record shows it page by page (`pdfViewer`) |
+| `source` | MEDIUMTEXT | program code, a formula, a query: edited with highlighting (`codeEditor` names the language) |
+| `area` | JSON | a zone on the map: a closed outline `[[lat, lng], …]` (3–500 points), drawn on a `map` with `draw: "area"` |
+| `form` | JSON | a form someone builds (`formBuilder`): `{ title?, questions: [{ id, label, kind, choices?, required?, answer?, points? }] }`, filled in with `formRenderer` (a form, a scored quiz or a poll) |
+| `recurrence` | JSON | how something repeats: `{ freq: DAILY\|WEEKLY\|MONTHLY\|YEARLY, interval, byDay?, start?, until?, count?, except? }`; the `recurrence` element edits it and lists the next dates |
+| `string[]`, `int[]`, `file[]`, `image[]`, `video[]`, `audio[]`, `pdf[]` | JSON | a list (at most 200 items); a list of strings (tags) or ints filters with `?<name>=a,b` (rows holding any of them) |
 
 - `?` makes the field optional.
-- `!unique` adds a unique index.
+- `!unique` adds a unique index (`string`, `int`, `date` and `datetime` only).
 - `=…` sets the default:
-  - `int` and `money` take an integer;
+  - `int` and `money` take an integer, `decimal` a number;
   - `boolean` takes `true` or `false`;
-  - `date` and `datetime` take only `=now`;
-  - other types take a literal string.
+  - `date` and `datetime` take `now`, `today`, or one shifted by an ISO duration (`now+P3D`, `today-P1D`), worked out
+    by the server on create;
+  - any type but a list, a file, a point, JSON or a secret takes `$settings.<key>` (§3.2);
+  - other types take a literal string (`time` as `HH:MM`, `color` as `#rrggbb`); a slug and a code have none.
+- `money(currency)` and translated content come later.
 
 **Enum.** An enum field is written as an object:
 
@@ -277,7 +349,8 @@ Read a setting as `$settings.<key>` (§7).
 { "values": ["HOME", "WORK"], "default": "HOME", "optional": false }
 ```
 
-The generated Prisma enum is named `<Model><Field>`, for example `AddressKind`.
+The generated Prisma enum is named `<Model><Field>`, for example `AddressKind`. With `"many": true` it holds several
+of its values (a list: `["MON", "WED"]`), and a list filters with `?days=MON,WED` (rows holding any of them).
 
 **Relation.** A relation field is also an object:
 
@@ -290,11 +363,58 @@ The generated Prisma enum is named `<Model><Field>`, for example `AddressKind`.
   `related` blocks, `each` steps and `aggregate`. The default is the pluralised model name.
 - `unique: true` makes the relation one-to-one.
 - A relation to `"User"` links to the chassis user. For example, `Customer.user` with
-  `"unique": true` is how a principal is bound to a login.
+  `"unique": true` is how a principal is bound to a login. `"default": "$actor"` fills it with whoever creates the row.
+- **`"many": true`** makes a many-to-many list (a task's tags, a course's teachers), kept in a join table: written as
+  the ids under the field's own name (`"tags": ["id1", "id2"]`), read as the rows (id and label), filtered with
+  `?tags=<id>,<id>` (rows linked to any of them). Every id sent must name a row the writer may read. `"fromText":
+  "body"` fills it from the `#hashtags` in a text field.
+- **`"tree": true`** on a relation to the same entity makes a tree (folders, categories, org units): a move that
+  would make a loop is refused, every row keeps its `treePath` and `treeDepth`, and `?under=<id>` reads a subtree
+  (`&self=1` with the row itself).
+
+**Values the server keeps (`computed`, `count`, `sum` …).** A field may be worked out by the server, never written by
+anyone:
+
+```json
+"fullName":  { "computed": "{firstName} {lastName}" },
+"lineCount": { "count": "lines" },
+"total":     { "sum": "lines.amountCents" },
+"openTasks": { "count": "tasks", "where": { "state": ["OPEN"] } },
+"lastVisit": { "max": "visits.startsAt" }
+```
+
+- `computed` is a template (§7.4) or an expression (§7.2) over the row's own fields, worked out on every write; its
+  type is inferred (give `"type"` when it can't be, such as a decimal).
+- `count`, `sum`, `avg`, `min` and `max` total a child list (an inverse relation), optionally only the rows matching
+  `where`. They stay right whoever writes the children (a person, a workflow, a job), even when two people write at
+  once: the parent row is locked and recounted in the same transaction. Rows written before the field existed are
+  filled in when the app starts.
+- Both are readable, sortable and filterable like any field, and may be read by rules and invariants (a wallet's
+  balance that may not go below zero).
+
+**Who may see and set a field (`see`, `edit`).** Any field can name the roles that may see it and the roles that
+may set it. A shorthand field takes the object form `{ "type": "<shorthand>", "see": …, "edit": … }`; an enum or a
+relation takes the two keys beside its own:
+
+```json
+"costCents": { "type": "money?", "see": "@STAFF", "edit": "ADMIN" },
+"assignee":  { "relation": "Staff", "onDelete": "SetNull", "optional": true, "see": "@STAFF" }
+```
+
+A role outside `see` never receives the field: not in lists, records, included children, history entries, totals or
+exports. It can't sort, filter or search by it, and can't write it (403, with the field named). A role outside `edit`
+reads the field but can't set it. Leave both out and every role that may read the record sees the field. A field
+in `ui.public` can't have `see` (every visitor sees it).
 
 **Generated columns.** Every entity gets `id` (a cuid), `createdAt` and `updatedAt`.
-- `audit: true` adds `createdById` and `updatedById`.
+- `audit: true` adds `createdById` and `updatedById`. `audit: "log"` does too, and keeps an **audit log**: every
+  write to the entity, by a person, a workflow, a timer or a sign-up, with who, when, from which address, what caused
+  it, and each field that changed (before → after). `GET /audit?entity=Order&recordId=…` returns a record's history,
+  newest first, to whoever may read the record, without the fields they may not see.
 - The subject of a state machine also gets `state`, which defaults to the machine's initial state.
+- `version: true`: an edit must say which version it saw. `PATCH` sends `_ifUnchangedSince` (the record's `updatedAt`
+  as it was read); a stale one gets **409** instead of overwriting someone else's change; one without it gets 400.
+  Any entity's edit may send `_ifUnchangedSince`; `version: true` makes it required.
 
 #### Entity keys
 
@@ -303,7 +423,9 @@ The generated Prisma enum is named `<Model><Field>`, for example `AddressKind`.
 | `expose` | `"crud"` (default) generates `/<app>/<entities>` endpoints. `"none"` keeps the model internal: workflows can still read and write it. |
 | `label` | Display fields. The default is the first of `name`, `title`, `code`, `label` or `number`, otherwise the first string field. |
 | `system` | Server-owned fields. Clients can never write them; only workflows, procedures and capabilities can. They are excluded from create and update DTOs and forms. |
-| `numbering` | Human-readable numbers (`SC-100001`), allocated inside the creating transaction from `AppSequence`. |
+| `numbering` | Human-readable numbers (`SC-100001`), allocated inside the creating transaction from `AppSequence`. `"per": "year"` starts again each year (`INV-2026-0001`); `"per": "<relation>"` counts within each parent (a project's tasks 1, 2, 3). |
+| `indexes` | Extra database indexes for the reads the entity serves: `[["state", "dueAt"]]`. |
+| `search` | `{ "fulltext": ["title", "body"] }`: a full-text index; `?q=` then finds the rows holding every word typed (or a word starting with it) in those fields, rich text and markdown by their words. |
 | `unique` | Composite unique constraints: a list of field lists. Relations are given by field name. |
 | `api` | Roles per operation: `list`, `detail`, `create`, `update`, `delete`. An operation that is missing is closed. |
 | `ui.list` | Default table columns. A relation column shows the related row's label. Use `field.sub` to show one field of the related row instead. |
@@ -314,9 +436,76 @@ The generated Prisma enum is named `<Model><Field>`, for example `AddressKind`.
 | `ui.publicKey` | The field used to address a public record in a URL. The default is `slug` when it is unique, otherwise `id`. |
 | `ui.filters` | Named list filters, accepted as query params on the signed-in **and** public lists: `{ "minPrice": { "field": "nightlyCents", "op": "gte" }, "type": { "field": "placeType", "op": "in" } }`. `op` is `eq`, `gte`, `lte` or `in` (comma-separated values). Only declared names are read, so a client can't filter on an arbitrary column. Boolean fields in `ui.public` filter by name without a declaration (`?pool=true`). |
 | `publicWhere` | An entity-relative predicate that limits what anonymous reads can see, e.g. `{ "state": ["ACTIVE"] }` or `{ "published": true }` (a list on a yes/no field means its value: `[true]` is `true`). Required when a workflow subject is public. |
-| `detail.include` | Child lists (inverse relations) and their fields, returned with `GET /<app>/<entities>/:id`. |
-| `invariants` | `{ on?, test, message, status? }`. A predicate over `$row`, checked on every create, update or delete (`on` defaults to create + update). A failure returns `status` (default 409) with the `message`. |
-| `hooks.afterWrite` / `hooks.afterDelete` | Steps (§6) that run in the **same transaction** as a CRUD create, update or delete, with `$row` bound to the written row. ShopCart uses them to keep one default address and to recompute a product's "from" price. |
+| `detail.include` | Child lists (inverse relations) and their fields, returned with `GET /<app>/<entities>/:id`. A list brings at most 100 rows, oldest first, and `_count` says how many there are in all (`{ "lines": 100 of 340 }`). A one-to-one back-relation is one row. |
+| `invariants` | `{ on?, test, message, status? }`. A predicate over `$row` (and `$old`, the row before the write). It holds **whoever writes**: a person editing the record, a workflow step, a transition, a procedure, a sign-up, a capability or a code module (`on` defaults to create + update). `on: ["edit"]` is a lock that applies only when someone edits the record directly (`"no edits once shipped"`), never to the workflow's own writes. A failure returns `status` (default 409) with the `message`. |
+| `rows` | Per role, the rows it may see at all (§3.1). |
+| `hooks.onCreate` / `onUpdate` / `onDelete` | Steps (§6) that run after **every** write of that kind, whoever writes, in the **same transaction**, with `$row` the written row and `$old` the row before (null on create). |
+| `hooks.onChange` | `{ "<field>": [ …steps… ] }`: steps that run after an update that changed that field (`state` for a workflow move). |
+| `hooks.afterWrite` / `hooks.afterDelete` | Steps that run after someone creates, edits or deletes the record **directly** (the CRUD endpoints), as they always did: a workflow's own writes keep their counters themselves. ShopCart uses them to keep one default address and to recompute a product's "from" price. |
+
+**The order of a write.** Every write of an entity's rows goes through one gateway in the API, so its rules hold
+whoever writes:
+
+1. the write itself;
+2. `onCreate`, or `onUpdate` then each `onChange.<field>` whose field changed;
+3. `afterWrite` (direct edits only);
+4. the invariants, on the finished row (and the `edit` ones, for direct edits);
+5. the audit log (`audit: "log"`).
+
+A hook that writes to the very row whose rules are running doesn't run them again: the outer run checks the finished
+row. A transition or a row procedure holds its record's rules until it has finished, then runs them once. Two `set`
+steps may therefore pass through a state no invariant allows. Hooks that write, whose writes run hooks, stop at depth 6.
+`APP_RULES=warn` (an environment variable, for a sweep of older apps) logs an invariant broken by a non-CRUD write
+instead of refusing it.
+
+### 3.4 Emails (the Outbox)
+
+An app sends email through its **Outbox**: each message is kept, sent by the server in the background, tried again
+when sending fails, and shown in the **dev Mailbox** at `/dev/mailbox` (to whom it was sent; an admin sees all) —
+until a real email service is plugged in, that is where it arrives. Templates live in `backend.emails`:
+
+```json
+"emails": {
+  "confirmed": { "subject": "Your visit on {date:$data.startsAt}", "body": "Hi {$data.name},\n\nSee [your visits](/me).",
+                 "cta": { "label": "Open your visits", "url": "/me" } }
+}
+```
+
+- `subject` and `body` are templates (§7.4) over `$data`, what the sender passes; the body is markdown, sent as
+  HTML and as plain text, with `cta` as a button.
+- Send one with the `email` step (§6), or let a notification go by email too: `"channels": ["app", "email"]` on a
+  `notify` (its title and body become the email's).
+- `GET /outbox` lists the caller's mail (an admin's: everyone's), `GET /outbox/<id>` one message in full.
+
+### 3.5 Reports and named reads
+
+**Reports** are totals over an entity's rows, grouped by a field or a stretch of time, over every row the reader may
+see (not a page of them), at `GET /<app>/reports/<name>`:
+
+```json
+"reports": {
+  "ordersByMonth": { "entity": "Order", "label": "Orders by month", "by": "placedAt:month", "measures": ["count", "sum:totalCents"], "roles": "@STAFF" },
+  "bigOrders":     { "entity": "Order", "label": "Big orders", "by": "customer", "measures": ["count"], "where": { "totalCents": { "gte": 100000 } }, "period": "ytd", "roles": "ADMIN" }
+}
+```
+
+- `by` is a field (an enum, a boolean, a relation: grouped by its label) or `<date field>:day|week|month|quarter|year|hour|weekday`, in the app's time zone.
+- `measures`: `count`, `sum:<field>`, `avg:<field>`, `min:<field>`, `max:<field>`, `distinct:<field>`, `median:<field>`, `p90:<field>`.
+- `period` (`today`, `yesterday`, `7d`, `30d`, `90d`, `12m`, `week`, `lastWeek`, `month`, `lastMonth`, `quarter`, `lastQuarter`, `year`, `ytd`, `lastYear`: calendar ones in the app's time zone) and `where` narrow it.
+- Any list also answers `GET /<app>/<entities>/aggregate?by=…&measures=…` with its own filters; charts and figures read it.
+
+**Named reads** are rows the server picks for this moment — the busiest, what is due, a leaderboard — at
+`GET /<app>/reads/<name>`, which a page lists like any source (`{ "read": "bigSupplies", "input": { "min": 500 } }`):
+
+```json
+"reads": {
+  "bigSupplies": { "entity": "Supply", "where": { "quantityKg": { "gte": "$input.min" } }, "orderBy": "quantityKg:desc", "limit": 20,
+                   "input": { "min": { "type": "int", "required": true } }, "roles": "@STAFF" }
+}
+```
+
+- `where` may use `$input.<name>`, `$actor.id`, `$now` and `$settings.<key>`; the reader's own access always applies.
+- `roles: "public"` lets visitors read it (then only public fields, and only rows `publicWhere` allows).
 
 ---
 
@@ -372,6 +561,23 @@ without either the brand's initial is.
 - `landing` maps each role to the page it opens after sign-in. `"*"` is the fallback.
 - `demoAccounts` become one-click role cards on the sign-in page: `label`, `email`, `password`, and
   optionally `icon` and `description`.
+
+**Console (V16).** Every app with `backend.auth` gets a back office at `/console` with no page written for it:
+- an overview of every entity its people may list, with counts;
+- a list per entity: the professional `dataTable` (search, status and enum filters, sort, saved views, export,
+  select + bulk moves and delete, 25 rows a page), New, Import (when the entity takes imports) and its Trash
+  (restore, delete for good);
+- a record page: every field, the moves it may make now (in each of its state machines), edit, delete, its
+  child rows, comments and history.
+
+The server's rules decide what each person sees and may do there, as everywhere. Who uses it:
+- by default, the account admins (`backend.auth.admin`, else `ADMIN`); in a workspace app, the workspace's
+  managers (`backend.tenancy.manage`), and the console works inside the active workspace;
+- `"console": { "roles": "OWNER|MANAGER" }` names them;
+- `"console": false` leaves it out, and `"console": true` adds it to an app without `backend.auth`.
+
+They reach it from their account menu and from every side menu. Pages the spec writes stay the app's real
+screens; the console is for everything no page was written for.
 
 ### 4.1 Surfaces
 
@@ -840,16 +1046,17 @@ name). HTML's content rules are checked:
 | `stat` | `source`, `metric`, `hideZero` | A live number. `source` is a data source, or `"notifications"` for the viewer's unread count. `metric` is `total` (the default), `sum.<field>` or `avg.<field>`. |
 | `button` | `action`, `pendingText`, `label`, `unavailable`, `onDone` | Runs an action (below). It is hidden while the viewer may not run it; with `unavailable: "disable"` it is disabled instead. |
 | `form` | `action`, `onDone` | A form for an action, with its `input`s, `choice`s, an `error` and a `submit` button — or **no children**: then the kit draws a `field` for each input of the action, the error line and the submit button (below). |
-| | `fields`, `submit`, `columns` | A form with no children: which inputs, in order (a name, or `{ "name", "label", "hint", "type", "placeholder", "rows", "wide" }`); the button's words (default: the action's label); `1` or `2` columns. |
+| | `create`, `edit` | Instead of an `action`: a form that makes a record (`"create": "Task"`) or changes one (`"edit": "$page.task"`), through the entity's own routes (below). |
+| | `fields`, `submit`, `columns` | A form with no children: which inputs, in order (a name, or `{ "name", "label", "hint", "type", "placeholder", "rows", "wide", "when", "requiredWhen", "where" }`); the button's words (default: the action's label); `1` or `2` columns. |
 | | `initial` | Starting values: `{ "checkIn": "$query.checkIn", "adults": 2 }` (a `wizard` takes it too). |
 | `input` | `name`, `type`, `placeholder`, `autoComplete`, `rows`, `label`, `part` | A field for one of the action's inputs. `type` defaults from the input's type: `text`, `email`, `password`, `tel`, `url`, `textarea`, `select`, `checkbox`, `number`, `date` or `datetime`. A number field takes the input's `min` and `max`. A `card` input is drawn in parts, each with `part`: `number`, `expiry`, `cvc` or `name`. |
 | `choice` | `name`, `as`, `source`, `option`, `label`, `multiple` | Radio cards for an input (checkboxes with `multiple`, for a list param of a search form). Without a `source` they are the input's enum values (`$<as>.value`, `$<as>.label`); an `enumOf` input takes its field's values, labelled from `labels` (§4.6). With one, they are its rows, for an input that picks a record. `option` (`class`, `classIf`, `children`) draws one card. The chosen card has `aria-checked`, so `aria-checked:` classes style it. |
 | `error` | | Where the form's error appears: a declined card, a refused rule. |
-| `wizard` | `steps`, `header`, `onDone` | A form in steps (below). |
+| `wizard` | `steps`, `header`, `onDone`, `create`, `edit`, `draft`, `param` | A form in steps (below). |
 | `menu` | `label`, `trigger`, `panel`, `kind`, `side` | A `dropdown` (the default) or a `drawer` that slides in from `side`. `trigger` holds the elements of the button that opens it; `panel` (`class`, `children`) is its content. |
 | `block` | `block` | Embeds a kit block (§4.4): written in place, or the id of one in `frontend.blocks`. Use it for a `crud` table, a `record` with edit, `notifications` or a `diagram`. |
 | `use` | `view`, `with` | Includes a fragment from `frontend.views` (below). It takes only `when` and `roles`. |
-| `pageHeader`, `card`, `calendar`, … | see ELEMENTS.md | One of the 45 **kit elements**: professional UI the kit draws from design tokens — a page's heading, the chrome blocks a header and footer are composed from, form fields, cards, tables, facts, status pills, calendars, a search bar, filters, a map, a message thread, charts … Each binds to the page with props checked at compile time; `variant`, `parts` and `class` restyle it per use, and `design.elements` for the whole app. The catalog, with simple and professional JSON for each, is [ELEMENTS.md](ELEMENTS.md). **Use an element before writing markup.** |
+| `pageHeader`, `card`, `calendar`, … | see ELEMENTS.md | One of the 119 **kit elements**: professional UI the kit draws from design tokens — a page's heading, the chrome blocks a header and footer are composed from, form fields, cards, tables, facts, status pills, calendars, a search bar, filters, a map, a message thread, charts … Each binds to the page with props checked at compile time; `variant`, `parts` and `class` restyle it per use, and `design.elements` for the whole app. The catalog, with simple and professional JSON for each, is [ELEMENTS.md](ELEMENTS.md). **Use an element before writing markup.** |
 
 **Data sources:** `{ "entity", "public"?, "filter"?, "sort"?, "limit"?, "range"?, "period"? }`.
 - **`public: true`** reads through the anonymous API and may show only `ui.public` fields. Without it,
@@ -876,11 +1083,12 @@ source, its public fields). Copy anything else onto the row, or `load` the recor
 |---|---|
 | `$page.<name>` | A record from the page's `load` (§4.3). A `principal` load is `null` for a signed-out visitor, so a page anyone can open may show "your" things inside `when: "signedIn"`. |
 | `$params.<seg>` / `$query.<key>` | A route `[seg]` value / a query-string value: typed when the page declares it in `query` (§4.3), the raw string otherwise. |
-| `$result` | In `onDone`: what the action returned, e.g. `{ "page": "trip", "params": { "id": "$result.id" } }`. |
+| `$result` | In `onDone` (its `to` and its `toast`): what the action returned, or the record a `create`/`edit` form saved, e.g. `{ "page": "trip", "params": { "id": "$result.id" } }`, `"toast": "Added {$result.name}"`. |
 | `$user` | The signed-in person: `id`, `email`, `firstName`, `lastName`, `fullName`. |
 | `$<as>` | The current row of an `each`, or option of a `choice`. |
 | `$form.<input>` | The current value of an input in the enclosing form or wizard. |
-| `$wizard` | `step`, `count`, and `steps`, each with `id`, `title`, `index` and `state` (`done`, `current` or `todo`). |
+| `$wizard` | `step`, `count`, and `steps`, each with `id`, `title`, `index` and `state` (`done`, `current` or `todo`). A step passed over on a branch isn't counted. |
+| `$<name>` | A value worked out by a `let` on this node or one around it (below). |
 | `$auth.demoAccounts` | The demo accounts: `label`, `email`, `password`, `icon`, `description`. |
 | `$now` | The current time, by the visitor's clock. It is blank while the page renders on the server, so server and browser agree in any time zone. It fills in once the page is live and refreshes every minute; until then, conditions on it are false. |
 
@@ -889,12 +1097,31 @@ A surface chrome reads only `$user` and `$auth`.
 **Templates.** In `text`, in a template string and in `img.src`, `{$path}` shows a value formatted
 by its type: money, a date, an enum or state label (§4.6), a related row's label.
 - `{fmt:$path}` picks the format: `money`, `date`, `datetime`, `time`, `weekday`, `day`, `month`,
-  `number`, `relative` or `raw`.
+  `number`, `relative`, `raw`, or the server's (§7.4) `decimal`, `percent`, `duration` (seconds) and `clock` (`"14:30"`).
 - `{plural:$path|# night|# nights}` picks the form for the count (the locale's plural rules); `#` is the
   number. Use it wherever a count meets a noun, so "1 nights" never shows.
 - Dates show in the viewer's time zone; a date-only field shows its calendar date.
 - A brace that is not a placeholder is an error.
 - Templates compile to typed code; they are never interpolated at runtime.
+
+**Values worked out on the page (`let`).** Any element may work out values from the expression language
+(§7.1) and name them; it and everything inside it read them as `$<name>`, and a later one may read an earlier one:
+
+```jsonc
+{ "el": "dl", "let": { "grams": { "mul": ["$page.gear.weightKg", 1000] },
+                       "perTag": { "div": ["$page.gear.weightKg", { "max": [{ "len": "$page.gear.tags" }, 1] }] },
+                       "band": { "if": { "$page.gear.weightKg": { "gte": 20 } }, "then": "heavy", "else": "light" } },
+  "children": [ "{$grams} g, {decimal:$perTag} kg a tag: {$band}" ] }
+```
+
+- The names and meanings are the server's (§7.1): `add`, `sub`, `mul`, `div`, `mod`, `round`, `min`, `max`,
+  `coalesce`, `if`, `fmt`, the text functions, `days`, `diff`, `startOf`, `endOf`, `part` and `shift` (an ISO
+  duration). A missing value stays missing.
+- `count`, `exists`, `sum`, `avg`, `min` and `max` read a list the page holds (`{ "sum": "$page.order.lines", "field": "qty" }`).
+- Inside a form, `$form.<input>` keeps them live as the person types.
+- Dates are the viewer's. What only the server can know is refused with where it belongs: rows the page
+  hasn't loaded (a read, §4.9 data sources), a new code or `random` (a workflow step), the app's code functions
+  (a procedure's answer), `$settings`.
 
 **Conditions** (`when`, `classIf`) are `"signedIn"`, `"signedOut"`, or a predicate over `$paths`
 (§7.3) with `all`, `any` and `not`:
@@ -923,7 +1150,7 @@ A literal is checked against the field's enum values or states.
 - In a form, `"record": "$form.<name>"` lets the `choice` called `<name>` pick the row the action runs
   on, such as the plan to buy.
 - `onDone: { "to": <page>, "toast": "…" }` goes to a page and shows a message after success, on a
-  button, a form or a wizard.
+  button, a form or a wizard. Both may read `$result` (`"toast": "Added {$result.name}"`).
   - Without a `toast`, the action's own wording shows: its `ui.successToast`, or the `message` a procedure
     returns (§5.4).
   - For a wizard, that is the wording of the last step that ran an action.
@@ -936,10 +1163,37 @@ A literal is checked against the field's enum values or states.
 
 A form with **no children** draws them itself: `{ "el": "form", "action": { "auth": "signIn" } }` is a whole
 sign-in form. Each input becomes a `field` — its label, hint and the right control for its type (text, long text,
-number with its bounds, money, a date, a choice of an enum's values, a switch, a card) — followed by the form's
-error and its submit button, in the app's look for fields (`design.elements.field`). An input that picks a record
-needs a `choice`, so give such a form children; a record given by `initial` is context, not asked for.
-`{ "el": "field", "name": "message", "hint": "…" }` draws one input the same way inside a form with markup.
+number with its bounds, money, a date, a choice of an enum's values, a switch, a card, a record to pick) — followed
+by the form's error and its submit button, in the app's look for fields (`design.elements.field`). An input that
+picks a record is a searchable picker (or a `choice`, for cards); a record given by `initial` is context, not asked
+for. `{ "el": "field", "name": "message", "hint": "…" }` draws one input the same way inside a form with markup.
+
+**Forms that make and change records.** `{ "el": "form", "create": "Task" }` is a whole "new task" form, and
+`{ "el": "form", "edit": "$page.task" }` one that changes the loaded task — no procedure, no block:
+- Its inputs are the entity's form fields (`ui.form`), or the ones `fields` lists. Each field is drawn by its type:
+  decimals, percents, durations, times, colours, links, tags, several choices, files and images, a point, an
+  address, JSON, markdown, rich text, a secret, and a **searchable picker** for a related record (several, for a
+  many-to-many list).
+- The server's fields are never asked: the owner a role always is (a patient booking for themselves), slugs,
+  codes, kept and worked-out values. Listing one is an error that says why. A field a role may not set (`edit`,
+  §3.2) is left out.
+- A new record starts from its fields' defaults. An edit starts from the record and sends only what changed (with
+  the version it read, for an entity with `version: true`).
+- What the server refuses shows under each field it names; a required field left empty is marked too.
+- `create` requires every required field to be asked; a picker's own condition narrows the rows it offers:
+  `{ "name": "project", "where": { "colour": ["TEAL", "AMBER"] } }` (fields and plain values; the person's own
+  access still applies).
+- A drawn field may depend on the answers: `"when"` shows it (and sends it) only while a condition holds,
+  `"requiredWhen"` makes it required only then.
+
+```jsonc
+{ "el": "form", "create": "Gear", "columns": 2,
+  "fields": [ "name", "weightKg",
+    { "name": "setupTime", "when": { "$form.weightKg": { "gte": 20 } } },
+    { "name": "manual", "requiredWhen": { "$form.weightKg": { "gte": 50 } } },
+    "tags" ],
+  "onDone": { "to": { "page": "gear", "params": { "slug": "$result.slug" } }, "toast": "Added {$result.name}" } }
+```
 
 A declined payment or a refused rule appears in the form's `error`, and the person stays on the page.
 
@@ -947,12 +1201,27 @@ A `money` input is typed in the currency's units (`180`, `1,250.50`) and held in
 `$paths` (`"query": { "checkIn": "$query.checkIn" }`, to carry a search on to a detail page); a value that is
 not set is left out of the URL.
 
-**Wizards.** `steps` holds two or more `{ "id", "title", "children", "run"?, "skip"?, "class"? }`:
+**Wizards.** `steps` holds two or more `{ "id", "title", "children", "run"?, "skip"?, "when"?, "class"? }`:
 - A step's `run` happens when the step is submitted. The wizard moves on only if it succeeds.
 - Each required input must be asked at or before the step that runs its action. A step can't be left
   until the inputs it asks for are filled, if its own action or any later step's needs them.
 - `skip: "signedIn"` skips the step for someone already signed in.
-- `header` is drawn above every step, e.g. progress from `$wizard`.
+- `when` makes a step a branch: it is taken only while its condition holds of the answers so far
+  (`{ "$form.weightKg": { "gte": 20 } }`), and isn't counted otherwise.
+- `header` is drawn above every step, e.g. progress from `$wizard` (or a `steps` element).
+- `create` / `edit` (as on a form) make the wizard save a record when its last step is done; each step then
+  lists its `fields` (drawn by the kit, with Back and Continue) instead of holding children.
+- `draft: true` keeps what was typed in this browser (per person) until the wizard is done, and says so when it
+  comes back, with a way to start over. `param: "step"` puts the step in the URL: the browser's Back steps back,
+  and a link or a reload lands on it (once the steps before it are answered).
+
+```jsonc
+{ "el": "wizard", "create": "Gear", "draft": true, "param": "step", "header": [ { "el": "steps", "variant": "bar" } ],
+  "steps": [
+    { "id": "basics", "title": "Basics", "fields": ["name", "weightKg"] },
+    { "id": "setup", "title": "Setting up", "when": { "$form.weightKg": { "gte": 20 } }, "fields": ["setupTime", "manual"] },
+    { "id": "look", "title": "Look", "fields": ["colour", "tags"] } ] }
+```
 
 ```jsonc
 { "el": "wizard", "onDone": { "to": "me", "toast": "You're in. Let's train." },
@@ -1124,12 +1393,12 @@ depend on file order. Names must be unique across files.
 | Key | Meaning |
 |---|---|
 | `action` | camelCase name. HTTP route: `POST /<app>/<entities>/:id/transition/<action>`. |
-| `from` / `to` | A state or a list of states, and the target state. |
+| `from` / `to` | A state or a list of states (`"*"`: any state), and the target state. |
 | `roles` | Who may fire it. An action whose roles are only `system` has **no HTTP route**: only other workflows (`transition` steps) and timers can fire it. |
 | `input` | Typed dialog fields (§5.2), read as `$input.<name>`. Never persisted unless a step writes them. |
 | `pre` | Preconditions (§5.3), checked inside the transaction before anything is written. |
 | `effects` | Steps (§6) that run after the state change, in the same transaction. |
-| `timeout` | `{ after, since, where? }`: fire automatically as `system` once `since` (a datetime field) plus `after` has passed, for rows in `from` that match `where`. |
+| `timeout` | Fire automatically as `system`, for rows in `from` that match `where`: `{ "after": "PT30M", "since": "placedAt" }` once that long has passed since a date field (or `createdAt`); `{ "at": "startsAt", "before": "PT1H" }` an hour before a date field (a reminder), `{ "at": "startsAt", "after": "PT2H" }` two hours after it. Durations are ISO (`P1W`, `P1M` and `P1Y` count by the calendar) or a duration setting. `where` may use `$now`, `$today` and `$settings.<key>` (§7.1). |
 | `ui` | `confirm` (confirmation text), `successToast` (the message shown after it runs), `danger` (red button), `noteLabel`. |
 
 ### 5.2 Input fields
@@ -1191,6 +1460,10 @@ rules. A disabled action is shown with its reason.
 - **Collection procedure.** Without a `subject`, a procedure is a collection action at
   `POST /<app>/actions/<kebab-name>`, e.g. `receiveStock`.
 - **Response.** The response is `{ ok: true, ...returns }`.
+- **Idempotent.** `"idempotent": true` answers a repeated `Idempotency-Key` header (a retry after a dropped
+  connection, a double click) with the first answer, plus `"replay": true`, instead of doing the work twice. The key
+  is taken before the work starts, so a second request with it while the first still runs gets 409; answers are kept
+  for a day.
 - **`charge` steps.** A procedure that contains a `charge` step instead responds with
   `{ approved, message, … }`. A declined payment is committed, not rolled back.
 - **The message after a run.** The UI shows `ui.successToast`. Without one, it shows the `message` the
@@ -1248,13 +1521,15 @@ What the generated `POST /<app>/checkout/quote` and `/place` endpoints guarantee
   "role": "CUSTOMER", "principal": "Customer", "userField": "user", "email": "email",
   "password": { "minLength": 8 },
   "fields": { "firstName": { "required": true, "max": 60, "user": "firstName" }, "lastName": { "required": true, "user": "lastName" }, "phone": {} },
-  "after": [ { "notify": { "to": "$row.user", "title": "Welcome to ShopCart!" } } ]
+  "after": [ { "notify": { "to": "$user.id", "title": "Welcome to ShopCart, {$principal.firstName}!" } } ]
 }
 ```
 
 `POST /<app>/account/register` is public. In one transaction it creates:
 - the `User` with the given role;
-- the principal row (`$row`) with the listed fields.
+- the principal row with the listed fields.
+
+In `after`, `$user` is the new User and `$principal` the new principal row (`$user.id`, `$principal.firstName`).
 
 It then signs the new user in by setting the session cookies. This is the only public write in an
 app.
@@ -1359,6 +1634,10 @@ A **function** is declared in a `kind: "code"` file and called from any expressi
 
 A module gets the transaction, the actor, its input, the record, the time, the settings and `fail`. It may import only `../../platform/code`, `zod` and its neighbours, and may not use `process`, `fetch`, `eval` or `require`: `app:check` refuses it otherwise. That catches mistakes and is not a sandbox, because a module runs inside the API. The project's compiler checks the code itself.
 
+A module writes the app's rows through `c.write`, so the entity's hooks, invariants and audit log run as for any other
+write: `await c.write.create('Payout', () => c.tx.payout.create({ data }))`, `await c.write.update('Payout', id, () => c.tx.payout.update({ where: { id }, data }))` (the record's id comes second), `c.write.updateMany`, and `await c.write.delete('Payout', id)`.
+Writing them straight through `c.tx` still works, and is reported once in the API's log, since it skips those rules.
+
 ---
 
 ### 5.11 Working together: live updates, chat and calls, files, order and links
@@ -1424,6 +1703,40 @@ cycle (409), checked one at a time so two links made together can't close one ei
 that overlap the window (a task that began last month and runs into it); a bounded window (up to 400 days) may read up
 to 500 rows, other lists 100. A relation filter takes a comma list of ids (`?taskId=a,b,c`).
 
+### 5.12 Schedules
+
+A `schedule` file holds steps the app runs by itself on a timetable, as the system, in the app's time zone:
+
+```json
+{ "kind": "schedule", "name": "dailyDigest", "every": "day at 09:00",
+  "steps": [ { "forEach": { "entity": "Task", "where": { "dueOn": { "lt": "$today" }, "state": ["OPEN"] } }, "as": "t",
+               "do": [ { "notify": { "to": "$t.owner", "title": "{$t.title} is overdue" } } ] } ] }
+```
+
+- `every`: `"day at 09:00"`, `"hour"`, `"hour at :15"`, `"15 minutes"`, `"week on mon at 08:30"`, `"month on 1 at 06:00"`,
+  or a five-part cron (`"0 9 * * 1-5"`).
+- Each due time runs **once**, even with several servers. One missed while the app was down runs when it starts (the
+  latest only); a schedule never runs for times before it existed.
+- In tests, `POST /platform/test/work { "asOf": "<iso>" }` runs every due schedule, timer, email and job at that moment.
+
+### 5.13 Background jobs
+
+A `job` file is work too long for one request — recalculating thousands of rows, a bulk change — walked in the
+background a batch at a time, each batch its own transaction, its progress readable as it goes:
+
+```json
+{ "kind": "job", "name": "tidySupplies", "label": "Tidy supplies", "roles": "ADMIN",
+  "input": { "prefix": { "type": "string", "required": true } },
+  "each": { "entity": "Supply", "where": { "name": { "startsWith": "$input.prefix" } } }, "as": "item", "batch": 100,
+  "do": [ { "set": { "name": { "upper": "$item.name" } } } ] }
+```
+
+- Start one with an `enqueue` step (§6), inside the write that asks for it, or `POST /jobs/<name>` (its `roles`).
+- `GET /jobs/<id>` says how far it is (`queued`, `running`, `done`, `failed`; done of total); `GET /jobs` lists the
+  caller's own. A failure keeps what earlier batches did and says why it stopped.
+- `do` runs for each row as `$<as>` (`$item` by default); a `set` there writes that row. Every row's work goes
+  through its entity's rules, like any write.
+
 ---
 
 ## 6. Steps
@@ -1440,10 +1753,16 @@ the caller's database transaction.
 | `adjust` | `{ "adjust": "Model", "id": expr, "field": "stockOnHand", "by": expr, "min": 0, "max": expr?, "message": "…", "as": "alias"? }` | Guarded atomic increment or decrement. If the result would leave `[min, max]`, nothing is written and 409 is returned. `$alias.before` / `$alias.after` hold the values. |
 | `create` | `{ "create": "Model", "data": { … }, "as": "alias"? }` | Create a row. Numbering is applied. A workflow subject starts in its initial state with a history entry. |
 | `find` | `{ "find": "Model", "id"?: expr, "where"?: <entity predicate>, "orderBy"?: "field:desc", "as": "alias", "require"?: false, "message"?: "…" }` | Load one row into an alias. A missing row stops with a 409 and `message`, unless `"require": false` or a later step tests the alias with `isNull` (then it is simply empty). |
-| `each` | `{ "each": "$row.lines" \| "$input.lines", "as": "line", "do": [ … ] }` | Loop over a child list or a `lines` input. Capped at 200 items. |
+| `each` | `{ "each": "$row.lines" \| "$input.lines", "as": "line", "do": [ … ] }` | Loop over a child list or a `lines` input (every item; keep such lists small). |
 | `if` | `{ "if": <predicate>, "then": [ … ], "else": [ … ] }` | Branch. |
 | `transition` | `{ "transition": { "workflow": "paymentFlow", "action": "refund", "target": "$payment.id" \| "targets": "$row.payments", "when": ["CAPTURED"], "where"?: …, "note"?: "…", "input"?: { … }, "require"?: true } }` | Fire another workflow's action on related rows in the **same transaction**. It runs that action's full pipeline: pre, effects and history, with `cause` set. `when` skips rows in other states. `require` makes a skip an error. |
-| `notify` | `{ "notify": { "to": "$row.customer.user" \| { "roles": ["SUPPORT"] } \| [ … ], "title": "<template>", "body"?: "<template>", "link"?: "<page id or path>", "kind"?: "approvals" } }` | In-app notification. The link opens that page for the subject record. |
+| `notify` | `{ "notify": { "to": "$row.customer.user" \| { "roles": ["SUPPORT"] } \| [ … ], "title": "<template>", "body"?: "<template>", "link"?: "<page id or path>", "kind"?: "approvals", "channels"?: ["app", "email"] } }` | In-app notification. The link opens that page for the subject record. With `"email"` in `channels` it is emailed too (§3.4). A role's notification reaches only the people of that role who may read the record. |
+| `email` | `{ "email": { "to": "$row.customer.user" \| "$input.email" \| [ … ], "template": "confirmed", "data"?: { "name": "$row.name", … } } }` | An email from `backend.emails` (§3.4) through the Outbox, to a user id or an address. |
+| `forEach` | `{ "forEach": { "entity": "Invoice", "where"?: <entity predicate>, "orderBy"?: "dueOn:asc", "limit"?: 100 }, "as": "inv", "do": [ … ] }` | Every row a query finds (at most `limit`, 1000), one at a time. For more, use a job (§5.13). |
+| `delete` | `{ "delete": "$inv" }`, `{ "delete": "Tag", "id": expr }` | Remove a row, through its rules. |
+| `upsert` | `{ "upsert": "Tag", "where": { "name": "$input.name" }, "data": { … }, "as"?: "tag" }` | The row matching `where` changed by `data`, or, when there is none, one made from `where`'s plain values and `data`. |
+| `stop` | `{ "stop": true }` | Nothing after it runs; what ran stays done. A procedure still answers, from what is known there. |
+| `enqueue` | `{ "enqueue": { "job": "tidySupplies", "input"?: { … } }, "as"?: "jobId" }` | Start a background job (§5.13) once this write commits; `as` holds its id. |
 | `aggregate` | `{ "aggregate": { "entity": "Product", "id": "$row.product", "set": { "ratingAvg": { "fn": "avg", "of": "Review.rating", "via": "product", "where": { "state": ["PUBLISHED"] }, "scale": 10 } } } }` | Recompute `count`, `sum`, `avg`, `min` or `max` over a relation into a field. `of` is `Child.field` (`Child` alone for `count`); `via` is the child's relation back to the parent. `scale` stores `avg × scale` as an integer. |
 | `charge` | `{ "charge": { "amount": "$row.amountCents", "card": "$input.card", "reference": expr?, "onSuccess": [ … ], "onFailure": [ … ] } }` | Call the payment gateway. `$charge.reference`, `.brand`, `.last4`, `.message` and `.code` are available in both branches. |
 | `dispatch` | `{ "dispatch": { "quote": { "tier", "pickupLat", "pickupLng", "dropoffLat", "dropoffLng" } }, "as"?: "q" }` | What a trip costs, worked out on the server (§5.9). Binds `$q.fareCents`, `$q.distanceM` and `$q.durationS`. |
@@ -1463,15 +1782,16 @@ optionality) and compiled to TypeScript.
 
 | Path | Available in | Value |
 |---|---|---|
-| `$row.<field>` | transitions, row procedures, hooks, invariants, registration `after` | The subject row. A relation field gives the related id. |
-| `$row.<relation>.<field>` | same | One hop through a relation, e.g. `$row.customer.email`. Two hops are an error: re-root with a `find` step. |
+| `$row.<field>` | transitions, row procedures, hooks, invariants | The subject row. A relation field gives the related id. (In a registration `after`: `$user` and `$principal`.) |
+| `$row.<relation>.<field>` | same | Through relations, up to four of them: `$row.customer.email`, `$row.patient.clinic.name`. Each hop is one read. A deeper path is an error: re-root it with a `find` step. A `where` key may nest the same way (`"patient.clinic.city": "Leeds"`). |
 | `$row.<inverse>` | `each`, `aggregate`, `targets`, `lines.from` | A child list. It may only be the last segment. |
 | `$input.<name>` | transitions and procedures with `input` | A dialog value. Inside `each` over a `lines` input, `$<as>.item` is the picked row id and `$<as>.quantity` the quantity. |
 | `$note` | transitions | The note given with the action. |
 | `$actor.id`, `$actor.role` | everywhere | The caller. Timers run as `system`. |
 | `$actor.<principal>` | everywhere | The caller's principal row, e.g. `$actor.customer`. |
 | `$now` | everywhere | The current time from the platform clock, which tests can shift. |
-| `$settings.<key>` | everywhere | A setting. |
+| `$settings.<key>` | everywhere | A setting (an `editable` one as it is now). |
+| `$now±<ISO>`, `$today` | fixed conditions: `publicWhere`, `rows`, a timeout's `where`, a report's or a read's `where` | The moment it is read, shifted: `{ "dueAt": { "gte": "$now-P365D" } }`, `{ "startsOn": "$today" }` (the app's today). `$settings.<key>` and `$actor.id` work there too. |
 | `$<alias>…` | after the step that defined it | Rows from `create` / `find` / `adjust` (`as`), `each` loop variables, and `$charge` inside a charge branch. |
 | `$order`, `$line`, `$variant`, `$payment` | checkout `onLine`, `after`, `line.snapshot` | The capability's rows. |
 
@@ -1487,12 +1807,33 @@ optionality) and compiled to TypeScript.
 { "if": { "$b.state": "WAITLISTED" }, "then": a, "else": b } // a or b, by a predicate (§7.3)
 { "fmt": "Order {orderNumber} — {money:totalCents}" }       // a string template (§7.4)
 { "lit": <any JSON> }                                       // a literal that would otherwise look like an expression
+
+// over a child list or a many-to-many list (a task's `dependsOn`), optionally only the rows matching `where`
+{ "count": "$row.lines" }   { "count": "$row.tasks", "where": { "state": ["OPEN"] } }   { "exists": "$row.notes" }
+{ "sum": "$row.lines", "field": "qty" }   { "avg": …, "field": … }   { "min": …, "field": … }   { "max": …, "field": … }
+
+// text
+{ "upper": a }  { "lower": a }  { "trim": a }  { "len": a }  { "slugify": a }  { "concat": [a, b, …] }
+{ "slice": [a, start, end?] }  { "replace": [a, find, by] }  { "pad": [a, length, char?] }    // pad: 7 → "007"
+
+// numbers (decimals keep their places)
+{ "div": [a, b] }  { "mod": [a, b] }  { "abs": a }  { "round": [a, places?] }  { "floor": a }  { "ceil": a }
+{ "random": [min, max] }  { "uuid": true }  { "code": 6 }                                      // a code: no 0/O, 1/I
+
+// dates, in the app's time zone
+{ "startOf": ["$now", "month"] }  { "endOf": [a, "week"] }       // day, week, month, quarter, year
+{ "part": [a, "weekday"] }        // year, month, day, weekday (Monday 1 … Sunday 7), hour, minute
+{ "diff": [a, b, "months"] }      // whole minutes, hours, days, weeks, months or years from a to b
+
+// a quiz's points: the answers given (json) marked against a built form's right answers (a form field)
+{ "score": ["$row.quiz.form", "$row.answers"] }   // as a computed int field: "score": { "computed": { "score": … }, "type": "int" }
 ```
 
 A plain value (`5`, `"CARD"`, `true`, `null`) is a literal. A string starting with `$` is a path.
 
 - **`shift` with data.** `days`, `hours` and `minutes` are whole-number expressions; a null amount counts
-  as zero.
+  as zero. `P1M` and `P1Y` shift by the calendar (the 31st plus a month is the 30th), in the app's time zone.
+- **A missing value stays missing:** text, number and date functions give null for null.
 - **`if`** takes an absolute predicate. Both branches must give the same type, except that int and
   money, date and datetime, and text and enum mix. Enum literals in either branch are checked against
   the field they are assigned to.
@@ -1512,8 +1853,8 @@ A predicate is an object whose keys are AND-ed:
   "any": [ { "$input.restock": true }, { "not": { "$row.reason": "DEFECTIVE" } } ] }
 ```
 
-- **Operators:** `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `nin`, `isNull`. Combinators: `all`,
-  `any`, `not`.
+- **Operators:** `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `nin`, `isNull`, and for text `contains`,
+  `startsWith`, `endsWith`. Combinators: `all`, `any`, `not`.
 - **Absolute predicates** have keys that are `$paths`. They are used by `assert`, `if`,
   `pre.where` and invariants.
 - **Entity-relative predicates** have keys that are field names of the target entity. They are
@@ -1532,7 +1873,8 @@ Templates are used by notification `title` and `body`, page `title`, and `fmt`.
 |---|---|
 | `{field}` | A field of `$row`, or of the row the block shows. |
 | `{$path}` | Any path. On pages, `$page.<load>.<field>` and `$param.<name>`. |
-| `{money:x}`, `{date:x}`, `{datetime:x}` | Formatted with the app's currency and locale. |
+| `{money:x}`, `{date:x}`, `{datetime:x}` | Formatted with the app's currency and locale; dates and times in the app's time zone (§2). |
+| `{decimal:x}`, `{percent:x}`, `{duration:x}`, `{clock:x}`, `{relative:x}`, `{number:x}` | A number with its places, a percent, seconds as "1 h 30 min", a time of day, "in 3 days", a grouped number. |
 | `{plural:x\|# night\|# nights}` | The form for the count, by the app's locale; `#` is the number. |
 
 ---
@@ -1557,7 +1899,21 @@ Templates are used by notification `title` and `body`, page `title`, and `fmt`.
 transaction.
 - Its history row records `cause` (e.g. `paymentFlow.capture:<paymentId>`), so the timeline shows
   why something happened.
-- The validator rejects trigger cycles, and the runtime caps nesting at depth 4.
+- The validator rejects trigger cycles, and the runtime caps nesting at depth 6.
+
+**Rules hold whoever writes.** Every write of an app's rows goes through the write gateway (§3.3, "The order of a
+write"): a CRUD call, a step, a transition, a procedure, a sign-up, checkout, dispatch, a code module.
+
+**Accounts.** A signed-in request is checked against the account as it is now (a short cache keeps it cheap). A
+deactivated account gets 401, and so does a changed role, so the web app refreshes its session, which carries the new
+role, and tries again. Changes count on the next request, not when the 15-minute token runs out.
+
+**Protections** (every API, no setup):
+- security headers on every answer (`X-Content-Type-Options`, `X-Frame-Options`, a strict `Referrer-Policy`);
+- a request budget per address and minute: sign-in and sign-up 30, visitors' writes 60, the rest 3000.
+  `APP_RATE=off` turns it off; the test harness does, since a test run signs up many people at once;
+- five wrong passwords for one email lock it for 15 minutes, whoever tries (`APP_LOCKOUT=off`).
+  A 429 answer says when to try again (`Retry-After`).
 
 **Timers.** A scheduler inside the API fires due timeouts as `system`. A double fire is harmless,
 because the compare-and-set write rejects it.
@@ -1667,8 +2023,8 @@ therefore went through the real workflows, rules and notifications.
 | `do` | What to do (see the next table). |
 | `on` | The target record: `$alias[.path]`, or `Entity:field=value`. |
 | `with` | The request body. A procedure's `lines` input can be given by `sku`. A date or datetime input may be relative, in the catalog's syntax (`"now+1d@10:00"`), counted from the step's own time: in a step at `-3d`, that is 10:00 two days ago. |
-| `each` | The same step once per item, each item's values over `with`: `{ "do": "create:ListingPhoto", "as": "marta@example.com", "with": { "listingId": "$loft.id" }, "each": [ { "url": "unsplash:…", "caption": "The window seat" }, { "url": "unsplash:…", "caption": "The kitchen" } ] }`. A listing's photos or a host's rooms are one step, not one per row. It can't `save`. |
-| `save` | Keep the response as `$alias` for later steps. Aliases are scenario-local. |
+| `each` | The same step once per item, each item's values over `with`: `{ "do": "create:ListingPhoto", "as": "marta@example.com", "with": { "listingId": "$loft.id" }, "each": [ { "url": "unsplash:…", "caption": "The window seat" }, { "url": "unsplash:…", "caption": "The kitchen" } ] }`. A listing's photos or a host's rooms are one step, not one per row. An item's `at`, `as`, `on` and `save` set that run's own (several guests sign up, each at their own time and saved under their own name); the step itself can't `save`. |
+| `save` | Keep the response as `$alias` for later steps, in this scenario and the ones after it. On a resumed replay, a later scenario that names an alias saved by one that already ran says so: replay on a fresh database, or name the row by a key (`Entity:field=value`). |
 | `expect` | The expected HTTP status. The default is any 2xx. |
 
 **Values of `do`**

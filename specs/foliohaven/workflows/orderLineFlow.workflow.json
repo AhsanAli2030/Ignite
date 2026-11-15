@@ -1,0 +1,30 @@
+{"kind": "stateMachine", "name": "orderLineFlow", "label": "Order line", "subject": "OrderLine", "initial": "ACTIVE", "states": ["ACTIVE", "REFUNDED_OUT_OF_STOCK"], "final": ["REFUNDED_OUT_OF_STOCK"], "transitions": [
+  {
+    "action": "refundLine",
+    "label": "Refund out-of-stock line",
+    "from": "ACTIVE",
+    "to": "REFUNDED_OUT_OF_STOCK",
+    "roles": "BOOKSELLER|OWNER",
+    "pre": {"requireNote": "Which copy is missing?", "where": [
+      {"test": {"$row.order.state": ["PLACED", "PACKED"]}, "message": "Only lines of orders that are Placed or Packed can be refunded."}
+    ]},
+    "effects": [
+      {"set": {"refundNote": "$note", "refundedAt": "$now"}},
+      {"find": "Order", "id": "$row.order", "as": "o"},
+      {
+        "set": {"refundedTotal": {
+          "add": [{"coalesce": ["$o.refundedTotal", 0]}, {"mul": ["$row.quantity", "$row.unitPrice"]}]
+        }},
+        "on": "$o"
+      },
+      {"notify": {
+        "to": "$o.customer.user",
+        "title": "A book in order {$o.orderNumber} is out of stock and was refunded",
+        "body": "{$note}",
+        "kind": "orders"
+      }}
+    ],
+    "ui": {"confirm": "Refund this line?", "danger": true},
+    "implements": ["R11", "R12"]
+  }
+]}

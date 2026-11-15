@@ -1,0 +1,144 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment",
+  "subject": "Appointment",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "CHECKED_IN", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {"action": "checkIn", "label": "Check in", "from": ["BOOKED"], "to": "CHECKED_IN", "roles": "FRONT_DESK|THERAPIST", "effects": [
+      {"if": {"$row.visitType": "FIRST_VISIT"}, "then": [
+        {"find": "ConsentForm", "where": {"patient": "$row.patient", "agreedToTreatment": true}, "as": "consent", "require": false},
+        {"assert": {"$consent.id": {"isNull": false}}, "message": "The patient must sign the consent form before a first session."}
+      ]}
+    ]},
+    {"action": "complete", "label": "Complete session", "from": ["CHECKED_IN"], "to": "COMPLETED", "roles": "THERAPIST", "pre": {
+      "exists": [
+        {"entity": "SessionNote", "where": {"appointment": "$row.id", "painScore": {"gte": 0, "lte": 10}}, "message": "Save a session note with a treatment summary and a pain score (0-10) first."}
+      ]
+    }},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["BOOKED"],
+      "to": "CANCELLED",
+      "roles": "PATIENT|FRONT_DESK|OWNER",
+      "pre": {"requireNote": "Why is this session being cancelled?"},
+      "effects": [
+        {"if": {"$row.startsAt": {"lte": {"shift": ["$now", "P1D"]}}}, "then": [
+          {"assert": {"$actor.role": {"ne": "PATIENT"}}, "message": "Sessions can't be cancelled online within 24 hours of the start. Please call the clinic."},
+          {"set": {"lateCancellation": true}}
+        ]},
+        {"set": {"cancelNote": "$note", "slotKey": null}},
+        {"notify": {
+          "to": {"roles": ["FRONT_DESK"]},
+          "title": "Session cancelled: {date:startsAt}",
+          "link": "appointmentDetail",
+          "kind": "bookings"
+        }},
+        {"notify": {
+          "to": "$row.therapist.user",
+          "title": "Session cancelled: {date:startsAt}",
+          "link": "appointmentDetail",
+          "kind": "bookings"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this session?", "danger": true}
+    },
+    {"action": "markNoShow", "label": "Mark no-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "FRONT_DESK|THERAPIST|OWNER", "effects": [{"set": {"slotKey": null}}], "ui": {"confirm": "Mark this patient as a no-show?", "danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "bookSession",
+      "label": "Book a session",
+      "roles": "PATIENT|FRONT_DESK",
+      "input": {"patient": {"type": "ref", "entity": "PatientProfile", "label": "Patient"}, "therapist": {"type": "ref", "entity": "Therapist", "required": true, "label": "Therapist"}, "startsAt": {"type": "datetime", "required": true, "label": "Starts"}, "visitType": {"type": "enumOf", "of": "Appointment.visitType", "required": true, "label": "Visit type"}, "bookedVia": {"type": "enumOf", "of": "Appointment.bookedVia", "label": "Booked via", "default": "ONLINE"}, "reason": {
+        "type": "text",
+        "label": "Reason for visit"
+      }},
+      "pre": {"where": [
+        {"test": {"$input.startsAt": {"gt": "$now"}}, "message": "Pick a time in the future."},
+        {"test": {"any": [{"$actor.role": "PATIENT"}, {"$input.patient": {"isNull": false}}]}, "message": "Choose the patient.", "status": 400}
+      ]},
+      "steps": [
+        {
+          "find": "PatientProfile",
+          "id": {"if": {"$actor.role": "PATIENT"}, "then": "$actor.patientProfile.id", "else": "$input.patient"},
+          "as": "pp"
+        },
+        {"if": {"$input.visitType": "FIRST_VISIT"}, "then": [
+          {"find": "ConsentForm", "where": {"patient": "$pp.id", "agreedToTreatment": true}, "as": "consent", "require": false},
+          {"assert": {"$consent.id": {"isNull": false}}, "message": "A new patient must sign the consent form before booking a first session."}
+        ]},
+        {
+          "find": "Appointment",
+          "where": {
+            "therapist": "$input.therapist",
+            "state": ["BOOKED", "CHECKED_IN"],
+            "startsAt": {"lt": {
+              "shift": [
+                "$input.startsAt",
+                {"minutes": {"if": {"$input.visitType": "FIRST_VISIT"}, "then": 45, "else": 30}}
+              ]
+            }},
+            "endsAt": {"gt": "$input.startsAt"}
+          },
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash.id": {"isNull": true}}, "message": "That therapist already has a session at that time."},
+        {
+          "create": "Appointment",
+          "data": {
+            "patient": "$pp.id",
+            "therapist": "$input.therapist",
+            "startsAt": "$input.startsAt",
+            "endsAt": {"shift": [
+              "$input.startsAt",
+              {"minutes": {"if": {"$input.visitType": "FIRST_VISIT"}, "then": 45, "else": 30}}
+            ]},
+            "slotKey": {"concat": ["$input.therapist", "|", "$input.startsAt"]},
+            "bookedVia": {"if": {"$actor.role": "PATIENT"}, "then": "ONLINE", "else": {"coalesce": ["$input.bookedVia", "PHONE"]}},
+            "reason": "$input.reason",
+            "visitType": "$input.visitType"
+          },
+          "as": "appt"
+        },
+        {"find": "Therapist", "id": "$input.therapist", "as": "th"},
+        {"notify": {
+          "to": {"roles": ["FRONT_DESK"]},
+          "title": "New booking: {$pp.fullName}, {datetime:$input.startsAt}",
+          "link": "appointmentDetail",
+          "kind": "bookings"
+        }},
+        {"notify": {
+          "to": "$th.user",
+          "title": "New booking: {$pp.fullName}, {datetime:$input.startsAt}",
+          "link": "appointmentDetail",
+          "kind": "bookings"
+        }}
+      ],
+      "returns": {"id": "$appt.id", "message": "Session booked."}
+    },
+    {
+      "name": "requestSeries",
+      "label": "Request a series",
+      "roles": "THERAPIST|FRONT_DESK",
+      "input": {"patient": {"type": "ref", "entity": "PatientProfile", "required": true, "label": "Patient"}, "therapist": {"type": "ref", "entity": "Therapist", "required": true, "label": "Therapist"}, "weekdays": {"type": "string", "required": true, "label": "Repeat on (e.g. Monday, Thursday)"}, "startTime": {"type": "string", "required": true, "label": "Start time"}, "weeks": {"type": "int", "required": true, "min": 1, "max": 26, "label": "Number of weeks"}, "visitType": {
+        "type": "enumOf",
+        "of": "AppointmentSeries.visitType",
+        "required": true,
+        "label": "Visit type"
+      }},
+      "steps": [
+        {
+          "create": "AppointmentSeries",
+          "data": {"patient": "$input.patient", "therapist": "$input.therapist", "weekdays": "$input.weekdays", "startTime": "$input.startTime", "weeks": "$input.weeks", "visitType": "$input.visitType", "skippedCount": 0},
+          "as": "s"
+        }
+      ],
+      "returns": {"id": "$s.id", "message": "Series saved. Its sessions are not created automatically; book each with Book a session."}
+    }
+  ]
+}

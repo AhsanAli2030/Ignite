@@ -1,0 +1,428 @@
+{
+  "gaps": [
+    {
+      "need": "Public no-sign-in actions: casting a song vote from the vote link (R14, R16, R17, R26), and the vendor schedule link (R3)",
+      "why": "Procedures need a signed-in role; the only public write is registration. A public read (schedule by code) belongs to views, not workflows.",
+      "closest": "No castVote procedure. Planner and couple can manage song choices; the public pages must be built as views, if they can be."
+    },
+    {
+      "need": "CSV guest import (R19, R20), weekly planner summary (R30), payment-due alerts (R28)",
+      "why": "Steps can't parse an uploaded spreadsheet. Timers only fire state-machine moves, and budget lines have no lifecycle. There is no weekly schedule or digest step.",
+      "closest": "addGuest adds guests one at a time, as INVITED and unseated. No weekly or payment-due notices."
+    },
+    {
+      "need": "Test C2: Couple never sees vendor price or margin",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C5: Vendor opens the schedule link",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C6: Wrong schedule code shows nothing",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C7: Countdown 90 days out",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C8: Countdown on the wedding day",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C9: Checklist progress 12 of 40",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C11: Reordering the running order",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C12: Declined guest leaves their table",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C15: Ninth guest on a table of 8 is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: Last seat can be filled",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C18: Table seats cannot drop below those seated",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C19: Guest votes for a first-dance song",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C20: Second vote by the same guest is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: Vote bars reflect the votes",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C22: Vote across weddings is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Planner imports a guest spreadsheet",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: Import row with no name is not added",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Overdue task",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Wedding 30 days out with unfinished tasks",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: Vendor payment coming due",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C33: Weekly planner summary",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C34: Budget split by category",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C37: Couple adds a pin and a song choice",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C38: Planner dashboard",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C40: Planner's new budget line shows to the couple without approval",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 17,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 1839,
+        "error": "ADMIN GET weddings: expected 403, got 404"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list Guest: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/guests?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Guest: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/guests?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C3",
+        "name": "Line passed through at cost has zero margin",
+        "ok": false,
+        "ms": 15,
+        "error": "bad target \"seed-budget-item-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C25",
+        "name": "Couple types in a guest",
+        "ok": false,
+        "ms": 56,
+        "error": "step 3 (GET /vowboard/guests/cmwgyppwi0000zsr901wc4rdv): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/guests/cmwgyppwi0000zsr901wc4rdv\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C4",
+        "name": "Estimate used until the actual is recorded",
+        "ok": false,
+        "ms": 10,
+        "error": "bad target \"seed-budget-item-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C26",
+        "name": "Couple cannot import or open vendors",
+        "ok": true,
+        "ms": 8
+      },
+      {
+        "id": "C10",
+        "name": "Couple cannot add or edit budget lines",
+        "ok": false,
+        "ms": 8,
+        "error": "bad target \"seed-budget-item-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C27",
+        "name": "Task moves and reopening",
+        "ok": false,
+        "ms": 11,
+        "error": "find Task:title=Confirm final guest numbers with caterer: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/tasks?q=Confirm%20final%20guest%20numbers%20with%20caterer&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C13",
+        "name": "Couple updates an RSVP",
+        "ok": false,
+        "ms": 34,
+        "error": "step 3 (GET /vowboard/guests/cmwgyppyu0002zsr9651zw9pr): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/guests/cmwgyppyu0002zsr9651zw9pr\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C14",
+        "name": "Couple cannot touch another wedding's guests",
+        "ok": false,
+        "ms": 74,
+        "error": "step 4 (GET /vowboard/guests/cmwgypq0s0006zsr9jk8tpxnh): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/guests/cmwgypq0s0006zsr9jk8tpxnh\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C28",
+        "name": "Planner completes and archives a wedding",
+        "ok": false,
+        "ms": 46,
+        "error": "step 4 (GET /vowboard/weddings/cmwgypq1t0008zsr9fbn25t4h): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/weddings/cmwgypq1t0008zsr9fbn25t4h\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C32",
+        "name": "Task assigned to the couple",
+        "ok": false,
+        "ms": 6,
+        "error": "find Task:title=Send save-the-dates: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/tasks?q=Send%20save-the-dates&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C17",
+        "name": "Declined or other-wedding seating is refused",
+        "ok": false,
+        "ms": 4,
+        "error": "find SeatingTable:name=Peony: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/seating-tables?q=Peony&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C35",
+        "name": "Negative amounts are refused",
+        "ok": false,
+        "ms": 3,
+        "error": "find BudgetItem:description=Venue hire deposit: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/budget-items?q=Venue%20hire%20deposit&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C36",
+        "name": "Couple cannot manage schedule items or weddings",
+        "ok": false,
+        "ms": 6,
+        "error": "find ScheduleItem:title=Groom and groomsmen arrive: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/schedule-items?q=Groom%20and%20groomsmen%20arrive&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C39",
+        "name": "New wedding gets its link codes",
+        "ok": false,
+        "ms": 58,
+        "error": "step 3 (GET /vowboard/weddings/cmwgypq3p000bzsr9r7wewsa4): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/weddings/cmwgypq3p000bzsr9r7wewsa4\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C1",
+        "name": "Couple sees only their own wedding",
+        "ok": false,
+        "ms": 5,
+        "error": "bad target \"seed-task-1\" (expected $alias or Entity:field=value)"
+      }
+    ]
+  },
+  "at": "2026-11-14T22:13:38.228Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: ADMIN GET weddings: expected 403, got 404"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Guest: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/guests?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Guest: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/guests?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Line passed through at cost has zero margin\" failed: bad target \"seed-budget-item-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Couple types in a guest\" failed: step 3 (GET /vowboard/guests/cmwgyppwi0000zsr901wc4rdv): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/guests/cmwgyppwi0000zsr901wc4rdv\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Estimate used until the actual is recorded\" failed: bad target \"seed-budget-item-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Couple cannot add or edit budget lines\" failed: bad target \"seed-budget-item-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Task moves and reopening\" failed: find Task:title=Confirm final guest numbers with caterer: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/tasks?q=Confirm%20final%20guest%20numbers%20with%20caterer&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Couple updates an RSVP\" failed: step 3 (GET /vowboard/guests/cmwgyppyu0002zsr9651zw9pr): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/guests/cmwgyppyu0002zsr9651zw9pr\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Couple cannot touch another wedding's guests\" failed: step 4 (GET /vowboard/guests/cmwgypq0s0006zsr9jk8tpxnh): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/guests/cmwgypq0s0006zsr9jk8tpxnh\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C28",
+      "message": "The test \"Planner completes and archives a wedding\" failed: step 4 (GET /vowboard/weddings/cmwgypq1t0008zsr9fbn25t4h): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/weddings/cmwgypq1t0008zsr9fbn25t4h\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"Task assigned to the couple\" failed: find Task:title=Send save-the-dates: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/tasks?q=Send%20save-the-dates&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Declined or other-wedding seating is refused\" failed: find SeatingTable:name=Peony: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/seating-tables?q=Peony&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C35",
+      "message": "The test \"Negative amounts are refused\" failed: find BudgetItem:description=Venue hire deposit: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/budget-items?q=Venue%20hire%20deposit&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C36",
+      "message": "The test \"Couple cannot manage schedule items or weddings\" failed: find ScheduleItem:title=Groom and groomsmen arrive: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/schedule-items?q=Groom%20and%20groomsmen%20arrive&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C39",
+      "message": "The test \"New wedding gets its link codes\" failed: step 3 (GET /vowboard/weddings/cmwgypq3p000bzsr9r7wewsa4): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/vowboard/weddings/cmwgypq3p000bzsr9r7wewsa4\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Couple sees only their own wedding\" failed: bad target \"seed-task-1\" (expected $alias or Entity:field=value)"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "vowboard",
+    "database": "vowboard_proof_mwh08rig",
+    "passed": 0,
+    "failed": 5,
+    "results": [
+      {
+        "id": "C25",
+        "name": "Couple types in a guest",
+        "ok": false,
+        "ms": 29187,
+        "error": "addGuest (form on /our-wedding/guests): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". The page says: Wedding is required. At /our-wedding/guests, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/addGuest-mwh0a3sv.png"
+      },
+      {
+        "id": "C13",
+        "name": "Couple updates an RSVP",
+        "ok": false,
+        "ms": 27171,
+        "error": "addGuest (form on /our-wedding/guests): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". The page says: Wedding is required. At /our-wedding/guests, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/addGuest-mwh0aouw.png"
+      },
+      {
+        "id": "C28",
+        "name": "Planner completes and archives a wedding",
+        "ok": false,
+        "ms": 404,
+        "error": "no page offers \"createWedding\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C32",
+        "name": "Task assigned to the couple",
+        "ok": false,
+        "ms": 126,
+        "error": "no page offers \"assignTask\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C39",
+        "name": "New wedding gets its link codes",
+        "ok": false,
+        "ms": 27,
+        "error": "no page offers \"createWedding\" to this person: the screens can't do what the API can"
+      }
+    ]
+  }
+}

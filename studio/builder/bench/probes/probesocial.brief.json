@@ -1,0 +1,308 @@
+{
+ "app": {
+  "name": "Circlet",
+  "slug": "probesocial",
+  "oneLiner": "A small social network: people post photos and text, follow each other, like and comment, and see a feed of people they follow.",
+  "audience": "Members of a hobby community",
+  "locale": "en-GB",
+  "currency": "USD",
+  "timezone": "Europe/London"
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "Social network",
+  "scale": "Small to start",
+  "today": "Spreadsheets and email",
+  "goals": "A friendly feed of posts from people you follow",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "roles": [
+  {
+   "key": "member",
+   "label": "Member",
+   "description": "Posts, follows and comments",
+   "staff": false,
+   "landsOn": "feed"
+  },
+  {
+   "key": "moderator",
+   "label": "Moderator",
+   "description": "Removes reported posts",
+   "staff": true,
+   "landsOn": "reports"
+  }
+ ],
+ "records": [
+  {
+   "key": "post",
+   "label": "Post",
+   "description": "A photo or text post",
+   "fields": [
+    {
+     "key": "text",
+     "label": "Text",
+     "type": "longText",
+     "required": true
+    },
+    {
+     "key": "photo",
+     "label": "Photo",
+     "type": "image",
+     "required": false
+    }
+   ],
+   "ownedBy": "member"
+  },
+  {
+   "key": "profile",
+   "label": "Profile",
+   "description": "A member's public profile",
+   "fields": [
+    {
+     "key": "handle",
+     "label": "Handle",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "bio",
+     "label": "Bio",
+     "type": "longText",
+     "required": false
+    },
+    {
+     "key": "avatar",
+     "label": "Avatar",
+     "type": "image",
+     "required": false
+    }
+   ],
+   "ownedBy": "member"
+  },
+  {
+   "key": "follow",
+   "label": "Follow",
+   "description": "One member following another",
+   "fields": [
+    {
+     "key": "follows",
+     "label": "Follows",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "profile",
+      "many": false
+     }
+    }
+   ],
+   "ownedBy": "member"
+  },
+  {
+   "key": "like",
+   "label": "Like",
+   "description": "A like on a post",
+   "fields": [
+    {
+     "key": "post",
+     "label": "Post",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "post",
+      "many": false
+     }
+    }
+   ]
+  },
+  {
+   "key": "comment",
+   "label": "Comment",
+   "description": "A comment on a post",
+   "fields": [
+    {
+     "key": "text",
+     "label": "Text",
+     "type": "longText",
+     "required": true
+    },
+    {
+     "key": "post",
+     "label": "Post",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "post",
+      "many": false
+     }
+    }
+   ]
+  },
+  {
+   "key": "report",
+   "label": "Report",
+   "description": "A report of a bad post",
+   "fields": [
+    {
+     "key": "post",
+     "label": "Post",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "post",
+      "many": false
+     }
+    },
+    {
+     "key": "reason",
+     "label": "Reason",
+     "type": "text",
+     "required": true
+    }
+   ]
+  }
+ ],
+ "lifecycles": [
+  {
+   "record": "report",
+   "states": [
+    {
+     "key": "OPEN",
+     "label": "Open"
+    },
+    {
+     "key": "REMOVED",
+     "label": "Post removed",
+     "final": true
+    },
+    {
+     "key": "DISMISSED",
+     "label": "Dismissed",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "remove",
+     "label": "Remove post",
+     "from": [
+      "OPEN"
+     ],
+     "to": "REMOVED",
+     "roles": [
+      "moderator"
+     ]
+    },
+    {
+     "key": "dismiss",
+     "label": "Dismiss",
+     "from": [
+      "OPEN"
+     ],
+     "to": "DISMISSED",
+     "roles": [
+      "moderator"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "text": "The feed shows posts from people I follow, newest first, with infinite scroll.",
+   "kind": "computation"
+  },
+  {
+   "text": "Members follow other members; profiles show follower and following counts.",
+   "kind": "computation"
+  },
+  {
+   "text": "Typing @name in a comment mentions that member and notifies them.",
+   "kind": "automation"
+  },
+  {
+   "text": "Hashtags in a post link to a page of all posts with that tag.",
+   "kind": "computation"
+  },
+  {
+   "text": "Members' posts are public to everyone signed in.",
+   "kind": "permission"
+  }
+ ],
+ "screens": [
+  {
+   "key": "feed",
+   "title": "Feed",
+   "roles": [
+    "member"
+   ],
+   "purpose": "Posts from people I follow",
+   "kind": "list"
+  },
+  {
+   "key": "reports",
+   "title": "Reports",
+   "roles": [
+    "moderator"
+   ],
+   "purpose": "Reported posts",
+   "kind": "list"
+  }
+ ],
+ "notifications": [
+  {
+   "when": "Someone follows me",
+   "to": "The member followed"
+  },
+  {
+   "when": "Someone mentions me",
+   "to": "The member mentioned"
+  }
+ ],
+ "reports": [
+  {
+   "title": "Growth",
+   "measures": "New members and posts per week",
+   "roles": [
+    "moderator"
+   ]
+  }
+ ],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "density": "comfortable",
+  "corners": "rounded",
+  "darkMode": true,
+  "fromPerson": false
+ },
+ "demo": {
+  "personas": [
+   {
+    "name": "Maya",
+    "role": "member",
+    "story": "Posts plant photos"
+   },
+   {
+    "name": "Daniel",
+    "role": "member",
+    "story": "Follows plant people"
+   },
+   {
+    "name": "Priya",
+    "role": "moderator",
+    "story": "Keeps it friendly"
+   }
+  ],
+  "volume": "small"
+ },
+ "openQuestions": []
+}

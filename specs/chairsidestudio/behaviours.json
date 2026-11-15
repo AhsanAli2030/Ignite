@@ -1,0 +1,147 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A stylist cannot have two appointments that overlap in time; cancelled appointments free their slot, and back-to-back appointments (one ends exactly when the next starts) are allowed.", "kind": "validation", "mechanism": "workflow", "why": "Two clients can't sit in one stylist's chair at once."},
+    {"id": "R2", "text": "Online, a client is only offered free slots that start and finish inside the chosen stylist's working hours, only for stylists who take bookings and only for services marked bookable online.", "kind": "validation", "mechanism": "workflow", "why": "Clients must not book times the stylist isn't working or services the salon doesn't sell online."},
+    {"id": "R3", "text": "An appointment's end time is its start time plus the service's duration, and it is worked out again whenever the start time or service changes.", "kind": "computation", "mechanism": "workflow", "why": "The diary has to block the real length of the service."},
+    {"id": "R4", "text": "Clients see only their own bookings and can only book for themselves.", "kind": "permission", "mechanism": "capability", "why": "Client privacy."},
+    {"id": "R5", "text": "Stylists see only their own appointments.", "kind": "permission", "mechanism": "capability", "why": "Each stylist runs their own day."},
+    {"id": "R6", "text": "Front desk and owner see every appointment for every stylist.", "kind": "permission", "mechanism": "capability", "why": "They run the whole salon's day."},
+    {"id": "R7", "text": "A client can cancel their own booking free of charge up to 24 hours before it starts (exactly 24 hours still counts); with less than 24 hours to go the client cannot cancel online.", "kind": "validation", "mechanism": "workflow", "why": "Late gaps can't be refilled."},
+    {"id": "R8", "text": "Every cancellation needs a note; when front desk or owner cancel with less than 24 hours to go, the appointment is flagged as a late cancellation.", "kind": "automation", "mechanism": "workflow", "why": "So the front desk can decide on a fee."},
+    {"id": "R9", "text": "Only front desk or owner can record a late fee, only on an appointment flagged as a late cancellation, and the fee cannot be negative.", "kind": "validation", "mechanism": "workflow", "why": "The fee is the front desk's decision and only applies to late cancellations."},
+    {"id": "R10", "text": "Only front desk and owner can move an appointment to a new time or another stylist on the day calendar; the move is refused if it overlaps another appointment of that stylist or falls outside their working hours.", "kind": "permission", "mechanism": "workflow", "why": "Rescheduling must keep the diary valid."},
+    {"id": "R11", "text": "When booking, ticking 'repeat every 6 weeks' also books the same service, stylist, weekday and time for the next 4 visits, each 42 days after the one before; each is its own appointment sharing one repeat series, and any repeat whose slot is taken is skipped with a warning naming that date.", "kind": "automation", "mechanism": "workflow", "why": "Regulars book their next six months in one go."},
+    {"id": "R12", "text": "When a stylist completes an appointment they can pick the client's hair colour as a swatch; it is saved on the appointment and copied to the client's last colour swatch, and completing without a swatch leaves the client's last swatch unchanged.", "kind": "automation", "mechanism": "workflow", "why": "The colour is shown at the next visit."},
+    {"id": "R13", "text": "A colour swatch must be a hex colour in the form #RRGGBB.", "kind": "validation", "mechanism": "workflow", "why": "It is shown as a colour, so it must be a real colour value."},
+    {"id": "R14", "text": "Stylists add and publish their own portfolio pieces, which show on the public site straight away with no approval; a stylist cannot edit another stylist's pieces.", "kind": "permission", "mechanism": "capability", "why": "No approval step, but each stylist owns their work."},
+    {"id": "R15", "text": "The owner can hide any portfolio piece; the public site shows only pieces that are published and not hidden, and only the owner can unhide.", "kind": "permission", "mechanism": "workflow", "why": "E.g. when a client isn't happy with a photo being shown."},
+    {"id": "R16", "text": "On the public site a piece with a before photo is shown as a drag slider between before and after; a piece without one shows just its photo; the wall can be filtered by stylist.", "kind": "automation", "mechanism": "capability", "why": "Shows off the salon's work."},
+    {"id": "R17", "text": "When an appointment is completed it gets a rating link that opens without signing in; each appointment can be rated once, and only completed appointments can be rated.", "kind": "automation", "mechanism": "workflow", "why": "Easy feedback without double counting."},
+    {"id": "R18", "text": "A rating is one to five whole stars with an optional comment, and is recorded against the appointment's stylist with the time it was submitted.", "kind": "validation", "mechanism": "workflow", "why": "Ratings feed each stylist's average."},
+    {"id": "R19", "text": "An appointment moves Booked → Checked in → In the chair → Completed; check in is by front desk, stylist or owner, start service by stylist or owner, complete by stylist, front desk or owner; Completed, Cancelled and No-show are final.", "kind": "validation", "mechanism": "workflow", "why": "The day runs in this order."},
+    {"id": "R20", "text": "Only front desk or owner can mark a booked appointment as a no-show.", "kind": "permission", "mechanism": "workflow", "why": "No-shows count against the client and the weekly summary."},
+    {"id": "R21", "text": "The booked stylist gets an in-app notice when a booking is made for them and when a client cancels their slot; front desk gets an in-app notice of every late cancellation.", "kind": "automation", "mechanism": "workflow", "why": "Staff must know when their day changes."},
+    {"id": "R22", "text": "A service must have a duration of more than 0 minutes and a price of 0 or more.", "kind": "validation", "mechanism": "workflow", "why": "A zero-length service can't be booked into the diary."},
+    {"id": "R23", "text": "An appointment cannot be booked to start in the past.", "kind": "validation", "mechanism": "workflow", "why": "Only future slots are bookable."},
+    {"id": "R24", "text": "Only the owner manages services, prices and stylists' profiles and working hours.", "kind": "permission", "mechanism": "capability", "why": "The owner sets what is sold and who works when."},
+    {"id": "R25", "text": "Front desk books phone and walk-in clients for any stylist and records how it was booked; online bookings are recorded as Online.", "kind": "automation", "mechanism": "workflow", "why": "The salon tracks where bookings come from."},
+    {"id": "R26", "text": "Only the owner sees the ratings list, the dashboard and the weekly salon summary.", "kind": "permission", "mechanism": "capability", "why": "Business figures are the owner's."},
+    {"id": "R27", "text": "The weekly salon summary counts each stylist's bookings, no-shows and late cancellations for the week, how full their diary was, and their average star rating.", "kind": "computation", "mechanism": "workflow", "why": "The owner reviews the week."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Appointment end (minutes after midnight)", "formula": "startMinute + durationMinutes", "examples": [
+      {"given": {"startMinute": 600, "durationMinutes": 120}, "expect": 720},
+      {"given": {"startMinute": 1005, "durationMinutes": 45}, "expect": 1050},
+      {"given": {"startMinute": 540, "durationMinutes": 1}, "expect": 541}
+    ]},
+    {"id": "K2", "name": "Late cancellation flag (1 = late)", "formula": "1 - min(1, floor(minutesUntilStart / 1440))", "examples": [
+      {"given": {"minutesUntilStart": 2880}, "expect": 0},
+      {"given": {"minutesUntilStart": 1440}, "expect": 0},
+      {"given": {"minutesUntilStart": 1439}, "expect": 1},
+      {"given": {"minutesUntilStart": 180}, "expect": 1}
+    ]},
+    {"id": "K3", "name": "Repeat visit day", "formula": "firstDay + 42 * visitNumber", "examples": [
+      {"given": {"firstDay": 0, "visitNumber": 1}, "expect": 42},
+      {"given": {"firstDay": 0, "visitNumber": 4}, "expect": 168},
+      {"given": {"firstDay": 10, "visitNumber": 0}, "expect": 10}
+    ]},
+    {"id": "K4", "name": "Latest online start (minutes after midnight)", "formula": "workEndMinute - durationMinutes", "examples": [
+      {"given": {"workEndMinute": 1050, "durationMinutes": 120}, "expect": 930},
+      {"given": {"workEndMinute": 1050, "durationMinutes": 510}, "expect": 540}
+    ]},
+    {"id": "K5", "name": "Weekly available minutes", "formula": "(workEndMinute - workStartMinute) * workingDays", "examples": [
+      {"given": {"workEndMinute": 1050, "workStartMinute": 540, "workingDays": 5}, "expect": 2550},
+      {"given": {"workEndMinute": 1050, "workStartMinute": 540, "workingDays": 0}, "expect": 0}
+    ]},
+    {"id": "K6", "name": "Diary fullness percent", "formula": "round(bookedMinutes * 100 / availableMinutes)", "examples": [
+      {"given": {"bookedMinutes": 2040, "availableMinutes": 2550}, "expect": 80},
+      {"given": {"bookedMinutes": 1000, "availableMinutes": 2550}, "expect": 39},
+      {"given": {"bookedMinutes": 0, "availableMinutes": 2550}, "expect": 0},
+      {"given": {"bookedMinutes": 2550, "availableMinutes": 2550}, "expect": 100}
+    ]},
+    {"id": "K7", "name": "Average star rating (one decimal)", "formula": "round(totalStars * 10 / ratingCount) / 10", "examples": [
+      {"given": {"totalStars": 14, "ratingCount": 3}, "expect": 4.7},
+      {"given": {"totalStars": 5, "ratingCount": 1}, "expect": 5},
+      {"given": {"totalStars": 1, "ratingCount": 1}, "expect": 1}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "client",
+      "title": "Book a visit online",
+      "steps": ["Open Book online", "Pick a service", "Pick a stylist", "Pick a free slot", "Optionally tick repeat every 6 weeks", "Confirm", "See it in My bookings"],
+      "cases": ["C1", "C3", "C4", "C17", "C18", "C32"]
+    },
+    {"id": "J2", "role": "client", "title": "Cancel a booking", "steps": ["Open My bookings", "Choose an upcoming booking", "Cancel with a note"], "cases": ["C8", "C9", "C10", "C12", "C5"]},
+    {"id": "J3", "role": "client", "title": "Rate a visit", "steps": ["Open the rating link", "Tap one to five stars", "Optionally add a comment", "Submit"], "cases": [
+      "C26",
+      "C27",
+      "C28"
+    ]},
+    {
+      "id": "J4",
+      "role": "frontDesk",
+      "title": "Run the salon's day",
+      "steps": ["Open Day calendar", "Book phone and walk-in clients", "Check clients in", "Drag appointments to new times or stylists", "Cancel late or mark no-shows", "Record a late fee"],
+      "cases": ["C7", "C2", "C11", "C13", "C14", "C15", "C16", "C29", "C30", "C33"]
+    },
+    {
+      "id": "J5",
+      "role": "stylist",
+      "title": "Work through my day",
+      "steps": ["Open My day", "Start service for a checked-in client", "Complete it and pick the colour swatch", "See the client's last swatch at their next visit"],
+      "cases": ["C6", "C19", "C20", "C21", "C29"]
+    },
+    {"id": "J6", "role": "stylist", "title": "Show off my work", "steps": ["Open My portfolio", "Upload after (and optionally before) photo", "Publish", "See it on Our work"], "cases": [
+      "C22",
+      "C23",
+      "C25"
+    ]},
+    {
+      "id": "J7",
+      "role": "owner",
+      "title": "Run the business",
+      "steps": ["Open Dashboard", "Manage services and stylists", "Hide a portfolio piece", "Read ratings", "Read the weekly salon summary"],
+      "cases": ["C24", "C31", "C34", "C35", "C36"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Tessa books Jonas online", "rules": ["R2", "R3", "R21", "R25", "R4"], "kind": "happy", "expect": "Tessa books Full head colour (120 minutes, price 95.00) with Jonas on Tuesday 17 Nov 2026 at 10:00; the appointment is Booked for Tessa, ends at 12:00, is recorded as booked Online, and Jonas has an in-app notice of the new booking."},
+    {"id": "C2", "title": "Overlapping booking refused", "rules": ["R1"], "kind": "refusal", "expect": "Jonas has 10:00–12:00 on 17 Nov; Priya's phone booking of a 45-minute Cut with Jonas at 11:00 is refused and nothing is created; the same Cut at 12:00 is accepted and ends at 12:45. After the 10:00 booking is cancelled, an 11:00 booking is accepted."},
+    {"id": "C3", "title": "Only slots inside working hours are offered", "rules": ["R2"], "kind": "refusal", "expect": "Jonas works Tue–Sat 09:00–17:30; for the 120-minute service the latest slot offered is 15:30, 16:00 is not offered and a booking at 16:00 is refused; no slots are offered on a Monday or before 09:00."},
+    {"id": "C4", "title": "Inactive services and stylists not offered online", "rules": ["R2"], "kind": "refusal", "expect": "A service not marked bookable online and a stylist not taking bookings do not appear on Book online, and an online booking for either is refused."},
+    {"id": "C5", "title": "Client sees only their own bookings", "rules": ["R4"], "kind": "refusal", "expect": "Tessa's My bookings lists only her appointments; opening another client's appointment is refused, and she cannot book in another client's name."},
+    {"id": "C6", "title": "Stylist sees only their own appointments", "rules": ["R5"], "kind": "refusal", "expect": "Jonas's My day shows only appointments with Jonas; opening an appointment of another stylist is refused."},
+    {"id": "C7", "title": "Front desk sees every stylist", "rules": ["R6"], "kind": "happy", "expect": "Priya's Day calendar shows one column for each of the 5 stylists with all of that day's appointments."},
+    {"id": "C8", "title": "Client cancels in good time", "rules": ["R7", "R21"], "kind": "happy", "expect": "With 48 hours to go Tessa cancels with a note; the appointment is Cancelled, not flagged late, no fee is recorded, and Jonas gets an in-app notice."},
+    {"id": "C9", "title": "Client late cancel refused", "rules": ["R7"], "kind": "refusal", "expect": "With 23 hours to go Tessa's cancel is refused and the appointment stays Booked."},
+    {"id": "C10", "title": "Cancel exactly 24 hours before", "rules": ["R7"], "kind": "edge", "expect": "With exactly 24 hours to go Tessa can cancel; the appointment is Cancelled and not flagged late."},
+    {"id": "C11", "title": "Front desk late cancellation with fee", "rules": ["R8", "R9", "R21"], "kind": "happy", "expect": "With 3 hours to go Priya cancels with the note 'Client phoned, unwell'; the appointment is Cancelled and flagged as a late cancellation, front desk gets an in-app notice, and Priya records a late fee of 25.00 which shows on the appointment."},
+    {"id": "C12", "title": "Cancel without a note refused", "rules": ["R8"], "kind": "refusal", "expect": "Cancelling with an empty note is refused and the appointment stays Booked."},
+    {"id": "C13", "title": "Fee refused when not allowed", "rules": ["R9"], "kind": "refusal", "expect": "A fee on a cancellation not flagged late is refused; a fee of -5.00 is refused; Jonas (stylist) cannot record a fee. The fee stays empty."},
+    {"id": "C14", "title": "Front desk drags an appointment", "rules": ["R10", "R3"], "kind": "happy", "expect": "Priya drags Tessa's 10:00 120-minute appointment with Jonas to 14:00 in Ava's column (Ava free and working); it now starts 14:00, ends 16:00 and is with Ava."},
+    {"id": "C15", "title": "Bad drag refused", "rules": ["R10", "R1"], "kind": "refusal", "expect": "Dragging onto a time that overlaps another of the stylist's appointments, or to 16:30 for a 120-minute service when the stylist finishes at 17:30, is refused and the appointment stays at its original time and stylist."},
+    {"id": "C16", "title": "Stylist and client cannot reschedule", "rules": ["R10"], "kind": "refusal", "expect": "Jonas and Tessa trying to change an appointment's time or stylist are refused; the appointment is unchanged."},
+    {"id": "C17", "title": "Repeat every 6 weeks", "rules": ["R11"], "kind": "happy", "expect": "Tessa books Jonas Tuesday 17 Nov 2026 10:00 with repeat ticked; 5 Booked appointments exist at 10:00 with Jonas on 17 Nov 2026, 29 Dec 2026, 9 Feb 2027, 23 Mar 2027 and 4 May 2027, all sharing one repeat series."},
+    {"id": "C18", "title": "Repeat skips a taken slot", "rules": ["R11", "R1"], "kind": "edge", "expect": "Jonas already has an appointment at 10:00 on 9 Feb 2027; the repeat booking creates 4 appointments (17 Nov, 29 Dec, 23 Mar, 4 May), skips 9 Feb, and shows a warning naming 9 Feb 2027."},
+    {"id": "C19", "title": "Colour swatch recorded and copied", "rules": ["R12", "R19"], "kind": "happy", "expect": "Jonas completes Tessa's In the chair appointment picking #8B4513; the appointment is Completed with swatch #8B4513, Tessa's last colour swatch is #8B4513, and her next appointment's detail shows #8B4513."},
+    {"id": "C20", "title": "Invalid swatch refused", "rules": ["R13"], "kind": "refusal", "expect": "A swatch of 'brown' or '#12345' is refused; nothing is saved on the appointment or the client."},
+    {"id": "C21", "title": "Complete without a swatch", "rules": ["R12"], "kind": "edge", "expect": "Tessa's last swatch is #8B4513; Jonas completes her next visit without picking a colour; the appointment is Completed with no swatch and Tessa's last swatch stays #8B4513."},
+    {"id": "C22", "title": "Stylist publishes a piece", "rules": ["R14", "R16"], "kind": "happy", "expect": "Jonas adds 'Copper balayage' and ticks Shown on site; it appears on Our work straight away with no approval, and filtering by Jonas shows it."},
+    {"id": "C23", "title": "Stylist cannot edit another's piece", "rules": ["R14"], "kind": "refusal", "expect": "Jonas trying to edit or unpublish Ava's piece is refused; it is unchanged."},
+    {"id": "C24", "title": "Owner hides a piece", "rules": ["R15"], "kind": "refusal", "expect": "Maya hides Jonas's published 'Copper balayage'; it no longer shows on Our work; Jonas cannot unhide it; an unpublished piece also never shows."},
+    {"id": "C25", "title": "Before and after slider", "rules": ["R16"], "kind": "happy", "expect": "A piece with a before photo shows on Our work as a drag slider between before and after; a piece without one shows only its photo."},
+    {"id": "C26", "title": "Tessa rates her visit", "rules": ["R17", "R18"], "kind": "happy", "expect": "After Jonas completes Tessa's visit, its rating link opens without signing in; Tessa gives 5 stars with 'Love it'; one rating exists for that appointment, against Jonas, with the submitted time."},
+    {"id": "C27", "title": "Second rating refused", "rules": ["R17"], "kind": "refusal", "expect": "Opening the same link again and submitting 3 stars is refused; the rating stays 5 stars."},
+    {"id": "C28", "title": "Rating a visit that isn't completed or out of range", "rules": ["R17", "R18"], "kind": "refusal", "expect": "Rating a Booked or Cancelled appointment is refused; 0 or 6 stars are refused; no rating is saved."},
+    {"id": "C29", "title": "Appointment moves in order", "rules": ["R19"], "kind": "refusal", "expect": "Priya checks Tessa in (Checked in), Jonas starts service (In the chair) and completes (Completed). Completing a Booked appointment is refused; Priya starting service is refused; any move from Completed, Cancelled or No-show is refused."},
+    {"id": "C30", "title": "No-show", "rules": ["R20"], "kind": "refusal", "expect": "Priya marks a Booked appointment No-show and it becomes No-show; Jonas marking no-show is refused; marking a Checked in appointment no-show is refused."},
+    {"id": "C31", "title": "Bad service refused", "rules": ["R22"], "kind": "refusal", "expect": "Maya saving a service with 0 minutes, or with price -1.00, is refused; a 30-minute service at 0.00 is accepted."},
+    {"id": "C32", "title": "Booking in the past refused", "rules": ["R23"], "kind": "refusal", "expect": "A booking starting before now is refused and nothing is created."},
+    {"id": "C33", "title": "Walk-in booked by front desk", "rules": ["R25"], "kind": "happy", "expect": "Priya books a walk-in Cut with Jonas at 13:00; the appointment is Booked, recorded as Walk-in, and ends at 13:45."},
+    {"id": "C34", "title": "Only the owner manages services and stylists", "rules": ["R24"], "kind": "refusal", "expect": "Maya changes Full head colour to 100.00; Priya or Jonas trying to change a price, a service, or a stylist's working hours is refused."},
+    {"id": "C35", "title": "Weekly salon summary", "rules": ["R27", "R26"], "kind": "happy", "expect": "For a week where Jonas works Tue–Sat 09:00–17:30 (2550 available minutes) with 2040 minutes of appointments that were not cancelled, 18 bookings, 1 no-show, 2 late cancellations and ratings 5, 4, 5, the summary shows for Jonas: 18 bookings, 1 no-show, 2 late cancellations, diary 80% full, average rating 4.7."},
+    {"id": "C36", "title": "Owner-only figures", "rules": ["R26"], "kind": "refusal", "expect": "Maya opens Ratings, Dashboard and the weekly summary; Priya, Jonas and Tessa are refused all three."}
+  ]
+}

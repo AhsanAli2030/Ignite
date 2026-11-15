@@ -1,0 +1,607 @@
+{
+  "gaps": [
+    {
+      "need": "A basket of any number of books in one order, and emailing customers when an event is cancelled or an order expires",
+      "why": "A procedure input can't be a free-form list of books and quantities. The built-in checkout needs product and variant entities this shop doesn't have. No email templates are defined, so customers are only told by in-app notification.",
+      "closest": "placeOrder takes up to three books with quantities. Every stock, price and total rule is enforced atomically. Customers get in-app notifications."
+    },
+    {
+      "need": "Test C2: Price change doesn't alter a placed order",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C3: Sold-out book can't go in the basket",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: Free event booking",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C39: Negative price or stock is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C42: Owner-only screens and reports",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C43: Weekly sales summary",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C37: Invalid event is refused",
+      "why": "\"editEvent\" is a procedure: write it alone, as \"editEvent\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C38: Seats can't drop below bookings",
+      "why": "\"editEvent\" is a procedure: write it alone, as \"editEvent\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 37,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1355
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 2,
+        "error": "list EventBooking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 0,
+        "error": "list EventBooking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 419
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 181
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C1",
+        "name": "Maya places a posted order",
+        "ok": false,
+        "ms": 190,
+        "error": "find Book:title=The Salt Road Home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C4",
+        "name": "Ordering more copies than in stock is refused",
+        "ok": false,
+        "ms": 190,
+        "error": "find Book:title=Quiet Orchards: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C5",
+        "name": "Zero quantity is refused",
+        "ok": false,
+        "ms": 190,
+        "error": "find Book:title=The Salt Road Home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C6",
+        "name": "Posted order without an address is refused",
+        "ok": false,
+        "ms": 183,
+        "error": "find Book:title=The Salt Road Home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C7",
+        "name": "No low-stock warning above 2 copies",
+        "ok": false,
+        "ms": 189,
+        "error": "find Book:title=The Cartographer's Daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C8",
+        "name": "Tom fulfils a posted order",
+        "ok": false,
+        "ms": 187,
+        "error": "find Book:title=The Salt Road Home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C9",
+        "name": "Shipping a collect-in-shop order is refused",
+        "ok": false,
+        "ms": 191,
+        "error": "find Book:title=The Salt Road Home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C10",
+        "name": "Ready for collection on a posted order is refused",
+        "ok": false,
+        "ms": 193,
+        "error": "find Book:title=The Salt Road Home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C11",
+        "name": "Collect-in-shop order is collected",
+        "ok": false,
+        "ms": 194,
+        "error": "find Book:title=The Salt Road Home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C12",
+        "name": "Customer can't fulfil orders",
+        "ok": false,
+        "ms": 188,
+        "error": "find Book:title=The Salt Road Home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C13",
+        "name": "Maya cancels a placed order",
+        "ok": false,
+        "ms": 188,
+        "error": "find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C14",
+        "name": "Cancelling a shipped order is refused",
+        "ok": false,
+        "ms": 194,
+        "error": "find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C15",
+        "name": "Cancelling without a reason is refused",
+        "ok": false,
+        "ms": 188,
+        "error": "find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C26",
+        "name": "Zero seats is refused",
+        "ok": false,
+        "ms": 192,
+        "error": "find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C16",
+        "name": "One out-of-stock line is refunded",
+        "ok": false,
+        "ms": 195,
+        "error": "find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C27",
+        "name": "Booking a cancelled or completed event is refused",
+        "ok": false,
+        "ms": 205,
+        "error": "find Event:slug=mystery-night-whodunit-panel: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C28",
+        "name": "Booking an event that has started is refused",
+        "ok": false,
+        "ms": 186,
+        "error": "find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C17",
+        "name": "Cancelling after a line refund refunds only the rest",
+        "ok": false,
+        "ms": 191,
+        "error": "find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C18",
+        "name": "Customer can't refund a line",
+        "ok": false,
+        "ms": 189,
+        "error": "find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C30",
+        "name": "Customer cancel inside 48 hours is refused",
+        "ok": false,
+        "ms": 190,
+        "error": "find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C19",
+        "name": "Line refund on a delivered order is refused",
+        "ok": false,
+        "ms": 189,
+        "error": "find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C31",
+        "name": "Cancel at exactly 48 hours is allowed",
+        "ok": false,
+        "ms": 191,
+        "error": "find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C20",
+        "name": "Collection reminder at 7 days",
+        "ok": false,
+        "ms": 192,
+        "error": "find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C21",
+        "name": "Uncollected order is cancelled at 14 days",
+        "ok": false,
+        "ms": 190,
+        "error": "find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C22",
+        "name": "Early cancel of an uncollected order is refused",
+        "ok": false,
+        "ms": 188,
+        "error": "find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C23",
+        "name": "Maya books seats at the poetry reading",
+        "ok": false,
+        "ms": 187,
+        "error": "find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C33",
+        "name": "Shop cancels an event",
+        "ok": false,
+        "ms": 747,
+        "error": "find Event:slug=meet-the-author-book-signing: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C34",
+        "name": "Cancelling an event without a reason is refused",
+        "ok": false,
+        "ms": 189,
+        "error": "find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C35",
+        "name": "Tom checks Maya in",
+        "ok": false,
+        "ms": 194,
+        "error": "find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C40",
+        "name": "Nearly sold out warning at 80%",
+        "ok": false,
+        "ms": 194,
+        "error": "find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C36",
+        "name": "Customer check-in is refused",
+        "ok": false,
+        "ms": 188,
+        "error": "find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C41",
+        "name": "Customers only see their own orders",
+        "ok": false,
+        "ms": 362,
+        "error": "find Book:slug=the-salt-road-home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C25",
+        "name": "Overbooking is refused",
+        "ok": false,
+        "ms": 189,
+        "error": "find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C29",
+        "name": "Maya cancels 72 hours before",
+        "ok": false,
+        "ms": 192,
+        "error": "find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C32",
+        "name": "Staff cancel close to the event",
+        "ok": false,
+        "ms": 189,
+        "error": "find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  },
+  "at": "2026-11-14T16:19:48.565Z",
+  "unproven": [
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list EventBooking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list EventBooking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Maya places a posted order\" failed: find Book:title=The Salt Road Home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Ordering more copies than in stock is refused\" failed: find Book:title=Quiet Orchards: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Zero quantity is refused\" failed: find Book:title=The Salt Road Home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Posted order without an address is refused\" failed: find Book:title=The Salt Road Home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"No low-stock warning above 2 copies\" failed: find Book:title=The Cartographer's Daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Tom fulfils a posted order\" failed: find Book:title=The Salt Road Home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Shipping a collect-in-shop order is refused\" failed: find Book:title=The Salt Road Home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Ready for collection on a posted order is refused\" failed: find Book:title=The Salt Road Home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Collect-in-shop order is collected\" failed: find Book:title=The Salt Road Home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Customer can't fulfil orders\" failed: find Book:title=The Salt Road Home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Maya cancels a placed order\" failed: find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Cancelling a shipped order is refused\" failed: find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Cancelling without a reason is refused\" failed: find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Zero seats is refused\" failed: find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"One out-of-stock line is refunded\" failed: find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Booking a cancelled or completed event is refused\" failed: find Event:slug=mystery-night-whodunit-panel: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C28",
+      "message": "The test \"Booking an event that has started is refused\" failed: find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Cancelling after a line refund refunds only the rest\" failed: find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Customer can't refund a line\" failed: find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C30",
+      "message": "The test \"Customer cancel inside 48 hours is refused\" failed: find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Line refund on a delivered order is refused\" failed: find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C31",
+      "message": "The test \"Cancel at exactly 48 hours is allowed\" failed: find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Collection reminder at 7 days\" failed: find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Uncollected order is cancelled at 14 days\" failed: find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Early cancel of an uncollected order is refused\" failed: find Book:slug=the-cartographers-daughter: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Maya books seats at the poetry reading\" failed: find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C33",
+      "message": "The test \"Shop cancels an event\" failed: find Event:slug=meet-the-author-book-signing: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C34",
+      "message": "The test \"Cancelling an event without a reason is refused\" failed: find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C35",
+      "message": "The test \"Tom checks Maya in\" failed: find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C40",
+      "message": "The test \"Nearly sold out warning at 80%\" failed: find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C36",
+      "message": "The test \"Customer check-in is refused\" failed: find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C41",
+      "message": "The test \"Customers only see their own orders\" failed: find Book:slug=the-salt-road-home: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Overbooking is refused\" failed: find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C29",
+      "message": "The test \"Maya cancels 72 hours before\" failed: find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"Staff cancel close to the event\" failed: find Event:slug=an-evening-of-poetry-by-candlelight: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "foliohaven",
+    "database": "foliohaven_proof_mwgm90z5vf",
+    "passed": 0,
+    "failed": 12,
+    "results": [
+      {
+        "id": "C1",
+        "name": "Maya places a posted order",
+        "ok": false,
+        "ms": 26763,
+        "error": "placeOrder (wizard on /account/checkout): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwgm9zi7.png"
+      },
+      {
+        "id": "C8",
+        "name": "Tom fulfils a posted order",
+        "ok": false,
+        "ms": 26582,
+        "error": "placeOrder (wizard on /account/checkout): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwgmak1u.png"
+      },
+      {
+        "id": "C11",
+        "name": "Collect-in-shop order is collected",
+        "ok": false,
+        "ms": 26487,
+        "error": "placeOrder (wizard on /account/checkout): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwgmb4hl.png"
+      },
+      {
+        "id": "C13",
+        "name": "Maya cancels a placed order",
+        "ok": false,
+        "ms": 26464,
+        "error": "placeOrder (wizard on /account/checkout): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwgmboxp.png"
+      },
+      {
+        "id": "C16",
+        "name": "One out-of-stock line is refunded",
+        "ok": false,
+        "ms": 26458,
+        "error": "placeOrder (wizard on /account/checkout): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwgmc9ct.png"
+      },
+      {
+        "id": "C20",
+        "name": "Collection reminder at 7 days",
+        "ok": false,
+        "ms": 26499,
+        "error": "placeOrder (wizard on /account/checkout): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwgmctsd.png"
+      },
+      {
+        "id": "C21",
+        "name": "Uncollected order is cancelled at 14 days",
+        "ok": false,
+        "ms": 26496,
+        "error": "placeOrder (wizard on /account/checkout): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwgmde8v.png"
+      },
+      {
+        "id": "C23",
+        "name": "Maya books seats at the poetry reading",
+        "ok": false,
+        "ms": 231,
+        "error": "no page offers \"editEvent\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C33",
+        "name": "Shop cancels an event",
+        "ok": false,
+        "ms": 900,
+        "error": "no page offers \"editEvent\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C35",
+        "name": "Tom checks Maya in",
+        "ok": false,
+        "ms": 222,
+        "error": "no page offers \"editEvent\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C29",
+        "name": "Maya cancels 72 hours before",
+        "ok": false,
+        "ms": 217,
+        "error": "no page offers \"editEvent\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C32",
+        "name": "Staff cancel close to the event",
+        "ok": false,
+        "ms": 214,
+        "error": "no page offers \"editEvent\" to this person: the screens can't do what the API can"
+      }
+    ]
+  }
+}

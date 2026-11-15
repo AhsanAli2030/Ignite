@@ -1,0 +1,640 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C13", "title": "Customer cannot cancel after acceptance", "rules": ["R16"], "actors": {"c": {"register": "customerSignup"}, "r": {"role": "RESTAURANT"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "ref:Restaurant:slug=pizzeria-bianchi",
+      "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900100", "lines": [{"menuItem": "ref:MenuItem:name=Margherita pizza", "quantity": 2}]},
+      "save": "o"
+    },
+    {"as": "r", "do": "orderFlow.accept", "on": "$o"},
+    {"as": "c", "do": "orderFlow.cancel", "on": "$o", "with": {"note": "Changed my mind"}, "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "ACCEPTED"}]}
+  ]},
+  {
+    "id": "C14",
+    "title": "Restaurant moves an order through preparation",
+    "rules": ["R15"],
+    "actors": {"c": {"register": "customerSignup"}, "r": {"role": "RESTAURANT"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "on": "ref:Restaurant:slug=pizzeria-bianchi",
+        "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900100", "lines": [{"menuItem": "ref:MenuItem:name=Margherita pizza", "quantity": 2}]},
+        "save": "o"
+      },
+      {"as": "r", "do": "orderFlow.accept", "on": "$o"},
+      {"as": "r", "do": "orderFlow.startPreparing", "on": "$o"},
+      {"as": "r", "do": "orderFlow.markReady", "on": "$o"},
+      {"read": "Order", "on": "$o", "as": "r", "save": "row", "check": [{"path": "$row.state", "equals": "READY_FOR_PICKUP"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C1",
+    "title": "Customer places an order above the minimum",
+    "rules": ["R1", "R2", "R3", "R26", "R30", "R31"],
+    "actors": {"c": {"register": "customerSignup"}, "r": {"role": "RESTAURANT"}},
+    "steps": [
+      {"as": "r", "do": "setPrice", "on": "seed-menu-item-1", "with": {"price": 850}},
+      {"as": "r", "do": "setPrice", "on": "seed-menu-item-4", "with": {"price": 500}},
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "on": "ref:Restaurant:slug=pizzeria-bianchi",
+        "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900999", "lines": [
+          {"menuItem": "seed-menu-item-1", "quantity": 1},
+          {"menuItem": "seed-menu-item-4", "quantity": 1}
+        ]},
+        "save": "o"
+      },
+      {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "PLACED"},
+        {"path": "$row.subtotal", "equals": 1350},
+        {"path": "$row.deliveryFee", "equals": 250},
+        {"path": "$row.total", "equals": 1600},
+        {"path": "$row.paymentStatus", "equals": "PAID"},
+        {"path": "$row.reference", "isNull": false}
+      ]},
+      {"list": "OrderItem", "query": {"order": "$o.id"}, "as": "c", "save": "items", "check": [{"path": "$items.total", "equals": 2}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C15",
+    "title": "Restaurant rejects an order with a reason",
+    "rules": ["R15"],
+    "actors": {"c": {"register": "customerSignup"}, "r": {"role": "RESTAURANT"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "on": "ref:Restaurant:slug=pizzeria-bianchi",
+        "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900100", "lines": [{"menuItem": "ref:MenuItem:name=Margherita pizza", "quantity": 2}]},
+        "save": "o"
+      },
+      {"as": "r", "do": "orderFlow.reject", "on": "$o", "expect": "refused"},
+      {"as": "r", "do": "orderFlow.reject", "on": "$o", "with": {"note": "Out of mozzarella"}},
+      {"read": "Order", "on": "$o", "as": "r", "save": "row", "check": [{"path": "$row.state", "equals": "REJECTED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C2", "title": "Order exactly at the 10 EUR minimum is accepted", "rules": ["R4"], "actors": {"c": {"register": "customerSignup"}, "r": {"role": "RESTAURANT"}}, "steps": [
+    {"as": "r", "do": "setPrice", "on": "seed-menu-item-1", "with": {"price": 500}},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "ref:Restaurant:slug=pizzeria-bianchi",
+      "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900999", "lines": [{"menuItem": "seed-menu-item-1", "quantity": 2}]},
+      "save": "o"
+    },
+    {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [
+      {"path": "$row.subtotal", "equals": 1000},
+      {"path": "$row.total", "equals": 1250}
+    ]}
+  ]},
+  {"id": "C16", "title": "Restaurant cannot skip a step", "rules": ["R15"], "actors": {"c": {"register": "customerSignup"}, "r": {"role": "RESTAURANT"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "ref:Restaurant:slug=pizzeria-bianchi",
+      "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900100", "lines": [{"menuItem": "ref:MenuItem:name=Margherita pizza", "quantity": 2}]},
+      "save": "o"
+    },
+    {"as": "r", "do": "orderFlow.markReady", "on": "$o", "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "r", "save": "row", "check": [{"path": "$row.state", "equals": "PLACED"}]}
+  ]},
+  {"id": "C29", "title": "Courier with an active delivery cannot take another", "rules": ["R19"], "actors": {"c": {"register": "customerSignup"}, "rest": {"role": "RESTAURANT"}, "cr": {"role": "COURIER"}}, "steps": [
+    {"get": "me/restaurant", "as": "rest", "save": "rs"},
+    {"list": "MenuItem", "query": {"restaurant": "$rs.id", "limit": 1}, "as": "c", "save": "mi"},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "$rs",
+      "with": {"deliveryAddress": "1 Test Street {uid}", "customerPhone": "+44 7700 900100", "lines": [{"menuItem": "$mi.data.0.id", "quantity": 1}]},
+      "save": "o1"
+    },
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "$rs",
+      "with": {"deliveryAddress": "2 Test Street {uid}", "customerPhone": "+44 7700 900100", "lines": [{"menuItem": "$mi.data.0.id", "quantity": 1}]},
+      "save": "o2"
+    },
+    {"as": "rest", "do": "orderFlow.accept", "on": "$o1"},
+    {"as": "rest", "do": "orderFlow.startPreparing", "on": "$o1"},
+    {"as": "rest", "do": "orderFlow.markReady", "on": "$o1"},
+    {"as": "rest", "do": "orderFlow.accept", "on": "$o2"},
+    {"as": "rest", "do": "orderFlow.startPreparing", "on": "$o2"},
+    {"as": "rest", "do": "orderFlow.markReady", "on": "$o2"},
+    {"as": "cr", "do": "orderFlow.pickUp", "on": "$o1"},
+    {"as": "cr", "do": "orderFlow.pickUp", "on": "$o2", "expect": "refused"},
+    {"read": "Order", "on": "$o2", "as": "c", "save": "r2", "check": [{"path": "$r2.state", "equals": "READY_FOR_PICKUP"}]},
+    {"as": "cr", "do": "orderFlow.deliver", "on": "$o1"}
+  ]},
+  {"id": "C17", "title": "Restaurant cannot see another restaurant's orders", "rules": ["R13"], "actors": {"r": {"role": "RESTAURANT"}}, "steps": [{"read": "Order", "on": "seed-order-2", "as": "r", "expect": 403}]},
+  {"id": "C3", "title": "Order below the minimum is refused", "rules": ["R4"], "actors": {"c": {"register": "customerSignup"}, "r": {"role": "RESTAURANT"}}, "steps": [
+    {"as": "r", "do": "setPrice", "on": "seed-menu-item-1", "with": {"price": 850}},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "ref:Restaurant:slug=pizzeria-bianchi",
+      "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900999", "lines": [{"menuItem": "seed-menu-item-1", "quantity": 1}]},
+      "expect": "refused"
+    },
+    {"list": "Order", "query": {}, "as": "c", "save": "orders", "check": [{"path": "$orders.total", "equals": 0}]}
+  ]},
+  {"id": "C5", "title": "Order without a delivery address is refused", "rules": ["R6"], "actors": {"c": {"register": "customerSignup"}, "r": {"role": "RESTAURANT"}}, "steps": [
+    {"as": "r", "do": "setPrice", "on": "seed-menu-item-1", "with": {"price": 850}},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "ref:Restaurant:slug=pizzeria-bianchi",
+      "with": {"deliveryAddress": "", "customerPhone": "+44 7700 900999", "lines": [{"menuItem": "seed-menu-item-1", "quantity": 2}]},
+      "expect": "refused"
+    },
+    {"list": "Order", "query": {}, "as": "c", "save": "orders", "check": [{"path": "$orders.total", "equals": 0}]}
+  ]},
+  {"id": "C6", "title": "Quantity of zero is refused", "rules": ["R7"], "actors": {"c": {"register": "customerSignup"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "ref:Restaurant:slug=pizzeria-bianchi",
+      "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900999", "lines": [{"menuItem": "seed-menu-item-1", "quantity": 0}]},
+      "expect": "refused"
+    },
+    {"list": "Order", "query": {}, "as": "c", "save": "orders", "check": [{"path": "$orders.total", "equals": 0}]}
+  ]},
+  {
+    "id": "C30",
+    "title": "Courier delivers and can take another delivery",
+    "rules": ["R20", "R32"],
+    "actors": {"c": {"register": "customerSignup"}, "rest": {"role": "RESTAURANT"}, "cr": {"role": "COURIER"}},
+    "steps": [
+      {"get": "me/restaurant", "as": "rest", "save": "rs"},
+      {"list": "MenuItem", "query": {"restaurant": "$rs.id", "limit": 1}, "as": "c", "save": "mi"},
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "on": "$rs",
+        "with": {"deliveryAddress": "1 Test Street {uid}", "customerPhone": "+44 7700 900100", "lines": [{"menuItem": "$mi.data.0.id", "quantity": 1}]},
+        "save": "o1"
+      },
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "on": "$rs",
+        "with": {"deliveryAddress": "2 Test Street {uid}", "customerPhone": "+44 7700 900100", "lines": [{"menuItem": "$mi.data.0.id", "quantity": 1}]},
+        "save": "o2"
+      },
+      {"as": "rest", "do": "orderFlow.accept", "on": "$o1"},
+      {"as": "rest", "do": "orderFlow.startPreparing", "on": "$o1"},
+      {"as": "rest", "do": "orderFlow.markReady", "on": "$o1"},
+      {"as": "rest", "do": "orderFlow.accept", "on": "$o2"},
+      {"as": "rest", "do": "orderFlow.startPreparing", "on": "$o2"},
+      {"as": "rest", "do": "orderFlow.markReady", "on": "$o2"},
+      {"as": "cr", "do": "orderFlow.pickUp", "on": "$o1"},
+      {"as": "cr", "do": "orderFlow.deliver", "on": "$o1"},
+      {"read": "Order", "on": "$o1", "as": "c", "save": "r1", "check": [
+        {"path": "$r1.state", "equals": "DELIVERED"},
+        {"path": "$r1.deliveredAt", "isNull": false}
+      ]},
+      {"as": "cr", "do": "orderFlow.pickUp", "on": "$o2"},
+      {"read": "Order", "on": "$o2", "as": "c", "save": "r2", "check": [{"path": "$r2.state", "equals": "OUT_FOR_DELIVERY"}]},
+      {"as": "cr", "do": "orderFlow.deliver", "on": "$o2"}
+    ],
+    "browser": true
+  },
+  {"id": "C23", "title": "Restaurant cannot edit another restaurant's menu", "rules": ["R13", "R10"], "actors": {"r": {"role": "RESTAURANT"}}, "steps": [
+    {"as": "r", "do": "setPrice", "on": "seed-menu-item-2", "with": {"price": 1200}, "expect": 403}
+  ]},
+  {"id": "C9", "title": "Price sent by the browser is ignored", "rules": ["R2", "R1"], "actors": {"c": {"register": "customerSignup"}, "r": {"role": "RESTAURANT"}}, "steps": [
+    {"as": "r", "do": "setPrice", "on": "seed-menu-item-1", "with": {"price": 850}},
+    {"as": "r", "do": "setPrice", "on": "seed-menu-item-4", "with": {"price": 500}},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "ref:Restaurant:slug=pizzeria-bianchi",
+      "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900999", "total": 100, "subtotal": 100, "lines": [
+        {"menuItem": "seed-menu-item-1", "quantity": 1, "unitPrice": 1},
+        {"menuItem": "seed-menu-item-4", "quantity": 1, "unitPrice": 1}
+      ]},
+      "save": "o"
+    },
+    {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [
+      {"path": "$row.subtotal", "equals": 1350},
+      {"path": "$row.total", "equals": 1600}
+    ]}
+  ]},
+  {
+    "id": "C24",
+    "title": "First courier to tap gets the order",
+    "rules": ["R18"],
+    "actors": {"c": {"register": "customerSignup"}, "r": {"role": "RESTAURANT"}, "j": {"role": "COURIER"}},
+    "steps": [
+      {"get": "me/courier", "as": "j", "save": "jr"},
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "on": "ref:Restaurant:slug=pizzeria-bianchi",
+        "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900100", "lines": [{"menuItem": "ref:MenuItem:name=Margherita pizza", "quantity": 2}]},
+        "save": "o"
+      },
+      {"as": "r", "do": "orderFlow.accept", "on": "$o"},
+      {"as": "r", "do": "orderFlow.startPreparing", "on": "$o"},
+      {"as": "r", "do": "orderFlow.markReady", "on": "$o"},
+      {"as": "j", "do": "orderFlow.pickUp", "on": "$o"},
+      {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "OUT_FOR_DELIVERY"},
+        {"path": "$row.courierName", "equals": "$jr.name"}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C31",
+    "title": "Customer rates a delivered order",
+    "rules": ["R28", "R29"],
+    "actors": {"c": {"register": "customerSignup"}, "rest": {"role": "RESTAURANT"}, "cr": {"role": "COURIER"}},
+    "steps": [
+      {"get": "me/restaurant", "as": "rest", "save": "rs"},
+      {"list": "MenuItem", "query": {"restaurant": "$rs.id", "limit": 1}, "as": "c", "save": "mi"},
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "on": "$rs",
+        "with": {"deliveryAddress": "1 Test Street {uid}", "customerPhone": "+44 7700 900100", "lines": [{"menuItem": "$mi.data.0.id", "quantity": 1}]},
+        "save": "o"
+      },
+      {"as": "rest", "do": "orderFlow.accept", "on": "$o"},
+      {"as": "rest", "do": "orderFlow.startPreparing", "on": "$o"},
+      {"as": "rest", "do": "orderFlow.markReady", "on": "$o"},
+      {"as": "cr", "do": "orderFlow.pickUp", "on": "$o"},
+      {"as": "cr", "do": "orderFlow.deliver", "on": "$o"},
+      {"as": "c", "do": "rateOrder", "on": "$o", "with": {"stars": 4}},
+      {"read": "Order", "on": "$o", "as": "c", "save": "r", "check": [{"path": "$r.rating", "equals": 4}]}
+    ],
+    "browser": true
+  },
+  {"id": "C10", "title": "Menu price change does not alter a placed order", "rules": ["R3"], "actors": {"c": {"register": "customerSignup"}, "r": {"role": "RESTAURANT"}}, "steps": [
+    {"as": "r", "do": "setPrice", "on": "seed-menu-item-1", "with": {"price": 850}},
+    {"as": "r", "do": "setPrice", "on": "seed-menu-item-4", "with": {"price": 500}},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "ref:Restaurant:slug=pizzeria-bianchi",
+      "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900999", "lines": [
+        {"menuItem": "seed-menu-item-1", "quantity": 1},
+        {"menuItem": "seed-menu-item-4", "quantity": 1}
+      ]},
+      "save": "o"
+    },
+    {"as": "r", "do": "setPrice", "on": "seed-menu-item-1", "with": {"price": 950}},
+    {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [
+      {"path": "$row.subtotal", "equals": 1350},
+      {"path": "$row.total", "equals": 1600}
+    ]},
+    {"list": "OrderItem", "query": {"order": "$o.id", "menuItem": "seed-menu-item-1"}, "as": "c", "save": "items", "check": [{"path": "$items.data.0.unitPrice", "equals": 850}]}
+  ]},
+  {"id": "C18", "title": "Order not accepted in 10 minutes is auto-cancelled", "rules": ["R17"], "actors": {"c": {"register": "customerSignup"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "ref:Restaurant:slug=pizzeria-bianchi",
+      "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900100", "lines": [{"menuItem": "ref:MenuItem:name=Margherita pizza", "quantity": 2}]},
+      "save": "o"
+    },
+    {"clock": "+11m"},
+    {"do": "timers"},
+    {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]}
+  ]},
+  {"id": "C32", "title": "Rating twice is refused", "rules": ["R28"], "actors": {"c": {"register": "customerSignup"}, "rest": {"role": "RESTAURANT"}, "cr": {"role": "COURIER"}}, "steps": [
+    {"get": "me/restaurant", "as": "rest", "save": "rs"},
+    {"list": "MenuItem", "query": {"restaurant": "$rs.id", "limit": 1}, "as": "c", "save": "mi"},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "$rs",
+      "with": {"deliveryAddress": "1 Test Street {uid}", "customerPhone": "+44 7700 900100", "lines": [{"menuItem": "$mi.data.0.id", "quantity": 1}]},
+      "save": "o"
+    },
+    {"as": "rest", "do": "orderFlow.accept", "on": "$o"},
+    {"as": "rest", "do": "orderFlow.startPreparing", "on": "$o"},
+    {"as": "rest", "do": "orderFlow.markReady", "on": "$o"},
+    {"as": "cr", "do": "orderFlow.pickUp", "on": "$o"},
+    {"as": "cr", "do": "orderFlow.deliver", "on": "$o"},
+    {"as": "c", "do": "rateOrder", "on": "$o", "with": {"stars": 4}},
+    {"as": "c", "do": "rateOrder", "on": "$o", "with": {"stars": 2}, "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "c", "save": "r", "check": [{"path": "$r.rating", "equals": 4}]}
+  ]},
+  {"id": "C19", "title": "Order accepted within 10 minutes is not auto-cancelled", "rules": ["R17"], "actors": {"c": {"register": "customerSignup"}, "r": {"role": "RESTAURANT"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "ref:Restaurant:slug=pizzeria-bianchi",
+      "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900100", "lines": [{"menuItem": "ref:MenuItem:name=Margherita pizza", "quantity": 2}]},
+      "save": "o"
+    },
+    {"clock": "+9m"},
+    {"as": "r", "do": "orderFlow.accept", "on": "$o"},
+    {"clock": "+2m"},
+    {"do": "timers"},
+    {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "ACCEPTED"}]}
+  ]},
+  {"id": "C11", "title": "Customer cannot order from a suspended restaurant", "rules": ["R8", "R9", "R34"], "actors": {"c": {"register": "customerSignup"}, "r": {"role": "RESTAURANT"}, "a": {"role": "ADMIN"}}, "steps": [
+    {"as": "r", "do": "setPrice", "on": "seed-menu-item-1", "with": {"price": 850}},
+    {"as": "r", "do": "setPrice", "on": "seed-menu-item-4", "with": {"price": 500}},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "ref:Restaurant:slug=pizzeria-bianchi",
+      "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900999", "lines": [
+        {"menuItem": "seed-menu-item-1", "quantity": 1},
+        {"menuItem": "seed-menu-item-4", "quantity": 1}
+      ]},
+      "save": "o"
+    },
+    {"as": "a", "do": "restaurantFlow.suspend", "on": "ref:Restaurant:slug=pizzeria-bianchi", "with": {"note": "Hygiene check"}},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "ref:Restaurant:slug=pizzeria-bianchi",
+      "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900999", "lines": [
+        {"menuItem": "seed-menu-item-1", "quantity": 1},
+        {"menuItem": "seed-menu-item-4", "quantity": 1}
+      ]},
+      "expect": "refused"
+    },
+    {"as": "r", "do": "orderFlow.accept", "on": "$o"},
+    {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "ACCEPTED"}]},
+    {"as": "a", "do": "restaurantFlow.reinstate", "on": "ref:Restaurant:slug=pizzeria-bianchi"}
+  ]},
+  {"id": "C33", "title": "Rating before delivery or out of range is refused", "rules": ["R28"], "actors": {"c": {"register": "customerSignup"}, "rest": {"role": "RESTAURANT"}, "cr": {"role": "COURIER"}}, "steps": [
+    {"get": "me/restaurant", "as": "rest", "save": "rs"},
+    {"list": "MenuItem", "query": {"restaurant": "$rs.id", "limit": 1}, "as": "c", "save": "mi"},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "$rs",
+      "with": {"deliveryAddress": "1 Test Street {uid}", "customerPhone": "+44 7700 900100", "lines": [{"menuItem": "$mi.data.0.id", "quantity": 1}]},
+      "save": "o"
+    },
+    {"as": "rest", "do": "orderFlow.accept", "on": "$o"},
+    {"as": "rest", "do": "orderFlow.startPreparing", "on": "$o"},
+    {"as": "rest", "do": "orderFlow.markReady", "on": "$o"},
+    {"as": "cr", "do": "orderFlow.pickUp", "on": "$o"},
+    {"as": "c", "do": "rateOrder", "on": "$o", "with": {"stars": 4}, "expect": "refused"},
+    {"as": "cr", "do": "orderFlow.deliver", "on": "$o"},
+    {"as": "c", "do": "rateOrder", "on": "$o", "with": {"stars": 6}, "expect": "refused"},
+    {"as": "c", "do": "rateOrder", "on": "$o", "with": {"stars": 0}, "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "c", "save": "r", "check": [{"path": "$r.rating", "equals": 0}]}
+  ]},
+  {
+    "id": "C12",
+    "title": "Customer cancels a placed order",
+    "rules": ["R16"],
+    "actors": {"c": {"register": "customerSignup"}, "r": {"role": "RESTAURANT"}},
+    "steps": [
+      {"as": "r", "do": "setPrice", "on": "seed-menu-item-1", "with": {"price": 850}},
+      {"as": "r", "do": "setPrice", "on": "seed-menu-item-4", "with": {"price": 500}},
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "on": "ref:Restaurant:slug=pizzeria-bianchi",
+        "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900999", "lines": [
+          {"menuItem": "seed-menu-item-1", "quantity": 1},
+          {"menuItem": "seed-menu-item-4", "quantity": 1}
+        ]},
+        "save": "o"
+      },
+      {"as": "c", "do": "orderFlow.cancel", "on": "$o", "with": {"note": "Ordered by mistake"}},
+      {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C34", "title": "Customer sees only their own orders", "rules": ["R14"], "actors": {"a": {"register": "customerSignup"}, "b": {"register": "customerSignup"}, "rest": {"role": "RESTAURANT"}}, "steps": [
+    {"get": "me/restaurant", "as": "rest", "save": "rs"},
+    {"list": "MenuItem", "query": {"restaurant": "$rs.id", "limit": 1}, "as": "a", "save": "mi"},
+    {
+      "as": "a",
+      "do": "placeOrder",
+      "on": "$rs",
+      "with": {"deliveryAddress": "1 Test Street {uid}", "customerPhone": "+44 7700 900100", "lines": [{"menuItem": "$mi.data.0.id", "quantity": 1}]},
+      "save": "o"
+    },
+    {"list": "Order", "query": {}, "as": "a", "save": "mine", "check": [{"path": "$mine.total", "equals": 1}]},
+    {"list": "Order", "query": {}, "as": "b", "save": "theirs", "check": [{"path": "$theirs.total", "equals": 0}]},
+    {"read": "Order", "on": "$o", "as": "b", "expect": 403}
+  ]},
+  {
+    "id": "C36",
+    "title": "Courier marks a delivery failed with a reason",
+    "rules": ["R24"],
+    "actors": {"c": {"register": "customerSignup"}, "rest": {"role": "RESTAURANT"}, "cr": {"role": "COURIER"}},
+    "steps": [
+      {"get": "me/restaurant", "as": "rest", "save": "rs"},
+      {"list": "MenuItem", "query": {"restaurant": "$rs.id", "limit": 1}, "as": "c", "save": "mi"},
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "on": "$rs",
+        "with": {"deliveryAddress": "1 Test Street {uid}", "customerPhone": "+44 7700 900100", "lines": [{"menuItem": "$mi.data.0.id", "quantity": 1}]},
+        "save": "o"
+      },
+      {"as": "rest", "do": "orderFlow.accept", "on": "$o"},
+      {"as": "rest", "do": "orderFlow.startPreparing", "on": "$o"},
+      {"as": "rest", "do": "orderFlow.markReady", "on": "$o"},
+      {"as": "cr", "do": "orderFlow.pickUp", "on": "$o"},
+      {"as": "cr", "do": "orderFlow.markFailed", "on": "$o", "with": {}, "expect": "refused"},
+      {"as": "cr", "do": "orderFlow.markFailed", "on": "$o", "with": {"note": "Nobody at the door"}},
+      {"read": "Order", "on": "$o", "as": "c", "save": "r", "check": [{"path": "$r.state", "equals": "DELIVERY_FAILED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C37", "title": "Failed can only be marked while out for delivery", "rules": ["R24"], "actors": {"co": {"role": "COURIER"}, "admin": {"role": "ADMIN"}}, "steps": [
+    {"as": "co", "do": "orderFlow.markFailed", "on": "seed-order-4", "with": {"note": "Nobody home"}, "expect": "refused"},
+    {"read": "Order", "on": "seed-order-4", "as": "admin", "save": "row", "check": [{"path": "$row.state", "equals": "READY_FOR_PICKUP"}]}
+  ]},
+  {"id": "C43", "title": "Admin alerted for an untaken ready order", "rules": ["R21"], "actors": {"c": {"register": true}, "r": {"role": "RESTAURANT"}, "admin": {"role": "ADMIN"}}, "steps": [
+    {"get": "me/restaurant", "as": "r", "save": "rest"},
+    {"list": "MenuItem", "query": {"restaurant": "$rest.id"}, "as": "r", "save": "items"},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "$rest",
+      "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900999", "lines": [{"menuItem": "$items.data.0.id", "quantity": 5}]},
+      "save": "order"
+    },
+    {"as": "r", "do": "orderFlow.accept", "on": "$order"},
+    {"as": "r", "do": "orderFlow.startPreparing", "on": "$order"},
+    {"as": "r", "do": "orderFlow.markReady", "on": "$order"},
+    {"clock": "+20m"},
+    {"do": "timers"},
+    {"read": "Order", "on": "$order", "as": "admin", "save": "row", "check": [
+      {"path": "$row.state", "equals": "READY_FOR_PICKUP"},
+      {"path": "$row.adminAlertedAt", "isNull": false}
+    ]}
+  ]},
+  {"id": "C44", "title": "No alert when taken in time", "rules": ["R21"], "actors": {"c": {"register": true}, "r": {"role": "RESTAURANT"}, "co": {"role": "COURIER"}, "admin": {"role": "ADMIN"}}, "steps": [
+    {"get": "me/restaurant", "as": "r", "save": "rest"},
+    {"list": "MenuItem", "query": {"restaurant": "$rest.id"}, "as": "r", "save": "items"},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "$rest",
+      "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900999", "lines": [{"menuItem": "$items.data.0.id", "quantity": 5}]},
+      "save": "order"
+    },
+    {"as": "r", "do": "orderFlow.accept", "on": "$order"},
+    {"as": "r", "do": "orderFlow.startPreparing", "on": "$order"},
+    {"as": "r", "do": "orderFlow.markReady", "on": "$order"},
+    {"clock": "+15m"},
+    {"as": "co", "do": "orderFlow.pickUp", "on": "$order"},
+    {"clock": "+6m"},
+    {"do": "timers"},
+    {"read": "Order", "on": "$order", "as": "admin", "save": "row", "check": [
+      {"path": "$row.state", "equals": "OUT_FOR_DELIVERY"},
+      {"path": "$row.adminAlertedAt", "isNull": true}
+    ]}
+  ]},
+  {
+    "id": "C45",
+    "title": "Admin refunds a failed delivery",
+    "rules": ["R25", "R26"],
+    "actors": {"c": {"register": true}, "r": {"role": "RESTAURANT"}, "co": {"role": "COURIER"}, "admin": {"role": "ADMIN"}},
+    "steps": [
+      {"get": "me/restaurant", "as": "r", "save": "rest"},
+      {"list": "MenuItem", "query": {"restaurant": "$rest.id"}, "as": "r", "save": "items"},
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "on": "$rest",
+        "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900999", "lines": [{"menuItem": "$items.data.0.id", "quantity": 5}]},
+        "save": "order"
+      },
+      {"as": "r", "do": "orderFlow.accept", "on": "$order"},
+      {"as": "r", "do": "orderFlow.startPreparing", "on": "$order"},
+      {"as": "r", "do": "orderFlow.markReady", "on": "$order"},
+      {"as": "co", "do": "orderFlow.pickUp", "on": "$order"},
+      {"as": "co", "do": "orderFlow.markFailed", "on": "$order", "with": {"note": "Nobody home"}},
+      {"as": "admin", "do": "orderFlow.refund", "on": "$order", "with": {"note": "Refund for failed delivery"}},
+      {"read": "Order", "on": "$order", "as": "admin", "save": "row", "check": [
+        {"path": "$row.state", "equals": "REFUNDED"},
+        {"path": "$row.paymentStatus", "equals": "REFUNDED"}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C46",
+    "title": "Admin closes a failed delivery without refund",
+    "rules": ["R25"],
+    "actors": {"c": {"register": true}, "r": {"role": "RESTAURANT"}, "co": {"role": "COURIER"}, "admin": {"role": "ADMIN"}},
+    "steps": [
+      {"get": "me/restaurant", "as": "r", "save": "rest"},
+      {"list": "MenuItem", "query": {"restaurant": "$rest.id"}, "as": "r", "save": "items"},
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "on": "$rest",
+        "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900999", "lines": [{"menuItem": "$items.data.0.id", "quantity": 5}]},
+        "save": "order"
+      },
+      {"as": "r", "do": "orderFlow.accept", "on": "$order"},
+      {"as": "r", "do": "orderFlow.startPreparing", "on": "$order"},
+      {"as": "r", "do": "orderFlow.markReady", "on": "$order"},
+      {"as": "co", "do": "orderFlow.pickUp", "on": "$order"},
+      {"as": "co", "do": "orderFlow.markFailed", "on": "$order", "with": {"note": "Nobody home"}},
+      {"as": "admin", "do": "orderFlow.closeNoRefund", "on": "$order", "with": {"note": "Customer unreachable"}},
+      {"read": "Order", "on": "$order", "as": "admin", "save": "row", "check": [
+        {"path": "$row.state", "equals": "FAILED_CLOSED"},
+        {"path": "$row.paymentStatus", "equals": "PAID"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C47", "title": "Only the admin decides on failed deliveries", "rules": ["R25"], "actors": {"c": {"register": true}, "r": {"role": "RESTAURANT"}, "co": {"role": "COURIER"}}, "steps": [
+    {"get": "me/restaurant", "as": "r", "save": "rest"},
+    {"list": "MenuItem", "query": {"restaurant": "$rest.id"}, "as": "r", "save": "items"},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "on": "$rest",
+      "with": {"deliveryAddress": "1 Test Street", "customerPhone": "+44 7700 900999", "lines": [{"menuItem": "$items.data.0.id", "quantity": 5}]},
+      "save": "order"
+    },
+    {"as": "r", "do": "orderFlow.accept", "on": "$order"},
+    {"as": "r", "do": "orderFlow.startPreparing", "on": "$order"},
+    {"as": "r", "do": "orderFlow.markReady", "on": "$order"},
+    {"as": "co", "do": "orderFlow.pickUp", "on": "$order"},
+    {"as": "co", "do": "orderFlow.markFailed", "on": "$order", "with": {"note": "Nobody home"}},
+    {"as": "co", "do": "orderFlow.refund", "on": "$order", "with": {"note": "x"}, "expect": 403},
+    {"as": "co", "do": "orderFlow.closeNoRefund", "on": "$order", "with": {"note": "x"}, "expect": 403},
+    {"as": "r", "do": "orderFlow.refund", "on": "$order", "with": {"note": "x"}, "expect": 403},
+    {"as": "r", "do": "orderFlow.closeNoRefund", "on": "$order", "with": {"note": "x"}, "expect": 403},
+    {"as": "c", "do": "orderFlow.refund", "on": "$order", "with": {"note": "x"}, "expect": 403},
+    {"as": "c", "do": "orderFlow.closeNoRefund", "on": "$order", "with": {"note": "x"}, "expect": 403}
+  ]},
+  {
+    "id": "C48",
+    "title": "Admin sees couriers' last known positions",
+    "rules": ["R23"],
+    "actors": {"co": {"role": "COURIER"}, "admin": {"role": "ADMIN"}},
+    "steps": [
+      {"as": "co", "do": "reportLocation", "with": {"latitude": 51500000, "longitude": -120000}},
+      {"get": "me/courier", "as": "co", "save": "me", "check": [
+        {"path": "$me.latitude", "equals": 51500000},
+        {"path": "$me.longitude", "equals": -120000},
+        {"path": "$me.locationUpdatedAt", "isNull": false}
+      ]},
+      {"list": "Courier", "query": {}, "as": "admin", "save": "rows", "check": [{"path": "$rows.total", "gte": 1}]}
+    ],
+    "browser": true
+  },
+  {"id": "C21", "title": "Dish with zero price is refused", "rules": ["R11"], "actors": {"r": {"role": "RESTAURANT"}}, "steps": [
+    {"list": "MenuItem", "query": {"limit": 1}, "as": "r", "save": "items"},
+    {"as": "r", "do": "setPrice", "on": "$items.data.0", "with": {"price": 0}, "expect": "refused"},
+    {"read": "MenuItem", "on": "$items.data.0", "as": "r", "save": "after", "check": [{"path": "$after.price", "equals": "$items.data.0.price"}]}
+  ]},
+  {
+    "id": "C39",
+    "title": "Admin approves a restaurant",
+    "rules": ["R12", "R9"],
+    "actors": {"admin": {"role": "ADMIN"}},
+    "steps": [
+      {"list": "Restaurant", "query": {"state": "PENDING_APPROVAL", "limit": 5}, "as": "admin", "save": "p"},
+      {"as": "admin", "do": "restaurantFlow.approve", "on": "$p.data.0"},
+      {"read": "Restaurant", "on": "$p.data.0", "as": "admin", "save": "row", "check": [{"path": "$row.state", "equals": "LIVE"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C40", "title": "Restaurant owner cannot approve themselves", "rules": ["R12"], "actors": {"admin": {"role": "ADMIN"}, "o": {"role": "RESTAURANT"}}, "steps": [
+    {"list": "Restaurant", "query": {"state": "PENDING_APPROVAL", "limit": 5}, "as": "admin", "save": "p"},
+    {"as": "o", "do": "restaurantFlow.approve", "on": "$p.data.0", "expect": 403},
+    {"read": "Restaurant", "on": "$p.data.0", "as": "admin", "save": "row", "check": [{"path": "$row.state", "equals": "PENDING_APPROVAL"}]}
+  ]},
+  {"id": "C41", "title": "Reject and suspend need a reason", "rules": ["R12"], "actors": {"admin": {"role": "ADMIN"}}, "steps": [
+    {"list": "Restaurant", "query": {"state": "PENDING_APPROVAL", "limit": 5}, "as": "admin", "save": "p"},
+    {"list": "Restaurant", "query": {"state": "LIVE", "limit": 5}, "as": "admin", "save": "l"},
+    {"as": "admin", "do": "restaurantFlow.reject", "on": "$p.data.0", "with": {}, "expect": 400},
+    {"as": "admin", "do": "restaurantFlow.suspend", "on": "$l.data.0", "with": {}, "expect": 400},
+    {"as": "admin", "do": "restaurantFlow.reject", "on": "$p.data.0", "with": {"note": "Incomplete documents"}},
+    {"as": "admin", "do": "restaurantFlow.suspend", "on": "$l.data.0", "with": {"note": "Hygiene complaint"}},
+    {"read": "Restaurant", "on": "$p.data.0", "as": "admin", "save": "r1", "check": [{"path": "$r1.state", "equals": "REJECTED"}]},
+    {"read": "Restaurant", "on": "$l.data.0", "as": "admin", "save": "r2", "check": [{"path": "$r2.state", "equals": "SUSPENDED"}]}
+  ]},
+  {
+    "id": "C42",
+    "title": "Admin reinstates a suspended restaurant",
+    "rules": ["R12", "R34"],
+    "actors": {"admin": {"role": "ADMIN"}},
+    "steps": [
+      {"list": "Restaurant", "query": {"state": "LIVE", "limit": 5}, "as": "admin", "save": "l"},
+      {"as": "admin", "do": "restaurantFlow.suspend", "on": "$l.data.0", "with": {"note": "Temporary suspension"}},
+      {"as": "admin", "do": "restaurantFlow.reinstate", "on": "$l.data.0"},
+      {"read": "Restaurant", "on": "$l.data.0", "as": "admin", "save": "row", "check": [{"path": "$row.state", "equals": "LIVE"}]}
+    ],
+    "browser": true
+  }
+]}

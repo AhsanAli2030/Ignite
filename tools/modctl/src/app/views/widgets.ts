@@ -12,126 +12,11 @@
  * It holds no zod and no compiler code, so every one of those can read it.
  */
 
-/** How a prop is written in the manifest and compiled. */
-export type PropKind =
-  /** a literal: one of `values`, or of `type` */
-  | { k: 'lit'; type: 'string' | 'number' | 'boolean' | 'strings' | 'numbers'; values?: readonly string[] }
-  /** a template string ("{$x.title}"), shown as text */
-  | { k: 'text' }
-  /** a value: a $path, a template, or a literal */
-  | { k: 'value'; ty?: 'number' | 'date' | 'datetime' | 'string' | 'boolean' | 'row' | 'list' | 'any' }
-  /** the name of one of the enclosing form's inputs */
-  | { k: 'input'; kinds?: readonly string[] }
-  /** an entity data source (like an each's) */
-  | { k: 'source' }
-  /** a page link */
-  | { k: 'to' }
-  /** an action: a procedure or a transition */
-  | { k: 'run' }
-  /** child nodes, the app's own markup */
-  | { k: 'slot' }
-  /** per row of the widget's data (`as` names the row): a template, a value, a link */
-  | { k: 'rowText' }
-  | { k: 'rowValue' }
-  | { k: 'rowTo' }
-  /** a list of objects, each with these props */
-  | { k: 'items'; of: Record<string, Prop>; min?: number }
-  /** one object with these props */
-  | { k: 'object'; of: Record<string, Prop> }
-  /** a map of names to literal strings (e.g. role → value) */
-  | { k: 'record' }
-  /** rows of words, each a map of column name to text */
-  | { k: 'table' }
-  /** a lucide icon name ("Wifi"), compiled to that icon's component */
-  | { k: 'icon' }
-  /** a role expression ("HOST", "@STAFF"), compiled to the roles it means */
-  | { k: 'roles' };
+import { lit, text, value, input, source, to, run, slot, rowText, rowValue, rowTo, items, object, field, SIZES, CHART_TYPES, PAINTS, TONES, ICON, ROLES, SIGNED, AS, BLOCK_PARTS, SECTION, ITEMS_OF, BOUND, textItem, rowItem, type Prop, type PropKind, type WidgetSpec } from './widgets-kit';
+import { FAMILY_WIDGETS } from './widgets-families';
 
-export interface Prop {
-  kind: PropKind;
-  required?: boolean;
-  doc: string;
-}
-
-export interface WidgetSpec {
-  /** runtime/web/el-<module>.tsx, exporting `component` */
-  module: string;
-  /** its parts' `data-el`, when it isn't the element's own name */
-  dataEl?: string;
-  component: string;
-  /** one line for the catalog */
-  summary: string;
-  /** the simple tier and the professional tier, as manifest JSON (docs and tests) */
-  simple: Record<string, unknown>;
-  pro: Record<string, unknown>;
-  /** sits inside a form or wizard (its inputs are form inputs) */
-  form?: 'required' | 'optional';
-  props: Record<string, Prop>;
-  /** data-part names, for `parts` and design.css */
-  parts: readonly string[];
-  /** variants (`variant`), the first being the default */
-  variants: readonly string[];
-  /**
-   * Old `variant` values that meant something other than a look (the calendar's `popover` was where it opens), kept working:
-   * each is rewritten to the settings it meant, and the element takes its default look.
-   */
-  aliases?: Record<string, Record<string, unknown>>;
-  aria: string;
-  keyboard: readonly string[];
-  /** apps it fits beyond HAVEN */
-  fits: string;
-}
-
-const lit = (type: 'string' | 'number' | 'boolean' | 'strings' | 'numbers', doc: string, values?: readonly string[], required = false): Prop => ({ kind: { k: 'lit', type, values }, doc, required });
-const text = (doc: string, required = false): Prop => ({ kind: { k: 'text' }, doc, required });
-const value = (ty: NonNullable<Extract<PropKind, { k: 'value' }>['ty']>, doc: string, required = false): Prop => ({ kind: { k: 'value', ty }, doc, required });
-const input = (doc: string, kinds?: readonly string[], required = false): Prop => ({ kind: { k: 'input', kinds }, doc, required });
-const source = (doc: string, required = false): Prop => ({ kind: { k: 'source' }, doc, required });
-const to = (doc: string, required = false): Prop => ({ kind: { k: 'to' }, doc, required });
-const run = (doc: string, required = false): Prop => ({ kind: { k: 'run' }, doc, required });
-const slot = (doc: string, required = false): Prop => ({ kind: { k: 'slot' }, doc, required });
-const rowText = (doc: string, required = false): Prop => ({ kind: { k: 'rowText' }, doc, required });
-const rowValue = (doc: string, required = false): Prop => ({ kind: { k: 'rowValue' }, doc, required });
-const rowTo = (doc: string): Prop => ({ kind: { k: 'rowTo' }, doc });
-const items = (of: Record<string, Prop>, doc: string, required = false, min?: number): Prop => ({ kind: { k: 'items', of, min }, doc, required });
-const object = (of: Record<string, Prop>, doc: string, required = false): Prop => ({ kind: { k: 'object', of }, doc, required });
-
-const SIZES = ['sm', 'md', 'lg'] as const;
-const CHART_TYPES = ['bars', 'stackedBars', 'line', 'area', 'donut', 'progressRing', 'gauge', 'radar', 'calendarHeatmap', 'treemap', 'sankey', 'funnel', 'waterfall', 'slope', 'milestoneTrack', 'starRatings'] as const;
-const PAINTS = ['none', 'current', 'foreground', 'muted', 'background', 'surface', 'card', 'border', 'primary', 'primary-foreground', 'mark'] as const;
-const TONES = ['auto', 'primary', 'success', 'warning', 'danger', 'neutral'] as const;
-const ICON = (doc = 'a lucide icon name, e.g. "Wifi"'): Prop => ({ kind: { k: 'icon' }, doc });
-const ROLES = (doc = 'only for these roles, e.g. "HOST" or "@STAFF"'): Prop => ({ kind: { k: 'roles' }, doc });
-const SIGNED = lit('string', 'only when signed in, or only when signed out', ['signedIn', 'signedOut']);
-const AS = lit('string', 'the name of one row in the row templates (default "p"), e.g. "{$p.title}"');
-
-const BLOCK_PARTS = ['root', 'outer', 'inner', 'heading', 'eyebrow', 'body', 'item', 'title', 'text', 'figure'] as const;
-/** What every section takes: its words, the band it sits in and how it moves. */
-const SECTION = {
-  tone: lit('string', 'its colours (default canvas)', ['canvas', 'surface', 'ink', 'accent']),
-  level: lit('string', 'h1 on the page\'s first section (default h2)', ['h1', 'h2']),
-  eyebrow: text('a small label over the heading'),
-  heading: text('the heading'),
-  body: text('a line or two under the heading'),
-  note: text('a closing line after the content'),
-  cta: object({ label: text('the button\'s words', true), to: to('the page it opens', true) }, 'one button'),
-  head: lit('string', 'where the heading sits', ['top', 'side', 'center', 'none']),
-  size: lit('string', 'how large the heading is', ['lede', 'title', 'display']),
-  width: lit('string', 'how far it runs', ['narrow', 'default', 'wide']),
-  pad: lit('string', 'space above and below', ['sm', 'md', 'lg']),
-  frame: lit('string', 'a band across the page, or a panel laid on it', ['band', 'panel']),
-  lines: lit('boolean', 'thin lines between things'),
-  labels: lit('string', 'how small labels are set', ['none', 'sentence-case', 'pills', 'uppercase-tracked']),
-  motion: lit('strings', 'how it moves: reveal, stagger, count-up, tilt, magnetic, image-reveal'),
-} as const;
-const ITEMS_OF = (doc: string, shape: Record<string, Prop>) => items(shape, doc);
-const BOUND = (shape: Record<string, Prop>) => ({
-  source: source('or the records to draw them from'),
-  as: AS,
-  item: object(shape, 'with a `source`: what each record shows ($p is the row)'),
-});
-const textItem: Record<string, Prop> = { title: text('its name', true), text: text('a line about it') };
-const rowItem: Record<string, Prop> = { title: rowText('its name', true), text: rowText('a line about it') };
+export type { Prop, PropKind, WidgetSpec } from './widgets-kit';
+export { field } from './widgets-kit';
 
 /** Every widget, by its `el`. */
 export const WIDGETS = {
@@ -254,7 +139,7 @@ export const WIDGETS = {
       autoComplete: lit('string', 'the autocomplete token (email, name, tel …)'),
       wide: lit('boolean', 'spans both columns of a two-column form'),
     },
-    parts: ['root', 'label', 'optional', 'control', 'hint', 'option', 'grid', 'error', 'submit'],
+    parts: ['root', 'label', 'optional', 'control', 'hint', 'fieldError', 'option', 'grid', 'draft', 'error', 'back', 'submit'],
     variants: ['stacked', 'inline'],
     aria: 'a label for every control; hints are its description; a required input is aria-required; pills are a radiogroup',
     keyboard: ['Tab moves between fields', 'Arrow keys move between pills', 'Enter submits'],
@@ -324,9 +209,24 @@ export const WIDGETS = {
     props: {
       record: value('row', 'the record the fields are on'),
       fields: lit('strings', 'its fields, in order: each label and value come from the model'),
-      items: items({ label: text('the label'), value: text('the value', true), icon: ICON(), hint: text('a line under it') }, 'facts written out (after the fields)'),
+      items: items(
+        {
+          label: text('the label'),
+          value: text('the value', true),
+          icon: ICON(),
+          hint: text('a line under it'),
+          // a record field of one of the richer types, drawn by its kind (set by `fields`, not written by hand)
+          raw: value('any', 'the value itself'),
+          field: lit('string', 'Entity.field whose kind draws it'),
+          row: value('any', 'the record it is on'),
+          // set by `edit`, not written by hand: the field changed in place
+          edit: lit('string', 'Entity.field changed in place'),
+        },
+        'facts written out (after the fields)',
+      ),
+      edit: lit('boolean', "change the record's fields in place, for whoever may change the record (each saved on its own)"),
     },
-    parts: ['root', 'item', 'icon', 'label', 'value', 'hint'],
+    parts: ['root', 'item', 'icon', 'label', 'value', 'hint', 'edit'],
     variants: ['list', 'tiles', 'inline'],
     aria: 'a description list (dl, dt, dd); inline: one line of text',
     keyboard: [],
@@ -413,18 +313,23 @@ export const WIDGETS = {
     },
     pro: {
       el: 'dataTable',
-      source: { entity: 'Reservation', sort: 'checkIn:desc', limit: 50 },
+      source: { entity: 'Reservation', sort: 'checkIn:desc' },
       as: 'r',
       columns: [
-        { label: 'Guest', value: '{$r.guestName}' },
-        { label: 'Dates', value: '{date:$r.checkIn} – {date:$r.checkOut}', hide: 'sm' },
-        { label: 'Total', value: '{money:$r.totalCents}', align: 'end' },
+        { label: 'Guest', value: '{$r.guestName}', sort: 'guestName' },
+        { label: 'Dates', value: '{date:$r.checkIn} – {date:$r.checkOut}', hide: 'sm', sort: 'checkIn' },
+        { label: 'Total', value: '{money:$r.totalCents}', align: 'end', total: 'sum:totalCents' },
         { label: 'Status', status: '$r.state' },
       ],
       to: { page: 'host-reservation', params: { id: '$r.id' } },
-      empty: 'No reservations yet',
+      search: true,
+      filters: ['state'],
+      views: true,
+      export: true,
+      select: true,
+      bulk: [{ label: 'Confirm', transition: 'confirm' }],
+      pageSize: 25,
       caption: 'Reservations',
-      variant: 'striped',
     },
     props: {
       source: source('the rows', true),
@@ -436,6 +341,9 @@ export const WIDGETS = {
           status: rowValue('a state field, drawn as a status pill'),
           align: lit('string', 'start (default) or end (numbers)', ['start', 'end']),
           hide: lit('string', 'hidden below this width', ['sm', 'md', 'lg']),
+          sort: lit('string', 'pro: the field this column sorts the rows by (its heading becomes a button)'),
+          total: lit('string', 'pro: a total under the column over every row the filters keep: "sum:<field>" or "count"'),
+          edit: lit('string', 'pro: a field changed in place in this column (a choice, yes/no, text, a number, a day)'),
         },
         'the columns',
         true,
@@ -445,12 +353,23 @@ export const WIDGETS = {
       zebra: lit('boolean', 'shade every other row (lined and grid)'),
       empty: text('the line when there are no rows'),
       caption: text('what the table holds (read out, and the heading of the phone layout)'),
+      search: lit('boolean', "pro: a search box over the entity's search fields"),
+      filters: lit('strings', 'pro: choice or yes/no fields (or "state") to filter by, each a menu'),
+      views: lit('boolean', 'pro: saved views (filters, search and order kept under a name, shared with the team or not)'),
+      export: lit('boolean', 'pro: download the rows the filters keep as CSV (what the reader may see)'),
+      select: lit('boolean', 'pro: rows can be chosen (a box on each, and one for the page)'),
+      bulk: items(
+        { label: text('the button', true), field: lit('string', 'set this field …'), value: lit('string', '… to this value'), transition: lit('string', 'a workflow move'), delete: lit('boolean', 'remove them'), tone: lit('string', 'red for a destructive one', ['danger']) },
+        'pro: what the chosen rows can have done at once (each row answers for itself)',
+      ),
+      pageSize: lit('number', 'pro: pages of this many rows, with a pager'),
+      rowActions: lit('strings', 'pro: a ⋯ menu on each row with the moves and actions open to the reader now, plus "edit" and/or "delete" when listed', ['moves', 'edit', 'delete']),
     },
-    parts: ['root', 'table', 'head', 'row', 'cell', 'empty', 'card', 'number'],
+    parts: ['root', 'table', 'head', 'row', 'cell', 'empty', 'card', 'number', 'toolbar', 'bulk', 'totals', 'pager', 'body', 'loading', 'actions'],
     variants: ['lined', 'cards', 'rows', 'grid'],
     aliases: { striped: { zebra: true } },
-    aria: 'a table with a caption and column headers; a row link is the first cell\'s link, stretched over the row',
-    keyboard: ['Tab moves between row links'],
+    aria: "a table with a caption and column headers (a sorted column's header says which way); a row link is the first cell's link, stretched over the row; each row's box names its row; the chosen rows' actions are a labelled region whose count is announced; pages are a navigation landmark",
+    keyboard: ['Tab moves between the toolbar, the row boxes, the cells changed in place and the row links', 'Space chooses a row; Enter saves a value changed in place, Escape puts it back', 'A sortable heading is a button: Enter sorts, again reverses'],
     fits: 'every staff list: reservations, payouts, members, orders',
   },
   siteFooter: {
@@ -593,6 +512,86 @@ export const WIDGETS = {
     keyboard: ['Tab reaches the file input', 'Enter or Space opens the file picker'],
     fits: 'driver documents, ID checks, proof photos, receipts',
   },
+  fileInput: {
+    module: 'fileinput',
+    component: 'ElFileInput',
+    summary: "A record's file or image field, changed in place: pick, drop or paste a file, watch it upload, see it (a thumbnail, its name), replace or remove it; the record keeps it at once.",
+    simple: { el: 'fileInput', record: '$page.member', field: 'avatar' },
+    pro: { el: 'fileInput', record: '$page.listing', field: 'photos', variant: 'gallery', label: 'Photos', hint: 'Up to 20 images, 10 MB each' },
+    props: {
+      record: value('row', 'the record whose field it is'),
+      field: lit('string', 'its file field: "image", "file", "signature" or a list of them ("image[]")', undefined, true),
+      label: text('the label above it (default: the field\'s)'),
+      hint: text('a line of help under it'),
+      readOnly: lit('boolean', 'shows the file without changing it'),
+      crop: lit('number', 'pictures are cropped before they are kept, in a frame this wide for its height (1 square, 1.5 landscape, 0.8 portrait)'),
+      round: lit('boolean', 'with `crop`: a round frame (an avatar)'),
+    },
+    parts: ['root', 'label', 'drop', 'zone', 'pick', 'files', 'file', 'grid', 'item', 'add', 'upload', 'preview', 'remove', 'progress', 'hint', 'error', 'crop'],
+    variants: ['dropzone', 'button', 'avatar', 'gallery'],
+    aria: 'a labelled group; the file picker is a button; uploads report their progress and errors in a status line',
+    keyboard: ['Tab reaches the picker and each Remove button', 'Enter or Space opens the file picker', 'a file pasted with ⌘V / Ctrl+V uploads'],
+    fits: 'avatars, logos, covers, receipts, CVs, signed forms, listing photos',
+  },
+  richText: {
+    module: 'richtext',
+    component: 'ElRichText',
+    summary: "A record's rich text field, written in place: headings, bold and italic, lists, quotes, code and links, saved as the person types (or with a Save button); the API cleans what it keeps.",
+    simple: { el: 'richText', record: '$page.doc', field: 'body' },
+    pro: { el: 'richText', record: '$page.task', field: 'notes', variant: 'toolbar', save: 'button', label: 'Notes', placeholder: 'What happened, what is next…', maxLength: 20000 },
+    props: {
+      record: value('row', 'the record whose field it is'),
+      field: lit('string', 'its richtext field', undefined, true),
+      label: text('the label above it (default: the field\'s)'),
+      placeholder: text('a hint while it is empty'),
+      save: lit('string', 'auto (default: a moment after typing stops) or button', ['auto', 'button']),
+      maxLength: lit('number', 'at most this many characters (a count shows)'),
+      readOnly: lit('boolean', 'shows the text without a toolbar or edits'),
+    },
+    parts: ['root', 'label', 'editor', 'box', 'toolbar', 'page', 'content', 'link', 'count', 'status', 'save'],
+    variants: ['minimal', 'toolbar', 'document', 'bubble'],
+    aria: 'a labelled multi-line textbox; the toolbar is one tab stop (role toolbar); saving is announced in a status line',
+    keyboard: ['⌘B / Ctrl+B bold, ⌘I italic, ⌘⇧8 a bulleted list, ⌘Z undo', 'Tab leaves the text; in the toolbar ← → Home End move between buttons', 'in the link row Enter keeps the link, Escape closes it'],
+    fits: 'documents, notes, descriptions, articles, lesson pages, ticket replies',
+  },
+  prose: {
+    module: 'prose',
+    component: 'ElProse',
+    summary: "Long text in the app's type: a record's rich text or markdown (clean HTML from the API) or text written out, with an optional table of contents and a clamp with Read more.",
+    simple: { el: 'prose', record: '$page.article', field: 'body' },
+    pro: { el: 'prose', record: '$page.course', field: 'description', variant: 'article', toc: true, clamp: 6 },
+    props: {
+      record: value('row', 'the record whose richtext or markdown field it shows'),
+      field: lit('string', 'that field'),
+      value: text('text written out instead (paragraphs at blank lines; never HTML)'),
+      toc: lit('boolean', 'a table of contents from its headings'),
+      clamp: lit('number', 'show this many lines, then Read more'),
+    },
+    parts: ['root', 'toc', 'body', 'more'],
+    variants: ['article', 'compact', 'card'],
+    aria: 'an article; the table of contents is a nav of links to the headings; Read more is a button with aria-expanded',
+    keyboard: ['Tab reaches the contents links and Read more'],
+    fits: 'articles, lessons, descriptions, policies, knowledge base pages',
+  },
+  keyValue: {
+    module: 'keyvalue',
+    component: 'ElKeyValue',
+    summary: "Structured data as names and values: a record's JSON field or any object, as a table, a tree that opens and closes, or one line.",
+    simple: { el: 'keyValue', record: '$page.product', field: 'specs' },
+    pro: { el: 'keyValue', value: '$page.device.settings', variant: 'tree', label: 'Settings' },
+    props: {
+      record: value('row', 'the record whose json field it shows'),
+      field: lit('string', 'that field'),
+      value: value('any', 'an object or list to show instead'),
+      label: text('a heading above it'),
+      keys: lit('string', 'names as words ("words", the default: colourTemperature reads "Colour temperature") or as written ("raw")', ['words', 'raw']),
+    },
+    parts: ['root', 'label', 'table', 'row', 'key', 'value', 'toggle', 'empty'],
+    variants: ['table', 'tree', 'inline'],
+    aria: 'a description list; in the tree each branch is a button with aria-expanded',
+    keyboard: ['Tab reaches each branch', 'Enter or Space opens and closes it'],
+    fits: 'specifications, settings, device readings, metadata, integration payloads',
+  },
   locationReporter: {
     module: 'location',
     component: 'ElLocationReporter',
@@ -620,7 +619,7 @@ export const WIDGETS = {
     props: {
       value: value('number', 'the score to show (display)'),
       name: input('the int input to set (1–5) — makes it an input', ['int']),
-      scale: lit('number', 'what the value is out of ×5: 100 for a score stored ×100 (4.83 → 483)'),
+      scale: lit('number', 'what a stored score was multiplied by: 100 for 4.83 kept as 483, 10 for 4.3 kept as 43; leave it out for a decimal or a plain 0–5 value'),
       count: value('number', 'how many reviews, shown beside the stars'),
       labels: lit('strings', 'a word for each star, shown while hovering and announced'),
       size: lit('string', 'sm, md or lg', SIZES),
@@ -700,16 +699,19 @@ export const WIDGETS = {
   steps: {
     module: 'steps',
     component: 'ElSteps',
-    summary: 'Where a visitor is in a wizard: numbered, dots, a progress bar or a vertical list.',
+    summary:
+      "Where a visitor is in a wizard: numbered, dots, a progress bar or a vertical list. `checklist` is what is left to set up (onboarding, a lesson's tasks): each item done from the data (`done`: a yes/no, a count above 0), a link to do it and a hint, the progress, and once all are done a Put away the person's account remembers.",
     simple: { el: 'steps' },
-    pro: { el: 'steps', variant: 'vertical', clickable: true },
+    pro: { el: 'steps', variant: 'checklist', id: 'setup', title: '<words>', items: [{ label: '<words>', done: '$page.me.firstName', to: '<page id>', hint: '<words>' }] },
     props: {
       clickable: lit('boolean', 'done steps can be revisited (wizards)'),
-      items: items({ label: text('the step', true) }, 'outside a wizard: the steps'),
+      items: items({ label: text('the step', true), done: value('any', 'checklist: done when this is true (a count above 0)'), to: to('checklist: where to go to do it'), hint: text('checklist: a line under it') }, 'outside a wizard: the steps'),
       current: value('number', 'outside a wizard: the current step (1-based)'),
+      id: lit('string', 'checklist: names it (what is remembered as put away)'),
+      title: text('checklist: the heading (default "Get set up")'),
     },
     parts: ['root', 'step', 'marker', 'label', 'connector', 'bar'],
-    variants: ['numbered', 'dots', 'bar', 'vertical'],
+    variants: ['numbered', 'dots', 'bar', 'vertical', 'checklist'],
     aria: 'an ordered list; the current step has aria-current="step"',
     keyboard: [],
     fits: 'every wizard (all six view apps hand-build one today), checkouts, onboarding',
@@ -917,7 +919,7 @@ export const WIDGETS = {
   schedule: {
     module: 'schedule',
     component: 'ElSchedule',
-    summary: 'A full-page calendar of bookings and of who is free, in four looks (people by days with day, week and month views; an agenda grouped by day; a timeline with time running across the week; a column of booking cards per day): free time worked out from the bookings, overlaps flagged, and time away.',
+    summary: 'A full-page calendar of bookings and of who is free, in four looks (people by days with day, week and month views; an agenda grouped by day; a timeline with time running across the week; a column of booking cards per day): free time worked out from the bookings, overlaps flagged, and time away. With `move` (or `moveRun`), whoever may change the bookings drags one to another time or another person\'s row, or its right edge to change when it ends, in the grid\'s day view and in the timeline (the week, month, agenda and cards views open a day or a booking on a click): it snaps to `snap` minutes, shows where it lands and the new time while it is held, is refused here outside the working hours or on another booking or time away of that row, and goes back with the server\'s reason when the server refuses it.',
     simple: { el: 'schedule', source: { entity: 'Booking' }, start: 'startsAt' },
     pro: {
       el: 'schedule',
@@ -942,6 +944,8 @@ export const WIDGETS = {
       subtitle: '{$b.pickup}',
       to: { page: 'booking', params: { id: '$b.id' } },
       live: 30,
+      move: true,
+      snap: 15,
     },
     props: {
       source: source('the bookings: the schedule asks only for the days it shows', true),
@@ -966,18 +970,21 @@ export const WIDGETS = {
       live: lit('number', 'read the bookings again every N seconds'),
       height: lit('string', 'the least height, as CSS ("70vh")'),
       view: lit('string', 'the period it opens on (the timeline and the cards: day or week)', ['week', 'day', 'month']),
+      move: lit('boolean', 'bookings can be dragged to another time or row, and their end changed (the grid\'s day view and the timeline), saved as an update of `start`, `end` and `resource` for whoever may update the bookings'),
+      moveRun: run('instead of a plain update, a procedure or transition that moves a booking, so the server\'s rules run: it gets `start` (and `end`, `resource` when it takes them); a collection procedure also gets the booking (its input that is a ref to the bookings\' entity, else `id`). Implies `move`'),
+      snap: lit('number', 'minutes a moved booking snaps to (default 15)'),
     },
-    parts: ['root', 'toolbar', 'nav', 'step', 'today', 'title', 'filter', 'views', 'view', 'body', 'hours', 'lane', 'laneHead', 'track', 'away', 'event', 'now', 'weekday', 'cell', 'empty', 'legend', 'agenda', 'day', 'columns', 'column', 'timeline'],
+    parts: ['root', 'toolbar', 'nav', 'step', 'today', 'title', 'filter', 'views', 'view', 'body', 'hours', 'lane', 'laneHead', 'track', 'away', 'event', 'now', 'weekday', 'cell', 'empty', 'legend', 'agenda', 'day', 'columns', 'column', 'timeline', 'handle', 'ghost', 'live'],
     variants: ['grid', 'agenda', 'timeline', 'cards'],
     aliases: { week: { view: 'week' }, day: { view: 'day' }, month: { view: 'month' } },
-    aria: 'a region "Schedule"; week and month are grids of day buttons named by who, the day, how many bookings and how much is free; day lists each booking as a link; the title is announced when the period changes',
-    keyboard: ['Tab reaches the toolbar, then one day', 'Arrow keys move between days (grid: up and down also between rows; agenda: up and down a day; cards and timeline: left and right a day)', 'Home / End first and last day of a row', 'Enter opens that day', 'Page Up / Page Down the previous or next period'],
+    aria: 'a region "Schedule"; week and month are grids of day buttons named by who, the day, how many bookings and how much is free; day lists each booking as a link; the title is announced when the period changes; with `move` a booking is a "movable booking" (a link when it opens a page, else a button) described by how to move it, and picking it up, each step (the new time, the row, and why it can\'t go there), the drop, a refusal and the server\'s answer are announced in a live region',
+    keyboard: ['Tab reaches the toolbar, then one day', 'Arrow keys move between days (grid: up and down also between rows; agenda: up and down a day; cards and timeline: left and right a day)', 'Home / End first and last day of a row', 'Enter opens that day', 'Page Up / Page Down the previous or next period', 'With `move`: Tab reaches each booking; Space picks it up (Enter too when it opens nothing; else Enter opens it)', 'Held: ← → move it by `snap` minutes, Shift + ← → change when it ends, ↑ ↓ to the row above or below, Alt + ← → a day (timeline); Enter or Space puts it down, Escape (or Tab) puts it back'],
     fits: 'driver and car bookings, appointments by chair or room, shifts, class rooms, equipment hire',
   },
   map: {
     module: 'map',
     component: 'ElMap',
-    summary: 'Places on a real map in five looks (the map alone, a list beside it, a strip of cards under it, a list with a small map, a full map with a floating panel): price or dot pins coloured by kind, a card for the chosen one, clustering, zoom, search this area, near me with distances, a heat layer, full screen, tiles toned to the app.',
+    summary: 'Places on a real map in five looks (the map alone, a list beside it, a strip of cards under it, a list with a small map, a full map with a floating panel): price or dot pins coloured by kind, a card for the chosen one, clustering, zoom, search this area, near me with distances, a heat layer, full screen, tiles toned to the app; and drawing a zone (`draw: "area"`, saved on a record\'s `area` field or a form input) over other rows\' zones (`areas`).',
     simple: { el: 'map', points: '$page.listing', lat: 'latE6', lng: 'lngE6', scale: 1000000 },
     pro: {
       el: 'map',
@@ -1012,10 +1019,10 @@ export const WIDGETS = {
         '"search as I move the map": the URL query params that take the visible box',
       ),
       cluster: lit('boolean', 'group nearby pins'),
-      height: lit('string', 'the map\'s height class (default "h-80")'),
+      height: lit('string', 'the map\'s height: a class ("h-80", the default) or CSS ("70vh", "28rem")'),
       live: lit('number', 'read the places again every N seconds, and glide each pin to its new spot'),
       heading: lit('string', 'each row\'s heading field, in degrees (`trip` pins turn the vehicle to it)'),
-      route: lit('boolean', 'draw the line from the pick-up to the drop-off (`trip` pins)'),
+      route: lit('boolean', 'draw the line from the pick-up to the drop-off (`trip` pins), or through the points in the order they come (a delivery run\'s stops: sort the source by their order)'),
       pin: lit('string', 'price (a pill with the label), dot, or trip (pick-up, drop-off and a vehicle)', ['price', 'dot', 'trip']),
       tiles: lit('string', 'how the streets sit in the look: auto, light, mono, warm, dark (night streets in any theme), brand (grey washed with the brand colour)', ['auto', 'light', 'mono', 'warm', 'dark', 'brand']),
       category: lit('string', 'each row\'s kind (a field): a colour per kind and a legend that hides and shows each'),
@@ -1042,12 +1049,24 @@ export const WIDGETS = {
         },
         'in a form: the pin stays in the middle and the map moves under it; the middle goes into these inputs',
       ),
+      draw: lit('string', 'area: draw a zone — click to add corners, drag them, Backspace takes the last away, Enter or a double-click closes it, Escape puts back what was saved, Done keeps it', ['area']),
+      record: value('row', 'draw: the record whose `field` keeps the zone'),
+      field: field('draw: the record\'s `area` field ([[lat, lng], …]); saved when Done is pressed', { of: 'record', kinds: ['area'] }),
+      input: input('draw, in a form: the input the zone goes into (instead of a record\'s field)'),
+      areas: field('each source row\'s `area` field: their zones are drawn (named by `title`, coloured by `category`), e.g. delivery zones', { kinds: ['area'] }),
     },
-    parts: ['root', 'canvas', 'tiles', 'pin', 'route', 'cluster', 'card', 'zoom', 'locate', 'fullscreen', 'search', 'area', 'places', 'attribution', 'pick', 'hint', 'list', 'item', 'distance', 'legend', 'panel', 'rings', 'heat', 'empty'],
+    parts: ['root', 'canvas', 'tiles', 'pin', 'route', 'cluster', 'card', 'zoom', 'locate', 'fullscreen', 'search', 'area', 'places', 'attribution', 'pick', 'hint', 'list', 'item', 'distance', 'legend', 'panel', 'rings', 'heat', 'empty', 'zone', 'zoneLabel', 'drawn', 'vertex', 'crosshair', 'draw'],
     variants: ['frame', 'split', 'stacked', 'inset', 'full'],
     aliases: { price: { pin: 'price' }, dot: { pin: 'dot' }, trip: { pin: 'trip' } },
-    aria: 'a region "Map"; pins are buttons named by their label and title; tiles are decorative; a picking map says how to move the pin',
-    keyboard: ['Tab reaches each pin (and each place in the list)', 'Enter opens its card', '+ / − zoom', 'Arrow keys pan (picking: they move the map under the pin)', 'Esc closes the card'],
+    aria: 'a region "Map"; pins are buttons named by their label and title; tiles are decorative; a picking map says how to move the pin; a drawing map is described by its keys, each corner is a button ("Corner 2 of 5"), corners added, moved and the zone closed or saved are announced; zones of other rows are listed for screen readers',
+    keyboard: [
+      'Tab reaches each pin (and each place in the list)',
+      'Enter opens its card',
+      '+ / − zoom',
+      'Arrow keys pan (picking: they move the map under the pin)',
+      'Esc closes the card',
+      'drawing: arrow keys move a crosshair (Shift: further), Enter adds a corner there, Enter again on the same spot or Ctrl+Enter closes the zone and Enter then keeps it; Backspace removes the last corner, Escape puts back what was saved, Alt + arrows pan; on a corner, arrow keys move it and Delete removes it',
+    ],
     fits: 'venues (AFTERGLOW), studios (VOLT), coworking spaces (FOUNDRY), stores, delivery zones',
   },
   searchBar: {
@@ -1817,7 +1836,7 @@ export const WIDGETS = {
       messages: lit('string', 'how messages read (default bubbles; lines when stacked or rail)', ['bubbles', 'lines', 'cards']),
       title: text('the heading (default "Messages")'),
       place: lit('string', 'dock: in the corner of the window, or where it is written as the opened messenger window (inline). Default: the corner in an area\'s chrome, inline in a page. When the look\'s chat preset is the dock, every signed-in area whose chrome has no chat gets one in its corner', ['corner', 'inline']),
-      height: lit('string', 'its height, a class (default h-[36rem])'),
+      height: lit('string', 'its height: a class (default h-[36rem]) or CSS ("70vh")'),
     },
     parts: ['root', 'listHeader', 'new', 'list', 'conversation', 'unread', 'rail', 'details', 'thread', 'header', 'title', 'call', 'log', 'day', 'message', 'sender', 'bubble', 'quote', 'reaction', 'system', 'composer', 'attach', 'input', 'send', 'empty', 'panel', 'launcher'],
     variants: ['split', 'stacked', 'rail', 'dock'],
@@ -1910,6 +1929,197 @@ export const WIDGETS = {
     keyboard: ['Enter / Space on the drop area or Add files browses', 'Tab reaches each file\'s download and remove', 'in the picture viewer ← → move, Escape closes'],
     fits: 'a job\'s photos, a claim\'s evidence, a task\'s documents, a ticket\'s screenshots',
   },
+  comments: {
+    module: 'comments',
+    component: 'ElComments',
+    summary:
+      "The discussion on a record (the entity says `comments`): whoever may open it reads, the roles the spec names write. Replies under the comment they answer; an author edits a comment for a while and removes it (a manager of the record can too); a thread can be resolved. `@` offers the people who may read the record, and a mention tells them, and only them. New comments arrive as they are written. `threaded` indents replies on a spine; `flat` is one column, oldest first; `margin` is a compact side panel with resolved threads folded away.",
+    simple: { el: 'comments', record: '$page.task' },
+    pro: { el: 'comments', variant: 'margin', record: '$page.task', title: '<words>' },
+    props: { record: value('row', 'the record the discussion is on', true), title: text('the heading (default "Comments")') },
+    parts: ['root', 'title', 'list', 'thread', 'comment', 'reply', 'replies', 'body', 'mention', 'composer', 'people'],
+    variants: ['threaded', 'flat', 'margin'],
+    aria: 'a labelled region; each comment is an article named by its author; the composer is a combobox whose @ list is a listbox (the chosen person is the active option); every menu button names its comment',
+    keyboard: ['@ opens the people who may be mentioned: ↑ ↓ choose, Enter or Tab puts them in, Escape closes', 'Cmd/Ctrl + Enter sends', 'Escape leaves an edit or a reply'],
+    fits: 'a task, a ticket, a document, an order: any record people discuss',
+  },
+  importWizard: {
+    module: 'import',
+    component: 'ElImportWizard',
+    summary:
+      "Records brought in from a spreadsheet (the entity says `import`): choose a CSV or XLSX file; each column matched to a field (guessed by name, changed by hand, or left out); a dry run checks every row and lists what is wrong where; the import runs in the background through every rule, its progress shown, then a report. With a key field, a row whose key exists changes that record instead of adding one. `steps` walks through it with a stepper; `panel` keeps it in one card.",
+    simple: { el: 'importWizard', entity: 'Project' },
+    pro: { el: 'importWizard', entity: 'Project', variant: 'panel', title: '<words>' },
+    props: { entity: lit('string', 'the entity the rows become', undefined, true), title: text('the heading (default "Import <things>")') },
+    parts: ['root', 'steps', 'drop', 'map', 'summary', 'errors', 'progress', 'report', 'actions'],
+    variants: ['steps', 'panel'],
+    aria: "a labelled region; the stepper marks the current step (aria-current); the drop area is a button that browses; every column's field menu names its column; the dry run's problems are a captioned table; the import's progress is a labelled progressbar; each step's heading takes the focus",
+    keyboard: ['Enter or Space on the drop area browses for a file', 'Tab moves through the column menus, then Back and the next step', 'the heading of each new step takes the focus, so a screen reader hears where it is'],
+    fits: 'a CRM bringing in contacts, a shop its products, an agency its projects, a school its pupils',
+  },
+  commandPalette: {
+    module: 'palette',
+    component: 'ElCommandPalette',
+    summary:
+      "⌘K (Ctrl+K) from anywhere on the page, or its button: go to a page of the menus the person may see, open a record found by searching every entity they may read (in a workspace app, only this workspace's), or do a few things (light and dark, sign out); the last records opened come first. `dialog` is a centred palette; `spotlight` sits high and wide. The button looks like a search box and says its shortcut.",
+    simple: { el: 'commandPalette' },
+    pro: { el: 'commandPalette', variant: 'spotlight', placeholder: '<words>' },
+    props: { placeholder: text('the words on its button (default "Search…")') },
+    parts: ['trigger', 'list', 'result'],
+    variants: ['dialog', 'spotlight'],
+    aria: 'the button says its shortcut (aria-keyshortcuts); the palette is a dialog with a combobox and a listbox of grouped options; the active option is announced',
+    keyboard: ['⌘K / Ctrl+K opens and closes it', '↑ ↓ move through the results, Enter opens one, Escape closes'],
+    fits: 'every staff or team console: jump to a page or a record without the mouse',
+  },
+  activityLog: {
+    module: 'activity',
+    component: 'ElActivityLog',
+    summary:
+      "Everything that happened to a record, newest first: each change with what it changed (field by field, before → after, only the fields the reader may see; the entity has `\"audit\": \"log\"`), each workflow move with its note, and each comment (when the entity has them). Who did it and when. `feed` is a timeline on a spine; `table` is rows of when, who, what; `compact` is one line each, for a side panel.",
+    simple: { el: 'activityLog', record: '$page.task' },
+    pro: { el: 'activityLog', variant: 'compact', record: '$page.task', comments: false, title: '<words>' },
+    props: { record: value('row', 'the record whose story this is', true), title: text('the heading (default "Activity")'), comments: lit('boolean', 'its comments in the story too (default on, when the entity has them)') },
+    parts: ['root', 'title', 'list', 'entry', 'changes', 'table'],
+    variants: ['feed', 'table', 'compact'],
+    aria: 'an ordered list (or a table with column headers), newest first; each change names its field and reads "before to after"',
+    keyboard: ['nothing to operate: it reads in order'],
+    fits: "a record's history in an admin console, a ticket's trail, an order's audit",
+  },
+  timeTracker: {
+    module: 'time',
+    component: 'ElTimeTracker',
+    summary:
+      "Time spent, kept as records of an entity with a date and a number of minutes (a time entry). `bar` and `card` time one record (a task): Start, the clock running on the server's time (one timer at a time in the whole app, still running after a reload or on another page), a note, Stop saves the entry; today's and all of the reader's time on it beside. `timesheet` is the reader's week: a row per record, a column per day, totals each way, the week before and after, and Log time for an entry typed in. The entity's own rules apply (at least a minute, who may log).",
+    simple: { el: 'timeTracker', entity: 'TimeEntry', record: '$page.task' },
+    pro: { el: 'timeTracker', variant: 'timesheet', entity: 'TimeEntry', title: '<words>' },
+    props: {
+      entity: lit('string', 'the entity an entry is: it has a date field and a minutes (int) or duration field', undefined, true),
+      record: value('row', 'what the time is for (bar, card): an entry links to it'),
+      title: text('the heading (default "Time")'),
+    },
+    parts: ['root', 'clock', 'start', 'stop', 'note', 'totals', 'grid', 'week', 'log'],
+    variants: ['bar', 'card', 'timesheet'],
+    aria: "the running clock is a timer (role=timer) whose minute is announced, not each second; Start and Stop say what they time; the timesheet is a table with row and column headers and a caption naming the week",
+    keyboard: ['Enter or Space on Start / Stop', 'Tab to the note; Enter in it stops the timer and saves', 'in the timesheet, Tab reaches the week arrows and Log time'],
+    fits: 'an agency logging hours on tasks, a freelancer billing a client, a lawyer timing matters, a support desk timing tickets',
+  },
+  rowActions: {
+    module: 'row-actions',
+    component: 'ElRowActions',
+    summary:
+      "What can be done to one record, where it is shown (a card, a list item; a dataTable has it as `rowActions`): the moves and actions open to the reader right now, asked of the server when the menu opens (a closed one says why), and Edit (the record's form) and Delete (asked first; to the trash when the entity keeps one) when listed. `menu` is a ⋯ button; `inline` shows the first actions as small buttons and the rest behind ⋯.",
+    simple: { el: 'rowActions', record: '$t' },
+    pro: { el: 'rowActions', variant: 'inline', record: '$t', edit: true, delete: true, shown: 1 },
+    props: {
+      record: value('row', 'the record', true),
+      edit: lit('boolean', "Edit among them (the record's form)"),
+      delete: lit('boolean', 'Delete among them, asked first'),
+      shown: lit('number', 'inline: how many actions are buttons (default 2)'),
+    },
+    parts: ['root', 'trigger', 'menu', 'button'],
+    variants: ['menu', 'inline'],
+    aria: "the ⋯ button names the record it acts on; a menu (role=menu) whose closed items are disabled and say why; Delete asks in an alert dialog",
+    keyboard: ['Enter or Space on ⋯ opens the menu; arrows move, Enter runs, Escape closes', 'in the Delete dialog, Tab between Cancel and Delete; Escape cancels'],
+    fits: 'cards on a board, rows of a list, items of a queue: approve, archive, assign, edit, delete',
+  },
+  personCard: {
+    module: 'person',
+    component: 'ElPersonCard',
+    summary:
+      "A person named on a record (an assignee, an author, a host) whose card opens when the pointer rests on the name or it takes the focus: picture or initials, name, a line about them, what the page puts in it (children: facts, counts) and a link to more. `name` is the name in a line of text; `chip` is a small avatar and the name. Never an email or phone the page didn't put there.",
+    simple: { el: 'personCard', person: '$page.task.assignee' },
+    pro: { el: 'personCard', variant: 'chip', person: '$t.assignee', sub: '<words>', to: { page: '<page id>', params: { id: '$t.assignee.id' } }, children: [{ el: 'p', text: '<words>' }] },
+    props: {
+      person: value('any', 'the person (a relation to User, or a name)', true),
+      sub: text('a line under the name (their role, their team)'),
+      to: to('where "More" goes (their profile, their work)'),
+      children: slot('what else the card shows'),
+    },
+    parts: ['trigger', 'card', 'body'],
+    variants: ['name', 'chip'],
+    aria: "the name is a button that says it tells about them (aria-expanded); the card is a dialog named for them that doesn't take the focus",
+    keyboard: ['Tab to the name opens the card; Enter or Space toggles it; Escape or Tab away closes it'],
+    fits: 'assignees in a task list, authors of posts and comments, hosts and members',
+  },
+  jobProgress: {
+    module: 'job',
+    component: 'ElJobProgress',
+    summary:
+      "A background job of the app (a workflow of `kind: \"job\"`: work too long for one request) started from the page and followed while it runs: Run, then its progress (done of total) from the server until it is done or says why it stopped; what it changed shows when it ends. In a workspace app it works only on that workspace's records. `bar` is the button and a bar on one line; `panel` a card with the last runs; `toast` runs it with its progress in a notice that stays while the person carries on.",
+    simple: { el: 'jobProgress', job: 'tidyDone' },
+    pro: { el: 'jobProgress', variant: 'panel', job: 'tidyDone', title: '<words>', label: '<words>', confirm: '<words>' },
+    props: {
+      job: lit('string', 'the job (its workflow name)', undefined, true),
+      label: text('the button (default "Run")'),
+      title: text("panel: the heading (default the job's label)"),
+      confirm: text('ask first, in these words'),
+      input: value('any', "values for the job's inputs ({ name: value })"),
+    },
+    parts: ['root', 'run', 'bar', 'status', 'history'],
+    variants: ['bar', 'panel', 'toast'],
+    aria: 'the progress is a progressbar named for the job whose value says "n of total"; its status line is announced as it changes; the button says what it runs',
+    keyboard: ['Enter or Space on Run (and on the confirm and Cancel that follow when it asks first)'],
+    fits: 'a month-end recount, archiving last year, re-sending reminders, cleaning up imported rows',
+  },
+  splitView: {
+    module: 'split',
+    component: 'ElSplitView',
+    summary:
+      "A list and the record chosen from it, side by side (mail, tickets, contacts, tasks). The choice lives in the address (`?task=<id>`): the list's links set it (`to: { page, query: { task: \"$t.id\" } }`), a page load reads it (`by: { id: \"$query.task\" }`, nothing when it is absent), Back and Escape clear it, and the address can be shared. Its two children are the list, then the chosen record. `panes`: side by side with a handle that drags or moves with the arrow keys, the record over the list on a phone; `overlay`: the record slides over the list from the side; `stacked`: the record above the list.",
+    simple: { el: 'splitView', param: 'task', record: '$page.task', children: [{ el: 'each', source: { entity: 'Task' }, as: 't', children: [{ el: 'a', text: '{$t.title}', to: { page: '<this page>', query: { task: '$t.id' } } }] }, { el: 'facts', record: '$page.task', fields: ['title'] }] },
+    pro: { el: 'splitView', variant: 'overlay', param: 'task', record: '$page.task', size: 35, empty: '<words>', children: [{ el: 'dataTable', source: { entity: 'Task' }, as: 't', columns: [{ label: '<words>', value: '{$t.title}' }], to: { page: '<this page>', query: { task: '$t.id' } } }, { el: 'facts', record: '$page.task', fields: ['title'] }] },
+    props: {
+      param: lit('string', 'the address value that holds the chosen id (`task` for ?task=<id>)', undefined, true),
+      record: value('any', 'the chosen record, a page load by $query.<param>', true),
+      empty: text('what the record pane says when nothing is chosen'),
+      size: lit('number', "panes: the list's share of the width in percent (default 40)"),
+      children: slot('the list, then the chosen record', true),
+    },
+    parts: ['root', 'list', 'detail', 'handle'],
+    variants: ['panes', 'overlay', 'stacked'],
+    aria: 'the chosen record is a labelled region that takes the focus when it changes; the handle is a separator (role=separator) with its value; Back / Close say what they do',
+    keyboard: ['Escape closes the chosen record (when no menu or dialog is open)', 'Tab to the handle, then Left and Right arrows resize the panes', 'the list keeps its own keys (links, rows)'],
+    fits: 'an inbox, a ticket queue, a contact list, a task list with its task beside it',
+  },
+  tour: {
+    module: 'tour',
+    component: 'ElTour',
+    summary:
+      "First-run coachmarks: each step points at a part of the page (`target`, a CSS selector such as an element's `#id`) and says what it is for; Next, Back, Skip, and the arrow keys. It starts by itself the first time someone opens the page (or only from its Take the tour button), and once finished or skipped it stays away, remembered for that person. A step whose part isn't there is passed by. `popover` is a card beside the part with a ring round it; `spotlight` dims the rest; `sheet` keeps the card at the bottom of the screen.",
+    simple: { el: 'tour', id: 'welcome', steps: [{ target: '#tasks', title: '<words>', text: '<words>' }] },
+    pro: { el: 'tour', variant: 'spotlight', id: 'welcome', auto: false, label: '<words>', steps: [{ target: '#tasks', title: '<words>', text: '<words>' }, { title: '<words>', text: '<words>' }] },
+    props: {
+      id: lit('string', 'names the tour (what is remembered as seen)', undefined, true),
+      steps: items({ target: lit('string', 'the part it points at: a CSS selector ("#tasks", "[data-el=commandPalette]")'), title: text('the heading', true), text: text('what to know') }, 'the steps, in order', true, 1),
+      auto: lit('boolean', 'start by itself the first time (default on)'),
+      button: lit('boolean', 'a Take the tour button where it is placed (default on)'),
+      label: text("the button's words"),
+    },
+    parts: ['button', 'card', 'ring', 'next'],
+    variants: ['popover', 'spotlight', 'sheet'],
+    aria: 'each step is a dialog named by its heading and described by its text, which takes the focus; "n of count" is announced; the ring and dimming are decoration',
+    keyboard: ['Right and Left arrows: next and back', 'Escape skips the tour', 'Tab moves between Skip, Back and Next; focus returns to the button at the end'],
+    fits: 'a workspace the first time, a new feature, a dense screen (a board, an editor)',
+  },
+  document: {
+    module: 'document',
+    component: 'ElDocument',
+    summary:
+      "Paper the browser prints or saves as a PDF: an invoice, a receipt, a letter, a certificate, a label, a ticket, a badge or a report. Its words and rows are the page's own markup (children); the element gives them the sheet (A4, Letter, an 80 mm till roll, a 62 mm label …), the margins, a letterhead with the app's brand and the look of that kind of paper, and a Print button. Printing shows the sheet alone, at its size, breaking between rows, never through one.",
+    simple: { el: 'document', title: 'Invoice {$page.invoice.number}', children: [{ el: 'p', text: '<words>' }] },
+    pro: { el: 'document', variant: 'receipt', size: 'receipt', title: '<words>', children: [{ el: 'each', source: '$page.order.lines', as: 'l', children: [{ el: 'p', text: '<words>' }] }] },
+    props: {
+      title: text('the heading on the paper (an invoice number, a certificate name)'),
+      size: lit('string', "the sheet (default the kind's own: A4, landscape for a certificate, 80 mm for a receipt …)", ['A4', 'letter', 'A4landscape', 'receipt', 'label', 'ticket', 'badge']),
+      printButton: lit('boolean', 'the Print button above it (default on)'),
+      children: slot('what is on the paper', true),
+    },
+    parts: ['root', 'sheet', 'letterhead', 'body'],
+    variants: ['invoice', 'receipt', 'letter', 'certificate', 'label', 'ticket', 'badge', 'report'],
+    aria: 'an article named for its title; the Print button says what it does; printing hides everything but the sheet',
+    keyboard: ['Tab reaches the Print button; Enter prints (the browser offers Save as PDF)'],
+    fits: 'invoices and receipts, course certificates, shipping and shelf labels, event tickets and badges, printed reports',
+  },
   notificationCenter: {
     module: 'notifications',
     component: 'ElNotificationCenter',
@@ -1940,6 +2150,74 @@ export const WIDGETS = {
     aria: 'a labelled region holding a feed of articles, each named by its title, state and time; the tabs are a tablist; category chips are toggle buttons; the count of what is shown is announced',
     keyboard: ['Tab reaches the list; ↑ ↓ (and ← → in cards) move between notifications, Home and End jump', 'Enter opens one (in split, it shows beside)', 'R marks it read or unread', 'Delete removes it, with an undo toast'],
     fits: 'every signed-in area: the inbox page, a dashboard panel, a support desk',
+  },
+  accountSettings: {
+    module: 'account',
+    component: 'ElAccountSettings',
+    summary:
+      "The signed-in person's own account (needs `backend.auth`): profile and email (a new address is confirmed from its own inbox), password (other devices signed out), two-factor sign-in (set up with an authenticator app, recovery codes shown once, required for some roles), signed-in devices, appearance and time zone, the security log, and their data (download it, close the account). `tabs` puts the sections behind a list of tabs (down the side on a wide screen); `stacked` shows them as one page of panels.",
+    simple: { el: 'accountSettings' },
+    pro: { el: 'accountSettings', variant: 'stacked', sections: ['profile', 'security', 'devices', 'data'] },
+    props: { sections: lit('strings', 'which sections, in order (default all)', ['profile', 'security', 'devices', 'preferences', 'activity', 'data']) },
+    parts: ['root', 'tabs', 'tab', 'body', 'section', 'sectionTitle', 'panel', 'badge', 'devices', 'list', 'device', 'events', 'event'],
+    variants: ['tabs', 'stacked'],
+    aria: 'tabs are a vertical tablist that owns a tabpanel; every field has a label and its error is described by it; the recovery codes are a labelled list; closing the account asks again in a dialog',
+    keyboard: ['↑ ↓ (and ← →) move between the tabs, Home and End jump', 'Enter or Space opens a tab', 'Tab moves through the fields of the open section'],
+    fits: 'any app with accounts: a settings page in every signed-in area',
+  },
+  sessions: {
+    module: 'account',
+    component: 'ElSessions',
+    summary: "The devices signed in to the person's account (needs `backend.auth`): browser and system, address, when it was last active, this device marked; sign one out, or every other at once. `list` is rows on one surface; `cards` a grid of device tiles.",
+    simple: { el: 'sessions' },
+    pro: { el: 'sessions', variant: 'cards' },
+    props: {},
+    parts: ['root', 'list', 'device'],
+    variants: ['list', 'cards'],
+    aria: 'a labelled list; each "sign out" button names the device it ends',
+    keyboard: ['Tab reaches each device\'s sign-out button, then "sign out everywhere else"'],
+    fits: 'a security page, an account menu panel',
+  },
+  userAdmin: {
+    module: 'account',
+    component: 'ElUserAdmin',
+    summary:
+      "The admin's account list (needs `backend.auth`; for the roles in `auth.admin`): search, filter by role and status, invite someone (an emailed link to choose a password), change a role (it counts on their next request), deactivate or reactivate, send a reset link, sign them out everywhere, view the app as them (read only, recorded), and each account's security log. `table` is rows; `cards` a grid of people.",
+    simple: { el: 'userAdmin' },
+    pro: { el: 'userAdmin', variant: 'cards' },
+    props: {},
+    parts: ['root', 'toolbar', 'table', 'row', 'list', 'card', 'invites', 'events', 'event'],
+    variants: ['table', 'cards'],
+    aria: 'a table with column headers (or a labelled list of cards); every row\'s action menu is a button named for its person; filters are labelled; pages are a navigation landmark',
+    keyboard: ['Tab moves through search, filters and each row\'s role and actions', 'Enter or Space opens a row\'s actions; ↑ ↓ move in the menu, Escape closes it'],
+    fits: 'every app with staff accounts: the admin area\'s people page',
+  },
+  workspaceSwitcher: {
+    module: 'workspace',
+    component: 'ElWorkspaceSwitcher',
+    summary: 'Which workspace the session works in (needs `backend.tenancy`), and the way to another or a new one: every page reads again, in the role held there. `menu` is a button showing the workspace and role that opens the list; `rail` a column of workspace tiles (the active one ringed) for a side bar.',
+    simple: { el: 'workspaceSwitcher' },
+    pro: { el: 'workspaceSwitcher', variant: 'rail', settings: '<page id>' },
+    props: { settings: to('the workspace settings page (members, roles)') },
+    parts: ['root', 'trigger', 'list', 'item', 'add'],
+    variants: ['menu', 'rail'],
+    aria: 'menu: a button naming the workspace and role that opens a menu (the active one checked); rail: a navigation landmark of buttons, the active one aria-current',
+    keyboard: ['Enter or Space opens the menu; ↑ ↓ move, Enter switches, Escape closes', 'In the rail, Tab moves between workspaces and Enter switches'],
+    fits: 'every workspace app: the console header or side bar',
+  },
+  members: {
+    module: 'workspace',
+    component: 'ElMembers',
+    summary:
+      "The active workspace's people (needs `backend.tenancy`): its plan's seats, inviting by email in a role, invitations waiting (withdraw), each member's role (managers change it; only an owner makes or unmakes an owner; a workspace always keeps one), removing someone or leaving; owners also define the workspace's own roles (a built-in role less some abilities). `table` is rows; `cards` a grid of people.",
+    simple: { el: 'members' },
+    pro: { el: 'members', variant: 'cards' },
+    props: {},
+    parts: ['root', 'header', 'seats', 'invites', 'invite', 'list', 'member', 'role', 'roles'],
+    variants: ['table', 'cards'],
+    aria: 'the seats are a labelled meter; each role select and remove button names its person; removing or leaving asks again in a dialog',
+    keyboard: ['Tab moves through the invite form, then each member\'s role and remove button', 'In a role select, ↑ ↓ choose and Enter sets it'],
+    fits: 'every workspace app: the workspace settings page',
   },
   headerBar: {
     module: 'chrome',
@@ -2035,6 +2313,8 @@ export const WIDGETS = {
     keyboard: [],
     fits: 'every footer',
   },
+  // the families in widgets-<family>.ts (capture, media, codes, spatial, play, booking, forms)
+  ...FAMILY_WIDGETS,
 } satisfies Record<string, WidgetSpec>;
 
 export type WidgetEl = keyof typeof WIDGETS;

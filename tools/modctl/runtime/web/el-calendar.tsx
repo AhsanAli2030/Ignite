@@ -28,6 +28,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/s
 import { cn } from '@/lib/utils';
 import { addDays, addMonths, dayDate, daysBetween, formatDay, money, monthStart, part, shiftMonths, today as localToday, toDay, useIsMobile, weekStart, type Day, type ElBase, type ElForm } from './el-kit';
 import { api, errorMessage, type StayBooking, type StayDay, type StayDays } from './api';
+import { MINOR } from './format';
 import { imageUrl } from './image';
 import { pathFor, SPEC } from './spec';
 import { t, tn } from './text';
@@ -616,7 +617,7 @@ export function ElCalendar({
     const input: Record<string, unknown> = { from: lo, to: addDays(hi, 1) };
     try {
       if (which === 'price') {
-        const cents = Math.round(Number(priceText.replace(/[^\d.]/g, '')) * 100);
+        const cents = Math.round(Number(priceText.replace(/[^\d.]/g, '')) * MINOR);
         if (!Number.isFinite(cents) || cents <= 0) return toast.error(t('el.calendar.priceInvalid'));
         input.price = cents;
         await runPrice.run(price!.record, input);
@@ -663,14 +664,16 @@ export function ElCalendar({
   ) : null;
   const titleOf = (m: Day, opts: Intl.DateTimeFormatOptions = { month: 'long', year: 'numeric' }) => dayDate(m).toLocaleDateString(locale(), { ...opts, timeZone: 'UTC' });
 
+  // a stay counts nights from a check-in; any other range (a leave, a report period) counts days from a start
+  const stay = !!listing;
   const summary =
     mode === 'range' ? (
       <div aria-live="polite" className="min-w-0">
         <p className="text-base font-semibold text-foreground">
-          {nights ? tn('el.calendar.nights', nights) : a ? t('el.calendar.pickCheckout') : t('el.calendar.pickCheckin')}
+          {nights ? (stay ? tn('el.calendar.nights', nights) : tn('el.calendar.days', nights + 1)) : a ? t(stay ? 'el.calendar.pickCheckout' : 'el.calendar.pickEnd') : t(stay ? 'el.calendar.pickCheckin' : 'el.calendar.pickStart')}
         </p>
         <p className="text-sm text-muted-foreground">
-          {a && b ? `${formatDay(a, { month: 'short', day: 'numeric', year: 'numeric' })} – ${formatDay(b, { month: 'short', day: 'numeric', year: 'numeric' })}` : minNights > 1 ? tn('el.calendar.minNights', minNights) : t('el.calendar.addDates')}
+          {a && b ? `${formatDay(a, { month: 'short', day: 'numeric', year: 'numeric' })} – ${formatDay(b, { month: 'short', day: 'numeric', year: 'numeric' })}` : minNights > 1 ? tn('el.calendar.minNights', minNights) : t(stay ? 'el.calendar.addDates' : 'el.calendar.addRange')}
         </p>
       </div>
     ) : mode === 'picker' && look === 'split' ? (
@@ -1033,8 +1036,8 @@ export function ElCalendar({
         ? a && b
           ? `${formatDay(a)} – ${formatDay(b)}`
           : a
-            ? `${formatDay(a)} – ${t('el.calendar.checkout')}`
-            : t('el.calendar.addDates')
+            ? `${formatDay(a)} – ${t(stay ? 'el.calendar.checkout' : 'el.calendar.end')}`
+            : t(listing ? 'el.calendar.addDates' : 'el.calendar.addRange')
         : a
           ? formatDay(a, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
           : t('el.calendar.pickDate');

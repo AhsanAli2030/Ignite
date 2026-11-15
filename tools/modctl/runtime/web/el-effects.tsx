@@ -6,6 +6,7 @@
  */
 import { cn } from '@/lib/utils';
 import { part, type ElBase } from './el-kit';
+import { imageUrl } from './image';
 import { Pattern } from './site/effects/Pattern';
 import { ShaderField, type ShaderFieldProps } from './site/effects/ShaderField';
 import { GradientField } from './site/GradientField';
@@ -24,10 +25,10 @@ export function ElGradientField({ intensity, parts, className }: ElBase & { inte
   return <GradientField intensity={intensity} {...part('gradientField', 'root', parts, className)} />;
 }
 
-export function ElImageCompare({ before, beforeAlt, after, afterAlt, beforeLabel, afterLabel, aspect, start, parts, className }: ElBase & { before: string; beforeAlt?: string; after: string; afterAlt?: string; beforeLabel?: string; afterLabel?: string; aspect?: string; start?: number }) {
+export function ElImageCompare({ before, beforeAlt, after, afterAlt, beforeLabel, afterLabel, aspect, start, parts, className }: ElBase & { before: unknown; beforeAlt?: string; after: unknown; afterAlt?: string; beforeLabel?: string; afterLabel?: string; aspect?: string; start?: number }) {
   return (
     <div {...part('imageCompare', 'root', parts, cn('min-w-0', className))}>
-      <ImageCompare before={{ src: before, alt: beforeAlt ?? '' }} after={{ src: after, alt: afterAlt ?? '' }} beforeLabel={beforeLabel} afterLabel={afterLabel} aspect={aspect} start={start} />
+      <ImageCompare before={{ src: imageUrl(before, 1600), alt: beforeAlt ?? '' }} after={{ src: imageUrl(after, 1600), alt: afterAlt ?? '' }} beforeLabel={beforeLabel} afterLabel={afterLabel} aspect={aspect} start={start} />
     </div>
   );
 }

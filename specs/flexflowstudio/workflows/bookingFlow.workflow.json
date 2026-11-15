@@ -1,0 +1,261 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "label": "Booking",
+  "subject": "Booking",
+  "initial": "WAITLISTED",
+  "states": ["BOOKED", "WAITLISTED", "ATTENDED", "NO_SHOW", "CANCELLED"],
+  "final": ["ATTENDED", "NO_SHOW", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "promote",
+      "label": "Promote from waitlist",
+      "from": ["WAITLISTED"],
+      "to": "BOOKED",
+      "roles": "OWNER|system",
+      "pre": {"where": [
+        {
+          "test": {"$row.classSession.state": "SCHEDULED", "$row.classSession.startsAt": {"gt": "$now"}},
+          "message": "This class is no longer open for places."
+        }
+      ]},
+      "effects": [
+        {"find": "ClassSession", "id": "$row.classSession", "as": "cs"},
+        {"adjust": "ClassSession", "id": "$cs.id", "field": "placesTaken", "by": 1, "min": 0, "max": "$cs.capacity", "message": "The class is full: no free place to promote into.", "as": "pt"},
+        {
+          "find": "Membership",
+          "where": {"member": "$row.member", "all": [
+            {"any": [{"state": "ACTIVE"}, {"state": "PAST_DUE", "graceEndsOn": {"gt": "$now"}}]},
+            {"any": [{"plan.kind": "UNLIMITED"}, {"creditsRemaining": {"gt": 0}}]}
+          ]},
+          "as": "m",
+          "require": true,
+          "message": "This member has no current membership with a place to spend."
+        },
+        {"set": {"membership": "$m.id", "promotedAt": "$now"}},
+        {"if": {"$m.plan.kind": "CLASS_PACK"}, "then": [
+          {"adjust": "Membership", "id": "$m.id", "field": "creditsRemaining", "by": -1, "min": 0, "message": "No credits left.", "as": "cr"},
+          {"set": {"creditUsed": true}},
+          {"if": {"$cr.after": 0}, "then": [
+            {"transition": {"workflow": "membershipFlow", "action": "useLastCredit", "target": "$m.id"}}
+          ]}
+        ]},
+        {"use": "leaveWaitlist"},
+        {
+          "set": {"nearlyFull": {
+            "if": {"$pt.after": {
+              "gte": {"mulDiv": [{"add": [{"mul": ["$cs.capacity", 80]}, 99]}, 1, 100], "round": "floor"}
+            }},
+            "then": true,
+            "else": false
+          }},
+          "on": "$cs"
+        },
+        {"if": {"$pt.after": {"eq": {"mulDiv": [{"add": [{"mul": ["$cs.capacity", 80]}, 99]}, 1, 100], "round": "floor"}}}, "then": [
+          {"notify": {"to": {"roles": ["OWNER"]}, "title": "{$cs.title} is nearly full", "kind": "classes"}}
+        ]},
+        {"notify": {
+          "to": "$row.member.user",
+          "title": "You have a place in {$cs.title}",
+          "body": "Starts {datetime:$cs.startsAt}",
+          "kind": "bookings"
+        }}
+      ],
+      "implements": ["R1", "R4", "R9", "R28"]
+    },
+    {
+      "action": "dropWaitlist",
+      "label": "Drop from waitlist",
+      "from": ["WAITLISTED"],
+      "to": "CANCELLED",
+      "roles": "system",
+      "effects": [
+        {"find": "ClassSession", "id": "$row.classSession", "as": "cs"},
+        {"use": "leaveWaitlist"},
+        {"set": {"cancelledAt": "$now", "cancelReason": "Waitlist closed or no longer eligible"}},
+        {"notify": {
+          "to": "$row.member.user",
+          "title": "Your waitlist spot for {$cs.title} has ended",
+          "kind": "bookings"
+        }}
+      ],
+      "implements": ["R21", "R27"]
+    },
+    {
+      "action": "markAttended",
+      "label": "Mark attended",
+      "from": ["BOOKED"],
+      "to": "ATTENDED",
+      "roles": "INSTRUCTOR|OWNER",
+      "pre": {"where": [
+        {"test": {"$row.classSession.startsAt": {"lte": "$now"}}, "message": "The class has not started yet."}
+      ]},
+      "effects": [
+        {"find": "Instructor", "where": {"user": "$actor.id"}, "as": "ins", "require": false},
+        {
+          "assert": {"any": [{"$actor.role": {"ne": "INSTRUCTOR"}}, {"$ins.id": "$row.classSession.instructor"}]},
+          "message": "Only the instructor of this class can mark attendance.",
+          "status": 403
+        },
+        {"set": {"attendedAt": "$now"}}
+      ],
+      "implements": ["R10", "R19"]
+    },
+    {
+      "action": "markNoShow",
+      "label": "Mark no-show",
+      "from": ["BOOKED"],
+      "to": "NO_SHOW",
+      "roles": "INSTRUCTOR|OWNER",
+      "pre": {"where": [
+        {"test": {"$row.classSession.startsAt": {"lte": "$now"}}, "message": "The class has not started yet."}
+      ]},
+      "effects": [
+        {"find": "Instructor", "where": {"user": "$actor.id"}, "as": "ins", "require": false},
+        {
+          "assert": {"any": [{"$actor.role": {"ne": "INSTRUCTOR"}}, {"$ins.id": "$row.classSession.instructor"}]},
+          "message": "Only the instructor of this class can mark attendance.",
+          "status": 403
+        }
+      ],
+      "ui": {"confirm": "Mark as no-show? The credit is not returned."},
+      "implements": ["R8", "R10", "R19"]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel booking",
+      "from": ["BOOKED", "WAITLISTED"],
+      "to": "CANCELLED",
+      "roles": "MEMBER|OWNER|system",
+      "pre": {"where": [
+        {"test": {"$row.classSession.startsAt": {"gt": "$now"}}, "message": "The class has started: it can only be marked attended or no-show now."}
+      ]},
+      "effects": [
+        {"find": "ClassSession", "id": "$row.classSession", "as": "cs"},
+        {"set": {"cancelledAt": "$now"}},
+        {"if": {"$row.waitlistPosition": {"isNull": false}}, "then": [{"use": "leaveWaitlist"}], "else": [
+          {"adjust": "ClassSession", "id": "$cs.id", "field": "placesTaken", "by": -1, "min": 0, "message": "Place count is out of step.", "as": "pt"},
+          {
+            "set": {"nearlyFull": {
+              "if": {"$pt.after": {
+                "gte": {"mulDiv": [{"add": [{"mul": ["$cs.capacity", 80]}, 99]}, 1, 100], "round": "floor"}
+              }},
+              "then": true,
+              "else": false
+            }},
+            "on": "$cs"
+          },
+          {
+            "if": {"$row.creditUsed": true, "$row.membership": {"isNull": false}, "any": [
+              {"$cs.state": "CANCELLED"},
+              {"$cs.startsAt": {"gte": {"shift": ["$now", "PT12H"]}}}
+            ]},
+            "then": [
+              {"adjust": "Membership", "id": "$row.membership", "field": "creditsRemaining", "by": 1, "min": 0, "message": "Credit could not be returned."},
+              {"set": {"creditReturned": true}}
+            ]
+          },
+          {"if": {"$cs.state": "SCHEDULED"}, "then": [{"use": "promoteNext"}]}
+        ]},
+        {"if": {"$cs.state": "CANCELLED"}, "then": [
+          {"notify": {
+            "to": "$row.member.user",
+            "title": "{$cs.title} was cancelled",
+            "body": "Any credit used has been returned.",
+            "kind": "classes"
+          }}
+        ]}
+      ],
+      "ui": {"confirm": "Cancel this booking? Within 12 hours of the start the credit is lost."},
+      "implements": ["R4", "R7", "R8", "R18", "R20", "R22", "R27"]
+    }
+  ],
+  "fragments": {
+    "leaveWaitlist": [
+      {"each": "$cs.bookings", "as": "b", "do": [
+        {"if": {"$b.state": "WAITLISTED", "$b.waitlistPosition": {"gt": "$row.waitlistPosition"}}, "then": [
+          {"set": {"waitlistPosition": {"sub": ["$b.waitlistPosition", 1]}}, "on": "$b"}
+        ]}
+      ]},
+      {"adjust": "ClassSession", "id": "$cs.id", "field": "waitlistCount", "by": -1, "min": 0, "message": "Waitlist count is out of step"},
+      {"set": {"waitlistPosition": null}}
+    ],
+    "promoteNext3": [
+      {"find": "ClassSession", "id": "$row.classSession", "as": "c3"},
+      {"if": {"$c3.state": "SCHEDULED", "$c3.placesTaken": {"lt": "$c3.capacity"}}, "then": [
+        {
+          "find": "Booking",
+          "where": {"classSession": "$row.classSession", "state": "WAITLISTED", "waitlistPosition": 1},
+          "as": "h3",
+          "require": false
+        },
+        {"if": {"$h3": {"isNull": false}}, "then": [
+          {
+            "find": "Membership",
+            "where": {"member": "$h3.member", "all": [
+              {"any": [{"state": "ACTIVE"}, {"state": "PAST_DUE", "graceEndsOn": {"gt": "$now"}}]},
+              {"any": [{"plan.kind": "UNLIMITED"}, {"creditsRemaining": {"gt": 0}}]}
+            ]},
+            "as": "hm3",
+            "require": false
+          },
+          {"if": {"$hm3": {"isNull": false}}, "then": [{"transition": {"workflow": "bookingFlow", "action": "promote", "target": "$h3.id"}}], "else": [
+            {"transition": {"workflow": "bookingFlow", "action": "dropWaitlist", "target": "$h3.id"}}
+          ]}
+        ]}
+      ]}
+    ],
+    "promoteNext2": [
+      {"find": "ClassSession", "id": "$row.classSession", "as": "c2"},
+      {"if": {"$c2.state": "SCHEDULED", "$c2.placesTaken": {"lt": "$c2.capacity"}}, "then": [
+        {
+          "find": "Booking",
+          "where": {"classSession": "$row.classSession", "state": "WAITLISTED", "waitlistPosition": 1},
+          "as": "h2",
+          "require": false
+        },
+        {"if": {"$h2": {"isNull": false}}, "then": [
+          {
+            "find": "Membership",
+            "where": {"member": "$h2.member", "all": [
+              {"any": [{"state": "ACTIVE"}, {"state": "PAST_DUE", "graceEndsOn": {"gt": "$now"}}]},
+              {"any": [{"plan.kind": "UNLIMITED"}, {"creditsRemaining": {"gt": 0}}]}
+            ]},
+            "as": "hm2",
+            "require": false
+          },
+          {"if": {"$hm2": {"isNull": false}}, "then": [{"transition": {"workflow": "bookingFlow", "action": "promote", "target": "$h2.id"}}], "else": [
+            {"transition": {"workflow": "bookingFlow", "action": "dropWaitlist", "target": "$h2.id"}},
+            {"use": "promoteNext3"}
+          ]}
+        ]}
+      ]}
+    ],
+    "promoteNext": [
+      {"find": "ClassSession", "id": "$row.classSession", "as": "c1"},
+      {"if": {"$c1.state": "SCHEDULED", "$c1.placesTaken": {"lt": "$c1.capacity"}}, "then": [
+        {
+          "find": "Booking",
+          "where": {"classSession": "$row.classSession", "state": "WAITLISTED", "waitlistPosition": 1},
+          "as": "h1",
+          "require": false
+        },
+        {"if": {"$h1": {"isNull": false}}, "then": [
+          {
+            "find": "Membership",
+            "where": {"member": "$h1.member", "all": [
+              {"any": [{"state": "ACTIVE"}, {"state": "PAST_DUE", "graceEndsOn": {"gt": "$now"}}]},
+              {"any": [{"plan.kind": "UNLIMITED"}, {"creditsRemaining": {"gt": 0}}]}
+            ]},
+            "as": "hm1",
+            "require": false
+          },
+          {"if": {"$hm1": {"isNull": false}}, "then": [{"transition": {"workflow": "bookingFlow", "action": "promote", "target": "$h1.id"}}], "else": [
+            {"transition": {"workflow": "bookingFlow", "action": "dropWaitlist", "target": "$h1.id"}},
+            {"use": "promoteNext2"}
+          ]}
+        ]}
+      ]}
+    ]
+  }
+}

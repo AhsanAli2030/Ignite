@@ -1,0 +1,11 @@
+{"kind": "stateMachine", "name": "salaryReviewFlow", "subject": "SalaryReview", "initial": "DRAFT", "states": ["DRAFT", "PROPOSED", "APPROVED", "APPLIED"], "final": ["APPLIED"], "transitions": [
+  {"action": "propose", "label": "Propose", "from": ["DRAFT"], "to": "PROPOSED", "roles": "HR", "pre": {"where": [{"test": {"$row.proposedSalary": {"gt": 0}}, "message": "Proposed salary must be greater than zero"}]}, "implements": [
+    "R3",
+    "R18"
+  ]},
+  {"action": "approve", "label": "Approve", "from": ["PROPOSED"], "to": "APPROVED", "roles": "HR", "implements": ["R3"]},
+  {"action": "apply", "label": "Apply to salary", "from": ["APPROVED"], "to": "APPLIED", "roles": "HR", "effects": [{"find": "Employee", "id": "$row.employee", "as": "emp"}, {"set": {"salary": "$row.proposedSalary"}, "on": "$emp"}], "implements": [
+    "R3",
+    "R21"
+  ]}
+]}

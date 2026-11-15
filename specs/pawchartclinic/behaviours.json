@@ -1,0 +1,140 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A vet can never have two appointments that overlap; a new or moved appointment is refused if it overlaps any Confirmed, Checked in or In consultation appointment for the same vet. Back-to-back slots are fine, and Cancelled or No-show appointments free their slot.", "kind": "validation", "mechanism": "workflow", "why": "Two vets, about 15 visits a day: double-booking a vet is the main thing the phone diary gets wrong."},
+    {"id": "R2", "text": "An appointment can only be booked inside the vet's working days and hours as written on the vet's profile (for example Mon-Fri 09:00-17:00), and it must end by the closing time.", "kind": "validation", "mechanism": "workflow", "why": "Only free slots inside a vet's working hours can be booked."},
+    {"id": "R3", "text": "Every appointment is 20 minutes long, and slots start on the hour, at 20 past or at 40 past.", "kind": "validation", "mechanism": "workflow", "why": "Appointment slots are 20 minutes long."},
+    {"id": "R4", "text": "Booking a visit creates the appointment straight away as Confirmed, with no approval step.", "kind": "automation", "mechanism": "workflow", "why": "Owners self-serve booking; nobody approves bookings."},
+    {"id": "R5", "text": "A visit cannot be booked or moved to a time that has already passed.", "kind": "validation", "mechanism": "workflow", "why": "A real diary only takes future slots."},
+    {"id": "R6", "text": "An owner can only book visits for their own pets; front desk can book for any owner's pet.", "kind": "permission", "mechanism": "workflow", "why": "Owners must not book or see other people's animals."},
+    {"id": "R7", "text": "Owners see only their own profile, pets, appointments, medical records and vaccinations; vets and front desk see everything.", "kind": "permission", "mechanism": "capability", "why": "Medical records are private to the pet's owner."},
+    {"id": "R8", "text": "A visit can only be completed once the vet has written a medical record linked to that appointment.", "kind": "validation", "mechanism": "workflow", "why": "Every completed visit must have its consultation note."},
+    {"id": "R9", "text": "An owner can cancel their own Confirmed appointment only while it starts more than 4 hours from now; after that only front desk can cancel, at any time. Every cancellation needs a reason.", "kind": "permission", "mechanism": "workflow", "why": "Free cancellation up to 4 hours before; late changes go through the desk."},
+    {"id": "R10", "text": "Front desk can move a Confirmed appointment to the other vet or another slot at any time; an owner can reschedule their own Confirmed appointment only while it starts more than 4 hours from now. The new slot must follow the same booking rules (free for that vet, inside working hours, 20-minute slot, in the future).", "kind": "permission", "mechanism": "workflow", "why": "Covers a vet off sick and owners changing their plans."},
+    {"id": "R11", "text": "A no-show stays on the owner's history and is counted on the owner list, but it never stops the owner booking again online.", "kind": "validation", "mechanism": "workflow", "why": "The clinic wants to see no-shows without turning owners away."},
+    {"id": "R12", "text": "When a vaccination has a booster interval, its next due date is worked out as the given date plus that many months (if that day doesn't exist in the month, the last day of the month is used); staff can type a different next due date and it is kept.", "kind": "computation", "mechanism": "workflow", "why": "Vaccination history and boosters must be reliable without manual date maths."},
+    {"id": "R13", "text": "Whenever an appointment is moved to another time, reassigned to another vet or cancelled, the owner automatically gets an in-app notice saying what changed.", "kind": "automation", "mechanism": "workflow", "why": "The owner must always know about changes to their visit."},
+    {"id": "R14", "text": "The owner's home page reminds them of every vaccination for their pets that is due within the next 14 days, including ones already overdue.", "kind": "automation", "mechanism": "capability", "why": "Owners should be reminded when a booster is coming due."},
+    {"id": "R15", "text": "Each bill line's amount is quantity x unit price, and a bill's total is the sum of its line amounts, recalculated whenever a line is added, changed or removed.", "kind": "computation", "mechanism": "workflow", "why": "The bill total is never typed in by hand."},
+    {"id": "R16", "text": "Owners see only their own bills, and only once they are Issued or Paid; Draft and Void bills are hidden from owners.", "kind": "permission", "mechanism": "workflow", "why": "Owners should not see bills the desk is still preparing."},
+    {"id": "R17", "text": "Only front desk creates bills, only for a Completed appointment, and the bill's owner is the owner of that appointment's pet; an appointment can have only one bill that is not Void.", "kind": "permission", "mechanism": "workflow", "why": "Bills are raised after the visit, one per visit."},
+    {"id": "R18", "text": "A bill can only be issued when it has at least one line, and its lines can only be added, changed or removed while it is a Draft.", "kind": "validation", "mechanism": "workflow", "why": "An issued bill must not change under the owner."},
+    {"id": "R19", "text": "Issuing a bill sets its issued-on date to today; marking it paid sets its paid-on date to today.", "kind": "automation", "mechanism": "workflow", "why": "The dates on a bill record when it actually happened."},
+    {"id": "R20", "text": "Voiding a bill needs a reason, and a Paid or Void bill can't be changed any more.", "kind": "validation", "mechanism": "workflow", "why": "Money records need an explanation when they are cancelled."},
+    {"id": "R21", "text": "Only vets write medical records and record vaccinations; owners and front desk can only read them.", "kind": "permission", "mechanism": "capability", "why": "Clinical notes are the vet's responsibility."},
+    {"id": "R22", "text": "Appointment steps are done only by the right people: front desk checks pets in and marks no-shows, vets start and complete consultations, and only front desk issues, marks paid or voids bills.", "kind": "permission", "mechanism": "workflow", "why": "Each step of the visit belongs to one job."},
+    {"id": "R23", "text": "The 'Vaccinations due in the next 30 days' report lists every vaccination whose next due date is from today up to 30 days from today, with pet, vaccine, due date, owner name and phone, earliest due first; only front desk and vets can see it.", "kind": "computation", "mechanism": "capability", "why": "The desk phones owners about boosters coming up."},
+    {"id": "R24", "text": "A bill line's quantity must be at least 1 and its unit price cannot be negative.", "kind": "validation", "mechanism": "workflow", "why": "A charge must make sense."},
+    {"id": "R25", "text": "When a bill is issued, the owner automatically gets an in-app notice that a bill is ready, with its total.", "kind": "automation", "mechanism": "workflow", "why": "Owners need to know they have something to pay."},
+    {"id": "R26", "text": "A medical record linked to an appointment must be for that appointment's pet.", "kind": "validation", "mechanism": "workflow", "why": "A consultation note must not end up on the wrong animal."},
+    {"id": "R27", "text": "Front desk can only mark an appointment as a no-show once its start time has passed.", "kind": "validation", "mechanism": "workflow", "why": "A pet can't fail to turn up before its visit has started."},
+    {"id": "R28", "text": "A pet registered by an owner is always linked to that owner's own profile; front desk can register a pet for any owner.", "kind": "permission", "mechanism": "workflow", "why": "Owners self-serve pet registration but can't attach pets to other people."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Bill line amount (cents)", "formula": "quantity * unitPrice", "examples": [
+      {"given": {"quantity": 1, "unitPrice": 4500}, "expect": 4500},
+      {"given": {"quantity": 2, "unitPrice": 1200}, "expect": 2400},
+      {"given": {"quantity": 1, "unitPrice": 0}, "expect": 0}
+    ]},
+    {"id": "K2", "name": "Bill total (cents), sum of line amounts", "formula": "line1Amount + line2Amount + line3Amount", "examples": [
+      {"given": {"line1Amount": 4500, "line2Amount": 3250, "line3Amount": 2400}, "expect": 10150},
+      {"given": {"line1Amount": 4500, "line2Amount": 0, "line3Amount": 0}, "expect": 4500}
+    ]},
+    {"id": "K3", "name": "Appointment end (minutes after midnight)", "formula": "startMinute + durationMinutes", "examples": [
+      {"given": {"startMinute": 540, "durationMinutes": 20}, "expect": 560},
+      {"given": {"startMinute": 1000, "durationMinutes": 20}, "expect": 1020}
+    ]},
+    {"id": "K4", "name": "Minutes until appointment starts (owner may cancel or reschedule only when more than 240)", "formula": "startMinute - nowMinute", "examples": [
+      {"given": {"startMinute": 900, "nowMinute": 600}, "expect": 300},
+      {"given": {"startMinute": 840, "nowMinute": 600}, "expect": 240},
+      {"given": {"startMinute": 841, "nowMinute": 600}, "expect": 241}
+    ]},
+    {"id": "K5", "name": "Next due month (months counted as year * 12 + month - 1)", "formula": "givenMonthIndex + intervalMonths", "examples": [
+      {"given": {"givenMonthIndex": 24314, "intervalMonths": 12}, "expect": 24326},
+      {"given": {"givenMonthIndex": 24322, "intervalMonths": 3}, "expect": 24325},
+      {"given": {"givenMonthIndex": 24312, "intervalMonths": 1}, "expect": 24313}
+    ]},
+    {"id": "K6", "name": "Days until vaccination due (owner reminder when 14 or less; report when 0 to 30)", "formula": "nextDueDay - todayDay", "examples": [
+      {"given": {"nextDueDay": 114, "todayDay": 100}, "expect": 14},
+      {"given": {"nextDueDay": 130, "todayDay": 100}, "expect": 30},
+      {"given": {"nextDueDay": 131, "todayDay": 100}, "expect": 31}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "petOwner",
+      "title": "Register a pet and book a visit",
+      "steps": ["Open My pets and visits", "Register a pet with name, species and date of birth", "Open Book a visit", "Pick the pet, a vet and a reason", "Pick a free 20-minute slot", "See the visit as Confirmed on the home page"],
+      "cases": ["C1", "C2", "C4", "C5", "C6", "C7", "C31"]
+    },
+    {"id": "J2", "role": "petOwner", "title": "Change or cancel a visit", "steps": ["Open Appointments", "Pick an upcoming visit", "Reschedule to another free slot, or cancel with a reason"], "cases": [
+      "C10",
+      "C11",
+      "C12",
+      "C13"
+    ]},
+    {
+      "id": "J3",
+      "role": "petOwner",
+      "title": "Check my pets' records, vaccinations and bills",
+      "steps": ["Open a pet", "Read its medical history and vaccinations", "See reminders for vaccinations coming due", "Open Bills and view an issued bill with its lines"],
+      "cases": ["C8", "C19", "C21"]
+    },
+    {
+      "id": "J4",
+      "role": "frontDesk",
+      "title": "Run the day's diary",
+      "steps": ["Open the Clinic diary", "Check pets in as they arrive", "Move visits to the other vet or another slot when needed", "Cancel visits for owners who phone late", "Mark no-shows after the start time"],
+      "cases": ["C3", "C11", "C14", "C15", "C16", "C28"]
+    },
+    {
+      "id": "J5",
+      "role": "vet",
+      "title": "See a patient",
+      "steps": ["Open My day", "Start consultation for a checked-in pet", "Write the medical record", "Record any vaccination given", "Complete the visit"],
+      "cases": ["C9", "C17", "C18", "C27", "C30"]
+    },
+    {
+      "id": "J6",
+      "role": "frontDesk",
+      "title": "Bill a completed visit",
+      "steps": ["Open Front desk home and pick a completed visit to bill", "Create the bill", "Add a line for the exam and one for each vaccine", "Issue the bill", "Mark it paid when the owner pays, or void it with a reason"],
+      "cases": ["C20", "C21", "C22", "C23", "C24", "C25", "C26", "C29"]
+    },
+    {"id": "J7", "role": "frontDesk", "title": "Chase vaccinations coming due", "steps": ["Open Vaccinations due in the next 30 days", "Phone owners in due-date order"], "cases": ["C32"]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Maya books a check-up and it is confirmed straight away", "rules": ["R4", "R3", "R6"], "kind": "happy", "expect": "Maya books her dog Bella with Dr Patel for Friday 2026-11-20 at 09:00, reason Check-up. The appointment exists immediately as Confirmed, lasts 20 minutes and ends at 09:20; no approval is needed."},
+    {"id": "C2", "title": "An overlapping booking is refused, back-to-back is allowed", "rules": ["R1"], "kind": "refusal", "expect": "Dr Patel already has a Confirmed visit 2026-11-20 09:00-09:20. Booking Dr Patel at 09:00 the same day is refused as not free. Booking Dr Patel at 09:20 is accepted. After the 09:00 visit is cancelled, booking 09:00 again is accepted."},
+    {"id": "C3", "title": "Front desk can't move a visit onto a taken slot", "rules": ["R1", "R10"], "kind": "refusal", "expect": "Dr Lee has a Confirmed visit 2026-11-20 10:00-10:20. Sam tries to move Maya's 10:00 visit with Dr Patel to Dr Lee at 10:00: refused, and the visit stays with Dr Patel at 10:00. Moving it to Dr Lee at 10:20 succeeds."},
+    {"id": "C4", "title": "Bookings outside the vet's working hours are refused", "rules": ["R2"], "kind": "refusal", "expect": "Dr Patel works Mon-Fri 09:00-17:00. Booking Saturday 2026-11-21 at 10:00 is refused. Booking Friday 2026-11-20 at 16:40 is accepted and ends at 17:00. Booking Friday at 17:00 is refused, and at 08:40 is refused."},
+    {"id": "C5", "title": "A slot that doesn't start on a 20-minute mark is refused", "rules": ["R3"], "kind": "refusal", "expect": "Booking Dr Patel for 2026-11-20 at 09:10 is refused; 09:20 and 09:40 are accepted. Every booked appointment has a duration of 20 minutes."},
+    {"id": "C6", "title": "A visit in the past can't be booked", "rules": ["R5"], "kind": "refusal", "expect": "Booking a visit for 2026-11-13 09:00 (yesterday) is refused and no appointment is created; rescheduling an upcoming visit to that time is also refused."},
+    {"id": "C7", "title": "An owner can't book another owner's pet", "rules": ["R6"], "kind": "refusal", "expect": "Maya tries to book a visit for Tom's cat Milo: refused, no appointment is created. Sam at front desk books Milo for Tom: accepted as Confirmed."},
+    {"id": "C8", "title": "Owners see only their own animals and records", "rules": ["R7"], "kind": "happy", "expect": "Maya has 2 pets (Bella and Luna) and Tom has 1 (Milo). Maya's pet list shows 2 pets and none of Milo's appointments, records or vaccinations; opening Milo's page directly is refused. Dr Patel and Sam see all 3 pets."},
+    {"id": "C9", "title": "A visit can't be completed without its medical record", "rules": ["R8", "R22"], "kind": "refusal", "expect": "Bella's visit is In consultation with no medical record: Dr Patel's Complete visit is refused and it stays In consultation. After Dr Patel writes a record linked to that appointment, Complete visit succeeds and the visit is Completed."},
+    {"id": "C10", "title": "Owner cancels in good time", "rules": ["R9", "R13", "R1"], "kind": "happy", "expect": "Now is 2026-11-20 08:00; Maya's visit starts 2026-11-20 13:00 (300 minutes away). She cancels with reason 'Bella is better'. The visit is Cancelled with that reason, Maya gets an in-app notice that it was cancelled, and the 13:00 slot can be booked again."},
+    {"id": "C11", "title": "Owner can't cancel within 4 hours; front desk can", "rules": ["R9"], "kind": "refusal", "expect": "Now is 2026-11-20 09:00; Maya's visit starts at 13:00 (exactly 240 minutes away). Maya's cancel is refused and the visit stays Confirmed. At 12:00 (60 minutes away) it is still refused. Sam cancels it with reason 'Owner phoned' and it becomes Cancelled."},
+    {"id": "C12", "title": "A cancellation without a reason is refused", "rules": ["R9"], "kind": "refusal", "expect": "Sam tries to cancel a Confirmed visit with an empty reason: refused, it stays Confirmed."},
+    {"id": "C13", "title": "Owner reschedules only more than 4 hours ahead", "rules": ["R10", "R13"], "kind": "happy", "expect": "Now is 2026-11-20 08:00; Maya's 13:00 visit is moved by her to 2026-11-23 10:00 with Dr Patel (free): it stays Confirmed at the new time and she gets an in-app notice of the new time. Another visit of hers at 2026-11-20 11:00 (180 minutes away) can't be rescheduled by her: refused, time unchanged."},
+    {"id": "C14", "title": "Front desk reassigns a visit when a vet is off sick", "rules": ["R10", "R13"], "kind": "happy", "expect": "Dr Patel is off sick. Sam moves Maya's Confirmed visit 2026-11-20 11:00 with Dr Patel to Dr Lee at 11:00 (free), even though it starts in under 4 hours. The visit is Confirmed with Dr Lee at 11:00 and Maya gets an in-app notice naming Dr Lee."},
+    {"id": "C15", "title": "A no-show is recorded but doesn't block booking", "rules": ["R11", "R27"], "kind": "happy", "expect": "Maya's 2026-11-14 09:00 visit passes with no arrival; Sam marks it No-show. The owner list shows Maya with 1 no-show and her history shows the visit as No-show. Maya then books Bella for 2026-11-23 09:00 online and it is Confirmed."},
+    {"id": "C16", "title": "No-show can't be marked before the start time", "rules": ["R27", "R22"], "kind": "refusal", "expect": "Now is 2026-11-20 08:00; Sam tries to mark the 09:00 visit as No-show: refused, it stays Confirmed. Maya (an owner) and Dr Patel (a vet) can't mark no-shows at all."},
+    {"id": "C17", "title": "Next due date worked out and overridable", "rules": ["R12", "R21"], "kind": "happy", "expect": "Dr Patel records Rabies for Bella given 2026-03-10 with interval 12 months and no next due date: next due is 2027-03-10. Given 2026-11-14 with interval 3: next due 2027-02-14. When Dr Patel types next due 2027-01-01 himself with interval 12, 2027-01-01 is kept."},
+    {"id": "C18", "title": "Next due date at a month end", "rules": ["R12"], "kind": "edge", "expect": "A vaccine given 2026-01-31 with interval 1 month gets next due 2026-02-28. A vaccine with no interval and no typed date has no next due date."},
+    {"id": "C19", "title": "Owner sees reminders for vaccinations due within 14 days", "rules": ["R14"], "kind": "edge", "expect": "Today is 2026-11-14. Bella's booster due 2026-11-28 (14 days) shows as a reminder on Maya's home page; Luna's due 2026-11-29 (15 days) does not; one overdue since 2026-11-10 does."},
+    {"id": "C20", "title": "Bill total is the sum of its lines", "rules": ["R15"], "kind": "happy", "expect": "Sam adds lines: Exam 1 x 45.00, Rabies vaccine 1 x 32.50, Worming tablet 2 x 12.00. Line amounts are 45.00, 32.50 and 24.00 and the bill total is 101.50. Removing the worming line makes the total 77.50."},
+    {"id": "C21", "title": "Owner sees a bill only once issued", "rules": ["R16", "R19", "R25"], "kind": "happy", "expect": "While Maya's bill is Draft, her bill list is empty and opening it is refused. Sam issues it on 2026-11-14: issued-on is 2026-11-14, Maya gets an in-app notice with the total 101.50, and she can see the bill with its 3 lines. Sam marks it paid on 2026-11-14: status Paid, paid-on 2026-11-14. Maya never sees Tom's bills."},
+    {"id": "C22", "title": "Bills only for completed visits, one per visit", "rules": ["R17"], "kind": "refusal", "expect": "Sam tries to bill a Confirmed visit: refused. He bills Bella's Completed visit: a Draft bill is created for Maya. A second bill for the same visit is refused; after the first is voided, a new one is allowed. Maya and Dr Patel can't create bills at all."},
+    {"id": "C23", "title": "An empty bill can't be issued", "rules": ["R18"], "kind": "refusal", "expect": "Sam tries to issue a Draft bill with no lines: refused, it stays Draft with total 0.00."},
+    {"id": "C24", "title": "Lines can't be changed after issuing", "rules": ["R18", "R20"], "kind": "refusal", "expect": "On an Issued bill totalling 101.50, adding a line, changing a quantity or deleting a line is refused and the total stays 101.50. A Paid bill can't be voided or changed."},
+    {"id": "C25", "title": "Nonsense charges are refused", "rules": ["R24"], "kind": "refusal", "expect": "A line with quantity 0 is refused; a line with unit price -5.00 is refused. A line 1 x 0.00 (free recheck) is accepted with amount 0.00."},
+    {"id": "C26", "title": "Voiding needs a reason", "rules": ["R20", "R22"], "kind": "refusal", "expect": "Sam voids an Issued bill with no reason: refused, it stays Issued. With reason 'Duplicate' it becomes Void and Maya no longer sees it."},
+    {"id": "C27", "title": "Only vets write clinical records", "rules": ["R21"], "kind": "refusal", "expect": "Maya tries to add a medical record or a vaccination for Bella: refused. Sam tries the same: refused. Dr Patel adds diagnosis 'Ear infection' for Bella: saved, and Maya can read it."},
+    {"id": "C28", "title": "Each step only by the right role", "rules": ["R22"], "kind": "refusal", "expect": "Maya tries to check in her own visit: refused. Sam tries to start a consultation: refused. Dr Patel tries to issue a bill: refused. Sam checks Bella in: Checked in; Dr Patel starts it: In consultation."},
+    {"id": "C29", "title": "Bill lines for the exam and each vaccine", "rules": ["R17", "R15"], "kind": "happy", "expect": "For Bella's completed vaccination visit, Sam adds Exam 1 x 45.00 and a line Rabies 1 x 32.50 linked to the Rabies vaccination given that day; the bill total is 77.50."},
+    {"id": "C30", "title": "A record can't be attached to another pet's visit", "rules": ["R26"], "kind": "refusal", "expect": "Dr Patel writes a record for Luna linked to Bella's appointment: refused. Linked to Luna's own appointment, or with no appointment, it is saved."},
+    {"id": "C31", "title": "Owner registers a pet under their own profile", "rules": ["R28"], "kind": "happy", "expect": "Maya registers Luna (Cat, born 2022-05-01): Luna is linked to Maya's profile. Maya can't register a pet on Tom's profile (refused). Sam registers a rabbit for Tom and it is linked to Tom."},
+    {"id": "C32", "title": "Vaccinations due report", "rules": ["R23"], "kind": "edge", "expect": "Today is 2026-11-14. Vaccinations due 2026-12-14 (30 days), 2026-11-19 (5 days), 2026-12-15 (31 days) and 2026-11-10 (past). The report lists two rows: 2026-11-19 first, then 2026-12-14, each with pet, vaccine, owner name and phone. Maya can't open the report."}
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "kind": "stateMachine",
+  "name": "lessonFlow",
+  "label": "Lesson",
+  "subject": "Lesson",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "COMPLETED", "CANCELLED", "LATE_CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "LATE_CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {
+      "action": "cancel",
+      "label": "Cancel lesson",
+      "from": ["BOOKED"],
+      "to": "CANCELLED",
+      "roles": "STUDENT|TEACHER|OWNER",
+      "pre": {"requireNote": "Why are you cancelling?", "where": [
+        {
+          "test": {"any": [
+            {"$actor.role": ["TEACHER", "OWNER", "ADMIN"]},
+            {"$row.startsAt": {"gte": {"shift": ["$now", "PT24H"]}}}
+          ]},
+          "message": "Free cancellation needs 24 hours' notice. Use Cancel late instead."
+        }
+      ]},
+      "effects": [
+        {"set": {"cancelledAt": "$now", "cancelNote": "$note", "countsAsTaken": false}},
+        {"use": "reopenSlot"},
+        {"notify": {
+          "to": "$row.teacher.user",
+          "title": "Lesson on {datetime:startsAt} was cancelled",
+          "body": "{$note}",
+          "kind": "lessons"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this lesson?", "danger": true}
+    },
+    {
+      "action": "cancelLate",
+      "label": "Cancel late",
+      "from": ["BOOKED"],
+      "to": "LATE_CANCELLED",
+      "roles": "STUDENT|OWNER",
+      "pre": {"requireNote": "Why are you cancelling?", "where": [
+        {
+          "test": {"any": [
+            {"$actor.role": ["OWNER", "ADMIN"]},
+            {"$row.startsAt": {"lt": {"shift": ["$now", "PT24H"]}}}
+          ]},
+          "message": "More than 24 hours away: use free Cancel instead."
+        }
+      ]},
+      "effects": [
+        {"set": {"cancelledAt": "$now", "cancelNote": "$note", "countsAsTaken": true}},
+        {"use": "reopenSlot"},
+        {"notify": {
+          "to": "$row.teacher.user",
+          "title": "Late cancellation: lesson on {datetime:startsAt}",
+          "body": "{$note}",
+          "kind": "lessons"
+        }}
+      ],
+      "ui": {"confirm": "This lesson will still count as taken. Cancel anyway?", "danger": true}
+    },
+    {"action": "complete", "label": "Mark completed", "from": ["BOOKED"], "to": "COMPLETED", "roles": "TEACHER|OWNER", "effects": [{"set": {"completedAt": "$now", "countsAsTaken": true}}]},
+    {"action": "markNoShow", "label": "Mark no-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "TEACHER|OWNER", "effects": [{"set": {"countsAsTaken": true}}]},
+    {
+      "action": "cancelTeacherUnavailable",
+      "label": "Cancel: teacher unavailable",
+      "from": ["BOOKED"],
+      "to": "CANCELLED",
+      "roles": "TEACHER|OWNER",
+      "pre": {"requireNote": "Why is the teacher unavailable?"},
+      "effects": [
+        {"set": {"cancelledAt": "$now", "cancelNote": "$note", "countsAsTaken": false}},
+        {"notify": {
+          "to": "$row.student.user",
+          "title": "Your lesson on {datetime:startsAt} was cancelled: teacher unavailable",
+          "body": "You won't be charged. Open Book a lesson to rebook with another teacher of the same instrument.",
+          "link": "bookLesson",
+          "kind": "rebook"
+        }}
+      ],
+      "ui": {"confirm": "Cancel because the teacher is unavailable? The slot stays closed.", "danger": true}
+    }
+  ],
+  "fragments": {"reopenSlot": [
+    {"update": "Availability", "where": {"teacher": "$row.teacher", "startsAt": "$row.startsAt"}, "set": {"booked": false}}
+  ]}
+}

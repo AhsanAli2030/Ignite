@@ -1,0 +1,46 @@
+{"kind": "stateMachine", "name": "eventFlow", "label": "Event", "subject": "Event", "initial": "DRAFT", "states": ["DRAFT", "ON_SALE", "SOLD_OUT", "CLOSED", "CANCELLED"], "final": ["CLOSED", "CANCELLED"], "transitions": [
+  {"action": "publish", "label": "Put on sale", "from": ["DRAFT"], "to": "ON_SALE", "roles": "ORGANISER"},
+  {
+    "action": "markSoldOut",
+    "label": "Mark sold out",
+    "from": ["ON_SALE"],
+    "to": "SOLD_OUT",
+    "roles": "ORGANISER|system",
+    "effects": [
+      {"notify": {
+        "to": {"roles": ["ORGANISER"]},
+        "title": "{title} has sold out",
+        "link": "organiserDashboard",
+        "kind": "sales"
+      }}
+    ],
+    "implements": ["R9"]
+  },
+  {"action": "reopenSales", "label": "Reopen sales", "from": ["SOLD_OUT"], "to": "ON_SALE", "roles": "ORGANISER"},
+  {"action": "closeEvent", "label": "Close event", "from": ["ON_SALE", "SOLD_OUT"], "to": "CLOSED", "roles": "ORGANISER"},
+  {
+    "action": "cancelEvent",
+    "label": "Cancel event",
+    "from": ["DRAFT", "ON_SALE", "SOLD_OUT"],
+    "to": "CANCELLED",
+    "roles": "ORGANISER",
+    "pre": {"requireNote": "Why is the event cancelled?"},
+    "effects": [
+      {"transition": {
+        "workflow": "orderFlow",
+        "action": "cancelOrder",
+        "targets": "$row.orders",
+        "when": ["PENDING"],
+        "note": "Event cancelled"
+      }},
+      {"transition": {
+        "workflow": "orderFlow",
+        "action": "refund",
+        "targets": "$row.orders",
+        "when": ["PAID"],
+        "note": "Event cancelled"
+      }}
+    ],
+    "implements": ["R11", "R13"]
+  }
+]}

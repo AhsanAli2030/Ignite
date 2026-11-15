@@ -1,0 +1,61 @@
+{
+  "kind": "stateMachine",
+  "name": "episodeFlow",
+  "label": "Episode",
+  "subject": "Episode",
+  "initial": "IDEA",
+  "states": ["IDEA", "PLANNING", "BOOKED", "RECORDED", "EDITING", "READY", "PUBLISHED", "CANCELLED"],
+  "final": ["PUBLISHED", "CANCELLED"],
+  "transitions": [
+    {"action": "startPlanning", "label": "Start planning", "from": ["IDEA"], "to": "PLANNING", "roles": "PRODUCER"},
+    {"action": "markBooked", "label": "Mark booked", "from": ["PLANNING"], "to": "BOOKED", "roles": "PRODUCER", "pre": {
+      "exists": [
+        {"entity": "Booking", "where": {"episode": "$row.id", "state": "CONFIRMED"}, "message": "Book a studio for this episode first."}
+      ]
+    }},
+    {"action": "markRecorded", "label": "Mark recorded", "from": ["BOOKED"], "to": "RECORDED", "roles": "PRODUCER|HOST", "effects": [
+      {"notify": {"to": {"roles": ["EDITOR"]}, "title": "{title} is recorded and ready for editing", "kind": "editing"}}
+    ]},
+    {"action": "startEditing", "label": "Start editing", "from": ["RECORDED"], "to": "EDITING", "roles": "EDITOR|PRODUCER"},
+    {
+      "action": "markReady",
+      "label": "Mark ready",
+      "from": ["EDITING"],
+      "to": "READY",
+      "roles": "EDITOR",
+      "pre": {"requireFields": ["audioUrl", "showNotes"], "where": [
+        {"test": {"$row.audioUrl": {"isNull": false}, "$row.showNotes": {"isNull": false}}, "message": "Final audio and show notes must be filled in."}
+      ]},
+      "effects": [
+        {"notify": {"to": {"roles": ["PRODUCER"]}, "title": "{title} is ready to publish", "kind": "approvals"}}
+      ]
+    },
+    {"action": "publish", "label": "Publish", "from": ["READY"], "to": "PUBLISHED", "roles": "PRODUCER", "effects": [{"set": {"publishDate": {"coalesce": ["$row.publishDate", "$now"]}}}]},
+    {"action": "cancel", "label": "Cancel", "from": ["IDEA", "PLANNING", "BOOKED"], "to": "CANCELLED", "roles": "PRODUCER", "pre": {"requireNote": "Why is this episode cancelled?"}, "ui": {"confirm": "Cancel this episode?", "danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "postComment",
+      "label": "Comment",
+      "subject": "Episode",
+      "roles": "PRODUCER|HOST|EDITOR",
+      "input": {"body": {"type": "text", "required": true, "max": 5000, "label": "Comment"}, "mentions": {"type": "string", "max": 300, "label": "Mentioned teammates (@names)"}},
+      "steps": [
+        {
+          "create": "Comment",
+          "data": {"episode": "$row.id", "body": "$input.body", "postedAt": "$now", "mentions": "$input.mentions"},
+          "as": "c"
+        },
+        {"if": {"$input.mentions": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": {"roles": ["PRODUCER", "HOST", "EDITOR"]},
+            "title": "You were mentioned on {title}",
+            "body": "{$input.body}",
+            "kind": "mentions"
+          }}
+        ]}
+      ],
+      "returns": {"id": "$c.id", "message": "Comment posted."}
+    }
+  ]
+}

@@ -680,7 +680,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         browser?: { results?: { name: string; ok: boolean }[]; error?: string };
       };
       const list = [
-        ...(p.gaps ?? []).map((g) => `Can't do yet: ${g.need} (${g.why})`),
+        // the build's own (a component no page holds, a simplified page) say it all in `need`
+        ...(p.gaps ?? []).map((g) => (g.why.startsWith('build:') ? `Not built: ${g.need}` : `Can't do yet: ${g.need} (${g.why})`)),
         ...(p.unproven ?? []).map((u) => `Not proven: ${u.message}`),
         ...(p.browser?.results ?? []).filter((r) => !r.ok).map((r) => `Doesn't work on screen yet: ${r.name}`),
         ...(p.browser?.error ? [`The main journeys could not be played: ${p.browser.error}`] : []),

@@ -1,0 +1,137 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A table cannot be booked twice within the same 2-hour sitting: a booking holds its table from its start time for 2 hours, so another booking on that table must start at least 2 hours before or after it; only Requested, Confirmed and Seated bookings hold a table.", "kind": "validation", "mechanism": "workflow", "why": "Stops double-seating a table; a booking at 21:00 can follow one at 19:00 exactly."},
+    {"id": "R2", "text": "Online bookings are assigned automatically to the smallest in-use table that seats the party and is free for the 2-hour sitting, looking first in the guest's preferred area and falling back to the other area if nothing fits there; among equal tables the lowest table number wins.", "kind": "computation", "mechanism": "workflow", "why": "Keeps big tables free for big parties and makes the assignment predictable."},
+    {"id": "R3", "text": "New online bookings start as Requested, with source Online, until floor staff confirm them.", "kind": "automation", "mechanism": "workflow", "why": "Staff stay in control of who is coming."},
+    {"id": "R4", "text": "A confirmed booking's table is held for 15 minutes after the booking time; floor staff can only mark it No-show once 15 minutes have passed, and a No-show booking no longer holds its table, so it is free for walk-ins.", "kind": "validation", "mechanism": "workflow", "why": "Late guests get a grace period, then the table goes back to use."},
+    {"id": "R5", "text": "Parties of more than 8 cannot book online; the booking form refuses them and tells them to phone the restaurant.", "kind": "validation", "mechanism": "workflow", "why": "The largest table seats 8; big groups are arranged by phone."},
+    {"id": "R6", "text": "Online bookings for 6 or more people need a deposit of €10 per person (party size x 10), recorded on the booking as Pending; smaller parties have no deposit and deposit status Not required.", "kind": "computation", "mechanism": "workflow", "why": "Protects the restaurant against large-party no-shows. The amount is worked out and recorded; no card is charged by the app."},
+    {"id": "R7", "text": "If a guest cancels at least 24 hours before the booking time, the deposit is marked Refunded; if they cancel later than that, it is marked Forfeited.", "kind": "computation", "mechanism": "workflow", "why": "Late cancellations cost the restaurant the table."},
+    {"id": "R8", "text": "When a booking with a deposit is marked No-show, the deposit is marked Forfeited (kept).", "kind": "automation", "mechanism": "workflow", "why": "A no-show costs the restaurant the table."},
+    {"id": "R9", "text": "A reminder email is sent to the guest the day before their booking if it is Requested or Confirmed.", "kind": "automation", "mechanism": "unsupported", "why": "This app sends no email; staff see tomorrow's bookings on the Reservations screen and can call guests instead."},
+    {"id": "R10", "text": "Every booking needs a guest name, phone number, party size of at least 1, and a date and time; email, preferred area and notes are optional.", "kind": "validation", "mechanism": "capability", "why": "Staff must be able to reach the guest and know how many are coming."},
+    {"id": "R11", "text": "Guests cannot book a date and time that has already passed.", "kind": "validation", "mechanism": "workflow", "why": "A booking in the past is meaningless."},
+    {"id": "R12", "text": "If no in-use table that seats the party is free for the 2 hours from the chosen time, the online booking is refused with a message to choose another time or phone the restaurant, and nothing is saved.", "kind": "validation", "mechanism": "workflow", "why": "Never accept a booking the restaurant cannot seat."},
+    {"id": "R13", "text": "Only floor staff move bookings through service: Confirm (from Requested), Seat guests (from Confirmed), Finish (from Seated), Mark no-show (from Confirmed) and Cancel (from Requested or Confirmed); any other move is refused.", "kind": "permission", "mechanism": "workflow", "why": "Service order: a booking must be confirmed before guests are seated."},
+    {"id": "R14", "text": "When floor staff cancel a booking they must give a reason note, and any Pending or Paid deposit is marked Refunded.", "kind": "validation", "mechanism": "workflow", "why": "A staff cancellation is the restaurant's decision, so the guest is not penalised, and the reason is kept."},
+    {"id": "R15", "text": "A guest can cancel only their own booking, and only while it is Requested or Confirmed.", "kind": "permission", "mechanism": "workflow", "why": "Guests can't touch other people's bookings or ones already in service."},
+    {"id": "R16", "text": "Floor staff can enter bookings for phone and walk-in guests: these have source Phone or Walk-in, start as Confirmed, are not limited to 8 people, have deposit status Not required, and staff choose the table, which must still be free under the 2-hour sitting rule.", "kind": "automation", "mechanism": "workflow", "why": "Replaces the paper book for phone and walk-in bookings."},
+    {"id": "R17", "text": "Floor staff record a Pending deposit as Paid once the guest has paid it.", "kind": "permission", "mechanism": "workflow", "why": "The app records deposits; it does not take payments."},
+    {"id": "R18", "text": "Only the owner can add and edit menu items and tables.", "kind": "permission", "mechanism": "capability", "why": "Prices and the floor plan are the owner's decision."},
+    {"id": "R19", "text": "The public menu shows only items marked On the menu, grouped by category (Antipasti, Pasta, Pizza, Dolci) with their prices.", "kind": "permission", "mechanism": "capability", "why": "Dishes that are off the menu must not be shown to guests."},
+    {"id": "R20", "text": "Each table number is used by only one table.", "kind": "validation", "mechanism": "capability", "why": "Staff seat guests by table number."},
+    {"id": "R21", "text": "A menu item's price cannot be negative.", "kind": "validation", "mechanism": "capability", "why": "Prevents data entry mistakes."},
+    {"id": "R22", "text": "The Tonight screen shows today's Requested, Confirmed and Seated bookings per table in time order, with the party size, guest name and notes.", "kind": "computation", "mechanism": "capability", "why": "The host needs to see tonight's arrivals at a glance."},
+    {"id": "R23", "text": "The weekly bookings summary shows, for a week, the number of bookings in each status, the number of no-shows, and the total of deposits Forfeited and Refunded.", "kind": "computation", "mechanism": "capability", "why": "The owner reviews how the week went."},
+    {"id": "R24", "text": "Emails to guests (booking received, confirmed, cancelled), alerts to floor staff and the owner's weekly summary email are sent automatically.", "kind": "automation", "mechanism": "unsupported", "why": "This app sends no email or alerts; new and cancelled bookings show on the Tonight and Reservations screens, and the owner opens the weekly summary report in the app."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Deposit amount (cents)", "formula": "min(1, max(0, partySize - 5)) * partySize * depositPerPerson", "examples": [
+      {"given": {"partySize": 6, "depositPerPerson": 1000}, "expect": 6000},
+      {"given": {"partySize": 5, "depositPerPerson": 1000}, "expect": 0},
+      {"given": {"partySize": 8, "depositPerPerson": 1000}, "expect": 8000},
+      {"given": {"partySize": 1, "depositPerPerson": 1000}, "expect": 0}
+    ]},
+    {"id": "K2", "name": "Deposit refunded on guest cancellation (cents)", "formula": "depositAmount * min(1, max(0, floor(minutesBeforeBooking / 1440)))", "examples": [
+      {"given": {"depositAmount": 6000, "minutesBeforeBooking": 2880}, "expect": 6000},
+      {"given": {"depositAmount": 6000, "minutesBeforeBooking": 1440}, "expect": 6000},
+      {"given": {"depositAmount": 6000, "minutesBeforeBooking": 1380}, "expect": 0},
+      {"given": {"depositAmount": 0, "minutesBeforeBooking": 2880}, "expect": 0}
+    ]},
+    {"id": "K3", "name": "Sitting end (minutes after midnight)", "formula": "startMinute + sittingMinutes", "examples": [
+      {"given": {"startMinute": 1140, "sittingMinutes": 120}, "expect": 1260},
+      {"given": {"startMinute": 1290, "sittingMinutes": 120}, "expect": 1410}
+    ]},
+    {"id": "K4", "name": "Bookings clash on the same table (1 = clash, 0 = free)", "formula": "min(1, max(0, sittingMinutes - max(startA - startB, startB - startA)))", "examples": [
+      {"given": {"startA": 1140, "startB": 1230, "sittingMinutes": 120}, "expect": 1},
+      {"given": {"startA": 1140, "startB": 1260, "sittingMinutes": 120}, "expect": 0},
+      {"given": {"startA": 1260, "startB": 1140, "sittingMinutes": 120}, "expect": 0},
+      {"given": {"startA": 1140, "startB": 1140, "sittingMinutes": 120}, "expect": 1}
+    ]},
+    {"id": "K5", "name": "No-show allowed (1 = yes, 0 = not yet)", "formula": "min(1, max(0, nowMinute - startMinute - holdMinutes + 1))", "examples": [
+      {"given": {"nowMinute": 1155, "startMinute": 1140, "holdMinutes": 15}, "expect": 1},
+      {"given": {"nowMinute": 1154, "startMinute": 1140, "holdMinutes": 15}, "expect": 0},
+      {"given": {"nowMinute": 1200, "startMinute": 1140, "holdMinutes": 15}, "expect": 1}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "guest",
+      "title": "Book a table online",
+      "steps": ["Open Book a table", "Choose date, time and party size", "Pick a preferred area and add notes", "Enter name, phone and email", "Submit and see the assigned table, status Requested and any deposit due"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11", "C12"]
+    },
+    {"id": "J2", "role": "guest", "title": "Cancel my booking", "steps": ["Open my booking", "Choose Cancel booking", "See the booking Cancelled and what happened to the deposit"], "cases": [
+      "C13",
+      "C14",
+      "C15",
+      "C16",
+      "C17"
+    ]},
+    {
+      "id": "J3",
+      "role": "floorStaff",
+      "title": "Run tonight's service",
+      "steps": ["Open Tonight", "Confirm requested bookings", "Record deposits as paid", "Seat arriving guests", "Finish tables as guests leave", "Mark no-shows after the 15-minute hold", "Cancel a booking with a reason"],
+      "cases": ["C18", "C19", "C20", "C21", "C22", "C23", "C24", "C25", "C26"]
+    },
+    {"id": "J4", "role": "floorStaff", "title": "Take a phone or walk-in booking", "steps": ["Open Reservations", "Add a booking with source Phone or Walk-in", "Choose a free table", "Save"], "cases": [
+      "C27",
+      "C28"
+    ]},
+    {
+      "id": "J5",
+      "role": "owner",
+      "title": "Keep the menu up to date",
+      "steps": ["Open Edit menu", "Add or edit a dish with category and price", "Turn On the menu on or off", "Check the public Menu"],
+      "cases": ["C29", "C30", "C31", "C32"]
+    },
+    {"id": "J6", "role": "owner", "title": "Manage the tables", "steps": ["Open Tables", "Add or edit a table's number, seats and area", "Turn In use on or off"], "cases": [
+      "C33",
+      "C34"
+    ]},
+    {"id": "J7", "role": "owner", "title": "Review the week", "steps": ["Open the Weekly bookings summary", "Pick a week", "Read bookings by status, no-shows and deposits"], "cases": [
+      "C35",
+      "C36"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Party of 4 books online with no preference", "rules": ["R2", "R3", "R6", "R10"], "kind": "happy", "expect": "Tables: 1 (2 seats, Inside), 3 (2, Terrace), 4 (4, Inside, not in use), 5 (4, Inside), 12 (4, Terrace), 15 (6, Terrace), 18 (6, Inside), 20 (8, Inside), none booked. A guest books 4 people for Saturday 21 Nov 2026 at 19:00 with No preference. The booking is saved as Requested, source Online, on table 5 (table 4 is not in use), deposit amount 0.00 and deposit status Not required."},
+    {"id": "C2", "title": "Preferred area is respected", "rules": ["R2"], "kind": "happy", "expect": "Same tables, none booked. A guest books 3 people for Saturday 21 Nov 2026 at 19:00 preferring Terrace. The booking is assigned table 12."},
+    {"id": "C3", "title": "Preferred area full falls back to the other area", "rules": ["R2"], "kind": "edge", "expect": "Tables 12 and 15 (the Terrace tables seating 3+) already have Confirmed bookings at 19:00 on Saturday 21 Nov 2026. A guest books 3 people at 19:30 preferring Terrace. The booking is assigned table 5 (Inside)."},
+    {"id": "C4", "title": "Table still in its 2-hour sitting is not offered", "rules": ["R1", "R2"], "kind": "edge", "expect": "Tables 5 and 12 each have a Confirmed booking at 19:00 on Saturday 21 Nov 2026. A guest books 4 people at 20:30 with No preference. Tables 5 and 12 are skipped (their sittings run to 21:00) and the booking is assigned table 15."},
+    {"id": "C5", "title": "Booking exactly 2 hours later gets the same table", "rules": ["R1", "R2"], "kind": "edge", "expect": "Table 5 has a Confirmed booking at 19:00 on Saturday 21 Nov 2026. A guest books 4 people at 21:00 with No preference. The booking is assigned table 5."},
+    {"id": "C6", "title": "Cancelled and finished bookings free their table", "rules": ["R1"], "kind": "edge", "expect": "Table 5 has a Cancelled booking and table 12 a Finished booking, both at 19:00 on Saturday 21 Nov 2026. A guest books 4 people at 19:30 with No preference. The booking is assigned table 5."},
+    {"id": "C7", "title": "No free table refuses the booking", "rules": ["R12", "R1"], "kind": "refusal", "expect": "Every in-use table seating 4 or more (5, 12, 15, 18, 20) has a Confirmed booking at 19:00 on Saturday 21 Nov 2026. A guest tries to book 4 people at 19:30. The booking is refused with a message to choose another time or phone the restaurant, and no reservation is saved."},
+    {"id": "C8", "title": "Party of 9 cannot book online", "rules": ["R5"], "kind": "refusal", "expect": "A guest tries to book 9 people online. The form refuses it and tells them to phone the restaurant; no reservation is saved."},
+    {"id": "C9", "title": "Party of 8 books online with a deposit", "rules": ["R5", "R6", "R2"], "kind": "edge", "expect": "A guest books 8 people for Saturday 21 Nov 2026 at 20:00 with no other bookings. The booking is saved as Requested on table 20 with deposit amount 80.00 and deposit status Pending."},
+    {"id": "C10", "title": "Party of 6 records a €60 deposit", "rules": ["R6", "R2"], "kind": "happy", "expect": "Chiara Bellini books 6 people for Saturday 21 Nov 2026 at 20:00 preferring Terrace. The booking is saved as Requested on table 15 with deposit amount 60.00 and deposit status Pending."},
+    {"id": "C11", "title": "Party of 5 needs no deposit", "rules": ["R6"], "kind": "edge", "expect": "A guest books 5 people online. The booking has deposit amount 0.00 and deposit status Not required."},
+    {"id": "C12", "title": "Invalid bookings are refused", "rules": ["R10", "R11"], "kind": "refusal", "expect": "On 14 Nov 2026 at 12:00, a booking for party size 0 is refused, a booking for 13 Nov 2026 at 19:00 is refused because it is in the past, and a booking with no phone number is refused; no reservation is saved for any of them."},
+    {"id": "C13", "title": "Guest cancels 2 days ahead and is refunded", "rules": ["R7", "R15"], "kind": "happy", "expect": "Chiara's Confirmed booking for Saturday 21 Nov 2026 at 20:00 has a 60.00 Paid deposit. She cancels on Thursday 19 Nov at 20:00. The booking is Cancelled and deposit status is Refunded; table 15 is free again at 20:00."},
+    {"id": "C14", "title": "Guest cancels exactly 24 hours ahead and is refunded", "rules": ["R7"], "kind": "edge", "expect": "A booking for Saturday 21 Nov 2026 at 20:00 with a 60.00 Pending deposit is cancelled by the guest on Friday 20 Nov at 20:00. The booking is Cancelled and deposit status is Refunded."},
+    {"id": "C15", "title": "Guest cancels 23 hours ahead and forfeits the deposit", "rules": ["R7"], "kind": "edge", "expect": "A booking for Saturday 21 Nov 2026 at 20:00 with a 60.00 Paid deposit is cancelled by the guest on Friday 20 Nov at 21:00. The booking is Cancelled and deposit status is Forfeited."},
+    {"id": "C16", "title": "Guest without a deposit cancels late", "rules": ["R7", "R15"], "kind": "edge", "expect": "A booking for 2 with deposit status Not required is cancelled by the guest 1 hour before. The booking is Cancelled and deposit status stays Not required."},
+    {"id": "C17", "title": "Guest cannot cancel a seated or someone else's booking", "rules": ["R15"], "kind": "refusal", "expect": "A guest trying to cancel their booking once it is Seated is refused and it stays Seated. A guest trying to cancel another guest's booking is refused and that booking is unchanged."},
+    {"id": "C18", "title": "Host confirms, seats and finishes a booking", "rules": ["R13", "R22"], "kind": "happy", "expect": "Marco Rossi sees tonight's Requested booking for 4 at 19:00 on table 5 on the Tonight screen, confirms it (Confirmed), seats the guests (Seated) and later finishes it (Finished). A Finished booking no longer appears as holding table 5."},
+    {"id": "C19", "title": "Tonight shows only today's active bookings", "rules": ["R22"], "kind": "happy", "expect": "Today has bookings at 19:00 (Requested, table 5), 19:30 (Confirmed, table 12), 20:00 (Seated, table 15) and 20:30 (Cancelled, table 18), plus a Confirmed booking tomorrow. Tonight shows the three Requested, Confirmed and Seated bookings under tables 5, 12 and 15 in time order, and not the cancelled or tomorrow's booking."},
+    {"id": "C20", "title": "Cannot seat a booking that isn't confirmed", "rules": ["R13"], "kind": "refusal", "expect": "Floor staff try to seat a Requested booking. It is refused and the booking stays Requested."},
+    {"id": "C21", "title": "Guest cannot confirm their own booking", "rules": ["R13"], "kind": "refusal", "expect": "A guest tries to confirm their Requested booking. It is refused and the booking stays Requested."},
+    {"id": "C22", "title": "No-show after the 15-minute hold forfeits the deposit", "rules": ["R4", "R8", "R1"], "kind": "happy", "expect": "A Confirmed booking for 6 at 19:00 on table 15 has a 60.00 Paid deposit. At 19:15 floor staff mark it No-show. The booking is No-show, deposit status Forfeited, and a walk-in for 6 can be put on table 15 at 19:20."},
+    {"id": "C23", "title": "No-show refused inside the hold", "rules": ["R4"], "kind": "refusal", "expect": "A Confirmed booking at 19:00; at 19:14 floor staff try to mark it No-show. It is refused and the booking stays Confirmed."},
+    {"id": "C24", "title": "Staff cancellation needs a reason and refunds the deposit", "rules": ["R14", "R13"], "kind": "refusal", "expect": "Floor staff try to cancel a Confirmed booking with a 60.00 Paid deposit without a note: refused, it stays Confirmed. With the note 'Kitchen closed, flood', it becomes Cancelled, the note is kept and deposit status is Refunded, even though it is 2 hours before the booking."},
+    {"id": "C25", "title": "Staff record a deposit as paid", "rules": ["R17", "R6"], "kind": "happy", "expect": "A booking for 6 has deposit amount 60.00 and status Pending. Floor staff record it as Paid; deposit status is Paid and the amount stays 60.00."},
+    {"id": "C26", "title": "No reminder or emails are sent", "rules": ["R9", "R24"], "kind": "edge", "expect": "A Confirmed booking exists for tomorrow. The app sends no reminder or email; the booking is listed on the Reservations screen for tomorrow's date with the guest's phone number."},
+    {"id": "C27", "title": "Staff enter a phone booking", "rules": ["R16"], "kind": "happy", "expect": "Marco enters a phone booking for 4 for Saturday 21 Nov 2026 at 19:00 on table 5. It is saved with source Phone, status Confirmed, deposit status Not required. A phone booking for 10 people on table 20 at 13:00 is also saved Confirmed with deposit Not required."},
+    {"id": "C28", "title": "Staff cannot put a walk-in on a held table", "rules": ["R16", "R1"], "kind": "refusal", "expect": "Table 5 has a Confirmed booking at 19:00. Floor staff try to seat a walk-in on table 5 at 20:00. It is refused because table 5 is held until 21:00; nothing is saved."},
+    {"id": "C29", "title": "Owner adds a dish", "rules": ["R18", "R19"], "kind": "happy", "expect": "Giulia Ferri adds 'Tagliatelle al ragù', category Pasta, price 14.50, On the menu. The public Menu shows it under Pasta at 14.50."},
+    {"id": "C30", "title": "Dish taken off the menu is hidden", "rules": ["R19"], "kind": "edge", "expect": "The owner turns On the menu off for 'Tiramisù'. The public Menu no longer shows it under Dolci; it is still listed in Edit menu."},
+    {"id": "C31", "title": "Negative price refused", "rules": ["R21"], "kind": "refusal", "expect": "The owner tries to save a dish with price -1.00. It is refused and the dish is not saved."},
+    {"id": "C32", "title": "Staff and guests cannot edit the menu or tables", "rules": ["R18"], "kind": "refusal", "expect": "Floor staff trying to change a dish price, and a guest trying to edit a table, are both refused; nothing changes."},
+    {"id": "C33", "title": "Owner takes a table out of use", "rules": ["R18", "R2"], "kind": "happy", "expect": "The owner turns In use off for table 5. A guest then books 4 people at 19:00 with No preference and no other bookings; the booking is assigned table 12, not table 5."},
+    {"id": "C34", "title": "Duplicate table number refused", "rules": ["R20"], "kind": "refusal", "expect": "Table 5 exists. The owner tries to add another table numbered 5. It is refused and no table is added."},
+    {"id": "C35", "title": "Weekly summary totals", "rules": ["R23"], "kind": "happy", "expect": "For the week of 16–22 Nov 2026 there are 10 bookings: 6 Finished, 2 No-show (one party of 6 with a 60.00 deposit Forfeited, one party of 2 with no deposit), 1 Cancelled 3 days ahead (party of 8, 80.00 deposit Refunded) and 1 Confirmed. The summary shows Finished 6, No-show 2, Cancelled 1, Confirmed 1, no-shows 2, deposits forfeited 60.00 and deposits refunded 80.00."},
+    {"id": "C36", "title": "Only the owner sees the weekly summary", "rules": ["R23", "R24"], "kind": "refusal", "expect": "Floor staff and guests cannot open the weekly bookings summary; the owner opens it in the app (no weekly email is sent)."}
+  ]
+}

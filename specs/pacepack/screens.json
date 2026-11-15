@@ -1,0 +1,1331 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Pacepack",
+      "kind": "home",
+      "about": "Public landing for the running club: bright hero, the pace groups with their pace per km, the next scheduled runs and socials, and Join the club / Sign in buttons",
+      "custom": true
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password; demo accounts for Maya, Tom and Priya"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Join the club",
+      "kind": "auth",
+      "about": "Members register themselves with name, email and password"
+    },
+    {
+      "id": "feed",
+      "surface": "club",
+      "path": "/club",
+      "title": "Feed",
+      "kind": "list",
+      "entity": "Post",
+      "about": "Infinite-scroll feed of posts newest first with photos, a stories row of circles on top, emoji picker reactions and inline comments, plus a compose box",
+      "lead": "What the club is up to right now",
+      "empty": "No posts yet. Share the first update or photo after your next run.",
+      "custom": true
+    },
+    {
+      "id": "post-detail",
+      "surface": "club",
+      "path": "/club/posts/[id]",
+      "title": "Post",
+      "kind": "record",
+      "entity": "Post",
+      "about": "One post with its photo, author, reaction picker with counts, and the comment thread with a reply box; organisers can remove it",
+      "lead": "The post, its reactions and the replies",
+      "custom": true
+    },
+    {
+      "id": "post-new",
+      "surface": "club",
+      "path": "/club/posts/new",
+      "title": "New post",
+      "kind": "form",
+      "entity": "Post",
+      "about": "Write an update, add a photo, pick a running group; leaders and organisers can mark it as an announcement",
+      "lead": "Share an update or a photo with the club"
+    },
+    {
+      "id": "stories",
+      "surface": "club",
+      "path": "/club/stories",
+      "title": "Stories",
+      "kind": "list",
+      "entity": "Story",
+      "about": "A row of circles one per person; tap one to flick through that person's photo updates from the last 24 hours",
+      "lead": "Quick photo updates that vanish after a day",
+      "empty": "No stories right now. Add a photo from today's run.",
+      "custom": true
+    },
+    {
+      "id": "story-new",
+      "surface": "club",
+      "path": "/club/stories/new",
+      "title": "Add a story",
+      "kind": "form",
+      "entity": "Story",
+      "about": "Upload a photo with an optional caption; it shows for 24 hours",
+      "lead": "A photo that disappears after 24 hours"
+    },
+    {
+      "id": "photo-wall",
+      "surface": "club",
+      "path": "/club/photos",
+      "title": "Photo wall",
+      "kind": "list",
+      "entity": "Post",
+      "about": "Every photo posted to the club in a masonry layout with uneven columns; tap one to open its post",
+      "lead": "Every photo the club has shared",
+      "empty": "No photos yet. Post one with a photo and it will appear here.",
+      "custom": true
+    },
+    {
+      "id": "my-club",
+      "surface": "club",
+      "path": "/club/today",
+      "title": "My club",
+      "kind": "dashboard",
+      "about": "Personal dashboard: my next runs and waiting-list places, open polls I haven't voted in, my groups and recent notifications",
+      "custom": true
+    },
+    {
+      "id": "groups",
+      "surface": "club",
+      "path": "/club/groups",
+      "title": "Running groups",
+      "kind": "list",
+      "entity": "RunningGroup",
+      "about": "Browse the pace groups with pace per km and description; open one",
+      "lead": "Find the pace that suits you",
+      "empty": "No running groups yet. An organiser creates them."
+    },
+    {
+      "id": "group-detail",
+      "surface": "club",
+      "path": "/club/groups/[id]",
+      "title": "Running group",
+      "kind": "record",
+      "entity": "RunningGroup",
+      "about": "A pace group's description, its members and leader, upcoming runs and a link into its chat",
+      "lead": "Who runs here, when and how fast"
+    },
+    {
+      "id": "group-chat",
+      "surface": "club",
+      "path": "/club/chat",
+      "title": "Group chat",
+      "kind": "messages",
+      "about": "Pick one of your groups to open its private chat; shows the latest message per group. Organisers see all groups"
+    },
+    {
+      "id": "group-chat-room",
+      "surface": "club",
+      "path": "/club/chat/[id]",
+      "title": "Chat room",
+      "kind": "record",
+      "entity": "RunningGroup",
+      "about": "The conversation of one group, oldest to newest, with a message box; only that group's members and organisers can open it",
+      "lead": "Talk with your running group",
+      "custom": true
+    },
+    {
+      "id": "runs",
+      "surface": "club",
+      "path": "/club/runs",
+      "title": "Runs and events",
+      "kind": "list",
+      "entity": "Run",
+      "about": "Calendar of upcoming runs and socials by date, filterable by group; click one to open it",
+      "lead": "Every run and social on the club calendar",
+      "empty": "Nothing on the calendar yet. Leaders and organisers add runs.",
+      "custom": true
+    },
+    {
+      "id": "run-detail",
+      "surface": "club",
+      "path": "/club/runs/[id]",
+      "title": "Run details",
+      "kind": "record",
+      "entity": "Run",
+      "about": "Time, meeting point, distance, group, places taken against capacity, who has joined and who is waiting, with Join and Leave buttons; leaders can complete or cancel with a reason",
+      "lead": "Everything you need to turn up",
+      "custom": true
+    },
+    {
+      "id": "my-runs",
+      "surface": "club",
+      "path": "/club/my-runs",
+      "title": "My runs",
+      "kind": "list",
+      "entity": "RunSignup",
+      "about": "Runs I have joined or am waiting for, with status and a Leave button",
+      "lead": "Runs you've joined or are waiting for",
+      "empty": "You haven't joined any runs. Check the calendar and tap Join."
+    },
+    {
+      "id": "polls",
+      "surface": "club",
+      "path": "/club/polls",
+      "title": "Polls",
+      "kind": "list",
+      "entity": "Poll",
+      "about": "Open and closed polls, club-wide or group-only; open one to vote",
+      "lead": "Have your say on club decisions",
+      "empty": "No polls right now. Organisers and leaders start them."
+    },
+    {
+      "id": "poll-detail",
+      "surface": "club",
+      "path": "/club/polls/[id]",
+      "title": "Poll",
+      "kind": "record",
+      "entity": "Poll",
+      "about": "The question with its choices; vote once while open and watch live result bars; leaders and organisers can close it",
+      "lead": "Vote once and see how the club is leaning",
+      "custom": true
+    },
+    {
+      "id": "my-votes",
+      "surface": "club",
+      "path": "/club/my-votes",
+      "title": "My votes",
+      "kind": "list",
+      "entity": "PollVote",
+      "about": "Every poll I voted in and the choice I made",
+      "lead": "The votes you've cast",
+      "empty": "You haven't voted yet. Open polls are waiting."
+    },
+    {
+      "id": "my-comments",
+      "surface": "club",
+      "path": "/club/my-comments",
+      "title": "My comments",
+      "kind": "list",
+      "entity": "Comment",
+      "about": "Comments I have written, newest first, each linking to its post",
+      "lead": "Your replies across the feed",
+      "empty": "No comments yet. Reply to a post to join the conversation."
+    },
+    {
+      "id": "my-reactions",
+      "surface": "club",
+      "path": "/club/my-reactions",
+      "title": "My reactions",
+      "kind": "list",
+      "entity": "Reaction",
+      "about": "Posts I have reacted to and the emoji I picked",
+      "lead": "Posts you've reacted to",
+      "empty": "No reactions yet. Pick an emoji on a post."
+    },
+    {
+      "id": "notifications",
+      "surface": "club",
+      "path": "/club/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Reactions, comments, announcements, new runs, new polls and waiting-list promotions aimed at me"
+    },
+    {
+      "id": "profile",
+      "surface": "club",
+      "path": "/club/profile",
+      "title": "Profile",
+      "kind": "settings",
+      "entity": "Member",
+      "about": "Edit my name, avatar and bio; see my groups",
+      "lead": "How other runners see you"
+    },
+    {
+      "id": "dashboard",
+      "surface": "manage",
+      "path": "/manage",
+      "title": "Organiser dashboard",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "dashboard",
+      "about": "KPIs for members, groups, scheduled runs and open polls; charts of posts per group and run turnout; recent activity",
+      "custom": true
+    },
+    {
+      "id": "weekly-summary",
+      "surface": "manage",
+      "path": "/manage/weekly-summary",
+      "title": "Weekly club summary",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "dashboard",
+      "about": "This week's active members, posts per group, run sign-ups per run and votes per poll as charts with totals",
+      "custom": true
+    },
+    {
+      "id": "group-home",
+      "surface": "manage",
+      "path": "/manage/my-group",
+      "title": "My group",
+      "roles": "GROUP_LEADER",
+      "kind": "dashboard",
+      "about": "The leader's group: announcements to post, upcoming runs, members, waiting lists and chat",
+      "custom": true
+    },
+    {
+      "id": "manage-people",
+      "surface": "manage",
+      "path": "/manage/people",
+      "title": "Members",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "list",
+      "entity": "Member",
+      "about": "Everyone in the club with email and join date; search by name",
+      "lead": "Every member of the club",
+      "empty": "No members yet. People appear when they sign up."
+    },
+    {
+      "id": "manage-groups",
+      "surface": "manage",
+      "path": "/manage/groups",
+      "title": "Manage groups",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "list",
+      "entity": "RunningGroup",
+      "about": "Create and edit pace groups",
+      "lead": "The pace groups of the club",
+      "empty": "No groups yet. Create the first pace group."
+    },
+    {
+      "id": "group-new",
+      "surface": "manage",
+      "path": "/manage/groups/new",
+      "title": "New group",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "form",
+      "entity": "RunningGroup",
+      "about": "Name a pace group, set its pace per km and description",
+      "lead": "Add a pace group"
+    },
+    {
+      "id": "manage-members",
+      "surface": "manage",
+      "path": "/manage/memberships",
+      "title": "Group memberships",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "list",
+      "entity": "Membership",
+      "about": "Who belongs to which group and who leads it",
+      "lead": "Who runs with which group",
+      "empty": "Nobody is in a group yet. Add a member to one."
+    },
+    {
+      "id": "membership-new",
+      "surface": "manage",
+      "path": "/manage/memberships/new",
+      "title": "Add to group",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "form",
+      "entity": "Membership",
+      "about": "Put a member in a group and choose whether they lead it",
+      "lead": "Place a member in a pace group"
+    },
+    {
+      "id": "manage-runs",
+      "surface": "manage",
+      "path": "/manage/runs",
+      "title": "Manage runs",
+      "roles": "ORGANISER|GROUP_LEADER|ADMIN",
+      "kind": "list",
+      "entity": "Run",
+      "about": "All runs and socials with state, capacity and places taken; filter by state and group; complete or cancel",
+      "lead": "Every run and social you look after",
+      "empty": "No runs scheduled. Add one."
+    },
+    {
+      "id": "run-new",
+      "surface": "manage",
+      "path": "/manage/runs/new",
+      "title": "New run",
+      "roles": "ORGANISER|GROUP_LEADER|ADMIN",
+      "kind": "form",
+      "entity": "Run",
+      "about": "Schedule a run or social: title, group, start, meeting point, distance and optional maximum sign-ups",
+      "lead": "Put a run or social on the calendar"
+    },
+    {
+      "id": "manage-signups",
+      "surface": "manage",
+      "path": "/manage/signups",
+      "title": "Sign-ups",
+      "roles": "ORGANISER|GROUP_LEADER|ADMIN",
+      "kind": "list",
+      "entity": "RunSignup",
+      "about": "Everyone signed up to runs, with waiting-list order; move people off the waiting list",
+      "lead": "Who is coming and who is waiting",
+      "empty": "No sign-ups yet."
+    },
+    {
+      "id": "manage-polls",
+      "surface": "manage",
+      "path": "/manage/polls",
+      "title": "Manage polls",
+      "roles": "ORGANISER|GROUP_LEADER|ADMIN",
+      "kind": "list",
+      "entity": "Poll",
+      "about": "All polls with state and closing time; close open ones",
+      "lead": "Polls you've started",
+      "empty": "No polls yet. Start one."
+    },
+    {
+      "id": "poll-new",
+      "surface": "manage",
+      "path": "/manage/polls/new",
+      "title": "New poll",
+      "roles": "ORGANISER|GROUP_LEADER|ADMIN",
+      "kind": "form",
+      "entity": "Poll",
+      "about": "Ask a question for the club or one group, optionally with a closing time",
+      "lead": "Start a vote"
+    },
+    {
+      "id": "manage-options",
+      "surface": "manage",
+      "path": "/manage/poll-options",
+      "title": "Poll choices",
+      "roles": "ORGANISER|GROUP_LEADER|ADMIN",
+      "kind": "list",
+      "entity": "PollOption",
+      "about": "The choices of every poll in order",
+      "lead": "The answers people can pick",
+      "empty": "No choices yet. Add some to a poll."
+    },
+    {
+      "id": "option-new",
+      "surface": "manage",
+      "path": "/manage/poll-options/new",
+      "title": "Add a choice",
+      "roles": "ORGANISER|GROUP_LEADER|ADMIN",
+      "kind": "form",
+      "entity": "PollOption",
+      "about": "Add a choice to a poll with its order",
+      "lead": "Add an answer to a poll"
+    },
+    {
+      "id": "manage-votes",
+      "surface": "manage",
+      "path": "/manage/votes",
+      "title": "Votes",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "list",
+      "entity": "PollVote",
+      "about": "Every vote cast with poll, choice and time",
+      "lead": "All votes cast in club polls",
+      "empty": "No votes yet."
+    },
+    {
+      "id": "manage-posts",
+      "surface": "manage",
+      "path": "/manage/posts",
+      "title": "Moderate posts",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "list",
+      "entity": "Post",
+      "about": "All posts and announcements; search and remove",
+      "lead": "Every post, ready to moderate",
+      "empty": "No posts to moderate."
+    },
+    {
+      "id": "manage-comments",
+      "surface": "manage",
+      "path": "/manage/comments",
+      "title": "Moderate comments",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "list",
+      "entity": "Comment",
+      "about": "All comments; search and remove",
+      "lead": "Every comment, ready to moderate",
+      "empty": "No comments to moderate."
+    },
+    {
+      "id": "manage-reactions",
+      "surface": "manage",
+      "path": "/manage/reactions",
+      "title": "Reactions",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "list",
+      "entity": "Reaction",
+      "about": "Every reaction by member, post and emoji",
+      "lead": "Who reacted with what",
+      "empty": "No reactions yet."
+    },
+    {
+      "id": "manage-chat",
+      "surface": "manage",
+      "path": "/manage/chat",
+      "title": "Moderate chat",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "messages",
+      "about": "Messages across all group chats; filter by group and remove"
+    },
+    {
+      "id": "manage-stories",
+      "surface": "manage",
+      "path": "/manage/stories",
+      "title": "Moderate stories",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "list",
+      "entity": "Story",
+      "about": "All stories with photo thumbnail and caption; remove",
+      "lead": "Stories shared by members",
+      "empty": "No stories right now."
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "club": {
+      "layout": "account",
+      "access": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+      "basePath": "/club",
+      "home": "feed",
+      "menu": "club"
+    },
+    "manage": {
+      "layout": "console",
+      "access": "ORGANISER|GROUP_LEADER|ADMIN",
+      "basePath": "/manage",
+      "home": "dashboard",
+      "menu": "manage"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Join the club",
+          "page": "join",
+          "icon": "Footprints"
+        }
+      ],
+      "byRole": {
+        "MEMBER": [
+          {
+            "label": "Club feed",
+            "page": "feed",
+            "icon": "Newspaper"
+          },
+          {
+            "label": "My runs",
+            "page": "my-runs",
+            "icon": "Timer"
+          },
+          {
+            "label": "Group chat",
+            "page": "group-chat",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "My profile",
+            "page": "profile",
+            "icon": "Medal"
+          }
+        ],
+        "GROUP_LEADER": [
+          {
+            "label": "My group",
+            "page": "group-home",
+            "icon": "Flag"
+          },
+          {
+            "label": "Club feed",
+            "page": "feed",
+            "icon": "Newspaper"
+          },
+          {
+            "label": "Run schedule",
+            "page": "manage-runs",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "My profile",
+            "page": "profile",
+            "icon": "Medal"
+          }
+        ],
+        "ORGANISER": [
+          {
+            "label": "Club HQ",
+            "page": "dashboard",
+            "icon": "Trophy"
+          },
+          {
+            "label": "Club feed",
+            "page": "feed",
+            "icon": "Newspaper"
+          },
+          {
+            "label": "Polls",
+            "page": "manage-polls",
+            "icon": "Vote"
+          },
+          {
+            "label": "My profile",
+            "page": "profile",
+            "icon": "Medal"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Club HQ",
+            "page": "dashboard",
+            "icon": "Trophy"
+          },
+          {
+            "label": "Club feed",
+            "page": "feed",
+            "icon": "Newspaper"
+          },
+          {
+            "label": "Members",
+            "page": "manage-people",
+            "icon": "Users"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Pacepack running club",
+    "about": "One place for our runs, photos, chat and votes.",
+    "columns": [
+      {
+        "title": "The club",
+        "links": [
+          {
+            "label": "Join the club",
+            "page": "join"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "club": [
+      {
+        "label": "Social",
+        "items": [
+          {
+            "label": "Feed",
+            "page": "feed",
+            "icon": "Newspaper"
+          },
+          {
+            "label": "Photo wall",
+            "page": "photo-wall",
+            "icon": "Images"
+          },
+          {
+            "label": "Stories",
+            "page": "stories",
+            "icon": "CircleDashed"
+          },
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Running",
+        "items": [
+          {
+            "label": "Today",
+            "page": "my-club",
+            "icon": "Sunrise"
+          },
+          {
+            "label": "Runs and events",
+            "page": "runs",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My runs",
+            "page": "my-runs",
+            "icon": "Timer"
+          },
+          {
+            "label": "Groups",
+            "page": "groups",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "Group chat",
+            "page": "group-chat",
+            "icon": "MessagesSquare"
+          }
+        ]
+      },
+      {
+        "label": "Decide",
+        "items": [
+          {
+            "label": "Polls",
+            "page": "polls",
+            "icon": "Vote"
+          }
+        ]
+      },
+      {
+        "label": "Me",
+        "items": [
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Medal"
+          }
+        ]
+      }
+    ],
+    "manage": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "dashboard",
+            "icon": "Trophy",
+            "roles": "ORGANISER|ADMIN"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "weekly-summary",
+            "icon": "ChartColumn",
+            "roles": "ORGANISER|ADMIN"
+          },
+          {
+            "label": "My group",
+            "page": "group-home",
+            "icon": "Flag",
+            "roles": "GROUP_LEADER"
+          }
+        ]
+      },
+      {
+        "label": "Running",
+        "items": [
+          {
+            "label": "Runs",
+            "page": "manage-runs",
+            "icon": "CalendarClock",
+            "badge": {
+              "entity": "Run",
+              "states": [
+                "SCHEDULED"
+              ]
+            }
+          },
+          {
+            "label": "Sign-ups",
+            "page": "manage-signups",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "RunSignup",
+              "states": [
+                "WAITLISTED"
+              ]
+            }
+          },
+          {
+            "label": "Groups",
+            "page": "manage-groups",
+            "icon": "UsersRound",
+            "roles": "ORGANISER|ADMIN"
+          },
+          {
+            "label": "Group memberships",
+            "page": "manage-members",
+            "icon": "UserCheck",
+            "roles": "ORGANISER|ADMIN"
+          },
+          {
+            "label": "Members",
+            "page": "manage-people",
+            "icon": "Users",
+            "roles": "ORGANISER|ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "Polls",
+        "items": [
+          {
+            "label": "Polls",
+            "page": "manage-polls",
+            "icon": "Vote",
+            "badge": {
+              "entity": "Poll",
+              "states": [
+                "OPEN"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Moderation",
+        "roles": "ORGANISER|ADMIN",
+        "items": [
+          {
+            "label": "Posts",
+            "page": "manage-posts",
+            "icon": "Newspaper"
+          },
+          {
+            "label": "Comments",
+            "page": "manage-comments",
+            "icon": "MessageCircle"
+          },
+          {
+            "label": "Chat",
+            "page": "manage-chat",
+            "icon": "MessagesSquare"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Member": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "User"
+      },
+      "RunningGroup": {
+        "name": "Running group",
+        "plural": "Running groups",
+        "icon": "UsersRound"
+      },
+      "Membership": {
+        "name": "Group membership",
+        "plural": "Group memberships",
+        "icon": "UserCheck"
+      },
+      "Post": {
+        "name": "Post",
+        "plural": "Posts",
+        "icon": "Newspaper"
+      },
+      "Story": {
+        "name": "Story",
+        "plural": "Stories",
+        "icon": "CircleDashed"
+      },
+      "Comment": {
+        "name": "Comment",
+        "plural": "Comments",
+        "icon": "MessageCircle"
+      },
+      "Reaction": {
+        "name": "Reaction",
+        "plural": "Reactions",
+        "icon": "Smile"
+      },
+      "Poll": {
+        "name": "Poll",
+        "plural": "Polls",
+        "icon": "Vote"
+      },
+      "PollOption": {
+        "name": "Poll choice",
+        "plural": "Poll choices",
+        "icon": "ListChecks"
+      },
+      "PollVote": {
+        "name": "Vote",
+        "plural": "Votes",
+        "icon": "CheckCheck"
+      },
+      "Run": {
+        "name": "Run",
+        "plural": "Runs",
+        "icon": "Footprints"
+      },
+      "RunSignup": {
+        "name": "Run sign-up",
+        "plural": "Run sign-ups",
+        "icon": "ClipboardList"
+      }
+    },
+    "states": {
+      "runFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "Flag"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "pollFlow": {
+        "OPEN": {
+          "text": "Open",
+          "tone": "success",
+          "icon": "Vote"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "muted",
+          "icon": "Lock"
+        }
+      },
+      "runSignupFlow": {
+        "WAITLISTED": {
+          "text": "On waiting list",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "LEFT": {
+          "text": "Left",
+          "tone": "muted",
+          "icon": "LogOut"
+        }
+      }
+    },
+    "enums": {
+      "Run.kind": {
+        "RUN": {
+          "text": "Run",
+          "icon": "Footprints"
+        },
+        "SOCIAL": {
+          "text": "Social",
+          "icon": "PartyPopper"
+        }
+      }
+    },
+    "fields": {
+      "Run.distanceKm": "Distance (km)",
+      "Run.capacity": "Maximum sign-ups",
+      "RunningGroup.pace": "Pace per km"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "MEMBER": "feed",
+      "ORGANISER": "dashboard",
+      "GROUP_LEADER": "group-home",
+      "ADMIN": "dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Member": {
+      "api": {
+        "list": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "detail": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "create": "ORGANISER|ADMIN",
+        "update": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "joinedOn"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "avatar",
+          "bio"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "RunningGroup": {
+      "api": {
+        "list": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "detail": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "create": "ORGANISER|ADMIN",
+        "update": "ORGANISER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "pace",
+          "description"
+        ],
+        "form": [
+          "name",
+          "pace",
+          "description"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "pace",
+          "description"
+        ]
+      },
+      "detail": {
+        "include": {
+          "memberships": [
+            "member",
+            "isLeader",
+            "joinedOn"
+          ],
+          "runs": [
+            "title",
+            "startsAt",
+            "meetingPoint"
+          ]
+        }
+      }
+    },
+    "Membership": {
+      "api": {
+        "list": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "detail": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "create": "ORGANISER|ADMIN",
+        "update": "ORGANISER|ADMIN",
+        "delete": "ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "group",
+          "member",
+          "isLeader",
+          "joinedOn"
+        ],
+        "form": [
+          "group",
+          "member",
+          "isLeader",
+          "joinedOn"
+        ],
+        "search": []
+      }
+    },
+    "Post": {
+      "api": {
+        "list": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "detail": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "create": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "update": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "delete": "ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "author",
+          "body",
+          "group",
+          "postedAt",
+          "isAnnouncement"
+        ],
+        "form": [
+          "body",
+          "photo",
+          "group",
+          "isAnnouncement"
+        ],
+        "search": [
+          "body"
+        ],
+        "dateField": "postedAt"
+      },
+      "detail": {
+        "include": {
+          "comments": [
+            "author",
+            "body",
+            "postedAt"
+          ],
+          "reactions": [
+            "member",
+            "emoji"
+          ]
+        }
+      }
+    },
+    "Story": {
+      "api": {
+        "list": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "detail": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "create": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "delete": "ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "author",
+          "photo",
+          "caption",
+          "postedAt"
+        ],
+        "form": [
+          "photo",
+          "caption"
+        ],
+        "search": [
+          "caption"
+        ],
+        "dateField": "postedAt"
+      }
+    },
+    "Comment": {
+      "api": {
+        "list": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "detail": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "create": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "update": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "delete": "ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "post",
+          "author",
+          "body",
+          "postedAt"
+        ],
+        "form": [
+          "post",
+          "body"
+        ],
+        "search": [
+          "body"
+        ],
+        "dateField": "postedAt"
+      }
+    },
+    "Reaction": {
+      "api": {
+        "list": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "detail": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "create": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "update": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "delete": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "post",
+          "member",
+          "emoji",
+          "reactedAt"
+        ],
+        "form": [
+          "post",
+          "emoji"
+        ],
+        "search": [
+          "emoji"
+        ],
+        "dateField": "reactedAt"
+      }
+    },
+    "Poll": {
+      "api": {
+        "list": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "detail": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "create": "GROUP_LEADER|ORGANISER|ADMIN",
+        "update": "GROUP_LEADER|ORGANISER|ADMIN",
+        "delete": "ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "question",
+          "group",
+          "closesAt",
+          "createdBy"
+        ],
+        "form": [
+          "question",
+          "group",
+          "closesAt"
+        ],
+        "search": [
+          "question"
+        ]
+      },
+      "detail": {
+        "include": {
+          "options": [
+            "label",
+            "sortOrder"
+          ],
+          "votes": [
+            "member",
+            "option",
+            "votedAt"
+          ]
+        }
+      }
+    },
+    "PollOption": {
+      "api": {
+        "list": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "detail": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "create": "GROUP_LEADER|ORGANISER|ADMIN",
+        "update": "GROUP_LEADER|ORGANISER|ADMIN",
+        "delete": "GROUP_LEADER|ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "poll",
+          "label",
+          "sortOrder"
+        ],
+        "form": [
+          "poll",
+          "label",
+          "sortOrder"
+        ],
+        "search": [
+          "label"
+        ]
+      }
+    },
+    "PollVote": {
+      "api": {
+        "list": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "detail": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "create": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "poll",
+          "option",
+          "member",
+          "votedAt"
+        ],
+        "form": [
+          "poll",
+          "option"
+        ],
+        "search": [],
+        "dateField": "votedAt"
+      }
+    },
+    "Run": {
+      "api": {
+        "list": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "detail": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "create": "GROUP_LEADER|ORGANISER|ADMIN",
+        "update": "GROUP_LEADER|ORGANISER|ADMIN",
+        "delete": "ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "group",
+          "startsAt",
+          "meetingPoint",
+          "distanceKm",
+          "kind",
+          "capacity",
+          "confirmedCount"
+        ],
+        "form": [
+          "title",
+          "group",
+          "startsAt",
+          "meetingPoint",
+          "distanceKm",
+          "kind",
+          "capacity"
+        ],
+        "search": [
+          "title",
+          "meetingPoint"
+        ],
+        "dateField": "startsAt",
+        "public": [
+          "title",
+          "group",
+          "startsAt",
+          "meetingPoint",
+          "distanceKm",
+          "kind"
+        ]
+      },
+      "publicWhere": {
+        "state": [
+          "SCHEDULED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "signups": [
+            "member",
+            "joinedAt",
+            "holdsSpot"
+          ]
+        }
+      }
+    },
+    "RunSignup": {
+      "api": {
+        "list": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "detail": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "create": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN",
+        "update": "MEMBER|GROUP_LEADER|ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "run",
+          "member",
+          "joinedAt",
+          "holdsSpot"
+        ],
+        "form": [
+          "run",
+          "member"
+        ],
+        "search": [],
+        "dateField": "joinedAt"
+      }
+    }
+  }
+}

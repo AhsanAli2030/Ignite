@@ -55,6 +55,8 @@ import { LIBRARY_WAIT_MS, settleAppLook, prepareAppLook, type StoredLook } from 
 import { partialJson } from './partial-json.ts';
 import { measureApp, qualityOn, type AppFinding } from './app-quality.ts';
 import { quality } from './quality.ts';
+import { componentCoverage, componentsForPage, gapText, plannedComponents, type PlannedComponent } from './components-plan.ts';
+import { componentEls } from 'studio-shared';
 import { adminAccess, menuLoad, planManifest, readScreens, screensAgent, screensFromManifest, screensTask, writeScreens } from './screens.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -145,6 +147,9 @@ let progressAt: { dir: string; job: string; slug: string } | null = null;
 let whole: Checker | null = null;
 /** Pages and areas the build put back as simpler working versions (fallback.ts), flagged on the Build page. */
 const simplified = new Map<string, { id: string; title: string; path?: string; kind: 'page' | 'chrome' }>();
+/** The Brief's UI components, and those the built pages still don't deliver (told to the person as gaps). */
+let planned: PlannedComponent[] = [];
+let componentGaps: PlannedComponent[] = [];
 /** The librarian's work on this app's look: started beside the writers, and used only if the build ends clean. */
 let savingLook: Promise<StoredLook | null> = Promise.resolve(null);
 /** Whether the finished app's pages were read and every one of them opened: only then can its look go in the library. */
@@ -1424,7 +1429,9 @@ function areaName(s: string): string {
 }
 
 function writerTask(w: Writer): string {
-  const lines = w.pages.map((p, i) => `${i + 1}. \`${p.id}\` — ${p.title} · ${p.path}${p.roles ? ` · roles ${p.roles}` : ''} · ${p.kind}${p.entity ? ` of ${p.entity}` : ''} — ${p.about}`);
+  const lines = w.pages.map((p, i) => `${i + 1}. \`${p.id}\` — ${p.title} · ${p.path}${p.roles ? ` · roles ${p.roles}` : ''} · ${p.kind}${p.entity ? ` of ${p.entity}` : ''} — ${p.about}${p.components?.length ? ` · holds: ${p.components.join(', ')}` : ''}`);
+  // the person's components on these pages: each with the element that delivers it, and an example node
+  const comps = componentsForPage([...new Set(w.pages.flatMap((p) => p.components ?? []))], planned);
   const area = plan.surfaces[w.surface];
   const staff = area?.layout === 'console';
   const load = area && area.layout !== 'storefront' ? menuLoad(plan, w.surface) : null;
@@ -1440,7 +1447,7 @@ function writerTask(w: Writer): string {
     ? `\n\`${openingPage()}\` opens the app: compose it as the drawn Home page direction says, with the drawn Section rhythm — never the hero formula.`
     : '';
   if (!w.pages.length) return `You write no pages — only the header and footer of the "${w.surface}" area.${chromeWithMenu}\nSet them now, then call done.`;
-  return `Your pages, in this order (area "${w.surface}"):\n${lines.join('\n')}\n${chromeWithMenu}${home}\nPut them now, two or three to a turn (several put_page calls in one message), then call done.`;
+  return `Your pages, in this order (area "${w.surface}"):\n${lines.join('\n')}\n${chromeWithMenu}${home}${comps}\nPut them now, two or three to a turn (several put_page calls in one message), then call done.`;
 }
 
 /** Each writer's page in hand, from its streamed put_page: the Build page shows it filling in. */
@@ -2220,7 +2227,7 @@ async function change(a: Args) {
   let system = existsSync(saved) ? readFileSync(saved, 'utf8') : '';
   if (!system) {
     const look = readJson(path.join(spec.dir, 'look.json')) as { seed?: Record<string, string>; fromPerson?: boolean } | null;
-    system = `${prompt('build-pages.md')}\n\n---\n\n${pagesPack(ROOT, usableElements(spec.manifest), domainOf(brief))}\n\n---\n\n${appContext(spec, look)}`;
+    system = `${prompt('build-pages.md')}\n\n---\n\n${pagesPack(ROOT, usableElements(spec.manifest, planned.flatMap((c) => componentEls(c.id))), domainOf(brief))}\n\n---\n\n${appContext(spec, look)}`;
     mkdirSync(path.dirname(saved), { recursive: true });
     writeFileSync(saved, system);
   }
@@ -2315,6 +2322,7 @@ async function main() {
   if (problem) fail(problem, 1, 'setup');
   try {
     brief = briefSchema.parse(JSON.parse(readFileSync(a.brief, 'utf8')));
+    planned = plannedComponents(brief);
   } catch (e) {
     return fail(`the brief at ${a.brief} isn't a valid Brief: ${(e as Error).message.slice(0, 200)}`);
   }
@@ -2364,7 +2372,7 @@ async function main() {
 
   // one prompt for every writer, and one for every fixer: each is cached once and read by the rest
   const context = appContext(spec, look);
-  const pack = pagesPack(ROOT, usableElements(spec.manifest), domainOf(brief));
+  const pack = pagesPack(ROOT, usableElements(spec.manifest, planned.flatMap((c) => componentEls(c.id))), domainOf(brief));
   const writerSystem = `${prompt('build-pages.md')}\n\n---\n\n${pack}\n\n---\n\n${context}`;
   setFixPrompts(`${pack}\n\n---\n\n${context}`);
   log(`writer prompt: ${writerSystem.length.toLocaleString()} characters`);
@@ -2423,6 +2431,9 @@ async function main() {
   await settle();
   // the cost limit or Stop: the build ends here (what it accepted is kept: it can continue from here)
   if (abort.signal.aborted) throw new Error(costStopped() ? `Stopped at the $${a.maxCost} cost limit` : 'Stopped');
+  // every component the person asked for is on a page: what isn't goes back to a writer once, then is told as a gap
+  await componentRound(writerSystem, writers.length);
+  if (abort.signal.aborted) throw new Error(costStopped() ? `Stopped at the $${a.maxCost} cost limit` : 'Stopped');
 
   // the end: whatever is still wrong is resolved, not stopped on — the demo data repaired, a writer's addition the
   // check refuses backed out, a piece out of fixes rewritten fresh and then simplified
@@ -2432,6 +2443,66 @@ async function main() {
   if (simplified.size) emit({ type: 'note', text: `Simplified ${simplified.size} piece${simplified.size === 1 ? '' : 's'} to keep the build going: ${[...simplified.values()].map((x) => x.title).join(', ')} — each can be redesigned from the Build page` });
   await appLiveHalt();
   await assembleAndGenerate(a);
+}
+
+const squash = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/**
+ * The components check (deterministic): each of the Brief's components must be delivered by a page — its element
+ * placed (with the settings it needs), or for a field kind, a plain form or record page of a record with that field.
+ * The pages that should hold a missing one are written again, with the component named in their task; whatever is
+ * still missing after that is a gap the person reads on the Build page, never a silent text box.
+ */
+/** component id → the pages the screens plan holds it on */
+function placedOn(): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const p of plan.pages) for (const id of p.components ?? []) out.set(id, [...(out.get(id) ?? []), p.id]);
+  return out;
+}
+
+async function componentRound(system: string, writersSoFar: number): Promise<void> {
+  if (!planned.length) return;
+  const first = componentCoverage(planned, assemble(), placedOn());
+  if (!first.missing.length) {
+    emit({ type: 'note', text: `Every component asked for is on a page (${planned.length})` });
+    return;
+  }
+  const fix = new Map<string, ScreenPage>();
+  for (const c of first.missing) {
+    const rec = c.record ? squash(c.record) : '';
+    const p =
+      plan.pages.find((x) => x.components?.includes(c.id)) ??
+      (rec ? plan.pages.find((x) => x.entity && squash(x.entity) === rec && (x.custom || x.kind === 'record')) ?? plan.pages.find((x) => x.entity && squash(x.entity) === rec) : undefined) ??
+      (c.screen ? plan.pages.find((x) => squash(x.id).includes(squash(c.screen!)) || squash(x.title).includes(squash(c.screen!))) : undefined);
+    if (!p) continue;
+    p.components = [...new Set([...(p.components ?? []), c.id])];
+    p.custom = true;
+    fix.set(p.id, p);
+  }
+  emit({ type: 'note', text: `Placing ${first.missing.length} component${first.missing.length === 1 ? '' : 's'} the pages left out (${first.missing.map((c) => c.id).join(', ')}) on ${fix.size} page${fix.size === 1 ? '' : 's'}` });
+  let n = writersSoFar;
+  for (const surface of new Set([...fix.values()].map((p) => p.surface))) {
+    if (abort.signal.aborted) return;
+    const pages = [...fix.values()].filter((p) => p.surface === surface);
+    await write({ id: `w${++n + 2}`, label: 'Components', surface, pages, chrome: false, done: false, effort: 'medium' }, system);
+    await settle();
+  }
+  componentGaps = componentCoverage(planned, assemble(), placedOn()).missing;
+  if (componentGaps.length) emit({ type: 'note', text: `Not delivered, and told to the person: ${componentGaps.map((c) => c.id).join(', ')}` });
+}
+
+/** The gaps the person is told about (proof.json `gaps`, which the Build page lists): components no page delivers, pages simplified to keep going. */
+function recordBuildGaps(slug: string): void {
+  const file = path.join(ROOT, 'specs', slug, 'proof.json');
+  let proof: { gaps?: { need: string; why: string }[] } & Record<string, unknown> = {};
+  try { proof = JSON.parse(readFileSync(file, 'utf8')); } catch { /* none yet */ }
+  const keep = (proof.gaps ?? []).filter((g) => !g.why.startsWith('build:'));
+  const add = [
+    ...componentGaps.map((c) => ({ need: gapText(c), why: 'build: no page holds it' })),
+    ...[...simplified.values()].map((x) => ({ need: `${x.title} is a simpler page than planned`, why: 'build: simplified to keep the build going' })),
+  ];
+  if (!add.length && !(proof.gaps ?? []).some((g) => g.why.startsWith('build:'))) return;
+  writeFileSync(file, `${JSON.stringify({ ...proof, gaps: [...keep, ...add] }, null, 2)}\n`);
 }
 
 /** Waits until no fixer runs and none is queued, or the build is stopped (no fixer starts then: the queue stays). */
@@ -2503,6 +2574,7 @@ async function assembleAndGenerate(a: Args, round = 1): Promise<void> {
   if (now) writeScreens(ROOT, a.slug, now);
   // the plan on disk changed with it: progress saved again on it, so a build stopped after this can still continue
   if (progressAt) keepProgress();
+  recordBuildGaps(a.slug);
   const q = quality(ROOT, a.slug, brief, { frozen: true, look: true });
   emit({ type: 'note', text: `Quality: ${q.summary}${q.ok ? ' — meets the bar' : ` — ${q.missing.slice(0, 2).join('; ')}`}` });
   const prepared = await Promise.race([savingLook, new Promise<null>((done) => setTimeout(() => done(null), LIBRARY_WAIT_MS))]);

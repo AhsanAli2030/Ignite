@@ -1,0 +1,95 @@
+{
+  "kind": "stateMachine",
+  "name": "performanceFlow",
+  "label": "Performance",
+  "subject": "Performance",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "ON_SALE", "CLOSED", "COMPLETED", "CANCELLED"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "putOnSale",
+      "label": "Put on sale",
+      "from": "DRAFT",
+      "to": "ON_SALE",
+      "roles": "MANAGER",
+      "pre": {"where": [
+        {"test": {"$row.startsAt": {"gte": "$row.production.openingDate"}}, "message": "The performance starts before the production opens."},
+        {
+          "test": {"$row.startsAt": {"lt": {"shift": ["$row.production.closingDate", {"days": 1}]}}},
+          "message": "The performance starts after the production closes."
+        },
+        {
+          "test": {"any": [{"$row.doorsOpenAt": {"isNull": true}}, {"$row.doorsOpenAt": {"lt": "$row.startsAt"}}]},
+          "message": "Doors must open before the performance starts."
+        }
+      ]},
+      "implements": ["R7", "R8", "R23"]
+    },
+    {"action": "closeSales", "label": "Close sales", "from": "ON_SALE", "to": "CLOSED", "roles": "MANAGER|BOX_OFFICE", "implements": ["R8"]},
+    {"action": "reopenSales", "label": "Reopen sales", "from": "CLOSED", "to": "ON_SALE", "roles": "MANAGER", "implements": ["R8"]},
+    {"action": "complete", "label": "Mark completed", "from": "CLOSED", "to": "COMPLETED", "roles": "MANAGER", "implements": ["R8"]},
+    {
+      "action": "cancelPerformance",
+      "label": "Cancel performance",
+      "from": ["DRAFT", "ON_SALE", "CLOSED"],
+      "to": "CANCELLED",
+      "roles": "MANAGER",
+      "pre": {"requireNote": "Why is this performance cancelled?"},
+      "effects": [
+        {"set": {"cancelNote": "$note", "cancelledAt": "$now"}},
+        {"notify": {
+          "to": {"roles": ["MANAGER"]},
+          "title": "Performance cancelled: {$row.production.title}",
+          "body": "{$note}",
+          "kind": "sales"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this performance?", "danger": true},
+      "implements": ["R8", "R16"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "sendSalesSummary",
+      "label": "Send sales summary",
+      "subject": "Performance",
+      "roles": "MANAGER",
+      "steps": [
+        {"notify": {
+          "to": {"roles": ["MANAGER"]},
+          "title": "Sales: {$row.production.title}",
+          "body": "{$row.ticketsSold} tickets, {money:$row.revenue} revenue, {$row.occupancyPercent}% occupancy",
+          "kind": "sales"
+        }}
+      ],
+      "ui": {"successToast": "Summary sent."},
+      "implements": ["R24", "R25"]
+    },
+    {
+      "name": "scanTicket",
+      "label": "Scan a ticket",
+      "roles": "DOOR_STAFF",
+      "input": {"performance": {"type": "ref", "entity": "Performance", "required": true, "label": "Tonight's performance"}, "code": {
+        "type": "string",
+        "required": true,
+        "label": "QR code"
+      }},
+      "steps": [
+        {"find": "Ticket", "where": {"qrCode": "$input.code"}, "as": "t", "message": "Unknown ticket: not accepted, or void."},
+        {"assert": {"$t.state": {"ne": "SCANNED"}}, "message": "Already scanned at {datetime:$t.scannedAt}."},
+        {"assert": {"$t.state": {"ne": "VOID"}}, "message": "This ticket is void."},
+        {"assert": {"$t.performance": "$input.performance"}, "message": "This ticket is for a different performance."},
+        {"transition": {
+          "workflow": "ticketFlow",
+          "action": "scan",
+          "target": "$t.id",
+          "input": {"performance": "$input.performance"},
+          "require": true
+        }}
+      ],
+      "returns": {"message": "Valid — welcome in."},
+      "implements": ["R3", "R4", "R5", "R19"]
+    }
+  ]
+}

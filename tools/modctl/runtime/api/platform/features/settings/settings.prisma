@@ -1,0 +1,8 @@
+// L8: settings changed while the app runs (`editable` in backend.settings), kept across restarts. A row exists only
+// once someone changed a setting; without one the spec's value (or its env override) holds.
+model AppSetting {
+  key         String   @id @db.VarChar(64)
+  value       Json
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}

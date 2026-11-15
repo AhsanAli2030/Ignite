@@ -13,6 +13,20 @@ export interface StaffUser {
   createdAt: string;
 }
 
+/** P1: one email the app sent (the Outbox), as the dev Mailbox lists it; `html` when it is read in full. */
+export interface Mail {
+  id: string;
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+  status: 'queued' | 'sent' | 'failed';
+  template?: string | null;
+  createdAt: string;
+  sentAt?: string | null;
+  error?: string | null;
+}
+
 export interface Page<T = any> {
   data: T[];
   total: number;
@@ -83,6 +97,31 @@ export const api = {
     if (!res.ok) throw new Error(String(res.status));
     return res.json();
   },
+  /**
+   * A file for a record's file field (`photo: "image"`): it waits as the uploader's until a save names it in the
+   * field. `onProgress` gets 0–1 as the bytes go up.
+   */
+  uploadField: (entity: string, field: string, file: File, opts: { recordId?: string; onProgress?: (p: number) => void; signal?: AbortSignal } = {}) =>
+    new Promise<{ id: string; name: string; size: number; mime: string; kind: string; url: string; width?: number; height?: number }>((resolve, reject) => {
+      const body = new FormData();
+      body.append('file', file);
+      const xhr = new XMLHttpRequest();
+      const q = new URLSearchParams({ entity, field, ...(opts.recordId ? { recordId: opts.recordId } : {}) });
+      xhr.open('POST', `${process.env.NEXT_PUBLIC_API_URL}/apis/v1/attachments?${q}`);
+      xhr.withCredentials = true;
+      xhr.responseType = 'json';
+      xhr.upload.onprogress = (e) => e.lengthComputable && opts.onProgress?.(e.loaded / e.total);
+      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve(xhr.response) : reject(Object.assign(new Error((xhr.response as { message?: string } | null)?.message ?? String(xhr.status)), { status: xhr.status })));
+      xhr.onerror = () => reject(new Error('network'));
+      opts.signal?.addEventListener('abort', () => xhr.abort());
+      xhr.onabort = () => reject(Object.assign(new Error('aborted'), { aborted: true }));
+      xhr.send(body);
+    }),
+  /** P11: totals grouped by a field or a stretch of time, over every row the reader may see. */
+  aggregate: (e: string, params: Record<string, unknown>) =>
+    apiClient.get<{ by: string | null; measures: string[]; groups: { key: string | number | boolean | null; label?: string; count: number; [m: string]: unknown }[]; total: Record<string, unknown> }>(`${apiPrefix}/${entity(e).path}/aggregate`, { params: qs(params) }),
+  /** P11: a named report (`backend.reports`). */
+  report: (name: string, params: Record<string, unknown> = {}) => apiClient.get<any>(`${apiPrefix}/reports/${encodeURIComponent(name)}`, { params: qs(params) }),
   /** Where this provider is now (the dispatch capability). */
   dispatchPosition: (body: { lat: number; lng: number; heading?: number }) => apiClient.post<{ ok: true }>(`${apiPrefix}/dispatch/position`, body, { noRedirect: true }),
   /** A stay's price and whether it can be booked (the stay capability); `ok: false` carries the reason. */
@@ -97,6 +136,9 @@ export const api = {
   register: (body: unknown, route?: string) =>
     apiClient.post<any>(`${apiPrefix}/account/register${route ? `/${route}` : ''}`, body, { skipAuth: true, noRedirect: true }),
   notifications: (params: Record<string, unknown> = {}) => apiClient.get<Page>('/notifications', { params: qs(params), noRedirect: true }),
+  /** P1: the email the caller may read (their own; an admin, everyone's), newest first */
+  mailbox: (params: { limit?: number; before?: string } = {}) => apiClient.get<{ data: Mail[] }>('/outbox', { params: qs(params), noRedirect: true }),
+  mail: (id: string) => apiClient.get<Mail>(`/outbox/${encodeURIComponent(id)}`, { noRedirect: true }),
   unreadCount: () => apiClient.get<{ count: number }>('/notifications/unread-count', { noRedirect: true }),
   markRead: (id: string) => apiClient.post(`/notifications/${id}/read`, {}, { noRedirect: true }),
   markAllRead: (kind?: string) => apiClient.post('/notifications/read-all', {}, { noRedirect: true, params: qs({ kind }) }),
@@ -194,6 +236,335 @@ export interface StayBooking {
   image: string | null;
 }
 
+// ── U1–U9, A9: accounts (the account feature) ───────────────────────────────────
+
+/** What signing in answered: a session, or the second step's ticket. */
+export interface SignInAnswer {
+  user?: any;
+  expiresAt?: number;
+  /** two-factor is on: the code step comes next */
+  twoFactor?: { ticket: string; expiresAt: string };
+  /** this role must turn two-factor on before reaching the app */
+  twoFactorSetup?: boolean;
+  /** a new sign-up confirms its address first */
+  verify?: boolean;
+  email?: string;
+}
+
+/** The signed-in person's own account. */
+export interface MyAccount {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: string;
+  roleLabel: string;
+  verified: boolean;
+  pendingEmail: string | null;
+  twoFactor: { enabled: boolean; required: boolean; offered: boolean; recoveryLeft: number };
+  preferences: { locale: string | null; timeZone: string | null; theme: string | null; [k: string]: unknown };
+  features: { magicLink: boolean; deleteAccount: boolean; reset: boolean };
+  viewAs?: boolean;
+}
+
+export interface DeviceSession {
+  id: string;
+  userAgent: string | null;
+  ip: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  current: boolean;
+}
+
+export interface SecurityEvent {
+  id: string;
+  kind: string;
+  at: string;
+  ip: string | null;
+  by: string | null;
+  data: unknown;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: string;
+  roleLabel: string;
+  isActive: boolean;
+  verified: boolean;
+  twoFactor: boolean;
+  lastSeenAt: string | null;
+  createdAt: string;
+  canChangeRole: boolean;
+}
+
+/** A link from an email, before it is used. */
+export interface LinkInfo {
+  kind: 'reset' | 'verify' | 'email' | 'invite' | 'magic';
+  email: string;
+  expiresAt: string;
+  role?: string;
+  roleLabel?: string;
+  invitedBy?: string | null;
+  firstName?: string;
+  lastName?: string;
+  workspace?: string | null;
+  hasAccount?: boolean;
+}
+
+const open = { skipAuth: true, noRedirect: true } as const;
+
+export const account = {
+  signIn: (email: string, password: string) => apiClient.post<SignInAnswer>('/auth/login', { email, password }, open),
+  secondFactor: (ticket: string, answer: { code?: string; recoveryCode?: string }) => apiClient.post<SignInAnswer>('/auth/two-factor', { ticket, ...answer }, open),
+  forgot: (email: string) => apiClient.post<{ ok: true }>('/auth/forgot', { email }, open),
+  link: (token: string) => apiClient.get<LinkInfo>(`/auth/links/${encodeURIComponent(token)}`, open),
+  reset: (token: string, password: string) => apiClient.post<SignInAnswer>('/auth/reset', { token, password }, open),
+  verify: (token: string) => apiClient.post<{ ok: true; email: string; changed?: boolean }>('/auth/verify', { token }, open),
+  resendVerify: (email: string) => apiClient.post<{ ok: true }>('/auth/verify/resend', { email }, open),
+  magic: (email: string) => apiClient.post<{ ok: true }>('/auth/magic', { email }, open),
+  magicSignIn: (token: string) => apiClient.post<SignInAnswer>('/auth/magic/sign-in', { token }, open),
+  accept: (body: { token: string; password?: string; firstName?: string; lastName?: string }) => apiClient.post<SignInAnswer & { joined?: string }>('/auth/invites/accept', body, open),
+  me: () => apiClient.get<MyAccount>('/auth/account', { noRedirect: true }),
+  update: (body: Partial<{ firstName: string; lastName: string; locale: string | null; timeZone: string | null; theme: string | null; prefs: Record<string, unknown> }>) => apiClient.patch<{ ok: true }>('/auth/account', body),
+  password: (current: string, password: string) => apiClient.post<SignInAnswer>('/auth/account/password', { current, password }),
+  email: (email: string, password: string) => apiClient.post<{ ok: true; pendingEmail: string }>('/auth/account/email', { email, password }),
+  exportData: () => apiClient.get<Record<string, unknown>>('/auth/account/export'),
+  close: (password: string) => apiClient.post<{ ok: true }>('/auth/account/close', { password }),
+  setupTwoFactor: () => apiClient.post<{ secret: string; uri: string }>('/auth/two-factor/setup', {}),
+  enableTwoFactor: (code: string) => apiClient.post<{ recoveryCodes: string[] }>('/auth/two-factor/enable', { code }),
+  disableTwoFactor: (password: string, code: string) => apiClient.post<{ ok: true }>('/auth/two-factor/disable', { password, code }),
+  recoveryCodes: (password: string) => apiClient.post<{ recoveryCodes: string[] }>('/auth/two-factor/recovery', { password }),
+  sessions: () => apiClient.get<{ data: DeviceSession[] }>('/auth/sessions'),
+  endSession: (id: string) => apiClient.delete<{ ok: true }>(`/auth/sessions/${encodeURIComponent(id)}`),
+  signOutOthers: () => apiClient.post<SignInAnswer>('/auth/sessions/sign-out-others', {}),
+  events: () => apiClient.get<{ data: SecurityEvent[] }>('/auth/events'),
+  invite: (body: { email: string; role: string; firstName?: string; lastName?: string }) => apiClient.post<{ ok: true }>('/auth/invites', body),
+  invites: () => apiClient.get<{ data: { id: string; email: string; role: string; roleLabel: string; createdAt: string; expiresAt: string }[] }>('/auth/invites'),
+  revokeInvite: (id: string) => apiClient.delete<{ ok: true }>(`/auth/invites/${encodeURIComponent(id)}`),
+  endViewAs: () => apiClient.post<SignInAnswer>('/auth/view-as/end', {}, { noRedirect: true }),
+  users: (q: Record<string, unknown>) =>
+    apiClient.get<{ data: AdminUser[]; total: number; page: number; limit: number; roles: { value: string; label: string }[]; inviteRoles: { value: string; label: string }[] }>('/admin/users', { params: qs(q) }),
+  updateUser: (id: string, body: Partial<{ role: string; isActive: boolean; firstName: string; lastName: string }>) => apiClient.patch<{ ok: true }>(`/admin/users/${encodeURIComponent(id)}`, body),
+  resetUser: (id: string) => apiClient.post<{ ok: true }>(`/admin/users/${encodeURIComponent(id)}/reset`, {}),
+  signOutUser: (id: string) => apiClient.post<{ ok: true }>(`/admin/users/${encodeURIComponent(id)}/sign-out`, {}),
+  viewAs: (id: string) => apiClient.post<{ ok: true; user: any; expiresAt: number }>(`/admin/users/${encodeURIComponent(id)}/view-as`, {}),
+  userEvents: (id: string) => apiClient.get<{ data: SecurityEvent[] }>(`/admin/users/${encodeURIComponent(id)}/events`),
+};
+
+// ── A1, A11: workspaces (the tenancy feature) ────────────────────────────────────
+
+export interface MyWorkspace {
+  id: string;
+  name: string;
+  role: string;
+  roleLabel: string;
+  members: number;
+  plan?: string | null;
+  current: boolean;
+}
+
+export interface CurrentWorkspace {
+  workspace: { id: string; name: string; plan?: string | null } | null;
+  role: string | null;
+  roleLabel?: string;
+  customRole?: string | null;
+  deny?: string[];
+  manage?: boolean;
+  owner?: boolean;
+}
+
+export interface WorkspaceMembers {
+  data: { userId: string; name: string; email?: string; active: boolean; role: string; roleLabel: string; customRoleId: string | null; customRole: string | null; joinedAt: string; you: boolean }[];
+  invites: { id: string; email: string; role: string; roleLabel: string; expiresAt: string; createdAt: string }[];
+  seats: { used: number; limit: number | null; plan: string | null };
+  roles: { value: string; label: string }[];
+  customRoles: { value: string; label: string; base: string }[];
+  you: { role: string; manage: boolean; owner: boolean };
+}
+
+export interface WorkspaceRole {
+  id: string;
+  name: string;
+  base: string;
+  deny: string[];
+}
+
+export const workspaces = {
+  mine: () => apiClient.get<{ data: MyWorkspace[]; canCreate: boolean }>('/workspaces', { noRedirect: true }),
+  current: () => apiClient.get<CurrentWorkspace>('/workspaces/current', { noRedirect: true }),
+  create: (name: string) => apiClient.post<{ id: string; name: string; role: string }>('/workspaces', { name }),
+  switchTo: (id: string) => apiClient.post<{ id: string; role: string }>(`/workspaces/${encodeURIComponent(id)}/switch`, {}),
+  signUp: (body: { email: string; password: string; firstName: string; lastName?: string; workspace: string }) => apiClient.post<SignInAnswer & { workspace: string }>('/workspaces/sign-up', body, open),
+  members: (id: string) => apiClient.get<WorkspaceMembers>(`/workspaces/${encodeURIComponent(id)}/members`),
+  invite: (id: string, body: { email: string; role: string }) => apiClient.post<{ ok: true }>(`/workspaces/${encodeURIComponent(id)}/invites`, body),
+  revokeInvite: (id: string, inviteId: string) => apiClient.delete<{ ok: true }>(`/workspaces/${encodeURIComponent(id)}/invites/${encodeURIComponent(inviteId)}`),
+  changeMember: (id: string, userId: string, body: { role?: string; customRoleId?: string | null }) => apiClient.patch<{ ok: true }>(`/workspaces/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`, body),
+  removeMember: (id: string, userId: string) => apiClient.delete<{ ok: true }>(`/workspaces/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`),
+  roles: (id: string) => apiClient.get<{ data: WorkspaceRole[]; bases: { value: string; label: string; abilities: { ability: string; entity: string; verb: string }[] }[] }>(`/workspaces/${encodeURIComponent(id)}/roles`),
+  addRole: (id: string, body: { name: string; base: string; deny: string[] }) => apiClient.post<WorkspaceRole>(`/workspaces/${encodeURIComponent(id)}/roles`, body),
+  editRole: (id: string, roleId: string, body: Partial<{ name: string; base: string; deny: string[] }>) => apiClient.patch<WorkspaceRole>(`/workspaces/${encodeURIComponent(id)}/roles/${encodeURIComponent(roleId)}`, body),
+  removeRole: (id: string, roleId: string) => apiClient.delete<{ ok: true }>(`/workspaces/${encodeURIComponent(id)}/roles/${encodeURIComponent(roleId)}`),
+  close: (id: string) => apiClient.delete<{ ok: true }>(`/workspaces/${encodeURIComponent(id)}`),
+};
+
+/** What a refused call's body says it is (`VERIFY_EMAIL`, `TWO_FACTOR_SETUP`, `PLAN_LIMIT` …), if anything. */
+export function errorCode(err: unknown): string | undefined {
+  const c = (err as { code?: unknown } | undefined)?.code;
+  return typeof c === 'string' ? c : undefined;
+}
+
+// ── P27, P13, P12, P10, P5: work over many records ────────────────────────────────
+
+export interface BulkResult {
+  done: number;
+  failed: number;
+  results: { id: string; ok: boolean; status: number; message?: string }[];
+}
+
+export interface SavedView {
+  id: string;
+  name: string;
+  shared: boolean;
+  query: { q?: string; sort?: string; filters?: Record<string, string> };
+  mine: boolean;
+  owner: string | null;
+}
+
+/** The API's own address (for a file the browser downloads straight from it). */
+export const API_BASE = `${(process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001').replace(/\/$/, '')}/apis/v1`;
+
+export const records = {
+  bulk: (e: string, body: { ids: string[]; op: 'update' | 'delete' | 'transition'; data?: Record<string, unknown>; action?: string }) => apiClient.post<BulkResult>(`/bulk/${entity(e).path}`, body),
+  exportUrl: (e: string, params: Record<string, unknown>) => {
+    const q = new URLSearchParams(qs(params)).toString();
+    return `${API_BASE}/export/${entity(e).path}${q ? `?${q}` : ''}`;
+  },
+  search: (q: string, limit = 5) => apiClient.get<{ data: { entity: string; path: string; id: string; label: string; sub?: string }[] }>('/search', { params: { q, limit: String(limit) } }),
+  views: (e: string) => apiClient.get<{ data: SavedView[] }>('/views', { params: { entity: e } }),
+  saveView: (body: { entity: string; name: string; query: SavedView['query']; shared: boolean }) => apiClient.post<SavedView>('/views', body),
+  removeView: (id: string) => apiClient.delete<{ ok: true }>(`/views/${encodeURIComponent(id)}`),
+  trash: (e: string) => apiClient.get<{ data: any[]; keepDays: number | null }>(`/trash/${entity(e).path}`),
+  restore: (e: string, id: string) => apiClient.post<any>(`/trash/${entity(e).path}/${encodeURIComponent(id)}/restore`, {}),
+  purge: (e: string, id: string) => apiClient.delete<{ ok: true }>(`/trash/${entity(e).path}/${encodeURIComponent(id)}`),
+};
+
+// ── reactions (likes, emoji under a record) ─────────────────────────────────────────
+export type ReactionCounts = { counts: Record<string, number>; mine: string[] };
+export const reactions = {
+  one: (e: string, id: string) => apiClient.get<ReactionCounts>(`/reactions/${entity(e).path}/${encodeURIComponent(id)}`),
+  many: (e: string, ids: string[]) => apiClient.get<Record<string, ReactionCounts>>(`/reactions/${entity(e).path}`, { params: { ids: ids.join(',') } }),
+  toggle: (e: string, id: string, emoji: string) => apiClient.post<ReactionCounts>(`/reactions/${entity(e).path}/${encodeURIComponent(id)}`, { emoji }),
+};
+
+// ── P6/P8: comments ──────────────────────────────────────────────────────────────
+
+export interface CommentRow {
+  id: string;
+  parentId: string | null;
+  authorId: string;
+  author: string;
+  body: string;
+  removed: boolean;
+  createdAt: string;
+  editedAt: string | null;
+  resolvedAt: string | null;
+  mine: boolean;
+  canEdit: boolean;
+}
+
+export const comments = {
+  thread: (e: string, id: string) => apiClient.get<{ data: CommentRow[]; canWrite: boolean; canModerate: boolean }>(`/comments/${entity(e).path}/${encodeURIComponent(id)}`),
+  people: (e: string, id: string, q: string) => apiClient.get<{ data: { id: string; name: string }[] }>(`/comments/${entity(e).path}/${encodeURIComponent(id)}/people`, { params: { q } }),
+  add: (e: string, id: string, body: string, parentId?: string) => apiClient.post<CommentRow>(`/comments/${entity(e).path}/${encodeURIComponent(id)}`, { body, ...(parentId ? { parentId } : {}) }),
+  edit: (id: string, body: string) => apiClient.patch<CommentRow>(`/comments/${encodeURIComponent(id)}`, { body }),
+  remove: (id: string) => apiClient.delete<{ ok: true }>(`/comments/${encodeURIComponent(id)}`),
+  resolve: (id: string, resolved: boolean) => apiClient.post<{ ok: true }>(`/comments/${encodeURIComponent(id)}/resolve`, { resolved }),
+};
+
+// ── P14: imports · P3: the audit log ─────────────────────────────────────────────
+
+export interface ImportUpload {
+  id: string;
+  fileName: string;
+  columns: string[];
+  sample: string[][];
+  total: number;
+  truncated: boolean;
+  fields: { name: string; label: string; type: string; required: boolean }[];
+  mapping: Record<string, string>;
+  key: string | null;
+}
+
+export interface ImportCheck {
+  total: number;
+  creates: number;
+  updates: number;
+  skipped: number;
+  errors: { row: number; field: string; message: string }[];
+  moreErrors: number;
+}
+
+export interface ImportStatus {
+  id: string;
+  status: 'uploaded' | 'checked' | 'running' | 'done' | 'failed';
+  total: number;
+  done: number;
+  report?: { created: number; updated: number; failedCount: number; failed: { row: number; message: string }[]; error?: string } | null;
+}
+
+export interface AuditEntry {
+  id: string;
+  action: 'create' | 'update' | 'delete';
+  actorId: string | null;
+  actorName: string;
+  at: string;
+  cause: string | null;
+  changes: Record<string, [unknown, unknown]>;
+}
+
+export const imports = {
+  upload: async (e: string, file: File): Promise<ImportUpload> => {
+    const body = new FormData();
+    body.append('file', file);
+    const res = await fetch(`${API_BASE}/imports/${entity(e).path}`, { method: 'POST', body, credentials: 'include' });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw json;
+    return json as ImportUpload;
+  },
+  check: (id: string, mapping: Record<string, string>, key?: string | null) => apiClient.post<ImportCheck>(`/imports/${encodeURIComponent(id)}/check`, { mapping, ...(key ? { key } : {}) }),
+  run: (id: string) => apiClient.post<{ id: string; status: string }>(`/imports/${encodeURIComponent(id)}/run`, {}),
+  status: (id: string) => apiClient.get<ImportStatus>(`/imports/${encodeURIComponent(id)}`),
+};
+
+// ── P2: background jobs ──────────────────────────────────────────────────────────
+
+export interface JobRun {
+  id: string;
+  name: string;
+  label: string;
+  status: 'queued' | 'running' | 'done' | 'failed' | 'paused';
+  total: number | null;
+  done: number;
+  progress: number;
+  error: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export const jobs = {
+  mine: () => apiClient.get<{ data: JobRun[] }>('/jobs'),
+  status: (id: string) => apiClient.get<JobRun>(`/jobs/${encodeURIComponent(id)}`),
+  start: (name: string, input: Record<string, unknown> = {}) => apiClient.post<JobRun>(`/jobs/${encodeURIComponent(name)}`, input),
+};
+
+export const audit = {
+  of: (e: string, id: string) => apiClient.get<AuditEntry[]>('/audit', { params: { entity: e, recordId: id, limit: '100' } }),
+};
+
 /** A readable message out of whatever the API client threw. */
 export function errorMessage(err: unknown, fallback = t('error.generic')): string {
   const e = err as { message?: unknown; status?: number } | undefined;
@@ -202,6 +573,21 @@ export function errorMessage(err: unknown, fallback = t('error.generic')): strin
   if (typeof m === 'string' && m) return m;
   if (m && typeof m === 'object' && 'message' in (m as object)) return String((m as { message: unknown }).message);
   return fallback;
+}
+
+/**
+ * V3: a refused body's message per field (the API names each refused field: `errors: [{ path, message }]`), by the
+ * field's name — a form shows each beside its field. Empty when the error isn't about fields.
+ */
+export function fieldErrors(err: unknown): Record<string, string> {
+  const list = (err as { errors?: unknown } | undefined)?.errors;
+  const out: Record<string, string> = {};
+  if (!Array.isArray(list)) return out;
+  for (const e of list as { path?: unknown[]; message?: string }[]) {
+    const key = Array.isArray(e?.path) && e.path.length ? String(e.path[0]) : '';
+    if (key && e.message && !out[key]) out[key] = e.message;
+  }
+  return out;
 }
 
 export function errorStatus(err: unknown): number | undefined {

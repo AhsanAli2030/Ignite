@@ -1,0 +1,784 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "TimeBill Studio",
+      "kind": "home",
+      "about": "Public landing: log hours, turn unbilled time into invoices, get paid by card. Sign-in buttons for freelancer and client.",
+      "custom": true
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How it works",
+      "kind": "content",
+      "about": "Plain explanation of the flow: log time or run a timer, bill unbilled hours with 20% VAT, send, client pays by card or bank transfer."
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for the freelancer and for clients viewing their invoices, with demo account cards."
+    },
+    {
+      "id": "dashboard",
+      "surface": "desk",
+      "path": "/studio",
+      "title": "Dashboard",
+      "kind": "dashboard",
+      "about": "Total unpaid, income per month chart, unbilled hours, overdue invoices and the running timer at a glance, with shortcuts to log time and bill a client.",
+      "custom": true
+    },
+    {
+      "id": "clients",
+      "surface": "desk",
+      "path": "/studio/clients",
+      "title": "Clients",
+      "kind": "list",
+      "entity": "Client",
+      "about": "Every client with contact, email and hourly rate; search by company or contact, open one.",
+      "lead": "The companies you bill, and what you charge them per hour",
+      "empty": "No clients yet. Add your first client to start logging projects and hours."
+    },
+    {
+      "id": "client-new",
+      "surface": "desk",
+      "path": "/studio/clients/new",
+      "title": "New client",
+      "kind": "form",
+      "entity": "Client",
+      "about": "Add a client: company, contact, email and hourly rate.",
+      "lead": "The hourly rate here is what every invoice for this client uses"
+    },
+    {
+      "id": "client",
+      "surface": "desk",
+      "path": "/studio/clients/[id]",
+      "title": "Client",
+      "kind": "record",
+      "entity": "Client",
+      "about": "One client with contact details, rate, and their projects.",
+      "lead": "Contact, rate and everything you are doing for them"
+    },
+    {
+      "id": "client-edit",
+      "surface": "desk",
+      "path": "/studio/clients/[id]/edit",
+      "title": "Edit client",
+      "kind": "form",
+      "entity": "Client",
+      "about": "Change a client's contact details or hourly rate.",
+      "lead": "A new rate applies to invoices you create from now on"
+    },
+    {
+      "id": "projects",
+      "surface": "desk",
+      "path": "/studio/projects",
+      "title": "Projects",
+      "kind": "list",
+      "entity": "Project",
+      "about": "Projects grouped by client with status active, on hold or finished; search by name.",
+      "lead": "Every piece of work hours are logged against",
+      "empty": "No projects yet. Create one for a client so you can log hours."
+    },
+    {
+      "id": "project-new",
+      "surface": "desk",
+      "path": "/studio/projects/new",
+      "title": "New project",
+      "kind": "form",
+      "entity": "Project",
+      "about": "Create a project for a client with a name and description.",
+      "lead": "Pick the client and describe the work"
+    },
+    {
+      "id": "project",
+      "surface": "desk",
+      "path": "/studio/projects/[id]",
+      "title": "Project",
+      "kind": "record",
+      "entity": "Project",
+      "about": "One project with status moves (put on hold, resume, mark finished) and its time entries.",
+      "lead": "Status, description and the hours logged so far"
+    },
+    {
+      "id": "project-edit",
+      "surface": "desk",
+      "path": "/studio/projects/[id]/edit",
+      "title": "Edit project",
+      "kind": "form",
+      "entity": "Project",
+      "about": "Rename a project, change its client or description.",
+      "lead": "Keep the project's details up to date"
+    },
+    {
+      "id": "time-entries",
+      "surface": "desk",
+      "path": "/studio/time",
+      "title": "Time entries",
+      "kind": "list",
+      "entity": "TimeEntry",
+      "about": "All logged hours by date and project, showing billable or not and which invoice they are on; filter unbilled vs invoiced.",
+      "lead": "Every hour you logged, and whether it has been billed",
+      "empty": "No hours logged yet. Log time or start the timer."
+    },
+    {
+      "id": "log-time",
+      "surface": "desk",
+      "path": "/studio/time/log",
+      "title": "Log time",
+      "kind": "form",
+      "entity": "TimeEntry",
+      "about": "Add hours against a project with date, minutes and description, with a billable switch; alongside it a start/stop timer panel for the running timer.",
+      "lead": "Add hours by hand, or run the timer while you work",
+      "custom": true
+    },
+    {
+      "id": "timer",
+      "surface": "desk",
+      "path": "/studio/timer",
+      "title": "Timer",
+      "kind": "record",
+      "entity": "ActiveTimer",
+      "about": "Start a timer on a project, see elapsed time, and stop it to save a time entry rounded to a quarter hour. Only one runs at a time.",
+      "lead": "One timer at a time; stopping it logs the hours",
+      "empty": "No timer running.",
+      "custom": true
+    },
+    {
+      "id": "time-entry",
+      "surface": "desk",
+      "path": "/studio/time/[id]",
+      "title": "Time entry",
+      "kind": "record",
+      "entity": "TimeEntry",
+      "about": "One time entry with project, date, minutes and the invoice it is on; locked once invoiced.",
+      "lead": "Hours on one day for one project"
+    },
+    {
+      "id": "time-entry-edit",
+      "surface": "desk",
+      "path": "/studio/time/[id]/edit",
+      "title": "Edit time entry",
+      "kind": "form",
+      "entity": "TimeEntry",
+      "about": "Edit date, minutes, description or billable of an entry not yet on an invoice.",
+      "lead": "Entries on an invoice are locked and cannot be changed"
+    },
+    {
+      "id": "unbilled",
+      "surface": "desk",
+      "path": "/studio/unbilled",
+      "title": "Unbilled hours",
+      "kind": "list",
+      "entity": "TimeEntry",
+      "about": "Billable hours not on any invoice yet, oldest first, so you can see what to bill and which clients wait over 30 days.",
+      "lead": "Work done but not yet invoiced",
+      "empty": "Nothing unbilled. Every billable hour is on an invoice."
+    },
+    {
+      "id": "invoices",
+      "surface": "desk",
+      "path": "/studio/invoices",
+      "title": "Invoices",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "All invoices by status (draft, sent, overdue, paid, void) with client, total and due date; search by number or client.",
+      "lead": "Everything you have billed and what is still owed",
+      "empty": "No invoices yet. Create a draft from a client's unbilled hours."
+    },
+    {
+      "id": "invoice-new",
+      "surface": "desk",
+      "path": "/studio/invoices/new",
+      "title": "New invoice",
+      "kind": "form",
+      "entity": "Invoice",
+      "about": "Choose a client, see their unbilled billable hours and the calculated subtotal, 20% VAT and total, then create a draft invoice from them.",
+      "lead": "Turn a client's unbilled hours into a draft",
+      "custom": true
+    },
+    {
+      "id": "invoice",
+      "surface": "desk",
+      "path": "/studio/invoices/[id]",
+      "title": "Invoice",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "Invoice lines from time entries, subtotal, VAT and total; send, mark paid by hand, void with a note, and download the PDF.",
+      "lead": "Lines, VAT and status of one invoice",
+      "custom": true
+    },
+    {
+      "id": "invoice-edit",
+      "surface": "desk",
+      "path": "/studio/invoices/[id]/edit",
+      "title": "Edit invoice notes",
+      "kind": "form",
+      "entity": "Invoice",
+      "about": "Change the notes on a draft invoice; sent invoices are frozen.",
+      "lead": "Only drafts can change; void a sent one and issue a new invoice"
+    },
+    {
+      "id": "outstanding",
+      "surface": "desk",
+      "path": "/studio/reports/outstanding",
+      "title": "Money outstanding",
+      "kind": "dashboard",
+      "about": "Total unpaid (sent and overdue) per client with the overdue amount, from invoices.",
+      "custom": true
+    },
+    {
+      "id": "revenue",
+      "surface": "desk",
+      "path": "/studio/reports/revenue",
+      "title": "Revenue by month",
+      "kind": "dashboard",
+      "about": "Paid invoice totals per month as a chart and table.",
+      "custom": true
+    },
+    {
+      "id": "weekly-summary",
+      "surface": "desk",
+      "path": "/studio/reports/weekly",
+      "title": "Weekly summary",
+      "kind": "dashboard",
+      "about": "Hours logged per project this week, billable versus non-billable.",
+      "custom": true
+    },
+    {
+      "id": "studio-inbox",
+      "surface": "desk",
+      "path": "/studio/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Alerts when an invoice is paid or goes overdue, and when a client has unbilled hours older than 30 days.",
+      "lead": "What needs your attention",
+      "empty": "All quiet. Payments and overdue invoices show up here."
+    },
+    {
+      "id": "studio-settings",
+      "surface": "desk",
+      "path": "/studio/settings",
+      "title": "Settings",
+      "kind": "settings",
+      "about": "Your name, email and password, and theme.",
+      "lead": "Your account and preferences"
+    },
+    {
+      "id": "my-account",
+      "surface": "portal",
+      "path": "/portal",
+      "title": "My account",
+      "kind": "dashboard",
+      "about": "The client's own total due, overdue invoices and recently paid, with a pay-now shortcut.",
+      "custom": true
+    },
+    {
+      "id": "my-invoices",
+      "surface": "portal",
+      "path": "/portal/invoices",
+      "title": "My invoices",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "The client's own invoices with status, total and due date; pay open ones by card.",
+      "lead": "Everything billed to you",
+      "empty": "No invoices yet. When your freelancer sends one, it appears here."
+    },
+    {
+      "id": "my-invoice",
+      "surface": "portal",
+      "path": "/portal/invoices/[id]",
+      "title": "Invoice",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "One of the client's invoices with lines, VAT, total, PDF download and pay by card when open.",
+      "lead": "Lines, VAT and what to pay",
+      "custom": true
+    },
+    {
+      "id": "portal-inbox",
+      "surface": "portal",
+      "path": "/portal/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Invoice sent and due-soon reminders for the client.",
+      "lead": "Reminders about your invoices",
+      "empty": "Nothing new. Invoice reminders appear here."
+    },
+    {
+      "id": "portal-settings",
+      "surface": "portal",
+      "path": "/portal/profile",
+      "title": "Profile",
+      "kind": "settings",
+      "about": "The client's contact name, email and password.",
+      "lead": "How we reach you"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "FREELANCER|ADMIN",
+      "basePath": "/studio",
+      "home": "dashboard",
+      "menu": "desk"
+    },
+    "portal": {
+      "layout": "storefront",
+      "access": "CLIENT",
+      "basePath": "/portal",
+      "home": "my-account"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "FREELANCER|ADMIN|CLIENT",
+      "page": "studio-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "ArrowRight"
+        }
+      ],
+      "byRole": {
+        "FREELANCER": [
+          {
+            "label": "My desk",
+            "page": "dashboard",
+            "icon": "Briefcase"
+          },
+          {
+            "label": "Log time",
+            "page": "log-time",
+            "icon": "Timer"
+          },
+          {
+            "label": "Invoices",
+            "page": "invoices",
+            "icon": "ReceiptText"
+          },
+          {
+            "label": "Settings",
+            "page": "studio-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Studio overview",
+            "page": "dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Invoices",
+            "page": "invoices",
+            "icon": "ReceiptText"
+          },
+          {
+            "label": "Settings",
+            "page": "studio-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "CLIENT": [
+          {
+            "label": "Amount due",
+            "page": "my-account",
+            "icon": "Wallet"
+          },
+          {
+            "label": "My invoices",
+            "page": "my-invoices",
+            "icon": "FileText"
+          },
+          {
+            "label": "Reminders",
+            "page": "portal-inbox",
+            "icon": "BellRing"
+          },
+          {
+            "label": "Profile",
+            "page": "portal-settings",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© TimeBill Studio",
+    "about": "Track your hours, bill them, get paid.",
+    "columns": [
+      {
+        "title": "Product",
+        "links": [
+          {
+            "label": "How it works",
+            "page": "how-it-works"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "dashboard",
+            "icon": "LayoutGrid"
+          }
+        ]
+      },
+      {
+        "label": "Time",
+        "items": [
+          {
+            "label": "Log time",
+            "page": "log-time",
+            "icon": "PenLine"
+          },
+          {
+            "label": "Time entries",
+            "page": "time-entries",
+            "icon": "Clock"
+          },
+          {
+            "label": "Unbilled hours",
+            "page": "unbilled",
+            "icon": "Hourglass"
+          }
+        ]
+      },
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "Building2"
+          },
+          {
+            "label": "Projects",
+            "page": "projects",
+            "icon": "FolderKanban"
+          }
+        ]
+      },
+      {
+        "label": "Billing",
+        "items": [
+          {
+            "label": "Invoices",
+            "page": "invoices",
+            "icon": "ReceiptText",
+            "badge": {
+              "entity": "Invoice",
+              "states": [
+                "OVERDUE"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Reports",
+        "items": [
+          {
+            "label": "Weekly summary",
+            "page": "weekly-summary",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "Outstanding",
+            "page": "outstanding",
+            "icon": "Scale"
+          },
+          {
+            "label": "Revenue",
+            "page": "revenue",
+            "icon": "TrendingUp"
+          }
+        ]
+      },
+      {
+        "label": "Account",
+        "items": [
+          {
+            "label": "Settings",
+            "page": "studio-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Client": {
+        "name": "Client",
+        "plural": "Clients",
+        "icon": "Building2"
+      },
+      "Project": {
+        "name": "Project",
+        "plural": "Projects",
+        "icon": "FolderKanban"
+      },
+      "Invoice": {
+        "name": "Invoice",
+        "plural": "Invoices",
+        "icon": "ReceiptText"
+      },
+      "TimeEntry": {
+        "name": "Time entry",
+        "plural": "Time entries",
+        "icon": "Clock"
+      },
+      "ActiveTimer": {
+        "name": "Timer",
+        "plural": "Timers",
+        "icon": "Timer"
+      }
+    },
+    "states": {
+      "invoiceFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "customerText": "Being prepared",
+          "icon": "FilePen"
+        },
+        "SENT": {
+          "text": "Sent",
+          "tone": "info",
+          "customerText": "Awaiting payment",
+          "icon": "Send"
+        },
+        "OVERDUE": {
+          "text": "Overdue",
+          "tone": "danger",
+          "customerText": "Overdue",
+          "icon": "AlarmClock"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "customerText": "Paid",
+          "icon": "BadgeCheck"
+        },
+        "VOID": {
+          "text": "Void",
+          "tone": "neutral",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        }
+      },
+      "projectFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "Play"
+        },
+        "ON_HOLD": {
+          "text": "On hold",
+          "tone": "warning",
+          "icon": "Pause"
+        },
+        "COMPLETED": {
+          "text": "Finished",
+          "tone": "neutral",
+          "icon": "CircleCheck"
+        }
+      }
+    },
+    "enums": {
+      "Invoice.paymentMethod": {
+        "CARD": {
+          "text": "Card",
+          "icon": "CreditCard"
+        },
+        "BANK_TRANSFER": {
+          "text": "Bank transfer",
+          "icon": "Landmark"
+        }
+      }
+    },
+    "fields": {
+      "Client.hourlyRate": "Hourly rate",
+      "TimeEntry.minutes": "Minutes",
+      "TimeEntry.workDate": "Date",
+      "TimeEntry.description": "What I did",
+      "Invoice.vatAmount": "VAT (20%)",
+      "Invoice.subtotal": "Subtotal (ex VAT)",
+      "Invoice.totalMinutes": "Minutes billed"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "FREELANCER": "dashboard",
+      "ADMIN": "dashboard",
+      "CLIENT": "my-invoices",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Client": {
+      "api": {
+        "list": "FREELANCER|ADMIN",
+        "detail": "FREELANCER|ADMIN",
+        "create": "FREELANCER|ADMIN",
+        "update": "FREELANCER|ADMIN",
+        "delete": "FREELANCER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "companyName",
+          "contactName",
+          "email",
+          "hourlyRate"
+        ],
+        "form": [
+          "companyName",
+          "contactName",
+          "email",
+          "hourlyRate"
+        ],
+        "search": [
+          "companyName",
+          "contactName",
+          "email"
+        ]
+      }
+    },
+    "Project": {
+      "api": {
+        "list": "FREELANCER|ADMIN",
+        "detail": "FREELANCER|ADMIN",
+        "create": "FREELANCER|ADMIN",
+        "update": "FREELANCER|ADMIN",
+        "delete": "FREELANCER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "client"
+        ],
+        "form": [
+          "name",
+          "client",
+          "description"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "Invoice": {
+      "api": {
+        "list": "CLIENT|FREELANCER|ADMIN",
+        "detail": "CLIENT|FREELANCER|ADMIN",
+        "create": "FREELANCER|ADMIN",
+        "update": "FREELANCER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "number",
+          "client",
+          "issueDate",
+          "dueDate",
+          "total"
+        ],
+        "form": [
+          "client",
+          "notes"
+        ],
+        "search": [
+          "number"
+        ]
+      },
+      "detail": {
+        "include": {
+          "timeEntries": [
+            "workDate",
+            "minutes",
+            "description",
+            "project"
+          ]
+        }
+      }
+    },
+    "TimeEntry": {
+      "api": {
+        "list": "FREELANCER|ADMIN",
+        "detail": "FREELANCER|ADMIN",
+        "create": "FREELANCER|ADMIN",
+        "update": "FREELANCER|ADMIN",
+        "delete": "FREELANCER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "workDate",
+          "project",
+          "minutes",
+          "description",
+          "billable",
+          "invoice"
+        ],
+        "form": [
+          "project",
+          "workDate",
+          "minutes",
+          "description",
+          "billable"
+        ],
+        "search": [
+          "description"
+        ],
+        "dateField": "workDate"
+      }
+    },
+    "ActiveTimer": {
+      "api": {
+        "list": "FREELANCER|ADMIN",
+        "detail": "FREELANCER|ADMIN",
+        "create": "FREELANCER|ADMIN",
+        "update": "FREELANCER|ADMIN",
+        "delete": "FREELANCER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "project",
+          "startedAt",
+          "description"
+        ],
+        "form": [
+          "project",
+          "description"
+        ]
+      }
+    }
+  }
+}

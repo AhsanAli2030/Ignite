@@ -4,18 +4,20 @@
  * through the trip, the rider rates them, and the office sees it. Then a second rider is served by a simulated driver, so
  * one person can watch a whole ride.
  *
- *   bun test/app/ridehail.journey.ts [--web=URL] [--api=URL] [--headed]
+ *   bun test/app/ridehail.journey.ts [--web=URL] [--api=URL] [--headed] [--throwaway]
  *
  * Needs the app running with APP_DISPATCH_SIM=on. Screenshots land in test/app/.out/ridehail/journey/.
  */
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { CHROME, PLAYWRIGHT } from '../edge/lib/env';
+import { journeyEnv } from './journey-env';
 
 const args = process.argv.slice(2);
 const flag = (k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const WEB = flag('web') ?? 'http://localhost:4800';
-const API = `${flag('api') ?? 'http://localhost:4801'}/apis/v1`;
+const API_ORIGIN = flag('api') ?? 'http://localhost:4801';
+let API = `${API_ORIGIN}/apis/v1`;
 const OUT = join(import.meta.dir, '.out', 'ridehail', 'journey');
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
@@ -52,7 +54,14 @@ async function step(p: any, name: string, fn: () => Promise<void>) {
 async function main() {
   const { chromium } = await import(PLAYWRIGHT);
   const browser = await chromium.launch({ executablePath: CHROME, headless: !args.includes('--headed') });
-  const ctx = (o: object = {}) => browser.newContext({ viewport: { width: 1280, height: 860 }, timezoneId: 'Europe/London', ...o });
+  const env = await journeyEnv('ridehail', API_ORIGIN, { env: { APP_TIMERS: 'on', APP_TIMER_INTERVAL_MS: '30000', APP_DISPATCH_SIM: 'on' } });
+  // calls this process makes itself go to the proof API under --throwaway
+  API = `${env.direct}/apis/v1`;
+  const ctx = async (o: object = {}) => {
+    const c = await browser.newContext({ viewport: { width: 1280, height: 860 }, timezoneId: 'Europe/London', ...o });
+    await env.route(c);
+    return c;
+  };
   const watch = (p: any, who: string) => {
     p.on('pageerror', (e: Error) => problems.push(`${who}: exception ${e.message.slice(0, 200)}`));
     p.on('console', (m: any) => {
@@ -131,7 +140,8 @@ async function main() {
       await driver.getByRole('button', { name: /i've arrived/i }).waitFor({ timeout: SLOW });
     });
     await step(rider, 'the rider sees who is coming and when', async () => {
-      await rider.getByText(/arriving in about/i).waitFor({ timeout: SLOW });
+      // the ETA needs the driver's phone to report where it is after accepting: give it a few report rounds
+      await rider.getByText(/arriving in about/i).waitFor({ timeout: 45_000 });
       await rider.getByText('LR20 KMD').waitFor();
       await rider.getByText(/daniel/i).first().waitFor();
     });
@@ -178,12 +188,22 @@ async function main() {
       await book(second, ['British Museum', /british museum/i], ['Tate', /tate modern/i]);
       await second.getByText('Standard', { exact: true }).click({ timeout: SLOW });
       await second.getByRole('button', { name: /confirm ride/i }).click();
-      await second.getByText(/arriving in about/i).waitFor({ timeout: 60_000 });
-      await second.getByText(/to your destination/i).waitFor({ timeout: 150_000 });
-      await second.getByText(/how was/i).waitFor({ timeout: 150_000 });
+      // a simulated driver near the pickup can arrive and finish fast (a fresh proof database starts them close by):
+      // watch the ride move along and require that it ends, instead of waiting for each line in turn
+      const marks: [string, RegExp][] = [['coming', /arriving in about|arriving now|is waiting/i], ['riding', /to your destination/i], ['done', /how was/i]];
+      const seen = new Set<string>();
+      const until = Date.now() + 300_000;
+      while (Date.now() < until && !seen.has('done')) {
+        const text = await second.locator('body').innerText().catch(() => '');
+        for (const [k, re] of marks) if (re.test(text)) seen.add(k);
+        if (!seen.has('done')) await second.waitForTimeout(400);
+      }
+      if (!seen.has('done')) throw new Error(`the ride never finished (saw: ${[...seen].join(', ') || 'nothing yet'})`);
+      if (!seen.has('coming') && !seen.has('riding')) throw new Error('the ride finished without the rider ever seeing it under way');
     });
   } finally {
     await browser.close();
+    await env.close();
   }
 }
 

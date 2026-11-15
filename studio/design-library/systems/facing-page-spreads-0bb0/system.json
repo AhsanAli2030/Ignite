@@ -1,0 +1,141 @@
+{
+  "v": 1,
+  "id": "facing-page-spreads-0bb0",
+  "status": "proven",
+  "origin": "35bc0a648f3f",
+  "createdAt": "2026-11-15",
+  "card": {
+    "summary": "A sparse, single-canvas site of alternating two-page spreads, with an object or arched photo on one half and a few words on the other, read slowly in big serif type.",
+    "suits": "Makers, studios, showrooms and shops selling a small number of considered, high-value pieces where each item deserves its own moment, and where a 3D model or a few strong photographs carry the story.",
+    "avoid": "Businesses with large catalogues, dense information, comparison tables or urgent transactional tasks, and organisations that need a busy, loud or data-heavy page.",
+    "mood": "Quiet, unhurried, tactile and gallery-like, with slow page-turn pacing.",
+    "surface": "light",
+    "density": "sparse",
+    "aliases": [
+      "furniture makers",
+      "design studios",
+      "showrooms",
+      "interiors",
+      "homewares",
+      "craft workshops",
+      "boutiques",
+      "galleries",
+      "ateliers",
+      "product makers",
+      "made-to-order brands",
+      "home retailers"
+    ],
+    "experience": "webgl"
+  },
+  "fingerprint": {
+    "align": "split-screen",
+    "build": "continuous",
+    "lists": "big-type",
+    "pictures": "framed-shapes",
+    "opening": "product-drawing",
+    "ending": "form-first",
+    "header": "floating-pill",
+    "footer": "columns",
+    "labels": "pills"
+  },
+  "family": {
+    "name": "Facing Page Spreads",
+    "idea": "The site works like a book open on a table: the object sits on one page, the options and words face it on the other, and you turn one page at a time.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "Every section is two facing halves: `grid md:grid-cols-2 gap-10 md:gap-0` inside `Container width=\"wide\"`; one half holds the object (3D piece, arched photo or sample), the other the words in `md:px-12 max-w-xl`. Sides alternate section to section, like turning a page. On phones they stack, object first.",
+      "One unbroken page on `canvas`: no colour bands, no panels and no lines. Space alone separates spreads.",
+      "Generous and sparse: `pad=\"lg\"` between spreads, one idea per spread, never more than one heading and two short paragraphs on the word side.",
+      "3D sections are spreads too: the model always gets a whole half (or a whole row for viewer/configurator), and is followed by a quiet words-only spread with a small arched photo.",
+      "No grid of items anywhere: the list is read one piece at a time in big type, never as a catalogue."
+    ],
+    "headings": "h1 `text-display font-normal leading-[0.95]` in the serif, h2 `text-title font-normal max-w-[14ch]`; one pill above a heading at most, `inline-flex rounded-full bg-surface px-3 py-1 text-sm` in sentence case, naming an option or piece (\"Option name\"). Body `text-lede text-muted` for the first line, then `text-base`.",
+    "lists": "Big type, one at a time: items or options as stacked `text-title` serif names in `space-y-6`, each row `flex items-baseline justify-between gap-6` with its lead time `text-sm text-muted` at the right; the active name is `text-ink`, the rest `text-muted`, and choosing one swaps the picture in the facing half. FAQs as `Accordion` with serif titles.",
+    "pictures": "Photographs sit in arched alcoves like gallery niches: `Photo aspect=\\\"4/5\\\" className=\\\"rounded-t-[999px] rounded-b-site\\\"`, softly lit pieces or close detail; one per spread, never tiled, never a stock scene. Options are also drawn as round sample circles `size-14 rounded-full` in tones.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "The page stays `canvas` throughout; `surface` fills only the arched frames' backing, pills and the 3D stage, `ink` is one cinema-toned SceneSection, and `accent` appears only in buttons and sample marks.",
+    "scales": [
+      "editorial",
+      "display"
+    ],
+    "radius": [
+      12,
+      28
+    ],
+    "buttons": [
+      "pill"
+    ],
+    "buttonRule": "One solid pill `LinkButton` per spread, verb plus noun (\"Book a visit\"), magnetic on desktop; a second action is a text link `underline decoration-accent underline-offset-4`. No arrows.",
+    "moves": [
+      "image-reveal",
+      "split-text",
+      "magnetic",
+      "reveal",
+      "parallax"
+    ],
+    "fonts": [
+      [
+        "bodoni",
+        "albert-sans"
+      ],
+      [
+        "gloock",
+        "onest"
+      ]
+    ],
+    "colours": [
+      "The canvas is the one quiet field for the whole page, the surface tone only backs arched frames, pills and the 3D stage, ink appears once as a single cinematic scene, and the accent marks buttons, link underlines and small sample marks."
+    ],
+    "heroes": [
+      "`ProductHero` with the hero model on a `plinth` floor and `warm` rig, `side=\\\"right\\\"`: the left half holds an option pill, an h1 `SplitText by=\\\"line\\\"` at `text-display`, one lede line and the pill button; samples below. Fits one screen at 390 px with the model above the words."
+    ],
+    "innerOpenings": [
+      "A spread: title `text-display` and one lede in the left half, one arched `ImageReveal` (or `Model3D` on the model page) in the right, `pt-28 md:pt-36` to clear the pill header."
+    ],
+    "closings": [
+      "The form ready to use: left half an h2 \"Come and see it\", address and hours in `text-xl`; right half `SiteForm id=\\\"enquiry\\\" submitLabel=\\\"Book a visit\\\"` on the canvas, no panel."
+    ],
+    "headers": [
+      "`ScrollHeader className=\\\"fixed inset-x-0 top-4\\\"`: a centred floating pill `mx-auto w-[min(100%-2rem,56rem)] rounded-full bg-surface/85 backdrop-blur-md px-5 h-14 flex items-center justify-between` with the wordmark, links and a small pill CTA; `MobileMenu` on phones."
+    ],
+    "footers": [
+      "Columns on canvas after generous space `pt-24`: address and hours, `site.footer.columns`, contact and socials in `grid gap-8 md:grid-cols-4 text-sm`, then the note and model credits in `text-xs text-muted`."
+    ],
+    "rhythms": [
+      "Slow page-turns: each spread `pad=\\\"lg\\\"`, alternating object-left and object-right, a loud 3D spread always followed by a quiet arched-photo spread."
+    ],
+    "pageShape": "Home leads with the hero model itself in ProductHero, then an options spread (MaterialStudy of samples beside words on choosing), a SceneSection where the scroll turns the model, a big-type list of the items beside one arched photo, a how-it's-made spread (order, choice, build weeks), a short FAQ, and the visit form. Few words per spread; pills name options, not sections.",
+    "example": "Collection spread: left half `md:sticky md:top-24` holds an arched `ImageReveal` of the selected piece; right half a pill \"Featured\", an h2 in the serif, then a `space-y-6` stack of piece names at `text-title`, each with lead time at the right, the chosen one swapping the picture. One pill button below; at 390 px picture first, then the list."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every section is a two-page spread, `grid md:grid-cols-2 gap-10 md:gap-0` in `Container width=\"wide\"`, the object on one page and the words (`md:px-12 max-w-xl`) on the other, sides alternating section to section, all on `canvas` with `pad=\"lg\"` and no bands, panels or lines: space alone turns the page. Headings are Bodoni at weight 400, never bold: h1 `text-display font-normal leading-[0.95]` rising with `SplitText by=\"line\"`, h2 `text-title font-normal max-w-[14ch]`; at most one `OptionPill` above a heading naming an option or piece in sentence case, then a `text-lede text-muted` first line and `text-base` after. Repeated things are read one at a time in big type with `NameRoll`: serif names at `text-title` in `space-y-6`, the chosen one `text-ink`, the rest `text-muted`, lead times `text-sm text-muted` at the right; FAQs as `Accordion` with serif titles; never a grid of products. Numerals (prices, weeks, sizes) sit in the body face with `tabular-nums`, and a large figure is Bodoni `font-normal` in `text-mark`. One solid pill `LinkButton magnetic` per spread, verb plus noun, no arrows; a second action is a text link `underline decoration-accent underline-offset-4` that thickens to `decoration-2` on hover; pictures scale to 1.03 on hover. 3D meets the type as a page meets its facing page: `ProductHero`, `ProductLineup` and `Compare3D` under a `warm` rig on a `plinth`, the model owning a whole half (or a whole row for `ProductViewer` and `Configurator3D`), words never over the model, and each 3D spread followed by a quiet words-only spread with a small `ArchFrame`; the one `SceneSection` is the site's only `ink` moment, a deep tone with the accent glowing. The site speaks quietly in a single serif line and a muted lede beside a small arched photo; at its strongest a display headline beside a turning model with samples beneath, and a page's memorable moment may break the spread to let one `IdeaMark` or one photo run full width."
+  },
+  "chrome": {
+    "header": "`ScrollHeader className=\"fixed inset-x-0 top-4\"` holds a centred floating pill, `mx-auto w-[min(100%-2rem,56rem)] rounded-full bg-surface/85 backdrop-blur-md px-5 h-14 flex items-center justify-between`: the Bodoni wordmark at left beside a small `IdeaMark` in the mark tone, `site.nav.links` as `ActiveLink`s in the centre (muted, ink when active), and `site.nav.cta` as a small solid pill `LinkButton` at right. On scroll it stays, and the pill firms to `bg-surface/95` with a soft shadow; on phones the links and CTA give way to `MobileMenu` with the wordmark left.",
+    "footer": "After `pt-24` of open canvas, with no rule or band, a `grid gap-8 md:grid-cols-4 text-sm` holds the address and opening hours from `site.contact`, then `site.footer.columns`, then email, phone and socials as text links with accent underlines; on phones they stack in that order. Below, the `site.footer.note` and every line of `credits` from `@/site/credits` sit in `text-xs text-muted`, with a small `IdeaMark` in the muted tone closing the page."
+  },
+  "pieces": [
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "option-pill.tsx",
+      "role": "device"
+    },
+    {
+      "file": "arch-frame.tsx",
+      "role": "device"
+    },
+    {
+      "file": "name-roll.tsx",
+      "role": "device"
+    }
+  ]
+}

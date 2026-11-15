@@ -355,10 +355,12 @@ export class DispatchEngine implements OnApplicationBootstrap, OnModuleDestroy {
           try {
             await withTxRetry(() =>
               this.prisma.$transaction(async (tx) => {
-                const made = await this.db(tx, o.delegate).create({
-                  data: { [o.requestFk]: r.id, [o.providerFk]: row.id, [o.expiresAt]: new Date(asOf.getTime() + c.match.offerMs), ...copied, createdAt: asOf },
-                });
-                await this.rt.created(tx, SYSTEM_ACTOR, o.entity, made.id, `dispatch:${r.id}`);
+                // the offer's own rules run through the write gateway (S1); provider positions below stay raw writes on purpose
+                await this.rt.write.create(tx, { actor: SYSTEM_ACTOR, depth: 0, cause: `dispatch:${r.id}` }, o.entity, () =>
+                  this.db(tx, o.delegate).create({
+                    data: { [o.requestFk]: r.id, [o.providerFk]: row.id, [o.expiresAt]: new Date(asOf.getTime() + c.match.offerMs), ...copied, createdAt: asOf },
+                  }),
+                );
               }, TX_OPTS),
             );
             deciding.add(row.id);

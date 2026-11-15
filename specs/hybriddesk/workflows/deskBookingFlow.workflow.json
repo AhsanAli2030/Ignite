@@ -1,0 +1,82 @@
+{
+  "kind": "stateMachine",
+  "name": "deskBookingFlow",
+  "subject": "DeskBooking",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "CHECKED_IN", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {"action": "checkIn", "label": "Check in", "from": ["BOOKED"], "to": "CHECKED_IN", "roles": "STAFF|TEAM_LEAD|OFFICE_MANAGER", "effects": [{"set": {"checkedInAt": "$now"}}]},
+    {"action": "cancel", "label": "Cancel", "from": ["BOOKED"], "to": "CANCELLED", "roles": "STAFF|TEAM_LEAD|OFFICE_MANAGER", "ui": {"confirm": "Cancel this booking?", "danger": true}},
+    {"action": "markNoShow", "label": "Mark no-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "OFFICE_MANAGER"},
+    {"action": "complete", "label": "Complete", "from": ["CHECKED_IN"], "to": "COMPLETED", "roles": "OFFICE_MANAGER"},
+    {
+      "action": "autoRelease",
+      "label": "Release desk (not checked in by 10:00)",
+      "from": ["BOOKED"],
+      "to": "NO_SHOW",
+      "roles": "OFFICE_MANAGER|system",
+      "effects": [
+        {"notify": {
+          "to": "$row.person",
+          "title": "Your desk on {date:date} was released as you hadn't checked in by 10:00",
+          "kind": "bookings"
+        }}
+      ],
+      "timeout": {"after": "PT10H", "at": "date"}
+    },
+    {"action": "moveDesk", "label": "Move to another desk", "from": ["BOOKED", "CHECKED_IN"], "to": "BOOKED", "roles": "OFFICE_MANAGER", "input": {"newDesk": {"type": "ref", "entity": "Desk", "where": {"active": true}, "required": true, "label": "New desk"}}, "pre": {"requireNote": "Why is the booking being moved?"}, "effects": [
+      {"update": "Desk", "where": {"id": "$input.newDesk", "active": true}, "set": {"lastBookedAt": "$now"}, "require": true, "message": "That desk is not in service."},
+      {"find": "Desk", "id": "$input.newDesk", "as": "nd"},
+      {
+        "find": "DeskBooking",
+        "where": {"desk": "$input.newDesk", "date": "$row.date", "state": ["BOOKED", "CHECKED_IN"], "id": {"ne": "$row.id"}},
+        "as": "clash",
+        "require": false
+      },
+      {"assert": {"$clash": {"isNull": true}}, "message": "That desk is already booked for that day."},
+      {"set": {"desk": "$input.newDesk", "checkedInAt": null}},
+      {"notify": {
+        "to": "$row.person",
+        "title": "Your desk booking on {date:date} was moved to {$nd.label}",
+        "body": "{$note}",
+        "kind": "bookings"
+      }}
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "bookDesk",
+      "label": "Book a desk",
+      "roles": "STAFF|TEAM_LEAD|OFFICE_MANAGER",
+      "input": {"desk": {"type": "ref", "entity": "Desk", "where": {"active": true}, "required": true, "label": "Desk"}, "date": {
+        "type": "date",
+        "required": true,
+        "label": "Date"
+      }},
+      "steps": [
+        {"update": "Desk", "where": {"id": "$input.desk", "active": true}, "set": {"lastBookedAt": "$now"}, "require": true, "message": "That desk is not in service."},
+        {
+          "find": "DeskBooking",
+          "where": {"desk": "$input.desk", "date": "$input.date", "state": ["BOOKED", "CHECKED_IN"]},
+          "as": "taken",
+          "require": false
+        },
+        {"assert": {"$taken": {"isNull": true}}, "message": "That desk is already booked for that day."},
+        {
+          "find": "DeskBooking",
+          "where": {"person": "$actor.id", "date": "$input.date", "state": ["BOOKED", "CHECKED_IN"]},
+          "as": "mine",
+          "require": false
+        },
+        {"assert": {"$mine": {"isNull": true}}, "message": "You already have a desk that day."},
+        {
+          "create": "DeskBooking",
+          "data": {"desk": "$input.desk", "date": "$input.date", "person": "$actor.id", "bookedBy": {"coalesce": ["$actor.id", "unknown"]}},
+          "as": "b"
+        }
+      ],
+      "returns": {"id": "$b.id", "message": "Desk booked."}
+    }
+  ]
+}

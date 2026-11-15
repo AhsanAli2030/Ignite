@@ -1,0 +1,893 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Gallery Guide",
+      "kind": "home",
+      "about": "Visitor home on a phone: a tappable stories-style row of today's events at the top (hidden when none today, in start-time order), then big links to the city history timeline, the kids' corner and browsing exhibits",
+      "custom": true
+    },
+    {
+      "id": "exhibits",
+      "surface": "site",
+      "path": "/exhibits",
+      "title": "Explore exhibits",
+      "kind": "list",
+      "entity": "Exhibit",
+      "about": "Browse published exhibits as cover cards with gallery/room, search by title or code, tap to open the exhibit page",
+      "lead": "Every exhibit you can listen to, read or watch today",
+      "empty": "No exhibits are published yet. Please check back soon."
+    },
+    {
+      "id": "exhibit",
+      "surface": "site",
+      "path": "/e/[id]",
+      "title": "Exhibit",
+      "kind": "record",
+      "entity": "Exhibit",
+      "about": "Page opened by QR scan (by exhibit code): summary, audio player with play/pause and draggable progress bar, articles, inline videos, photos opening full screen on tap; records a scan per visit; friendly 'not available' for drafts or archived",
+      "lead": "Listen, read and watch while you stand in front of it",
+      "custom": true
+    },
+    {
+      "id": "exhibit-photos",
+      "surface": "site",
+      "path": "/e/[id]/photos",
+      "title": "Photos of",
+      "kind": "list",
+      "entity": "ExhibitPhoto",
+      "about": "Grid of one exhibit's photos with captions, in display order; tapping one opens it full screen",
+      "lead": "Every photo of this exhibit, in display order",
+      "empty": "This exhibit has no photos yet."
+    },
+    {
+      "id": "not-available",
+      "surface": "site",
+      "path": "/not-available",
+      "title": "Not available",
+      "kind": "content",
+      "about": "Friendly page shown when a scanned exhibit code is a draft, archived or unknown, with a link to browse exhibits"
+    },
+    {
+      "id": "timeline",
+      "surface": "site",
+      "path": "/timeline",
+      "title": "City history timeline",
+      "kind": "list",
+      "entity": "TimelineEntry",
+      "about": "Sideways-scrolling timeline of entries ordered by year; tapping an entry shows its description, image and a link to its related exhibit",
+      "lead": "The story of the city, year by year",
+      "empty": "The timeline is being written. Please check back soon.",
+      "custom": true
+    },
+    {
+      "id": "event",
+      "surface": "site",
+      "path": "/events/[id]",
+      "title": "Today's event",
+      "kind": "record",
+      "entity": "MuseumEvent",
+      "about": "One event story full screen: image, title, start time, location, short text and a link to the linked exhibit",
+      "lead": "What is happening in the museum today"
+    },
+    {
+      "id": "kids-corner",
+      "surface": "site",
+      "path": "/kids",
+      "title": "Kids' corner",
+      "kind": "form",
+      "entity": "Drawing",
+      "about": "Child picks an exhibit, draws with a finger on a canvas using a few colours and an eraser, and saves; an exhibit must be chosen and a blank canvas cannot be saved; the drawing can be downloaded to the phone",
+      "lead": "Draw your favourite exhibit",
+      "custom": true
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Staff sign in",
+      "kind": "auth",
+      "about": "Sign-in for curators and admins; visitors never need an account"
+    },
+    {
+      "id": "weekly-scans",
+      "surface": "admin",
+      "path": "/curate",
+      "title": "Weekly overview",
+      "kind": "dashboard",
+      "about": "Most scanned exhibits this week as a ranked chart, scan counts per day, KPIs for published exhibits and drafts, and a list of published exhibits with no audio guide yet"
+    },
+    {
+      "id": "exhibits-admin",
+      "surface": "admin",
+      "path": "/curate/exhibits",
+      "title": "Exhibits",
+      "kind": "list",
+      "entity": "Exhibit",
+      "about": "All exhibits with state, gallery, code and whether the QR is printed; filter by state, search by title or code, open one",
+      "lead": "Every exhibit, its gallery and whether it is live",
+      "empty": "No exhibits yet. Create the first one to get started."
+    },
+    {
+      "id": "exhibit-new",
+      "surface": "admin",
+      "path": "/curate/exhibits/new",
+      "title": "New exhibit",
+      "kind": "form",
+      "entity": "Exhibit",
+      "about": "Create an exhibit: title, unique code, gallery, summary, cover image",
+      "lead": "Start an exhibit as a draft"
+    },
+    {
+      "id": "exhibit-admin",
+      "surface": "admin",
+      "path": "/curate/exhibits/[id]",
+      "title": "Exhibit detail",
+      "kind": "record",
+      "entity": "Exhibit",
+      "about": "Edit one exhibit with publish, back to draft and archive actions, its media items and photos as lists, and a button to the QR sheet",
+      "lead": "Edit the exhibit, its media and photos",
+      "custom": true
+    },
+    {
+      "id": "qr-sheet",
+      "surface": "admin",
+      "path": "/curate/exhibits/[id]/qr",
+      "title": "QR sheet ·",
+      "kind": "record",
+      "entity": "Exhibit",
+      "about": "Printable sheet with the exhibit's QR code linking to its public page, its title and code, and a print button",
+      "lead": "Print this and put it next to the exhibit",
+      "custom": true
+    },
+    {
+      "id": "media-admin",
+      "surface": "admin",
+      "path": "/curate/media",
+      "title": "Media library",
+      "kind": "list",
+      "entity": "MediaItem",
+      "about": "All media items with exhibit, kind and duration; filter by kind, search by title",
+      "lead": "All audio guides, articles and videos",
+      "empty": "No media yet. Add an audio guide, article or video to an exhibit."
+    },
+    {
+      "id": "media-new",
+      "surface": "admin",
+      "path": "/curate/media/new",
+      "title": "New media item",
+      "kind": "form",
+      "entity": "MediaItem",
+      "about": "Create a media item: exhibit, title, kind, link, article text, duration",
+      "lead": "Attach audio, an article or a video to an exhibit"
+    },
+    {
+      "id": "media-record",
+      "surface": "admin",
+      "path": "/curate/media/[id]",
+      "title": "Media item",
+      "kind": "record",
+      "entity": "MediaItem",
+      "about": "Edit one media item: exhibit, kind, link, article text, duration",
+      "lead": "Edit one audio guide, article or video"
+    },
+    {
+      "id": "events-admin",
+      "surface": "admin",
+      "path": "/curate/events",
+      "title": "Today's events",
+      "kind": "list",
+      "entity": "MuseumEvent",
+      "about": "Events by date and start time; search by title, open one",
+      "lead": "The stories shown at the top of the visitor home page",
+      "empty": "No events yet. Add one to show a story on the day it happens."
+    },
+    {
+      "id": "event-new",
+      "surface": "admin",
+      "path": "/curate/events/new",
+      "title": "New event",
+      "kind": "form",
+      "entity": "MuseumEvent",
+      "about": "Create an event story: date, start time, location, image, short text, linked exhibit",
+      "lead": "Add a story for the home page"
+    },
+    {
+      "id": "event-admin",
+      "surface": "admin",
+      "path": "/curate/events/[id]",
+      "title": "Event detail",
+      "kind": "record",
+      "entity": "MuseumEvent",
+      "about": "Edit one event: date, start time, location, image, short text, linked exhibit",
+      "lead": "Edit one event story"
+    },
+    {
+      "id": "timeline-admin",
+      "surface": "admin",
+      "path": "/curate/timeline",
+      "title": "Timeline entries",
+      "kind": "list",
+      "entity": "TimelineEntry",
+      "about": "Timeline entries ordered by year with title and related exhibit; search by title",
+      "lead": "The city history shown on the timeline",
+      "empty": "No timeline entries yet. Add the first moment in the city's history."
+    },
+    {
+      "id": "timeline-new",
+      "surface": "admin",
+      "path": "/curate/timeline/new",
+      "title": "New timeline entry",
+      "kind": "form",
+      "entity": "TimelineEntry",
+      "about": "Create an entry: year, title, description, image, related exhibit",
+      "lead": "Add a moment in the city's history"
+    },
+    {
+      "id": "timeline-entry-admin",
+      "surface": "admin",
+      "path": "/curate/timeline/[id]",
+      "title": "Timeline entry detail",
+      "kind": "record",
+      "entity": "TimelineEntry",
+      "about": "Edit one entry: year, title, description, image, related exhibit",
+      "lead": "Edit one timeline entry"
+    },
+    {
+      "id": "scans-admin",
+      "surface": "admin",
+      "path": "/curate/scans",
+      "title": "Exhibit scans",
+      "kind": "list",
+      "entity": "ExhibitScan",
+      "about": "Recorded scans by exhibit, time and device; filter by exhibit and date",
+      "lead": "Every time a visitor opened an exhibit page",
+      "empty": "No scans recorded yet. They appear as visitors open exhibit pages."
+    },
+    {
+      "id": "scan-admin",
+      "surface": "admin",
+      "path": "/curate/scans/[id]",
+      "title": "Scan detail",
+      "kind": "record",
+      "entity": "ExhibitScan",
+      "about": "One scan: the exhibit, when it was opened and the device",
+      "lead": "One recorded visit"
+    },
+    {
+      "id": "photos-admin",
+      "surface": "admin",
+      "path": "/curate/photos",
+      "title": "Exhibit photos",
+      "kind": "list",
+      "entity": "ExhibitPhoto",
+      "about": "Photos with exhibit, caption and display order; reorder or open one",
+      "lead": "Photos shown on exhibit pages",
+      "empty": "No photos yet. Add one to an exhibit."
+    },
+    {
+      "id": "photo-new",
+      "surface": "admin",
+      "path": "/curate/photos/new",
+      "title": "Add photo",
+      "kind": "form",
+      "entity": "ExhibitPhoto",
+      "about": "Add a photo: exhibit, image, caption, display order",
+      "lead": "Add a photo to an exhibit"
+    },
+    {
+      "id": "drawings-admin",
+      "surface": "admin",
+      "path": "/curate/drawings",
+      "title": "Kids' drawings",
+      "kind": "list",
+      "entity": "Drawing",
+      "about": "Saved drawings as thumbnails with exhibit and date; filter by exhibit, open or delete one",
+      "lead": "Drawings saved in the kids' corner, removed after 90 days",
+      "empty": "No drawings saved yet. They appear when children save one in the kids' corner."
+    },
+    {
+      "id": "drawing-admin",
+      "surface": "admin",
+      "path": "/curate/drawings/[id]",
+      "title": "Kid's drawing",
+      "kind": "record",
+      "entity": "Drawing",
+      "about": "View one drawing large with exhibit, child's first name and date; delete button",
+      "lead": "One saved drawing"
+    },
+    {
+      "id": "inbox",
+      "surface": "admin",
+      "path": "/curate/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Alerts for curators, such as an exhibit archived while its QR code is printed and in the gallery"
+    },
+    {
+      "id": "settings",
+      "surface": "admin",
+      "path": "/curate/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "Edit name, password and appearance",
+      "lead": "Your profile and preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "CURATOR|ADMIN",
+      "basePath": "/curate",
+      "home": "weekly-scans",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Exhibits",
+        "page": "exhibits"
+      },
+      {
+        "label": "Timeline",
+        "page": "timeline"
+      },
+      {
+        "label": "Kids' corner",
+        "page": "kids-corner"
+      }
+    ],
+    "notifications": {
+      "roles": "CURATOR|ADMIN",
+      "page": "inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "VISITOR": [
+          {
+            "label": "Explore exhibits",
+            "page": "exhibits",
+            "icon": "Landmark"
+          },
+          {
+            "label": "Draw something",
+            "page": "kids-corner",
+            "icon": "Brush"
+          }
+        ],
+        "CURATOR": [
+          {
+            "label": "This week",
+            "page": "weekly-scans",
+            "icon": "ChartNoAxesColumn"
+          },
+          {
+            "label": "Exhibits",
+            "page": "exhibits-admin",
+            "icon": "Frame"
+          },
+          {
+            "label": "Your settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "This week",
+            "page": "weekly-scans",
+            "icon": "ChartNoAxesColumn"
+          },
+          {
+            "label": "Exhibits",
+            "page": "exhibits-admin",
+            "icon": "Frame"
+          },
+          {
+            "label": "Your settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Gallery Guide",
+    "about": "Audio guides, articles and videos for every exhibit.",
+    "columns": [
+      {
+        "title": "Visit",
+        "links": [
+          {
+            "label": "Exhibits",
+            "page": "exhibits"
+          },
+          {
+            "label": "City timeline",
+            "page": "timeline"
+          },
+          {
+            "label": "Kids' corner",
+            "page": "kids-corner"
+          }
+        ]
+      },
+      {
+        "title": "Staff",
+        "links": [
+          {
+            "label": "Staff sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "admin": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "This week",
+            "page": "weekly-scans",
+            "icon": "ChartNoAxesColumn"
+          },
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Exhibits",
+        "items": [
+          {
+            "label": "Exhibits",
+            "page": "exhibits-admin",
+            "icon": "Frame",
+            "badge": {
+              "entity": "Exhibit",
+              "states": [
+                "DRAFT"
+              ]
+            }
+          },
+          {
+            "label": "Media library",
+            "page": "media-admin",
+            "icon": "Headphones"
+          },
+          {
+            "label": "Photos",
+            "page": "photos-admin",
+            "icon": "Images"
+          },
+          {
+            "label": "Scans",
+            "page": "scans-admin",
+            "icon": "ScanLine"
+          }
+        ]
+      },
+      {
+        "label": "Home page",
+        "items": [
+          {
+            "label": "Today's events",
+            "page": "events-admin",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Timeline",
+            "page": "timeline-admin",
+            "icon": "History"
+          }
+        ]
+      },
+      {
+        "label": "Visitors",
+        "items": [
+          {
+            "label": "Kids' drawings",
+            "page": "drawings-admin",
+            "icon": "Palette"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Exhibit": {
+        "name": "Exhibit",
+        "plural": "Exhibits",
+        "icon": "Frame"
+      },
+      "MuseumEvent": {
+        "name": "Today's event",
+        "plural": "Today's events",
+        "icon": "CalendarDays"
+      },
+      "TimelineEntry": {
+        "name": "Timeline entry",
+        "plural": "Timeline entries",
+        "icon": "History"
+      },
+      "MediaItem": {
+        "name": "Media item",
+        "plural": "Media library",
+        "icon": "Headphones"
+      },
+      "ExhibitPhoto": {
+        "name": "Exhibit photo",
+        "plural": "Exhibit photos",
+        "icon": "Images"
+      },
+      "ExhibitScan": {
+        "name": "Scan",
+        "plural": "Scans",
+        "icon": "ScanLine"
+      },
+      "Drawing": {
+        "name": "Kid's drawing",
+        "plural": "Kids' drawings",
+        "icon": "Palette"
+      }
+    },
+    "states": {
+      "exhibitFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "PUBLISHED": {
+          "text": "Published",
+          "tone": "success",
+          "icon": "Eye"
+        },
+        "ARCHIVED": {
+          "text": "Archived",
+          "tone": "neutral",
+          "icon": "Archive"
+        }
+      }
+    },
+    "enums": {
+      "MediaItem.kind": {
+        "AUDIO": {
+          "text": "Audio guide",
+          "icon": "Headphones"
+        },
+        "ARTICLE": {
+          "text": "Article",
+          "icon": "FileText"
+        },
+        "VIDEO": {
+          "text": "Video",
+          "icon": "Video"
+        }
+      }
+    },
+    "fields": {
+      "Exhibit.qrPrinted": "QR code printed and in gallery",
+      "Exhibit.exhibitCode": "Exhibit code",
+      "MediaItem.mediaUrl": "Media link",
+      "MediaItem.durationMinutes": "Duration (minutes)"
+    },
+    "formats": {
+      "Exhibit.coverImage": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "ExhibitPhoto.image": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "Drawing.drawingImage": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      },
+      "MuseumEvent.image": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "TimelineEntry.image": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "VISITOR": "home",
+      "CURATOR": "exhibits-admin",
+      "ADMIN": "weekly-scans",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Exhibit": {
+      "api": {
+        "list": "CURATOR|ADMIN",
+        "detail": "CURATOR|ADMIN",
+        "create": "CURATOR|ADMIN",
+        "update": "CURATOR|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "coverImage",
+          "title",
+          "exhibitCode",
+          "gallery",
+          "state",
+          "qrPrinted"
+        ],
+        "form": [
+          "title",
+          "exhibitCode",
+          "gallery",
+          "summary",
+          "coverImage",
+          "qrPrinted"
+        ],
+        "search": [
+          "title",
+          "exhibitCode",
+          "gallery"
+        ],
+        "public": [
+          "title",
+          "exhibitCode",
+          "gallery",
+          "summary",
+          "coverImage"
+        ],
+        "publicKey": "exhibitCode",
+        "filters": {
+          "gallery": {
+            "field": "gallery",
+            "op": "eq"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "PUBLISHED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "mediaItems": [
+            "title",
+            "kind",
+            "durationMinutes"
+          ],
+          "photos": [
+            "image",
+            "caption",
+            "sortOrder"
+          ]
+        }
+      }
+    },
+    "MuseumEvent": {
+      "api": {
+        "list": "CURATOR|ADMIN",
+        "detail": "CURATOR|ADMIN",
+        "create": "CURATOR|ADMIN",
+        "update": "CURATOR|ADMIN",
+        "delete": "CURATOR|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "image",
+          "title",
+          "eventDate",
+          "startsAt",
+          "location"
+        ],
+        "form": [
+          "title",
+          "eventDate",
+          "startsAt",
+          "location",
+          "image",
+          "summary",
+          "exhibit"
+        ],
+        "search": [
+          "title",
+          "location"
+        ],
+        "dateField": "eventDate",
+        "public": [
+          "title",
+          "eventDate",
+          "startsAt",
+          "location",
+          "image",
+          "summary",
+          "exhibit"
+        ],
+        "filters": {
+          "eventDate": {
+            "field": "eventDate",
+            "op": "eq"
+          }
+        }
+      }
+    },
+    "TimelineEntry": {
+      "api": {
+        "list": "CURATOR|ADMIN",
+        "detail": "CURATOR|ADMIN",
+        "create": "CURATOR|ADMIN",
+        "update": "CURATOR|ADMIN",
+        "delete": "CURATOR|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "year",
+          "title",
+          "exhibit"
+        ],
+        "form": [
+          "year",
+          "title",
+          "description",
+          "image",
+          "exhibit"
+        ],
+        "search": [
+          "title"
+        ],
+        "public": [
+          "year",
+          "title",
+          "description",
+          "image",
+          "exhibit"
+        ]
+      }
+    },
+    "MediaItem": {
+      "api": {
+        "list": "CURATOR|ADMIN",
+        "detail": "CURATOR|ADMIN",
+        "create": "CURATOR|ADMIN",
+        "update": "CURATOR|ADMIN",
+        "delete": "CURATOR|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "exhibit",
+          "kind",
+          "durationMinutes"
+        ],
+        "form": [
+          "exhibit",
+          "title",
+          "kind",
+          "mediaUrl",
+          "body",
+          "durationMinutes"
+        ],
+        "search": [
+          "title"
+        ],
+        "public": [
+          "exhibit",
+          "title",
+          "kind",
+          "mediaUrl",
+          "body",
+          "durationMinutes"
+        ]
+      }
+    },
+    "ExhibitPhoto": {
+      "api": {
+        "list": "CURATOR|ADMIN",
+        "detail": "CURATOR|ADMIN",
+        "create": "CURATOR|ADMIN",
+        "update": "CURATOR|ADMIN",
+        "delete": "CURATOR|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "image",
+          "exhibit",
+          "caption",
+          "sortOrder"
+        ],
+        "form": [
+          "exhibit",
+          "image",
+          "caption",
+          "sortOrder"
+        ],
+        "search": [
+          "caption"
+        ],
+        "public": [
+          "exhibit",
+          "image",
+          "caption",
+          "sortOrder"
+        ]
+      }
+    },
+    "ExhibitScan": {
+      "api": {
+        "list": "CURATOR|ADMIN",
+        "detail": "CURATOR|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "exhibit",
+          "scannedAt",
+          "device"
+        ],
+        "dateField": "scannedAt"
+      }
+    },
+    "Drawing": {
+      "api": {
+        "list": "CURATOR|ADMIN",
+        "detail": "CURATOR|ADMIN",
+        "delete": "CURATOR|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "drawingImage",
+          "exhibit",
+          "artistName",
+          "savedAt"
+        ],
+        "search": [
+          "artistName"
+        ],
+        "dateField": "savedAt"
+      }
+    }
+  }
+}

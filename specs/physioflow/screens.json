@@ -1,0 +1,1037 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "PhysioFlow",
+      "kind": "home",
+      "about": "Calm white-and-green front page: what we treat, the therapists, how online booking works in three steps, and a Book a session button leading to sign-in or registration."
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for patients and clinic staff with one-click demo accounts per role and a link to register as a patient."
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Register as a patient",
+      "kind": "auth",
+      "about": "A new patient creates an account with full name, phone and email, which creates their patient profile, then goes on to book."
+    },
+    {
+      "id": "team",
+      "surface": "site",
+      "path": "/team",
+      "title": "Our therapists",
+      "kind": "list",
+      "entity": "Therapist",
+      "about": "Public cards of the active therapists with name and specialty, with a Book a session link.",
+      "lead": "The physiotherapists who will treat you",
+      "empty": "Our team will be listed here shortly."
+    },
+    {
+      "id": "services",
+      "surface": "site",
+      "path": "/services",
+      "title": "Sessions and cancellations",
+      "kind": "content",
+      "about": "What a first visit (45 minutes) and a follow-up (30 minutes) are, the 24-hour free cancellation rule for patients, and that no fee is charged for late cancellations or no-shows."
+    },
+    {
+      "id": "about",
+      "surface": "site",
+      "path": "/about",
+      "title": "About the clinic",
+      "kind": "content",
+      "about": "The clinic's approach to treatment, opening hours and how to reach reception by phone."
+    },
+    {
+      "id": "patient-home",
+      "surface": "patient",
+      "path": "/me/home",
+      "title": "My care",
+      "roles": "PATIENT",
+      "kind": "dashboard",
+      "about": "Patient overview: next upcoming session with a cancel link, whether consent is signed (with a Sign consent prompt if not), number of past sessions, and a Book a session button.",
+      "custom": true
+    },
+    {
+      "id": "book-session",
+      "surface": "patient",
+      "path": "/me/book",
+      "title": "Book a session",
+      "roles": "PATIENT",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Patient picks a therapist, visit type and a day, sees the free time slots as a list (timeSlotPicker) and clicks one to book through the bookSession procedure; reason for visit is optional. New patients without signed consent are pointed to Sign consent.",
+      "lead": "Pick a day, then choose a free time",
+      "custom": true,
+      "components": [
+        "timeSlotPicker"
+      ]
+    },
+    {
+      "id": "my-appointments",
+      "surface": "patient",
+      "path": "/me/appointments",
+      "title": "My appointments",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The patient's own sessions split into upcoming and past, with therapist, time and state, and a Cancel action for sessions more than 24 hours away.",
+      "lead": "Your upcoming and past sessions",
+      "empty": "You have no sessions yet. Book your first one."
+    },
+    {
+      "id": "my-appointment",
+      "surface": "patient",
+      "path": "/me/appointments/[id]",
+      "title": "Session",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One of the patient's sessions: therapist, time, visit type, reason and state, with a Cancel button (a note is required) when more than 24 hours remain.",
+      "lead": "Details of your session"
+    },
+    {
+      "id": "consent-sign",
+      "surface": "patient",
+      "path": "/me/consent",
+      "title": "Sign consent",
+      "roles": "PATIENT",
+      "kind": "form",
+      "entity": "ConsentForm",
+      "about": "A new patient reads the treatment consent, ticks that they agree and signs on screen with finger or mouse (signaturePad) before their first session can be booked or checked in.",
+      "lead": "Sign once before your first session",
+      "custom": true,
+      "components": [
+        "signaturePad"
+      ]
+    },
+    {
+      "id": "my-consents",
+      "surface": "patient",
+      "path": "/me/consents",
+      "title": "My consent forms",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "ConsentForm",
+      "about": "The patient's signed consent forms with signing date and signature, and a link to sign if none exists.",
+      "lead": "Consent forms you have signed",
+      "empty": "You have not signed a consent form yet. Sign one before your first visit."
+    },
+    {
+      "id": "my-profile",
+      "surface": "patient",
+      "path": "/me/profile",
+      "title": "My details",
+      "roles": "PATIENT",
+      "kind": "settings",
+      "entity": "PatientProfile",
+      "about": "Patient edits their name, phone, email, date of birth and insurance details, and can upload a doctor's referral letter PDF.",
+      "lead": "Your contact and insurance details"
+    },
+    {
+      "id": "patient-notifications",
+      "surface": "patient",
+      "path": "/me/notifications",
+      "title": "Reminders",
+      "roles": "PATIENT",
+      "kind": "inbox",
+      "about": "The patient's notifications, including the reminder sent the day before a session."
+    },
+    {
+      "id": "week-schedule",
+      "surface": "clinic",
+      "path": "/clinic/week",
+      "title": "Clinic week",
+      "roles": "FRONT_DESK|OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "The week as one column per therapist in their colour (resourceSchedule); drag an appointment to another time or therapist to reschedule (dragReschedule), click to open the session; New phone booking button; bell with unread count (notificationCenter).",
+      "custom": true,
+      "components": [
+        "resourceSchedule",
+        "dragReschedule",
+        "notificationCenter"
+      ]
+    },
+    {
+      "id": "my-week",
+      "surface": "clinic",
+      "path": "/clinic/my-week",
+      "title": "My week",
+      "roles": "THERAPIST",
+      "kind": "dashboard",
+      "about": "The therapist's own week on a calendar (eventCalendar); clicking an appointment opens the patient's session, with a bell and unread count (notificationCenter) and a Book a series button.",
+      "custom": true,
+      "components": [
+        "eventCalendar",
+        "notificationCenter"
+      ]
+    },
+    {
+      "id": "clinic-summary",
+      "surface": "clinic",
+      "path": "/clinic/summary",
+      "title": "Weekly summary",
+      "roles": "OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "KPIs and charts for the week: sessions per therapist, no-shows, late cancellations (inside 24 hours) and sessions by state, from appointment counts.",
+      "custom": true
+    },
+    {
+      "id": "book-for-patient",
+      "surface": "clinic",
+      "path": "/clinic/book",
+      "title": "Phone booking",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Reception picks the patient, therapist, visit type, start time and reason, booked via phone or in person through bookSession; overlaps with the therapist's other sessions are refused.",
+      "lead": "Book a caller into a free slot"
+    },
+    {
+      "id": "appointments",
+      "surface": "clinic",
+      "path": "/clinic/appointments",
+      "title": "Appointments",
+      "roles": "THERAPIST|FRONT_DESK|OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "All appointments newest first: filter by state, therapist, visit type and booked-via, search by patient, open one.",
+      "lead": "Every session on the books",
+      "empty": "No appointments match. Try another filter or book one."
+    },
+    {
+      "id": "appointment-detail",
+      "surface": "clinic",
+      "path": "/clinic/appointments/[id]",
+      "title": "Session",
+      "roles": "THERAPIST|FRONT_DESK|OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "Appointment and patient details with state buttons (check in, complete, cancel with a note, no-show), the session note and a link to write it; the late-cancellation flag shows when set.",
+      "lead": "The appointment, the patient and the note",
+      "custom": true
+    },
+    {
+      "id": "appointment-new",
+      "surface": "clinic",
+      "path": "/clinic/appointments/new",
+      "title": "New appointment",
+      "roles": "THERAPIST|OWNER",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Create a single appointment for a patient with therapist, start time, visit type and reason; the end time follows from the visit type.",
+      "lead": "Put a session on the calendar"
+    },
+    {
+      "id": "appointment-edit",
+      "surface": "clinic",
+      "path": "/clinic/appointments/[id]/edit",
+      "title": "Edit appointment",
+      "roles": "FRONT_DESK|OWNER",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Edit an appointment's therapist, start time, visit type, booked-via and reason.",
+      "lead": "Change the time, therapist or reason"
+    },
+    {
+      "id": "session-note-new",
+      "surface": "clinic",
+      "path": "/clinic/appointments/[id]/note",
+      "title": "Write session note",
+      "roles": "THERAPIST",
+      "kind": "form",
+      "entity": "SessionNote",
+      "about": "Therapist writes the treatment summary in rich text, picks the pain score with a quick 0 to 10 selector and adds plan and exercises; saving it allows the session to be completed.",
+      "lead": "Record the treatment before completing the session",
+      "custom": true
+    },
+    {
+      "id": "session-notes",
+      "surface": "clinic",
+      "path": "/clinic/notes",
+      "title": "Session notes",
+      "roles": "THERAPIST|FRONT_DESK|OWNER",
+      "kind": "list",
+      "entity": "SessionNote",
+      "about": "All session notes with patient, therapist, pain score and date; search by patient, open one.",
+      "lead": "What therapists recorded in sessions",
+      "empty": "No session notes yet. They appear as therapists complete sessions."
+    },
+    {
+      "id": "session-note",
+      "surface": "clinic",
+      "path": "/clinic/notes/[id]",
+      "title": "Session note",
+      "roles": "THERAPIST|FRONT_DESK|OWNER",
+      "kind": "record",
+      "entity": "SessionNote",
+      "about": "One session note: the appointment it belongs to, treatment summary, pain score and plan with exercises.",
+      "lead": "Treatment summary, pain score and plan"
+    },
+    {
+      "id": "patients",
+      "surface": "clinic",
+      "path": "/clinic/patients",
+      "title": "Patients",
+      "roles": "THERAPIST|FRONT_DESK|OWNER",
+      "kind": "list",
+      "entity": "PatientProfile",
+      "about": "Find a patient by name, phone or email, see whether consent is signed, and open their history.",
+      "lead": "Everyone treated at the clinic",
+      "empty": "No patients yet. Add one or wait for online sign-ups."
+    },
+    {
+      "id": "patient-detail",
+      "surface": "clinic",
+      "path": "/clinic/patients/[id]",
+      "title": "Patient",
+      "roles": "THERAPIST|FRONT_DESK|OWNER",
+      "kind": "record",
+      "entity": "PatientProfile",
+      "about": "Patient details and consent status, their sessions, the doctor's referral letter PDF read inside the page (pdfViewer), and a line chart of pain score 0 to 10 across their sessions (lineChart).",
+      "lead": "Details, consent, history and referral letter",
+      "custom": true,
+      "components": [
+        "pdfViewer",
+        "lineChart"
+      ]
+    },
+    {
+      "id": "patient-new",
+      "surface": "clinic",
+      "path": "/clinic/patients/new",
+      "title": "New patient",
+      "roles": "FRONT_DESK|OWNER",
+      "kind": "form",
+      "entity": "PatientProfile",
+      "about": "Create a patient profile with name, phone, email, date of birth, insurance and an optional referral letter PDF.",
+      "lead": "Register someone who phoned or walked in"
+    },
+    {
+      "id": "patient-edit",
+      "surface": "clinic",
+      "path": "/clinic/patients/[id]/edit",
+      "title": "Edit patient",
+      "roles": "THERAPIST|FRONT_DESK|OWNER",
+      "kind": "form",
+      "entity": "PatientProfile",
+      "about": "Edit a patient's contact and insurance details and replace the referral letter PDF.",
+      "lead": "Update contact, insurance or referral letter"
+    },
+    {
+      "id": "consents",
+      "surface": "clinic",
+      "path": "/clinic/consents",
+      "title": "Consent forms",
+      "roles": "THERAPIST|FRONT_DESK|OWNER",
+      "kind": "list",
+      "entity": "ConsentForm",
+      "about": "Every signed consent form with patient, signing time and agreement; search by patient.",
+      "lead": "Signed treatment consent, by patient",
+      "empty": "No consent forms signed yet."
+    },
+    {
+      "id": "consent-record",
+      "surface": "clinic",
+      "path": "/clinic/consents/[id]",
+      "title": "Consent form",
+      "roles": "THERAPIST|FRONT_DESK|OWNER",
+      "kind": "record",
+      "entity": "ConsentForm",
+      "about": "One consent form: the patient, whether they agreed, when it was signed and the signature image.",
+      "lead": "The signed consent"
+    },
+    {
+      "id": "consent-new",
+      "surface": "clinic",
+      "path": "/clinic/consents/new",
+      "title": "Take consent in clinic",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "ConsentForm",
+      "about": "Reception picks the patient, who ticks agreement and signs on screen (signaturePad) so their first session can be checked in.",
+      "lead": "Let a patient sign on the front-desk screen",
+      "custom": true,
+      "components": [
+        "signaturePad"
+      ]
+    },
+    {
+      "id": "book-series",
+      "surface": "clinic",
+      "path": "/clinic/series/new",
+      "title": "Book a series",
+      "roles": "THERAPIST|FRONT_DESK",
+      "kind": "form",
+      "entity": "AppointmentSeries",
+      "about": "Choose patient, therapist, visit type, tick the weekdays (recurringEditor), the start time and number of weeks; sessions that overlap are skipped and flagged to the booker.",
+      "lead": "Book a repeating block in one go",
+      "custom": true,
+      "components": [
+        "recurringEditor"
+      ]
+    },
+    {
+      "id": "series-list",
+      "surface": "clinic",
+      "path": "/clinic/series",
+      "title": "Series",
+      "roles": "THERAPIST|FRONT_DESK|OWNER",
+      "kind": "list",
+      "entity": "AppointmentSeries",
+      "about": "All appointment series with patient, therapist, weekdays, weeks and how many sessions were skipped.",
+      "lead": "Repeating blocks of sessions",
+      "empty": "No series booked yet. Book one for a patient who needs regular visits."
+    },
+    {
+      "id": "series-detail",
+      "surface": "clinic",
+      "path": "/clinic/series/[id]",
+      "title": "Series",
+      "roles": "THERAPIST|FRONT_DESK|OWNER",
+      "kind": "record",
+      "entity": "AppointmentSeries",
+      "about": "The series' patient, therapist, weekdays, start time, weeks, the skipped-session note, and the appointments it created.",
+      "lead": "A series and the sessions it created"
+    },
+    {
+      "id": "therapists",
+      "surface": "clinic",
+      "path": "/clinic/therapists",
+      "title": "Therapists",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Therapist",
+      "about": "Therapists with specialty, working hours, calendar colour and whether active.",
+      "lead": "The people on your schedule",
+      "empty": "No therapists yet. Add the first one to give them a column."
+    },
+    {
+      "id": "therapist-detail",
+      "surface": "clinic",
+      "path": "/clinic/therapists/[id]",
+      "title": "Therapist",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Therapist",
+      "about": "One therapist's specialty, working hours, calendar colour and their appointments.",
+      "lead": "Specialty, hours and upcoming sessions"
+    },
+    {
+      "id": "therapist-new",
+      "surface": "clinic",
+      "path": "/clinic/therapists/new",
+      "title": "Add therapist",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Therapist",
+      "about": "Create a therapist with name, specialty, working hours and calendar colour.",
+      "lead": "Give a new therapist a column on the week"
+    },
+    {
+      "id": "therapist-edit",
+      "surface": "clinic",
+      "path": "/clinic/therapists/[id]/edit",
+      "title": "Edit therapist",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Therapist",
+      "about": "Edit a therapist's details and mark them active or not.",
+      "lead": "Change specialty, hours, colour or active status"
+    },
+    {
+      "id": "staff-notifications",
+      "surface": "clinic",
+      "path": "/clinic/notifications",
+      "title": "Notifications",
+      "roles": "THERAPIST|FRONT_DESK|OWNER|ADMIN",
+      "kind": "inbox",
+      "about": "Unread and read notifications of new bookings and cancellations, each opening its session."
+    },
+    {
+      "id": "staff-settings",
+      "surface": "clinic",
+      "path": "/clinic/settings",
+      "title": "My settings",
+      "kind": "settings",
+      "about": "Staff member's name, password and notification preferences.",
+      "lead": "Your account and notification preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "patient": {
+      "layout": "storefront",
+      "access": "PATIENT",
+      "basePath": "/me",
+      "home": "book-session"
+    },
+    "clinic": {
+      "layout": "console",
+      "access": "ADMIN|THERAPIST|FRONT_DESK|OWNER",
+      "basePath": "/clinic",
+      "home": "week-schedule",
+      "menu": "clinic"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Our therapists",
+        "page": "team"
+      },
+      {
+        "label": "Sessions",
+        "page": "services"
+      },
+      {
+        "label": "About",
+        "page": "about"
+      }
+    ],
+    "notifications": {
+      "roles": "PATIENT|THERAPIST|FRONT_DESK|OWNER",
+      "page": "staff-notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Patient sign in",
+          "page": "login",
+          "icon": "HeartPulse"
+        },
+        {
+          "label": "New patient",
+          "page": "register",
+          "icon": "ClipboardPlus"
+        }
+      ],
+      "byRole": {
+        "PATIENT": [
+          {
+            "label": "Book a session",
+            "page": "book-session",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My appointments",
+            "page": "my-appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Sign consent",
+            "page": "consent-sign",
+            "icon": "PenLine"
+          },
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Reminders",
+            "page": "patient-notifications",
+            "icon": "BellRing"
+          }
+        ],
+        "THERAPIST": [
+          {
+            "label": "My week",
+            "page": "my-week",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "My patients",
+            "page": "patients",
+            "icon": "Users"
+          },
+          {
+            "label": "Book a series",
+            "page": "book-series",
+            "icon": "Repeat"
+          }
+        ],
+        "FRONT_DESK": [
+          {
+            "label": "Clinic week",
+            "page": "week-schedule",
+            "icon": "Columns3"
+          },
+          {
+            "label": "Phone booking",
+            "page": "book-for-patient",
+            "icon": "PhoneIncoming"
+          },
+          {
+            "label": "Patients",
+            "page": "patients",
+            "icon": "Users"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Clinic week",
+            "page": "week-schedule",
+            "icon": "Columns3"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "clinic-summary",
+            "icon": "ChartLine"
+          },
+          {
+            "label": "Therapists",
+            "page": "therapists",
+            "icon": "Stethoscope"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Weekly summary",
+            "page": "clinic-summary",
+            "icon": "ChartLine"
+          },
+          {
+            "label": "Clinic week",
+            "page": "week-schedule",
+            "icon": "Columns3"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© PhysioFlow",
+    "about": "An independent physiotherapy clinic: calm, clear and close to home.",
+    "columns": [
+      {
+        "title": "The clinic",
+        "links": [
+          {
+            "label": "Our therapists",
+            "page": "team"
+          },
+          {
+            "label": "Sessions and cancellations",
+            "page": "services"
+          },
+          {
+            "label": "About",
+            "page": "about"
+          }
+        ]
+      },
+      {
+        "title": "Patients",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Register",
+            "page": "register"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "clinic": [
+      {
+        "label": "Schedule",
+        "items": [
+          {
+            "label": "Clinic week",
+            "page": "week-schedule",
+            "icon": "Columns3",
+            "roles": "FRONT_DESK|OWNER|ADMIN"
+          },
+          {
+            "label": "My week",
+            "page": "my-week",
+            "icon": "CalendarRange",
+            "roles": "THERAPIST"
+          },
+          {
+            "label": "Phone booking",
+            "page": "book-for-patient",
+            "icon": "PhoneIncoming",
+            "roles": "FRONT_DESK"
+          },
+          {
+            "label": "Book a series",
+            "page": "book-series",
+            "icon": "Repeat",
+            "roles": "THERAPIST|FRONT_DESK"
+          },
+          {
+            "label": "Appointments",
+            "page": "appointments",
+            "icon": "CalendarDays",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Series",
+            "page": "series-list",
+            "icon": "CalendarSync",
+            "roles": "THERAPIST|FRONT_DESK|OWNER"
+          }
+        ]
+      },
+      {
+        "label": "Patients",
+        "items": [
+          {
+            "label": "Patients",
+            "page": "patients",
+            "icon": "Users",
+            "roles": "THERAPIST|FRONT_DESK|OWNER"
+          },
+          {
+            "label": "Session notes",
+            "page": "session-notes",
+            "icon": "NotebookPen",
+            "roles": "THERAPIST|FRONT_DESK|OWNER"
+          },
+          {
+            "label": "Consent forms",
+            "page": "consents",
+            "icon": "FileSignature",
+            "roles": "THERAPIST|FRONT_DESK|OWNER"
+          }
+        ]
+      },
+      {
+        "label": "Clinic",
+        "items": [
+          {
+            "label": "Weekly summary",
+            "page": "clinic-summary",
+            "icon": "ChartLine",
+            "roles": "OWNER|ADMIN"
+          },
+          {
+            "label": "Therapists",
+            "page": "therapists",
+            "icon": "Stethoscope",
+            "roles": "OWNER"
+          },
+          {
+            "label": "Notifications",
+            "page": "staff-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My settings",
+            "page": "staff-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Therapist": {
+        "name": "Therapist",
+        "plural": "Therapists",
+        "icon": "Stethoscope"
+      },
+      "PatientProfile": {
+        "name": "Patient",
+        "plural": "Patients",
+        "icon": "User"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarDays"
+      },
+      "AppointmentSeries": {
+        "name": "Series",
+        "plural": "Series",
+        "icon": "CalendarSync"
+      },
+      "SessionNote": {
+        "name": "Session note",
+        "plural": "Session notes",
+        "icon": "NotebookPen"
+      },
+      "ConsentForm": {
+        "name": "Consent form",
+        "plural": "Consent forms",
+        "icon": "FileSignature"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "customerText": "Booked",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "customerText": "You are checked in",
+          "icon": "UserCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "customerText": "Completed",
+          "icon": "BadgeCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "CalendarX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "warning",
+          "customerText": "Missed",
+          "icon": "UserX"
+        }
+      }
+    },
+    "enums": {
+      "Appointment.visitType": {
+        "FIRST_VISIT": {
+          "text": "First visit (45 min)"
+        },
+        "FOLLOW_UP": {
+          "text": "Follow-up (30 min)"
+        }
+      },
+      "AppointmentSeries.visitType": {
+        "FIRST_VISIT": {
+          "text": "First visit (45 min)"
+        },
+        "FOLLOW_UP": {
+          "text": "Follow-up (30 min)"
+        }
+      },
+      "Appointment.bookedVia": {
+        "ONLINE": {
+          "text": "Online",
+          "icon": "Globe"
+        },
+        "PHONE": {
+          "text": "Phone",
+          "icon": "Phone"
+        },
+        "IN_PERSON": {
+          "text": "In person",
+          "icon": "Footprints"
+        }
+      }
+    },
+    "fields": {
+      "SessionNote.painScore": "Pain score (0-10)",
+      "Appointment.lateCancellation": "Late cancellation",
+      "PatientProfile.consentSigned": "Consent signed",
+      "PatientProfile.referralLetter": "Doctor's referral letter"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "PATIENT": "book-session",
+      "THERAPIST": "my-week",
+      "FRONT_DESK": "week-schedule",
+      "OWNER": "week-schedule",
+      "ADMIN": "clinic-summary",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Therapist": {
+      "api": {
+        "list": "THERAPIST|FRONT_DESK|OWNER|PATIENT|ADMIN",
+        "detail": "THERAPIST|FRONT_DESK|OWNER|PATIENT|ADMIN",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "specialty",
+          "workingHours",
+          "colour",
+          "active"
+        ],
+        "form": [
+          "name",
+          "specialty",
+          "workingHours",
+          "colour",
+          "active"
+        ],
+        "search": [
+          "name",
+          "specialty"
+        ],
+        "public": [
+          "name",
+          "specialty",
+          "colour",
+          "active"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "PatientProfile": {
+      "api": {
+        "list": "PATIENT|THERAPIST|FRONT_DESK|OWNER|ADMIN",
+        "detail": "PATIENT|THERAPIST|FRONT_DESK|OWNER|ADMIN",
+        "create": "PATIENT|FRONT_DESK|OWNER|ADMIN",
+        "update": "PATIENT|THERAPIST|FRONT_DESK|OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "phone",
+          "email",
+          "dateOfBirth",
+          "consentSigned"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "email",
+          "dateOfBirth",
+          "insuranceInfo",
+          "referralLetter"
+        ],
+        "search": [
+          "fullName",
+          "phone",
+          "email"
+        ]
+      }
+    },
+    "AppointmentSeries": {
+      "api": {
+        "list": "THERAPIST|FRONT_DESK|OWNER|ADMIN",
+        "detail": "THERAPIST|FRONT_DESK|OWNER|ADMIN",
+        "create": "THERAPIST|FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "patient",
+          "therapist",
+          "repeat",
+          "startTime",
+          "weeks",
+          "skippedCount"
+        ],
+        "form": [
+          "patient",
+          "therapist",
+          "visitType",
+          "repeat",
+          "startTime",
+          "weeks"
+        ]
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "PATIENT|THERAPIST|FRONT_DESK|OWNER|ADMIN",
+        "detail": "PATIENT|THERAPIST|FRONT_DESK|OWNER|ADMIN",
+        "create": "THERAPIST|OWNER|ADMIN",
+        "update": "FRONT_DESK|OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "startsAt",
+          "patient",
+          "therapist",
+          "visitType",
+          "bookedVia",
+          "state"
+        ],
+        "form": [
+          "patient",
+          "therapist",
+          "startsAt",
+          "visitType",
+          "bookedVia",
+          "reason"
+        ],
+        "dateField": "startsAt"
+      }
+    },
+    "SessionNote": {
+      "api": {
+        "list": "THERAPIST|FRONT_DESK|OWNER|ADMIN",
+        "detail": "THERAPIST|FRONT_DESK|OWNER|ADMIN",
+        "create": "THERAPIST|ADMIN",
+        "update": "THERAPIST|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "appointment",
+          "painScore",
+          "createdAt"
+        ],
+        "form": [
+          "appointment",
+          "summary",
+          "painScore",
+          "nextSteps"
+        ]
+      }
+    },
+    "ConsentForm": {
+      "api": {
+        "list": "PATIENT|THERAPIST|FRONT_DESK|OWNER|ADMIN",
+        "detail": "PATIENT|THERAPIST|FRONT_DESK|OWNER|ADMIN",
+        "create": "PATIENT|FRONT_DESK|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "patient",
+          "signedAt",
+          "agreedToTreatment"
+        ],
+        "form": [
+          "patient",
+          "agreedToTreatment",
+          "signature"
+        ]
+      }
+    }
+  }
+}

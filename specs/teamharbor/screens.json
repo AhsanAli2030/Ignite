@@ -1,0 +1,1293 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "TeamHarbor",
+      "kind": "home",
+      "about": "Calm green welcome page for the company's people hub: what TeamHarbor holds (records, onboarding, policies, reviews) and a sign-in button."
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with work email and password; one-click demo cards for Priya (HR), Marcus (line manager) and Sam (employee)."
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Join the team",
+      "kind": "content",
+      "about": "Explains that HR creates each person's work account at their start and how a new starter signs in for the first time."
+    },
+    {
+      "id": "hr-dashboard",
+      "surface": "hr",
+      "path": "/hr",
+      "title": "HR dashboard",
+      "roles": "HR|ADMIN",
+      "kind": "dashboard",
+      "about": "HR landing: headcount, people onboarding, pending policy sign-offs, performance reviews awaiting completion, with charts; Ctrl+K command palette on every page to jump to a person or page.",
+      "custom": true,
+      "components": [
+        "commandPalette"
+      ]
+    },
+    {
+      "id": "hr-people",
+      "surface": "hr",
+      "path": "/hr/people",
+      "title": "People",
+      "kind": "list",
+      "entity": "Employee",
+      "about": "All employees: search by name, email or title, filter by department. Tick several rows and choose Assign training to create one training assignment each; skills show as chips and are typed in as tags.",
+      "lead": "Every person at the company, with their manager and skills",
+      "empty": "No employee records yet. Add the first person.",
+      "custom": true,
+      "components": [
+        "bulkSelect",
+        "tagInput"
+      ]
+    },
+    {
+      "id": "hr-person",
+      "surface": "hr",
+      "path": "/hr/people/[id]",
+      "title": "Employee",
+      "kind": "record",
+      "entity": "Employee",
+      "about": "Employee record with skills chips, status moves (complete onboarding, leave, return, mark as left) and the actions assign onboarding form, start performance review, start salary review and record leave or training.",
+      "lead": "One person's record, status and the moves HR can make"
+    },
+    {
+      "id": "hr-person-new",
+      "surface": "hr",
+      "path": "/hr/people/new",
+      "title": "Add person",
+      "kind": "form",
+      "entity": "Employee",
+      "about": "Form for name, work email, title, department, manager, start date and skills typed as tags.",
+      "lead": "Create a new starter's employee record"
+    },
+    {
+      "id": "hr-org-chart",
+      "surface": "hr",
+      "path": "/hr/org-chart",
+      "title": "Org chart",
+      "kind": "list",
+      "entity": "Employee",
+      "about": "Expandable reporting tree built from each employee's manager: expand or collapse each manager to see their reports.",
+      "lead": "Who reports to whom",
+      "empty": "No reporting lines yet.",
+      "custom": true,
+      "components": [
+        "treeView"
+      ]
+    },
+    {
+      "id": "hr-salary-reviews",
+      "surface": "hr",
+      "path": "/hr/salary-reviews",
+      "title": "Salary review",
+      "kind": "list",
+      "entity": "SalaryReview",
+      "about": "Spreadsheet-style grid of salary reviews per cycle where HR edits proposed salaries and effective dates cell by cell, and moves rows through propose, approve and apply.",
+      "lead": "Edit many people's proposed salaries at once",
+      "empty": "No salary reviews started. Start one from a person's record.",
+      "custom": true,
+      "components": [
+        "spreadsheetGrid"
+      ]
+    },
+    {
+      "id": "hr-salary-review",
+      "surface": "hr",
+      "path": "/hr/salary-reviews/[id]",
+      "title": "Salary review",
+      "kind": "record",
+      "entity": "SalaryReview",
+      "about": "A single salary review with current and proposed pay, effective date, and the propose, approve and apply moves.",
+      "lead": "One proposed pay change and where it stands"
+    },
+    {
+      "id": "hr-performance-reviews",
+      "surface": "hr",
+      "path": "/hr/performance-reviews",
+      "title": "Performance reviews",
+      "kind": "list",
+      "entity": "PerformanceReview",
+      "about": "All performance reviews with employee, reviewer, cycle, rating and state; filter by cycle and state to find those submitted and waiting for HR.",
+      "lead": "Every review by cycle and where it is",
+      "empty": "No performance reviews yet. Start one from a person's record."
+    },
+    {
+      "id": "hr-performance-review",
+      "surface": "hr",
+      "path": "/hr/performance-reviews/[id]",
+      "title": "Performance review",
+      "kind": "record",
+      "entity": "PerformanceReview",
+      "about": "Review record with rating, manager comments and history; HR completes it or sends it back to the manager with a required note.",
+      "lead": "The rating and comments, ready for HR to complete or send back"
+    },
+    {
+      "id": "hr-policies",
+      "surface": "hr",
+      "path": "/hr/policies",
+      "title": "Policies",
+      "kind": "list",
+      "entity": "Policy",
+      "about": "All policies with version, state and published date; open one to see who has not signed.",
+      "lead": "Every company policy and its version",
+      "empty": "No policies written yet. Write the first one."
+    },
+    {
+      "id": "hr-policy-new",
+      "surface": "hr",
+      "path": "/hr/policies/new",
+      "title": "Write a policy",
+      "kind": "form",
+      "entity": "Policy",
+      "about": "Policy writing page with the formatted editor (headings, bullet and numbered lists) for the policy text, plus title and version.",
+      "lead": "Draft a policy before publishing it",
+      "custom": true,
+      "components": [
+        "richText"
+      ]
+    },
+    {
+      "id": "hr-policy",
+      "surface": "hr",
+      "path": "/hr/policies/[id]",
+      "title": "Policy",
+      "kind": "record",
+      "entity": "Policy",
+      "about": "Policy record with the formatted text, publish and retire moves, and the list of sign-offs for this version showing who has signed.",
+      "lead": "The policy text, its version and its sign-offs"
+    },
+    {
+      "id": "hr-signoff-tracker",
+      "surface": "hr",
+      "path": "/hr/sign-offs",
+      "title": "Sign-off tracker",
+      "kind": "list",
+      "entity": "PolicySignoff",
+      "about": "Every policy sign-off with employee, version, due date and signed time; filter to unsigned and overdue ones.",
+      "lead": "Who has signed each policy and who is overdue",
+      "empty": "No sign-offs yet. They appear when a policy is published."
+    },
+    {
+      "id": "hr-onboarding-forms",
+      "surface": "hr",
+      "path": "/hr/onboarding-forms",
+      "title": "Onboarding forms",
+      "kind": "list",
+      "entity": "OnboardingTemplate",
+      "about": "List of onboarding form templates with name and description; open one to edit or create a new one.",
+      "lead": "The onboarding forms HR has built",
+      "empty": "No onboarding forms yet. Build the first one."
+    },
+    {
+      "id": "hr-onboarding-form-new",
+      "surface": "hr",
+      "path": "/hr/onboarding-forms/new",
+      "title": "Build an onboarding form",
+      "kind": "form",
+      "entity": "OnboardingTemplate",
+      "about": "Form builder: name, description, and drag text, date and yes/no fields onto the form.",
+      "lead": "Drag fields onto a form for new starters to fill in",
+      "custom": true,
+      "components": [
+        "formBuilder"
+      ]
+    },
+    {
+      "id": "hr-onboarding",
+      "surface": "hr",
+      "path": "/hr/onboarding",
+      "title": "Onboarding",
+      "kind": "list",
+      "entity": "OnboardingTask",
+      "about": "All onboarding tasks with starter, form, due date and state; filter to submitted ones awaiting confirmation.",
+      "lead": "Onboarding forms assigned to new starters and their progress",
+      "empty": "No onboarding forms assigned. Assign one from a new starter's record."
+    },
+    {
+      "id": "hr-onboarding-task",
+      "surface": "hr",
+      "path": "/hr/onboarding/[id]",
+      "title": "Onboarding task",
+      "kind": "record",
+      "entity": "OnboardingTask",
+      "about": "The starter's submitted answers with the confirm done move.",
+      "lead": "A new starter's answers, ready to confirm"
+    },
+    {
+      "id": "hr-calendar",
+      "surface": "hr",
+      "path": "/hr/calendar",
+      "title": "Leave and training calendar",
+      "kind": "dashboard",
+      "entity": "Absence",
+      "about": "Month calendar of leave and training days; click a day to see the names of who is away, and record a new leave or training day.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ]
+    },
+    {
+      "id": "hr-absence-new",
+      "surface": "hr",
+      "path": "/hr/calendar/new",
+      "title": "Record leave or training",
+      "kind": "form",
+      "entity": "Absence",
+      "about": "Form for employee, type, start and end dates and notes.",
+      "lead": "Add a leave or training period to the team calendar"
+    },
+    {
+      "id": "hr-trainings",
+      "surface": "hr",
+      "path": "/hr/training",
+      "title": "Training",
+      "kind": "list",
+      "entity": "TrainingAssignment",
+      "about": "All training assignments with person, title, due date and state; HR can mark one completed.",
+      "lead": "Training assigned to people and whether it is done",
+      "empty": "No training assigned. Tick people in the People list and choose Assign training."
+    },
+    {
+      "id": "hr-reports",
+      "surface": "hr",
+      "path": "/hr/reports",
+      "title": "Weekly HR summary",
+      "roles": "HR|ADMIN",
+      "kind": "dashboard",
+      "about": "Weekly summary with headcount by department, policy sign-off rate and performance review progress by state.",
+      "custom": true
+    },
+    {
+      "id": "hr-inbox",
+      "surface": "hr",
+      "path": "/hr/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "HR's notifications, such as policies still unsigned 14 days after publishing."
+    },
+    {
+      "id": "team-home",
+      "surface": "team",
+      "path": "/team",
+      "title": "My team",
+      "roles": "LINE_MANAGER",
+      "kind": "dashboard",
+      "about": "Manager's landing: direct reports, their onboarding tasks, reviews awaiting rating, unsigned policies and who is away.",
+      "custom": true
+    },
+    {
+      "id": "team-people",
+      "surface": "team",
+      "path": "/team/people",
+      "title": "My reports",
+      "kind": "list",
+      "entity": "Employee",
+      "about": "Direct reports with title, department and start date.",
+      "lead": "The people who report to you",
+      "empty": "No one reports to you yet."
+    },
+    {
+      "id": "team-person",
+      "surface": "team",
+      "path": "/team/people/[id]",
+      "title": "Team member",
+      "kind": "record",
+      "entity": "Employee",
+      "about": "Profile of one direct report with skills; no salary shown.",
+      "lead": "A direct report's profile, without pay"
+    },
+    {
+      "id": "team-org-chart",
+      "surface": "team",
+      "path": "/team/org-chart",
+      "title": "Org chart",
+      "kind": "list",
+      "entity": "Employee",
+      "about": "Expandable reporting tree: expand or collapse each manager to see their reports.",
+      "lead": "Who reports to whom",
+      "empty": "No reporting lines yet.",
+      "custom": true,
+      "components": [
+        "treeView"
+      ]
+    },
+    {
+      "id": "team-reviews",
+      "surface": "team",
+      "path": "/team/reviews",
+      "title": "Performance reviews",
+      "kind": "list",
+      "entity": "PerformanceReview",
+      "about": "Reviews where you are the reviewer, with state; open one to rate.",
+      "lead": "Reviews you rate for your reports",
+      "empty": "No reviews awaiting you."
+    },
+    {
+      "id": "team-review",
+      "surface": "team",
+      "path": "/team/reviews/[id]",
+      "title": "Rate review",
+      "kind": "record",
+      "entity": "PerformanceReview",
+      "about": "Enter rating and comments, submit to HR; if HR sent it back, the note says what to fix.",
+      "lead": "Give a 1 to 5 rating and comments, then submit"
+    },
+    {
+      "id": "team-onboarding",
+      "surface": "team",
+      "path": "/team/onboarding",
+      "title": "Onboarding",
+      "kind": "list",
+      "entity": "OnboardingTask",
+      "about": "Onboarding tasks of your reports with state and due date.",
+      "lead": "Onboarding forms for your new starters",
+      "empty": "No onboarding in progress for your team."
+    },
+    {
+      "id": "team-calendar",
+      "surface": "team",
+      "path": "/team/calendar",
+      "title": "Leave and training calendar",
+      "kind": "dashboard",
+      "entity": "Absence",
+      "about": "Month calendar of leave and training days; click a day to see the names.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ]
+    },
+    {
+      "id": "team-trainings",
+      "surface": "team",
+      "path": "/team/training",
+      "title": "Training",
+      "kind": "list",
+      "entity": "TrainingAssignment",
+      "about": "Training assignments for your reports and their state.",
+      "lead": "Training assigned to your reports",
+      "empty": "No training assigned to your team."
+    },
+    {
+      "id": "team-signoffs",
+      "surface": "team",
+      "path": "/team/policies",
+      "title": "Policies to sign",
+      "kind": "list",
+      "entity": "PolicySignoff",
+      "about": "Your policy sign-offs with due dates; open one to read and sign.",
+      "lead": "Policies waiting for your signature",
+      "empty": "Nothing to sign. You are up to date."
+    },
+    {
+      "id": "team-sign",
+      "surface": "team",
+      "path": "/team/policies/[id]",
+      "title": "Sign",
+      "kind": "record",
+      "entity": "PolicySignoff",
+      "about": "Read the policy version and draw your signature on the signature pad to sign.",
+      "lead": "Read the policy, then sign",
+      "custom": true,
+      "components": [
+        "signaturePad"
+      ]
+    },
+    {
+      "id": "team-inbox",
+      "surface": "team",
+      "path": "/team/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Reviews awaiting your rating, reviews sent back with a note, and unsigned policies."
+    },
+    {
+      "id": "my-home",
+      "surface": "me",
+      "path": "/me",
+      "title": "My home",
+      "roles": "EMPLOYEE",
+      "kind": "dashboard",
+      "about": "Employee landing: own profile summary, policies to sign, onboarding forms to fill in, reviews and training.",
+      "custom": true
+    },
+    {
+      "id": "my-profile",
+      "surface": "me",
+      "path": "/me/profile",
+      "title": "My profile",
+      "kind": "settings",
+      "entity": "Employee",
+      "about": "Own profile: name, title, department, manager, start date and skills; no pay shown.",
+      "lead": "Your details as the company holds them"
+    },
+    {
+      "id": "my-org-chart",
+      "surface": "me",
+      "path": "/me/org-chart",
+      "title": "Org chart",
+      "kind": "list",
+      "entity": "Employee",
+      "about": "Expandable reporting tree: expand or collapse each manager to see their reports.",
+      "lead": "Who reports to whom",
+      "empty": "No reporting lines yet.",
+      "custom": true,
+      "components": [
+        "treeView"
+      ]
+    },
+    {
+      "id": "my-signoffs",
+      "surface": "me",
+      "path": "/me/policies",
+      "title": "Policies to sign",
+      "kind": "list",
+      "entity": "PolicySignoff",
+      "about": "Your policy sign-offs with due dates; open one to read and sign.",
+      "lead": "Policies waiting for your signature",
+      "empty": "Nothing to sign. You are up to date."
+    },
+    {
+      "id": "my-sign",
+      "surface": "me",
+      "path": "/me/policies/[id]",
+      "title": "Sign",
+      "kind": "record",
+      "entity": "PolicySignoff",
+      "about": "Read the policy version and draw your signature with finger or mouse on the signature pad to sign.",
+      "lead": "Read the policy, then sign",
+      "custom": true,
+      "components": [
+        "signaturePad"
+      ]
+    },
+    {
+      "id": "my-onboarding",
+      "surface": "me",
+      "path": "/me/onboarding",
+      "title": "Onboarding",
+      "kind": "list",
+      "entity": "OnboardingTask",
+      "about": "Your onboarding forms with due date and state.",
+      "lead": "Forms to fill in as a new starter",
+      "empty": "No onboarding forms for you."
+    },
+    {
+      "id": "my-onboarding-task",
+      "surface": "me",
+      "path": "/me/onboarding/[id]",
+      "title": "Onboarding form",
+      "kind": "record",
+      "entity": "OnboardingTask",
+      "about": "Fill in the onboarding form and submit it to HR.",
+      "lead": "Fill in and submit"
+    },
+    {
+      "id": "my-reviews",
+      "surface": "me",
+      "path": "/me/reviews",
+      "title": "My reviews",
+      "kind": "list",
+      "entity": "PerformanceReview",
+      "about": "Your own performance reviews by cycle and state.",
+      "lead": "Your performance reviews",
+      "empty": "No reviews yet."
+    },
+    {
+      "id": "my-review",
+      "surface": "me",
+      "path": "/me/reviews/[id]",
+      "title": "Review",
+      "kind": "record",
+      "entity": "PerformanceReview",
+      "about": "Own review with rating and manager comments once completed.",
+      "lead": "Your rating and your manager's comments"
+    },
+    {
+      "id": "my-trainings",
+      "surface": "me",
+      "path": "/me/training",
+      "title": "My training",
+      "kind": "list",
+      "entity": "TrainingAssignment",
+      "about": "Your training assignments with due date; mark one completed.",
+      "lead": "Training assigned to you",
+      "empty": "No training assigned."
+    },
+    {
+      "id": "my-inbox",
+      "surface": "me",
+      "path": "/me/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Policies and onboarding forms assigned to you, training assigned."
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "hr": {
+      "layout": "console",
+      "access": "HR|ADMIN",
+      "basePath": "/hr",
+      "home": "hr-dashboard",
+      "menu": "hr"
+    },
+    "team": {
+      "layout": "account",
+      "access": "LINE_MANAGER",
+      "basePath": "/team",
+      "home": "team-home",
+      "menu": "team"
+    },
+    "me": {
+      "layout": "account",
+      "access": "EMPLOYEE",
+      "basePath": "/me",
+      "home": "my-home",
+      "menu": "me"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "HR|ADMIN|LINE_MANAGER|EMPLOYEE",
+      "page": "hr-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Join the team",
+          "page": "join",
+          "icon": "Handshake"
+        }
+      ],
+      "byRole": {
+        "ADMIN": [
+          {
+            "label": "HR dashboard",
+            "page": "hr-dashboard",
+            "icon": "Sprout"
+          },
+          {
+            "label": "People",
+            "page": "hr-people",
+            "icon": "Users"
+          }
+        ],
+        "HR": [
+          {
+            "label": "HR dashboard",
+            "page": "hr-dashboard",
+            "icon": "Sprout"
+          },
+          {
+            "label": "People",
+            "page": "hr-people",
+            "icon": "Users"
+          },
+          {
+            "label": "Policies",
+            "page": "hr-policies",
+            "icon": "ScrollText"
+          },
+          {
+            "label": "Notifications",
+            "page": "hr-inbox",
+            "icon": "Bell"
+          }
+        ],
+        "LINE_MANAGER": [
+          {
+            "label": "My team",
+            "page": "team-home",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "Reviews to rate",
+            "page": "team-reviews",
+            "icon": "Star"
+          },
+          {
+            "label": "Policies to sign",
+            "page": "team-signoffs",
+            "icon": "PenLine"
+          }
+        ],
+        "EMPLOYEE": [
+          {
+            "label": "My home",
+            "page": "my-home",
+            "icon": "House"
+          },
+          {
+            "label": "My profile",
+            "page": "my-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Policies to sign",
+            "page": "my-signoffs",
+            "icon": "PenLine"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© TeamHarbor",
+    "about": "One calm place for our people, onboarding, policies and reviews.",
+    "columns": [
+      {
+        "title": "Help",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Joining the team",
+            "page": "join"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "hr": [
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "hr-dashboard",
+            "icon": "Sprout"
+          },
+          {
+            "label": "People",
+            "page": "hr-people",
+            "icon": "Users"
+          },
+          {
+            "label": "Org chart",
+            "page": "hr-org-chart",
+            "icon": "Network"
+          },
+          {
+            "label": "Leave calendar",
+            "page": "hr-calendar",
+            "icon": "CalendarDays"
+          }
+        ]
+      },
+      {
+        "label": "Onboarding & training",
+        "items": [
+          {
+            "label": "Onboarding",
+            "page": "hr-onboarding",
+            "icon": "ClipboardCheck",
+            "badge": {
+              "entity": "OnboardingTask",
+              "states": [
+                "SUBMITTED"
+              ]
+            }
+          },
+          {
+            "label": "Training",
+            "page": "hr-trainings",
+            "icon": "GraduationCap"
+          }
+        ]
+      },
+      {
+        "label": "Policies",
+        "items": [
+          {
+            "label": "Policies",
+            "page": "hr-policies",
+            "icon": "ScrollText"
+          },
+          {
+            "label": "Sign-off tracker",
+            "page": "hr-signoff-tracker",
+            "icon": "FileCheck2"
+          }
+        ]
+      },
+      {
+        "label": "Reviews & pay",
+        "items": [
+          {
+            "label": "Performance reviews",
+            "page": "hr-performance-reviews",
+            "icon": "Star",
+            "badge": {
+              "entity": "PerformanceReview",
+              "states": [
+                "SUBMITTED"
+              ]
+            }
+          },
+          {
+            "label": "Salary review",
+            "page": "hr-salary-reviews",
+            "icon": "Table2"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "hr-reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Onboarding forms",
+            "page": "hr-onboarding-forms",
+            "icon": "FormInput"
+          }
+        ]
+      }
+    ],
+    "team": [
+      {
+        "label": "My team",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "team-home",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "My reports",
+            "page": "team-people",
+            "icon": "Users"
+          },
+          {
+            "label": "Org chart",
+            "page": "team-org-chart",
+            "icon": "Network"
+          },
+          {
+            "label": "Leave calendar",
+            "page": "team-calendar",
+            "icon": "CalendarDays"
+          }
+        ]
+      },
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "Performance reviews",
+            "page": "team-reviews",
+            "icon": "Star",
+            "badge": {
+              "entity": "PerformanceReview",
+              "states": [
+                "DRAFT"
+              ]
+            }
+          },
+          {
+            "label": "Onboarding",
+            "page": "team-onboarding",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "Training",
+            "page": "team-trainings",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "Policies to sign",
+            "page": "team-signoffs",
+            "icon": "PenLine"
+          },
+          {
+            "label": "Notifications",
+            "page": "team-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "me": [
+      {
+        "label": "Me",
+        "items": [
+          {
+            "label": "My home",
+            "page": "my-home",
+            "icon": "House"
+          },
+          {
+            "label": "My profile",
+            "page": "my-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Org chart",
+            "page": "my-org-chart",
+            "icon": "Network"
+          }
+        ]
+      },
+      {
+        "label": "To do",
+        "items": [
+          {
+            "label": "Policies to sign",
+            "page": "my-signoffs",
+            "icon": "PenLine"
+          },
+          {
+            "label": "Onboarding",
+            "page": "my-onboarding",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "My training",
+            "page": "my-trainings",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "My reviews",
+            "page": "my-reviews",
+            "icon": "Star"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Employee": {
+        "name": "Employee",
+        "plural": "People",
+        "icon": "User"
+      },
+      "SalaryReview": {
+        "name": "Salary review",
+        "plural": "Salary reviews",
+        "icon": "Banknote"
+      },
+      "PerformanceReview": {
+        "name": "Performance review",
+        "plural": "Performance reviews",
+        "icon": "Star"
+      },
+      "Policy": {
+        "name": "Policy",
+        "plural": "Policies",
+        "icon": "ScrollText"
+      },
+      "PolicySignoff": {
+        "name": "Policy sign-off",
+        "plural": "Policy sign-offs",
+        "icon": "PenLine"
+      },
+      "OnboardingTemplate": {
+        "name": "Onboarding form",
+        "plural": "Onboarding forms",
+        "icon": "FormInput"
+      },
+      "OnboardingTask": {
+        "name": "Onboarding task",
+        "plural": "Onboarding tasks",
+        "icon": "ClipboardCheck"
+      },
+      "Absence": {
+        "name": "Leave or training day",
+        "plural": "Leave and training days",
+        "icon": "CalendarDays"
+      },
+      "TrainingAssignment": {
+        "name": "Training",
+        "plural": "Training assignments",
+        "icon": "GraduationCap"
+      }
+    },
+    "states": {
+      "policyFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "Pencil"
+        },
+        "PUBLISHED": {
+          "text": "Published",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "RETIRED": {
+          "text": "Retired",
+          "tone": "neutral",
+          "icon": "Archive"
+        }
+      },
+      "salaryReviewFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "Pencil"
+        },
+        "PROPOSED": {
+          "text": "Proposed",
+          "tone": "info",
+          "icon": "Send"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "primary",
+          "icon": "BadgeCheck"
+        },
+        "APPLIED": {
+          "text": "Applied",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      },
+      "employeeFlow": {
+        "ONBOARDING": {
+          "text": "Onboarding",
+          "tone": "info",
+          "icon": "Sprout"
+        },
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "ON_LEAVE": {
+          "text": "On leave",
+          "tone": "warning",
+          "icon": "Plane"
+        },
+        "LEFT": {
+          "text": "Left",
+          "tone": "neutral",
+          "icon": "DoorOpen"
+        }
+      },
+      "performanceReviewFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "warning",
+          "icon": "Pencil"
+        },
+        "SUBMITTED": {
+          "text": "Submitted",
+          "tone": "info",
+          "icon": "Send"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      },
+      "onboardingTaskFlow": {
+        "TO_DO": {
+          "text": "To do",
+          "tone": "warning",
+          "icon": "Circle"
+        },
+        "SUBMITTED": {
+          "text": "Submitted",
+          "tone": "info",
+          "icon": "Send"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      },
+      "trainingAssignmentFlow": {
+        "ASSIGNED": {
+          "text": "Assigned",
+          "tone": "warning",
+          "icon": "GraduationCap"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      }
+    },
+    "enums": {
+      "Absence.kind": {
+        "LEAVE": {
+          "text": "Leave",
+          "icon": "Plane"
+        },
+        "TRAINING": {
+          "text": "Training",
+          "icon": "GraduationCap"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "ADMIN": "hr-dashboard",
+      "HR": "hr-dashboard",
+      "LINE_MANAGER": "team-home",
+      "EMPLOYEE": "my-home",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Employee": {
+      "api": {
+        "list": "ADMIN|HR|LINE_MANAGER|EMPLOYEE",
+        "detail": "ADMIN|HR|LINE_MANAGER|EMPLOYEE",
+        "create": "ADMIN|HR",
+        "update": "ADMIN|HR",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "jobTitle",
+          "department",
+          "manager",
+          "startDate"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "jobTitle",
+          "department",
+          "manager",
+          "startDate",
+          "skills"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "jobTitle"
+        ]
+      }
+    },
+    "SalaryReview": {
+      "api": {
+        "list": "ADMIN|HR",
+        "detail": "ADMIN|HR",
+        "create": "ADMIN|HR",
+        "update": "ADMIN|HR",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "employee",
+          "cycle",
+          "currentSalary",
+          "proposedSalary",
+          "effectiveDate"
+        ],
+        "form": [
+          "employee",
+          "cycle",
+          "currentSalary",
+          "proposedSalary",
+          "effectiveDate"
+        ],
+        "search": [
+          "cycle"
+        ]
+      }
+    },
+    "Policy": {
+      "api": {
+        "list": "ADMIN|HR|LINE_MANAGER|EMPLOYEE",
+        "detail": "ADMIN|HR|LINE_MANAGER|EMPLOYEE",
+        "create": "ADMIN|HR",
+        "update": "ADMIN|HR",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "version",
+          "publishedOn"
+        ],
+        "form": [
+          "title",
+          "body"
+        ],
+        "search": [
+          "title"
+        ]
+      }
+    },
+    "OnboardingTemplate": {
+      "api": {
+        "list": "ADMIN|HR",
+        "detail": "ADMIN|HR",
+        "create": "ADMIN|HR",
+        "update": "ADMIN|HR",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "description"
+        ],
+        "form": [
+          "name",
+          "description",
+          "form"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "Absence": {
+      "api": {
+        "list": "ADMIN|HR|LINE_MANAGER",
+        "detail": "ADMIN|HR|LINE_MANAGER",
+        "create": "ADMIN|HR",
+        "update": "ADMIN|HR",
+        "delete": "ADMIN|HR"
+      },
+      "ui": {
+        "list": [
+          "employee",
+          "kind",
+          "startDate",
+          "endDate"
+        ],
+        "form": [
+          "employee",
+          "kind",
+          "startDate",
+          "endDate",
+          "notes"
+        ],
+        "dateField": "startDate"
+      }
+    },
+    "PerformanceReview": {
+      "api": {
+        "list": "ADMIN|HR|LINE_MANAGER|EMPLOYEE",
+        "detail": "ADMIN|HR|LINE_MANAGER|EMPLOYEE",
+        "create": "ADMIN|HR",
+        "update": "ADMIN|HR|LINE_MANAGER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "employee",
+          "reviewer",
+          "cycle",
+          "rating"
+        ],
+        "form": [
+          "employee",
+          "reviewer",
+          "cycle",
+          "rating",
+          "managerComments"
+        ],
+        "search": [
+          "cycle"
+        ]
+      }
+    },
+    "PolicySignoff": {
+      "api": {
+        "list": "ADMIN|HR|LINE_MANAGER|EMPLOYEE",
+        "detail": "ADMIN|HR|LINE_MANAGER|EMPLOYEE",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "policy",
+          "employee",
+          "policyVersion",
+          "dueDate",
+          "signedAt"
+        ]
+      }
+    },
+    "OnboardingTask": {
+      "api": {
+        "list": "ADMIN|HR|LINE_MANAGER|EMPLOYEE",
+        "detail": "ADMIN|HR|LINE_MANAGER|EMPLOYEE",
+        "create": "ADMIN|HR",
+        "update": "ADMIN|HR|EMPLOYEE",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "employee",
+          "template",
+          "dueDate"
+        ],
+        "form": [
+          "employee",
+          "template",
+          "dueDate",
+          "responses"
+        ]
+      }
+    },
+    "TrainingAssignment": {
+      "api": {
+        "list": "ADMIN|HR|LINE_MANAGER|EMPLOYEE",
+        "detail": "ADMIN|HR|LINE_MANAGER|EMPLOYEE",
+        "create": "ADMIN|HR",
+        "update": "ADMIN|HR",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "employee",
+          "title",
+          "dueDate",
+          "assignedBy"
+        ],
+        "form": [
+          "employee",
+          "title",
+          "dueDate",
+          "assignedBy"
+        ],
+        "search": [
+          "title"
+        ]
+      }
+    }
+  }
+}

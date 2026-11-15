@@ -1,0 +1,802 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C25", "title": "Reversal that would go below zero is refused", "rules": ["R16"], "actors": {"s": {"role": "STAFF"}}, "steps": [
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "C25-{uid}", "name": "Dock item {uid}", "category": "Test", "unit": "EACH", "unitCost": 1000, "sellPrice": 2000, "reorderLevel": 1},
+      "save": "p"
+    },
+    {
+      "as": "s",
+      "do": "recordMovement",
+      "with": {"type": "RECEIPT", "product": "$p.id", "toLocation": "ref:Location:code=LOC-1004", "quantity": 60},
+      "save": "rec"
+    },
+    {
+      "as": "s",
+      "do": "recordMovement",
+      "with": {"type": "ISSUE", "product": "$p.id", "fromLocation": "ref:Location:code=LOC-1004", "quantity": 50},
+      "save": "iss"
+    },
+    {"as": "s", "do": "stockMovementFlow.reverse", "on": "$rec", "with": {"note": "Wrong delivery"}, "expect": "refused"},
+    {"read": "StockMovement", "on": "$rec", "as": "s", "save": "row", "check": [{"path": "$row.state", "equals": "POSTED"}]},
+    {"list": "StockLevel", "query": {"product": "$p.id", "location": "ref:Location:code=LOC-1004"}, "as": "s", "save": "lv", "check": [{"path": "$lv.data.0.quantity", "equals": 10}]}
+  ]},
+  {"id": "C13", "title": "Transfer to the same location is refused", "rules": ["R18"], "actors": {"s": {"role": "STAFF"}}, "steps": [
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "C13-{uid}", "name": "PW-500 {uid}", "category": "Film", "unit": "EACH", "unitCost": 1250, "sellPrice": 2000, "reorderLevel": 0},
+      "save": "p"
+    },
+    {"as": "s", "do": "recordMovement", "with": {
+      "type": "RECEIPT",
+      "product": "$p.id",
+      "toLocation": "ref:Location:code=LOC-1001",
+      "quantity": 10,
+      "reason": "Setup"
+    }},
+    {
+      "as": "s",
+      "do": "recordMovement",
+      "with": {"type": "TRANSFER", "product": "$p.id", "fromLocation": "ref:Location:code=LOC-1001", "toLocation": "ref:Location:code=LOC-1001", "quantity": 5, "reason": "Same place"},
+      "expect": "refused"
+    },
+    {"list": "StockLevel", "query": {"product": "$p.id", "location": "ref:Location:code=LOC-1001"}, "as": "s", "save": "lv", "check": [{"path": "$lv.data.0.quantity", "equals": 10}]}
+  ]},
+  {"id": "C26", "title": "Reversal needs a reason and happens once", "rules": ["R17"], "actors": {"s": {"role": "STAFF"}}, "steps": [
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "C26-{uid}", "name": "Rev item {uid}", "category": "Test", "unit": "EACH", "unitCost": 1000, "sellPrice": 2000, "reorderLevel": 1},
+      "save": "p"
+    },
+    {
+      "as": "s",
+      "do": "recordMovement",
+      "with": {"type": "RECEIPT", "product": "$p.id", "toLocation": "ref:Location:code=LOC-1001", "quantity": 10},
+      "save": "rec"
+    },
+    {"as": "s", "do": "stockMovementFlow.reverse", "on": "$rec", "expect": "refused"},
+    {"as": "s", "do": "stockMovementFlow.reverse", "on": "$rec", "with": {"note": "Entered by mistake"}},
+    {"as": "s", "do": "stockMovementFlow.reverse", "on": "$rec", "with": {"note": "Again"}, "expect": "refused"},
+    {"list": "StockMovement", "query": {"reversesMovement": "$rec.id"}, "as": "s", "save": "revs", "check": [{"path": "$revs.total", "equals": 1}]}
+  ]},
+  {
+    "id": "C1",
+    "title": "Product total is the sum across locations",
+    "rules": ["R1"],
+    "actors": {"s": {"role": "STAFF"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "createProduct",
+        "with": {"sku": "PW-{uid}", "name": "Pallet wrap", "category": "Stretch film", "unit": "EACH", "unitCost": 1000, "sellPrice": 1500, "reorderLevel": 5},
+        "save": "p"
+      },
+      {"as": "s", "do": "recordMovement", "with": {
+        "type": "RECEIPT",
+        "product": "$p.id",
+        "toLocation": "ref:Location:code=LOC-1001",
+        "quantity": 40,
+        "reason": "Opening stock"
+      }},
+      {"as": "s", "do": "recordMovement", "with": {
+        "type": "RECEIPT",
+        "product": "$p.id",
+        "toLocation": "ref:Location:code=LOC-1002",
+        "quantity": 25,
+        "reason": "Opening stock"
+      }},
+      {"read": "Product", "on": "$p", "as": "s", "save": "row", "check": [{"path": "$row.totalOnHand", "equals": 65}]},
+      {"list": "StockLevel", "query": {"product": "$p.id"}, "as": "s", "save": "lv", "check": [{"path": "$lv.total", "equals": 2}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C14",
+    "title": "Short delivery leaves the order Partly received",
+    "rules": ["R7", "R8", "R9"],
+    "actors": {"s": {"role": "STAFF"}, "m": {"role": "MANAGER"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "createProduct",
+        "with": {"sku": "C14-{uid}", "name": "PW-500 {uid}", "category": "Film", "unit": "EACH", "unitCost": 1250, "sellPrice": 2000, "reorderLevel": 0},
+        "save": "p"
+      },
+      {"as": "s", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen"}, "save": "po"},
+      {"as": "s", "do": "addPoLine", "on": "$po", "with": {"product": "$p.id", "quantityOrdered": 100, "unitCost": 1250}, "save": "line"},
+      {"as": "s", "do": "purchaseOrderFlow.submit", "on": "$po"},
+      {"as": "m", "do": "purchaseOrderFlow.approve", "on": "$po"},
+      {"as": "s", "do": "purchaseOrderFlow.send", "on": "$po"},
+      {"as": "s", "do": "purchaseOrderFlow.receivePart", "on": "$po", "with": {
+        "location": "ref:Location:code=LOC-1004",
+        "lines": [{"line": "$line.id", "quantity": 60}]
+      }},
+      {"read": "PurchaseOrderLine", "on": "$line", "as": "s", "save": "l", "check": [{"path": "$l.quantityReceived", "equals": 60}]},
+      {"read": "PurchaseOrder", "on": "$po", "as": "s", "save": "r", "check": [{"path": "$r.state", "equals": "PART_RECEIVED"}]},
+      {"list": "StockLevel", "query": {"product": "$p.id", "location": "ref:Location:code=LOC-1004"}, "as": "s", "save": "lv", "check": [{"path": "$lv.data.0.quantity", "equals": 60}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C27",
+    "title": "Reversing an issue puts stock back",
+    "rules": ["R16"],
+    "actors": {"s": {"role": "STAFF"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "createProduct",
+        "with": {"sku": "C27-{uid}", "name": "PW item {uid}", "category": "Test", "unit": "EACH", "unitCost": 1250, "sellPrice": 2000, "reorderLevel": 1},
+        "save": "p"
+      },
+      {
+        "as": "s",
+        "do": "recordMovement",
+        "with": {"type": "RECEIPT", "product": "$p.id", "toLocation": "ref:Location:code=LOC-1001", "quantity": 37},
+        "save": "rec"
+      },
+      {
+        "as": "s",
+        "do": "recordMovement",
+        "with": {"type": "ISSUE", "product": "$p.id", "fromLocation": "ref:Location:code=LOC-1001", "quantity": 5},
+        "save": "iss"
+      },
+      {"list": "StockLevel", "query": {"product": "$p.id", "location": "ref:Location:code=LOC-1001"}, "as": "s", "save": "mid", "check": [{"path": "$mid.data.0.quantity", "equals": 32}]},
+      {"as": "s", "do": "stockMovementFlow.reverse", "on": "$iss", "with": {"note": "Order cancelled"}},
+      {"list": "StockLevel", "query": {"product": "$p.id", "location": "ref:Location:code=LOC-1001"}, "as": "s", "save": "after", "check": [{"path": "$after.data.0.quantity", "equals": 37}]},
+      {"read": "StockMovement", "on": "$iss", "as": "s", "save": "row", "check": [{"path": "$row.state", "equals": "REVERSED"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C3",
+    "title": "Staff approves a 1000.00 EUR order directly",
+    "rules": ["R4", "R20"],
+    "actors": {"s": {"role": "STAFF"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "createProduct",
+        "with": {"sku": "P3-{uid}", "name": "Item", "category": "Misc", "unit": "EACH", "unitCost": 2500, "sellPrice": 3000, "reorderLevel": 1},
+        "save": "p"
+      },
+      {"as": "s", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen"}, "save": "po"},
+      {"as": "s", "do": "addPoLine", "on": "$po", "with": {"product": "$p.id", "quantityOrdered": 4, "unitCost": 12500}},
+      {"as": "s", "do": "addPoLine", "on": "$po", "with": {"product": "$p.id", "quantityOrdered": 20, "unitCost": 2500}},
+      {"read": "PurchaseOrder", "on": "$po", "as": "s", "save": "r1", "check": [{"path": "$r1.total", "equals": 100000}]},
+      {"as": "s", "do": "purchaseOrderFlow.approveSmall", "on": "$po"},
+      {"read": "PurchaseOrder", "on": "$po", "as": "s", "save": "r2", "check": [{"path": "$r2.state", "equals": "APPROVED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C15", "title": "Receipt without a location is refused", "rules": ["R9", "R18"], "actors": {"s": {"role": "STAFF"}, "m": {"role": "MANAGER"}}, "steps": [
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "C15-{uid}", "name": "PW-500 {uid}", "category": "Film", "unit": "EACH", "unitCost": 1250, "sellPrice": 2000, "reorderLevel": 0},
+      "save": "p"
+    },
+    {"as": "s", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen"}, "save": "po"},
+    {"as": "s", "do": "addPoLine", "on": "$po", "with": {"product": "$p.id", "quantityOrdered": 100, "unitCost": 1250}, "save": "line"},
+    {"as": "s", "do": "purchaseOrderFlow.submit", "on": "$po"},
+    {"as": "m", "do": "purchaseOrderFlow.approve", "on": "$po"},
+    {"as": "s", "do": "purchaseOrderFlow.send", "on": "$po"},
+    {"as": "s", "do": "purchaseOrderFlow.receivePart", "on": "$po", "with": {"lines": [{"line": "$line.id", "quantity": 60}]}, "expect": 400},
+    {"read": "PurchaseOrderLine", "on": "$line", "as": "s", "save": "l", "check": [{"path": "$l.quantityReceived", "equals": 0}]}
+  ]},
+  {
+    "id": "C28",
+    "title": "Manager cancels a sent order",
+    "rules": ["R22"],
+    "actors": {"m": {"role": "MANAGER"}},
+    "steps": [
+      {"as": "m", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen"}, "save": "po"},
+      {"as": "m", "do": "addPoLine", "on": "$po", "with": {"product": "ref:Product:sku=PRO-1004", "quantityOrdered": 2, "unitCost": 1000}},
+      {"as": "m", "do": "purchaseOrderFlow.approveSmall", "on": "$po"},
+      {"as": "m", "do": "purchaseOrderFlow.send", "on": "$po"},
+      {"as": "m", "do": "purchaseOrderFlow.cancel", "on": "$po", "expect": "refused"},
+      {"as": "m", "do": "purchaseOrderFlow.cancel", "on": "$po", "with": {"note": "Supplier cannot deliver"}},
+      {"read": "PurchaseOrder", "on": "$po", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C4",
+    "title": "Order over 1000 EUR goes to the manager",
+    "rules": ["R3", "R28"],
+    "actors": {"s": {"role": "STAFF"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "createProduct",
+        "with": {"sku": "P4-{uid}", "name": "Item", "category": "Misc", "unit": "EACH", "unitCost": 2500, "sellPrice": 3000, "reorderLevel": 1},
+        "save": "p"
+      },
+      {"as": "s", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen"}, "save": "po"},
+      {"as": "s", "do": "addPoLine", "on": "$po", "with": {"product": "$p.id", "quantityOrdered": 1, "unitCost": 50001}},
+      {"as": "s", "do": "addPoLine", "on": "$po", "with": {"product": "$p.id", "quantityOrdered": 20, "unitCost": 2500}},
+      {"read": "PurchaseOrder", "on": "$po", "as": "s", "save": "r1", "check": [{"path": "$r1.total", "equals": 100001}]},
+      {"as": "s", "do": "purchaseOrderFlow.approveSmall", "on": "$po", "expect": "refused"},
+      {"as": "s", "do": "purchaseOrderFlow.submit", "on": "$po"},
+      {"read": "PurchaseOrder", "on": "$po", "as": "s", "save": "r2", "check": [{"path": "$r2.state", "equals": "PENDING_APPROVAL"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C5", "title": "Staff cannot approve or send a large order", "rules": ["R3"], "actors": {"s": {"role": "STAFF"}}, "steps": [
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "P5-{uid}", "name": "Item", "category": "Misc", "unit": "EACH", "unitCost": 2500, "sellPrice": 3000, "reorderLevel": 1},
+      "save": "p"
+    },
+    {"as": "s", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen"}, "save": "po"},
+    {"as": "s", "do": "addPoLine", "on": "$po", "with": {"product": "$p.id", "quantityOrdered": 1, "unitCost": 150000}},
+    {"as": "s", "do": "purchaseOrderFlow.submit", "on": "$po"},
+    {"as": "s", "do": "purchaseOrderFlow.approve", "on": "$po", "expect": 403},
+    {"as": "s", "do": "purchaseOrderFlow.send", "on": "$po", "expect": "refused"},
+    {"read": "PurchaseOrder", "on": "$po", "as": "s", "save": "r", "check": [{"path": "$r.state", "equals": "PENDING_APPROVAL"}]}
+  ]},
+  {
+    "id": "C16",
+    "title": "Rest of the delivery arrives",
+    "rules": ["R7", "R25"],
+    "actors": {"s": {"role": "STAFF"}, "m": {"role": "MANAGER"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "createProduct",
+        "with": {"sku": "C16-{uid}", "name": "PW-500 {uid}", "category": "Film", "unit": "EACH", "unitCost": 1250, "sellPrice": 2000, "reorderLevel": 0},
+        "save": "p"
+      },
+      {"as": "s", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen"}, "save": "po"},
+      {"as": "s", "do": "addPoLine", "on": "$po", "with": {"product": "$p.id", "quantityOrdered": 100, "unitCost": 1250}, "save": "line"},
+      {"as": "s", "do": "purchaseOrderFlow.submit", "on": "$po"},
+      {"as": "m", "do": "purchaseOrderFlow.approve", "on": "$po"},
+      {"as": "s", "do": "purchaseOrderFlow.send", "on": "$po"},
+      {"as": "s", "do": "purchaseOrderFlow.receivePart", "on": "$po", "with": {
+        "location": "ref:Location:code=LOC-1004",
+        "lines": [{"line": "$line.id", "quantity": 60}]
+      }},
+      {"as": "s", "do": "purchaseOrderFlow.receiveAll", "on": "$po", "with": {
+        "location": "ref:Location:code=LOC-1004",
+        "lines": [{"line": "$line.id", "quantity": 40}]
+      }},
+      {"read": "PurchaseOrderLine", "on": "$line", "as": "s", "save": "l", "check": [{"path": "$l.quantityReceived", "equals": 100}]},
+      {"read": "PurchaseOrder", "on": "$po", "as": "s", "save": "r", "check": [{"path": "$r.state", "equals": "RECEIVED"}]},
+      {"list": "StockLevel", "query": {"product": "$p.id", "location": "ref:Location:code=LOC-1004"}, "as": "s", "save": "lv", "check": [{"path": "$lv.data.0.quantity", "equals": 100}]}
+    ],
+    "browser": true
+  },
+  {"id": "C29", "title": "Staff cannot cancel or reject", "rules": ["R22"], "actors": {"s": {"role": "STAFF"}}, "steps": [
+    {"as": "s", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen"}, "save": "po1"},
+    {"as": "s", "do": "addPoLine", "on": "$po1", "with": {"product": "ref:Product:sku=PRO-1004", "quantityOrdered": 2, "unitCost": 1000}},
+    {"as": "s", "do": "purchaseOrderFlow.approveSmall", "on": "$po1"},
+    {"as": "s", "do": "purchaseOrderFlow.cancel", "on": "$po1", "with": {"note": "Not needed"}, "expect": 403},
+    {"read": "PurchaseOrder", "on": "$po1", "as": "s", "save": "r1", "check": [{"path": "$r1.state", "equals": "APPROVED"}]},
+    {"as": "s", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen"}, "save": "po2"},
+    {"as": "s", "do": "addPoLine", "on": "$po2", "with": {
+      "product": "ref:Product:sku=PRO-1004",
+      "quantityOrdered": 20,
+      "unitCost": 10000
+    }},
+    {"as": "s", "do": "purchaseOrderFlow.submit", "on": "$po2"},
+    {"as": "s", "do": "purchaseOrderFlow.reject", "on": "$po2", "with": {"note": "Too costly"}, "expect": 403},
+    {"read": "PurchaseOrder", "on": "$po2", "as": "s", "save": "r2", "check": [{"path": "$r2.state", "equals": "PENDING_APPROVAL"}]}
+  ]},
+  {
+    "id": "C6",
+    "title": "Manager approves a large order",
+    "rules": ["R3", "R30"],
+    "actors": {"s": {"role": "STAFF"}, "m": {"role": "MANAGER"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "createProduct",
+        "with": {"sku": "P6-{uid}", "name": "Item", "category": "Misc", "unit": "EACH", "unitCost": 2500, "sellPrice": 3000, "reorderLevel": 1},
+        "save": "p"
+      },
+      {"as": "s", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen"}, "save": "po"},
+      {"as": "s", "do": "addPoLine", "on": "$po", "with": {"product": "$p.id", "quantityOrdered": 1, "unitCost": 150000}},
+      {"as": "s", "do": "purchaseOrderFlow.submit", "on": "$po"},
+      {"as": "m", "do": "purchaseOrderFlow.approve", "on": "$po"},
+      {"read": "PurchaseOrder", "on": "$po", "as": "s", "save": "r1", "check": [{"path": "$r1.state", "equals": "APPROVED"}]},
+      {"as": "s", "do": "purchaseOrderFlow.send", "on": "$po"},
+      {"read": "PurchaseOrder", "on": "$po", "as": "s", "save": "r2", "check": [{"path": "$r2.state", "equals": "SENT"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C36",
+    "title": "Manager reviews staff adjustments",
+    "rules": ["R12", "R33"],
+    "actors": {"s": {"role": "STAFF"}, "m": {"role": "MANAGER"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "createProduct",
+        "with": {"sku": "C36-{uid}", "name": "Adj item {uid}", "category": "Test", "unit": "EACH", "unitCost": 1250, "sellPrice": 2000, "reorderLevel": 1},
+        "save": "p"
+      },
+      {"as": "s", "do": "recordMovement", "with": {
+        "type": "RECEIPT",
+        "product": "$p.id",
+        "toLocation": "ref:Location:code=LOC-1001",
+        "quantity": 40
+      }},
+      {
+        "as": "s",
+        "do": "recordMovement",
+        "with": {"type": "ADJUSTMENT", "product": "$p.id", "toLocation": "ref:Location:code=LOC-1001", "quantity": -3, "reason": "Damaged"},
+        "save": "adj"
+      },
+      {"list": "StockMovement", "query": {"type": "ADJUSTMENT", "product": "$p.id"}, "as": "m", "save": "rows", "check": [
+        {"path": "$rows.total", "equals": 1},
+        {"path": "$rows.data.0.quantity", "equals": -3},
+        {"path": "$rows.data.0.reason", "equals": "Damaged"},
+        {"path": "$rows.data.0.recordedBy", "isNull": false},
+        {"path": "$rows.data.0.movedAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C17", "title": "Over-receipt is refused", "rules": ["R23", "R19"], "actors": {"s": {"role": "STAFF"}, "m": {"role": "MANAGER"}}, "steps": [
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "C17-{uid}", "name": "PW-500 {uid}", "category": "Film", "unit": "EACH", "unitCost": 1250, "sellPrice": 2000, "reorderLevel": 0},
+      "save": "p"
+    },
+    {"as": "s", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen"}, "save": "po"},
+    {"as": "s", "do": "addPoLine", "on": "$po", "with": {"product": "$p.id", "quantityOrdered": 100, "unitCost": 1250}, "save": "line"},
+    {"as": "s", "do": "purchaseOrderFlow.submit", "on": "$po"},
+    {"as": "m", "do": "purchaseOrderFlow.approve", "on": "$po"},
+    {"as": "s", "do": "purchaseOrderFlow.send", "on": "$po"},
+    {"as": "s", "do": "purchaseOrderFlow.receivePart", "on": "$po", "with": {
+      "location": "ref:Location:code=LOC-1004",
+      "lines": [{"line": "$line.id", "quantity": 60}]
+    }},
+    {
+      "as": "s",
+      "do": "purchaseOrderFlow.receivePart",
+      "on": "$po",
+      "with": {"location": "ref:Location:code=LOC-1004", "lines": [{"line": "$line.id", "quantity": 45}]},
+      "expect": "refused"
+    },
+    {
+      "as": "s",
+      "do": "purchaseOrderFlow.receivePart",
+      "on": "$po",
+      "with": {"location": "ref:Location:code=LOC-1004", "lines": [{"line": "$line.id", "quantity": 0}]},
+      "expect": "refused"
+    },
+    {"read": "PurchaseOrderLine", "on": "$line", "as": "s", "save": "l", "check": [{"path": "$l.quantityReceived", "equals": 60}]},
+    {"list": "StockLevel", "query": {"product": "$p.id", "location": "ref:Location:code=LOC-1004"}, "as": "s", "save": "lv", "check": [{"path": "$lv.data.0.quantity", "equals": 60}]}
+  ]},
+  {
+    "id": "C7",
+    "title": "Manager rejects with a note",
+    "rules": ["R22", "R30", "R24"],
+    "actors": {"s": {"role": "STAFF"}, "m": {"role": "MANAGER"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "createProduct",
+        "with": {"sku": "P7-{uid}", "name": "Item", "category": "Misc", "unit": "EACH", "unitCost": 2500, "sellPrice": 3000, "reorderLevel": 1},
+        "save": "p"
+      },
+      {"as": "s", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen"}, "save": "po"},
+      {"as": "s", "do": "addPoLine", "on": "$po", "with": {"product": "$p.id", "quantityOrdered": 1, "unitCost": 150000}},
+      {"as": "s", "do": "purchaseOrderFlow.submit", "on": "$po"},
+      {"as": "m", "do": "purchaseOrderFlow.reject", "on": "$po", "expect": "refused"},
+      {"as": "m", "do": "purchaseOrderFlow.reject", "on": "$po", "with": {"note": "Split across two suppliers"}},
+      {"read": "PurchaseOrder", "on": "$po", "as": "s", "save": "r", "check": [{"path": "$r.state", "equals": "DRAFT"}]},
+      {"as": "s", "do": "addPoLine", "on": "$po", "with": {"product": "$p.id", "quantityOrdered": 2, "unitCost": 1000}}
+    ],
+    "browser": true
+  },
+  {"id": "C18", "title": "Receiving against an unsent order is refused", "rules": ["R25"], "actors": {"s": {"role": "STAFF"}}, "steps": [
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "C18-{uid}", "name": "PW-500 {uid}", "category": "Film", "unit": "EACH", "unitCost": 100, "sellPrice": 200, "reorderLevel": 0},
+      "save": "p"
+    },
+    {"as": "s", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen"}, "save": "po"},
+    {"as": "s", "do": "addPoLine", "on": "$po", "with": {"product": "$p.id", "quantityOrdered": 10, "unitCost": 100}, "save": "line"},
+    {"as": "s", "do": "purchaseOrderFlow.approveSmall", "on": "$po"},
+    {
+      "as": "s",
+      "do": "purchaseOrderFlow.receivePart",
+      "on": "$po",
+      "with": {"location": "ref:Location:code=LOC-1004", "lines": [{"line": "$line.id", "quantity": 5}]},
+      "expect": 409
+    },
+    {"read": "PurchaseOrderLine", "on": "$line", "as": "s", "save": "l", "check": [{"path": "$l.quantityReceived", "equals": 0}]}
+  ]},
+  {"id": "C8", "title": "Adjustment without a reason is refused", "rules": ["R5"], "actors": {"s": {"role": "STAFF"}}, "steps": [
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "P8-{uid}", "name": "Pallet wrap", "category": "Stretch film", "unit": "EACH", "unitCost": 1000, "sellPrice": 1500, "reorderLevel": 5},
+      "save": "p"
+    },
+    {"as": "s", "do": "recordMovement", "with": {
+      "type": "RECEIPT",
+      "product": "$p.id",
+      "toLocation": "ref:Location:code=LOC-1001",
+      "quantity": 40,
+      "reason": "Opening stock"
+    }},
+    {
+      "as": "s",
+      "do": "recordMovement",
+      "with": {"type": "ADJUSTMENT", "product": "$p.id", "toLocation": "ref:Location:code=LOC-1001", "quantity": -3},
+      "expect": "refused"
+    },
+    {"list": "StockLevel", "query": {"product": "$p.id", "location": "ref:Location:code=LOC-1001"}, "as": "s", "save": "lv", "check": [{"path": "$lv.data.0.quantity", "equals": 40}]}
+  ]},
+  {
+    "id": "C19",
+    "title": "Scanning a barcode picks the product",
+    "rules": ["R10", "R11"],
+    "actors": {"s": {"role": "STAFF"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "createProduct",
+        "with": {"sku": "C19-{uid}", "name": "PW-500 {uid}", "category": "Film", "unit": "EACH", "unitCost": 1250, "sellPrice": 2000, "reorderLevel": 0, "barcode": "5{uid}"},
+        "save": "p"
+      },
+      {
+        "as": "s",
+        "do": "recordMovement",
+        "with": {"type": "RECEIPT", "barcode": "5{uid}", "toLocation": "ref:Location:code=LOC-1001", "quantity": 3, "reason": "Scan"},
+        "save": "m"
+      },
+      {"read": "StockMovement", "on": "$m", "as": "s", "save": "mr", "check": [{"path": "$mr.productId", "equals": "$p.id"}]},
+      {
+        "as": "s",
+        "do": "recordMovement",
+        "with": {"type": "RECEIPT", "barcode": "9999999999999", "toLocation": "ref:Location:code=LOC-1001", "quantity": 3, "reason": "Scan"},
+        "expect": "refused"
+      }
+    ],
+    "browser": true
+  },
+  {
+    "id": "C9",
+    "title": "Staff adjustment applies at once and is visible",
+    "rules": ["R12", "R13", "R33"],
+    "actors": {"s": {"role": "STAFF"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "createProduct",
+        "with": {"sku": "P9-{uid}", "name": "Pallet wrap", "category": "Stretch film", "unit": "EACH", "unitCost": 1000, "sellPrice": 1500, "reorderLevel": 5},
+        "save": "p"
+      },
+      {"as": "s", "do": "recordMovement", "with": {
+        "type": "RECEIPT",
+        "product": "$p.id",
+        "toLocation": "ref:Location:code=LOC-1001",
+        "quantity": 40,
+        "reason": "Opening stock"
+      }},
+      {"as": "s", "do": "recordMovement", "with": {
+        "type": "ADJUSTMENT",
+        "product": "$p.id",
+        "toLocation": "ref:Location:code=LOC-1001",
+        "quantity": -3,
+        "reason": "Damaged"
+      }},
+      {"list": "StockLevel", "query": {"product": "$p.id", "location": "ref:Location:code=LOC-1001"}, "as": "s", "save": "lv", "check": [{"path": "$lv.data.0.quantity", "equals": 37}]},
+      {"list": "StockMovement", "query": {"product": "$p.id", "type": "ADJUSTMENT"}, "as": "s", "save": "mv", "check": [
+        {"path": "$mv.total", "equals": 1},
+        {"path": "$mv.data.0.reason", "equals": "Damaged"},
+        {"path": "$mv.data.0.movedAt", "isNull": false},
+        {"path": "$mv.data.0.recordedBy", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C10", "title": "Shipping more than the location holds is blocked", "rules": ["R6"], "actors": {"s": {"role": "STAFF"}}, "steps": [
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "P10-{uid}", "name": "Pallet wrap", "category": "Stretch film", "unit": "EACH", "unitCost": 1000, "sellPrice": 1500, "reorderLevel": 5},
+      "save": "p"
+    },
+    {"as": "s", "do": "recordMovement", "with": {
+      "type": "RECEIPT",
+      "product": "$p.id",
+      "toLocation": "ref:Location:code=LOC-1001",
+      "quantity": 37,
+      "reason": "Opening stock"
+    }},
+    {
+      "as": "s",
+      "do": "recordMovement",
+      "with": {"type": "ISSUE", "product": "$p.id", "fromLocation": "ref:Location:code=LOC-1001", "quantity": 38, "reason": "Shipped"},
+      "expect": "refused"
+    },
+    {"list": "StockLevel", "query": {"product": "$p.id", "location": "ref:Location:code=LOC-1001"}, "as": "s", "save": "lv", "check": [{"path": "$lv.data.0.quantity", "equals": 37}]},
+    {"list": "StockMovement", "query": {"product": "$p.id"}, "as": "s", "save": "mv", "check": [{"path": "$mv.total", "equals": 1}]}
+  ]},
+  {
+    "id": "C20",
+    "title": "Manager closes a short order",
+    "rules": ["R8"],
+    "actors": {"s": {"role": "STAFF"}, "m": {"role": "MANAGER"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "createProduct",
+        "with": {"sku": "C20-{uid}", "name": "PW-500 {uid}", "category": "Film", "unit": "EACH", "unitCost": 1250, "sellPrice": 2000, "reorderLevel": 0},
+        "save": "p"
+      },
+      {"as": "s", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen"}, "save": "po"},
+      {"as": "s", "do": "addPoLine", "on": "$po", "with": {"product": "$p.id", "quantityOrdered": 100, "unitCost": 1250}, "save": "line"},
+      {"as": "s", "do": "purchaseOrderFlow.submit", "on": "$po"},
+      {"as": "m", "do": "purchaseOrderFlow.approve", "on": "$po"},
+      {"as": "s", "do": "purchaseOrderFlow.send", "on": "$po"},
+      {"as": "s", "do": "purchaseOrderFlow.receivePart", "on": "$po", "with": {
+        "location": "ref:Location:code=LOC-1004",
+        "lines": [{"line": "$line.id", "quantity": 60}]
+      }},
+      {"as": "s", "do": "purchaseOrderFlow.cancelBalance", "on": "$po", "with": {"note": "Supplier discontinued"}, "expect": 403},
+      {"as": "m", "do": "purchaseOrderFlow.cancelBalance", "on": "$po", "expect": "refused"},
+      {"as": "m", "do": "purchaseOrderFlow.cancelBalance", "on": "$po", "with": {"note": "Supplier discontinued"}},
+      {"read": "PurchaseOrder", "on": "$po", "as": "m", "save": "r", "check": [{"path": "$r.state", "equals": "RECEIVED"}]},
+      {"read": "PurchaseOrderLine", "on": "$line", "as": "m", "save": "l", "check": [{"path": "$l.quantityReceived", "equals": 60}]},
+      {"list": "StockLevel", "query": {"product": "$p.id", "location": "ref:Location:code=LOC-1004"}, "as": "m", "save": "lv", "check": [{"path": "$lv.data.0.quantity", "equals": 60}]}
+    ],
+    "browser": true
+  },
+  {"id": "C11", "title": "Shipping exactly what is there empties the location", "rules": ["R6", "R18"], "actors": {"s": {"role": "STAFF"}}, "steps": [
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "P11-{uid}", "name": "Pallet wrap", "category": "Stretch film", "unit": "EACH", "unitCost": 1000, "sellPrice": 1500, "reorderLevel": 5},
+      "save": "p"
+    },
+    {"as": "s", "do": "recordMovement", "with": {
+      "type": "RECEIPT",
+      "product": "$p.id",
+      "toLocation": "ref:Location:code=LOC-1002",
+      "quantity": 25,
+      "reason": "Opening stock"
+    }},
+    {"as": "s", "do": "recordMovement", "with": {
+      "type": "ISSUE",
+      "product": "$p.id",
+      "fromLocation": "ref:Location:code=LOC-1002",
+      "quantity": 25,
+      "reason": "Shipped"
+    }},
+    {"list": "StockLevel", "query": {"product": "$p.id", "location": "ref:Location:code=LOC-1002"}, "as": "s", "save": "lv", "check": [{"path": "$lv.data.0.quantity", "equals": 0}]},
+    {"as": "s", "do": "recordMovement", "with": {"type": "ISSUE", "product": "$p.id", "quantity": 1, "reason": "Shipped"}, "expect": "refused"}
+  ]},
+  {
+    "id": "C21",
+    "title": "Low stock after shipping",
+    "rules": ["R26", "R27", "R15"],
+    "actors": {"s": {"role": "STAFF"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "createProduct",
+        "with": {"sku": "C21-{uid}", "name": "PW-500 {uid}", "category": "Film", "unit": "EACH", "unitCost": 1250, "sellPrice": 2000, "reorderLevel": 20, "supplier": "ref:Supplier:name=Mei Jensen"},
+        "save": "p"
+      },
+      {"as": "s", "do": "recordMovement", "with": {
+        "type": "RECEIPT",
+        "product": "$p.id",
+        "toLocation": "ref:Location:code=LOC-1001",
+        "quantity": 25,
+        "reason": "Setup"
+      }},
+      {"read": "Product", "on": "$p", "as": "s", "save": "a", "check": [{"path": "$a.totalOnHand", "equals": 25}]},
+      {"as": "s", "do": "recordMovement", "with": {
+        "type": "ISSUE",
+        "product": "$p.id",
+        "fromLocation": "ref:Location:code=LOC-1001",
+        "quantity": 5,
+        "reason": "Shipped"
+      }},
+      {"read": "Product", "on": "$p", "as": "s", "save": "b", "check": [{"path": "$b.totalOnHand", "equals": 20}]}
+    ],
+    "browser": true
+  },
+  {"id": "C22", "title": "Adjustment cannot go below zero", "rules": ["R13"], "actors": {"s": {"role": "STAFF"}}, "steps": [
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "C22-{uid}", "name": "PW-500 {uid}", "category": "Film", "unit": "EACH", "unitCost": 1250, "sellPrice": 2000, "reorderLevel": 0},
+      "save": "p"
+    },
+    {"as": "s", "do": "recordMovement", "with": {
+      "type": "RECEIPT",
+      "product": "$p.id",
+      "toLocation": "ref:Location:code=LOC-1001",
+      "quantity": 37,
+      "reason": "Setup"
+    }},
+    {
+      "as": "s",
+      "do": "recordMovement",
+      "with": {"type": "ADJUSTMENT", "product": "$p.id", "toLocation": "ref:Location:code=LOC-1001", "quantity": -40, "reason": "Count"},
+      "expect": "refused"
+    },
+    {
+      "as": "s",
+      "do": "recordMovement",
+      "with": {"type": "ADJUSTMENT", "product": "$p.id", "toLocation": "ref:Location:code=LOC-1001", "quantity": 0, "reason": "Count"},
+      "expect": "refused"
+    },
+    {"list": "StockLevel", "query": {"product": "$p.id", "location": "ref:Location:code=LOC-1001"}, "as": "s", "save": "lv", "check": [{"path": "$lv.data.0.quantity", "equals": 37}]}
+  ]},
+  {
+    "id": "C12",
+    "title": "Transfer between locations",
+    "rules": ["R6", "R18", "R1"],
+    "actors": {"s": {"role": "STAFF"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "createProduct",
+        "with": {"sku": "P12-{uid}", "name": "Pallet wrap", "category": "Stretch film", "unit": "EACH", "unitCost": 1000, "sellPrice": 1500, "reorderLevel": 5},
+        "save": "p"
+      },
+      {"as": "s", "do": "recordMovement", "with": {
+        "type": "RECEIPT",
+        "product": "$p.id",
+        "toLocation": "ref:Location:code=LOC-1001",
+        "quantity": 37,
+        "reason": "Opening stock"
+      }},
+      {"as": "s", "do": "recordMovement", "with": {
+        "type": "TRANSFER",
+        "product": "$p.id",
+        "fromLocation": "ref:Location:code=LOC-1001",
+        "toLocation": "ref:Location:code=LOC-1002",
+        "quantity": 10,
+        "reason": "Rebalance"
+      }},
+      {"list": "StockLevel", "query": {"product": "$p.id", "location": "ref:Location:code=LOC-1001"}, "as": "s", "save": "a", "check": [{"path": "$a.data.0.quantity", "equals": 27}]},
+      {"list": "StockLevel", "query": {"product": "$p.id", "location": "ref:Location:code=LOC-1002"}, "as": "s", "save": "b", "check": [{"path": "$b.data.0.quantity", "equals": 10}]},
+      {"read": "Product", "on": "$p", "as": "s", "save": "row", "check": [{"path": "$row.totalOnHand", "equals": 37}]},
+      {
+        "as": "s",
+        "do": "recordMovement",
+        "with": {"type": "TRANSFER", "product": "$p.id", "fromLocation": "ref:Location:code=LOC-1001", "toLocation": "ref:Location:code=LOC-1002", "quantity": 38, "reason": "Rebalance"},
+        "expect": "refused"
+      }
+    ],
+    "browser": true
+  },
+  {"id": "C39", "title": "Duplicate identifiers are refused", "rules": ["R21"], "actors": {"s": {"role": "STAFF"}}, "steps": [
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "PW-{uid}", "name": "Wrap", "category": "Stretch film", "unit": "EACH", "unitCost": 1000, "sellPrice": 2000, "reorderLevel": 5, "barcode": "BC-{uid}"},
+      "save": "p"
+    },
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "PW-{uid}", "name": "Wrap again", "category": "Stretch film", "unit": "EACH", "unitCost": 1000, "sellPrice": 2000, "reorderLevel": 5},
+      "expect": "refused"
+    },
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "PW2-{uid}", "name": "Wrap other", "category": "Stretch film", "unit": "EACH", "unitCost": 1000, "sellPrice": 2000, "reorderLevel": 5, "barcode": "BC-{uid}"},
+      "expect": "refused"
+    }
+  ]},
+  {
+    "id": "C24",
+    "title": "Reverse a receipt",
+    "rules": ["R16", "R33"],
+    "actors": {"s": {"role": "STAFF"}},
+    "steps": [
+      {
+        "as": "s",
+        "do": "createProduct",
+        "with": {"sku": "C24-{uid}", "name": "PW-500 {uid}", "category": "Film", "unit": "EACH", "unitCost": 1250, "sellPrice": 2000, "reorderLevel": 0},
+        "save": "p"
+      },
+      {
+        "as": "s",
+        "do": "recordMovement",
+        "with": {"type": "RECEIPT", "product": "$p.id", "toLocation": "ref:Location:code=LOC-1004", "quantity": 60, "reason": "Delivery"},
+        "save": "m"
+      },
+      {"as": "s", "do": "stockMovementFlow.reverse", "on": "$m", "with": {"note": "Wrong product scanned"}},
+      {"read": "StockMovement", "on": "$m", "as": "s", "save": "mr", "check": [{"path": "$mr.state", "equals": "REVERSED"}]},
+      {"list": "StockLevel", "query": {"product": "$p.id", "location": "ref:Location:code=LOC-1004"}, "as": "s", "save": "lv", "check": [{"path": "$lv.data.0.quantity", "equals": 0}]},
+      {"list": "StockMovement", "query": {"product": "$p.id"}, "as": "s", "save": "ms", "check": [{"path": "$ms.total", "equals": 2}]}
+    ],
+    "browser": true
+  },
+  {"id": "C40", "title": "Fractional and negative quantities refused", "rules": ["R19", "R35"], "actors": {"s": {"role": "STAFF"}}, "steps": [
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "Q-{uid}", "name": "Qty item", "category": "Boxes", "unit": "EACH", "unitCost": 1000, "sellPrice": 2000, "reorderLevel": 5},
+      "save": "p"
+    },
+    {
+      "as": "s",
+      "do": "recordMovement",
+      "with": {"type": "ISSUE", "product": "$p.id", "fromLocation": "ref:Location:code=LOC-1001", "quantity": 2.5},
+      "expect": "refused"
+    },
+    {
+      "as": "s",
+      "do": "recordMovement",
+      "with": {"type": "RECEIPT", "product": "$p.id", "toLocation": "ref:Location:code=LOC-1001", "quantity": -4},
+      "expect": "refused"
+    },
+    {"as": "s", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen"}, "save": "po"},
+    {"as": "s", "do": "addPoLine", "on": "$po", "with": {"product": "$p.id", "quantityOrdered": 0, "unitCost": 1000}, "expect": "refused"},
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "N-{uid}", "name": "Neg level", "category": "Boxes", "unit": "EACH", "unitCost": 1000, "sellPrice": 2000, "reorderLevel": -1},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C32", "title": "Not low just above the reorder level", "rules": ["R26"], "actors": {"s": {"role": "STAFF"}}, "steps": [
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "SKU-{uid}-A", "name": "Test A {uid}", "category": "Boxes", "unit": "EACH", "unitCost": 1000, "sellPrice": 2000, "reorderLevel": 20},
+      "save": "a"
+    },
+    {
+      "as": "s",
+      "do": "createProduct",
+      "with": {"sku": "SKU-{uid}-B", "name": "Test B {uid}", "category": "Boxes", "unit": "EACH", "unitCost": 1000, "sellPrice": 2000, "reorderLevel": 20},
+      "save": "b"
+    },
+    {
+      "as": "s",
+      "do": "recordMovement",
+      "with": {"type": "RECEIPT", "product": "$a.id", "toLocation": "ref:Location:code=LOC-1001", "quantity": 21, "reason": "Test receipt"},
+      "save": "m"
+    },
+    {"read": "Product", "on": "$a", "as": "s", "save": "ra", "check": [
+      {"path": "$ra.totalOnHand", "equals": 21},
+      {"path": "$ra.reorderLevel", "equals": 20}
+    ]},
+    {"read": "Product", "on": "$b", "as": "s", "save": "rb", "check": [
+      {"path": "$rb.totalOnHand", "equals": 0},
+      {"path": "$rb.reorderLevel", "equals": 20}
+    ]}
+  ]},
+  {"id": "C30", "title": "Overdue delivery alert", "rules": ["R29", "R15"], "actors": {"s": {"role": "STAFF"}, "m": {"role": "MANAGER"}}, "steps": [
+    {"as": "s", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen", "expectedDate": "now+2d"}, "save": "a"},
+    {"as": "s", "do": "addPoLine", "on": "$a", "with": {"product": "ref:Product:sku=PRO-1001", "quantityOrdered": 4, "unitCost": 12500}},
+    {"as": "s", "do": "purchaseOrderFlow.approveSmall", "on": "$a"},
+    {"as": "s", "do": "purchaseOrderFlow.send", "on": "$a"},
+    {"as": "s", "do": "createPurchaseOrder", "with": {"supplier": "ref:Supplier:name=Mei Jensen", "expectedDate": "now+2d"}, "save": "b"},
+    {"as": "s", "do": "addPoLine", "on": "$b", "with": {"product": "ref:Product:sku=PRO-1001", "quantityOrdered": 4, "unitCost": 12500}},
+    {"as": "s", "do": "purchaseOrderFlow.approveSmall", "on": "$b"},
+    {"as": "s", "do": "purchaseOrderFlow.send", "on": "$b"},
+    {"as": "s", "do": "purchaseOrderFlow.receiveAll", "on": "$b", "with": {"location": "ref:Location:code=LOC-1004"}},
+    {"clock": "+2d"},
+    {"do": "timers"},
+    {"read": "PurchaseOrder", "on": "$a", "as": "m", "save": "a1", "check": [{"path": "$a1.overdueAlertedAt", "isNull": true}]},
+    {"clock": "+1d"},
+    {"do": "timers"},
+    {"read": "PurchaseOrder", "on": "$a", "as": "m", "save": "a2", "check": [{"path": "$a2.overdueAlertedAt", "isNull": false}]},
+    {"read": "PurchaseOrder", "on": "$b", "as": "m", "save": "b2", "check": [
+      {"path": "$b2.state", "equals": "RECEIVED"},
+      {"path": "$b2.overdueAlertedAt", "isNull": true}
+    ]}
+  ]}
+]}

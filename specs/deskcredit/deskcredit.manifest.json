@@ -1,0 +1,1849 @@
+{
+  "version": 2,
+  "app": {"name": "deskcredit", "title": "DeskCredit", "description": "I run a coworking space. Members book desks and meeting rooms by the hour using credits from their membership, and I want to bill them monthly.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5490, "apiPort": 5491}},
+  "backend": {
+    "roles": [
+      {"name": "MEMBER", "label": "Member", "staff": false, "description": "Books desks and rooms with credits, views balance and invoices"},
+      {"name": "MANAGER", "label": "Space manager", "staff": true, "description": "Runs memberships, resources, bookings and monthly billing"},
+      {"name": "COMPANY_ADMIN", "label": "Company admin", "staff": false, "description": "Manages the people in their company and its shared credit pool; sees company bookings and invoices"}
+    ],
+    "scopes": [
+      {"role": "MEMBER", "principal": "MemberProfile", "userField": "user", "entities": [
+        {"entity": "Membership", "via": "member"},
+        {"entity": "Booking", "via": "member"},
+        {"entity": "Invoice", "via": "member"},
+        {"entity": "CreditPurchase", "via": "member"},
+        {"entity": "CreditLedger", "via": "member"}
+      ]},
+      {"role": "COMPANY_ADMIN", "principal": "User", "entities": [
+        {"entity": "MemberProfile", "via": "user"},
+        {"entity": "Membership", "through": "member"},
+        {"entity": "Booking", "through": "member"},
+        {"entity": "Invoice", "through": "member"},
+        {"entity": "CreditPurchase", "through": "member"},
+        {"entity": "CreditLedger", "through": "member"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Plan",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "monthlyCredits": "int?", "unlimited": "boolean=false", "monthlyPrice": "money", "active": "boolean=true"},
+        "invariants": [
+          {"test": {"any": [{"$row.unlimited": true}, {"$row.monthlyCredits": {"gte": 1}}]}, "message": "Non-unlimited plans need at least 1 monthly credit"}
+        ],
+        "api": {"list": "MANAGER|ADMIN", "detail": "MANAGER|ADMIN", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["name", "monthlyCredits", "unlimited", "monthlyPrice", "active"], "form": ["name", "monthlyCredits", "unlimited", "monthlyPrice", "active"], "search": ["name"], "public": ["name", "monthlyCredits", "unlimited", "monthlyPrice"]},
+        "publicWhere": {"active": [true]}
+      },
+      {
+        "model": "Company",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "billingEmail": "string", "plan": {"relation": "Plan", "onDelete": "Restrict", "inverse": "companies"}, "sharedCreditsRemaining": "int=0", "active": "boolean=true"},
+        "system": ["sharedCreditsRemaining"],
+        "api": {"list": "MANAGER|ADMIN|COMPANY_ADMIN", "detail": "MANAGER|ADMIN|COMPANY_ADMIN", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["name", "plan", "sharedCreditsRemaining", "active"], "form": ["name", "billingEmail", "plan", "active"], "search": ["name", "billingEmail"]}
+      },
+      {
+        "model": "Resource",
+        "label": ["name"],
+        "fields": {
+          "name": "string!unique",
+          "type": {"values": ["HOT_DESK", "PRIVATE_OFFICE", "MEETING_ROOM_4", "MEETING_ROOM_8", "MEETING_ROOM_12"]},
+          "capacity": "int",
+          "creditsPerHour": "int",
+          "active": "boolean=true"
+        },
+        "api": {"list": "MEMBER|COMPANY_ADMIN|MANAGER|ADMIN", "detail": "MEMBER|COMPANY_ADMIN|MANAGER|ADMIN", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["name", "type", "capacity", "creditsPerHour", "active"], "form": ["name", "type", "capacity", "creditsPerHour", "active"], "search": ["name"], "filters": {"kind": {"field": "type", "op": "in"}}}
+      },
+      {
+        "model": "MemberProfile",
+        "label": ["name"],
+        "fields": {
+          "user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true},
+          "name": "string",
+          "email": "string!unique",
+          "phone": "string?",
+          "company": "string?",
+          "companyAccount": {"relation": "Company", "onDelete": "SetNull", "optional": true, "inverse": "people"},
+          "isCompanyAdmin": "boolean=false"
+        },
+        "api": {"list": "MANAGER|ADMIN|COMPANY_ADMIN|MEMBER", "detail": "MANAGER|ADMIN|COMPANY_ADMIN|MEMBER", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN|MEMBER", "delete": "ADMIN"},
+        "ui": {"list": ["name", "email", "company", "companyAccount", "phone"], "form": ["name", "email", "phone", "company", "companyAccount"], "search": ["name", "email", "company"]}
+      },
+      {
+        "model": "Membership",
+        "label": ["member", "startDate"],
+        "fields": {"member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "memberships"}, "plan": {"relation": "Plan", "onDelete": "Restrict", "inverse": "memberships"}, "startDate": "date", "endDate": "date?", "creditsRemaining": "int=0", "pausedAt": "datetime?", "cancelledAt": "datetime?", "cancelNote": "text?"},
+        "system": ["creditsRemaining", "pausedAt", "cancelledAt"],
+        "api": {"list": "MANAGER|ADMIN|MEMBER", "detail": "MANAGER|ADMIN|MEMBER", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["member", "plan", "startDate", "endDate", "creditsRemaining"], "form": ["member", "plan", "startDate", "endDate"]}
+      },
+      {
+        "model": "Booking",
+        "label": ["resource", "startsAt"],
+        "fields": {"member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "bookings"}, "resource": {"relation": "Resource", "onDelete": "Restrict", "inverse": "bookings"}, "company": {"relation": "Company", "onDelete": "SetNull", "optional": true, "inverse": "bookings"}, "startsAt": "datetime", "endsAt": "datetime", "creditsCharged": "int=0", "creditsRefunded": "int=0", "extraCredits": "int?", "cancelledAt": "datetime?", "membership": {
+          "relation": "Membership",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "bookings"
+        }},
+        "system": ["company", "creditsCharged", "creditsRefunded", "cancelledAt"],
+        "invariants": [
+          {"test": {"$row.endsAt": {"gt": "$row.startsAt"}}, "message": "A booking must end after it starts"}
+        ],
+        "api": {"list": "MEMBER|COMPANY_ADMIN|MANAGER|ADMIN", "detail": "MEMBER|COMPANY_ADMIN|MANAGER|ADMIN", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["member", "resource", "startsAt", "endsAt", "creditsCharged"], "form": ["member", "resource", "startsAt", "endsAt"], "dateField": "startsAt"}
+      },
+      {
+        "model": "Invoice",
+        "label": ["number"],
+        "fields": {
+          "number": "string!unique?",
+          "member": {"relation": "MemberProfile", "onDelete": "Restrict", "optional": true, "inverse": "invoices"},
+          "company": {"relation": "Company", "onDelete": "SetNull", "optional": true, "inverse": "invoices"},
+          "periodStart": "date",
+          "planFee": "money",
+          "extraCharges": "money=0",
+          "total": "money=0",
+          "dueDate": "date",
+          "sentAt": "datetime?",
+          "paidAt": "datetime?",
+          "overdueAt": "datetime?",
+          "voidReason": "text?"
+        },
+        "system": ["number", "total", "sentAt", "paidAt", "overdueAt"],
+        "numbering": {"field": "number", "prefix": "INV-", "pad": 4, "start": 1},
+        "hooks": {"afterWrite": [{"set": {"total": {"add": ["$row.planFee", "$row.extraCharges"]}}}]},
+        "api": {"list": "MEMBER|COMPANY_ADMIN|MANAGER|ADMIN", "detail": "MEMBER|COMPANY_ADMIN|MANAGER|ADMIN", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["number", "member", "company", "periodStart", "total", "dueDate"], "form": ["member", "company", "periodStart", "planFee", "extraCharges", "dueDate"], "search": ["number"], "dateField": "periodStart"}
+      },
+      {
+        "model": "CreditPurchase",
+        "label": ["credits", "purchasedAt"],
+        "fields": {"member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "creditPurchases"}, "company": {"relation": "Company", "onDelete": "SetNull", "optional": true, "inverse": "creditPurchases"}, "credits": "int", "pricePerCredit": "money=200", "amount": "money=0", "purchasedAt": "datetime=now", "invoice": {
+          "relation": "Invoice",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "creditPurchases"
+        }},
+        "system": ["pricePerCredit", "amount", "purchasedAt", "invoice"],
+        "invariants": [{"test": {"$row.credits": {"gte": 1}}, "message": "Buy at least 1 credit"}],
+        "hooks": {"afterWrite": [{"set": {"amount": {"mul": ["$row.credits", "$row.pricePerCredit"]}}}]},
+        "api": {"list": "MEMBER|COMPANY_ADMIN|MANAGER|ADMIN", "detail": "MEMBER|COMPANY_ADMIN|MANAGER|ADMIN", "create": "MANAGER|ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["member", "company", "credits", "pricePerCredit", "amount", "purchasedAt", "invoice"],
+          "form": ["member", "company", "credits"],
+          "dateField": "purchasedAt"
+        }
+      },
+      {
+        "model": "CreditLedger",
+        "label": ["reason", "createdAt"],
+        "fields": {"member": {"relation": "MemberProfile", "onDelete": "Restrict", "optional": true, "inverse": "ledger"}, "company": {"relation": "Company", "onDelete": "SetNull", "optional": true, "inverse": "ledger"}, "booking": {"relation": "Booking", "onDelete": "SetNull", "optional": true, "inverse": "ledger"}, "delta": "int=0", "reason": {
+          "values": ["BOOKING", "REFUND", "PURCHASE", "MONTHLY_RESET"],
+          "default": "BOOKING"
+        }},
+        "system": ["member", "company", "booking", "delta", "reason"]
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "work-sans", "mode": "light", "radius": "sm"},
+    "brand": {"name": "DeskCredit", "tagline": "Book the hour. Spend the credit.", "logoIcon": "Armchair"},
+    "design": {
+      "colors": {"background": "#F7F4EE", "foreground": "#333638", "primary": "#2E5A45", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#ECE6D9", "mutedForeground": "#5E605F", "accent": "#8A6A3F", "border": "#D9D0BD", "dark": {
+        "background": "#1B1F1D",
+        "foreground": "#EDE9DF",
+        "primary": "#8FC4A6",
+        "primaryForeground": "#12201A",
+        "card": "#242925",
+        "muted": "#2D332F",
+        "mutedForeground": "#B5B7AE",
+        "accent": "#D2B48C",
+        "border": "#3C433E"
+      }},
+      "typography": {"heading": "crimson-pro", "body": "work-sans", "headingWeight": 500, "headingCase": "normal", "headingTracking": "tight", "labels": "normal"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "deep"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"floatCard": "bg-card border border-border rounded-md shadow-xl", "floatCardQuiet": "bg-card border border-border rounded-md shadow-md", "lightHeadline": "font-light tracking-tight text-foreground text-title", "displayLight": "font-light tracking-tight text-foreground text-display", "figureLine": "font-light tabular-nums tracking-tight text-foreground", "labelPlate": "text-xs text-muted-foreground border border-border rounded px-1.5 py-0.5", "ruledRow": "border-b border-border py-3 flex items-center justify-between", "inkBand": "bg-foreground text-background", "tintBand": "bg-muted text-foreground", "dashedDrop": "border border-dashed border-primary/50 rounded-md p-6 text-muted-foreground", "codeChip": "font-mono text-sm bg-muted text-foreground rounded px-1.5 py-0.5", "quietLink": "text-primary hover:underline underline-offset-4"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-light tracking-tight text-foreground",
+          "lead": "text-muted-foreground font-light"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm text-foreground",
+          "control": "bg-background border border-border"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border border-border shadow-lg",
+          "title": "font-light text-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "text-xs font-light border border-border"}},
+        "dataTable": {"variant": "lined", "parts": {"head": "text-xs text-muted-foreground font-normal", "cell": "tabular-nums"}},
+        "tabs": {"variant": "pills"},
+        "calendar": {"variant": "year", "parts": {
+          "day": "border border-border text-foreground",
+          "header": "font-medium text-foreground"
+        }},
+        "schedule": {"variant": "agenda", "parts": {
+          "day": "border-b border-border font-medium text-foreground",
+          "event": "bg-primary text-primary-foreground"
+        }},
+        "chart": {"variant": "card", "parts": {
+          "root": "bg-card border border-border shadow-lg",
+          "title": "font-medium text-foreground"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-light tabular-nums tracking-tight text-foreground",
+          "label": "text-xs text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-light tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted border border-border",
+          "card": "bg-card border border-border shadow-md"
+        }},
+        "gantt": {"variant": "table", "parts": {"bar": "bg-primary", "row": "border-b border-border"}},
+        "notificationCenter": {"variant": "feed", "parts": {
+          "item": "bg-card border border-border shadow-md",
+          "time": "text-xs tabular-nums text-muted-foreground"
+        }},
+        "filters": {"variant": "bar"}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-6 md:px-8", "narrow": "max-w-3xl mx-auto px-6"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {
+      "MEMBER": "member-home",
+      "COMPANY_ADMIN": "company-home",
+      "MANAGER": "manager-dashboard",
+      "ADMIN": "manager-dashboard",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 md:px-8 h-14 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "mobileNav", "label": "Menu", "notes": [{"label": "Bookable 8:00 to 20:00"}]},
+                {"el": "brand", "variant": "name"}
+              ]},
+              {"el": "navLinks", "variant": "plain", "class": "text-sm", "label": "Site", "links": [
+                {"label": "Plans", "to": "pricing"},
+                {"label": "Become a member", "to": "join"}
+              ]},
+              {"el": "div", "class": "flex justify-end", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border bg-muted", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 md:px-8 py-12 grid gap-10 md:grid-cols-[2fr_3fr]", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-sm text-muted-foreground max-w-xs", "text": "An independent coworking space where desks and meeting rooms are booked by the hour with your membership credits."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Membership", "lines": [
+                  {"label": "Plans", "to": "pricing"},
+                  {"label": "Become a member", "to": "join"}
+                ]},
+                {"title": "Members", "lines": [
+                  {"label": "Sign in", "to": "login", "when": "signedOut"},
+                  {"label": "My credits", "to": "member-home", "roles": "MEMBER"},
+                  {"label": "My company", "to": "company-home", "roles": "COMPANY_ADMIN"}
+                ]},
+                {"title": "The day", "lines": [{"label": "Bookable 8:00 to 20:00"}, {"label": "Credits reset on the 1st"}]}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 md:px-8 py-4 border-t border-border", "children": [{"el": "smallPrint", "variant": "inline"}]}
+          ]}
+        ]
+      }},
+      "member": {"layout": "account", "access": "MEMBER", "basePath": "/my", "home": "member-home", "menu": "member", "chrome": {
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Member menu", "class": "border-r border-border", "children": [
+            {"el": "div", "class": "px-4 pt-5 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "name", "label": "Member"}]},
+            {"el": "navLinks", "variant": "list", "menu": "member", "label": "Member pages", "class": "px-2 py-4 flex-1"},
+            {"el": "div", "class": "px-4 py-4 border-t border-border flex items-center gap-3", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 px-4 h-14 border-b border-border bg-background", "children": [
+            {"el": "mobileNav", "menu": "member", "label": "Menu"},
+            {"el": "brand", "variant": "name"},
+            {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 md:px-8 py-5 flex flex-col md:flex-row md:items-center md:justify-between gap-3 text-sm text-muted-foreground", "children": [
+            {"el": "p", "text": "Open 8:00 to 20:00. Credits reset on the 1st of every month."},
+            {"el": "footerLinks", "variant": "inline", "columns": [
+              {"title": "Member", "lines": [
+                {"label": "Book a space", "to": "member-book"},
+                {"label": "Buy credits", "to": "member-credits"},
+                {"label": "Invoices", "to": "member-invoices"}
+              ]}
+            ]},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "company": {"layout": "account", "access": "COMPANY_ADMIN", "basePath": "/company", "home": "company-home", "menu": "company", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh] py-8",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Company", "class": "border-r border-border", "children": [
+            {"el": "div", "class": "px-4 pt-5 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "name", "label": "Company"}]},
+            {"el": "navLinks", "variant": "list", "menu": "company", "label": "Company", "class": "px-2 py-4 flex-1"},
+            {"el": "div", "class": "px-4 py-4 border-t border-border flex items-center justify-between gap-2", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden bg-background border-b border-border", "children": [
+            {"el": "div", "class": "flex items-center justify-between px-4 h-14", "children": [
+              {"el": "mobileNav", "menu": "company", "side": "left", "theme": true},
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 md:px-8 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground", "children": [
+            {"el": "p", "text": "Shared credits reset on the 1st of each month. Unused credits do not roll over."},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "console": {"layout": "console", "access": "MANAGER|ADMIN", "basePath": "/manage", "home": "manager-dashboard", "menu": "console", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "px-0 py-6 md:py-8",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Space console", "class": "border-r border-border bg-card", "children": [
+            {"el": "div", "class": "px-4 pt-5 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "name", "label": "Console"}]},
+            {"el": "navLinks", "variant": "list", "menu": "console", "label": "Console menu", "class": "px-2 py-3 text-sm"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 border-t border-border px-4 py-3", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"},
+              {"el": "bell"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between border-b border-border bg-background px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "console", "label": "Menu", "theme": true},
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 md:px-8 py-3 text-xs text-muted-foreground flex items-center justify-between", "children": [
+            {"el": "span", "text": "Open 8:00 to 20:00 · twelve hour slots a day"},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "Plans", "page": "pricing"}], "notifications": {"roles": "MEMBER", "page": "member-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "KeyRound"}],
+      "byRole": {
+        "MEMBER": [
+          {"label": "My credits", "page": "member-home", "icon": "Coins"},
+          {"label": "Book a space", "page": "member-book", "icon": "CalendarPlus"},
+          {"label": "My invoices", "page": "member-invoices", "icon": "Receipt"},
+          {"label": "Profile", "page": "member-profile", "icon": "IdCard"}
+        ],
+        "COMPANY_ADMIN": [
+          {"label": "My company", "page": "company-home", "icon": "Building2"},
+          {"label": "Team bookings", "page": "company-bookings", "icon": "CalendarCheck"},
+          {"label": "Company invoices", "page": "company-invoices", "icon": "Receipt"}
+        ],
+        "MANAGER": [
+          {"label": "Space overview", "page": "manager-dashboard", "icon": "LayoutGrid"},
+          {"label": "Today's calendar", "page": "manage-calendar", "icon": "CalendarDays"},
+          {"label": "Invoices", "page": "manage-invoices", "icon": "Receipt"}
+        ],
+        "ADMIN": [
+          {"label": "Space overview", "page": "manager-dashboard", "icon": "LayoutGrid"},
+          {"label": "Members", "page": "manage-members", "icon": "Users"},
+          {"label": "Invoices", "page": "manage-invoices", "icon": "Receipt"}
+        ]
+      }
+    }},
+    "footer": {"note": "© DeskCredit coworking", "about": "Desks and meeting rooms by the hour, paid with your membership credits.", "columns": [
+      {"title": "Space", "links": [
+        {"label": "Plans", "page": "pricing"},
+        {"label": "Sign in", "page": "login"},
+        {"label": "Become a member", "page": "join"}
+      ]}
+    ]},
+    "menus": {
+      "member": [
+        {"label": "Book", "items": [
+          {"label": "My credits", "page": "member-home", "icon": "Coins"},
+          {"label": "Day calendar", "page": "member-calendar", "icon": "CalendarDays"},
+          {"label": "Book a space", "page": "member-book", "icon": "CalendarPlus"},
+          {"label": "My bookings", "page": "member-bookings", "icon": "CalendarCheck"}
+        ]},
+        {"label": "Billing", "items": [
+          {"label": "Buy credits", "page": "member-credits", "icon": "CirclePlus"},
+          {"label": "Invoices", "page": "member-invoices", "icon": "Receipt"}
+        ]},
+        {"label": "Me", "items": [
+          {"label": "Notifications", "page": "member-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "member-profile", "icon": "IdCard"}
+        ]}
+      ],
+      "company": [
+        {"label": "Team", "items": [
+          {"label": "My company", "page": "company-home", "icon": "Building2"},
+          {"label": "People", "page": "company-people", "icon": "Users"},
+          {"label": "Day calendar", "page": "company-calendar", "icon": "CalendarDays"},
+          {"label": "Book a space", "page": "company-book", "icon": "CalendarPlus"},
+          {"label": "Team bookings", "page": "company-bookings", "icon": "CalendarCheck"}
+        ]},
+        {"label": "Billing", "items": [
+          {"label": "Buy shared credits", "page": "company-credits", "icon": "CirclePlus"},
+          {"label": "Invoices", "page": "company-invoices", "icon": "Receipt"},
+          {"label": "Notifications", "page": "company-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "console": [
+        {"label": "Today", "items": [
+          {"label": "Space overview", "page": "manager-dashboard", "icon": "LayoutGrid"},
+          {"label": "Day calendar", "page": "manage-calendar", "icon": "CalendarDays"},
+          {"label": "Bookings", "page": "manage-bookings", "icon": "CalendarCheck", "badge": {"entity": "Booking", "states": ["CONFIRMED"]}}
+        ]},
+        {"label": "People", "items": [
+          {"label": "Members", "page": "manage-members", "icon": "Users"},
+          {"label": "Memberships", "page": "manage-memberships", "icon": "IdCard"},
+          {"label": "Companies", "page": "manage-companies", "icon": "Building2"}
+        ]},
+        {"label": "Space", "items": [
+          {"label": "Desks and rooms", "page": "manage-resources", "icon": "Armchair"},
+          {"label": "Plans", "page": "manage-plans", "icon": "Layers"}
+        ]},
+        {"label": "Money", "items": [
+          {"label": "Invoices", "page": "manage-invoices", "icon": "Receipt", "badge": {"entity": "Invoice", "states": ["DRAFT", "OVERDUE"]}},
+          {"label": "Monthly billing", "page": "manage-billing", "icon": "CalendarClock"},
+          {"label": "Weekly report", "page": "manage-report", "icon": "ChartColumn"},
+          {"label": "Notifications", "page": "manage-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Plan": {"name": "Plan", "plural": "Plans", "icon": "Layers"}, "MemberProfile": {"name": "Member", "plural": "Members", "icon": "User"}, "Membership": {"name": "Membership", "plural": "Memberships", "icon": "IdCard"}, "Resource": {"name": "Desk or room", "plural": "Desks and rooms", "icon": "Armchair"}, "Booking": {"name": "Booking", "plural": "Bookings", "icon": "CalendarCheck"}, "Invoice": {"name": "Invoice", "plural": "Invoices", "icon": "Receipt"}, "Company": {"name": "Company", "plural": "Companies", "icon": "Building2"}, "CreditPurchase": {
+        "name": "Extra credit purchase",
+        "plural": "Extra credit purchases",
+        "icon": "Coins"
+      }},
+      "states": {
+        "bookingFlow": {"CONFIRMED": {"text": "Confirmed", "tone": "success", "icon": "CalendarCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "CalendarX"}, "COMPLETED": {"text": "Completed", "tone": "info", "icon": "CircleCheck"}, "NO_SHOW": {"text": "No-show", "tone": "danger", "icon": "UserX"}},
+        "invoiceFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "FilePen"}, "SENT": {"text": "Sent", "tone": "info", "icon": "Send"}, "PAID": {"text": "Paid", "tone": "success", "icon": "BadgeCheck"}, "OVERDUE": {"text": "Overdue", "tone": "danger", "icon": "AlarmClock"}, "VOID": {"text": "Void", "tone": "muted", "icon": "Ban"}},
+        "membershipFlow": {"ACTIVE": {"text": "Active", "tone": "success", "icon": "CircleCheck"}, "PAUSED": {"text": "Paused", "tone": "warning", "icon": "Pause"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "CircleX"}}
+      },
+      "enums": {"Resource.type": {
+        "HOT_DESK": {"text": "Hot desk", "icon": "Armchair"},
+        "PRIVATE_OFFICE": {"text": "Private office", "icon": "DoorClosed"},
+        "MEETING_ROOM_4": {"text": "Meeting room (4)", "icon": "Users"},
+        "MEETING_ROOM_8": {"text": "Meeting room (8)", "icon": "Users"},
+        "MEETING_ROOM_12": {"text": "Meeting room (12)", "icon": "Presentation"}
+      }},
+      "fields": {"Plan.monthlyPrice": "Monthly price", "Resource.creditsPerHour": "Credits per hour", "Membership.creditsRemaining": "Credits left this month", "Company.sharedCreditsRemaining": "Shared credits left"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "DeskCredit", "layout": "full", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "default", "children": [
+          {"el": "div", "class": "space-y-10", "children": [
+            {"el": "use", "view": "dayStrip"},
+            {"el": "dl", "class": "grid grid-cols-2 md:grid-cols-4 border-t border-border", "children": [
+              {"el": "div", "class": "py-6 pr-6 border-b md:border-b-0 md:border-r border-border", "children": [
+                {"el": "dt", "class": "text-sm text-muted-foreground", "text": "Bookable hours a day"},
+                {"el": "dd", "class": "@figureLine text-display", "children": [
+                  "12",
+                  {"el": "small", "class": "text-base text-muted-foreground ml-1", "text": "h"}
+                ]}
+              ]},
+              {"el": "div", "class": "py-6 md:px-6 border-b md:border-b-0 md:border-r border-border", "children": [
+                {"el": "dt", "class": "text-sm text-muted-foreground", "text": "Plans on offer"},
+                {"el": "dd", "class": "@figureLine text-display", "children": [{"el": "stat", "source": {"entity": "Plan", "public": true}}]}
+              ]},
+              {"el": "div", "class": "py-6 pr-6 md:px-6 md:border-r border-border", "children": [
+                {"el": "dt", "class": "text-sm text-muted-foreground", "text": "Plans with a monthly allowance"},
+                {"el": "dd", "class": "@figureLine text-display", "children": [
+                  {"el": "stat", "source": {"entity": "Plan", "public": true, "filter": {"where": {"unlimited": false}}}, "metric": "total"},
+                  {"el": "small", "class": "text-base text-muted-foreground ml-1", "text": "plans"}
+                ]}
+              ]},
+              {"el": "div", "class": "py-6 md:pl-6", "children": [
+                {"el": "dt", "class": "text-sm text-muted-foreground", "text": "Each extra credit"},
+                {"el": "dd", "class": "@figureLine text-display", "text": "$2.00"}
+              ]}
+            ]},
+            {"el": "p", "class": "text-lede text-muted-foreground max-w-2xl", "text": "One credit buys time at a desk or in a room, by the hour, between 8:00 and 20:00. Your membership tops you up on the 1st of every month."}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "default", "children": [
+          {"el": "div", "class": "grid gap-10 md:grid-cols-[1fr_2fr]", "children": [
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "@lightHeadline", "text": "What the hour costs"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Every desk and room carries its own credits-per-hour rate. You see the exact cost against your balance before you confirm."}
+            ]},
+            {"el": "ul", "class": "border-t border-border", "children": [
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "span", "class": "flex items-center gap-3", "children": [{"el": "icon", "icon": "Armchair"}, "Hot desk"]},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "the lightest rate, for a few focused hours"}
+              ]},
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "span", "class": "flex items-center gap-3", "children": [{"el": "icon", "icon": "DoorClosed"}, "Private office"]},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "a door that closes, for calls and deep work"}
+              ]},
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "span", "class": "flex items-center gap-3", "children": [{"el": "icon", "icon": "Users"}, "Meeting rooms for 4 or 8"]},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "a screen and a table for the team"}
+              ]},
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "span", "class": "flex items-center gap-3", "children": [{"el": "icon", "icon": "Presentation"}, "Meeting room for 12"]},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "the biggest room, at the highest rate"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "default", "children": [
+          {"el": "h2", "class": "@lightHeadline mb-8", "text": "How a month of credits runs"},
+          {"el": "ol", "class": "grid gap-8 md:grid-cols-4", "children": [
+            {"el": "li", "class": "space-y-2 border-t-2 border-primary pt-4", "children": [
+              {"el": "p", "class": "font-mono text-sm text-muted-foreground", "text": "1st"},
+              {"el": "p", "class": "font-medium", "text": "Your allowance arrives"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Credits reset each month. Unused ones expire rather than roll over."}
+            ]},
+            {"el": "li", "class": "space-y-2 border-t-2 border-primary pt-4", "children": [
+              {"el": "p", "class": "font-mono text-sm text-muted-foreground", "text": "any day"},
+              {"el": "p", "class": "font-medium", "text": "Book by the hour"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Pick a desk or room and the hours. The cost is rate times hours, taken from your balance."}
+            ]},
+            {"el": "li", "class": "space-y-2 border-t-2 border-border pt-4", "children": [
+              {"el": "p", "class": "font-mono text-sm text-muted-foreground", "text": "2 h before"},
+              {"el": "p", "class": "font-medium", "text": "Change of plans"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Cancel more than two hours ahead and every credit comes back. Later, or not turning up, forfeits them."}
+            ]},
+            {"el": "li", "class": "space-y-2 border-t-2 border-accent pt-4", "children": [
+              {"el": "p", "class": "font-mono text-sm text-muted-foreground", "text": "running low"},
+              {"el": "p", "class": "font-medium", "text": "Buy extra credits"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "$2.00 each, added at once and billed on your next monthly invoice."}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "default", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-6 mb-6", "children": [
+            {"el": "h2", "class": "@lightHeadline", "text": "Plans"},
+            {"el": "a", "to": "pricing", "class": "@quietLink text-sm", "text": "Compare every plan"}
+          ]},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "border-t border-border",
+            "source": {"entity": "Plan", "public": true, "sort": "monthlyPrice:asc", "limit": 3},
+            "as": "p",
+            "empty": [
+              {"el": "p", "class": "py-6 text-muted-foreground", "text": "Plans are being set for the new season. Ask at the front desk, or join now and pick one when they're out."}
+            ],
+            "children": [
+              {"el": "li", "class": "@ruledRow py-5", "children": [
+                {"el": "span", "class": "text-lg", "text": "{$p.name}"},
+                {"el": "span", "class": "text-sm text-muted-foreground tabular-nums", "when": {"$p.unlimited": true}, "text": "Unlimited credits"},
+                {"el": "span", "class": "text-sm text-muted-foreground tabular-nums", "when": {"$p.unlimited": false}, "text": "{$p.monthlyCredits} credits a month"},
+                {"el": "span", "class": "@figureLine text-2xl", "text": "{money:$p.monthlyPrice}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "md", "width": "default", "children": [
+          {"el": "div", "class": "flex flex-col md:flex-row md:items-center justify-between gap-6", "children": [
+            {"el": "p", "class": "text-lede", "text": "Already a member? Your balance and bookings are a sign-in away."},
+            {"el": "div", "class": "flex items-center gap-6", "children": [
+              {"el": "a", "to": "login", "class": "@quietLink", "text": "Sign in"},
+              {"el": "a", "to": "join", "class": "bg-primary text-primary-foreground px-5 py-2.5 rounded-sm", "text": "Become a member"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "pricing", "surface": "site", "path": "/plans", "title": "Plans", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Plans", "lead": "Each plan is a monthly fee and an allowance of credits. One credit is time at a desk or in a room; the rate depends on which."},
+        {
+          "el": "each",
+          "tag": "ul",
+          "class": "border-t border-border mt-8",
+          "source": {"entity": "Plan", "public": true, "sort": "monthlyPrice:asc", "limit": 50},
+          "as": "p",
+          "empty": [
+            {"el": "emptyState", "icon": "Layers", "title": "No plans on sale right now", "text": "New plans are on their way. Create your account now and the space manager will set you up on one.", "action": {"label": "Become a member", "to": "join"}}
+          ],
+          "children": [
+            {"el": "li", "class": "grid grid-cols-[1fr_auto] md:grid-cols-[2fr_2fr_1fr] items-baseline gap-4 border-b border-border py-8", "children": [
+              {"el": "h2", "class": "@lightHeadline", "text": "{$p.name}"},
+              {"el": "p", "class": "hidden md:block text-muted-foreground tabular-nums", "when": {"$p.unlimited": true}, "text": "Book as many hours as the day holds"},
+              {"el": "p", "class": "hidden md:block text-muted-foreground tabular-nums", "when": {"$p.unlimited": false}, "children": [
+                {"el": "span", "class": "@figureLine text-2xl", "text": "{$p.monthlyCredits}"},
+                {"el": "small", "class": "ml-1", "text": "credits a month"}
+              ]},
+              {"el": "p", "class": "text-right", "children": [
+                {"el": "span", "class": "@figureLine text-display", "text": "{money:$p.monthlyPrice}"},
+                {"el": "small", "class": "text-muted-foreground ml-1", "text": "/ month"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "@tintBand mt-16 rounded-md p-8 grid gap-8 md:grid-cols-[1fr_2fr]", "children": [
+          {"el": "h2", "class": "@lightHeadline", "text": "The small print, plainly"},
+          {"el": "ul", "class": "space-y-3 text-sm", "children": [
+            {"el": "li", "text": "Credits reset on the 1st of each month. Anything unused expires."},
+            {"el": "li", "text": "Bookings run between 8:00 and 20:00, and a booking needs enough credits to cover its hours."},
+            {"el": "li", "text": "Cancel more than two hours ahead for a full refund; later cancellations and no-shows forfeit the credits."},
+            {"el": "li", "text": "Short on credits? Extra ones are $2.00 each, billed on your next invoice."},
+            {"el": "li", "text": "Teams can share one pool of credits under a company account, with one invoice a month."}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-10 mb-16 flex items-center gap-6", "children": [
+          {"el": "a", "to": "join", "class": "bg-primary text-primary-foreground px-5 py-2.5 rounded-sm", "text": "Become a member"},
+          {"el": "a", "to": "login", "class": "@quietLink", "text": "I already have an account"}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2", "children": [
+          {"el": "section", "class": "@inkBand p-10 md:p-16 flex flex-col justify-between gap-12", "children": [
+            {"el": "a", "to": "home", "class": "text-sm tracking-wide", "text": "DeskCredit"},
+            {"el": "p", "class": "font-light tracking-tight text-display leading-none", "children": ["Book the hour.", {"el": "br"}, "Spend the credit."]},
+            {"el": "p", "class": "text-sm opacity-70 tabular-nums", "text": "8:00 — 20:00 · twelve hours a day"}
+          ]},
+          {"el": "section", "class": "flex items-center justify-center p-8 md:p-16 bg-background", "children": [
+            {"el": "div", "class": "w-full max-w-sm space-y-8", "children": [
+              {"el": "use", "view": "dayStrip"},
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h1", "class": "@lightHeadline", "text": "Welcome back"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Sign in to see your credits, book a desk or room, and check your invoices."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "space-y-4", "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "w-full bg-primary text-primary-foreground py-2.5 rounded-sm", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "Not a member yet? ",
+                {"el": "a", "to": "join", "class": "@quietLink", "text": "Become one"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Become a member", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-[2fr_3fr]", "children": [
+          {"el": "section", "class": "@tintBand p-10 md:p-16 flex flex-col justify-between gap-12", "children": [
+            {"el": "a", "to": "home", "class": "text-sm tracking-wide", "text": "DeskCredit"},
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "p", "class": "@displayLight leading-none", "text": "Your first hour starts here."},
+              {"el": "ol", "class": "space-y-3 text-sm text-muted-foreground", "children": [
+                {"el": "li", "text": "1 — Create your account."},
+                {"el": "li", "text": "2 — The space manager puts you on a plan and your credits arrive."},
+                {"el": "li", "text": "3 — Book desks and rooms by the hour, 8:00 to 20:00."}
+              ]}
+            ]},
+            {"el": "a", "to": "pricing", "class": "@quietLink text-sm", "text": "Compare the plans first"}
+          ]},
+          {"el": "section", "class": "flex items-center justify-center p-8 md:p-16 bg-background", "children": [
+            {"el": "div", "class": "w-full max-w-md space-y-8", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h1", "class": "@lightHeadline", "text": "Become a member"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Tell us who you are. Add your company if you work for one; your team admin can link you to its shared credits later."}
+              ]},
+              {"el": "form", "action": {"auth": "register"}, "submit": "Create my account"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "login", "class": "@quietLink", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "member-home", "surface": "member", "path": "/my", "title": "My credits and bookings", "roles": "MEMBER", "layout": "wide", "class": "py-8 space-y-10", "view": [
+        {"el": "use", "view": "dayStrip"},
+        {"el": "pageHeader", "title": "Your month at the space", "lead": "Each credit buys one hour of a desk; rooms cost more per hour.", "actions": [
+          {"label": "Book a space", "to": "member-book", "icon": "CalendarPlus"},
+          {"label": "Day calendar", "to": "member-calendar", "icon": "CalendarDays", "variant": "outline"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Membership", "filter": {"state": ["ACTIVE", "PAUSED"]}, "sort": "startDate:desc", "limit": 1},
+          "as": "m",
+          "live": 30,
+          "tag": "section",
+          "class": "grid md:grid-cols-[1fr_auto] gap-6 items-end border-b border-border pb-8",
+          "empty": [
+            {"el": "emptyState", "icon": "IdCard", "title": "You don't have a membership yet", "text": "Ask the space manager to put you on a plan, then your monthly credits will show here.", "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Credits left this month"},
+              {"el": "p", "class": "flex items-baseline gap-2", "children": [
+                {"el": "span", "class": "@displayLight tabular-nums", "text": "{number:$m.creditsRemaining}"},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "credits"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "{$m.plan} plan · unused credits expire at the end of the month"},
+              {"el": "div", "class": "mt-3", "children": [{"el": "status", "value": "$m.state", "audience": "customer"}]}
+            ]},
+            {"el": "div", "class": "flex flex-col items-start gap-3", "children": [
+              {"el": "use", "view": "passPunch"},
+              {"el": "a", "to": "member-credits", "class": "@quietLink text-sm", "text": "Running low? Buy extra credits"}
+            ]}
+          ]
+        },
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Bookings ahead", "entity": "Booking", "state": ["CONFIRMED"], "to": {"page": "member-bookings"}},
+          {"label": "Extra credits bought, 30 days", "entity": "CreditPurchase", "metric": "sum.credits", "period": "30d"},
+          {"label": "Invoices to pay", "entity": "Invoice", "state": ["SENT", "OVERDUE"], "to": {"page": "member-invoices"}}
+        ]},
+        {"el": "div", "class": "grid lg:grid-cols-[2fr_1fr] gap-10", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@lightHeadline mb-3", "text": "Coming up"},
+            {
+              "el": "each",
+              "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}, "sort": "startsAt:asc", "limit": 6},
+              "as": "b",
+              "live": 30,
+              "tag": "ul",
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarPlus", "title": "Nothing booked", "text": "Pick a free hour on the day calendar or book a desk straight away.", "action": {"label": "Book a space", "to": "member-book"}}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "a", "to": {"page": "member-booking", "params": {"id": "$b.id"}}, "class": "flex-1 flex items-center gap-4 hover:text-primary", "children": [
+                    {"el": "time", "class": "tabular-nums w-28 text-sm", "text": "{weekday:$b.startsAt} {time:$b.startsAt}"},
+                    {"el": "span", "class": "flex-1", "text": "{$b.resource}"},
+                    {"el": "span", "class": "@codeChip tabular-nums", "text": "until {time:$b.endsAt}"},
+                    {"el": "span", "class": "tabular-nums text-sm text-muted-foreground w-20 text-right", "text": "{plural:$b.creditsCharged|# credit|# credits}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "space-y-4", "children": [
+            {"el": "h2", "class": "@lightHeadline mb-3", "text": "Latest invoice"},
+            {
+              "el": "each",
+              "source": {"entity": "Invoice", "sort": "periodStart:desc", "limit": 1},
+              "as": "i",
+              "tag": "div",
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Your first invoice arrives on the 1st after you join."}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "member-invoice", "params": {"id": "$i.id"}}, "class": "@floatCardQuiet block p-5 space-y-2 hover:border-primary", "children": [
+                  {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{month:$i.periodStart}"},
+                  {"el": "span", "class": "block @figureLine text-3xl", "text": "{money:$i.total}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground", "text": "Due {date:$i.dueDate}"}
+                ]},
+                {"el": "div", "class": "mt-3", "children": [{"el": "status", "value": "$i.state", "audience": "customer"}]}
+              ]
+            },
+            {"el": "a", "to": "member-invoices", "class": "@quietLink text-sm", "text": "All invoices"}
+          ]}
+        ]}
+      ]},
+      {"id": "member-calendar", "surface": "member", "path": "/my/calendar", "title": "Day calendar", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Day calendar", "lead": "Every desk and room from 8:00 to 20:00. Find a free hour, then book it.", "actions": [{"label": "Book a space", "to": "member-book", "icon": "CalendarPlus"}]},
+        {"el": "schedule", "variant": "grid", "view": "day", "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "COMPLETED"]}}, "start": "startsAt", "end": "endsAt", "resource": "resource", "laneSource": {"entity": "Resource", "filter": {"where": {"active": true}}}, "laneTitle": "name", "open": 8, "close": 20, "skip": ["CANCELLED"], "as": "b", "title": "Taken", "subtitle": "{time:$b.startsAt} – {time:$b.endsAt}", "live": 30},
+        {"el": "p", "class": "text-sm text-muted-foreground mt-4", "children": [
+          "Empty hours are free. Bookings run on the hour and end by 20:00. ",
+          {"el": "a", "to": "member-book", "class": "@quietLink", "text": "Start a booking"}
+        ]}
+      ]},
+      {"id": "member-book", "surface": "member", "path": "/my/book", "title": "Book a desk or room", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Book a desk or room", "lead": "Open 8:00 to 20:00. A booking costs the room's credits per hour times the hours you take."},
+        {"el": "use", "view": "dayStrip"},
+        {"el": "form", "action": {"procedure": "book"}, "onDone": {"to": "member-bookings"}, "class": "mt-8 grid gap-10", "children": [
+          {"el": "section", "class": "grid md:grid-cols-3 gap-6 border-b border-border pb-8", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@lightHeadline", "text": "Where"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Each desk and room shows its credits per hour."}
+            ]},
+            {"el": "div", "class": "md:col-span-2 grid sm:grid-cols-2 gap-3", "children": [
+              {"el": "choice", "name": "resource", "as": "r", "source": {"entity": "Resource", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 50}, "option": {
+                "class": "@floatCardQuiet p-4 aria-checked:border-primary aria-checked:bg-muted",
+                "children": [
+                  {"el": "strong", "text": "{$r.name}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$r.type} · seats {$r.capacity}"},
+                  {"el": "p", "class": "@figureLine text-sm", "text": "{$r.creditsPerHour} credits / h"}
+                ]
+              }}
+            ]}
+          ]},
+          {"el": "section", "class": "grid md:grid-cols-3 gap-6 border-b border-border pb-8", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@lightHeadline", "text": "When"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "The day, the hour you arrive and how many hours you stay."}
+            ]},
+            {"el": "div", "class": "md:col-span-2 grid sm:grid-cols-3 gap-4", "children": [
+              {"el": "field", "name": "day", "label": "Day"},
+              {"el": "field", "name": "startHour", "label": "Start hour", "hint": "8 to 19"},
+              {"el": "field", "name": "hours", "label": "Hours"}
+            ]}
+          ]},
+          {"el": "section", "class": "grid md:grid-cols-3 gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@lightHeadline", "text": "Credits"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Your balance this month. If it is too low, the booking is refused."}
+            ]},
+            {"el": "div", "class": "md:col-span-2 grid gap-4", "children": [
+              {"el": "each", "tag": "div", "source": {"entity": "Membership", "limit": 1}, "as": "m", "children": [
+                {"el": "p", "class": "@figureLine text-title", "text": "{$m.creditsRemaining} credits left"}
+              ]},
+              {"el": "a", "to": "member-credits", "class": "@quietLink text-sm", "text": "Short on credits? Buy extra at $2.00 each"},
+              {"el": "error"},
+              {"el": "div", "children": [
+                {"el": "button", "action": "submit", "text": "Confirm booking", "pendingText": "Booking…"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Credits come off your balance now; cancel more than 2 hours ahead for a full refund."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "member-bookings", "surface": "member", "path": "/my/bookings", "title": "My bookings", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My bookings", "actions": [{"label": "Book a space", "to": "member-book", "icon": "CalendarPlus"}]},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "upcoming", "label": "Confirmed", "count": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}, "sort": "startsAt:asc", "limit": 50},
+              "as": "b",
+              "live": 30,
+              "children": [
+                {"el": "div", "class": "@ruledRow gap-4", "children": [
+                  {"el": "a", "to": {"page": "member-booking", "params": {"id": "$b.id"}}, "class": "flex-1", "children": [
+                    {"el": "strong", "text": "{$b.resource}"},
+                    {"el": "span", "class": "block text-sm text-muted-foreground tabular-nums", "text": "{date:$b.startsAt} · {time:$b.startsAt}–{time:$b.endsAt}"}
+                  ]},
+                  {"el": "span", "class": "tabular-nums text-sm", "text": "{$b.creditsCharged} cr"},
+                  {"el": "button", "action": {"transition": "bookingFlow.cancel", "record": "$b"}, "text": "Cancel"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarPlus", "title": "Nothing booked ahead", "text": "Pick a desk or room for the hours you need.", "action": {"label": "Book a space", "to": "member-book"}}
+              ]
+            }
+          ]},
+          {"id": "all", "label": "All", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Booking", "sort": "startsAt:desc", "limit": 100},
+              "as": "b",
+              "columns": [
+                {"label": "Desk or room", "value": "{$b.resource}"},
+                {"label": "Day", "value": "{date:$b.startsAt}"},
+                {"label": "Hours", "value": "{time:$b.startsAt}–{time:$b.endsAt}", "hide": "sm"},
+                {"label": "Credits", "value": "{$b.creditsCharged}", "align": "end"},
+                {"label": "Status", "status": "$b.state"}
+              ],
+              "to": {"page": "member-booking", "params": {"id": "$b.id"}},
+              "empty": "No bookings yet — book a desk or room to get started."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "member-booking", "surface": "member", "path": "/my/bookings/[id]", "title": "{$page.b.resource}", "roles": "MEMBER", "layout": "wide", "class": "py-8", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}, "live": 30}}, "view": [
+        {"el": "pageHeader", "back": {"to": "member-bookings", "label": "My bookings"}, "title": "{$page.b.resource}", "lead": "{weekday:$page.b.startsAt} {date:$page.b.startsAt}, {time:$page.b.startsAt} to {time:$page.b.endsAt}"},
+        {"el": "div", "class": "grid lg:grid-cols-[2fr_1fr] gap-10 mt-6", "children": [
+          {"el": "div", "class": "space-y-10", "children": [
+            {"el": "section", "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Paid with"},
+              {"el": "p", "class": "flex items-baseline gap-2", "children": [
+                {"el": "span", "class": "@displayLight tabular-nums", "text": "{number:$page.b.creditsCharged}"},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "credits"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.b.creditsRefunded": {"gt": 0}}, "text": "{plural:$page.b.creditsRefunded|# credit|# credits} went back to your balance."}
+            ]},
+            {"el": "facts", "record": "$page.b", "fields": ["resource", "startsAt", "endsAt", "creditsCharged", "creditsRefunded"]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@lightHeadline mb-3", "text": "What happened"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "b",
+                "workflow": "bookingFlow",
+                "audience": "customer"
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-5", "children": [
+            {"el": "div", "class": "@floatCardQuiet p-5 space-y-4", "children": [
+              {"el": "div", "children": [
+                {"el": "status", "value": "$page.b.state", "audience": "customer", "size": "lg"}
+              ]},
+              {"el": "div", "class": "space-y-3", "when": {"$page.b.state": "CONFIRMED"}, "children": [
+                {"el": "p", "class": "text-sm", "text": "Cancel more than 2 hours before the start and all {plural:$page.b.creditsCharged|# credit comes|# credits come} back. Later than that, the credits are forfeited."},
+                {"el": "button", "action": {"transition": "bookingFlow.cancel", "record": "$page.b"}, "text": "Cancel booking", "pendingText": "Cancelling…"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.b.state": "NO_SHOW"}, "text": "This booking was marked as a no-show, so its credits were forfeited."}
+            ]},
+            {"el": "a", "to": "member-book", "class": "@quietLink text-sm", "text": "Book another hour"}
+          ]}
+        ]}
+      ]},
+      {"id": "member-credits", "surface": "member", "path": "/my/credits", "title": "Buy extra credits", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Buy extra credits", "lead": "Top up when your monthly credits run short."},
+        {"el": "div", "class": "grid md:grid-cols-3 gap-8 py-6 border-b border-border", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-medium", "text": "How many credits"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Each credit costs $2.00. They are added to your balance at once and billed on your next invoice."}
+          ]},
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "form", "action": {"procedure": "buyCredits"}, "fields": [{"name": "credits", "label": "Credits", "hint": "One credit is one hour of a hot desk."}], "submit": "Buy credits", "onDone": {
+              "to": "member-home"
+            }}
+          ]}
+        ]},
+        {"el": "section", "class": "py-6", "children": [
+          {"el": "h2", "class": "@lightHeadline mb-4", "text": "Recent purchases"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "CreditPurchase", "sort": "purchasedAt:desc", "limit": 20},
+            "as": "c",
+            "columns": [
+              {"label": "Bought", "value": "{date:$c.purchasedAt}"},
+              {"label": "Credits", "value": "{$c.credits}", "align": "end"},
+              {"label": "Amount", "value": "{money:$c.amount}", "align": "end"},
+              {"label": "Invoice", "value": "{$c.invoice}", "hide": "sm"}
+            ],
+            "empty": "No extra credits bought yet. Use the form above when you need more hours."
+          }
+        ]}
+      ]},
+      {"id": "member-invoices", "surface": "member", "path": "/my/invoices", "title": "My invoices", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My invoices", "lead": "One invoice a month: your plan fee plus any extra credits you bought."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Invoice", "sort": "periodStart:desc", "limit": 50},
+          "as": "i",
+          "columns": [
+            {"label": "Number", "value": "{$i.number}"},
+            {"label": "Month", "value": "{month:$i.periodStart}"},
+            {"label": "Due", "value": "{date:$i.dueDate}", "hide": "sm"},
+            {"label": "Total", "value": "{money:$i.total}", "align": "end"},
+            {"label": "Status", "status": "$i.state"}
+          ],
+          "to": {"page": "member-invoice", "params": {"id": "$i.id"}},
+          "empty": "No invoices yet. Your first one arrives on the 1st of next month."
+        }
+      ]},
+      {"id": "member-invoice", "surface": "member", "path": "/my/invoices/[id]", "title": "Invoice {$page.inv.number}", "roles": "MEMBER", "layout": "wide", "class": "py-8", "load": {"inv": {"entity": "Invoice", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "member-invoices", "label": "My invoices"}, "title": "Invoice {$page.inv.number}", "lead": "For {month:$page.inv.periodStart}"},
+        {"el": "div", "class": "grid lg:grid-cols-[2fr_1fr] gap-10 mt-6", "children": [
+          {"el": "section", "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "text": "Plan fee"},
+              {"el": "span", "class": "tabular-nums", "text": "{money:$page.inv.planFee}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "children": [
+                "Extra credits ",
+                {"el": "small", "class": "text-muted-foreground", "text": "at $2.00 per credit"}
+              ]},
+              {"el": "span", "class": "tabular-nums", "text": "{money:$page.inv.extraCharges}"}
+            ]},
+            {"el": "div", "class": "flex items-baseline justify-between pt-6", "children": [
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "Total"},
+              {"el": "span", "class": "@displayLight tabular-nums", "text": "{money:$page.inv.total}"}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-5", "children": [
+            {"el": "div", "class": "@floatCardQuiet p-5 space-y-4", "children": [
+              {"el": "div", "children": [
+                {"el": "status", "value": "$page.inv.state", "audience": "customer", "size": "lg"}
+              ]},
+              {"el": "facts", "items": [
+                {"label": "Due", "value": "{date:$page.inv.dueDate}", "icon": "CalendarClock"},
+                {"label": "Period from", "value": "{date:$page.inv.periodStart}", "icon": "CalendarDays"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.inv.state": "OVERDUE"}, "text": "This invoice is past its due date. Please settle it with the front desk."},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.inv.state": "PAID"}, "text": "Paid in full. Thank you."}
+            ]},
+            {"el": "a", "to": "member-credits", "class": "@quietLink text-sm", "text": "See your extra credit purchases"}
+          ]}
+        ]}
+      ]},
+      {"id": "member-profile", "surface": "member", "path": "/my/profile", "title": "Profile", "roles": "MEMBER", "layout": "narrow", "load": {"me": {"principal": "MemberProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "Your details and plan"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "MemberProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["name", "email", "phone", "company"]
+        }}
+      ]},
+      {"id": "member-inbox", "surface": "member", "path": "/my/notifications", "title": "Notifications", "roles": "MEMBER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "company-home", "surface": "company", "path": "/company", "title": "My company", "roles": "COMPANY_ADMIN", "layout": "wide", "view": [
+        {
+          "el": "each",
+          "source": {"entity": "Company", "limit": 1},
+          "as": "c",
+          "tag": "div",
+          "class": "mb-2",
+          "empty": [
+            {"el": "pageHeader", "title": "My company", "lead": "Your company account isn't set up yet. Ask the space manager to link it to you."}
+          ],
+          "children": [
+            {"el": "pageHeader", "title": "{$c.name}", "lead": "{$c.plan} plan · invoices go to {$c.billingEmail}", "actions": [
+              {"label": "Book a space", "to": "company-book", "icon": "CalendarPlus"},
+              {"label": "Buy shared credits", "to": "company-credits", "variant": "outline"}
+            ]}
+          ]
+        },
+        {"el": "div", "class": "mt-2 mb-6", "children": [{"el": "use", "view": "dayStrip"}]},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Shared credits left", "entity": "Company", "metric": "sum.sharedCreditsRemaining", "hint": "Resets on the 1st", "to": "company-credits"},
+          {"label": "People in the company", "entity": "MemberProfile", "to": "company-people"},
+          {"label": "Bookings coming up", "entity": "Booking", "state": ["CONFIRMED"], "to": "company-bookings"},
+          {"label": "Unpaid invoices", "entity": "Invoice", "state": ["SENT", "OVERDUE"], "to": "company-invoices"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-12 mt-10", "children": [
+          {"el": "section", "class": "lg:col-span-8", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between mb-3", "children": [
+              {"el": "h2", "class": "@lightHeadline", "text": "Coming up for the team"},
+              {"el": "a", "to": "company-calendar", "class": "@quietLink text-sm", "text": "Open the day calendar"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}, "sort": "startsAt:asc", "limit": 10},
+              "as": "b",
+              "caption": "Upcoming company bookings",
+              "columns": [
+                {"label": "When", "value": "{weekday:$b.startsAt} {date:$b.startsAt} · {time:$b.startsAt}–{time:$b.endsAt}"},
+                {"label": "Who", "value": "{$b.member}"},
+                {"label": "Space", "value": "{$b.resource}", "hide": "sm"},
+                {"label": "Credits", "value": "{$b.creditsCharged}", "align": "end"},
+                {"label": "Status", "status": "$b.state"}
+              ],
+              "empty": "Nobody on the team has a booking coming up. Book a desk or room for someone from Book a space."
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 space-y-8", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-sm text-muted-foreground mb-2", "text": "Latest invoice"},
+              {
+                "el": "each",
+                "source": {"entity": "Invoice", "sort": "periodStart:desc", "limit": 1},
+                "as": "i",
+                "tag": "div",
+                "class": "@floatCardQuiet p-5",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No invoices yet. The first one is drafted on the 1st of next month."}
+                ],
+                "children": [
+                  {"el": "div", "class": "flex items-center justify-between", "children": [
+                    {"el": "span", "class": "@codeChip", "text": "{$i.number}"},
+                    {"el": "div", "children": [{"el": "status", "value": "$i.state", "audience": "customer", "size": "sm"}]}
+                  ]},
+                  {"el": "p", "class": "@figureLine text-3xl mt-4", "text": "{money:$i.total}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "For {month:$i.periodStart} · due {date:$i.dueDate}"},
+                  {"el": "a", "to": "company-invoices", "class": "@quietLink text-sm mt-3 inline-block", "text": "All company invoices"}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between mb-2", "children": [
+                {"el": "h2", "class": "text-sm text-muted-foreground", "text": "People"},
+                {"el": "a", "to": "company-people", "class": "@quietLink text-sm", "text": "Manage"}
+              ]},
+              {
+                "el": "each",
+                "source": {"entity": "MemberProfile", "sort": "name:asc", "limit": 8},
+                "as": "m",
+                "tag": "ul",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No one is in the company yet. Add existing members from People."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "div", "class": "flex items-center gap-3", "children": [
+                      {"el": "avatar", "name": "{$m.name}", "size": "sm"},
+                      {"el": "span", "class": "text-sm", "text": "{$m.name}"}
+                    ]},
+                    {"el": "span", "class": "text-xs text-muted-foreground truncate", "text": "{$m.email}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "company-people", "surface": "company", "path": "/company/people", "title": "People", "roles": "COMPANY_ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "People", "lead": "Everyone here books from the company's shared credit pool, and their bookings land on one company invoice."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "MemberProfile", "sort": "name:asc", "limit": 100},
+          "as": "m",
+          "caption": "People in the company",
+          "columns": [
+            {"label": "Name", "value": "{$m.name}"},
+            {"label": "Email", "value": "{$m.email}"},
+            {"label": "Phone", "value": "{$m.phone}", "hide": "md"},
+            {"label": "Works for", "value": "{$m.company}", "hide": "sm"}
+          ],
+          "empty": "No one is in the company yet. Add an existing member below and they can start booking from the shared pool."
+        },
+        {"el": "each", "source": {"entity": "Company", "limit": 1}, "as": "c", "tag": "div", "class": "mt-12", "children": [
+          {"el": "band", "tone": "surface", "pad": "md", "children": [
+            {"el": "div", "class": "grid gap-10 md:grid-cols-2", "children": [
+              {"el": "section", "children": [
+                {"el": "h2", "class": "@lightHeadline", "text": "Add someone"},
+                {"el": "p", "class": "text-sm text-muted-foreground mt-1 mb-4", "text": "Pick a member of the space who isn't with another company. From their next booking they draw on {$c.name}'s shared credits."},
+                {"el": "form", "action": {"procedure": "addPerson", "record": "$c"}, "onDone": {"to": "company-people", "toast": "Added to the company"}, "children": [
+                  {"el": "choice", "name": "person", "as": "p", "source": {"entity": "MemberProfile", "sort": "name:asc", "limit": 100}, "option": {
+                    "class": "@ruledRow cursor-pointer px-2 aria-checked:bg-muted",
+                    "children": [
+                      {"el": "span", "class": "text-sm", "text": "{$p.name}"},
+                      {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$p.email}"}
+                    ]
+                  }},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "mt-4", "text": "Add to company", "pendingText": "Adding…"}
+                ]}
+              ]},
+              {"el": "section", "children": [
+                {"el": "h2", "class": "@lightHeadline", "text": "Remove someone"},
+                {"el": "p", "class": "text-sm text-muted-foreground mt-1 mb-4", "text": "They keep their member account but stop drawing on the shared pool. You can't remove the company admin."},
+                {"el": "form", "action": {"procedure": "removePerson", "record": "$c"}, "onDone": {"to": "company-people", "toast": "Removed from the company"}, "children": [
+                  {
+                    "el": "choice",
+                    "name": "person",
+                    "as": "p",
+                    "source": {"entity": "MemberProfile", "filter": {"where": {"companyAccount": "$c.id"}}, "sort": "name:asc", "limit": 100},
+                    "option": {"class": "@ruledRow cursor-pointer px-2 aria-checked:bg-muted", "children": [
+                      {"el": "span", "class": "text-sm", "text": "{$p.name}"},
+                      {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$p.email}"}
+                    ]}
+                  },
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "mt-4", "text": "Remove from company", "pendingText": "Removing…"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "company-calendar", "surface": "company", "path": "/company/calendar", "title": "Day calendar", "roles": "COMPANY_ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Day calendar", "lead": "Every desk and room from 8:00 to 20:00, with your team's bookings in place.", "actions": [{"label": "Book a space", "to": "company-book", "icon": "CalendarPlus"}]},
+        {
+          "el": "schedule",
+          "variant": "grid",
+          "view": "day",
+          "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "COMPLETED"]}},
+          "start": "startsAt",
+          "end": "endsAt",
+          "resource": "resource",
+          "laneSource": {"entity": "Resource", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 50},
+          "laneTitle": "name",
+          "laneNote": "type",
+          "open": 8,
+          "close": 20,
+          "skip": ["CANCELLED"],
+          "as": "b",
+          "title": "{$b.member}",
+          "subtitle": "{$b.creditsCharged} credits",
+          "live": 30,
+          "height": "65vh"
+        },
+        {"el": "div", "class": "mt-8 grid gap-6 md:grid-cols-12 items-start", "children": [
+          {"el": "p", "class": "md:col-span-7 text-sm text-muted-foreground", "text": "Only your company's bookings are shown by name. A free hour here can still be taken by another member, so the booking form checks the slot when you confirm."},
+          {"el": "div", "class": "md:col-span-5 @ruledRow", "children": [
+            {"el": "span", "class": "text-sm", "text": "Shared credits left"},
+            {"el": "stat", "class": "@figureLine text-2xl", "source": {"entity": "Company"}, "metric": "sum.sharedCreditsRemaining"}
+          ]}
+        ]}
+      ]},
+      {"id": "company-book", "surface": "company", "path": "/company/book", "title": "Book a desk or room", "roles": "COMPANY_ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Book a desk or room", "lead": "For anyone in the company, paid from the shared pool."},
+        {"el": "form", "action": {"procedure": "book"}, "onDone": {"to": "company-bookings"}, "class": "mt-6", "children": [
+          {"el": "section", "class": "grid gap-6 md:grid-cols-12 border-t border-border py-8", "children": [
+            {"el": "div", "class": "md:col-span-4", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Who it's for"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "The person from your company who will use the space."}
+            ]},
+            {"el": "div", "class": "md:col-span-8", "children": [
+              {"el": "choice", "name": "member", "as": "p", "source": {"entity": "MemberProfile", "sort": "name:asc", "limit": 100}, "option": {
+                "class": "@ruledRow cursor-pointer px-2 aria-checked:bg-muted",
+                "children": [
+                  {"el": "span", "class": "text-sm", "text": "{$p.name}"},
+                  {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$p.email}"}
+                ]
+              }}
+            ]}
+          ]},
+          {"el": "section", "class": "grid gap-6 md:grid-cols-12 border-t border-border py-8", "children": [
+            {"el": "div", "class": "md:col-span-4", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Desk or room"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "Each space costs its credits for every hour booked."}
+            ]},
+            {"el": "div", "class": "md:col-span-8", "children": [
+              {"el": "choice", "name": "resource", "as": "r", "source": {"entity": "Resource", "filter": {"where": {"active": true}}, "sort": "creditsPerHour:asc", "limit": 50}, "option": {
+                "class": "@ruledRow cursor-pointer px-2 aria-checked:bg-muted",
+                "children": [
+                  {"el": "span", "class": "text-sm", "children": [
+                    {"el": "strong", "class": "font-medium", "text": "{$r.name}"},
+                    " · {$r.type} · seats {$r.capacity}"
+                  ]},
+                  {"el": "span", "class": "tabular-nums text-sm", "text": "{$r.creditsPerHour} credits / h"}
+                ]
+              }}
+            ]}
+          ]},
+          {"el": "section", "class": "grid gap-6 md:grid-cols-12 border-t border-border py-8", "children": [
+            {"el": "div", "class": "md:col-span-4", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "When"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "Whole hours between 8:00 and 20:00. The booking has to end by 20:00."},
+              {"el": "div", "class": "mt-4", "children": [{"el": "use", "view": "dayStrip"}]}
+            ]},
+            {"el": "div", "class": "md:col-span-8 grid gap-4 sm:grid-cols-3", "children": [
+              {"el": "field", "name": "day", "label": "Day"},
+              {"el": "field", "name": "startHour", "label": "Start hour", "hint": "8 to 19"},
+              {"el": "field", "name": "hours", "label": "Hours"}
+            ]}
+          ]},
+          {"el": "section", "class": "grid gap-6 md:grid-cols-12 border-t border-border py-8", "children": [
+            {"el": "div", "class": "md:col-span-4", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Credits"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "Cost is the space's credits per hour times the hours."}
+            ]},
+            {"el": "div", "class": "md:col-span-8", "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "span", "class": "text-sm", "text": "Shared credits left this month"},
+                {"el": "stat", "class": "@figureLine text-3xl", "source": {"entity": "Company"}, "metric": "sum.sharedCreditsRemaining"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-3", "children": [
+                "Not enough left? ",
+                {"el": "a", "to": "company-credits", "class": "@quietLink", "text": "Buy shared credits"},
+                " first; they're added to the pool at once."
+              ]},
+              {"el": "error"},
+              {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-4", "children": [
+                {"el": "button", "action": "submit", "text": "Confirm booking", "pendingText": "Booking…"},
+                {"el": "p", "class": "text-xs text-muted-foreground", "text": "The credits come out of the shared pool now. Cancelling more than 2 hours ahead puts them all back."}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "company-bookings", "surface": "company", "path": "/company/bookings", "title": "Company bookings", "roles": "COMPANY_ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Company bookings", "lead": "Every hour your team has booked from the shared pool.", "actions": [{"label": "Book a space", "to": "company-book", "icon": "CalendarPlus"}]},
+        {"el": "use", "view": "dayStrip"},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "upcoming", "label": "Confirmed", "count": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED"]}, "sort": "startsAt:asc", "limit": 100},
+              "as": "b",
+              "columns": [
+                {"label": "Who", "value": "{$b.member}"},
+                {"label": "Desk or room", "value": "{$b.resource}"},
+                {"label": "Day", "value": "{date:$b.startsAt}"},
+                {"label": "Hours", "value": "{time:$b.startsAt}–{time:$b.endsAt}"},
+                {"label": "Credits", "value": "{$b.creditsCharged}", "align": "end"},
+                {"label": "Status", "status": "$b.state"}
+              ],
+              "empty": "No confirmed bookings. Book a desk or room for someone in your team.",
+              "caption": "Confirmed bookings"
+            },
+            {
+              "el": "block",
+              "block": {"type": "table", "entity": "Booking", "filter": {"state": ["CONFIRMED"]}, "columns": ["member", "resource", "startsAt", "endsAt", "creditsCharged"], "sort": "startsAt:asc", "rowActions": {"transitions": ["cancel"]}, "empty": "Nothing to cancel right now."},
+              "class": "mt-8"
+            }
+          ]},
+          {"id": "past", "label": "Past and cancelled", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Booking", "filter": {"state": ["COMPLETED", "CANCELLED", "NO_SHOW"]}, "sort": "startsAt:desc", "limit": 100},
+              "as": "b",
+              "columns": [
+                {"label": "Who", "value": "{$b.member}"},
+                {"label": "Desk or room", "value": "{$b.resource}"},
+                {"label": "Day", "value": "{date:$b.startsAt}"},
+                {"label": "Hours", "value": "{time:$b.startsAt}–{time:$b.endsAt}"},
+                {"label": "Credits", "value": "{$b.creditsCharged}", "align": "end"},
+                {"label": "Refunded", "value": "{$b.creditsRefunded}", "align": "end", "hide": "md"},
+                {"label": "Status", "status": "$b.state"}
+              ],
+              "empty": "No past bookings yet.",
+              "caption": "Past bookings"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "company-credits", "surface": "company", "path": "/company/credits", "title": "Buy shared credits", "roles": "COMPANY_ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Buy shared credits", "lead": "Top up the pool your whole team books from."},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-3 border-b border-border pb-10", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@lightHeadline", "text": "How many credits"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Each credit costs $2.00. They are added to the shared pool at once and billed as extra charges on the next company invoice."}
+          ]},
+          {"el": "div", "class": "md:col-span-2 @floatCardQuiet p-6", "children": [
+            {"el": "form", "action": {"procedure": "buyCredits"}, "fields": [{"name": "credits", "label": "Credits", "hint": "One credit is one hour of a hot desk."}], "submit": "Add to the pool", "onDone": {
+              "to": "company-home"
+            }}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@lightHeadline mb-4", "text": "Recent purchases"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "CreditPurchase", "sort": "purchasedAt:desc", "limit": 20},
+            "as": "c",
+            "columns": [
+              {"label": "Bought", "value": "{date:$c.purchasedAt}"},
+              {"label": "By", "value": "{$c.member}"},
+              {"label": "Credits", "value": "{$c.credits}", "align": "end"},
+              {"label": "Amount", "value": "{money:$c.amount}", "align": "end"},
+              {"label": "Invoice", "value": "{$c.invoice}", "hide": "md"}
+            ],
+            "empty": "No extra credits bought yet. Use the form above when the pool runs low."
+          }
+        ]}
+      ]},
+      {"id": "company-invoices", "surface": "company", "path": "/company/invoices", "title": "Company invoices", "roles": "COMPANY_ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Company invoices", "lead": "One invoice a month: the plan fee plus any shared credits bought."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Invoice", "sort": "periodStart:desc", "limit": 50},
+          "as": "i",
+          "columns": [
+            {"label": "Number", "value": "{$i.number}"},
+            {"label": "Month", "value": "{month:$i.periodStart}"},
+            {"label": "Plan fee", "value": "{money:$i.planFee}", "align": "end", "hide": "md"},
+            {"label": "Extras", "value": "{money:$i.extraCharges}", "align": "end", "hide": "md"},
+            {"label": "Total", "value": "{money:$i.total}", "align": "end"},
+            {"label": "Due", "value": "{date:$i.dueDate}"},
+            {"label": "Status", "status": "$i.state"}
+          ],
+          "empty": "No invoices yet. The first arrives after the 1st of next month.",
+          "caption": "Invoices"
+        }
+      ]},
+      {"id": "company-inbox", "surface": "company", "path": "/company/notifications", "title": "Notifications", "roles": "COMPANY_ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "manager-dashboard", "surface": "console", "path": "/manage", "title": "Space overview", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "variant": "split", "title": "Space overview", "actions": [{"label": "Book for a member", "to": "manage-book", "icon": "CalendarPlus", "variant": "outline"}], "children": [
+          {"el": "use", "view": "dayStrip"}
+        ]},
+        {"el": "div", "class": "mt-4 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-8 flex flex-col gap-6", "children": [
+            {"el": "figures", "variant": "ruled", "items": [
+              {"label": "Hours booked today", "entity": "Booking", "state": ["CONFIRMED", "COMPLETED"], "period": "today", "to": "manage-calendar"},
+              {"label": "Active memberships", "entity": "Membership", "state": ["ACTIVE"], "to": "manage-memberships"},
+              {"label": "No-shows this week", "entity": "Booking", "state": ["NO_SHOW"], "period": "7d", "to": "manage-report"}
+            ]},
+            {
+              "el": "schedule",
+              "variant": "timeline",
+              "view": "day",
+              "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "COMPLETED", "NO_SHOW"]}},
+              "start": "startsAt",
+              "end": "endsAt",
+              "resource": "resource",
+              "laneSource": {"entity": "Resource", "filter": {"where": {"active": true}}},
+              "laneTitle": "name",
+              "open": 8,
+              "close": 20,
+              "skip": ["CANCELLED"],
+              "as": "b",
+              "title": "{$b.member}",
+              "subtitle": "{$b.creditsCharged} credits",
+              "to": {"page": "manage-booking", "params": {"id": "$b.id"}},
+              "live": 60
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 flex flex-col gap-5 lg:border-l lg:border-border lg:pl-8", "children": [
+            {"el": "figures", "variant": "inline", "items": [
+              {"label": "drafts to review", "entity": "Invoice", "state": ["DRAFT"], "to": "manage-invoices"},
+              {"label": "overdue", "entity": "Invoice", "state": ["OVERDUE"], "to": "manage-invoices"}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "source": {"entity": "Invoice", "filter": {"state": ["OVERDUE", "DRAFT"]}, "sort": "dueDate:asc", "limit": 10},
+              "as": "i",
+              "live": 60,
+              "empty": [
+                {"el": "emptyState", "variant": "plain", "icon": "Receipt", "title": "Billing is clear", "text": "No drafts to check and nothing overdue.", "action": {"label": "All invoices", "to": "manage-invoices"}}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow gap-3", "children": [
+                  {"el": "a", "to": {"page": "manage-invoice", "params": {"id": "$i.id"}}, "class": "text-sm text-foreground hover:underline", "text": "{$i.number} {$i.member}{$i.company}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$i.state", "size": "sm"}]}
+                ]}
+              ]
+            },
+            {"el": "a", "to": "manage-billing", "class": "@quietLink text-sm", "text": "Run monthly billing on the 1st"}
+          ]}
+        ]}
+      ]},
+      {"id": "manage-calendar", "surface": "console", "path": "/manage/calendar", "title": "Day calendar", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Day calendar", "lead": "Every desk and room from 8:00 to 20:00. Open a booking to complete it, cancel it or mark a no-show.", "actions": [{"label": "Book for a member", "to": "manage-book", "icon": "CalendarPlus"}]},
+        {
+          "el": "schedule",
+          "variant": "grid",
+          "view": "day",
+          "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "COMPLETED", "NO_SHOW"]}},
+          "start": "startsAt",
+          "end": "endsAt",
+          "resource": "resource",
+          "laneSource": {"entity": "Resource", "filter": {"where": {"active": true}}},
+          "laneTitle": "name",
+          "laneNote": "type",
+          "open": 8,
+          "close": 20,
+          "skip": ["CANCELLED"],
+          "as": "b",
+          "title": "{$b.member}",
+          "subtitle": "{$b.creditsCharged} credits",
+          "to": {"page": "manage-booking", "params": {"id": "$b.id"}},
+          "live": 30,
+          "height": "70vh"
+        },
+        {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground", "children": [
+          {"el": "span", "text": "A free hour is any gap in a row."},
+          {"el": "a", "to": "manage-book", "class": "@quietLink", "text": "Book a free hour for a member"},
+          {"el": "a", "to": "manage-bookings", "class": "@quietLink", "text": "See every booking as a list"}
+        ]}
+      ]},
+      {"id": "manage-book", "surface": "console", "path": "/manage/book", "title": "Book for a member", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Book for a member", "lead": "The credits come off the member's balance, or their company's shared pool."},
+        {"el": "use", "view": "dayStrip"},
+        {"el": "form", "action": {"procedure": "book"}, "onDone": {"to": "manage-bookings"}, "class": "mt-8 space-y-10", "children": [
+          {"el": "section", "class": "grid md:grid-cols-3 gap-6 border-b border-border pb-8", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Who it is for"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Pick the member whose credits pay for this booking."}
+            ]},
+            {"el": "div", "class": "md:col-span-2", "children": [
+              {"el": "choice", "name": "member", "as": "m", "source": {"entity": "MemberProfile", "sort": "name:asc", "limit": 100}, "class": "grid sm:grid-cols-2 gap-2", "option": {
+                "class": "@ruledRow px-3 aria-checked:bg-muted",
+                "children": [
+                  {"el": "span", "text": "{$m.name}"},
+                  {"el": "small", "class": "text-muted-foreground", "text": "{$m.email}"}
+                ]
+              }}
+            ]}
+          ]},
+          {"el": "section", "class": "grid md:grid-cols-3 gap-6 border-b border-border pb-8", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Desk or room"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Each one costs its credits per hour."}
+            ]},
+            {"el": "div", "class": "md:col-span-2", "children": [
+              {"el": "choice", "name": "resource", "as": "r", "source": {"entity": "Resource", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 100}, "class": "grid sm:grid-cols-2 gap-2", "option": {
+                "class": "@ruledRow px-3 aria-checked:bg-muted",
+                "children": [
+                  {"el": "span", "text": "{$r.name}"},
+                  {"el": "span", "class": "@labelPlate tabular-nums", "text": "{$r.creditsPerHour} cr/h"}
+                ]
+              }}
+            ]}
+          ]},
+          {"el": "section", "class": "grid md:grid-cols-3 gap-6 pb-4", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "When"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Open 8:00 to 20:00; the booking must end by 20:00."}
+            ]},
+            {"el": "div", "class": "md:col-span-2 grid sm:grid-cols-3 gap-4", "children": [
+              {"el": "field", "name": "day", "label": "Day"},
+              {"el": "field", "name": "startHour", "label": "Start hour", "hint": "8 to 19"},
+              {"el": "field", "name": "hours", "label": "Hours"}
+            ]}
+          ]},
+          {"el": "error"},
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "button", "action": "submit", "text": "Confirm booking", "pendingText": "Booking…"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Refused if the slot overlaps another booking or the credits are too low."}
+          ]}
+        ]}
+      ]},
+      {"id": "manage-bookings", "surface": "console", "path": "/manage/bookings", "title": "Bookings", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every desk and room booking", "actions": [{"label": "New booking", "to": "manage-book", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Booking",
+          "search": false,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "manage-booking"},
+          "empty": "No bookings yet. Bookings appear as members reserve spaces.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Confirmed", "state": ["CONFIRMED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "No-show", "state": ["NO_SHOW"]}
+          ]
+        }}
+      ]},
+      {"id": "manage-booking", "surface": "console", "path": "/manage/bookings/[id]", "title": "Booking", "roles": "MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Booking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "manage-bookings", "label": "Bookings"}, "title": "{$page.r.resource}", "lead": "Review a booking and close it out", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "bookingFlow"}},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "bookingFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "manage-members", "surface": "console", "path": "/manage/members", "title": "Members", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who uses the space", "actions": [{"label": "New member profile", "to": "manage-member-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "MemberProfile",
+          "search": true,
+          "rowLink": {"page": "manage-member"},
+          "empty": "No members yet. They appear when people join or you add one."
+        }}
+      ]},
+      {"id": "manage-member", "surface": "console", "path": "/manage/members/[id]", "title": "Member", "roles": "MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "MemberProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "manage-members", "label": "Members"}, "title": "{$page.r.name}", "lead": "All about one member"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "manage-member-new", "surface": "console", "path": "/manage/members/new", "title": "Add member", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "manage-members", "label": "Members"}, "lead": "Add someone who walked in"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add someone who walked in"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "MemberProfile",
+              "mode": "create",
+              "fields": ["name", "email", "phone", "company", "companyAccount"],
+              "onSuccess": {"page": "manage-members"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "manage-memberships", "surface": "console", "path": "/manage/memberships", "title": "Memberships", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who is on which plan", "actions": [{"label": "New membership", "to": "manage-membership-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Membership",
+          "search": false,
+          "rowLink": {"page": "manage-membership"},
+          "empty": "No memberships yet. Create one for a member.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Active", "state": ["ACTIVE"]},
+            {"label": "Paused", "state": ["PAUSED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]
+        }}
+      ]},
+      {"id": "manage-membership", "surface": "console", "path": "/manage/memberships/[id]", "title": "Membership", "roles": "MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Membership", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "manage-memberships", "label": "Memberships"}, "title": "{$page.r.member}", "lead": "Pause, resume or end this membership", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "membershipFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "membershipFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "manage-membership-new", "surface": "console", "path": "/manage/memberships/new", "title": "Create membership", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "manage-memberships", "label": "Memberships"}, "lead": "Put a member on a plan"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Put a member on a plan"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Membership",
+              "mode": "create",
+              "fields": ["member", "plan", "startDate", "endDate"],
+              "onSuccess": {"page": "manage-memberships"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "manage-plans", "surface": "console", "path": "/manage/plans", "title": "Plans", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The plans members can join", "actions": [{"label": "New plan", "to": "manage-plan-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Plan",
+          "search": true,
+          "empty": "No plans yet. Create the first plan."
+        }}
+      ]},
+      {"id": "manage-plan-new", "surface": "console", "path": "/manage/plans/new", "title": "New plan", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "manage-plans", "label": "Plans"}, "lead": "Define a new membership plan"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Define a new membership plan"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Plan",
+              "mode": "create",
+              "fields": ["name", "monthlyCredits", "unlimited", "monthlyPrice", "active"],
+              "onSuccess": {"page": "manage-plans"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "manage-resources", "surface": "console", "path": "/manage/resources", "title": "Desks and rooms", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everything members can book", "actions": [{"label": "New resource", "to": "manage-resource-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Resource",
+          "search": true,
+          "empty": "No desks or rooms yet. Add the first one.",
+          "facets": ["type"]
+        }}
+      ]},
+      {"id": "manage-resource-new", "surface": "console", "path": "/manage/resources/new", "title": "Add desk or room", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "manage-resources", "label": "Desks and rooms"}, "lead": "Add something members can book"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add something members can book"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Resource",
+              "mode": "create",
+              "fields": ["name", "type", "capacity", "creditsPerHour", "active"],
+              "onSuccess": {"page": "manage-resources"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "manage-companies", "surface": "console", "path": "/manage/companies", "title": "Companies", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Teams sharing one credit pool", "actions": [{"label": "New company", "to": "manage-company-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Company",
+          "search": true,
+          "rowLink": {"page": "manage-company"},
+          "empty": "No companies yet. Create one for a team."
+        }}
+      ]},
+      {"id": "manage-company", "surface": "console", "path": "/manage/companies/[id]", "title": "Company", "roles": "MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Company", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "manage-companies", "label": "Companies"}, "title": "{$page.r.name}", "lead": "A team and its shared credits"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "manage-company-new", "surface": "console", "path": "/manage/companies/new", "title": "New company", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "manage-companies", "label": "Companies"}, "lead": "Set up a shared credit pool for a team"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set up a shared credit pool for a team"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Company",
+              "mode": "create",
+              "fields": ["name", "billingEmail", "plan", "active"],
+              "onSuccess": {"page": "manage-companies"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "manage-purchases", "surface": "console", "path": "/manage/credit-purchases", "title": "Extra credit purchases", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Credits bought beyond the monthly allowance"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CreditPurchase",
+          "search": false,
+          "sort": "purchasedAt:desc",
+          "empty": "No extra credits bought yet."
+        }}
+      ]},
+      {"id": "manage-invoices", "surface": "console", "path": "/manage/invoices", "title": "Invoices", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Review drafts, send, chase overdue"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Invoice",
+          "search": true,
+          "sort": "periodStart:desc",
+          "rowLink": {"page": "manage-invoice"},
+          "empty": "No invoices yet. Run monthly billing to create the drafts.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Draft", "state": ["DRAFT"]},
+            {"label": "Sent", "state": ["SENT"]},
+            {"label": "Paid", "state": ["PAID"]},
+            {"label": "Overdue", "state": ["OVERDUE"]},
+            {"label": "Void", "state": ["VOID"]}
+          ]
+        }}
+      ]},
+      {"id": "manage-invoice", "surface": "console", "path": "/manage/invoices/[id]", "title": "Invoice", "roles": "MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Invoice", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "manage-invoices", "label": "Invoices"}, "title": "{$page.r.number}", "lead": "Check the amounts before sending", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "invoiceFlow"}},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "invoiceFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "manage-billing", "surface": "console", "path": "/manage/billing", "title": "Monthly billing", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Monthly billing", "lead": "Resets every membership's credits for the month and drafts an invoice for each active member and company."},
+        {"el": "figures", "items": [
+          {"label": "Drafts to review", "entity": "Invoice", "state": ["DRAFT"]},
+          {"label": "Sent, awaiting payment", "entity": "Invoice", "state": ["SENT"]},
+          {"label": "Overdue", "entity": "Invoice", "state": ["OVERDUE"]}
+        ]},
+        {"el": "section", "class": "@tintBand mt-8 p-6 rounded-md flex flex-col md:flex-row md:items-center justify-between gap-4", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@lightHeadline", "text": "Run this month"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Unused credits expire. New drafts appear below for you to check and send."}
+          ]},
+          {"el": "button", "action": {"procedure": "runMonthlyBilling"}, "text": "Run reset and billing", "pendingText": "Running…"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-lg font-medium mb-3", "text": "Drafts waiting for review"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Invoice", "filter": {"state": ["DRAFT"]}, "sort": "periodStart:desc", "limit": 100},
+            "as": "i",
+            "columns": [
+              {"label": "Bill to", "value": "{$i.member}{$i.company}"},
+              {"label": "Period", "value": "{month:$i.periodStart}"},
+              {"label": "Plan fee", "value": "{money:$i.planFee}", "align": "end"},
+              {"label": "Extras", "value": "{money:$i.extraCharges}", "align": "end", "hide": "sm"},
+              {"label": "Total", "value": "{money:$i.total}", "align": "end"},
+              {"label": "Status", "status": "$i.state"}
+            ],
+            "to": {"page": "manage-invoice", "params": {"id": "$i.id"}},
+            "empty": "No drafts waiting. Run this month's billing above to create them."
+          }
+        ]}
+      ]},
+      {"id": "manage-report", "surface": "console", "path": "/manage/report", "title": "Weekly space report", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Weekly space report", "lead": "The last seven days: how full the space was, what credits went on, and what came in."},
+        {"el": "figures", "variant": "lead", "class": "mt-4", "items": [
+          {"label": "Credits spent on bookings", "entity": "Booking", "metric": "sum.creditsCharged", "state": ["CONFIRMED", "COMPLETED", "NO_SHOW"], "period": "7d", "compare": true},
+          {"label": "Bookings", "entity": "Booking", "period": "7d", "compare": true},
+          {"label": "No-shows", "entity": "Booking", "state": ["NO_SHOW"], "period": "7d", "to": "manage-bookings"},
+          {"label": "Extra credits bought", "entity": "CreditPurchase", "metric": "sum.credits", "period": "7d"}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-7", "children": [
+            {
+              "el": "chart",
+              "type": "bars",
+              "group": "resource",
+              "field": "count",
+              "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "COMPLETED", "NO_SHOW"]}, "limit": 100},
+              "title": "Occupancy by desk and room"
+            }
+          ]},
+          {"el": "div", "class": "lg:col-span-5", "children": [
+            {
+              "el": "chart",
+              "source": {"entity": "Booking", "filter": {"state": ["CONFIRMED", "COMPLETED", "NO_SHOW"]}, "limit": 100},
+              "field": "creditsCharged",
+              "date": "startsAt",
+              "by": "day",
+              "periods": 7,
+              "mark": "column",
+              "title": "Credits used, day by day",
+              "compare": true
+            }
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-10", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-12 items-start", "children": [
+            {"el": "div", "class": "md:col-span-4", "children": [
+              {"el": "h2", "class": "@lightHeadline", "text": "Credits against allowance"},
+              {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "Credits still unspent this month across active memberships and company pools. Whatever is left on the 1st expires."}
+            ]},
+            {"el": "figures", "variant": "ruled", "class": "md:col-span-8", "items": [
+              {"label": "Left in memberships", "entity": "Membership", "metric": "sum.creditsRemaining", "state": ["ACTIVE"]},
+              {"label": "Left in company pools", "entity": "Company", "metric": "sum.sharedCreditsRemaining"},
+              {"label": "Revenue paid this week", "entity": "Invoice", "metric": "sum.total", "state": ["PAID"], "period": "7d", "format": "money"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@lightHeadline mb-3", "text": "No-shows this week"},
+          {
+            "el": "dataTable",
+            "variant": "lined",
+            "source": {"entity": "Booking", "filter": {"state": ["NO_SHOW"]}, "sort": "startsAt:desc", "limit": 25},
+            "as": "n",
+            "caption": "No-shows",
+            "columns": [
+              {"label": "When", "value": "{date:$n.startsAt} {time:$n.startsAt}"},
+              {"label": "Member", "value": "{$n.member}"},
+              {"label": "Desk or room", "value": "{$n.resource}"},
+              {"label": "Credits forfeited", "value": "{$n.creditsCharged}", "align": "end"}
+            ],
+            "to": {"page": "manage-booking", "params": {"id": "$n.id"}},
+            "empty": "No one missed a booking. No-shows marked on the bookings list show up here."
+          }
+        ]}
+      ]},
+      {"id": "manage-inbox", "surface": "console", "path": "/manage/notifications", "title": "Notifications", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]}
+    ],
+    "views": {
+      "dayStrip": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 6, "y": 40, "width": 10, "height": 16, "fill": "primary", "stroke": "primary", "strokeWidth": 1},
+          {"kind": "rect", "x": 18, "y": 40, "width": 10, "height": 16, "fill": "primary", "stroke": "primary", "strokeWidth": 1},
+          {"kind": "rect", "x": 30, "y": 40, "width": 10, "height": 16, "fill": "none", "stroke": "foreground", "strokeWidth": 1},
+          {"kind": "rect", "x": 42, "y": 40, "width": 10, "height": 16, "fill": "none", "stroke": "foreground", "strokeWidth": 1},
+          {"kind": "rect", "x": 54, "y": 40, "width": 10, "height": 16, "fill": "primary", "stroke": "primary", "strokeWidth": 1},
+          {"kind": "rect", "x": 66, "y": 40, "width": 10, "height": 16, "fill": "none", "stroke": "foreground", "strokeWidth": 1},
+          {"kind": "rect", "x": 78, "y": 40, "width": 10, "height": 16, "fill": "none", "stroke": "foreground", "strokeWidth": 1},
+          {"kind": "line", "x1": 6, "y1": 64, "x2": 88, "y2": 64, "stroke": "border", "strokeWidth": 1}
+        ]}
+      ],
+      "passPunch": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 12, "y": 24, "width": 72, "height": 48, "fill": "card", "stroke": "foreground", "strokeWidth": 1.5},
+          {"kind": "line", "x1": 24, "y1": 38, "x2": 60, "y2": 38, "stroke": "border", "strokeWidth": 1.5},
+          {"kind": "rect", "x": 24, "y": 50, "width": 8, "height": 8, "fill": "primary", "stroke": "primary", "strokeWidth": 1},
+          {"kind": "rect", "x": 36, "y": 50, "width": 8, "height": 8, "fill": "primary", "stroke": "primary", "strokeWidth": 1},
+          {"kind": "rect", "x": 48, "y": 50, "width": 8, "height": 8, "fill": "none", "stroke": "foreground", "strokeWidth": 1, "strokeDasharray": "2 2"},
+          {"kind": "rect", "x": 60, "y": 50, "width": 8, "height": 8, "fill": "none", "stroke": "foreground", "strokeWidth": 1, "strokeDasharray": "2 2"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-6 py-24 space-y-6", "children": [
+        {"el": "use", "view": "dayStrip"},
+        {"el": "h1", "class": "@displayLight", "text": "This hour isn't on the schedule."},
+        {"el": "p", "class": "text-muted-foreground", "text": "The page you followed doesn't exist or has moved. The plans and sign-in are still where they were."},
+        {"el": "div", "class": "flex gap-6", "children": [
+          {"el": "a", "to": "home", "class": "@quietLink", "text": "Back to DeskCredit"},
+          {"el": "a", "to": "pricing", "class": "@quietLink", "text": "See the plans"}
+        ]}
+      ]}
+    ]
+  }
+}

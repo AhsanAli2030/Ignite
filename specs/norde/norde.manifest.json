@@ -263,7 +263,7 @@
           "shippingMethod": ["name", "etaMinDays", "etaMaxDays"]
         }},
         "invariants": [
-          {"on": ["update"], "test": {"$row.state": ["PENDING_PAYMENT", "PAID", "PROCESSING"]}, "message": "The delivery address is locked once the order has shipped"}
+          {"on": ["edit"], "test": {"$row.state": ["PENDING_PAYMENT", "PAID", "PROCESSING"]}, "message": "The delivery address is locked once the order has shipped"}
         ]
       },
       {
@@ -326,7 +326,7 @@
           "order"
         ]},
         "invariants": [
-          {"on": ["update"], "test": {"$row.state": "LABEL_CREATED"}, "message": "A shipment can't be edited once it has been dispatched"}
+          {"on": ["edit"], "test": {"$row.state": "LABEL_CREATED"}, "message": "A shipment can't be edited once it has been dispatched"}
         ]
       },
       {
@@ -1602,7 +1602,33 @@
         "accordion": {"variant": "separated"},
         "card": {"variant": "poster"},
         "reviewSummary": {"variant": "bars"},
-        "featureList": {"variant": "badges"}
+        "featureList": {"variant": "badges"},
+        "signaturePad": {"variant": "line", "parts": {"root": "rounded-none shadow-none"}},
+        "sketch": {"variant": "annotate", "parts": {"root": "rounded-none shadow-none"}},
+        "colorPicker": {"variant": "popover", "parts": {"root": "rounded-none shadow-none"}},
+        "codeEditor": {"variant": "split", "parts": {"root": "rounded-none shadow-none"}},
+        "scanner": {"variant": "sheet", "parts": {"root": "rounded-none shadow-none"}},
+        "emojiPicker": {"variant": "inline", "parts": {"root": "rounded-none shadow-none"}},
+        "reactions": {"variant": "bar", "parts": {"root": "rounded-none shadow-none"}},
+        "mediaPlayer": {"variant": "inline", "parts": {"root": "rounded-none shadow-none"}},
+        "pdfViewer": {"variant": "pages", "parts": {"root": "rounded-none shadow-none"}},
+        "stories": {"variant": "cards", "parts": {"root": "rounded-none shadow-none"}},
+        "feed": {"variant": "compact", "parts": {"root": "rounded-none shadow-none"}},
+        "qrCode": {"variant": "badge", "parts": {"root": "rounded-none shadow-none"}},
+        "barcode": {"variant": "framed", "parts": {"root": "rounded-none shadow-none"}},
+        "labels": {"variant": "roll", "parts": {"root": "rounded-none shadow-none"}},
+        "plan": {"variant": "filled", "parts": {"root": "rounded-none shadow-none"}},
+        "whiteboard": {"variant": "mindmap", "parts": {"root": "rounded-none shadow-none"}},
+        "tree": {"variant": "org", "parts": {"root": "rounded-none shadow-none"}},
+        "bracket": {"variant": "mirrored", "parts": {"root": "rounded-none shadow-none"}},
+        "leaderboard": {"variant": "table", "parts": {"root": "rounded-none shadow-none"}},
+        "timer": {"variant": "digits", "parts": {"root": "rounded-none shadow-none"}},
+        "slotPicker": {"variant": "grid", "parts": {"root": "rounded-none shadow-none"}},
+        "availabilityGrid": {"variant": "heat", "parts": {"root": "rounded-none shadow-none"}},
+        "sortableList": {"variant": "cards", "parts": {"root": "rounded-none shadow-none"}},
+        "formBuilder": {"variant": "list", "parts": {"root": "rounded-none shadow-none"}},
+        "formRenderer": {"variant": "steps", "parts": {"root": "rounded-none shadow-none"}},
+        "recurrence": {"variant": "panel", "parts": {"root": "rounded-none shadow-none"}}
       },
       "density": "compact"
     },

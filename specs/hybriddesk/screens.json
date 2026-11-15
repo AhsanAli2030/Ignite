@@ -1,0 +1,1017 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Hybrid Desk",
+      "kind": "home",
+      "about": "Public welcome: what Hybrid Desk does (book a desk, book a room, find a team day), with sign-in and join calls to action",
+      "custom": true
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password; demo role cards for staff, team lead and office manager"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Join Hybrid Desk",
+      "kind": "auth",
+      "about": "Staff create their own account to start booking desks and rooms"
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How booking works",
+      "kind": "content",
+      "about": "The office rules in plain words: full-day desks, one desk per person per day, release at 10:00 if not checked in, rooms up to 4 hours and 30 days ahead"
+    },
+    {
+      "id": "desk-map",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Book a desk",
+      "kind": "form",
+      "entity": "DeskBooking",
+      "about": "Floor map of the office (seatPicker): pick a date, click a free desk to book it for the full day, or repeat it on chosen weekdays until a date (recurringEditor) and see which dates were skipped because the desk was taken",
+      "lead": "Pick a day, click a free desk, done.",
+      "custom": true,
+      "components": [
+        "seatPicker",
+        "recurringEditor"
+      ]
+    },
+    {
+      "id": "room-day",
+      "surface": "desk",
+      "path": "/desk/rooms",
+      "title": "Meeting rooms",
+      "kind": "form",
+      "entity": "RoomBooking",
+      "about": "Day view with one row per meeting room showing its bookings (resourceSchedule); click a free time slot (timeSlotPicker) to book it with a title; overlaps are refused with a clear message",
+      "lead": "See every room for the day and book a free slot.",
+      "custom": true,
+      "components": [
+        "resourceSchedule",
+        "timeSlotPicker"
+      ]
+    },
+    {
+      "id": "my-bookings",
+      "surface": "desk",
+      "path": "/desk/bookings",
+      "title": "My bookings",
+      "kind": "list",
+      "entity": "DeskBooking",
+      "about": "My upcoming and past desk bookings and room bookings in two tabs, with check in and cancel on desk bookings and cancel on room bookings",
+      "lead": "Your desks and rooms, in one place.",
+      "empty": "You have nothing booked yet. Pick a desk on the map to get started.",
+      "custom": true
+    },
+    {
+      "id": "my-week",
+      "surface": "desk",
+      "path": "/desk/today",
+      "title": "My week",
+      "roles": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Today's desk with a check-in button, my next room bookings, and the days this week I declared I can come in",
+      "custom": true
+    },
+    {
+      "id": "desk-booking",
+      "surface": "desk",
+      "path": "/desk/bookings/[id]",
+      "title": "Desk ·",
+      "kind": "record",
+      "entity": "DeskBooking",
+      "about": "One desk booking: desk, date, status, check-in time, with check in and cancel moves",
+      "lead": "Everything about this desk booking."
+    },
+    {
+      "id": "room-booking",
+      "surface": "desk",
+      "path": "/desk/rooms/bookings/[id]",
+      "title": "Room booking",
+      "kind": "record",
+      "entity": "RoomBooking",
+      "about": "One room booking: room, title, organiser, time, with cancel",
+      "lead": "Everything about this meeting."
+    },
+    {
+      "id": "team-days",
+      "surface": "desk",
+      "path": "/desk/team-days",
+      "title": "Team in-office days",
+      "kind": "form",
+      "entity": "TeamAvailability",
+      "about": "When2meet-style grid (availabilityGrid): pick a team, paint the days you can come in, and see the days where the team overlaps highlighted",
+      "lead": "Paint the days you can come in and find when the team overlaps.",
+      "custom": true,
+      "components": [
+        "availabilityGrid"
+      ]
+    },
+    {
+      "id": "my-availability",
+      "surface": "desk",
+      "path": "/desk/my-availability",
+      "title": "My in-office days",
+      "kind": "list",
+      "entity": "TeamAvailability",
+      "about": "The days I have declared, by team and date, with edit and remove",
+      "lead": "The days you said you can come in.",
+      "empty": "You have not painted any days yet. Open the team grid to add some."
+    },
+    {
+      "id": "team-directory",
+      "surface": "desk",
+      "path": "/desk/teams",
+      "title": "Teams",
+      "kind": "list",
+      "entity": "Team",
+      "about": "Every active team with lead and headcount",
+      "lead": "The teams in the office.",
+      "empty": "No teams have been set up yet. The office manager adds them."
+    },
+    {
+      "id": "team-profile",
+      "surface": "desk",
+      "path": "/desk/teams/[id]",
+      "title": "Team",
+      "kind": "record",
+      "entity": "Team",
+      "about": "One team: name, lead and headcount",
+      "lead": "Who is on this team."
+    },
+    {
+      "id": "desk-directory",
+      "surface": "desk",
+      "path": "/desk/desks",
+      "title": "Desks",
+      "kind": "list",
+      "entity": "Desk",
+      "about": "Every desk with zone, monitor and whether it is in service",
+      "lead": "All the desks on the floor.",
+      "empty": "No desks have been added yet."
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/desks/[id]",
+      "title": "Desk",
+      "kind": "record",
+      "entity": "Desk",
+      "about": "One desk: zone, monitor, in service",
+      "lead": "What this desk offers."
+    },
+    {
+      "id": "room-directory",
+      "surface": "desk",
+      "path": "/desk/room-list",
+      "title": "Rooms",
+      "kind": "list",
+      "entity": "Room",
+      "about": "Every meeting room with capacity and equipment",
+      "lead": "Meeting rooms and what is in them.",
+      "empty": "No meeting rooms have been added yet."
+    },
+    {
+      "id": "room-profile",
+      "surface": "desk",
+      "path": "/desk/room-list/[id]",
+      "title": "Room",
+      "kind": "record",
+      "entity": "Room",
+      "about": "One meeting room: capacity, equipment, in service",
+      "lead": "Capacity and equipment for this room."
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notices such as a desk released as no-show or moved by the office manager",
+      "lead": "What happened to your bookings."
+    },
+    {
+      "id": "desk-profile-settings",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Profile",
+      "kind": "settings",
+      "about": "My name, email, password and notification preference",
+      "lead": "Your details and preferences."
+    },
+    {
+      "id": "occupancy",
+      "surface": "office",
+      "path": "/office",
+      "title": "Occupancy",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Ring (progressRing) of today's occupancy against the 50 desks in service, KPIs for checked in, booked and no-shows today, room bookings today, and a calendar heatmap (heatmapCalendar) of how busy each day is",
+      "custom": true,
+      "components": [
+        "progressRing",
+        "heatmapCalendar"
+      ]
+    },
+    {
+      "id": "desk-bookings",
+      "surface": "office",
+      "path": "/office/desk-bookings",
+      "title": "All desk bookings",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "DeskBooking",
+      "about": "Every desk booking by date with status filters, mark no-show and complete; pick a booking, then click a free desk on the floor map (seatPicker) to move it with a noted reason",
+      "lead": "Every desk booking, newest date first.",
+      "empty": "No desk bookings yet.",
+      "custom": true,
+      "components": [
+        "seatPicker"
+      ]
+    },
+    {
+      "id": "desk-booking-admin",
+      "surface": "office",
+      "path": "/office/desk-bookings/[id]",
+      "title": "Desk booking",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "DeskBooking",
+      "about": "One desk booking with all moves: no-show, complete, cancel, move to another desk, with the move reason",
+      "lead": "Handle this booking."
+    },
+    {
+      "id": "room-bookings",
+      "surface": "office",
+      "path": "/office/room-bookings",
+      "title": "All room bookings",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "RoomBooking",
+      "about": "Every room booking with room, organiser, time and status; cancel one",
+      "lead": "Every meeting booked.",
+      "empty": "No room bookings yet."
+    },
+    {
+      "id": "room-booking-admin",
+      "surface": "office",
+      "path": "/office/room-bookings/[id]",
+      "title": "Room booking",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "RoomBooking",
+      "about": "One room booking with cancel",
+      "lead": "Details of this meeting."
+    },
+    {
+      "id": "teams",
+      "surface": "office",
+      "path": "/office/teams",
+      "title": "Teams",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Team",
+      "about": "Maintain the list of teams staff pick from: name, lead, headcount, active",
+      "lead": "The teams staff pick from.",
+      "empty": "No teams yet. Add the first one."
+    },
+    {
+      "id": "team-new",
+      "surface": "office",
+      "path": "/office/teams/new",
+      "title": "New team",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Team",
+      "about": "Create a team",
+      "lead": "Add a team to the list."
+    },
+    {
+      "id": "team-admin",
+      "surface": "office",
+      "path": "/office/teams/[id]",
+      "title": "Team",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Team",
+      "about": "One team with edit and delete",
+      "lead": "Edit this team."
+    },
+    {
+      "id": "desks",
+      "surface": "office",
+      "path": "/office/desks",
+      "title": "Desks",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Desk",
+      "about": "Every desk with zone, monitor, in service and map position",
+      "lead": "Every desk on the floor.",
+      "empty": "No desks yet. Add the first one."
+    },
+    {
+      "id": "desk-new",
+      "surface": "office",
+      "path": "/office/desks/new",
+      "title": "New desk",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Desk",
+      "about": "Add a desk",
+      "lead": "Add a desk to the floor."
+    },
+    {
+      "id": "desk-admin",
+      "surface": "office",
+      "path": "/office/desks/[id]",
+      "title": "Desk",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Desk",
+      "about": "One desk with edit, take out of service and delete",
+      "lead": "Edit this desk."
+    },
+    {
+      "id": "rooms",
+      "surface": "office",
+      "path": "/office/rooms",
+      "title": "Meeting rooms",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Room",
+      "about": "Every meeting room with capacity, equipment and in service",
+      "lead": "Every meeting room.",
+      "empty": "No rooms yet. Add the first one."
+    },
+    {
+      "id": "room-new",
+      "surface": "office",
+      "path": "/office/rooms/new",
+      "title": "New room",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Room",
+      "about": "Add a meeting room",
+      "lead": "Add a room."
+    },
+    {
+      "id": "room-admin",
+      "surface": "office",
+      "path": "/office/rooms/[id]",
+      "title": "Room",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Room",
+      "about": "One room with edit and delete",
+      "lead": "Edit this room."
+    },
+    {
+      "id": "desk-layout",
+      "surface": "office",
+      "path": "/office/layout",
+      "title": "Office layout",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Desk",
+      "about": "Floor plan (floorPlan) where the office manager drags desks to new positions and saves their map position",
+      "lead": "Drag desks to match the office.",
+      "custom": true,
+      "components": [
+        "floorPlan"
+      ]
+    },
+    {
+      "id": "availability-list",
+      "surface": "office",
+      "path": "/office/availability",
+      "title": "In-office availability",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "TeamAvailability",
+      "about": "Everyone's declared in-office days by team and date",
+      "lead": "Who says they can come in, and when.",
+      "empty": "Nobody has declared any days yet."
+    },
+    {
+      "id": "availability-record",
+      "surface": "office",
+      "path": "/office/availability/[id]",
+      "title": "Availability",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "TeamAvailability",
+      "about": "One person's declared in-office day",
+      "lead": "One declared day."
+    },
+    {
+      "id": "usage-report",
+      "surface": "office",
+      "path": "/office/reports",
+      "title": "Weekly office usage",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Charts for the week: occupancy by day, no-shows by day, and room bookings and hours per room",
+      "custom": true
+    },
+    {
+      "id": "office-inbox",
+      "surface": "office",
+      "path": "/office/notifications",
+      "title": "Notifications",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "inbox",
+      "about": "Alerts such as occupancy passing 90% of desks in service",
+      "lead": "What needs your attention."
+    },
+    {
+      "id": "office-settings",
+      "surface": "office",
+      "path": "/office/settings",
+      "title": "Settings",
+      "roles": "OFFICE_MANAGER|ADMIN",
+      "kind": "settings",
+      "about": "My profile, password and notification preference",
+      "lead": "Your details and preferences."
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "desk": {
+      "layout": "account",
+      "access": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+      "basePath": "/desk",
+      "home": "desk-map",
+      "menu": "desk"
+    },
+    "office": {
+      "layout": "console",
+      "access": "OFFICE_MANAGER|ADMIN",
+      "basePath": "/office",
+      "home": "occupancy",
+      "menu": "office"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "How booking works",
+        "page": "how-it-works"
+      }
+    ],
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "DoorOpen"
+        }
+      ],
+      "byRole": {
+        "STAFF": [
+          {
+            "label": "Book a desk",
+            "page": "desk-map",
+            "icon": "Armchair"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Team days",
+            "page": "team-days",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "Profile",
+            "page": "desk-profile-settings",
+            "icon": "Settings"
+          }
+        ],
+        "TEAM_LEAD": [
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Team days",
+            "page": "team-days",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "Meeting rooms",
+            "page": "room-day",
+            "icon": "Presentation"
+          },
+          {
+            "label": "Profile",
+            "page": "desk-profile-settings",
+            "icon": "Settings"
+          }
+        ],
+        "OFFICE_MANAGER": [
+          {
+            "label": "Occupancy",
+            "page": "occupancy",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Desk bookings",
+            "page": "desk-bookings",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Office layout",
+            "page": "desk-layout",
+            "icon": "LayoutGrid"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Occupancy",
+            "page": "occupancy",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Teams",
+            "page": "teams",
+            "icon": "Users"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Hybrid Desk",
+    "about": "Desks, rooms and team days for our hybrid office.",
+    "columns": [
+      {
+        "title": "Office",
+        "links": [
+          {
+            "label": "How booking works",
+            "page": "how-it-works"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Book",
+        "items": [
+          {
+            "label": "Book a desk",
+            "page": "desk-map",
+            "icon": "Armchair"
+          },
+          {
+            "label": "Meeting rooms",
+            "page": "room-day",
+            "icon": "Presentation"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "My week",
+            "page": "my-week",
+            "icon": "Sun"
+          }
+        ]
+      },
+      {
+        "label": "Team",
+        "items": [
+          {
+            "label": "Team days",
+            "page": "team-days",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "My in-office days",
+            "page": "my-availability",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Teams",
+            "page": "team-directory",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Office",
+        "items": [
+          {
+            "label": "Desks",
+            "page": "desk-directory",
+            "icon": "Monitor"
+          },
+          {
+            "label": "Rooms",
+            "page": "room-directory",
+            "icon": "DoorClosed"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "desk-profile-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ],
+    "office": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Occupancy",
+            "page": "occupancy",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Weekly usage",
+            "page": "usage-report",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Notifications",
+            "page": "office-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Bookings",
+        "items": [
+          {
+            "label": "Desk bookings",
+            "page": "desk-bookings",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "DeskBooking",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Room bookings",
+            "page": "room-bookings",
+            "icon": "CalendarClock"
+          }
+        ]
+      },
+      {
+        "label": "Office",
+        "items": [
+          {
+            "label": "Desks",
+            "page": "desks",
+            "icon": "Monitor"
+          },
+          {
+            "label": "Meeting rooms",
+            "page": "rooms",
+            "icon": "DoorClosed"
+          },
+          {
+            "label": "Office layout",
+            "page": "desk-layout",
+            "icon": "LayoutGrid"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Teams",
+            "page": "teams",
+            "icon": "Users"
+          },
+          {
+            "label": "In-office availability",
+            "page": "availability-list",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Settings",
+            "page": "office-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Team": {
+        "name": "Team",
+        "plural": "Teams",
+        "icon": "Users"
+      },
+      "Desk": {
+        "name": "Desk",
+        "plural": "Desks",
+        "icon": "Monitor"
+      },
+      "Room": {
+        "name": "Meeting room",
+        "plural": "Meeting rooms",
+        "icon": "DoorClosed"
+      },
+      "DeskBooking": {
+        "name": "Desk booking",
+        "plural": "Desk bookings",
+        "icon": "Armchair"
+      },
+      "RoomBooking": {
+        "name": "Room booking",
+        "plural": "Room bookings",
+        "icon": "CalendarClock"
+      },
+      "TeamAvailability": {
+        "name": "In-office day",
+        "plural": "In-office availability",
+        "icon": "CalendarDays"
+      }
+    },
+    "states": {
+      "deskBookingFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "muted",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "neutral",
+          "icon": "CircleX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      },
+      "roomBookingFlow": {
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "icon": "CalendarCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "neutral",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "enums": {
+      "Desk.zone": {
+        "WINDOW": {
+          "text": "Window",
+          "icon": "Sun"
+        },
+        "QUIET": {
+          "text": "Quiet",
+          "icon": "VolumeX"
+        },
+        "COLLABORATION": {
+          "text": "Collaboration",
+          "icon": "Users"
+        }
+      }
+    },
+    "fields": {
+      "Desk.hasMonitor": "Has monitor",
+      "Desk.active": "In service",
+      "Room.active": "In service",
+      "DeskBooking.repeat": "Repeats",
+      "Desk.mapX": "Map X position",
+      "Desk.mapY": "Map Y position"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "STAFF": "desk-map",
+      "TEAM_LEAD": "my-bookings",
+      "OFFICE_MANAGER": "occupancy",
+      "ADMIN": "occupancy",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Team": {
+      "api": {
+        "list": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+        "detail": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+        "create": "OFFICE_MANAGER|ADMIN",
+        "update": "OFFICE_MANAGER|ADMIN",
+        "delete": "OFFICE_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "lead",
+          "headcount",
+          "active"
+        ],
+        "form": [
+          "name",
+          "lead",
+          "headcount",
+          "active"
+        ],
+        "search": [
+          "name",
+          "lead"
+        ]
+      }
+    },
+    "Desk": {
+      "api": {
+        "list": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+        "detail": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+        "create": "OFFICE_MANAGER|ADMIN",
+        "update": "OFFICE_MANAGER|ADMIN",
+        "delete": "OFFICE_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "label",
+          "zone",
+          "hasMonitor",
+          "active"
+        ],
+        "form": [
+          "label",
+          "zone",
+          "hasMonitor",
+          "active",
+          "mapX",
+          "mapY"
+        ],
+        "search": [
+          "label"
+        ]
+      }
+    },
+    "Room": {
+      "api": {
+        "list": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+        "detail": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+        "create": "OFFICE_MANAGER|ADMIN",
+        "update": "OFFICE_MANAGER|ADMIN",
+        "delete": "OFFICE_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "capacity",
+          "equipment",
+          "active"
+        ],
+        "form": [
+          "name",
+          "capacity",
+          "equipment",
+          "active"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "DeskBooking": {
+      "api": {
+        "list": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+        "detail": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+        "create": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+        "update": "OFFICE_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "desk",
+          "bookedBy",
+          "date",
+          "state"
+        ],
+        "form": [
+          "desk",
+          "bookedBy",
+          "date",
+          "repeat"
+        ],
+        "search": [
+          "bookedBy"
+        ],
+        "dateField": "date"
+      }
+    },
+    "RoomBooking": {
+      "api": {
+        "list": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+        "detail": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+        "create": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+        "update": "OFFICE_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "room",
+          "title",
+          "organiser",
+          "start",
+          "end",
+          "state"
+        ],
+        "form": [
+          "room",
+          "title",
+          "organiser",
+          "start",
+          "end"
+        ],
+        "search": [
+          "title",
+          "organiser"
+        ],
+        "dateField": "start"
+      }
+    },
+    "TeamAvailability": {
+      "api": {
+        "list": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+        "detail": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+        "create": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+        "update": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN",
+        "delete": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "person",
+          "team",
+          "date",
+          "canCome"
+        ],
+        "form": [
+          "person",
+          "team",
+          "date",
+          "canCome"
+        ],
+        "search": [
+          "person"
+        ],
+        "dateField": "date"
+      }
+    }
+  }
+}

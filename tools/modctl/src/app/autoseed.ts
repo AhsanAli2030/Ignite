@@ -18,8 +18,9 @@ import { join } from 'node:path';
 import { naturalKey } from './emit/seed';
 import type { AppModel, EntityModel, FieldModel, TransitionModel, WorkflowModel } from './model';
 import * as L from './autoseed-lists';
-import { createdWith, isWritten } from './behaviour-lint';
+import { createdWith, isWritten, shownByElements } from './behaviour-lint';
 import { cityCentre } from './city-centres';
+import { minorPerMajor } from './money';
 
 export type Volume = 'small' | 'medium' | 'large';
 export type SeedUser = { email: string; password: string; firstName: string; lastName: string; role: string };
@@ -81,9 +82,16 @@ const slugify = (s: string) => ascii(s).toLowerCase().trim().replace(/[\s_]+/g, 
 const words = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
 const has = (n: string, ...ws: string[]) => ws.some((w) => n.includes(w));
 
-/** Money is an integer of minor units (cents): a price between lo and hi whole units, ending .00, .50 or .99. */
+/** Minor units per major unit of the app being seeded (100 for USD, 1 for JPY, 1000 for KWD: S9); set by `autoseed`. */
+let MINOR = 100;
+
+/**
+ * Money is an integer of minor units: a price between lo and hi whole units, ending .00, .50 or .99. A currency
+ * with no minor unit (JPY) gets amounts a hundred times larger in whole units, so a ¥ price reads like a real one.
+ */
 function money(r: Rand, lo: number, hi: number) {
-  return r.int(lo, hi) * 100 + r.pick([0, 0, 50, 99]);
+  if (MINOR === 1) return r.int(lo, hi) * 100;
+  return r.int(lo, hi) * MINOR + r.pick([0, 0, MINOR / 2, MINOR - 1]);
 }
 
 /** A relative date the seed understands: "now-12d", "now+3d@10:30". */
@@ -315,10 +323,70 @@ function seedDispatch(model: AppModel, catalog: Record<string, Row[]>, users: Se
   }
 }
 
+/**
+ * The round and slot fields a `bracket` element draws an entity's rows by, and the relation it groups them by
+ * (`where: {tournament: …}`): their demo rows fill one knockout per group (round 1 slots 1–4, round 2 slots 1–2,
+ * the final), never a stray "round 91" a bracket can't draw.
+ */
+export function bracketPlaces(model: AppModel, entity: string): { round: string; slot: string; group?: string } | undefined {
+  const fe = model.frontend as { pages?: { view?: unknown }[]; views?: Record<string, unknown> } | undefined;
+  let found: { round: string; slot: string; group?: string } | undefined;
+  const visit = (n: unknown): void => {
+    if (found) return;
+    if (Array.isArray(n)) return n.forEach(visit);
+    if (!n || typeof n !== 'object') return;
+    const o = n as Record<string, unknown>;
+    const src = o.source as { entity?: string; filter?: { where?: Record<string, unknown> } } | undefined;
+    if (o.el === 'bracket' && src?.entity === entity && typeof o.round === 'string' && typeof o.slot === 'string') {
+      const e = model.entity.get(entity);
+      if (e?.field.get(o.round)?.type === 'int' && e.field.get(o.slot)?.type === 'int') {
+        const group = Object.keys(src.filter?.where ?? {}).find((k) => e.field.get(k)?.type === 'relation');
+        found = { round: o.round, slot: o.slot, group };
+        return;
+      }
+    }
+    Object.values(o).forEach(visit);
+  };
+  for (const p of fe?.pages ?? []) visit(p.view);
+  visit(fe?.views);
+  return found;
+}
+
+/** The nth match of a knockout of `rounds` rounds: round 1 first, slots from 1. */
+function knockoutPlace(n: number, rounds: number): { round: number; slot: number } {
+  let k = n % (2 ** rounds - 1);
+  for (let r = 1; r <= rounds; r++) {
+    const size = 2 ** (rounds - r);
+    if (k < size) return { round: r, slot: k + 1 };
+    k -= size;
+  }
+  return { round: rounds, slot: 1 };
+}
+
+/** Int fields that count part of another int field of the row, and that field (correctAnswers → totalQuestions). */
+function partsOf(e: EntityModel): (readonly [FieldModel, FieldModel])[] {
+  const ints = e.fields.filter((f) => f.type === 'int' && !f.derived);
+  const WHOLE = /^(total|max(imum)?|possible|outOf)|(Total|Max|Possible|OutOf)$/;
+  const PART = /^(correct|right|passed|score|points|done|completed|answered|achieved|earned)|(Correct|Passed|Score|Points|Done|Completed|Earned)$/i;
+  const stem = (n: string) => n.replace(WHOLE, '').replace(PART, '').toLowerCase().replace(/s$/, '');
+  const out: (readonly [FieldModel, FieldModel])[] = [];
+  for (const whole of ints.filter((f) => WHOLE.test(f.name))) {
+    const ws = stem(whole.name);
+    const free = ints.filter((f) => f !== whole && !WHOLE.test(f.name) && PART.test(f.name) && !out.some(([p]) => p === f));
+    // the same stem first (testsPassed of testsTotal), then the only whole of the row
+    const part = free.find((f) => ws && stem(f.name) === ws) ?? (ints.filter((x) => WHOLE.test(x.name)).length === 1 ? free.find((f) => !ws || !stem(f.name) || stem(f.name) !== ws) : undefined);
+    if (part && !out.some(([p]) => p === part)) out.push([part, whole] as const);
+  }
+  return out;
+}
+
 export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResult {
+  MINOR = minorPerMajor(model.currency);
   const base = ROWS[opts.volume ?? 'medium'];
   const written = isWritten(model);
   const always = createdWith(model);
+  // what an element on a page draws (a gantt's dates, a gallery's photo) is always there in demo rows
+  for (const k of shownByElements(model)) always.add(k);
   const password = opts.password ?? 'demo1234';
   const domain = `${model.name}.dev`;
   const users: SeedUser[] = [];
@@ -408,9 +476,17 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
       set.add(out);
       return out;
     };
+    // rows a bracket draws make one knockout per group (a tournament's matches), sized to the rows each group gets
+    const knock = bracketPlaces(model, e.name);
+    const knockGroup = knock?.group ? e.field.get(knock.group) : undefined;
+    const perGroup = Math.max(1, Math.ceil(count / Math.max(1, knockGroup?.target ? catalog[knockGroup.target]?.length ?? 1 : 1)));
+    const knockRounds = Math.min(5, Math.max(2, Math.ceil(Math.log2(perGroup + 1))));
+    const knockSeen = new Map<string, number>();
 
     const stamps = stream(`${model.name}:${e.name}:stamps`);
     const copies = e.fields.flatMap((f) => { const c = copyOf(e, f, model); return c ? [[f, c] as const] : []; });
+    // numbers that are a part of another (correctAnswers of totalQuestions, testsPassed of testsTotal, score of maxScore)
+    const parts = partsOf(e);
     const rows: Row[] = [];
     for (let i = 0; i < count; i++) {
       const row: Row = {};
@@ -439,6 +515,21 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
       for (const f of e.fields) {
         // `system` fields are only closed to forms (the server sets them); the database still needs them
         if (f.name === e.numbering?.field) continue;
+        // values the server keeps or makes (computed, rollups, worked-out defaults, slugs, codes) are its own
+        // a link to the person who made the row (`$actor`) has no actor while seeding: demo rows name one, like any user link
+        if (f.derived || (f.dynamicDefault && !(f.dynamicDefault.actor && f.type === 'relation' && f.external)) || f.kind === 'slug' || f.kind === 'code') continue;
+        if (f.type === 'relation' && f.many) {
+          // D11: one to three of the other rows, by their keys
+          const parent = catalog[f.target!];
+          if (!parent?.length || (f.target === e.name && i === 0)) continue;
+          const tk = naturalKey(model.entity.get(f.target!)!) ?? 'id';
+          const pool = f.target === e.name ? rows.slice(0, i) : parent;
+          const n = Math.min(pool.length, r.int(1, 3));
+          const picked = new Set<unknown>();
+          for (let k = 0; picked.size < n && k < n * 4; k++) picked.add(pool[(i + k * 7 + r.int(0, pool.length - 1)) % pool.length][tk]);
+          row[f.name] = [...picked];
+          continue;
+        }
         if (f.type === 'relation') {
           if (f.external) {
             if (f === userRel && owner) row[f.name] = owner.email;
@@ -463,7 +554,7 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
           continue;
         }
         // an optional field nothing ever fills in (a "started at" no step stamps) stays empty: no real row could have it
-        if (f.optional && !written(e.name, f.name) && f.type !== 'relation') continue;
+        if (f.optional && !written(e.name, f.name) && !always.has(`${e.name}.${f.name}`) && f.type !== 'relation') continue;
         // optional fields: mostly filled; a field with a default is sometimes left to it
         if (f.optional && !must.has(f.name) && !always.has(`${e.name}.${f.name}`) && !(booked && (START_MOMENT.test(f.name.toLowerCase()) || END_MOMENT.test(f.name.toLowerCase()))) && !r.chance(0.8)) continue;
         if (f.default !== undefined && r.chance(0.5)) continue;
@@ -480,6 +571,15 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
         }
         if (v !== undefined) row[f.name] = unique(f, v, i);
       }
+      // a part never passes its whole: right answers ≤ questions, tests passed ≤ tests, points ≤ the most points
+      for (const [part, whole] of parts) {
+        const w = row[whole.name];
+        if (w !== undefined && typeof w !== 'number') continue;
+        // a whole left to its default (0) would read "7 of 0": it gets a number of its own
+        const most = typeof w === 'number' && w > 0 ? w : r.int(5, 20);
+        row[whole.name] = most;
+        if (typeof row[part.name] === 'number' || row[part.name] === undefined) row[part.name] = r.int(Math.round(most / 3), most);
+      }
       // a copy of a related row's words says what that row says (a reservation of "Harbour Loft" reads "Harbour Loft")
       for (const [f, c] of copies) {
         const v = row[f.name] === undefined ? undefined : copied(c, row, catalog, users, model);
@@ -491,11 +591,24 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
           row[f.name] = unique(f, slugify(String(row.name ?? row.title ?? `${Label} ${i + 1}`)), i);
         }
       }
+      if (knock) {
+        const g = knock.group ? JSON.stringify(row[knock.group] ?? null) : '';
+        const n = knockSeen.get(g) ?? 0;
+        knockSeen.set(g, n + 1);
+        const place = knockoutPlace(n, knockRounds);
+        row[knock.round] = place.round;
+        row[knock.slot] = place.slot;
+      }
       // a row that repeats a composite unique takes other parents; when none are left, it isn't seeded
       const clash = () => groups.findIndex((g, gi) => { const k = groupKey(g, row, e); return k !== null && taken[gi].has(k); });
       for (let attempt = 1, gi = clash(); gi >= 0 && attempt <= 40; attempt++, gi = clash()) {
         for (const n of groups[gi]) {
           const f = e.field.get(n);
+          // a day in the group (one entry per person per day) moves to another day
+          if (f?.type === 'date') {
+            row[n] = shiftDays(row[n] ?? 'now+0d', attempt);
+            continue;
+          }
           if (f?.type !== 'relation' || f.target === e.name) continue;
           if (f.external) {
             const pool = staff.length ? staff : users;
@@ -559,11 +672,23 @@ export function autoseed(model: AppModel, opts: AutoseedOpts = {}): AutoseedResu
 function groupKey(g: string[], row: Row, e: EntityModel): string | null {
   const vals = g.map((n) => {
     if (row[n] !== undefined) return row[n];
-    const d = e.field.get(n)?.default;
+    const f = e.field.get(n);
+    const d = f?.default;
+    // a day left to its default is that day: every such row lands on the same one
+    if (f?.type === 'date' && (d === 'now' || d === 'today' || !!f.dynamicDefault?.base)) return 'now+0d';
     return d === 'now' ? undefined : d;
   });
   if (vals.some((v) => v === undefined || v === null)) return null;
-  return JSON.stringify(vals.map((v) => (typeof v === 'string' ? v.toLowerCase() : v)));
+  // a day is a day whatever its clock ("now-1d@08:00" and "now-1d@17:00" are the same date to the database)
+  return JSON.stringify(vals.map((v, k) => (typeof v === 'string' ? (e.field.get(g[k])?.type === 'date' ? v.replace(/@.*$/, '') : v).toLowerCase() : v)));
+}
+
+/** "now-3d@09:00" moved by `days` more days back ("now-4d@09:00"); a fixed date as it is. */
+function shiftDays(v: unknown, days: number): unknown {
+  if (typeof v !== 'string') return v;
+  const m = /^now([+-]\d+)d(@.*)?$/.exec(v) ?? (/^now(@.*)?$/.test(v) ? ['', '+0', v.slice(3)] : null);
+  if (!m) return v;
+  return `now${Number(m[1]) - days >= 0 ? '+' : ''}${Number(m[1]) - days}d${m[2] ?? ''}`;
 }
 
 function f_selfRequired(e: EntityModel) {
@@ -712,6 +837,95 @@ function copied(c: Copy, row: Row, catalog: Record<string, Row[]>, users: SeedUs
 function value(f: FieldModel, c: Ctx): unknown {
   const { r, i, who } = c;
   const n = f.name.toLowerCase();
+  const sentence = () => r.pick(L.SENTENCES);
+  // the richer types (D1–D10): by their kind first, then by what they are
+  switch (f.kind) {
+    case 'email':
+      return c.owner ? c.owner.email : `${slugify(`${who.first}.${who.last}`).replace(/-/g, '')}@example.com`;
+    case 'url':
+      return `https://www.${slugify(c.thing).replace(/-/g, '')}.com`;
+    case 'phone':
+      return c.model.locale.startsWith('en-GB') ? `+4477009${String(10000 + ((i * 37) % 90000))}` : `+1202555${String(1000 + ((i * 37) % 9000))}`;
+    case 'color':
+      return r.pick(['#2563eb', '#16a34a', '#dc2626', '#f59e0b', '#7c3aed', '#0891b2', '#db2777', '#475569']);
+    case 'time':
+      return r.pick(['07:30', '08:00', '08:30', '09:00', '10:00', '12:30', '14:00', '17:30']);
+    case 'duration':
+      return r.pick([15, 30, 45, 60, 90, 120]) * 60;
+    case 'percent':
+      return r.pick([0, 5, 10, 12.5, 15, 20, 25]);
+    case 'markdown':
+      return `**${sentence()}**\n\n${sentence()} ${sentence()}`;
+    case 'richtext': {
+      // a real article: a heading, paragraphs, a list, and in an app about code a code block, so the reader shows what it formats
+      const coding = /code|coding|program|develop|software|tech|tutorial|dev\b/i.test(`${c.model.name} ${c.model.title} ${c.e.name}`);
+      const snippet = coding ? `<pre><code>${r.pick(L.CODE_SNIPPETS).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>` : '';
+      return `<h2>${r.pick(L.ADJECTIVES)} ${c.Label.toLowerCase()} notes</h2><p>${sentence()} ${sentence()}</p><ul><li>${sentence()}</li><li>${sentence()}</li></ul>${snippet}<p><strong>${sentence()}</strong> ${sentence()}</p>`;
+    }
+    // media the app makes itself (web/src/app/demo): plays, shows and opens offline
+    case 'signature':
+      return `/demo/signature/${c.model.name}-${c.e.name}-${i + 1}.svg`;
+    case 'video':
+      return f.type === 'list' ? [`/demo/video/${c.model.name}-${c.e.name}-${i + 1}.mp4`] : `/demo/video/${c.model.name}-${c.e.name}-${i + 1}.mp4`;
+    case 'audio':
+      return f.type === 'list' ? [1, 2, 3].map((k) => `/demo/audio/${c.model.name}-${c.e.name}-${i + 1}-${k}.wav`) : `/demo/audio/${c.model.name}-${c.e.name}-${i + 1}.wav`;
+    case 'pdf':
+      return f.type === 'list' ? [`/demo/doc/${c.e.name}-${i + 1}.pdf`] : `/demo/doc/${slugify(c.thing) || c.e.name}-${i + 1}.pdf`;
+    case 'source':
+      return r.pick(L.SOURCES);
+    case 'area': {
+      const centre = c.model.dispatch?.demo?.center ?? cityCentre(c.model.timezone) ?? [51.5074, -0.1278];
+      const [la, ln] = nearby(r, centre);
+      const [cy, cx] = [la / 1e6, ln / 1e6];
+      const rad = 0.004 + r.next() * 0.006;
+      return Array.from({ length: 6 }, (_, k) => [Number((cy + rad * Math.sin((k * Math.PI) / 3)).toFixed(6)), Number((cx + rad * 1.6 * Math.cos((k * Math.PI) / 3)).toFixed(6))]);
+    }
+    case 'form':
+      return {
+        questions: [
+          { id: 'q1', label: 'How did you hear about us?', kind: 'choice', choices: ['A friend', 'Online', 'A poster', 'Other'], required: true },
+          { id: 'q2', label: 'How would you rate your visit?', kind: 'rating', required: true },
+          { id: 'q3', label: 'Anything we could do better?', kind: 'longText' },
+        ],
+      };
+    case 'address':
+      return { line1: `${r.int(1, 220)} ${r.pick(L.STREETS)}`, city: r.pick(L.CITIES), postcode: `${r.pick(['LS', 'M', 'BS', 'EH', 'CF'])}${r.int(1, 20)} ${r.int(1, 9)}${r.pick(['AB', 'DF', 'HQ', 'PL', 'XY'])}`, country: c.model.locale.split('-')[1] ?? 'GB' };
+  }
+  const photo = (k: number) => `/demo/photo/${c.model.name}-${c.e.name}-${f.name}-${i + 1}-${k}.svg`;
+  switch (f.type) {
+    case 'decimal': {
+      const scale = f.scale ?? 2;
+      const round = (x: number) => Math.round(x * 10 ** scale) / 10 ** scale;
+      if (has(n, 'temp', 'celsius')) return round(-4 + r.next() * 30);
+      if (has(n, 'hour')) return r.int(1, 24) / 2;
+      if (has(n, 'kg', 'weight', 'mass')) return round(0.2 + r.next() * 80);
+      if (has(n, 'km', 'distance', 'mile')) return round(0.5 + r.next() * 40);
+      if (has(n, 'rate', 'ratio', 'factor')) return round(0.5 + r.next() * 2);
+      if (has(n, 'rating', 'score', 'stars')) return round(3 + r.next() * 2);
+      if (has(n, 'lat', 'lng', 'lon')) return undefined;
+      return round(1 + r.next() * 99);
+    }
+    case 'json':
+      return has(n, 'spec', 'meta', 'attributes', 'details', 'settings', 'options') ? { colour: r.pick(L.COLOURS), size: r.pick(L.SIZES) } : undefined;
+    case 'list':
+      if (f.of === 'enum') {
+        const vs = f.values ?? [];
+        const k = Math.min(vs.length, r.int(1, 3));
+        return [...new Set(Array.from({ length: k }, (_, j) => vs[(i + j * 2) % vs.length]))];
+      }
+      if (f.of === 'int') return [r.int(1, 10), r.int(11, 20)];
+      if (f.of === 'file') return f.kind === 'image' ? [photo(1), photo(2), photo(3)].slice(0, r.int(1, 3)) : [];
+      return [...new Set([r.pick(L.TAGS), r.pick(L.TAGS)])];
+    case 'file':
+      return f.kind === 'image' ? photo(0) : undefined;
+    case 'geo': {
+      const centre = c.model.dispatch?.demo?.center ?? cityCentre(c.model.timezone) ?? [51.5074, -0.1278];
+      const [la, ln] = nearby(r, centre);
+      return { lat: la / 1e6, lng: ln / 1e6 };
+    }
+    case 'secret':
+      return String(1000 + ((i * 7919) % 9000));
+  }
   switch (f.type) {
     case 'enum': {
       const vs = f.values ?? [];
@@ -746,8 +960,8 @@ function value(f: FieldModel, c: Ctx): unknown {
       if (has(n, 'percent', 'discount')) return r.pick([0, 5, 10, 15, 20, 25]);
       return r.int(1, 100);
     case 'money':
-      if (has(n, 'salary', 'wage', 'pay')) return r.int(18, 75) * 100 * 100;
-      if (has(n, 'budget', 'limit')) return r.int(10, 500) * 100 * 100;
+      if (has(n, 'salary', 'wage', 'pay')) return r.int(18, 75) * 100 * (MINOR === 1 ? 100 : MINOR);
+      if (has(n, 'budget', 'limit')) return r.int(10, 500) * 100 * (MINOR === 1 ? 100 : MINOR);
       if (has(n, 'deposit')) return money(r, 50, 500);
       if (has(n, 'tax', 'vat')) return money(r, 2, 80);
       if (has(n, 'price', 'cost', 'fee', 'rate', 'charge')) return money(r, 15, 250);
@@ -783,7 +997,7 @@ function value(f: FieldModel, c: Ctx): unknown {
       if (has(n, 'postcode', 'postalcode', 'zip')) return `${r.pick(['LS', 'M', 'BS', 'EH', 'CF'])}${r.int(1, 20)} ${r.int(1, 9)}${r.pick(['AB', 'DF', 'HQ', 'PL', 'XY'])}`;
       if (has(n, 'country')) return r.pick(L.COUNTRIES);
       const media = has(words(c.e.name), 'photo', 'image', 'media', 'picture', 'gallery');
-      if (has(n, 'image', 'photo', 'avatar', 'logo', 'picture', 'cover', 'thumbnail') || (media && has(n, 'url', 'src'))) return `https://picsum.photos/seed/${c.model.name}-${c.e.name}-${i + 1}/800/600`;
+      if (has(n, 'image', 'photo', 'avatar', 'logo', 'picture', 'cover', 'thumbnail') || (media && has(n, 'url', 'src'))) return `/demo/photo/${c.model.name}-${c.e.name}-${i + 1}.svg`;
       if (has(n, 'url', 'website', 'link')) return `https://www.${slugify(c.thing).replace(/-/g, '')}.com`;
       if (has(n, 'sku', 'code', 'reference', 'ref')) return `${c.e.name.slice(0, 3).toUpperCase()}-${1001 + i}`;
       if (has(n, 'colour', 'color')) return r.pick(L.COLOURS);

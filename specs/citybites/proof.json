@@ -1,0 +1,670 @@
+{
+  "gaps": [
+    {
+      "need": "Card payment at checkout and refunds back to the original card (R27)",
+      "why": "Rules say the app has no payment processing; only recording status.",
+      "closest": "Orders are recorded PAID when placed and REFUNDED by the admin refund move; no card is charged."
+    },
+    {
+      "need": "Test C4: Adding a dish from a second restaurant is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C7: Unavailable dish cannot be ordered",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C8: Pending restaurant is hidden from customers",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C20: Restaurant adds a dish",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C22: Restaurant switches a dish off and on",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Second courier cannot claim a taken order",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Customer sees the courier on the map",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Map stops after delivery",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Off-shift courier cannot take a delivery",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C35: Another courier cannot finish someone else's delivery",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C38: New restaurant waits for approval",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C49: Weekly summary counts delivery fees correctly",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C50: Restaurant sees only its own performance",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C51: No card is charged by the app",
+      "why": "\"placeOrder\" is a procedure: write it alone, as \"placeOrder\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 7,
+    "failed": 40,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 2370,
+        "error": "ADMIN GET customers: expected 403, got 404"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list Order: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/orders?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 2,
+        "error": "list Order: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/orders?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 378
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 189
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C13",
+        "name": "Customer cannot cancel after acceptance",
+        "ok": false,
+        "ms": 202,
+        "error": "find MenuItem:name=Margherita pizza: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?q=Margherita%20pizza&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C14",
+        "name": "Restaurant moves an order through preparation",
+        "ok": false,
+        "ms": 198,
+        "error": "find MenuItem:name=Margherita pizza: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?q=Margherita%20pizza&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C1",
+        "name": "Customer places an order above the minimum",
+        "ok": false,
+        "ms": 205,
+        "error": "bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C15",
+        "name": "Restaurant rejects an order with a reason",
+        "ok": false,
+        "ms": 199,
+        "error": "find MenuItem:name=Margherita pizza: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?q=Margherita%20pizza&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C2",
+        "name": "Order exactly at the 10 EUR minimum is accepted",
+        "ok": false,
+        "ms": 186,
+        "error": "bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C16",
+        "name": "Restaurant cannot skip a step",
+        "ok": false,
+        "ms": 209,
+        "error": "find MenuItem:name=Margherita pizza: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?q=Margherita%20pizza&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C29",
+        "name": "Courier with an active delivery cannot take another",
+        "ok": false,
+        "ms": 234,
+        "error": "step 2 (GET /citybites/menu-items?restaurant=%24rs.id&limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rs.id&limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C17",
+        "name": "Restaurant cannot see another restaurant's orders",
+        "ok": false,
+        "ms": 10,
+        "error": "bad target \"seed-order-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C3",
+        "name": "Order below the minimum is refused",
+        "ok": false,
+        "ms": 212,
+        "error": "bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C5",
+        "name": "Order without a delivery address is refused",
+        "ok": false,
+        "ms": 203,
+        "error": "bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C6",
+        "name": "Quantity of zero is refused",
+        "ok": false,
+        "ms": 250,
+        "error": "find Restaurant:slug=pizzeria-bianchi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/restaurants?q=pizzeria-bianchi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C30",
+        "name": "Courier delivers and can take another delivery",
+        "ok": false,
+        "ms": 324,
+        "error": "step 2 (GET /citybites/menu-items?restaurant=%24rs.id&limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rs.id&limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C23",
+        "name": "Restaurant cannot edit another restaurant's menu",
+        "ok": false,
+        "ms": 16,
+        "error": "bad target \"seed-menu-item-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C9",
+        "name": "Price sent by the browser is ignored",
+        "ok": false,
+        "ms": 298,
+        "error": "bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C24",
+        "name": "First courier to tap gets the order",
+        "ok": false,
+        "ms": 242,
+        "error": "find MenuItem:name=Margherita pizza: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?q=Margherita%20pizza&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C31",
+        "name": "Customer rates a delivered order",
+        "ok": false,
+        "ms": 247,
+        "error": "step 2 (GET /citybites/menu-items?restaurant=%24rs.id&limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rs.id&limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C10",
+        "name": "Menu price change does not alter a placed order",
+        "ok": false,
+        "ms": 198,
+        "error": "bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C18",
+        "name": "Order not accepted in 10 minutes is auto-cancelled",
+        "ok": false,
+        "ms": 199,
+        "error": "find MenuItem:name=Margherita pizza: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?q=Margherita%20pizza&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C32",
+        "name": "Rating twice is refused",
+        "ok": false,
+        "ms": 218,
+        "error": "step 2 (GET /citybites/menu-items?restaurant=%24rs.id&limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rs.id&limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C19",
+        "name": "Order accepted within 10 minutes is not auto-cancelled",
+        "ok": false,
+        "ms": 204,
+        "error": "find MenuItem:name=Margherita pizza: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?q=Margherita%20pizza&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C11",
+        "name": "Customer cannot order from a suspended restaurant",
+        "ok": false,
+        "ms": 208,
+        "error": "bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C33",
+        "name": "Rating before delivery or out of range is refused",
+        "ok": false,
+        "ms": 232,
+        "error": "step 2 (GET /citybites/menu-items?restaurant=%24rs.id&limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rs.id&limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C12",
+        "name": "Customer cancels a placed order",
+        "ok": false,
+        "ms": 223,
+        "error": "bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C34",
+        "name": "Customer sees only their own orders",
+        "ok": false,
+        "ms": 418,
+        "error": "step 2 (GET /citybites/menu-items?restaurant=%24rs.id&limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rs.id&limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C36",
+        "name": "Courier marks a delivery failed with a reason",
+        "ok": false,
+        "ms": 246,
+        "error": "step 2 (GET /citybites/menu-items?restaurant=%24rs.id&limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rs.id&limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C37",
+        "name": "Failed can only be marked while out for delivery",
+        "ok": false,
+        "ms": 7,
+        "error": "bad target \"seed-order-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C43",
+        "name": "Admin alerted for an untaken ready order",
+        "ok": false,
+        "ms": 224,
+        "error": "step 2 (GET /citybites/menu-items?restaurant=%24rest.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rest.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C44",
+        "name": "No alert when taken in time",
+        "ok": false,
+        "ms": 214,
+        "error": "step 2 (GET /citybites/menu-items?restaurant=%24rest.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rest.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C45",
+        "name": "Admin refunds a failed delivery",
+        "ok": false,
+        "ms": 223,
+        "error": "step 2 (GET /citybites/menu-items?restaurant=%24rest.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rest.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C46",
+        "name": "Admin closes a failed delivery without refund",
+        "ok": false,
+        "ms": 198,
+        "error": "step 2 (GET /citybites/menu-items?restaurant=%24rest.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rest.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C47",
+        "name": "Only the admin decides on failed deliveries",
+        "ok": false,
+        "ms": 204,
+        "error": "step 2 (GET /citybites/menu-items?restaurant=%24rest.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rest.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C48",
+        "name": "Admin sees couriers' last known positions",
+        "ok": false,
+        "ms": 21,
+        "error": "step 3 (GET /citybites/couriers?): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/couriers?\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C21",
+        "name": "Dish with zero price is refused",
+        "ok": false,
+        "ms": 8,
+        "error": "step 1 (GET /citybites/menu-items?limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C39",
+        "name": "Admin approves a restaurant",
+        "ok": false,
+        "ms": 4,
+        "error": "step 1 (GET /citybites/restaurants?state=PENDING_APPROVAL&limit=5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/restaurants?state=PENDING_APPROVAL&limit=5\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C40",
+        "name": "Restaurant owner cannot approve themselves",
+        "ok": false,
+        "ms": 6,
+        "error": "step 1 (GET /citybites/restaurants?state=PENDING_APPROVAL&limit=5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/restaurants?state=PENDING_APPROVAL&limit=5\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C41",
+        "name": "Reject and suspend need a reason",
+        "ok": false,
+        "ms": 3,
+        "error": "step 1 (GET /citybites/restaurants?state=PENDING_APPROVAL&limit=5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/restaurants?state=PENDING_APPROVAL&limit=5\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C42",
+        "name": "Admin reinstates a suspended restaurant",
+        "ok": false,
+        "ms": 4,
+        "error": "step 1 (GET /citybites/restaurants?state=LIVE&limit=5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/restaurants?state=LIVE&limit=5\",\"error\":\"Not Found\",\"statusCode\":404}"
+      }
+    ]
+  },
+  "at": "2026-11-14T18:27:40.650Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: ADMIN GET customers: expected 403, got 404"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Order: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/orders?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Order: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/orders?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Customer cannot cancel after acceptance\" failed: find MenuItem:name=Margherita pizza: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?q=Margherita%20pizza&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Restaurant moves an order through preparation\" failed: find MenuItem:name=Margherita pizza: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?q=Margherita%20pizza&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Customer places an order above the minimum\" failed: bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Restaurant rejects an order with a reason\" failed: find MenuItem:name=Margherita pizza: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?q=Margherita%20pizza&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Order exactly at the 10 EUR minimum is accepted\" failed: bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Restaurant cannot skip a step\" failed: find MenuItem:name=Margherita pizza: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?q=Margherita%20pizza&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C29",
+      "message": "The test \"Courier with an active delivery cannot take another\" failed: step 2 (GET /citybites/menu-items?restaurant=%24rs.id&limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rs.id&limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Restaurant cannot see another restaurant's orders\" failed: bad target \"seed-order-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Order below the minimum is refused\" failed: bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Order without a delivery address is refused\" failed: bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Quantity of zero is refused\" failed: find Restaurant:slug=pizzeria-bianchi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/restaurants?q=pizzeria-bianchi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C30",
+      "message": "The test \"Courier delivers and can take another delivery\" failed: step 2 (GET /citybites/menu-items?restaurant=%24rs.id&limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rs.id&limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Restaurant cannot edit another restaurant's menu\" failed: bad target \"seed-menu-item-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Price sent by the browser is ignored\" failed: bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"First courier to tap gets the order\" failed: find MenuItem:name=Margherita pizza: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?q=Margherita%20pizza&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C31",
+      "message": "The test \"Customer rates a delivered order\" failed: step 2 (GET /citybites/menu-items?restaurant=%24rs.id&limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rs.id&limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Menu price change does not alter a placed order\" failed: bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Order not accepted in 10 minutes is auto-cancelled\" failed: find MenuItem:name=Margherita pizza: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?q=Margherita%20pizza&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"Rating twice is refused\" failed: step 2 (GET /citybites/menu-items?restaurant=%24rs.id&limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rs.id&limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Order accepted within 10 minutes is not auto-cancelled\" failed: find MenuItem:name=Margherita pizza: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?q=Margherita%20pizza&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Customer cannot order from a suspended restaurant\" failed: bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C33",
+      "message": "The test \"Rating before delivery or out of range is refused\" failed: step 2 (GET /citybites/menu-items?restaurant=%24rs.id&limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rs.id&limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Customer cancels a placed order\" failed: bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C34",
+      "message": "The test \"Customer sees only their own orders\" failed: step 2 (GET /citybites/menu-items?restaurant=%24rs.id&limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rs.id&limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C36",
+      "message": "The test \"Courier marks a delivery failed with a reason\" failed: step 2 (GET /citybites/menu-items?restaurant=%24rs.id&limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rs.id&limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C37",
+      "message": "The test \"Failed can only be marked while out for delivery\" failed: bad target \"seed-order-4\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C43",
+      "message": "The test \"Admin alerted for an untaken ready order\" failed: step 2 (GET /citybites/menu-items?restaurant=%24rest.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rest.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C44",
+      "message": "The test \"No alert when taken in time\" failed: step 2 (GET /citybites/menu-items?restaurant=%24rest.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rest.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C45",
+      "message": "The test \"Admin refunds a failed delivery\" failed: step 2 (GET /citybites/menu-items?restaurant=%24rest.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rest.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C46",
+      "message": "The test \"Admin closes a failed delivery without refund\" failed: step 2 (GET /citybites/menu-items?restaurant=%24rest.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rest.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C47",
+      "message": "The test \"Only the admin decides on failed deliveries\" failed: step 2 (GET /citybites/menu-items?restaurant=%24rest.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?restaurant=%24rest.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C48",
+      "message": "The test \"Admin sees couriers' last known positions\" failed: step 3 (GET /citybites/couriers?): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/couriers?\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Dish with zero price is refused\" failed: step 1 (GET /citybites/menu-items?limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/menu-items?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C39",
+      "message": "The test \"Admin approves a restaurant\" failed: step 1 (GET /citybites/restaurants?state=PENDING_APPROVAL&limit=5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/restaurants?state=PENDING_APPROVAL&limit=5\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C40",
+      "message": "The test \"Restaurant owner cannot approve themselves\" failed: step 1 (GET /citybites/restaurants?state=PENDING_APPROVAL&limit=5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/restaurants?state=PENDING_APPROVAL&limit=5\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C41",
+      "message": "The test \"Reject and suspend need a reason\" failed: step 1 (GET /citybites/restaurants?state=PENDING_APPROVAL&limit=5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/restaurants?state=PENDING_APPROVAL&limit=5\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C42",
+      "message": "The test \"Admin reinstates a suspended restaurant\" failed: step 1 (GET /citybites/restaurants?state=LIVE&limit=5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/citybites/restaurants?state=LIVE&limit=5\",\"error\":\"Not Found\",\"statusCode\":404}"
+    }
+  ],
+  "tier": "complex",
+  "domain": "on-demand",
+  "browser": {
+    "app": "citybites",
+    "database": "citybites_proof_mwgqsdx2",
+    "passed": 1,
+    "failed": 12,
+    "results": [
+      {
+        "id": "C14",
+        "name": "Restaurant moves an order through preparation",
+        "ok": false,
+        "ms": 31094,
+        "error": "placeOrder (form on /account/checkout): for: Timeout 25000ms exceeded.. At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwgqu28n.png"
+      },
+      {
+        "id": "C1",
+        "name": "Customer places an order above the minimum",
+        "ok": false,
+        "ms": 336,
+        "error": "bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C15",
+        "name": "Restaurant rejects an order with a reason",
+        "ok": false,
+        "ms": 29876,
+        "error": "placeOrder (form on /account/checkout): for: Timeout 25000ms exceeded.. At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwgqupli.png"
+      },
+      {
+        "id": "C30",
+        "name": "Courier delivers and can take another delivery",
+        "ok": false,
+        "ms": 26648,
+        "error": "placeOrder (form on /account/checkout): for: Timeout 25000ms exceeded.. At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwgqva27.png"
+      },
+      {
+        "id": "C24",
+        "name": "First courier to tap gets the order",
+        "ok": false,
+        "ms": 26775,
+        "error": "placeOrder (form on /account/checkout): for: Timeout 25000ms exceeded.. At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwgqvuuy.png"
+      },
+      {
+        "id": "C31",
+        "name": "Customer rates a delivered order",
+        "ok": false,
+        "ms": 26246,
+        "error": "placeOrder (form on /account/checkout): for: Timeout 25000ms exceeded.. At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwgqwf4y.png"
+      },
+      {
+        "id": "C12",
+        "name": "Customer cancels a placed order",
+        "ok": false,
+        "ms": 237,
+        "error": "bad target \"seed-menu-item-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C36",
+        "name": "Courier marks a delivery failed with a reason",
+        "ok": false,
+        "ms": 26289,
+        "error": "placeOrder (form on /account/checkout): for: Timeout 25000ms exceeded.. At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwgqwzk3.png"
+      },
+      {
+        "id": "C45",
+        "name": "Admin refunds a failed delivery",
+        "ok": false,
+        "ms": 27424,
+        "error": "placeOrder (form on /account/checkout): for: Timeout 25000ms exceeded.. At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwgqxksk.png"
+      },
+      {
+        "id": "C46",
+        "name": "Admin closes a failed delivery without refund",
+        "ok": false,
+        "ms": 25977,
+        "error": "placeOrder (form on /account/checkout): for: Timeout 25000ms exceeded.. At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwgqy4tl.png"
+      },
+      {
+        "id": "C48",
+        "name": "Admin sees couriers' last known positions",
+        "ok": false,
+        "ms": 51,
+        "error": "no page offers \"reportLocation\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C39",
+        "name": "Admin approves a restaurant",
+        "ok": true,
+        "ms": 8323
+      },
+      {
+        "id": "C42",
+        "name": "Admin reinstates a suspended restaurant",
+        "ok": false,
+        "ms": 33,
+        "error": "no page offers \"restaurantFlow.suspend\" to this person: the screens can't do what the API can"
+      }
+    ]
+  }
+}

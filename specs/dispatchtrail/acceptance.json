@@ -1,0 +1,112 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C13", "title": "Delivery without a name or signature is refused", "rules": ["R1", "R19"], "actors": {"m": {"role": "DISPATCHER"}, "d": {"role": "DRIVER"}}, "steps": [
+    {"list": "Job", "query": {"reference": "JOB-1004"}, "as": "m", "save": "jobs"},
+    {"as": "d", "do": "jobFlow.deliver", "on": "$jobs.data.0", "with": {"signature": "A. Signer"}, "expect": "refused"},
+    {"as": "d", "do": "jobFlow.deliver", "on": "$jobs.data.0", "with": {"recipientName": "A. Recipient"}, "expect": "refused"},
+    {"read": "Job", "on": "$jobs.data.0", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "OUT_FOR_DELIVERY"}]}
+  ]},
+  {"id": "C15", "title": "Failing without a note is refused", "rules": ["R7"], "actors": {"m": {"role": "DISPATCHER"}}, "steps": [
+    {"list": "Job", "query": {"reference": "JOB-1004"}, "as": "m", "save": "jobs"},
+    {"as": "m", "do": "jobFlow.fail", "on": "$jobs.data.0", "with": {"note": ""}, "expect": "refused"},
+    {"read": "Job", "on": "$jobs.data.0", "as": "m", "save": "row", "check": [
+      {"path": "$row.state", "equals": "OUT_FOR_DELIVERY"},
+      {"path": "$row.attempts", "equals": "$jobs.data.0.attempts"}
+    ]}
+  ]},
+  {
+    "id": "C14",
+    "title": "Driver marks a delivery failed because nobody was in",
+    "rules": ["R7", "R8", "R19", "R22"],
+    "actors": {"d": {"role": "DRIVER"}},
+    "steps": [
+      {"as": "d", "do": "jobFlow.fail", "on": "ref:Job:reference=JOB-1004", "with": {"note": "Nobody in, no answer on phone"}},
+      {"read": "Job", "on": "ref:Job:reference=JOB-1004", "as": "d", "save": "j", "check": [
+        {"path": "$j.state", "equals": "FAILED"},
+        {"path": "$j.attempts", "equals": 1},
+        {"path": "$j.failReason", "equals": "Nobody in, no answer on phone"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C8", "title": "Driver cannot act on another driver's job", "rules": ["R6", "R5"], "actors": {"d": {"role": "DRIVER"}}, "steps": [
+    {"as": "d", "do": "jobFlow.fail", "on": "ref:Job:reference=JOB-1004", "with": {"note": "Not mine"}, "expect": "refused"},
+    {"as": "d", "do": "jobFlow.deliver", "on": "ref:Job:reference=JOB-1004", "with": {"recipientName": "X", "signature": "X"}, "expect": "refused"},
+    {"read": "Job", "on": "ref:Job:reference=JOB-1004", "as": "d", "save": "row", "check": [{"path": "$row.state", "equals": "OUT_FOR_DELIVERY"}]}
+  ]},
+  {"id": "C16", "title": "Driver cannot decide what happens after a failure", "rules": ["R7"], "actors": {"d": {"role": "DRIVER"}}, "steps": [
+    {"as": "d", "do": "jobFlow.reattempt", "on": "ref:Job:reference=JOB-1004", "expect": 403},
+    {"as": "d", "do": "jobFlow.returnToDepot", "on": "ref:Job:reference=JOB-1004", "with": {"note": "Driver tries to return"}, "expect": 403},
+    {"read": "Job", "on": "ref:Job:reference=JOB-1004", "as": "d", "save": "j", "check": [{"path": "$j.state", "equals": "FAILED"}]}
+  ]},
+  {
+    "id": "C17",
+    "title": "Dispatcher re-attempts a first failure",
+    "rules": ["R9"],
+    "actors": {"m": {"role": "DISPATCHER"}},
+    "steps": [
+      {"as": "m", "do": "jobFlow.reattempt", "on": "ref:Job:reference=JOB-1004"},
+      {"read": "Job", "on": "ref:Job:reference=JOB-1004", "as": "m", "save": "j", "check": [
+        {"path": "$j.state", "equals": "PENDING"},
+        {"path": "$j.driverId", "isNull": true},
+        {"path": "$j.attempts", "equals": 1}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C11", "title": "Dispatcher overrides pickup", "rules": ["R16"], "actors": {"m": {"role": "DISPATCHER"}}, "steps": [
+    {"as": "m", "do": "jobFlow.assign", "on": "ref:Job:reference=JOB-1002", "with": {"driver": "ref:DriverProfile:name=Marcus Patel"}},
+    {"as": "m", "do": "jobFlow.pickUp", "on": "ref:Job:reference=JOB-1002"},
+    {"read": "Job", "on": "ref:Job:reference=JOB-1002", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "PICKED_UP"}]}
+  ]},
+  {"id": "C19", "title": "Cancelling only before pickup and with a note", "rules": ["R10"], "actors": {"m": {"role": "DISPATCHER"}}, "steps": [
+    {"as": "m", "do": "jobFlow.cancel", "on": "ref:Job:reference=JOB-1001", "with": {"note": "Customer cancelled by phone"}},
+    {"read": "Job", "on": "ref:Job:reference=JOB-1001", "as": "m", "save": "a", "check": [{"path": "$a.state", "equals": "CANCELLED"}]},
+    {"as": "m", "do": "jobFlow.cancel", "on": "ref:Job:reference=JOB-1002", "expect": "refused"},
+    {"as": "m", "do": "jobFlow.cancel", "on": "ref:Job:reference=JOB-1003", "with": {"note": "Too late"}, "expect": "refused"},
+    {"read": "Job", "on": "ref:Job:reference=JOB-1003", "as": "m", "save": "c", "check": [{"path": "$c.state", "equals": "PICKED_UP"}]}
+  ]},
+  {"id": "C21", "title": "Board drag follows valid moves only", "rules": ["R12"], "actors": {"disp": {"role": "DISPATCHER"}, "drv": {"role": "DRIVER"}}, "steps": [
+    {"as": "drv", "do": "jobFlow.deliver", "on": "ref:Job:reference=JOB-1001", "with": {"recipientName": "Test", "signature": "Test"}, "expect": "refused"},
+    {"read": "Job", "on": "ref:Job:reference=JOB-1001", "as": "disp", "save": "p", "check": [{"path": "$p.state", "equals": "PENDING"}]},
+    {"as": "disp", "do": "jobFlow.assign", "on": "ref:Job:reference=JOB-1002", "with": {"driver": "ref:DriverProfile:name=Tomás Turner"}},
+    {"as": "disp", "do": "jobFlow.pickUp", "on": "ref:Job:reference=JOB-1002", "with": {"scanned": "JOB-1002"}},
+    {"read": "Job", "on": "ref:Job:reference=JOB-1002", "as": "disp", "save": "a", "check": [{"path": "$a.state", "equals": "PICKED_UP"}]}
+  ]},
+  {
+    "id": "C5",
+    "title": "Dispatcher reassigns a job",
+    "rules": ["R13", "R23", "R5"],
+    "actors": {"d": {"role": "DISPATCHER"}},
+    "steps": [
+      {"as": "d", "do": "jobFlow.assign", "on": "ref:Job:reference=JOB-1001", "with": {"driver": "ref:DriverProfile:name=Tomás Turner"}},
+      {"as": "d", "do": "jobFlow.reassign", "on": "ref:Job:reference=JOB-1001", "with": {"driver": "ref:DriverProfile:name=Marcus Patel"}},
+      {"read": "Job", "on": "ref:Job:reference=JOB-1001", "as": "d", "save": "row", "check": [
+        {"path": "$row.state", "equals": "ASSIGNED"},
+        {"path": "$row.driverId", "equals": "ref:DriverProfile:name=Marcus Patel"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C6", "title": "Reassigning to the same driver is refused", "rules": ["R13"], "actors": {"d": {"role": "DISPATCHER"}}, "steps": [
+    {"as": "d", "do": "jobFlow.assign", "on": "ref:Job:reference=JOB-1002", "with": {"driver": "ref:DriverProfile:name=Marcus Patel"}},
+    {"as": "d", "do": "jobFlow.reassign", "on": "ref:Job:reference=JOB-1002", "with": {"driver": "ref:DriverProfile:name=Marcus Patel"}, "expect": "refused"},
+    {"read": "Job", "on": "ref:Job:reference=JOB-1002", "as": "d", "save": "row", "check": [
+      {"path": "$row.state", "equals": "ASSIGNED"},
+      {"path": "$row.driverId", "equals": "ref:DriverProfile:name=Marcus Patel"}
+    ]}
+  ]},
+  {
+    "id": "C9",
+    "title": "Pickup with the matching reference",
+    "rules": ["R16", "R26"],
+    "actors": {"d": {"role": "DISPATCHER"}},
+    "steps": [
+      {"as": "d", "do": "jobFlow.pickUp", "on": "ref:Job:reference=JOB-1001", "with": {"scanned": "JOB-1001"}},
+      {"read": "Job", "on": "ref:Job:reference=JOB-1001", "as": "d", "save": "row", "check": [
+        {"path": "$row.state", "equals": "PICKED_UP"},
+        {"path": "$row.pickedUpAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  }
+]}

@@ -1,0 +1,452 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C25", "title": "Unavailable dish cannot be ordered", "rules": ["R13"], "actors": {"o": {"role": "OWNER"}, "f": {"role": "FLOOR_STAFF"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createMenuItem",
+      "with": {"name": "Bouillabaisse {uid}", "category": "MAIN", "price": 3800, "available": false},
+      "save": "m"
+    },
+    {"as": "f", "do": "takeOrder", "with": {"table": "ref:Table:name=Table 12", "menuItem": "$m.id", "quantity": 1}, "expect": "refused"}
+  ]},
+  {"id": "C26", "title": "Menu price change does not alter ordered dishes", "rules": ["R14"], "actors": {"o": {"role": "OWNER"}, "f": {"role": "FLOOR_STAFF"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createMenuItem",
+      "with": {"name": "Steak frites {uid}", "category": "MAIN", "price": 2450, "available": true},
+      "save": "m"
+    },
+    {"as": "f", "do": "takeOrder", "with": {"table": "ref:Table:name=Table 12", "menuItem": "$m.id", "quantity": 2}, "save": "t"},
+    {"as": "o", "do": "updateMenuItem", "on": "$m", "with": {
+      "name": "Steak frites {uid}",
+      "category": "MAIN",
+      "price": 2600,
+      "available": true
+    }},
+    {"list": "TicketItem", "query": {"ticket": "$t.id"}, "as": "f", "save": "items", "check": [
+      {"path": "$items.data.0.unitPrice", "equals": 2450},
+      {"path": "$items.data.0.lineTotal", "equals": 4900}
+    ]}
+  ]},
+  {
+    "id": "C27",
+    "title": "Cancel a dish ordered by mistake",
+    "rules": ["R18", "R19"],
+    "actors": {"o": {"role": "OWNER"}, "f": {"role": "FLOOR_STAFF"}},
+    "steps": [
+      {
+        "as": "o",
+        "do": "createMenuItem",
+        "with": {"name": "Cotes du Rhone {uid}", "category": "WINE", "price": 3200, "available": true},
+        "save": "m"
+      },
+      {"as": "f", "do": "takeOrder", "with": {"table": "ref:Table:name=Table 12", "menuItem": "$m.id", "quantity": 1}, "save": "t"},
+      {"list": "TicketItem", "query": {"ticket": "$t.id"}, "as": "f", "save": "items"},
+      {"as": "f", "do": "ticketItemFlow.cancelItem", "on": "$items.data.0", "with": {"note": "ordered by mistake"}},
+      {"read": "TicketItem", "on": "$items.data.0", "as": "f", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]},
+      {"as": "f", "do": "ticketItemFlow.cancelItem", "on": "$items.data.0", "with": {"note": "ordered by mistake"}, "expect": "refused"}
+    ],
+    "browser": true
+  },
+  {"id": "C28", "title": "Cancel a dish without a note", "rules": ["R18"], "actors": {"o": {"role": "OWNER"}, "f": {"role": "FLOOR_STAFF"}}, "steps": [
+    {"as": "o", "do": "createMenuItem", "with": {"name": "Dish {uid}", "category": "MAIN", "price": 1500, "available": true}, "save": "m"},
+    {"as": "f", "do": "takeOrder", "with": {"table": "ref:Table:name=Table 12", "menuItem": "$m.id", "quantity": 1}, "save": "t"},
+    {"list": "TicketItem", "query": {"ticket": "$t.id"}, "as": "f", "save": "items"},
+    {"as": "f", "do": "ticketItemFlow.cancelItem", "on": "$items.data.0", "expect": "refused"},
+    {"read": "TicketItem", "on": "$items.data.0", "as": "f", "save": "row", "check": [{"path": "$row.state", "equals": "ORDERED"}]}
+  ]},
+  {
+    "id": "C29",
+    "title": "Kitchen works a ticket through",
+    "rules": ["R15", "R16", "R22"],
+    "actors": {"o": {"role": "OWNER"}, "f": {"role": "FLOOR_STAFF"}, "k": {"role": "KITCHEN"}},
+    "steps": [
+      {"as": "o", "do": "createMenuItem", "with": {"name": "Dish {uid}", "category": "MAIN", "price": 1500, "available": true}, "save": "m"},
+      {"as": "f", "do": "takeOrder", "with": {"table": "ref:Table:name=Table 12", "menuItem": "$m.id", "quantity": 1}, "save": "t"},
+      {"as": "k", "do": "ticketFlow.startCooking", "on": "$t"},
+      {"as": "k", "do": "ticketFlow.markReady", "on": "$t"},
+      {"read": "Ticket", "on": "$t", "as": "f", "save": "r", "check": [
+        {"path": "$r.state", "equals": "READY"},
+        {"path": "$r.readyAt", "isNull": false}
+      ]},
+      {"as": "f", "do": "ticketFlow.serve", "on": "$t"},
+      {"read": "Ticket", "on": "$t", "as": "f", "save": "s", "check": [{"path": "$s.state", "equals": "SERVED"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C13",
+    "title": "Staff take a phone booking",
+    "rules": ["R4", "R5", "R32"],
+    "actors": {"o": {"role": "OWNER"}, "s": {"role": "FLOOR_STAFF"}},
+    "steps": [
+      {"as": "o", "do": "createTable", "with": {"name": "T8 {uid}", "seats": 4, "x": 10, "y": 10, "width": 10, "height": 10}, "save": "t"},
+      {
+        "as": "s",
+        "do": "createReservation",
+        "with": {"table": "$t.id", "guestName": "Phone Guest", "guestPhone": "+44 7700 900300", "partySize": 3, "startsAt": "now+{n}d@20:00", "durationMinutes": 90, "source": "PHONE"},
+        "save": "r"
+      },
+      {"read": "Reservation", "on": "$r", "as": "s", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CONFIRMED"},
+        {"path": "$row.source", "equals": "PHONE"}
+      ]},
+      {
+        "as": "s",
+        "do": "createReservation",
+        "with": {"table": "$t.id", "guestName": "No Phone", "partySize": 2, "startsAt": "now+{n}d@17:00", "durationMinutes": 90, "source": "PHONE"},
+        "expect": 400
+      },
+      {
+        "as": "s",
+        "do": "createReservation",
+        "with": {"table": "$t.id", "guestName": "Zero", "guestPhone": "+44 7700 900301", "partySize": 2, "startsAt": "now+{n}d@17:00", "durationMinutes": 0, "source": "PHONE"},
+        "expect": "refused"
+      }
+    ],
+    "browser": true
+  },
+  {"id": "C30", "title": "Tickets cannot skip steps or be moved by the wrong role", "rules": ["R15"], "actors": {"o": {"role": "OWNER"}, "f": {"role": "FLOOR_STAFF"}, "k": {"role": "KITCHEN"}}, "steps": [
+    {"as": "o", "do": "createMenuItem", "with": {"name": "Dish {uid}", "category": "MAIN", "price": 1500, "available": true}, "save": "m"},
+    {"as": "f", "do": "takeOrder", "with": {"table": "ref:Table:name=Table 1", "menuItem": "$m.id", "quantity": 1}, "save": "a"},
+    {"as": "f", "do": "takeOrder", "with": {"table": "ref:Table:name=Table 4", "menuItem": "$m.id", "quantity": 1}, "save": "b"},
+    {"as": "k", "do": "ticketFlow.markReady", "on": "$a", "expect": "refused"},
+    {"as": "f", "do": "ticketFlow.startCooking", "on": "$a", "expect": 403},
+    {"read": "Ticket", "on": "$a", "as": "f", "save": "ra", "check": [{"path": "$ra.state", "equals": "NEW"}]},
+    {"as": "k", "do": "ticketFlow.startCooking", "on": "$b"},
+    {"as": "k", "do": "ticketFlow.markReady", "on": "$b"},
+    {"as": "k", "do": "ticketFlow.serve", "on": "$b", "expect": 403},
+    {"read": "Ticket", "on": "$b", "as": "f", "save": "rb", "check": [{"path": "$rb.state", "equals": "READY"}]}
+  ]},
+  {
+    "id": "C34",
+    "title": "Owner lays out the floor",
+    "rules": ["R34", "R28"],
+    "actors": {"o": {"role": "OWNER"}},
+    "steps": [
+      {
+        "as": "o",
+        "do": "createTable",
+        "with": {"name": "Layout {uid}", "seats": 4, "x": 10, "y": 10, "width": 60, "height": 60},
+        "save": "t"
+      },
+      {"as": "o", "do": "updateTable", "on": "$t", "with": {
+        "name": "Layout {uid}",
+        "seats": 4,
+        "x": 420,
+        "y": 180,
+        "width": 120,
+        "height": 80
+      }},
+      {"read": "Table", "on": "$t", "as": "o", "save": "r", "check": [
+        {"path": "$r.x", "equals": 420},
+        {"path": "$r.y", "equals": 180},
+        {"path": "$r.width", "equals": 120},
+        {"path": "$r.height", "equals": 80}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C15", "title": "Drag onto a table that is too small", "rules": ["R6"], "actors": {"o": {"role": "OWNER"}, "s": {"role": "FLOOR_STAFF"}}, "steps": [
+    {"as": "o", "do": "createTable", "with": {"name": "T12 {uid}", "seats": 6, "x": 10, "y": 10, "width": 10, "height": 10}, "save": "t12"},
+    {"as": "o", "do": "createTable", "with": {"name": "T7 {uid}", "seats": 2, "x": 30, "y": 10, "width": 10, "height": 10}, "save": "t7"},
+    {
+      "as": "s",
+      "do": "createReservation",
+      "with": {"table": "$t12.id", "guestName": "Big Party", "guestPhone": "+44 7700 900303", "partySize": 4, "startsAt": "now+{n}d@19:30", "durationMinutes": 90, "source": "PHONE"},
+      "save": "r"
+    },
+    {"as": "s", "do": "rebook", "on": "$r", "with": {"table": "$t7.id", "startsAt": "now+{n}d@19:30"}, "expect": "refused"},
+    {"read": "Reservation", "on": "$r", "as": "s", "save": "row", "check": [{"path": "$row.tableId", "equals": "$t12.id"}]}
+  ]},
+  {"id": "C35", "title": "Invalid tables refused", "rules": ["R28"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createTable",
+      "with": {"name": "Zero seats {uid}", "seats": 0, "x": 10, "y": 10, "width": 60, "height": 60},
+      "expect": "refused"
+    },
+    {
+      "as": "o",
+      "do": "createTable",
+      "with": {"name": "Zero width {uid}", "seats": 4, "x": 10, "y": 10, "width": 0, "height": 60},
+      "expect": "refused"
+    },
+    {"as": "o", "do": "createTable", "with": {"name": "Dup {uid}", "seats": 4, "x": 10, "y": 10, "width": 60, "height": 60}, "save": "t"},
+    {"as": "o", "do": "createTable", "with": {"name": "Dup {uid}", "seats": 4, "x": 20, "y": 20, "width": 60, "height": 60}, "expect": "refused"}
+  ]},
+  {"id": "C12", "title": "Unavailable dish cannot be ordered", "rules": ["R13"], "actors": {"o": {"role": "OWNER"}, "f": {"role": "FLOOR_STAFF"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createTable",
+      "with": {"name": "T{uid}", "seats": 4, "x": 1, "y": 1, "width": 10, "height": 10, "bookableOnline": true},
+      "save": "t"
+    },
+    {
+      "as": "o",
+      "do": "createMenuItem",
+      "with": {"name": "Bouillabaisse {uid}", "category": "STARTER", "price": 1200, "available": true},
+      "save": "m"
+    },
+    {"as": "o", "do": "updateMenuItem", "on": "$m", "with": {
+      "name": "Bouillabaisse {uid}",
+      "category": "STARTER",
+      "price": 1200,
+      "available": false
+    }},
+    {"read": "MenuItem", "on": "$m", "as": "o", "save": "row", "check": [{"path": "$row.available", "equals": false}]},
+    {"as": "f", "do": "takeOrder", "with": {"table": "$t.id", "menuItem": "$m.id", "quantity": 1}, "expect": "refused"}
+  ]},
+  {"id": "C16", "title": "Drag onto an overlapping booking", "rules": ["R6"], "actors": {"o": {"role": "OWNER"}, "s": {"role": "FLOOR_STAFF"}}, "steps": [
+    {"as": "o", "do": "createTable", "with": {"name": "T12 {uid}", "seats": 6, "x": 10, "y": 10, "width": 10, "height": 10}, "save": "t12"},
+    {"as": "o", "do": "createTable", "with": {"name": "T8 {uid}", "seats": 4, "x": 30, "y": 10, "width": 10, "height": 10}, "save": "t8"},
+    {
+      "as": "s",
+      "do": "createReservation",
+      "with": {"table": "$t8.id", "guestName": "Existing", "guestPhone": "+44 7700 900304", "partySize": 2, "startsAt": "now+{n}d@20:00", "durationMinutes": 90, "source": "PHONE"},
+      "save": "ex"
+    },
+    {
+      "as": "s",
+      "do": "createReservation",
+      "with": {"table": "$t12.id", "guestName": "Mover", "guestPhone": "+44 7700 900305", "partySize": 2, "startsAt": "now+{n}d@17:00", "durationMinutes": 90, "source": "PHONE"},
+      "save": "r"
+    },
+    {"as": "s", "do": "rebook", "on": "$r", "with": {"table": "$t8.id", "startsAt": "now+{n}d@19:00"}, "expect": "refused"},
+    {"read": "Reservation", "on": "$r", "as": "s", "save": "row", "check": [{"path": "$row.tableId", "equals": "$t12.id"}]}
+  ]},
+  {
+    "id": "C19",
+    "title": "Seat and complete a booking",
+    "rules": ["R8", "R35"],
+    "actors": {"o": {"role": "OWNER"}, "s": {"role": "FLOOR_STAFF"}},
+    "steps": [
+      {"as": "o", "do": "createTable", "with": {"name": "T12 {uid}", "seats": 6, "x": 10, "y": 10, "width": 10, "height": 10}, "save": "t"},
+      {
+        "as": "s",
+        "do": "createReservation",
+        "with": {"table": "$t.id", "guestName": "Priya Rahman", "guestPhone": "+44 7700 900309", "partySize": 4, "startsAt": "now+10m", "durationMinutes": 90, "source": "PHONE"},
+        "save": "r"
+      },
+      {"as": "s", "do": "reservationFlow.seat", "on": "$r"},
+      {"read": "Reservation", "on": "$r", "as": "s", "save": "a", "check": [
+        {"path": "$a.state", "equals": "SEATED"},
+        {"path": "$a.seatedAt", "isNull": false}
+      ]},
+      {"as": "s", "do": "reservationFlow.complete", "on": "$r"},
+      {"read": "Reservation", "on": "$r", "as": "s", "save": "b", "check": [
+        {"path": "$b.state", "equals": "COMPLETED"},
+        {"path": "$b.completedAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C22",
+    "title": "Take an order for a seated table",
+    "rules": ["R10", "R11", "R14"],
+    "actors": {"o": {"role": "OWNER"}, "s": {"role": "FLOOR_STAFF"}},
+    "steps": [
+      {"as": "o", "do": "createTable", "with": {"name": "T12 {uid}", "seats": 6, "x": 10, "y": 10, "width": 10, "height": 10}, "save": "t"},
+      {"as": "o", "do": "createMenuItem", "with": {"name": "Steak frites {uid}", "category": "STARTER", "price": 2450}, "save": "m1"},
+      {"as": "o", "do": "createMenuItem", "with": {"name": "Creme brulee {uid}", "category": "DESSERT", "price": 750}, "save": "m2"},
+      {
+        "as": "s",
+        "do": "createReservation",
+        "with": {"table": "$t.id", "guestName": "Diner", "guestPhone": "+44 7700 900312", "partySize": 2, "startsAt": "now+10m", "durationMinutes": 90, "source": "PHONE"},
+        "save": "r"
+      },
+      {"as": "s", "do": "reservationFlow.seat", "on": "$r"},
+      {"as": "s", "do": "takeOrder", "with": {"table": "$t.id", "menuItem": "$m1.id", "quantity": 2}, "save": "tk"},
+      {"list": "Ticket", "query": {"table": "$t.id"}, "as": "s", "save": "tl", "check": [
+        {"path": "$tl.total", "equals": 1},
+        {"path": "$tl.data.0.state", "equals": "NEW"},
+        {"path": "$tl.data.0.reservationId", "equals": "$r.id"},
+        {"path": "$tl.data.0.orderedAt", "isNull": false}
+      ]},
+      {"as": "s", "do": "addDish", "on": "$tl.data.0", "with": {"menuItem": "$m2.id", "quantity": 1}},
+      {"list": "TicketItem", "query": {"ticket": "$tl.data.0.id"}, "as": "s", "save": "il", "check": [
+        {"path": "$il.total", "equals": 2},
+        {"path": "$il.data.0.unitPrice", "equals": 2450},
+        {"path": "$il.data.0.lineTotal", "equals": 4900},
+        {"path": "$il.data.1.unitPrice", "equals": 750},
+        {"path": "$il.data.1.lineTotal", "equals": 750}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C23", "title": "Order refused for a table not seated", "rules": ["R10"], "actors": {"o": {"role": "OWNER"}, "s": {"role": "FLOOR_STAFF"}}, "steps": [
+    {"as": "o", "do": "createTable", "with": {"name": "T8 {uid}", "seats": 4, "x": 10, "y": 10, "width": 10, "height": 10}, "save": "t8"},
+    {"as": "o", "do": "createTable", "with": {"name": "T5 {uid}", "seats": 4, "x": 30, "y": 10, "width": 10, "height": 10}, "save": "t5"},
+    {"as": "o", "do": "createMenuItem", "with": {"name": "Steak frites {uid}", "category": "STARTER", "price": 2450}, "save": "m"},
+    {
+      "as": "s",
+      "do": "createReservation",
+      "with": {"table": "$t8.id", "guestName": "Waiting", "guestPhone": "+44 7700 900313", "partySize": 2, "startsAt": "now+{n}d@20:00", "durationMinutes": 90, "source": "PHONE"},
+      "save": "r"
+    },
+    {"as": "s", "do": "takeOrder", "with": {"table": "$t8.id", "menuItem": "$m.id", "quantity": 1}, "expect": "refused"},
+    {"as": "s", "do": "takeOrder", "with": {"table": "$t5.id", "menuItem": "$m.id", "quantity": 1}, "expect": "refused"},
+    {"list": "Ticket", "query": {"table": "$t8.id"}, "as": "s", "save": "l1", "check": [{"path": "$l1.total", "equals": 0}]},
+    {"list": "Ticket", "query": {"table": "$t5.id"}, "as": "s", "save": "l2", "check": [{"path": "$l2.total", "equals": 0}]}
+  ]},
+  {"id": "C24", "title": "Empty or zero-quantity order refused", "rules": ["R12"], "actors": {"o": {"role": "OWNER"}, "s": {"role": "FLOOR_STAFF"}}, "steps": [
+    {"as": "o", "do": "createTable", "with": {"name": "T12 {uid}", "seats": 6, "x": 10, "y": 10, "width": 10, "height": 10}, "save": "t"},
+    {"as": "o", "do": "createMenuItem", "with": {"name": "Steak frites {uid}", "category": "STARTER", "price": 2450}, "save": "m"},
+    {
+      "as": "s",
+      "do": "createReservation",
+      "with": {"table": "$t.id", "guestName": "Diner", "guestPhone": "+44 7700 900314", "partySize": 2, "startsAt": "now+10m", "durationMinutes": 90, "source": "PHONE"},
+      "save": "r"
+    },
+    {"as": "s", "do": "reservationFlow.seat", "on": "$r"},
+    {"as": "s", "do": "takeOrder", "with": {"table": "$t.id", "quantity": 1}, "expect": 400},
+    {"as": "s", "do": "takeOrder", "with": {"table": "$t.id", "menuItem": "$m.id", "quantity": 0}, "expect": "refused"},
+    {"list": "Ticket", "query": {"table": "$t.id"}, "as": "s", "save": "l", "check": [{"path": "$l.total", "equals": 0}]}
+  ]},
+  {"id": "C37", "title": "Floor staff cannot edit the room or menu", "rules": ["R26"], "actors": {"s": {"role": "FLOOR_STAFF"}}, "steps": [
+    {"list": "Table", "query": {"limit": 1}, "as": "s", "save": "t"},
+    {"list": "MenuItem", "query": {"limit": 1}, "as": "s", "save": "m"},
+    {"as": "s", "do": "updateTable", "on": "$t.data.0", "with": {"name": "Table {uid}", "seats": 4, "x": 10, "y": 10, "width": 20, "height": 20}, "expect": 403},
+    {"as": "s", "do": "createTable", "with": {"name": "Table {uid}", "seats": 4, "x": 10, "y": 10, "width": 20, "height": 20}, "expect": 403},
+    {"as": "s", "do": "updateMenuItem", "on": "$m.data.0", "with": {"name": "Item {uid}", "category": "STARTER", "price": 1200}, "expect": 403},
+    {"as": "s", "do": "createMenuItem", "with": {"name": "Item {uid}", "category": "STARTER", "price": 1200}, "expect": 403}
+  ]},
+  {
+    "id": "C14",
+    "title": "Drag a booking to a free table",
+    "rules": ["R6"],
+    "actors": {"o": {"role": "OWNER"}, "s": {"role": "FLOOR_STAFF"}},
+    "steps": [
+      {"as": "o", "do": "createTable", "with": {"name": "T12 {uid}", "seats": 6, "x": 10, "y": 10, "width": 10, "height": 10}, "save": "t12"},
+      {"as": "o", "do": "createTable", "with": {"name": "T8 {uid}", "seats": 4, "x": 30, "y": 10, "width": 10, "height": 10}, "save": "t8"},
+      {
+        "as": "s",
+        "do": "createReservation",
+        "with": {"table": "$t12.id", "guestName": "Drag Guest", "guestPhone": "+44 7700 900302", "partySize": 4, "startsAt": "now+{n}d@19:30", "durationMinutes": 90, "source": "PHONE"},
+        "save": "r"
+      },
+      {"as": "s", "do": "rebook", "on": "$r", "with": {"table": "$t8.id", "startsAt": "now+{n}d@20:00"}},
+      {"read": "Reservation", "on": "$r", "as": "s", "save": "row", "check": [
+        {"path": "$row.tableId", "equals": "$t8.id"},
+        {"path": "$row.durationMinutes", "equals": 90}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C18", "title": "No-show at 15 minutes frees the table", "rules": ["R7", "R5"], "actors": {"o": {"role": "OWNER"}, "s": {"role": "FLOOR_STAFF"}}, "steps": [
+    {"as": "o", "do": "createTable", "with": {"name": "T12 {uid}", "seats": 6, "x": 10, "y": 10, "width": 10, "height": 10}, "save": "t"},
+    {
+      "as": "s",
+      "do": "createReservation",
+      "with": {"table": "$t.id", "guestName": "Gone Guest", "guestPhone": "+44 7700 900307", "partySize": 4, "startsAt": "now+1h", "durationMinutes": 90, "source": "PHONE"},
+      "save": "r"
+    },
+    {"clock": "+75m"},
+    {"as": "s", "do": "reservationFlow.markNoShow", "on": "$r"},
+    {"read": "Reservation", "on": "$r", "as": "s", "save": "row", "check": [{"path": "$row.state", "equals": "NO_SHOW"}]},
+    {"clock": "+5m"},
+    {
+      "as": "s",
+      "do": "createReservation",
+      "with": {"table": "$t.id", "guestName": "Walk In", "guestPhone": "+44 7700 900308", "partySize": 2, "startsAt": "now+1m", "durationMinutes": 60, "source": "WALK_IN"},
+      "save": "w"
+    },
+    {"read": "Reservation", "on": "$w", "as": "s", "save": "wrow", "check": [{"path": "$wrow.state", "equals": "CONFIRMED"}]}
+  ]},
+  {"id": "C17", "title": "No-show too early", "rules": ["R7"], "actors": {"o": {"role": "OWNER"}, "s": {"role": "FLOOR_STAFF"}}, "steps": [
+    {"as": "o", "do": "createTable", "with": {"name": "T12 {uid}", "seats": 6, "x": 10, "y": 10, "width": 10, "height": 10}, "save": "t"},
+    {
+      "as": "s",
+      "do": "createReservation",
+      "with": {"table": "$t.id", "guestName": "Late Guest", "guestPhone": "+44 7700 900306", "partySize": 2, "startsAt": "now+1h", "durationMinutes": 90, "source": "PHONE"},
+      "save": "r"
+    },
+    {"clock": "+70m"},
+    {"as": "s", "do": "reservationFlow.markNoShow", "on": "$r", "expect": "refused"},
+    {"read": "Reservation", "on": "$r", "as": "s", "save": "row", "check": [{"path": "$row.state", "equals": "CONFIRMED"}]}
+  ]},
+  {"id": "C20", "title": "Finished bookings cannot move", "rules": ["R8"], "actors": {"o": {"role": "OWNER"}, "s": {"role": "FLOOR_STAFF"}}, "steps": [
+    {"as": "o", "do": "createTable", "with": {"name": "T12 {uid}", "seats": 6, "x": 10, "y": 10, "width": 10, "height": 10}, "save": "t"},
+    {
+      "as": "s",
+      "do": "createReservation",
+      "with": {"table": "$t.id", "guestName": "Done Guest", "guestPhone": "+44 7700 900310", "partySize": 2, "startsAt": "now+10m", "durationMinutes": 60, "source": "PHONE"},
+      "save": "r1"
+    },
+    {"as": "s", "do": "reservationFlow.seat", "on": "$r1"},
+    {"as": "s", "do": "reservationFlow.complete", "on": "$r1"},
+    {"as": "s", "do": "reservationFlow.cancel", "on": "$r1", "expect": "refused"},
+    {"read": "Reservation", "on": "$r1", "as": "s", "save": "a", "check": [{"path": "$a.state", "equals": "COMPLETED"}]},
+    {
+      "as": "s",
+      "do": "createReservation",
+      "with": {"table": "$t.id", "guestName": "Absent Guest", "guestPhone": "+44 7700 900311", "partySize": 2, "startsAt": "now+3h", "durationMinutes": 60, "source": "PHONE"},
+      "save": "r2"
+    },
+    {"clock": "+200m"},
+    {"as": "s", "do": "reservationFlow.markNoShow", "on": "$r2"},
+    {"as": "s", "do": "reservationFlow.seat", "on": "$r2", "expect": "refused"},
+    {"read": "Reservation", "on": "$r2", "as": "s", "save": "b", "check": [{"path": "$b.state", "equals": "NO_SHOW"}]}
+  ]},
+  {
+    "id": "C32",
+    "title": "Slow ticket alert",
+    "rules": ["R23"],
+    "actors": {"f": {"role": "FLOOR_STAFF"}, "k": {"role": "KITCHEN"}},
+    "steps": [
+      {
+        "as": "f",
+        "do": "takeOrder",
+        "with": {"table": "ref:Table:name=Table 1", "menuItem": "ref:MenuItem:name=French onion soup", "quantity": 1},
+        "save": "t"
+      },
+      {"as": "k", "do": "ticketFlow.startCooking", "on": "$t"},
+      {"clock": "+1201s"},
+      {"do": "timers"},
+      {"read": "Ticket", "on": "$t", "as": "f", "save": "row", "check": [
+        {"path": "$row.state", "equals": "COOKING"},
+        {"path": "$row.slowNotified", "equals": true}
+      ]},
+      {"clock": "+5m"},
+      {"do": "timers"},
+      {"read": "Ticket", "on": "$t", "as": "f", "save": "row2", "check": [
+        {"path": "$row2.state", "equals": "COOKING"},
+        {"path": "$row2.slowNotified", "equals": true}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C33", "title": "No slow alert at exactly 20 minutes or once served", "rules": ["R23", "R27"], "actors": {"f": {"role": "FLOOR_STAFF"}, "k": {"role": "KITCHEN"}}, "steps": [
+    {
+      "as": "k",
+      "do": "takeOrder",
+      "with": {"table": "ref:Table:name=Table 1", "menuItem": "ref:MenuItem:name=French onion soup", "quantity": 1},
+      "expect": 403
+    },
+    {
+      "as": "f",
+      "do": "takeOrder",
+      "with": {"table": "ref:Table:name=Table 1", "menuItem": "ref:MenuItem:name=French onion soup", "quantity": 1},
+      "save": "a"
+    },
+    {
+      "as": "f",
+      "do": "takeOrder",
+      "with": {"table": "ref:Table:name=Table 4", "menuItem": "ref:MenuItem:name=French onion soup", "quantity": 1},
+      "save": "b"
+    },
+    {"as": "k", "do": "ticketFlow.startCooking", "on": "$a"},
+    {"as": "k", "do": "ticketFlow.startCooking", "on": "$b"},
+    {"as": "k", "do": "ticketFlow.markReady", "on": "$b"},
+    {"as": "f", "do": "ticketFlow.serve", "on": "$b"},
+    {"clock": "+1199s"},
+    {"do": "timers"},
+    {"read": "Ticket", "on": "$a", "as": "f", "save": "ra", "check": [{"path": "$ra.slowNotified", "equals": false}]},
+    {"clock": "+10m"},
+    {"do": "timers"},
+    {"read": "Ticket", "on": "$b", "as": "f", "save": "rb", "check": [
+      {"path": "$rb.state", "equals": "SERVED"},
+      {"path": "$rb.slowNotified", "equals": false}
+    ]}
+  ]}
+]}

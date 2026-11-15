@@ -13,6 +13,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { api } from './api';
+import { hasKindControl, KindControl } from './controls';
 import { centsFromInput, enumLabel, evalExpr, formatMoney, inputFromCents } from './format';
 import { SPEC } from './spec';
 import type { EntitySpec, FieldSpec, InputSpec } from './types';
@@ -31,6 +32,11 @@ export interface Control {
   entity?: string;
   lines?: InputSpec['lines'];
   help?: string;
+  /** the entity field it edits (the richer types draw their own control from it) */
+  field?: FieldSpec;
+  /** whose field it is, and the record being edited (uploads are checked against them) */
+  entityName?: string;
+  recordId?: string;
 }
 
 export function controlFromField(entity: EntitySpec, f: FieldSpec): Control {
@@ -42,6 +48,8 @@ export function controlFromField(entity: EntitySpec, f: FieldSpec): Control {
     values: f.values,
     valueLabels: f.values ? Object.fromEntries(f.values.map((v) => [v, enumLabel(entity.name, f.name, v).text])) : undefined,
     entity: f.target,
+    field: f,
+    entityName: entity.name,
   };
 }
 
@@ -299,7 +307,20 @@ export function CardInput({ value, onChange }: { value: any; onChange: (v: CardV
 export function FieldInput({ c, value, onChange, record, error }: { c: Control; value: any; onChange: (v: any) => void; record?: any; error?: string }) {
   const id = `f-${c.name}`;
   let control: React.ReactNode;
-  switch (c.type) {
+  // the richer types (decimal, lists, files, a point, rich text …): one control set for both form systems
+  const rich = c.field && hasKindControl(c.field) ? c.field : undefined;
+  if (rich) {
+    control = (
+      <KindControl
+        id={id}
+        info={{ ...rich, name: rich.type === 'relation' ? rich.name : c.name, label: c.label, required: c.required, entity: c.entityName, recordId: c.recordId ?? record?.id }}
+        value={value}
+        onChange={onChange}
+        invalid={!!error}
+        describedBy={error ? `${id}-error` : undefined}
+      />
+    );
+  } else switch (c.type) {
     case 'text':
       control = <Textarea id={id} value={value ?? ''} onChange={(e) => onChange(e.target.value)} rows={4} />;
       break;
@@ -362,16 +383,26 @@ export function FieldInput({ c, value, onChange, record, error }: { c: Control; 
   return (
     <div className="grid gap-1.5">
       {c.type !== 'card' && (
-        <Label htmlFor={id}>
+        <Label htmlFor={id} id={`${id}-label`}>
           {c.label}
           {c.required && <span className="text-danger"> *</span>}
         </Label>
       )}
       {control}
       {c.help && <p className="text-xs text-muted-foreground">{c.help}</p>}
-      {error && <p className="text-xs text-danger">{error}</p>}
+      {error && (
+        <p id={`${id}-error`} role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
+}
+
+/** What a control's value is sent as: a many-to-many list as its ids (a loaded record holds the rows). */
+export function sendValue(c: Control, v: unknown): unknown {
+  if (c.field?.type === 'relation' && c.field.many && Array.isArray(v)) return v.map((x) => (x && typeof x === 'object' ? (x as { id: string }).id : x));
+  return v;
 }
 
 /** Default value for a control (input defaults, booleans false). */

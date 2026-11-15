@@ -1,0 +1,17 @@
+{
+  "kind": "stateMachine",
+  "name": "galleryFlow",
+  "subject": "Gallery",
+  "initial": "UPLOADING",
+  "states": ["UPLOADING", "SHARED"],
+  "final": ["SHARED"],
+  "transitions": [
+    {"action": "share", "label": "Share with client", "from": ["UPLOADING"], "to": "SHARED", "roles": "PHOTOGRAPHER|system", "effects": [
+      {"set": {"sharedAt": "$now"}},
+      {"notify": {"to": "$row.shoot.client.user", "title": "Your gallery {title} is ready", "kind": "galleries"}}
+    ]}
+  ],
+  "procedures": [
+    {"name": "setFavourite", "label": "Pick as favourite", "subject": "Photo", "roles": "CLIENT", "input": {"favourite": {"type": "boolean", "label": "Favourite", "default": true}}, "steps": [{"set": {"favourite": "$input.favourite"}}]}
+  ]
+}

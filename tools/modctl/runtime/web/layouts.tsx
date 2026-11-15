@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -21,6 +22,7 @@ import { pollEvery } from './live';
 import { imageUrl } from './image';
 import { PaymentBadge, SOCIAL } from './brand-icons';
 import { useCartCount } from './cart';
+import { useWorkspaceReady } from './workspace-state';
 import { timeAgo } from './format';
 import { entity as entityOf, hasAny, landingFor, pageForPath, pathFor, roleLabel, SPEC } from './spec';
 import type { MenuSection, NavLink } from './types';
@@ -564,7 +566,9 @@ export function Gate({ roles, children }: { roles: string[]; children: React.Rea
   const router = useRouter();
   const pathname = usePathname();
   const { isAuthenticated, isLoading, hasHydrated, user } = useAuthStore();
-  const ready = hasHydrated && !isLoading;
+  // A1: in a workspace app the session's role there arrives a moment after the session itself
+  const workspaceReady = useWorkspaceReady();
+  const ready = hasHydrated && !isLoading && workspaceReady;
   const ok = isAuthenticated && hasAny(user?.roles ?? [], roles);
   // someone whose own landing page is this one would be sent back here forever: they are told instead
   const home = isAuthenticated ? landingFor(user?.roles ?? []) : '';
@@ -734,7 +738,7 @@ function UserCard({ compact }: { compact?: boolean }) {
       <Avatar name={user.fullName || user.email} size="sm" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold">{user.fullName}</span>
-        <span className="block truncate text-xs text-muted-foreground">{compact ? user.email : roles.map(roleLabel).join(', ')}</span>
+        <span className="block truncate text-xs text-muted-foreground">{compact ? user.email : (SPEC.tenancy && SPEC.roles.some((r) => r.workspace && r.name === roles[0]) ? [roles[0]] : roles).map(roleLabel).join(', ')}</span>
       </span>
       <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 rounded-lg text-muted-foreground" onClick={signOut} aria-label={t('shell.signOut')}>
         <LogOut className="h-4 w-4" />
@@ -843,9 +847,22 @@ function ConsoleSheet({ open, setOpen, menu, dark }: { open: boolean; setOpen: (
   );
 }
 
-function ConsoleShell({ surface, menu, children }: { surface: string; menu: MenuSection[]; children: React.ReactNode }) {
+/** A1: the workspace switcher, loaded only in a workspace app. */
+const WorkspaceSwitcher = dynamic(() => import('./el-workspace').then((m) => m.WorkspaceSwitcher), { ssr: false, loading: () => <span className="block h-[46px] animate-pulse rounded-xl bg-muted" /> });
+/** The page holding the workspace's members (its settings), if the app has one. */
+const workspacePage = SPEC.tenancy?.settingsPage ? pathFor(SPEC.tenancy.settingsPage) : undefined;
+
+export function ConsoleShell({ surface, menu: own, children, workspace }: { surface: string; menu: MenuSection[]; children: React.ReactNode; workspace?: boolean }) {
   const [open, setOpen] = React.useState(false);
+  // A1: the switcher belongs where people work in a workspace (a surface for workspace roles), not the platform's own
+  const access = SPEC.surfaces[surface]?.access;
+  const inWorkspace = workspace ?? (!!SPEC.tenancy && Array.isArray(access) && access.some((r) => SPEC.roles.some((x) => x.workspace && x.name === r)));
   const roles = useRoles();
+  // V16: the automatic console, for its people, from every other side-menu layout
+  const menu = React.useMemo(
+    () => (SPEC.console && surface !== 'console' ? [...own, { label: t('console.title'), roles: SPEC.console.roles, items: [{ label: t('console.open'), href: '/console', icon: 'LayoutGrid', roles: SPEC.console.roles }] }] : own),
+    [own, surface],
+  );
   const { visible, activeHref } = useMenu(menu);
   const bell = Object.values(SPEC.pages).find((p) => p.surface === surface && p.blocks.some((b) => b.type === 'notifications'));
   const storefront = Object.values(SPEC.surfaces).find((s) => s.layout === 'storefront');
@@ -874,6 +891,11 @@ function ConsoleShell({ surface, menu, children }: { surface: string; menu: Menu
               <Menu className="h-5 w-5" />
             </Button>
             <Brand href={landingFor(roles)} />
+            {inWorkspace && (
+              <div className="ml-3 hidden w-56 md:block">
+                <WorkspaceSwitcher settings={workspacePage} />
+              </div>
+            )}
             <nav aria-label={t('shell.sectionNav')} className="ml-6 hidden items-center gap-1 lg:flex">
               {visible.map((s) => (
                 <TopMenuSection key={s.label} section={s} roles={roles} activeHref={activeHref} />
@@ -896,6 +918,11 @@ function ConsoleShell({ surface, menu, children }: { surface: string; menu: Menu
         <div className="flex h-16 items-center px-5">
           <Brand href={landingFor(roles)} />
         </div>
+        {inWorkspace && (
+          <div className="px-3 pt-1">
+            <WorkspaceSwitcher settings={workspacePage} />
+          </div>
+        )}
         <div className="flex-1 overflow-y-auto px-3 pb-6 pt-3">
           <SideMenu sections={menu} />
         </div>

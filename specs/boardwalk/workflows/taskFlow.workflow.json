@@ -1,0 +1,26 @@
+{
+  "kind": "stateMachine",
+  "name": "taskFlow",
+  "label": "Task",
+  "subject": "Task",
+  "initial": "TODO",
+  "states": ["TODO", "IN_PROGRESS", "IN_REVIEW", "DONE"],
+  "final": ["DONE"],
+  "transitions": [
+    {"action": "moveToTodo", "label": "Move to To do", "from": ["IN_PROGRESS", "IN_REVIEW", "DONE"], "to": "TODO", "roles": "OWNER|MEMBER", "effects": [{"use": "logMove", "with": {"text": "Moved to To do"}}]},
+    {"action": "moveToInProgress", "label": "Move to In progress", "from": ["TODO", "IN_REVIEW", "DONE"], "to": "IN_PROGRESS", "roles": "OWNER|MEMBER", "effects": [{"use": "logMove", "with": {"text": "Moved to In progress"}}]},
+    {"action": "moveToReview", "label": "Move to Review", "from": ["TODO", "IN_PROGRESS", "DONE"], "to": "IN_REVIEW", "roles": "OWNER|MEMBER", "effects": [{"use": "logMove", "with": {"text": "Moved to Review"}}]},
+    {"action": "moveToDone", "label": "Mark done", "from": ["TODO", "IN_PROGRESS", "IN_REVIEW"], "to": "DONE", "roles": "OWNER|MEMBER", "effects": [{"use": "logMove", "with": {"text": "Marked done"}}]}
+  ],
+  "fragments": {"logMove": {
+    "params": {"text": {"doc": "what changed"}},
+    "steps": [
+      {"create": "Activity", "data": {
+        "task": "$row.id",
+        "actor": "$actor.id",
+        "action": "{@text}",
+        "occurredAt": "$now"
+      }}
+    ]
+  }}
+}

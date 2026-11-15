@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "availabilityRequestFlow", "label": "Availability request", "subject": "AvailabilityRequest", "initial": "SENT", "states": ["SENT", "RESPONDED", "CLOSED"], "final": ["CLOSED"], "transitions": [
+  {"action": "recordResponse", "label": "Record response", "from": ["SENT"], "to": "RESPONDED", "roles": "PRODUCER", "effects": [{"set": {"respondedAt": "$now"}}]},
+  {"action": "close", "label": "Close request", "from": ["SENT", "RESPONDED"], "to": "CLOSED", "roles": "PRODUCER", "effects": [{"set": {"closedAt": "$now"}}]}
+]}

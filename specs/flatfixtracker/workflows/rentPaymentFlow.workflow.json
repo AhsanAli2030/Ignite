@@ -1,0 +1,48 @@
+{
+  "kind": "stateMachine",
+  "name": "rentPaymentFlow",
+  "label": "Rent payment",
+  "subject": "RentPayment",
+  "initial": "DUE",
+  "states": ["DUE", "OVERDUE", "PAID"],
+  "final": ["PAID"],
+  "transitions": [
+    {"action": "markOverdue", "label": "Mark overdue", "from": ["DUE"], "to": "OVERDUE", "roles": "LANDLORD|system", "effects": [{"notify": {"to": {"roles": ["LANDLORD"]}, "title": "Rent overdue: {$row.tenant.name}", "kind": "approvals"}}], "timeout": {
+      "after": "P1D",
+      "since": "dueDate"
+    }},
+    {
+      "action": "markPaid",
+      "label": "Record payment",
+      "from": ["DUE", "OVERDUE"],
+      "to": "PAID",
+      "roles": "LANDLORD",
+      "input": {"paidOn": {"type": "date", "required": true, "label": "Paid on"}, "method": {
+        "type": "enumOf",
+        "of": "RentPayment.method",
+        "required": true,
+        "label": "Method"
+      }},
+      "effects": [{"set": {"paidOn": "$input.paidOn", "amountPaid": "$row.amountDue", "method": "$input.method"}}]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "createRentLine",
+      "label": "Create rent line",
+      "roles": "LANDLORD",
+      "input": {"tenant": {"type": "ref", "entity": "Tenant", "required": true, "label": "Tenant"}, "month": {"type": "date", "required": true, "label": "Rent month (1st)"}, "amountDue": {"type": "money", "required": true, "min": 1, "label": "Amount due"}},
+      "pre": {"notExists": [
+        {"entity": "RentPayment", "where": {"tenant": "$input.tenant", "month": "$input.month"}, "message": "A rent line already exists for that tenant and month."}
+      ]},
+      "steps": [
+        {
+          "create": "RentPayment",
+          "data": {"tenant": "$input.tenant", "month": "$input.month", "amountDue": "$input.amountDue", "dueDate": "$input.month"},
+          "as": "p"
+        }
+      ],
+      "returns": {"id": "$p.id", "message": "Rent line created."}
+    }
+  ]
+}

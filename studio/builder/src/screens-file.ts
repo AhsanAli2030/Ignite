@@ -28,6 +28,7 @@ const PlanPage = z.strictObject({
   lead: z.string().min(3).max(200).optional(),
   empty: z.string().min(3).max(200).optional(),
   custom: z.boolean().optional(),
+  components: z.array(z.string()).optional(),
 });
 const EntityKeys = z.strictObject({ api: EntitySchema.shape.api, ui: EntitySchema.shape.ui, publicWhere: EntitySchema.shape.publicWhere, detail: EntitySchema.shape.detail }).partial();
 export const ScreensSchema = z.strictObject({
@@ -86,7 +87,7 @@ export function screensFromManifest(m: Manifest, prev: ScreensPlan | null): Scre
       id: p.id, surface: p.surface, path: p.path, title, ...(p.roles ? { roles: p.roles } : {}),
       kind: was?.kind ?? guessKind(p, fe.auth), ...(was?.entity ? { entity: was.entity } : {}),
       about: was?.about ?? `The ${title} page`,
-      ...(was?.lead ? { lead: was.lead } : {}), ...(was?.empty ? { empty: was.empty } : {}), ...(was?.custom ? { custom: true } : {}),
+      ...(was?.lead ? { lead: was.lead } : {}), ...(was?.empty ? { empty: was.empty } : {}), ...(was?.custom ? { custom: true } : {}), ...(was?.components?.length ? { components: was.components } : {}),
     };
   });
   const { demoAccounts: _drop, ...auth } = fe.auth as Record<string, unknown>;

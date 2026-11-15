@@ -9,19 +9,56 @@ import * as React from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { framedBy, part, type ElBase, type IconComp } from './el-kit';
+import { KindValue } from './kind-values';
+import { InlineEdit } from './el-table';
+import { hasAny, SPEC } from './spec';
+import { useRoles } from './ui';
 import { tn } from './text';
 
 type Parts = Record<string, string> | undefined;
 
 interface Fact {
   label?: string;
-  value: string;
+  value: React.ReactNode;
   icon?: IconComp;
   hint?: string;
+  /** a record field of one of the richer types: its value, `Entity.field`, and the record */
+  raw?: unknown;
+  field?: string;
+  row?: Record<string, unknown>;
+  /** `Entity.field` changed in place (facts.edit), on `row` */
+  edit?: string;
+}
+
+/** A fact the reader may change: the value as a quiet input; for anyone else, the value. */
+function EditableValue({ f, parts, end }: { f: Fact; parts: Parts; end: boolean }) {
+  const roles = useRoles();
+  const [entity, name] = f.edit!.split('.');
+  const spec = SPEC.entities[entity];
+  if (!spec || !f.row?.id || !hasAny(roles, spec.access.update)) return <>{f.value}</>;
+  return (
+    <span {...part('facts', 'edit', parts, 'block w-full min-w-[8rem] sm:max-w-[16rem] sm:justify-self-end')}>
+      <InlineEdit entity={entity} field={name} row={f.row} label={f.label ?? spec.fields[name]?.label ?? name} align={end ? 'end' : 'start'} />
+    </span>
+  );
+}
+
+const empty = (v: unknown) => v === '' || v === undefined || v === null || (Array.isArray(v) && !v.length);
+
+/** A fact's value: written out, or a record field drawn by its kind (a thumbnail, chips, a link, an address). */
+function valueOf(f: Fact, inline: boolean): React.ReactNode {
+  if (!f.field) return f.value;
+  const [entity, name] = f.field.split('.');
+  const spec = SPEC.entities[entity]?.fields[name];
+  return spec ? <KindValue field={spec} value={f.raw} entity={entity} row={f.row} compact={inline} /> : null;
 }
 
 export function ElFacts({ items = [], variant = 'list', parts, className }: ElBase & { items?: Fact[] }) {
-  const shown = items.filter((f) => f.value !== '' && f.value !== undefined && f.value !== null);
+  const shown = items
+    // a fact changed in place shows even while empty: that is where it gets its first value
+    .filter((f) => f.edit || (f.field ? !empty(f.raw) || (f.field && !empty(f.row?.[`${f.field.split('.')[1]}Html`])) : !empty(f.value)))
+    // a fact is short: a field drawn by its kind keeps to its compact form (a small thumbnail, a line of text, a few chips)
+    .map((f) => ({ ...f, value: valueOf(f, true) }));
   if (!shown.length) return null;
   if (variant === 'inline') {
     return (
@@ -55,9 +92,9 @@ export function ElFacts({ items = [], variant = 'list', parts, className }: ElBa
                 <Icon aria-hidden className="size-5" />
               </span>
             ) : null}
-            <div className={cn('grid min-w-0 flex-1 gap-0.5', !tiles && 'sm:flex sm:items-baseline sm:justify-between sm:gap-6')}>
+            <div className={cn('grid min-w-0 flex-1 gap-0.5', !tiles && 'sm:flex sm:justify-between sm:gap-6', !tiles && (f.field ? 'sm:items-center' : 'sm:items-baseline'))}>
               {f.label ? <dt {...part('facts', 'label', parts, cn('text-sm', tiles ? 'text-muted-foreground' : 'text-foreground'))}>{f.label}</dt> : null}
-              <dd {...part('facts', 'value', parts, cn('min-w-0 text-sm [overflow-wrap:anywhere]', tiles ? 'font-semibold text-foreground' : 'text-muted-foreground sm:text-end'))}>{f.value}</dd>
+              <dd {...part('facts', 'value', parts, cn('min-w-0 text-sm [overflow-wrap:anywhere]', tiles ? 'font-semibold text-foreground' : 'text-muted-foreground sm:text-end', f.edit && '-mx-2 text-foreground'))}>{f.edit ? <EditableValue f={f} parts={parts} end={!tiles} /> : f.value}</dd>
               {f.hint ? <dd {...part('facts', 'hint', parts, 'text-xs text-muted-foreground sm:basis-full')}>{f.hint}</dd> : null}
             </div>
           </div>

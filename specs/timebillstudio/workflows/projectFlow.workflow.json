@@ -1,0 +1,5 @@
+{"kind": "stateMachine", "name": "projectFlow", "label": "Project", "subject": "Project", "initial": "ACTIVE", "states": ["ACTIVE", "ON_HOLD", "COMPLETED"], "final": ["COMPLETED"], "transitions": [
+  {"action": "hold", "label": "Put on hold", "from": ["ACTIVE"], "to": "ON_HOLD", "roles": "FREELANCER|ADMIN", "implements": ["R21"]},
+  {"action": "resume", "label": "Resume", "from": ["ON_HOLD"], "to": "ACTIVE", "roles": "FREELANCER|ADMIN", "implements": ["R21"]},
+  {"action": "complete", "label": "Mark finished", "from": ["ACTIVE", "ON_HOLD"], "to": "COMPLETED", "roles": "FREELANCER|ADMIN", "implements": ["R21"]}
+]}

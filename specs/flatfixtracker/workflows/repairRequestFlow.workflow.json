@@ -1,0 +1,167 @@
+{
+  "kind": "stateMachine",
+  "name": "repairRequestFlow",
+  "label": "Repair request",
+  "subject": "RepairRequest",
+  "initial": "REPORTED",
+  "states": ["REPORTED", "ASSIGNED", "SCHEDULED", "IN_PROGRESS", "WAITING_FOR_PARTS", "DONE", "CLOSED"],
+  "final": ["CLOSED"],
+  "transitions": [
+    {"action": "assign", "label": "Assign contractor", "from": ["REPORTED"], "to": "ASSIGNED", "roles": "LANDLORD", "input": {"contractor": {"type": "ref", "entity": "Contractor", "required": true, "label": "Contractor"}}, "effects": [
+      {"set": {"contractor": "$input.contractor", "assignedAt": "$now", "proposedVisit": null}},
+      {"find": "Contractor", "id": "$input.contractor", "as": "c"},
+      {"notify": {"to": "$c.user", "title": "New job: {title}", "link": "contractorJobs", "kind": "jobs"}}
+    ]},
+    {"action": "decline", "label": "Decline job", "from": ["ASSIGNED"], "to": "REPORTED", "roles": "CONTRACTOR", "pre": {"requireNote": "Why can't you take this job?"}, "effects": [
+      {"set": {"contractor": null, "assignedAt": null, "proposedVisit": null}},
+      {"notify": {
+        "to": {"roles": ["LANDLORD"]},
+        "title": "Job declined: {title}",
+        "body": "{$note}",
+        "kind": "approvals"
+      }}
+    ]},
+    {
+      "action": "confirmVisit",
+      "label": "Confirm visit date",
+      "from": ["ASSIGNED"],
+      "to": "SCHEDULED",
+      "roles": "TENANT",
+      "pre": {"where": [
+        {"test": {"$row.proposedVisit": {"isNull": false}}, "message": "The contractor has not proposed a visit date yet"}
+      ]},
+      "effects": [
+        {"notify": {
+          "to": "$row.contractor.user",
+          "title": "Visit confirmed for {datetime:proposedVisit}: {title}",
+          "kind": "jobs"
+        }}
+      ]
+    },
+    {"action": "start", "label": "Start work", "from": ["SCHEDULED"], "to": "IN_PROGRESS", "roles": "CONTRACTOR", "effects": [
+      {"notify": {"to": "$row.tenant.user", "title": "Work has started: {title}", "kind": "progress"}}
+    ]},
+    {"action": "waitForParts", "label": "Waiting for parts", "from": ["IN_PROGRESS"], "to": "WAITING_FOR_PARTS", "roles": "CONTRACTOR", "pre": {"requireNote": "Which parts are needed?"}, "effects": [
+      {"notify": {
+        "to": "$row.tenant.user",
+        "title": "Waiting for parts: {title}",
+        "body": "{$note}",
+        "kind": "progress"
+      }}
+    ]},
+    {"action": "resume", "label": "Resume work", "from": ["WAITING_FOR_PARTS"], "to": "IN_PROGRESS", "roles": "CONTRACTOR"},
+    {"action": "complete", "label": "Mark done", "from": ["IN_PROGRESS"], "to": "DONE", "roles": "CONTRACTOR", "input": {"cost": {"type": "money", "required": true, "min": 0, "label": "Repair cost"}}, "effects": [
+      {"set": {"cost": "$input.cost"}},
+      {"notify": {"to": "$row.tenant.user", "title": "Repair done: {title}. Is it fixed?", "kind": "progress"}}
+    ]},
+    {"action": "close", "label": "Confirm fixed and close", "from": ["DONE"], "to": "CLOSED", "roles": "TENANT|LANDLORD", "ui": {"successToast": "Repair closed."}},
+    {"action": "reopen", "label": "Not fixed, reopen", "from": ["DONE"], "to": "IN_PROGRESS", "roles": "TENANT|LANDLORD", "pre": {"requireNote": "What is still wrong?"}, "effects": [
+      {"set": {"reopenCount": {"add": [{"coalesce": ["$row.reopenCount", 0]}, 1]}}},
+      {"notify": {
+        "to": "$row.contractor.user",
+        "title": "Reopened as not fixed: {title}",
+        "body": "{$note}",
+        "kind": "jobs"
+      }},
+      {"if": {"$row.reopenCount": {"gte": 2}}, "then": [
+        {"notify": {
+          "to": {"roles": ["LANDLORD"]},
+          "title": "Reopened a second time: {title}",
+          "body": "{$note}",
+          "kind": "approvals"
+        }}
+      ]}
+    ]},
+    {"action": "proposeVisit", "label": "Propose visit date", "from": ["ASSIGNED"], "to": "ASSIGNED", "roles": "CONTRACTOR", "input": {"visit": {"type": "datetime", "required": true, "label": "Proposed visit"}}, "effects": [
+      {"set": {"proposedVisit": "$input.visit"}},
+      {"notify": {
+        "to": "$row.tenant.user",
+        "title": "Visit proposed for {datetime:proposedVisit}: {title}",
+        "link": "tenantHome",
+        "kind": "visits"
+      }}
+    ]},
+    {
+      "action": "rejectVisit",
+      "label": "Can't make this date",
+      "from": ["ASSIGNED"],
+      "to": "ASSIGNED",
+      "roles": "TENANT",
+      "pre": {"requireNote": "Why doesn't this date work?", "where": [
+        {"test": {"$row.proposedVisit": {"isNull": false}}, "message": "No visit date has been proposed"}
+      ]},
+      "effects": [
+        {"set": {"proposedVisit": null}},
+        {"notify": {
+          "to": "$row.contractor.user",
+          "title": "Visit date rejected: {title}",
+          "body": "{$note}",
+          "kind": "jobs"
+        }}
+      ]
+    },
+    {
+      "action": "flagOverdue",
+      "label": "Flag overdue assignment",
+      "from": ["REPORTED"],
+      "to": "REPORTED",
+      "roles": "system",
+      "effects": [
+        {"set": {"overdueFlag": true}},
+        {"notify": {
+          "to": {"roles": ["LANDLORD"]},
+          "title": "OVERDUE: urgent repair unassigned after 4 hours: {title}",
+          "kind": "approvals"
+        }}
+      ],
+      "timeout": {"after": "PT4H", "since": "reportedAt", "where": {"urgency": "URGENT", "overdueFlag": false}}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "reportRepair",
+      "label": "Report a repair",
+      "roles": "TENANT",
+      "input": {"title": {"type": "string", "required": true, "max": 200, "label": "Title"}, "description": {"type": "text", "required": true, "label": "Description"}, "category": {"type": "enumOf", "of": "RepairRequest.category", "required": true, "label": "Category"}, "urgency": {"type": "enumOf", "of": "RepairRequest.urgency", "required": true, "label": "Urgency"}, "files": {
+        "type": "string",
+        "label": "Photos"
+      }},
+      "steps": [
+        {
+          "create": "RepairRequest",
+          "data": {"title": "$input.title", "description": "$input.description", "category": "$input.category", "urgency": "$input.urgency", "unit": "$actor.tenant.unit", "tenant": "$actor.tenant.id", "reportedAt": "$now"},
+          "as": "r"
+        },
+        {"attach": {"stage": "$input.files", "to": "$r"}},
+        {"if": {"$input.urgency": "URGENT"}, "then": [
+          {"notify": {
+            "to": {"roles": ["LANDLORD"]},
+            "title": "Urgent repair reported: {$input.title}",
+            "kind": "approvals"
+          }}
+        ]}
+      ],
+      "returns": {"id": "$r.id", "message": "Repair reported."}
+    },
+    {
+      "name": "rateRepair",
+      "label": "Rate the work",
+      "subject": "RepairRequest",
+      "roles": "TENANT",
+      "when": ["DONE", "CLOSED"],
+      "input": {"rating": {"type": "int", "required": true, "min": 1, "max": 5, "label": "Stars (1-5)"}, "comment": {"type": "text", "label": "Comment"}},
+      "pre": {"where": [{"test": {"$row.rating": {"isNull": true}}, "message": "You have already rated this repair."}]},
+      "steps": [
+        {"set": {"rating": "$input.rating", "ratingComment": "$input.comment"}},
+        {"if": {"$row.contractor": {"isNull": false}}, "then": [
+          {"aggregate": {
+            "entity": "Contractor",
+            "id": "$row.contractor",
+            "set": {"ratingAvg": {"fn": "avg", "of": "RepairRequest.rating", "via": "contractor", "scale": 10}}
+          }}
+        ]}
+      ],
+      "ui": {"successToast": "Thanks for rating."}
+    }
+  ]
+}

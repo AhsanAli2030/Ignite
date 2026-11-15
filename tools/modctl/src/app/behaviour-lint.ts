@@ -7,7 +7,7 @@
  * Each message says what breaks in the running app, because a model or a person has to act on it.
  */
 import type { Diagnostics } from './diagnostics';
-import type { AppModel, EntityModel } from './model';
+import { serverMade, type AppModel, type EntityModel } from './model';
 import type { Step } from './schema';
 
 /** A step list and every step list nested in it (fragments are already inlined by the model). */
@@ -50,7 +50,7 @@ function behaviours(model: AppModel): Behaviour[] {
     out.push({ where: p.where, name: p.name, subject: p.subject, steps: p.steps, pre: p.pre, roles: p.roles, input: p.input as Behaviour['input'] });
   }
   for (const e of model.entities) {
-    out.push({ where: `${e.where}/hooks`, name: `${e.name} hook`, subject: e.name, steps: [...e.hooks.afterWrite, ...e.hooks.afterDelete], roles: [], input: {} });
+    out.push({ where: `${e.where}/hooks`, name: `${e.name} hook`, subject: e.name, steps: [...e.hooks.afterWrite, ...e.hooks.afterDelete, ...e.hooks.onCreate, ...e.hooks.onUpdate, ...e.hooks.onDelete, ...Object.values(e.hooks.onChange).flat()], roles: [], input: {} });
   }
   return out;
 }
@@ -76,14 +76,22 @@ function writtenFields(model: AppModel, all: Behaviour[]): { of: (entity: string
 }
 
 /** Whether a role that isn't the server can fill the field in through the app's own create or edit forms. */
-function writableByPeople(e: EntityModel, field: string): boolean {
-  return (e.api.create.length > 0 || e.api.update.length > 0) && e.ui.form.includes(field);
+function writableByPeople(e: EntityModel, field: string, model?: AppModel): boolean {
+  // L15: a child list's rows are written with their parent's save
+  if (model?.entities.some((p) => (p.api.create.length || p.api.update.length) && p.children?.some((c) => c.entity === e.name))) return !e.field.get(field)?.system;
+  if ((e.api.create.length > 0 || e.api.update.length > 0) && e.ui.form.includes(field)) return true;
+  // where a thing sits and in what order: people set it by dragging (a plan, a whiteboard, a sortable list), not in a form
+  return e.api.update.length > 0 && PLACED.test(field);
 }
+
+/** Fields the placing elements write as people drag: a position on a plan or a board, a size, a turn, an order. */
+const PLACED = /^(x|y|w|h|pos[XY]|position[XY]?|left|top|width|height|rotation|angle|order|sortOrder|seq(uence)?)$/;
 
 function checkDeadFields(model: AppModel, all: Behaviour[], d: Diagnostics): void {
   const written = writtenFields(model, all);
   for (const e of model.entities) {
-    const dead = e.fields.filter((f) => e.numbering?.field !== f.name && f.type !== 'relation' && !written.of(e.name, f.name) && !writableByPeople(e, f.name));
+    // a value the server keeps (computed, a rollup) or works out on create is written: by the server
+    const dead = e.fields.filter((f) => e.numbering?.field !== f.name && f.type !== 'relation' && !f.derived && !f.dynamicDefault && !written.of(e.name, f.name) && !writableByPeople(e, f.name, model));
     for (const f of dead.filter((x) => x.type === 'money' || x.type === 'int')) {
       d.behaviour(`${e.where}/fields/${f.name}`, 'dead-field', `${e.name}.${f.name} is a number nothing ever writes: no workflow, procedure, hook or form sets it, so it stays at its seeded value in the running app`);
     }
@@ -268,7 +276,7 @@ function checkSignupFills(model: AppModel, d: Diagnostics): void {
     const given = new Set([r.userField, r.email, ...Object.keys(r.fields ?? {}), e.numbering?.field ?? '', 'createdAt', 'updatedAt', 'createdById', 'updatedById']);
     const fk = (name: string) => e.field.get(name)?.fk;
     for (const f of e.fields) {
-      if (f.optional || f.default !== undefined || given.has(f.name) || (fk(r.userField) && f.fk === fk(r.userField))) continue;
+      if (f.optional || f.default !== undefined || serverMade(f) || given.has(f.name) || (fk(r.userField) && f.fk === fk(r.userField))) continue;
       d.error(`${r.where}#/fields`, `${e.name}.${f.name} is required, but sign-up never fills it in, so every sign-up fails: make it optional, give it a default, or add it to the sign-up's fields`);
     }
   }
@@ -280,6 +288,36 @@ export function createdWith(model: AppModel): Set<string> {
   for (const b of behaviours(model)) walk(b.steps, (s) => {
     if ('create' in s) for (const k of Object.keys(s.data)) out.add(`${s.create}.${k}`);
   });
+  return out;
+}
+
+/**
+ * The fields a page's kit element draws from its rows (`Episode.planStart` of a gantt, `Photo.image` of a gallery,
+ * `Stop.lat` of a map): demo rows always fill these, or a working element opens on "Nothing here yet". Read off every
+ * element that has a `source` (or `points`, `items`): a string prop that names a field of the source's entity.
+ */
+export function shownByElements(model: AppModel): Set<string> {
+  const out = new Set<string>();
+  const fe = model.frontend as { pages?: { view?: unknown }[]; views?: Record<string, unknown> } | undefined;
+  const visit = (n: unknown): void => {
+    if (Array.isArray(n)) return n.forEach(visit);
+    if (!n || typeof n !== 'object') return;
+    const o = n as Record<string, unknown>;
+    if (typeof o.el === 'string' && !['each', 'div', 'section', 'use', 'form', 'p', 'h1', 'h2', 'h3', 'span', 'a', 'link', 'button'].includes(o.el)) {
+      const src = [o.source, o.points, o.items, o.rows].find((x) => x && typeof x === 'object' && typeof (x as { entity?: unknown }).entity === 'string') as { entity: string } | undefined;
+      const e = src ? model.entity.get(src.entity) : undefined;
+      if (e) {
+        const names = (v: unknown): string[] => (typeof v === 'string' ? [v.replace(/^\$\w+\./, '')] : Array.isArray(v) ? v.flatMap(names) : []);
+        for (const [k, v] of Object.entries(o)) {
+          if (k === 'el' || k === 'source' || k === 'variant' || k === 'class' || k === 'title') continue;
+          for (const name of names(v)) if (e.field.has(name)) out.add(`${e.name}.${name}`);
+        }
+      }
+    }
+    Object.values(o).forEach(visit);
+  };
+  for (const p of fe?.pages ?? []) visit(p.view);
+  visit(fe?.views);
   return out;
 }
 

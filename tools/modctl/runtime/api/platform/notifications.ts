@@ -3,6 +3,8 @@ import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorat
 import { PrismaService } from '../prisma/prisma.service';
 import { Clock } from './clock';
 import { LiveBus } from './live';
+import { AppRegistry } from './registry';
+import { ScopeService } from './scope';
 import { afterCommit } from './tx';
 import type { Tx } from './types';
 
@@ -16,6 +18,8 @@ export interface NotificationInput {
   kind?: string | null;
   /** Who caused it, shown as an avatar in a feed. */
   actorId?: string | null;
+  /** P1: where it goes — in the app (the default) and/or by email through the Outbox */
+  channels?: readonly ('app' | 'email')[];
 }
 
 /**
@@ -24,16 +28,49 @@ export interface NotificationInput {
  */
 @Injectable()
 export class NotificationService {
-  constructor(private clock: Clock, private live: LiveBus) {}
+  constructor(
+    private clock: Clock,
+    private live: LiveBus,
+    private scope: ScopeService,
+    private registry: AppRegistry,
+  ) {}
 
-  async send(tx: Tx, to: { users?: (string | null | undefined)[]; roles?: string[] }, n: NotificationInput): Promise<void> {
+  /** A1: the members holding a workspace role in the record's workspace, when that role may read the record. */
+  private async workspaceAudience(tx: Tx, role: string, n: NotificationInput): Promise<string[]> {
+    if (!n.entity || !n.recordId) return [];
+    const meta = this.registry.entities.get(n.entity);
+    if (!meta || !meta.access.detail.includes(role)) return [];
+    const row = await (tx as any)[meta.delegate].findUnique({ where: { id: n.recordId } });
+    const ws = (meta.tenant ? row?.workspaceId : meta.tenantRoot ? row?.id : undefined) as string | undefined;
+    if (!ws) return [];
+    const where = await this.scope.where(tx, meta, { id: '__audience__', role, ws });
+    if (!(await (tx as any)[meta.delegate].findFirst({ where: { AND: [{ id: n.recordId }, where] }, select: { id: true } }))) return [];
+    const members: { userId: string }[] = await (tx as any).appMember.findMany({ where: { workspaceId: ws, role }, select: { userId: true } });
+    return members.map((m) => m.userId);
+  }
+
+  /** Notify these users and roles' people (S4: only those who may read the record); returns who was told. */
+  async send(tx: Tx, to: { users?: (string | null | undefined)[]; roles?: string[] }, n: NotificationInput): Promise<string[]> {
     const ids = new Set<string>();
     for (const u of to.users ?? []) if (u && u !== 'system') ids.add(u);
-    if (to.roles?.length) {
-      const users = await tx.user.findMany({ where: { role: { in: to.roles as never }, isActive: true }, select: { id: true } });
+    for (const role of to.roles ?? []) {
+      // A1: a workspace role's people are the members holding it in the record's workspace, if that role may read it
+      if (this.registry.tenancy?.roles.includes(role)) {
+        for (const id of await this.workspaceAudience(tx, role, n)) ids.add(id);
+        continue;
+      }
+      // S4: about a record, a role's people are told only when they may read it (its owners, inside its row filter)
+      const audience = n.entity && n.recordId ? await this.scope.audience(tx, n.entity, n.recordId, role) : 'all';
+      if (audience !== 'all' && audience.length === 0) continue;
+      const users = await tx.user.findMany({
+        where: { role: role as never, isActive: true, ...(audience === 'all' ? {} : { id: { in: audience } }) },
+        select: { id: true },
+      });
       for (const u of users) ids.add(u.id);
     }
-    if (ids.size === 0) return;
+    if (ids.size === 0) return [];
+    // P1: email only (`channels: ["email"]`): nobody's bell rings
+    if (n.channels && !n.channels.includes('app')) return [...ids];
     const createdAt = this.clock.now();
     await tx.notification.createMany({
       data: [...ids].map((userId) => ({
@@ -50,6 +87,7 @@ export class NotificationService {
     });
     // the bell and the notification centre hear of it once it has committed
     afterCommit(() => this.live.toUsers(ids, { type: 'notification.new', topic: 'notifications', data: { title: n.title.slice(0, 190), kind: n.kind ?? null } }));
+    return [...ids];
   }
 }
 

@@ -222,7 +222,13 @@ export function ElBoard(props: BoardProps) {
       const set: Record<string, unknown> = {};
       if (by && to.col !== from.col) set[by] = to.col;
       if (lanes && (to.lane ?? '') !== (from.lane ?? '')) Object.assign(set, laneValue(to.lane));
-      await api.move(source.entity, row.id, { ...(rank ? n : {}), ...(transition ? { transition } : {}), ...(Object.keys(set).length ? { set } : {}) });
+      if (rank) await api.move(source.entity, row.id, { ...n, ...(transition ? { transition } : {}), ...(Object.keys(set).length ? { set } : {}) });
+      else {
+        // no hand-kept order: the API has no move route for this entity, so the column change is the transition (or the
+        // field set) itself, through the routes it does have
+        if (transition) await api.transition(source.entity, row.id, transition.action, { note: transition.note, input: transition.input });
+        if (Object.keys(set).length) await api.update(source.entity, row.id, set);
+      }
       const c = cols.find((x) => x.key === to.col);
       setSay(t('el.board.moved', { card: String(row._label ?? row.id), column: c?.label ?? to.col }));
       const limitOf = wip[to.col];

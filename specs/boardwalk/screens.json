@@ -1,0 +1,1248 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Boardwalk",
+      "kind": "home",
+      "about": "Public landing: what Boardwalk is (workspaces, projects, boards, comments), a board preview and a Sign in call to action"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign-in with one-click demo cards for Dana (owner), Marcus (member) and Priya (guest)"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Join a workspace",
+      "kind": "auth",
+      "about": "Create an account after being invited by email, to join the workspace as member or guest"
+    },
+    {
+      "id": "dashboard",
+      "surface": "console",
+      "path": "/app",
+      "title": "Workspace overview",
+      "roles": "ADMIN|OWNER|MEMBER",
+      "kind": "dashboard",
+      "about": "Projects with task counts by status, overdue tasks, tasks due this week, recent comments, and members and guests count",
+      "custom": true
+    },
+    {
+      "id": "my-tasks",
+      "surface": "console",
+      "path": "/app/my-tasks",
+      "title": "My tasks",
+      "roles": "OWNER|MEMBER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Tasks assigned to me grouped by due date (overdue, today, this week, later) with overdue highlighted; open one",
+      "lead": "Everything on your plate, soonest first",
+      "empty": "Nothing is assigned to you. Pick up a card from a project board.",
+      "custom": true
+    },
+    {
+      "id": "projects",
+      "surface": "console",
+      "path": "/app/projects",
+      "title": "Projects",
+      "kind": "list",
+      "entity": "Project",
+      "about": "All projects in the workspace with due date; search and open one",
+      "lead": "Every body of work in this workspace",
+      "empty": "No projects yet. Create the first one to get a board."
+    },
+    {
+      "id": "project-new",
+      "surface": "console",
+      "path": "/app/projects/new",
+      "title": "New project",
+      "roles": "OWNER|MEMBER",
+      "kind": "form",
+      "entity": "Project",
+      "about": "Create a project in the workspace with name, description and due date",
+      "lead": "Start a new board for a body of work"
+    },
+    {
+      "id": "project",
+      "surface": "console",
+      "path": "/app/projects/[id]",
+      "title": "Project",
+      "kind": "record",
+      "entity": "Project",
+      "about": "Project details with its tasks and a link to its board",
+      "lead": "Details and tasks of this project"
+    },
+    {
+      "id": "project-edit",
+      "surface": "console",
+      "path": "/app/projects/[id]/edit",
+      "title": "Edit project",
+      "roles": "OWNER|MEMBER",
+      "kind": "form",
+      "entity": "Project",
+      "about": "Edit a project's name, description and due date; owners can delete it",
+      "lead": "Change how this project is described"
+    },
+    {
+      "id": "board",
+      "surface": "console",
+      "path": "/app/projects/[id]/board",
+      "title": "board",
+      "kind": "record",
+      "entity": "Project",
+      "about": "Four columns (To do, In progress, Review, Done) with drag and drop between columns; cards show title, assignee, due date, priority, labels and checklist progress like 2/5",
+      "lead": "Drag cards between columns to move work along",
+      "custom": true
+    },
+    {
+      "id": "tasks",
+      "surface": "console",
+      "path": "/app/tasks",
+      "title": "All tasks",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Every task across projects; filter by priority, project or assignee, search by title",
+      "lead": "All cards in the workspace",
+      "empty": "No tasks yet. Add one from a project board."
+    },
+    {
+      "id": "task-new",
+      "surface": "console",
+      "path": "/app/tasks/new",
+      "title": "New task",
+      "roles": "OWNER|MEMBER",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Create a task with project, title, description, assignee, due date and priority",
+      "lead": "Add a card to a project board"
+    },
+    {
+      "id": "task",
+      "surface": "console",
+      "path": "/app/tasks/[id]",
+      "title": "Task",
+      "kind": "record",
+      "entity": "Task",
+      "about": "Task details with move buttons, tick-box checklist and done/total progress, comment thread and activity history",
+      "lead": "Everything about this card",
+      "custom": true
+    },
+    {
+      "id": "task-edit",
+      "surface": "console",
+      "path": "/app/tasks/[id]/edit",
+      "title": "Edit task",
+      "roles": "OWNER|MEMBER",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Edit or reassign a task; changes are logged in its activity",
+      "lead": "Update the details of this card"
+    },
+    {
+      "id": "comments",
+      "surface": "console",
+      "path": "/app/comments",
+      "title": "Recent comments",
+      "kind": "list",
+      "entity": "Comment",
+      "about": "Latest discussion across tasks, newest first; open the task",
+      "lead": "What the team is talking about",
+      "empty": "No comments yet. Start a conversation on a task."
+    },
+    {
+      "id": "comment-new",
+      "surface": "console",
+      "path": "/app/comments/new",
+      "title": "Add a comment",
+      "roles": "OWNER|MEMBER",
+      "kind": "form",
+      "entity": "Comment",
+      "about": "Write a comment on a task, with @mentions of workspace people",
+      "lead": "Say something on a task"
+    },
+    {
+      "id": "comment",
+      "surface": "console",
+      "path": "/app/comments/[id]",
+      "title": "Comment",
+      "kind": "record",
+      "entity": "Comment",
+      "about": "One comment with its task, author and time",
+      "lead": "A single message on a task"
+    },
+    {
+      "id": "calendar",
+      "surface": "console",
+      "path": "/app/calendar",
+      "title": "Due dates",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Calendar of task due dates across projects; click a task to open it",
+      "lead": "What is due and when",
+      "empty": "No tasks have a due date yet.",
+      "custom": true
+    },
+    {
+      "id": "activity",
+      "surface": "console",
+      "path": "/app/activity",
+      "title": "Activity",
+      "kind": "list",
+      "entity": "Activity",
+      "about": "Read-only history of changes across tasks: who changed what and when",
+      "lead": "Every change, who made it and when",
+      "empty": "No changes recorded yet."
+    },
+    {
+      "id": "activity-entry",
+      "surface": "console",
+      "path": "/app/activity/[id]",
+      "title": "Activity entry",
+      "kind": "record",
+      "entity": "Activity",
+      "about": "One history entry: task, who changed what and when; cannot be edited",
+      "lead": "A recorded change"
+    },
+    {
+      "id": "checklists",
+      "surface": "console",
+      "path": "/app/checklists",
+      "title": "Checklists",
+      "kind": "list",
+      "entity": "ChecklistItem",
+      "about": "Checklist items across tasks; filter to what is not done yet",
+      "lead": "Tick-boxes still open across the workspace",
+      "empty": "No checklist items yet. Add some on a task."
+    },
+    {
+      "id": "checklist-item-new",
+      "surface": "console",
+      "path": "/app/checklists/new",
+      "title": "New checklist item",
+      "roles": "OWNER|MEMBER",
+      "kind": "form",
+      "entity": "ChecklistItem",
+      "about": "Add a tick-box item to a task",
+      "lead": "Break a task into small steps"
+    },
+    {
+      "id": "labels",
+      "surface": "console",
+      "path": "/app/labels",
+      "title": "Labels",
+      "roles": "OWNER|MEMBER",
+      "kind": "list",
+      "entity": "Label",
+      "about": "The workspace's coloured labels used on tasks",
+      "lead": "Coloured tags you put on tasks",
+      "empty": "No labels yet. Create one to tag tasks."
+    },
+    {
+      "id": "label-new",
+      "surface": "console",
+      "path": "/app/labels/new",
+      "title": "New label",
+      "roles": "OWNER|MEMBER",
+      "kind": "form",
+      "entity": "Label",
+      "about": "Create a coloured label with name and colour",
+      "lead": "Make a tag for tasks"
+    },
+    {
+      "id": "label-edit",
+      "surface": "console",
+      "path": "/app/labels/[id]/edit",
+      "title": "Edit label",
+      "roles": "OWNER|MEMBER",
+      "kind": "form",
+      "entity": "Label",
+      "about": "Rename or recolour a label",
+      "lead": "Change this tag"
+    },
+    {
+      "id": "invitations",
+      "surface": "console",
+      "path": "/app/invitations",
+      "title": "Invitations",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Invitation",
+      "about": "Pending, accepted and revoked invitations; revoke pending ones",
+      "lead": "People you have invited to the workspace",
+      "empty": "No invitations sent. Invite a teammate or a client guest."
+    },
+    {
+      "id": "invitation-new",
+      "surface": "console",
+      "path": "/app/invitations/new",
+      "title": "Invite someone",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Invitation",
+      "about": "Invite a person by email as member or guest; they receive a link to join",
+      "lead": "Send an emailed invite"
+    },
+    {
+      "id": "invitation",
+      "surface": "console",
+      "path": "/app/invitations/[id]",
+      "title": "Invitation",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Invitation",
+      "about": "One invitation with email, role, sent time and state; revoke while pending",
+      "lead": "Where this invite stands"
+    },
+    {
+      "id": "workspaces",
+      "surface": "console",
+      "path": "/app/workspaces",
+      "title": "Workspaces",
+      "roles": "ADMIN|OWNER",
+      "kind": "list",
+      "entity": "Workspace",
+      "about": "Workspaces with creation date; open one",
+      "lead": "Team spaces on Boardwalk",
+      "empty": "No workspaces yet. Create the first."
+    },
+    {
+      "id": "workspace-new",
+      "surface": "console",
+      "path": "/app/workspaces/new",
+      "title": "New workspace",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Workspace",
+      "about": "Create a workspace with name and description",
+      "lead": "Set up a space for a team"
+    },
+    {
+      "id": "workspace",
+      "surface": "console",
+      "path": "/app/workspaces/[id]",
+      "title": "Workspace settings",
+      "roles": "ADMIN|OWNER",
+      "kind": "record",
+      "entity": "Workspace",
+      "about": "Workspace details with its projects",
+      "lead": "What this workspace holds"
+    },
+    {
+      "id": "workspace-edit",
+      "surface": "console",
+      "path": "/app/workspaces/[id]/edit",
+      "title": "Edit workspace",
+      "roles": "ADMIN|OWNER",
+      "kind": "form",
+      "entity": "Workspace",
+      "about": "Edit workspace name and description; owners can delete it",
+      "lead": "Rename or redescribe the workspace"
+    },
+    {
+      "id": "people",
+      "surface": "console",
+      "path": "/app/people",
+      "title": "People",
+      "kind": "list",
+      "entity": "WorkspaceMember",
+      "about": "Owners, members and guests of the workspace with role and join date",
+      "lead": "Everyone in this workspace",
+      "empty": "No one has joined yet. Send an invitation."
+    },
+    {
+      "id": "person",
+      "surface": "console",
+      "path": "/app/people/[id]",
+      "title": "Person",
+      "kind": "record",
+      "entity": "WorkspaceMember",
+      "about": "One person with role, handle and email",
+      "lead": "A teammate and their details"
+    },
+    {
+      "id": "weekly-summary",
+      "surface": "console",
+      "path": "/app/weekly-summary",
+      "title": "Weekly summary",
+      "roles": "ADMIN|OWNER",
+      "kind": "dashboard",
+      "about": "Tasks completed per project and overdue tasks per person this week, with charts",
+      "custom": true
+    },
+    {
+      "id": "notifications",
+      "surface": "console",
+      "path": "/app/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Assignments, comments, @mentions and due-soon reminders for me"
+    },
+    {
+      "id": "profile",
+      "surface": "console",
+      "path": "/app/profile",
+      "title": "Profile",
+      "kind": "settings",
+      "about": "My name, handle, email, password and notification preferences",
+      "lead": "How you appear to your team"
+    },
+    {
+      "id": "guest-home",
+      "surface": "guest",
+      "path": "/guest",
+      "title": "Overview",
+      "roles": "GUEST",
+      "kind": "dashboard",
+      "about": "Read-only overview of projects with task counts by status, upcoming due dates and recent comments",
+      "custom": true
+    },
+    {
+      "id": "guest-projects",
+      "surface": "guest",
+      "path": "/guest/projects",
+      "title": "Projects",
+      "roles": "GUEST",
+      "kind": "list",
+      "entity": "Project",
+      "about": "Projects shared with me; open a board",
+      "lead": "Work you can follow",
+      "empty": "No projects have been shared with you yet."
+    },
+    {
+      "id": "guest-project",
+      "surface": "guest",
+      "path": "/guest/projects/[id]",
+      "title": "Project",
+      "roles": "GUEST",
+      "kind": "record",
+      "entity": "Project",
+      "about": "Project details and its tasks, read-only",
+      "lead": "About this project"
+    },
+    {
+      "id": "guest-board",
+      "surface": "guest",
+      "path": "/guest/projects/[id]/board",
+      "title": "board",
+      "roles": "GUEST",
+      "kind": "record",
+      "entity": "Project",
+      "about": "Four-column board view only, no drag and drop; cards show title, assignee, due date, priority, labels and checklist progress",
+      "lead": "The board, view only",
+      "custom": true
+    },
+    {
+      "id": "guest-task",
+      "surface": "guest",
+      "path": "/guest/tasks/[id]",
+      "title": "Task",
+      "roles": "GUEST",
+      "kind": "record",
+      "entity": "Task",
+      "about": "Task details with checklist, comments and activity; read only",
+      "lead": "Everything about this card"
+    },
+    {
+      "id": "guest-comments",
+      "surface": "guest",
+      "path": "/guest/comments",
+      "title": "Recent comments",
+      "roles": "GUEST",
+      "kind": "list",
+      "entity": "Comment",
+      "about": "Latest discussion across tasks, read-only",
+      "lead": "What the team is saying",
+      "empty": "No comments yet."
+    },
+    {
+      "id": "guest-calendar",
+      "surface": "guest",
+      "path": "/guest/calendar",
+      "title": "Due dates",
+      "roles": "GUEST",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Calendar of task due dates; click a task to open it",
+      "lead": "What is due and when",
+      "empty": "No due dates yet.",
+      "custom": true
+    },
+    {
+      "id": "guest-activity",
+      "surface": "guest",
+      "path": "/guest/activity",
+      "title": "Activity",
+      "roles": "GUEST",
+      "kind": "list",
+      "entity": "Activity",
+      "about": "Read-only history of changes across tasks",
+      "lead": "Every change, who made it and when",
+      "empty": "No changes recorded yet."
+    },
+    {
+      "id": "guest-notifications",
+      "surface": "guest",
+      "path": "/guest/notifications",
+      "title": "Notifications",
+      "roles": "GUEST",
+      "kind": "inbox",
+      "about": "Invitations and updates sent to me"
+    },
+    {
+      "id": "guest-profile",
+      "surface": "guest",
+      "path": "/guest/profile",
+      "title": "Profile",
+      "roles": "GUEST",
+      "kind": "settings",
+      "about": "My name, email and password",
+      "lead": "How you appear in the workspace"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "console": {
+      "layout": "console",
+      "access": "ADMIN|OWNER|MEMBER",
+      "basePath": "/app",
+      "home": "dashboard",
+      "menu": "console"
+    },
+    "guest": {
+      "layout": "account",
+      "access": "GUEST",
+      "basePath": "/guest",
+      "home": "guest-home",
+      "menu": "guest"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "ADMIN|OWNER|MEMBER",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "ArrowRightToLine"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Overview",
+            "page": "dashboard",
+            "icon": "Compass"
+          },
+          {
+            "label": "Invitations",
+            "page": "invitations",
+            "icon": "MailPlus"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "weekly-summary",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings2"
+          }
+        ],
+        "MEMBER": [
+          {
+            "label": "My tasks",
+            "page": "my-tasks",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Due dates",
+            "page": "calendar",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings2"
+          }
+        ],
+        "GUEST": [
+          {
+            "label": "Shared projects",
+            "page": "guest-projects",
+            "icon": "FolderOpen"
+          },
+          {
+            "label": "Due dates",
+            "page": "guest-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Profile",
+            "page": "guest-profile",
+            "icon": "Settings2"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Workspaces",
+            "page": "workspaces",
+            "icon": "Building2"
+          },
+          {
+            "label": "Overview",
+            "page": "dashboard",
+            "icon": "Compass"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings2"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Boardwalk",
+    "about": "Calm project boards for small teams.",
+    "columns": [
+      {
+        "title": "Boardwalk",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Join a workspace",
+            "page": "join"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "console": [
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "My tasks",
+            "page": "my-tasks",
+            "icon": "ListChecks",
+            "roles": "OWNER|MEMBER"
+          },
+          {
+            "label": "Projects",
+            "page": "projects",
+            "icon": "FolderKanban"
+          },
+          {
+            "label": "Due dates",
+            "page": "calendar",
+            "icon": "CalendarClock"
+          }
+        ]
+      },
+      {
+        "label": "Conversation",
+        "items": [
+          {
+            "label": "Recent comments",
+            "page": "comments",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Activity",
+            "page": "activity",
+            "icon": "History"
+          },
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Organise",
+        "items": [
+          {
+            "label": "Labels",
+            "page": "labels",
+            "icon": "Tags",
+            "roles": "OWNER|MEMBER"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Users"
+          },
+          {
+            "label": "Invitations",
+            "page": "invitations",
+            "icon": "MailPlus",
+            "roles": "OWNER",
+            "badge": {
+              "entity": "Invitation",
+              "states": [
+                "PENDING"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Workspace",
+        "items": [
+          {
+            "label": "Workspaces",
+            "page": "workspaces",
+            "icon": "Building2",
+            "roles": "ADMIN|OWNER"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "weekly-summary",
+            "icon": "ChartColumn",
+            "roles": "ADMIN|OWNER"
+          }
+        ]
+      }
+    ],
+    "guest": [
+      {
+        "label": "Follow along",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "guest-home",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Projects",
+            "page": "guest-projects",
+            "icon": "FolderOpen"
+          },
+          {
+            "label": "Due dates",
+            "page": "guest-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Recent comments",
+            "page": "guest-comments",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Activity",
+            "page": "guest-activity",
+            "icon": "History"
+          },
+          {
+            "label": "Notifications",
+            "page": "guest-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "guest-profile",
+            "icon": "Settings2"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Workspace": {
+        "name": "Workspace",
+        "plural": "Workspaces",
+        "icon": "Building2"
+      },
+      "WorkspaceMember": {
+        "name": "Person",
+        "plural": "People",
+        "icon": "Users"
+      },
+      "Project": {
+        "name": "Project",
+        "plural": "Projects",
+        "icon": "FolderKanban"
+      },
+      "Label": {
+        "name": "Label",
+        "plural": "Labels",
+        "icon": "Tag"
+      },
+      "Invitation": {
+        "name": "Invitation",
+        "plural": "Invitations",
+        "icon": "MailPlus"
+      },
+      "Task": {
+        "name": "Task",
+        "plural": "Tasks",
+        "icon": "SquareKanban"
+      },
+      "TaskLabel": {
+        "name": "Task label",
+        "plural": "Task labels",
+        "icon": "Tags"
+      },
+      "Comment": {
+        "name": "Comment",
+        "plural": "Comments",
+        "icon": "MessageSquare"
+      },
+      "ChecklistItem": {
+        "name": "Checklist item",
+        "plural": "Checklist items",
+        "icon": "SquareCheckBig"
+      },
+      "Activity": {
+        "name": "Activity",
+        "plural": "Activity",
+        "icon": "History"
+      },
+      "CommentMention": {
+        "name": "Mention",
+        "plural": "Mentions",
+        "icon": "AtSign"
+      }
+    },
+    "states": {
+      "taskFlow": {
+        "TODO": {
+          "text": "To do",
+          "tone": "neutral",
+          "icon": "Circle"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "info",
+          "icon": "CircleDot"
+        },
+        "IN_REVIEW": {
+          "text": "Review",
+          "tone": "warning",
+          "icon": "Eye"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      },
+      "invitationFlow": {
+        "PENDING": {
+          "text": "Pending",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "ACCEPTED": {
+          "text": "Accepted",
+          "tone": "success",
+          "icon": "UserCheck"
+        },
+        "REVOKED": {
+          "text": "Revoked",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Task.priority": {
+        "LOW": {
+          "text": "Low",
+          "icon": "ArrowDown"
+        },
+        "MEDIUM": {
+          "text": "Medium",
+          "icon": "Minus"
+        },
+        "HIGH": {
+          "text": "High",
+          "icon": "ArrowUp"
+        }
+      },
+      "Invitation.role": {
+        "MEMBER": {
+          "text": "Member"
+        },
+        "GUEST": {
+          "text": "Guest"
+        }
+      },
+      "WorkspaceMember.role": {
+        "OWNER": {
+          "text": "Owner"
+        },
+        "MEMBER": {
+          "text": "Member"
+        },
+        "GUEST": {
+          "text": "Guest"
+        }
+      },
+      "Label.color": {
+        "GRAY": {
+          "text": "Gray"
+        },
+        "RED": {
+          "text": "Red"
+        },
+        "ORANGE": {
+          "text": "Orange"
+        },
+        "YELLOW": {
+          "text": "Yellow"
+        },
+        "GREEN": {
+          "text": "Green"
+        },
+        "BLUE": {
+          "text": "Blue"
+        },
+        "PURPLE": {
+          "text": "Purple"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "OWNER": "dashboard",
+      "MEMBER": "my-tasks",
+      "GUEST": "guest-home",
+      "ADMIN": "dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Workspace": {
+      "api": {
+        "list": "ADMIN|OWNER|MEMBER|GUEST",
+        "detail": "ADMIN|OWNER|MEMBER|GUEST",
+        "create": "ADMIN",
+        "update": "ADMIN|OWNER",
+        "delete": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "createdOn"
+        ],
+        "form": [
+          "name",
+          "slug",
+          "description"
+        ],
+        "search": [
+          "name"
+        ]
+      },
+      "detail": {
+        "include": {
+          "projects": [
+            "name",
+            "dueDate"
+          ]
+        }
+      }
+    },
+    "WorkspaceMember": {
+      "api": {
+        "list": "ADMIN|OWNER|MEMBER|GUEST",
+        "detail": "ADMIN|OWNER|MEMBER|GUEST",
+        "create": "ADMIN|OWNER",
+        "update": "ADMIN|OWNER",
+        "delete": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "handle",
+          "email",
+          "role",
+          "joinedAt"
+        ],
+        "form": [
+          "displayName",
+          "handle",
+          "email",
+          "role",
+          "workspace"
+        ],
+        "search": [
+          "displayName",
+          "handle",
+          "email"
+        ]
+      }
+    },
+    "Project": {
+      "api": {
+        "list": "ADMIN|OWNER|MEMBER|GUEST",
+        "detail": "ADMIN|OWNER|MEMBER|GUEST",
+        "create": "ADMIN|OWNER|MEMBER",
+        "update": "ADMIN|OWNER|MEMBER",
+        "delete": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "workspace",
+          "dueDate"
+        ],
+        "form": [
+          "name",
+          "workspace",
+          "description",
+          "dueDate"
+        ],
+        "search": [
+          "name"
+        ],
+        "dateField": "dueDate"
+      },
+      "detail": {
+        "include": {
+          "tasks": [
+            "ref",
+            "title",
+            "assignee",
+            "dueDate",
+            "priority"
+          ]
+        }
+      }
+    },
+    "Label": {
+      "api": {
+        "list": "ADMIN|OWNER|MEMBER|GUEST",
+        "detail": "ADMIN|OWNER|MEMBER|GUEST",
+        "create": "ADMIN|OWNER|MEMBER",
+        "update": "ADMIN|OWNER|MEMBER",
+        "delete": "ADMIN|OWNER|MEMBER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "color",
+          "workspace"
+        ],
+        "form": [
+          "name",
+          "color",
+          "workspace"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "Invitation": {
+      "api": {
+        "list": "ADMIN|OWNER",
+        "detail": "ADMIN|OWNER",
+        "create": "ADMIN|OWNER",
+        "update": "ADMIN|OWNER",
+        "delete": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "email",
+          "role",
+          "workspace",
+          "sentAt"
+        ],
+        "form": [
+          "workspace",
+          "email",
+          "role"
+        ],
+        "search": [
+          "email"
+        ],
+        "dateField": "sentAt"
+      }
+    },
+    "Task": {
+      "api": {
+        "list": "ADMIN|OWNER|MEMBER|GUEST",
+        "detail": "ADMIN|OWNER|MEMBER|GUEST",
+        "create": "ADMIN|OWNER|MEMBER",
+        "update": "ADMIN|OWNER|MEMBER",
+        "delete": "ADMIN|OWNER|MEMBER"
+      },
+      "ui": {
+        "list": [
+          "ref",
+          "title",
+          "project",
+          "assignee",
+          "dueDate",
+          "priority"
+        ],
+        "form": [
+          "title",
+          "project",
+          "description",
+          "assignee",
+          "dueDate",
+          "priority"
+        ],
+        "search": [
+          "title",
+          "ref"
+        ],
+        "dateField": "dueDate"
+      },
+      "detail": {
+        "include": {
+          "comments": [
+            "body",
+            "author",
+            "postedAt"
+          ],
+          "activities": [
+            "actor",
+            "action",
+            "occurredAt"
+          ],
+          "taskLabels": [
+            "label"
+          ]
+        }
+      }
+    },
+    "TaskLabel": {
+      "api": {
+        "list": "ADMIN|OWNER|MEMBER|GUEST",
+        "detail": "ADMIN|OWNER|MEMBER|GUEST",
+        "create": "ADMIN|OWNER|MEMBER",
+        "update": "ADMIN|OWNER|MEMBER",
+        "delete": "ADMIN|OWNER|MEMBER"
+      },
+      "ui": {
+        "list": [
+          "task",
+          "label"
+        ],
+        "form": [
+          "task",
+          "label"
+        ]
+      }
+    },
+    "Comment": {
+      "api": {
+        "list": "ADMIN|OWNER|MEMBER|GUEST",
+        "detail": "ADMIN|OWNER|MEMBER|GUEST",
+        "create": "ADMIN|OWNER|MEMBER",
+        "update": "ADMIN|OWNER|MEMBER",
+        "delete": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "task",
+          "author",
+          "body",
+          "postedAt"
+        ],
+        "form": [
+          "task",
+          "body"
+        ],
+        "search": [
+          "body"
+        ],
+        "dateField": "postedAt"
+      }
+    },
+    "ChecklistItem": {
+      "api": {
+        "list": "ADMIN|OWNER|MEMBER|GUEST",
+        "detail": "ADMIN|OWNER|MEMBER|GUEST",
+        "create": "ADMIN|OWNER|MEMBER",
+        "update": "ADMIN|OWNER|MEMBER",
+        "delete": "ADMIN|OWNER|MEMBER"
+      },
+      "ui": {
+        "list": [
+          "text",
+          "task",
+          "done",
+          "position"
+        ],
+        "form": [
+          "task",
+          "text",
+          "done",
+          "position"
+        ],
+        "search": [
+          "text"
+        ]
+      }
+    },
+    "Activity": {
+      "api": {
+        "list": "ADMIN|OWNER|MEMBER|GUEST",
+        "detail": "ADMIN|OWNER|MEMBER|GUEST"
+      },
+      "ui": {
+        "list": [
+          "task",
+          "actor",
+          "action",
+          "occurredAt"
+        ],
+        "search": [
+          "actor",
+          "action"
+        ],
+        "dateField": "occurredAt"
+      }
+    },
+    "CommentMention": {
+      "api": {
+        "list": "ADMIN|OWNER|MEMBER|GUEST",
+        "detail": "ADMIN|OWNER|MEMBER|GUEST"
+      },
+      "ui": {
+        "list": [
+          "comment",
+          "member"
+        ]
+      }
+    }
+  }
+}

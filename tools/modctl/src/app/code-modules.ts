@@ -27,6 +27,9 @@ export function codeProblems(source: string): string[] {
     if (!ALLOWED.has(m[1]) && !m[1].startsWith('./')) out.push(`imports "${m[1]}": a module may only import ../../platform/code, zod and its neighbours`);
   }
   for (const [re, what] of FORBIDDEN) if (re.test(source)) out.push(`uses ${what}, which a module can't`);
+  // the gateway's shapes: create(entity, write) · update(entity, id, write) · delete(entity, id)
+  if (/c\.write\.update\(\s*(['"`][^'"`]+['"`])\s*,\s*(async\s*)?\(/.test(source)) out.push("c.write.update takes the entity, the record's id, then the write: c.write.update('Order', id, () => c.tx.order.update({ where: { id }, data }))");
+  if (/c\.write\.delete\(\s*(['"`][^'"`]+['"`])\s*,\s*(async\s*)?\(/.test(source)) out.push("c.write.delete takes the entity and the record's id: c.write.delete('Order', id)");
   return out;
 }
 

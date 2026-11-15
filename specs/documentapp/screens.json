@@ -1,0 +1,872 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Contract Vault",
+      "kind": "home",
+      "about": "Public front door: what Contract Vault does (draft, review, sign, file with a full audit trail), a short how-it-works strip and a sign-in button for staff and clients."
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How signing works",
+      "kind": "content",
+      "about": "Plain explanation for clients and partners: the contract is drafted, approved by legal, sent for signature, countersigned and filed, with every step recorded."
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign-in for staff, partners and signers, with one-click demo role cards."
+    },
+    {
+      "id": "dashboard",
+      "surface": "vault",
+      "path": "/vault",
+      "title": "Dashboard",
+      "roles": "ADMIN|AUTHOR|LEGAL|PARTNER",
+      "kind": "dashboard",
+      "about": "Contracts by status chart, contracts nearing their signing deadline, recent audit activity and the notification centre where people see their @mentions.",
+      "custom": true,
+      "components": [
+        "notificationCenter"
+      ]
+    },
+    {
+      "id": "contracts",
+      "surface": "vault",
+      "path": "/vault/contracts",
+      "title": "Contracts",
+      "roles": "ADMIN|AUTHOR|LEGAL|PARTNER",
+      "kind": "list",
+      "entity": "Contract",
+      "about": "All contracts with filters by status and folder, search by title, reference or client; open one or start a new draft.",
+      "lead": "Every contract in the vault, with its status and folder",
+      "empty": "No contracts yet. Authors can draft the first one with New contract."
+    },
+    {
+      "id": "contract-new",
+      "surface": "vault",
+      "path": "/vault/contracts/new",
+      "title": "New contract",
+      "roles": "ADMIN|AUTHOR",
+      "kind": "form",
+      "entity": "Contract",
+      "about": "Create a draft: title, folder, client name and email, assigned partner, value, signing deadline and the contract text in the formatted editor.",
+      "lead": "Draft a contract for a client",
+      "components": [
+        "richText"
+      ]
+    },
+    {
+      "id": "contract",
+      "surface": "vault",
+      "path": "/vault/contracts/[id]",
+      "title": "Contract",
+      "roles": "ADMIN|AUTHOR|LEGAL|PARTNER",
+      "kind": "record",
+      "entity": "Contract",
+      "about": "One contract: formatted text, status buttons for the moves the viewer may make, signatories, the audit timeline of every step, drag-and-drop attached PDFs with previews, comments with @mentions, copy to new draft for declined ones, and a print-ready version once Signed or Archived.",
+      "custom": true,
+      "components": [
+        "timeline",
+        "richText",
+        "fileDrop",
+        "printable",
+        "mentions"
+      ]
+    },
+    {
+      "id": "contract-edit",
+      "surface": "vault",
+      "path": "/vault/contracts/[id]/edit",
+      "title": "Edit contract",
+      "roles": "ADMIN|AUTHOR|LEGAL",
+      "kind": "form",
+      "entity": "Contract",
+      "about": "Edit the contract fields and body in the formatted editor with headings and numbered clauses.",
+      "lead": "Change the draft before it goes out; text is locked once out for signature",
+      "components": [
+        "richText"
+      ]
+    },
+    {
+      "id": "folders",
+      "surface": "vault",
+      "path": "/vault/folders",
+      "title": "Folders",
+      "roles": "ADMIN|AUTHOR|LEGAL",
+      "kind": "list",
+      "entity": "Folder",
+      "about": "Folder tree on the left that expands and collapses by clicking; choosing a folder lists the contracts inside it on the right, with New folder.",
+      "lead": "Contracts filed in folders and subfolders",
+      "empty": "No folders yet. Create one to start filing contracts.",
+      "custom": true,
+      "components": [
+        "treeView"
+      ]
+    },
+    {
+      "id": "folder",
+      "surface": "vault",
+      "path": "/vault/folders/[id]",
+      "title": "Folder",
+      "roles": "ADMIN|AUTHOR|LEGAL|PARTNER",
+      "kind": "record",
+      "entity": "Folder",
+      "about": "Folder name, description, parent folder and edit; admins may delete.",
+      "lead": "One folder and what it holds"
+    },
+    {
+      "id": "folder-new",
+      "surface": "vault",
+      "path": "/vault/folders/new",
+      "title": "New folder",
+      "roles": "ADMIN|AUTHOR",
+      "kind": "form",
+      "entity": "Folder",
+      "about": "Create a folder with name, description and optional parent folder.",
+      "lead": "Add a folder, optionally inside another"
+    },
+    {
+      "id": "legal-queue",
+      "surface": "vault",
+      "path": "/vault/legal-queue",
+      "title": "Legal queue",
+      "roles": "ADMIN|LEGAL",
+      "kind": "list",
+      "entity": "Contract",
+      "about": "Contracts in legal review, oldest first; open one to approve it for signature or send it back with a note.",
+      "lead": "Contracts waiting for legal approval",
+      "empty": "Nothing waiting for review. Contracts appear here when authors submit them."
+    },
+    {
+      "id": "countersign",
+      "surface": "vault",
+      "path": "/vault/countersign",
+      "title": "To countersign",
+      "roles": "PARTNER|ADMIN",
+      "kind": "list",
+      "entity": "Contract",
+      "about": "Contracts awaiting countersignature, showing the assigned partner; any partner may open one to cover.",
+      "lead": "Contracts the client has signed that wait for a partner",
+      "empty": "No contracts are waiting for countersignature."
+    },
+    {
+      "id": "countersign-contract",
+      "surface": "vault",
+      "path": "/vault/countersign/[id]",
+      "title": "Countersign",
+      "roles": "PARTNER",
+      "kind": "record",
+      "entity": "Contract",
+      "about": "Partner reads the contract, sees the client's signature and draws their own on the signature pad to countersign; the audit event records who signed.",
+      "custom": true,
+      "components": [
+        "signaturePad"
+      ]
+    },
+    {
+      "id": "audit-trail",
+      "surface": "vault",
+      "path": "/vault/audit",
+      "title": "Audit trail",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "AuditEvent",
+      "about": "All audit events newest first, filtered by action and contract; read only.",
+      "lead": "Every step on every contract: who did what and when",
+      "empty": "No events yet. Every move on a contract is recorded here."
+    },
+    {
+      "id": "audit-event",
+      "surface": "vault",
+      "path": "/vault/audit/[id]",
+      "title": "Audit event",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "AuditEvent",
+      "about": "One audit event: contract, action, who, when and note. It cannot be edited or deleted.",
+      "lead": "One recorded step"
+    },
+    {
+      "id": "signatories",
+      "surface": "vault",
+      "path": "/vault/signatories",
+      "title": "Signatories",
+      "roles": "ADMIN|AUTHOR|PARTNER",
+      "kind": "list",
+      "entity": "Signatory",
+      "about": "Every signatory with party, contract and signed-at; filter by party and by signed or pending.",
+      "lead": "Who has signed each contract and who is still to sign",
+      "empty": "No signatories yet. They are added to a contract when it is drafted."
+    },
+    {
+      "id": "signatory",
+      "surface": "vault",
+      "path": "/vault/signatories/[id]",
+      "title": "Signatory",
+      "roles": "ADMIN|AUTHOR|PARTNER",
+      "kind": "record",
+      "entity": "Signatory",
+      "about": "Signatory name, email, party, drawn signature and signing time, with a link to the contract.",
+      "lead": "One person who must sign"
+    },
+    {
+      "id": "comments",
+      "surface": "vault",
+      "path": "/vault/comments",
+      "title": "Comments",
+      "roles": "ADMIN|AUTHOR|LEGAL|PARTNER",
+      "kind": "list",
+      "entity": "Comment",
+      "about": "Latest comments across all contracts, with who wrote them and who was mentioned.",
+      "lead": "Comments and @mentions across contracts",
+      "empty": "No comments yet. Comment on a contract and @mention a colleague."
+    },
+    {
+      "id": "comment",
+      "surface": "vault",
+      "path": "/vault/comments/[id]",
+      "title": "Comment",
+      "roles": "ADMIN|AUTHOR|LEGAL|PARTNER",
+      "kind": "record",
+      "entity": "Comment",
+      "about": "A comment in full, with author, time, mentioned colleagues and a link to its contract.",
+      "lead": "One comment"
+    },
+    {
+      "id": "reports",
+      "surface": "vault",
+      "path": "/vault/reports",
+      "title": "Weekly summary",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Contracts by status and counts of contracts declined or expired, as charts and KPI figures."
+    },
+    {
+      "id": "inbox",
+      "surface": "vault",
+      "path": "/vault/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "The viewer's notifications, such as @mentions and reminders, with links to the contract."
+    },
+    {
+      "id": "settings",
+      "surface": "vault",
+      "path": "/vault/settings",
+      "title": "Profile and settings",
+      "kind": "settings",
+      "about": "Name, email, password and notification preferences.",
+      "lead": "Your details and notification preferences"
+    },
+    {
+      "id": "signing-home",
+      "surface": "signing",
+      "path": "/signing",
+      "title": "Your signing desk",
+      "roles": "SIGNER",
+      "kind": "dashboard",
+      "about": "Signer overview: contracts waiting for their signature, deadlines approaching and ones already signed."
+    },
+    {
+      "id": "my-signatures",
+      "surface": "signing",
+      "path": "/signing/contracts",
+      "title": "My signatures",
+      "roles": "SIGNER",
+      "kind": "list",
+      "entity": "Contract",
+      "about": "The signer's own contracts only, waiting and signed, with deadline; open one to review and sign.",
+      "lead": "Contracts sent to you to sign, and ones you have signed",
+      "empty": "Nothing has been sent to you yet. You will get an email when a contract is ready."
+    },
+    {
+      "id": "sign-contract",
+      "surface": "signing",
+      "path": "/signing/contracts/[id]/sign",
+      "title": "Review and sign",
+      "roles": "SIGNER",
+      "kind": "record",
+      "entity": "Contract",
+      "about": "The contract PDF is shown in the page to read; the signer draws a signature on the pad to sign, or declines with a reason.",
+      "custom": true,
+      "components": [
+        "signaturePad",
+        "pdfViewer"
+      ]
+    },
+    {
+      "id": "signed-contract",
+      "surface": "signing",
+      "path": "/signing/contracts/[id]",
+      "title": "Contract",
+      "roles": "SIGNER",
+      "kind": "record",
+      "entity": "Contract",
+      "about": "Read only view of the contract, its status and who has signed.",
+      "lead": "A contract you have been sent"
+    },
+    {
+      "id": "signing-inbox",
+      "surface": "signing",
+      "path": "/signing/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications for the signer, linking to contracts."
+    },
+    {
+      "id": "signing-settings",
+      "surface": "signing",
+      "path": "/signing/settings",
+      "title": "Profile",
+      "kind": "settings",
+      "about": "Name, email and password.",
+      "lead": "Your details"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "vault": {
+      "layout": "console",
+      "access": "ADMIN|AUTHOR|LEGAL|PARTNER",
+      "basePath": "/vault",
+      "home": "dashboard",
+      "menu": "vault"
+    },
+    "signing": {
+      "layout": "account",
+      "access": "SIGNER",
+      "basePath": "/signing",
+      "home": "signing-home",
+      "menu": "signing"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "How signing works",
+        "page": "how-it-works"
+      }
+    ],
+    "notifications": {
+      "roles": "ADMIN|AUTHOR|LEGAL|PARTNER",
+      "page": "inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "See how signing works",
+          "page": "how-it-works",
+          "icon": "PenLine"
+        }
+      ],
+      "byRole": {
+        "ADMIN": [
+          {
+            "label": "Dashboard",
+            "page": "dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Audit trail",
+            "page": "audit-trail",
+            "icon": "ScrollText"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ],
+        "AUTHOR": [
+          {
+            "label": "My contracts",
+            "page": "contracts",
+            "icon": "FileText"
+          },
+          {
+            "label": "Folders",
+            "page": "folders",
+            "icon": "FolderTree"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ],
+        "LEGAL": [
+          {
+            "label": "Review queue",
+            "page": "legal-queue",
+            "icon": "Scale"
+          },
+          {
+            "label": "Contracts",
+            "page": "contracts",
+            "icon": "FileText"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ],
+        "SIGNER": [
+          {
+            "label": "To sign",
+            "page": "my-signatures",
+            "icon": "Signature"
+          },
+          {
+            "label": "Profile",
+            "page": "signing-settings",
+            "icon": "IdCard"
+          }
+        ],
+        "PARTNER": [
+          {
+            "label": "To countersign",
+            "page": "countersign",
+            "icon": "PenTool"
+          },
+          {
+            "label": "Contracts",
+            "page": "contracts",
+            "icon": "FileText"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Contract Vault",
+    "about": "Draft, sign and store contracts with a full audit trail.",
+    "columns": [
+      {
+        "title": "Contract Vault",
+        "links": [
+          {
+            "label": "How signing works",
+            "page": "how-it-works"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "vault": [
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "dashboard",
+            "icon": "Gauge",
+            "roles": "ADMIN|AUTHOR|LEGAL|PARTNER"
+          },
+          {
+            "label": "Contracts",
+            "page": "contracts",
+            "icon": "FileText"
+          },
+          {
+            "label": "Legal queue",
+            "page": "legal-queue",
+            "icon": "Scale",
+            "roles": "ADMIN|LEGAL",
+            "badge": {
+              "entity": "Contract",
+              "states": [
+                "IN_REVIEW"
+              ]
+            }
+          },
+          {
+            "label": "To countersign",
+            "page": "countersign",
+            "icon": "PenTool",
+            "roles": "ADMIN|PARTNER",
+            "badge": {
+              "entity": "Contract",
+              "states": [
+                "AWAITING_COUNTERSIGNATURE"
+              ]
+            }
+          },
+          {
+            "label": "Folders",
+            "page": "folders",
+            "icon": "FolderTree",
+            "roles": "ADMIN|AUTHOR|LEGAL"
+          }
+        ]
+      },
+      {
+        "label": "People and notes",
+        "items": [
+          {
+            "label": "Signatories",
+            "page": "signatories",
+            "icon": "Users",
+            "roles": "ADMIN|AUTHOR|PARTNER"
+          },
+          {
+            "label": "Comments",
+            "page": "comments",
+            "icon": "MessageSquareText"
+          },
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Oversight",
+        "items": [
+          {
+            "label": "Audit trail",
+            "page": "audit-trail",
+            "icon": "ScrollText",
+            "roles": "ADMIN"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "reports",
+            "icon": "ChartColumn",
+            "roles": "ADMIN"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ],
+    "signing": [
+      {
+        "label": "Signing",
+        "items": [
+          {
+            "label": "Signing desk",
+            "page": "signing-home",
+            "icon": "Gauge"
+          },
+          {
+            "label": "My signatures",
+            "page": "my-signatures",
+            "icon": "Signature"
+          },
+          {
+            "label": "Notifications",
+            "page": "signing-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "signing-settings",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Folder": {
+        "name": "Folder",
+        "plural": "Folders",
+        "icon": "Folder"
+      },
+      "Contract": {
+        "name": "Contract",
+        "plural": "Contracts",
+        "icon": "FileText"
+      },
+      "AuditEvent": {
+        "name": "Audit event",
+        "plural": "Audit trail",
+        "icon": "ScrollText"
+      },
+      "Signatory": {
+        "name": "Signatory",
+        "plural": "Signatories",
+        "icon": "Signature"
+      },
+      "Comment": {
+        "name": "Comment",
+        "plural": "Comments",
+        "icon": "MessageSquareText"
+      }
+    },
+    "states": {
+      "contractFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "customerText": "Being prepared",
+          "icon": "PencilLine"
+        },
+        "IN_REVIEW": {
+          "text": "In legal review",
+          "tone": "info",
+          "customerText": "Being prepared",
+          "icon": "Scale"
+        },
+        "OUT_FOR_SIGNATURE": {
+          "text": "Out for signature",
+          "tone": "warning",
+          "customerText": "Waiting for your signature",
+          "icon": "Send"
+        },
+        "AWAITING_COUNTERSIGNATURE": {
+          "text": "Awaiting countersignature",
+          "tone": "primary",
+          "customerText": "You signed; awaiting countersignature",
+          "icon": "PenTool"
+        },
+        "SIGNED": {
+          "text": "Signed",
+          "tone": "success",
+          "customerText": "Fully signed",
+          "icon": "BadgeCheck"
+        },
+        "ARCHIVED": {
+          "text": "Archived",
+          "tone": "neutral",
+          "customerText": "Filed",
+          "icon": "Archive"
+        },
+        "EXPIRED": {
+          "text": "Expired",
+          "tone": "danger",
+          "customerText": "Expired",
+          "icon": "Hourglass"
+        },
+        "DECLINED": {
+          "text": "Declined",
+          "tone": "danger",
+          "customerText": "Declined",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Signatory.party": {
+        "CLIENT": {
+          "text": "Client",
+          "icon": "User"
+        },
+        "PARTNER": {
+          "text": "Partner",
+          "icon": "Handshake"
+        }
+      }
+    },
+    "fields": {
+      "Contract.counterpartyName": "Client name",
+      "Contract.counterpartyEmail": "Client email",
+      "Contract.value": "Contract value",
+      "Contract.expiryDate": "Signing deadline",
+      "Contract.assignedPartnerEmail": "Assigned partner"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "ADMIN": "dashboard",
+      "AUTHOR": "contracts",
+      "LEGAL": "legal-queue",
+      "SIGNER": "my-signatures",
+      "PARTNER": "countersign",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Folder": {
+      "api": {
+        "list": "ADMIN|AUTHOR|LEGAL|PARTNER",
+        "detail": "ADMIN|AUTHOR|LEGAL|PARTNER",
+        "create": "ADMIN|AUTHOR",
+        "update": "ADMIN|AUTHOR",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "parentFolder",
+          "description"
+        ],
+        "form": [
+          "name",
+          "parentFolder",
+          "description"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "Contract": {
+      "api": {
+        "list": "SIGNER|ADMIN|AUTHOR|LEGAL|PARTNER",
+        "detail": "SIGNER|ADMIN|AUTHOR|LEGAL|PARTNER",
+        "create": "ADMIN|AUTHOR",
+        "update": "ADMIN|AUTHOR|LEGAL",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "folder",
+          "counterpartyName",
+          "value",
+          "expiryDate",
+          "state"
+        ],
+        "form": [
+          "title",
+          "folder",
+          "counterpartyName",
+          "counterpartyEmail",
+          "assignedPartnerEmail",
+          "value",
+          "expiryDate",
+          "body",
+          "document",
+          "attachments"
+        ],
+        "search": [
+          "reference",
+          "title",
+          "counterpartyName"
+        ],
+        "dateField": "expiryDate"
+      },
+      "detail": {
+        "include": {
+          "signatories": [
+            "name",
+            "email",
+            "party",
+            "signature",
+            "signedAt"
+          ],
+          "auditEvents": [
+            "action",
+            "actor",
+            "occurredAt",
+            "note"
+          ]
+        }
+      }
+    },
+    "AuditEvent": {
+      "api": {
+        "list": "ADMIN|AUTHOR|LEGAL|PARTNER",
+        "detail": "ADMIN|AUTHOR|LEGAL|PARTNER"
+      },
+      "ui": {
+        "list": [
+          "occurredAt",
+          "contract",
+          "action",
+          "actor",
+          "note"
+        ],
+        "search": [
+          "actor",
+          "note"
+        ],
+        "dateField": "occurredAt"
+      }
+    },
+    "Signatory": {
+      "api": {
+        "list": "SIGNER|ADMIN|AUTHOR|PARTNER",
+        "detail": "SIGNER|ADMIN|AUTHOR|PARTNER",
+        "create": "ADMIN|AUTHOR",
+        "update": "SIGNER|PARTNER|ADMIN|AUTHOR"
+      },
+      "ui": {
+        "list": [
+          "contract",
+          "name",
+          "email",
+          "party",
+          "signedAt"
+        ],
+        "form": [
+          "contract",
+          "name",
+          "email",
+          "party",
+          "signature"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      }
+    },
+    "Comment": {
+      "api": {
+        "list": "ADMIN|AUTHOR|LEGAL|PARTNER",
+        "detail": "ADMIN|AUTHOR|LEGAL|PARTNER",
+        "create": "ADMIN|AUTHOR|LEGAL|PARTNER"
+      },
+      "ui": {
+        "list": [
+          "postedAt",
+          "contract",
+          "author",
+          "body",
+          "mentioned"
+        ],
+        "form": [
+          "contract",
+          "author",
+          "body",
+          "mentioned"
+        ],
+        "search": [
+          "author",
+          "body"
+        ],
+        "dateField": "postedAt"
+      }
+    }
+  }
+}

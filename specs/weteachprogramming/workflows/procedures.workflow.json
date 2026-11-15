@@ -1,0 +1,57 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "submitCode",
+    "label": "Submit code",
+    "roles": "STUDENT",
+    "input": {"challenge": {"type": "ref", "entity": "Challenge", "required": true, "label": "Challenge"}, "code": {"type": "text", "required": true, "label": "Your code"}},
+    "steps": [
+      {"find": "Challenge", "id": "$input.challenge", "as": "ch"},
+      {"assert": {"$ch.state": "LIVE"}, "message": "This challenge is not open for submissions."},
+      {
+        "create": "Submission",
+        "data": {"challenge": "$input.challenge", "student": "$actor.student.id", "code": "$input.code", "submittedAt": "$now"},
+        "as": "sub"
+      }
+    ],
+    "returns": {"id": "$sub.id", "message": "Submitted. It will be scored by an instructor."}
+  },
+  {
+    "name": "gradeSubmission",
+    "label": "Grade submission",
+    "subject": "Submission",
+    "roles": "INSTRUCTOR|ADMIN",
+    "input": {"testsPassed": {"type": "int", "required": true, "min": 0, "label": "Tests passed"}, "testsTotal": {"type": "int", "required": true, "min": 1, "label": "Tests total"}},
+    "pre": {"where": [
+      {"test": {"$input.testsPassed": {"lte": "$input.testsTotal"}}, "message": "Tests passed cannot exceed the total."}
+    ]},
+    "steps": [
+      {"set": {
+        "testsPassed": "$input.testsPassed",
+        "testsTotal": "$input.testsTotal",
+        "score": {"mulDiv": ["$input.testsPassed", "$row.challenge.maxPoints", "$input.testsTotal"], "round": "floor"}
+      }},
+      {"notify": {
+        "to": "$row.student.user",
+        "title": "Your submission was scored: {$input.testsPassed}/{$input.testsTotal} tests passed"
+      }}
+    ],
+    "returns": {"message": "Graded."}
+  },
+  {
+    "name": "recordQuizAttempt",
+    "label": "Record quiz result",
+    "roles": "STUDENT",
+    "input": {"lesson": {"type": "ref", "entity": "Lesson", "required": true, "label": "Lesson"}, "correctAnswers": {"type": "int", "required": true, "min": 0, "label": "Correct answers"}, "totalQuestions": {"type": "int", "required": true, "min": 1, "label": "Total questions"}},
+    "pre": {"where": [
+      {"test": {"$input.correctAnswers": {"lte": "$input.totalQuestions"}}, "message": "Correct answers cannot exceed the number of questions."}
+    ]},
+    "steps": [
+      {
+        "create": "QuizAttempt",
+        "data": {"student": "$actor.student.id", "lesson": "$input.lesson", "correctAnswers": "$input.correctAnswers", "totalQuestions": "$input.totalQuestions", "answeredAt": "$now"},
+        "as": "qa"
+      }
+    ],
+    "returns": {"id": "$qa.id", "message": "Quiz result saved."}
+  }
+]}

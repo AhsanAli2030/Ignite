@@ -1,0 +1,22 @@
+// P6, P8: comments on records (`comments` on an entity), replies one level deep, with the people they mention.
+model AppComment {
+  id           String    @id @default(cuid())
+  entity       String    @db.VarChar(64)
+  recordId     String
+  workspaceId  String?
+  authorId     String
+  parentId     String?
+  /// plain text; mentions as @[Name](user:<id>)
+  body         String    @db.Text
+  /// the people mentioned who may read the record (each told once)
+  mentions     Json?
+  editedAt     DateTime?
+  resolvedAt   DateTime?
+  resolvedById String?
+  deletedAt    DateTime?
+  deletedById  String?
+  createdAt    DateTime  @default(now())
+
+  @@index([entity, recordId, createdAt])
+  @@index([authorId])
+}

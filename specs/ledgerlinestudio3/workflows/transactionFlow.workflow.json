@@ -1,0 +1,210 @@
+{
+  "kind": "stateMachine",
+  "name": "transactionFlow",
+  "label": "Transaction",
+  "subject": "Transaction",
+  "initial": "IMPORTED",
+  "states": ["IMPORTED", "CATEGORISED", "REVIEWED"],
+  "final": ["REVIEWED"],
+  "transitions": [
+    {"action": "categorise", "label": "Mark categorised", "from": ["IMPORTED"], "to": "CATEGORISED", "roles": "ADVISOR", "pre": {"where": [{"test": {"$row.category": {"isNull": false}}, "message": "Pick a category first."}]}, "implements": [
+      "R6"
+    ]},
+    {
+      "action": "review",
+      "label": "Mark reviewed",
+      "from": ["CATEGORISED"],
+      "to": "REVIEWED",
+      "roles": "ADVISOR",
+      "pre": {"where": [
+        {"test": {"$row.category": {"isNull": false}}, "message": "A transaction needs a category before it can be reviewed."}
+      ]},
+      "effects": [
+        {"find": "Category", "id": "$row.category", "as": "cat"},
+        {"if": {"$cat.kind": "EXPENSE"}, "then": [
+          {
+            "find": "Budget",
+            "where": {"client": "$row.client", "category": "$row.category", "month": {"call": "monthStart", "args": ["$row.date"]}},
+            "as": "bud",
+            "require": false
+          },
+          {"if": {"$bud.id": {"isNull": false}}, "then": [
+            {"adjust": "Budget", "id": "$bud.id", "field": "spentCents", "by": "$row.amount", "min": 0, "message": "Budget total out of range", "as": "after"},
+            {
+              "if": {
+                "$after.after": {"gte": {
+                  "mulDiv": [{"add": [{"mul": ["$bud.limit", 80]}, 99]}, 1, 100],
+                  "round": "floor"
+                }},
+                "$bud.alerted80": false
+              },
+              "then": [
+                {"update": "Budget", "where": {"id": "$bud.id"}, "set": {"alerted80": true}},
+                {"create": "BudgetAlert", "data": {
+                  "client": "$row.client",
+                  "category": "$row.category",
+                  "month": "$bud.month",
+                  "threshold": "EIGHTY",
+                  "percentUsed": {"mulDiv": ["$after.after", 100, "$bud.limit"], "round": "halfUp"}
+                }},
+                {"notify": {
+                  "to": {"roles": ["ADVISOR"]},
+                  "title": "{$row.client.businessName}: {$cat.name} budget for {date:$bud.month} is at 80% or more of its limit",
+                  "kind": "budget"
+                }}
+              ]
+            },
+            {"if": {"$after.after": {"gte": "$bud.limit"}, "$bud.alerted100": false}, "then": [
+              {"update": "Budget", "where": {"id": "$bud.id"}, "set": {"alerted100": true}},
+              {"create": "BudgetAlert", "data": {
+                "client": "$row.client",
+                "category": "$row.category",
+                "month": "$bud.month",
+                "threshold": "HUNDRED",
+                "percentUsed": {"mulDiv": ["$after.after", 100, "$bud.limit"], "round": "halfUp"}
+              }},
+              {"notify": {
+                "to": {"roles": ["ADVISOR"]},
+                "title": "{$row.client.businessName}: {$cat.name} budget for {date:$bud.month} has reached its limit (100%)",
+                "kind": "budget"
+              }}
+            ]}
+          ]}
+        ]},
+        {
+          "find": "Transaction",
+          "where": {"client": "$row.client", "state": {"ne": "REVIEWED"}, "date": {
+            "gte": {"call": "monthStart", "args": ["$row.date"]},
+            "lt": {"call": "nextMonth", "args": ["$row.date"]}
+          }},
+          "as": "open",
+          "require": false
+        },
+        {"if": {"$open.id": {"isNull": true}}, "then": [
+          {"aggregate": {
+            "entity": "ClientAccount",
+            "id": "$row.client",
+            "set": {"lastMonthSpendCents": {
+              "fn": "sum",
+              "of": "Transaction.amount",
+              "via": "client",
+              "where": {"state": ["REVIEWED"], "category.kind": "EXPENSE", "date": {
+                "gte": {"call": "monthStart", "args": ["$row.date"]},
+                "lt": {"call": "nextMonth", "args": ["$row.date"]}
+              }}
+            }}
+          }},
+          {"find": "ClientAccount", "id": "$row.client", "as": "acct"},
+          {"notify": {
+            "to": "$acct.user",
+            "title": "Your books for {date:$row.date} are checked. Total spend: {money:$acct.lastMonthSpendCents}",
+            "kind": "summary"
+          }}
+        ]}
+      ],
+      "implements": ["R5", "R6", "R12", "R27", "R28", "R29", "R30"]
+    },
+    {
+      "action": "reopen",
+      "label": "Reopen for changes",
+      "from": ["REVIEWED"],
+      "to": "CATEGORISED",
+      "roles": "ADVISOR",
+      "pre": {"requireNote": "Why is this being reopened?"},
+      "effects": [
+        {"find": "Category", "id": "$row.category", "as": "cat"},
+        {"if": {"$cat.kind": "EXPENSE"}, "then": [
+          {
+            "find": "Budget",
+            "where": {"client": "$row.client", "category": "$row.category", "month": {"call": "monthStart", "args": ["$row.date"]}},
+            "as": "bud",
+            "require": false
+          },
+          {"if": {"$bud.id": {"isNull": false}}, "then": [
+            {"adjust": "Budget", "id": "$bud.id", "field": "spentCents", "by": {"neg": "$row.amount"}, "min": 0, "message": "Budget total out of range"}
+          ]}
+        ]}
+      ],
+      "implements": ["R7", "R8"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "importRow",
+      "label": "Import a transaction",
+      "roles": "ADVISOR",
+      "input": {"client": {"type": "ref", "entity": "ClientAccount", "required": true, "label": "Client"}, "date": {"type": "date", "required": true, "label": "Date"}, "description": {"type": "string", "required": true, "max": 255, "label": "Description"}, "amount": {"type": "money", "required": true, "min": 1, "label": "Amount"}},
+      "steps": [
+        {
+          "find": "Transaction",
+          "where": {"client": "$input.client", "date": "$input.date", "amount": "$input.amount", "description": "$input.description"},
+          "as": "dup",
+          "require": false
+        },
+        {
+          "if": {"$dup.id": {"isNull": false}},
+          "then": [
+            {"create": "ImportBatch", "data": {
+              "client": "$input.client",
+              "rowsInFile": 1,
+              "rowsImported": 0,
+              "duplicatesSkipped": 1,
+              "rowsCategorised": 0
+            }}
+          ],
+          "else": [
+            {
+              "create": "ImportBatch",
+              "data": {"client": "$input.client", "rowsInFile": 1, "rowsImported": 1, "duplicatesSkipped": 0, "rowsCategorised": 0},
+              "as": "b"
+            },
+            {
+              "create": "Transaction",
+              "data": {"client": "$input.client", "date": "$input.date", "description": "$input.description", "amount": "$input.amount", "importBatch": "$b.id"},
+              "as": "t"
+            }
+          ]
+        }
+      ],
+      "returns": {"message": {
+        "if": {"$dup.id": {"isNull": false}},
+        "then": "Skipped: duplicate of an existing transaction.",
+        "else": "Imported."
+      }},
+      "implements": ["R9", "R10"]
+    },
+    {
+      "name": "setBudget",
+      "label": "Set a budget",
+      "roles": "ADVISOR",
+      "input": {"client": {"type": "ref", "entity": "ClientAccount", "required": true, "label": "Client"}, "category": {"type": "ref", "entity": "Category", "required": true, "label": "Category"}, "month": {"type": "date", "required": true, "label": "Month"}, "limit": {"type": "money", "required": true, "min": 1, "label": "Monthly limit"}},
+      "steps": [
+        {"find": "Category", "id": "$input.category", "as": "cat"},
+        {"assert": {"$cat.client": "$input.client"}, "message": "That category belongs to another client."},
+        {"assert": {"$cat.kind": "EXPENSE"}, "message": "Budgets can only be set on Expense categories."},
+        {
+          "create": "Budget",
+          "data": {"client": "$input.client", "category": "$input.category", "month": {"call": "monthStart", "args": ["$input.month"]}, "limit": "$input.limit"},
+          "as": "bg"
+        }
+      ],
+      "returns": {"id": "$bg.id", "message": "Budget saved."},
+      "implements": ["R24", "R25", "R23", "R33"]
+    },
+    {
+      "name": "createRule",
+      "label": "Add a categorisation rule",
+      "roles": "ADVISOR",
+      "input": {"name": {"type": "string", "required": true, "max": 120, "label": "Rule name"}, "client": {"type": "ref", "entity": "ClientAccount", "label": "Client (blank = all)"}, "formula": {"type": "text", "required": true, "label": "Formula"}, "priority": {"type": "int", "required": true, "min": 0, "label": "Priority", "default": 100}, "active": {"type": "boolean", "label": "Active", "default": true}},
+      "steps": [
+        {
+          "create": "CategorisationRule",
+          "data": {"name": "$input.name", "client": "$input.client", "formula": "$input.formula", "priority": "$input.priority", "active": "$input.active"},
+          "as": "r"
+        }
+      ],
+      "returns": {"id": "$r.id", "message": "Rule saved."},
+      "implements": ["R13"]
+    }
+  ]
+}

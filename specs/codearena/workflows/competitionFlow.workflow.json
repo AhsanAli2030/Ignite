@@ -1,0 +1,11 @@
+{"kind": "stateMachine", "name": "competitionFlow", "subject": "Competition", "initial": "DRAFT", "states": ["DRAFT", "UPCOMING", "LIVE", "ENDED"], "final": ["ENDED"], "transitions": [
+  {"action": "schedule", "label": "Schedule", "from": ["DRAFT"], "to": "UPCOMING", "roles": "ADMIN", "pre": {
+    "where": [{"test": {"$row.endsAt": {"gt": "$row.startsAt"}}, "message": "The end must be after the start."}]
+  }},
+  {"action": "start", "label": "Start", "from": ["UPCOMING"], "to": "LIVE", "roles": "ADMIN", "effects": [
+    {"if": {"$row.kind": "WEEKLY_CHALLENGE"}, "then": [
+      {"notify": {"to": {"roles": ["STUDENT"]}, "title": "{title} is live", "kind": "competitions"}}
+    ]}
+  ]},
+  {"action": "end", "label": "End", "from": ["LIVE"], "to": "ENDED", "roles": "ADMIN"}
+]}

@@ -8,7 +8,7 @@ import { checkCode } from './code-modules';
 import { lintBehaviour } from './behaviour-lint';
 import type { Diagnostics } from './diagnostics';
 import { suggest } from './diagnostics';
-import type { AppModel } from './model';
+import { serverMade, type AppModel } from './model';
 import type { Step } from './schema';
 
 function checkFields(model: AppModel, d: Diagnostics): void {
@@ -34,19 +34,28 @@ function checkFields(model: AppModel, d: Diagnostics): void {
     if (e.ui.public.length && e.workflow && !e.publicWhere) {
       d.error(`${e.where}/publicWhere`, `${e.name} has a workflow and public fields — add "publicWhere" (e.g. { "state": "${e.states?.[0]}" }) so drafts aren't published`);
     }
-    if (e.numbering && !e.field.get(e.numbering.field)?.unique) d.error(`${e.where}/numbering/field`, `"${e.numbering.field}" must be a unique string field`);
+    // P14: rows are matched by a field that names one record
+    if (e.import?.key) {
+      const k = e.field.get(e.import.key);
+      const unique = !!k?.unique || e.unique.some((u) => u.includes(e.import!.key!) && u.every((c) => c === e.import!.key || c === 'workspace'));
+      if (!k || k.type !== 'string' || !unique) d.error(`${e.where}/import/key`, `${e.name}.${e.import.key} must be a unique text field (unique, or unique per workspace) to match rows by`);
+    }
+    if (e.import && !e.api.create.length) d.error(`${e.where}/import`, `nobody may create ${e.name} records, so nobody can import them: give it api.create`);
+    // A1: in a workspace app a number may be unique per workspace (`unique: [["workspace", "number"]]`): each counts its own
+    const perWorkspace = !!e.numbering && !!e.tenant && e.unique.some((u) => u.length === 2 && u.includes('workspace') && u.includes(e.numbering!.field));
+    if (e.numbering && !e.field.get(e.numbering.field)?.unique && !perWorkspace) d.error(`${e.where}/numbering/field`, `"${e.numbering.field}" must be a unique string field${e.tenant ? ' (or unique per workspace: unique [["workspace", "' + e.numbering.field + '"]])' : ''}`);
     // Required fields that a create can't supply.
     if (e.api.create.length) {
       const stamped = new Set<string>();
       for (const s of e.scopes.values()) if (s.via) stamped.add(s.via);
       for (const f of e.fields) {
-        if (f.optional || f.default !== undefined || f.system || e.numbering?.field === f.name) continue;
+        if (f.optional || f.default !== undefined || f.system || serverMade(f) || e.numbering?.field === f.name) continue;
         if (!e.ui.form.includes(f.name) && !stamped.has(f.name)) {
           d.error(`${e.where}/ui/form`, `${e.name}.${f.name} is required but not in "ui.form" — creates could never supply it`);
         }
       }
       for (const f of e.fields) {
-        if (f.system && !f.optional && f.default === undefined && e.numbering?.field !== f.name && !stamped.has(f.name)) {
+        if (f.system && !f.tenantKey && !f.optional && f.default === undefined && e.numbering?.field !== f.name && !stamped.has(f.name)) {
           d.warn(`${e.where}/system`, `${e.name}.${f.name} is system + required: the CRUD create endpoint can't set it (only steps/capabilities can)`);
         }
       }

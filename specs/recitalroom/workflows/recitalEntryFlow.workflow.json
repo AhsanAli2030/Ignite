@@ -1,0 +1,57 @@
+{
+  "kind": "stateMachine",
+  "name": "recitalEntryFlow",
+  "label": "Recital entry",
+  "subject": "RecitalEntry",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "CONFIRMED", "WITHDRAWN"],
+  "final": ["WITHDRAWN"],
+  "transitions": [
+    {"action": "confirm", "label": "Confirm place", "from": ["REQUESTED"], "to": "CONFIRMED", "roles": "TEACHER|OWNER", "effects": [
+      {"adjust": "Recital", "id": "$row.recital", "field": "confirmedCount", "by": 1, "min": 0, "max": "$row.recital.maxPerformers", "message": "This recital already has its maximum confirmed performers."},
+      {"set": {"confirmedAt": "$now"}},
+      {"notify": {
+        "to": "$row.student.user",
+        "title": "Your place in the recital is confirmed: {pieceTitle}",
+        "kind": "recitals"
+      }}
+    ]},
+    {
+      "action": "withdraw",
+      "label": "Withdraw",
+      "from": ["REQUESTED", "CONFIRMED"],
+      "to": "WITHDRAWN",
+      "roles": "STUDENT|TEACHER|OWNER",
+      "effects": [
+        {"if": {"$row.confirmedAt": {"isNull": false}}, "then": [
+          {"adjust": "Recital", "id": "$row.recital", "field": "confirmedCount", "by": -1, "min": 0, "message": "Count error"},
+          {"set": {"confirmedAt": null}}
+        ]}
+      ],
+      "ui": {"confirm": "Withdraw from this recital?", "danger": true}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "requestPlace",
+      "label": "Request a recital place",
+      "roles": "STUDENT",
+      "input": {"recital": {"type": "ref", "entity": "Recital", "required": true, "label": "Recital"}, "student": {"type": "ref", "entity": "Student", "required": true, "label": "Student"}, "pieceTitle": {"type": "string", "required": true, "max": 200, "label": "Piece"}},
+      "steps": [
+        {"find": "Recital", "id": "$input.recital", "as": "rc"},
+        {"assert": {"$now": {"lt": {"shift": ["$rc.signupDeadline", "P1D"]}}}, "message": "Sign-up for this recital has closed."},
+        {
+          "create": "RecitalEntry",
+          "data": {"recital": "$input.recital", "student": "$input.student", "pieceTitle": "$input.pieceTitle", "position": 0},
+          "as": "e"
+        },
+        {"notify": {
+          "to": {"roles": ["TEACHER"]},
+          "title": "New recital request: {$input.pieceTitle}",
+          "kind": "recitals"
+        }}
+      ],
+      "returns": {"id": "$e.id", "message": "Place requested."}
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{"kind": "procedures", "procedures": [
+  {"name": "recalculateStandings", "label": "Recalculate standings", "roles": "ORGANISER", "code": "recalculateStandings", "implements": ["R1", "R2", "R14"]},
+  {"name": "setShirtNumber", "label": "Set shirt number", "subject": "Player", "roles": "ORGANISER|TEAM_MANAGER", "input": {"shirtNumber": {"type": "int", "required": true, "min": 1, "max": 99, "label": "Shirt number"}}, "steps": [{"set": {"shirtNumber": "$input.shirtNumber"}}], "ui": {
+    "successToast": "Shirt number saved."
+  }},
+  {
+    "name": "createCupMatch",
+    "label": "Add cup tie",
+    "roles": "ORGANISER",
+    "input": {"round": {"type": "enumOf", "of": "CupMatch.round", "required": true, "label": "Round"}, "slot": {"type": "int", "required": true, "min": 1, "max": 8, "label": "Bracket slot"}, "homeTeam": {"type": "ref", "entity": "Team", "label": "Home team"}, "awayTeam": {"type": "ref", "entity": "Team", "label": "Away team"}, "nextMatch": {"type": "ref", "entity": "CupMatch", "label": "Winner goes to"}, "nextSide": {"type": "enumOf", "of": "CupMatch.nextSide", "label": "As home or away"}},
+    "pre": {"notExists": [
+      {"entity": "CupMatch", "where": {"round": "$input.round", "slot": "$input.slot"}, "message": "That bracket slot already exists."}
+    ]},
+    "steps": [
+      {
+        "create": "CupMatch",
+        "data": {"round": "$input.round", "slot": "$input.slot", "homeTeam": "$input.homeTeam", "awayTeam": "$input.awayTeam", "nextMatch": "$input.nextMatch", "nextSide": "$input.nextSide"},
+        "as": "m"
+      }
+    ],
+    "returns": {"id": "$m.id", "message": "Cup tie added."}
+  },
+  {
+    "name": "correctStanding",
+    "label": "Correct standing",
+    "subject": "LeagueStanding",
+    "roles": "ORGANISER",
+    "input": {"played": {"type": "int", "required": true, "min": 0, "max": 100, "label": "Played"}, "won": {"type": "int", "required": true, "min": 0, "max": 100, "label": "Won"}, "drawn": {"type": "int", "required": true, "min": 0, "max": 100, "label": "Drawn"}, "lost": {"type": "int", "required": true, "min": 0, "max": 100, "label": "Lost"}, "goalsFor": {"type": "int", "required": true, "min": 0, "max": 1000, "label": "Goals for"}, "goalsAgainst": {"type": "int", "required": true, "min": 0, "max": 1000, "label": "Goals against"}, "position": {
+      "type": "int",
+      "required": true,
+      "min": 1,
+      "max": 40,
+      "label": "Position"
+    }},
+    "pre": {"where": [
+      {
+        "test": {"$input.played": {"gte": {"add": ["$input.won", "$input.drawn", "$input.lost"]}}},
+        "message": "Played can't be less than won + drawn + lost."
+      }
+    ]},
+    "steps": [
+      {"set": {
+        "played": "$input.played",
+        "won": "$input.won",
+        "drawn": "$input.drawn",
+        "lost": "$input.lost",
+        "goalsFor": "$input.goalsFor",
+        "goalsAgainst": "$input.goalsAgainst",
+        "goalDifference": {"sub": ["$input.goalsFor", "$input.goalsAgainst"]},
+        "points": {"add": [{"mul": ["$input.won", 3]}, "$input.drawn"]},
+        "position": "$input.position"
+      }}
+    ],
+    "ui": {"successToast": "Standing corrected."}
+  },
+  {
+    "name": "correctSnapshot",
+    "label": "Correct weekly standing",
+    "subject": "StandingSnapshot",
+    "roles": "ORGANISER",
+    "input": {"position": {"type": "int", "required": true, "min": 1, "max": 40, "label": "Position"}, "points": {"type": "int", "required": true, "min": 0, "max": 500, "label": "Points"}, "goalDifference": {
+      "type": "int",
+      "required": true,
+      "min": -500,
+      "max": 500,
+      "label": "Goal difference"
+    }},
+    "steps": [
+      {"set": {"position": "$input.position", "points": "$input.points", "goalDifference": "$input.goalDifference"}}
+    ],
+    "ui": {"successToast": "Weekly standing corrected."}
+  }
+]}

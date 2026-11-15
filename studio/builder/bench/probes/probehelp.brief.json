@@ -1,0 +1,269 @@
+{
+ "app": {
+  "name": "Deskline",
+  "slug": "probehelp",
+  "oneLiner": "Customer support helpdesk: customers email support@ and a ticket is created; agents reply, and the reply goes back by email; SLA timers escalate late tickets.",
+  "audience": "Customers and support agents",
+  "locale": "en-GB",
+  "currency": "USD",
+  "timezone": "Europe/London"
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "Customer support",
+  "scale": "Small to start",
+  "today": "Spreadsheets and email",
+  "goals": "No lost emails, every ticket answered within SLA",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "roles": [
+  {
+   "key": "customer",
+   "label": "Customer",
+   "description": "Asks for help",
+   "staff": false,
+   "landsOn": "myTickets"
+  },
+  {
+   "key": "agent",
+   "label": "Agent",
+   "description": "Answers tickets",
+   "staff": true,
+   "landsOn": "queue"
+  },
+  {
+   "key": "lead",
+   "label": "Support lead",
+   "description": "Watches SLAs",
+   "staff": true,
+   "landsOn": "sla"
+  }
+ ],
+ "records": [
+  {
+   "key": "ticket",
+   "label": "Ticket",
+   "description": "A support request",
+   "fields": [
+    {
+     "key": "subject",
+     "label": "Subject",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "body",
+     "label": "Message",
+     "type": "longText",
+     "required": true
+    },
+    {
+     "key": "priority",
+     "label": "Priority",
+     "type": "enum",
+     "required": true,
+     "options": [
+      "Low",
+      "Normal",
+      "High",
+      "Urgent"
+     ]
+    }
+   ],
+   "ownedBy": "customer"
+  },
+  {
+   "key": "reply",
+   "label": "Reply",
+   "description": "A message on a ticket",
+   "fields": [
+    {
+     "key": "body",
+     "label": "Message",
+     "type": "longText",
+     "required": true
+    },
+    {
+     "key": "ticket",
+     "label": "Ticket",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "ticket",
+      "many": false
+     }
+    },
+    {
+     "key": "internal",
+     "label": "Internal note",
+     "type": "boolean",
+     "required": false
+    }
+   ]
+  }
+ ],
+ "lifecycles": [
+  {
+   "record": "ticket",
+   "states": [
+    {
+     "key": "NEW",
+     "label": "New"
+    },
+    {
+     "key": "OPEN",
+     "label": "Open"
+    },
+    {
+     "key": "PENDING",
+     "label": "Waiting on customer"
+    },
+    {
+     "key": "SOLVED",
+     "label": "Solved",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "take",
+     "label": "Take",
+     "from": [
+      "NEW"
+     ],
+     "to": "OPEN",
+     "roles": [
+      "agent"
+     ]
+    },
+    {
+     "key": "wait",
+     "label": "Wait on customer",
+     "from": [
+      "OPEN"
+     ],
+     "to": "PENDING",
+     "roles": [
+      "agent"
+     ]
+    },
+    {
+     "key": "solve",
+     "label": "Solve",
+     "from": [
+      "OPEN",
+      "PENDING"
+     ],
+     "to": "SOLVED",
+     "roles": [
+      "agent"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "text": "An email to support@ creates a ticket; a customer's email reply adds a reply.",
+   "kind": "automation"
+  },
+  {
+   "text": "Agent replies are emailed to the customer.",
+   "kind": "automation"
+  },
+  {
+   "text": "An urgent ticket not answered within 1 hour escalates to the lead.",
+   "kind": "automation"
+  },
+  {
+   "text": "Internal notes are never shown to the customer.",
+   "kind": "permission"
+  },
+  {
+   "text": "Canned responses can be inserted into a reply.",
+   "kind": "computation"
+  }
+ ],
+ "screens": [
+  {
+   "key": "myTickets",
+   "title": "My tickets",
+   "roles": [
+    "customer"
+   ],
+   "purpose": "My requests and replies",
+   "kind": "list"
+  },
+  {
+   "key": "queue",
+   "title": "Queue",
+   "roles": [
+    "agent"
+   ],
+   "purpose": "Tickets by status",
+   "kind": "board"
+  },
+  {
+   "key": "sla",
+   "title": "SLA",
+   "roles": [
+    "lead"
+   ],
+   "purpose": "Tickets near or past SLA",
+   "kind": "dashboard"
+  }
+ ],
+ "notifications": [
+  {
+   "when": "A ticket escalates",
+   "to": "The support lead"
+  }
+ ],
+ "reports": [
+  {
+   "title": "First response time",
+   "measures": "Median first response by agent",
+   "roles": [
+    "lead"
+   ]
+  }
+ ],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "density": "comfortable",
+  "corners": "rounded",
+  "darkMode": true,
+  "fromPerson": false
+ },
+ "demo": {
+  "personas": [
+   {
+    "name": "Maya",
+    "role": "customer",
+    "story": "Has a billing question"
+   },
+   {
+    "name": "Daniel",
+    "role": "agent",
+    "story": "Answers tickets"
+   },
+   {
+    "name": "Priya",
+    "role": "lead",
+    "story": "Runs support"
+   }
+  ],
+  "volume": "small"
+ },
+ "openQuestions": []
+}

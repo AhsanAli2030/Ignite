@@ -1,0 +1,145 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C3", "title": "Line passed through at cost has zero margin", "rules": ["R6"], "actors": {"p": {"role": "PLANNER"}}, "steps": [
+    {"as": "p", "do": "priceBudgetLine", "on": "seed-budget-item-1", "with": {"estimate": 150000, "actual": 150000, "vendorCost": 150000}},
+    {"read": "BudgetItem", "on": "seed-budget-item-1", "as": "p", "save": "row", "check": [{"path": "$row.vendorMargin", "equals": 0}]}
+  ]},
+  {
+    "id": "C25",
+    "title": "Couple types in a guest",
+    "rules": ["R19", "R10"],
+    "actors": {"c": {"role": "COUPLE"}},
+    "steps": [
+      {"get": "me/couple", "as": "c", "save": "cp"},
+      {"as": "c", "do": "addGuest", "with": {"wedding": "$cp.weddingId", "name": "Guest {uid}"}, "save": "g"},
+      {"read": "Guest", "on": "$g", "as": "c", "save": "row", "check": [
+        {"path": "$row.name", "equals": "Guest {uid}"},
+        {"path": "$row.tableId", "isNull": true},
+        {"path": "$row.state", "equals": "INVITED"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C4", "title": "Estimate used until the actual is recorded", "rules": ["R6"], "actors": {"p": {"role": "PLANNER"}}, "steps": [
+    {"as": "p", "do": "priceBudgetLine", "on": "seed-budget-item-1", "with": {"estimate": 180000, "vendorCost": 160000}},
+    {"read": "BudgetItem", "on": "seed-budget-item-1", "as": "p", "save": "a", "check": [{"path": "$a.vendorMargin", "equals": 20000}]},
+    {"as": "p", "do": "priceBudgetLine", "on": "seed-budget-item-1", "with": {"estimate": 180000, "actual": 190000, "vendorCost": 160000}},
+    {"read": "BudgetItem", "on": "seed-budget-item-1", "as": "p", "save": "b", "check": [{"path": "$b.vendorMargin", "equals": 30000}]}
+  ]},
+  {"id": "C26", "title": "Couple cannot import or open vendors", "rules": ["R34", "R19"], "actors": {"c": {"role": "COUPLE"}}, "steps": [
+    {"list": "GuestImport", "query": {}, "as": "c", "expect": 403},
+    {"list": "Vendor", "query": {}, "as": "c", "expect": 403}
+  ]},
+  {"id": "C10", "title": "Couple cannot add or edit budget lines", "rules": ["R7"], "actors": {"c": {"role": "COUPLE"}}, "steps": [
+    {"as": "c", "do": "priceBudgetLine", "on": "seed-budget-item-1", "with": {"estimate": 1}, "expect": 403}
+  ]},
+  {"id": "C27", "title": "Task moves and reopening", "rules": ["R21"], "actors": {"c": {"role": "COUPLE"}, "p": {"role": "PLANNER"}}, "steps": [
+    {"as": "c", "do": "taskFlow.complete", "on": "ref:Task:title=Confirm final guest numbers with caterer"},
+    {"read": "Task", "on": "ref:Task:title=Confirm final guest numbers with caterer", "as": "p", "save": "t", "check": [{"path": "$t.state", "equals": "DONE"}]},
+    {"as": "c", "do": "taskFlow.reopen", "on": "$t", "expect": 403},
+    {"as": "p", "do": "taskFlow.reopen", "on": "$t"},
+    {"read": "Task", "on": "$t", "as": "p", "save": "t2", "check": [{"path": "$t2.state", "equals": "TODO"}]}
+  ]},
+  {
+    "id": "C13",
+    "title": "Couple updates an RSVP",
+    "rules": ["R10", "R25"],
+    "actors": {"c": {"role": "COUPLE"}},
+    "steps": [
+      {"get": "me/couple", "as": "c", "save": "cp"},
+      {"as": "c", "do": "addGuest", "with": {"wedding": "$cp.weddingId", "name": "Guest {uid}", "dietary": "Vegetarian"}, "save": "g"},
+      {"read": "Guest", "on": "$g", "as": "c", "save": "b", "check": [{"path": "$b.state", "equals": "INVITED"}]},
+      {"as": "c", "do": "guestFlow.accept", "on": "$g"},
+      {"read": "Guest", "on": "$g", "as": "c", "save": "a", "check": [{"path": "$a.state", "equals": "ATTENDING"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C14", "title": "Couple cannot touch another wedding's guests", "rules": ["R10", "R1"], "actors": {"c": {"role": "COUPLE"}, "p": {"role": "PLANNER"}}, "steps": [
+    {"as": "p", "do": "createWedding", "with": {"name": "Other wedding {uid}", "weddingDate": "now+90d"}, "save": "w"},
+    {"as": "p", "do": "addGuest", "with": {"wedding": "$w.id", "name": "Outsider {uid}"}, "save": "g"},
+    {"as": "c", "do": "guestFlow.accept", "on": "$g", "expect": 403},
+    {"read": "Guest", "on": "$g", "as": "p", "save": "a", "check": [
+      {"path": "$a.state", "equals": "INVITED"},
+      {"path": "$a.tableId", "isNull": true}
+    ]}
+  ]},
+  {
+    "id": "C28",
+    "title": "Planner completes and archives a wedding",
+    "rules": ["R22", "R36"],
+    "actors": {"c": {"role": "COUPLE"}, "p": {"role": "PLANNER"}},
+    "steps": [
+      {"as": "p", "do": "createWedding", "with": {"name": "Wedding {uid}", "weddingDate": "now+30d"}, "save": "w"},
+      {"as": "c", "do": "weddingFlow.complete", "on": "$w", "expect": 403},
+      {"as": "p", "do": "weddingFlow.complete", "on": "$w"},
+      {"read": "Wedding", "on": "$w", "as": "p", "save": "w1", "check": [{"path": "$w1.state", "equals": "COMPLETED"}]},
+      {"as": "p", "do": "weddingFlow.archive", "on": "$w"},
+      {"read": "Wedding", "on": "$w", "as": "p", "save": "w2", "check": [{"path": "$w2.state", "equals": "ARCHIVED"}]},
+      {"as": "p", "do": "weddingFlow.complete", "on": "$w", "expect": "refused"},
+      {"as": "p", "do": "weddingFlow.archive", "on": "$w", "expect": "refused"}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C32",
+    "title": "Task assigned to the couple",
+    "rules": ["R29"],
+    "actors": {"p": {"role": "PLANNER"}},
+    "steps": [
+      {"as": "p", "do": "assignTask", "on": "ref:Task:title=Send save-the-dates", "with": {"owner": "COUPLE"}},
+      {"read": "Task", "on": "ref:Task:title=Send save-the-dates", "as": "p", "save": "t", "check": [{"path": "$t.owner", "equals": "COUPLE"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C17", "title": "Declined or other-wedding seating is refused", "rules": ["R12"], "actors": {"p": {"role": "PLANNER"}}, "steps": [
+    {"read": "SeatingTable", "on": "ref:SeatingTable:name=Peony", "as": "p", "save": "t"},
+    {"as": "p", "do": "addGuest", "with": {"wedding": "$t.weddingId", "name": "Decliner {uid}"}, "save": "d"},
+    {"as": "p", "do": "guestFlow.decline", "on": "$d"},
+    {"as": "p", "do": "seatGuest", "on": "$d", "with": {"table": "$t.id"}, "expect": "refused"},
+    {"read": "Guest", "on": "$d", "as": "p", "save": "dr", "check": [{"path": "$dr.tableId", "isNull": true}]},
+    {"as": "p", "do": "createWedding", "with": {"name": "Seating wedding {uid}", "weddingDate": "now+90d"}, "save": "w"},
+    {"as": "p", "do": "addGuest", "with": {"wedding": "$w.id", "name": "Visitor {uid}"}, "save": "v"},
+    {"as": "p", "do": "seatGuest", "on": "$v", "with": {"table": "$t.id"}, "expect": "refused"},
+    {"read": "Guest", "on": "$v", "as": "p", "save": "vr", "check": [{"path": "$vr.tableId", "isNull": true}]}
+  ]},
+  {"id": "C35", "title": "Negative amounts are refused", "rules": ["R33"], "actors": {"p": {"role": "PLANNER"}}, "steps": [
+    {"read": "BudgetItem", "on": "ref:BudgetItem:description=Venue hire deposit", "as": "p", "save": "before"},
+    {"as": "p", "do": "priceBudgetLine", "on": "$before", "with": {"estimate": -10000}, "expect": "refused"},
+    {"as": "p", "do": "priceBudgetLine", "on": "$before", "with": {"estimate": 10000, "vendorCost": -5000}, "expect": "refused"},
+    {"read": "BudgetItem", "on": "$before", "as": "p", "save": "after", "check": [
+      {"path": "$after.estimate", "equals": "$before.estimate"},
+      {"path": "$after.vendorCost", "equals": "$before.vendorCost"}
+    ]}
+  ]},
+  {"id": "C36", "title": "Couple cannot manage schedule items or weddings", "rules": ["R34"], "actors": {"c": {"role": "COUPLE"}}, "steps": [
+    {"as": "c", "do": "createWedding", "with": {"name": "Wedding {uid}", "weddingDate": "now+30d"}, "expect": 403},
+    {"as": "c", "do": "moveScheduleItem", "on": "ref:ScheduleItem:title=Groom and groomsmen arrive", "with": {"sortOrder": 9}, "expect": 403},
+    {"list": "ScheduleItem", "query": {}, "as": "c", "save": "s"}
+  ]},
+  {
+    "id": "C39",
+    "title": "New wedding gets its link codes",
+    "rules": ["R37"],
+    "actors": {"p": {"role": "PLANNER"}},
+    "steps": [
+      {"as": "p", "do": "createWedding", "with": {"name": "Wedding A {uid}", "weddingDate": "now+90d", "venue": "Test Hall"}, "save": "w1"},
+      {"as": "p", "do": "createWedding", "with": {"name": "Wedding B {uid}", "weddingDate": "now+120d", "venue": "Test Hall"}, "save": "w2"},
+      {"read": "Wedding", "on": "$w1", "as": "p", "save": "r1", "check": [
+        {"path": "$r1.scheduleShareCode", "isNull": false},
+        {"path": "$r1.voteShareCode", "isNull": false}
+      ]},
+      {"read": "Wedding", "on": "$w2", "as": "p", "save": "r2", "check": [
+        {"path": "$r2.scheduleShareCode", "isNull": false},
+        {"path": "$r2.voteShareCode", "isNull": false}
+      ]},
+      {"list": "Wedding", "query": {"scheduleShareCode": "$r1.scheduleShareCode"}, "as": "p", "save": "l1", "check": [{"path": "$l1.total", "equals": 1}]},
+      {"list": "Wedding", "query": {"scheduleShareCode": "$r2.scheduleShareCode"}, "as": "p", "save": "l2", "check": [{"path": "$l2.total", "equals": 1}]},
+      {"list": "Wedding", "query": {"voteShareCode": "$r1.voteShareCode"}, "as": "p", "save": "l3", "check": [{"path": "$l3.total", "equals": 1}]},
+      {"list": "Wedding", "query": {"voteShareCode": "$r2.voteShareCode"}, "as": "p", "save": "l4", "check": [{"path": "$l4.total", "equals": 1}]}
+    ],
+    "browser": true
+  },
+  {"id": "C1", "title": "Couple sees only their own wedding", "rules": ["R1"], "actors": {"c": {"role": "COUPLE"}}, "steps": [
+    {"get": "me/couple", "as": "c", "save": "me"},
+    {"read": "Task", "on": "seed-task-1", "as": "c", "expect": 403}
+  ]}
+]}

@@ -1,0 +1,243 @@
+{
+ "app": {
+  "name": "Keyhaven",
+  "slug": "probehomes",
+  "oneLiner": "Real-estate listings: agents list homes with photos and a map location; buyers search on a map with filters and book a viewing slot.",
+  "audience": "Home buyers and estate agents",
+  "locale": "en-GB",
+  "currency": "GBP",
+  "timezone": "Europe/London"
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "Real estate",
+  "scale": "Small to start",
+  "today": "Spreadsheets and email",
+  "goals": "Buyers find homes on a map and book viewings themselves",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "roles": [
+  {
+   "key": "buyer",
+   "label": "Buyer",
+   "description": "Searches and books viewings",
+   "staff": false,
+   "landsOn": "search"
+  },
+  {
+   "key": "agent",
+   "label": "Agent",
+   "description": "Lists homes, runs viewings",
+   "staff": true,
+   "landsOn": "myListings"
+  }
+ ],
+ "records": [
+  {
+   "key": "listing",
+   "label": "Listing",
+   "description": "A home for sale",
+   "fields": [
+    {
+     "key": "title",
+     "label": "Title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "price",
+     "label": "Price",
+     "type": "money",
+     "required": true
+    },
+    {
+     "key": "bedrooms",
+     "label": "Bedrooms",
+     "type": "number",
+     "required": true
+    },
+    {
+     "key": "address",
+     "label": "Address",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "photo",
+     "label": "Photo",
+     "type": "image",
+     "required": true
+    }
+   ],
+   "ownedBy": "agent"
+  },
+  {
+   "key": "viewing",
+   "label": "Viewing",
+   "description": "A booked viewing",
+   "fields": [
+    {
+     "key": "listing",
+     "label": "Listing",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "listing",
+      "many": false
+     }
+    },
+    {
+     "key": "at",
+     "label": "When",
+     "type": "datetime",
+     "required": true
+    }
+   ],
+   "ownedBy": "buyer"
+  }
+ ],
+ "lifecycles": [
+  {
+   "record": "viewing",
+   "states": [
+    {
+     "key": "REQUESTED",
+     "label": "Requested"
+    },
+    {
+     "key": "CONFIRMED",
+     "label": "Confirmed"
+    },
+    {
+     "key": "DONE",
+     "label": "Done",
+     "final": true
+    },
+    {
+     "key": "CANCELLED",
+     "label": "Cancelled",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "confirm",
+     "label": "Confirm",
+     "from": [
+      "REQUESTED"
+     ],
+     "to": "CONFIRMED",
+     "roles": [
+      "agent"
+     ]
+    },
+    {
+     "key": "done",
+     "label": "Done",
+     "from": [
+      "CONFIRMED"
+     ],
+     "to": "DONE",
+     "roles": [
+      "agent"
+     ]
+    },
+    {
+     "key": "cancel",
+     "label": "Cancel",
+     "from": [
+      "REQUESTED",
+      "CONFIRMED"
+     ],
+     "to": "CANCELLED",
+     "roles": [
+      "buyer",
+      "agent"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "text": "Buyers search on a map with price and bedroom filters.",
+   "kind": "computation"
+  },
+  {
+   "text": "An agent can't have two viewings at the same time.",
+   "kind": "validation"
+  },
+  {
+   "text": "Buyers save favourite homes.",
+   "kind": "computation"
+  }
+ ],
+ "screens": [
+  {
+   "key": "search",
+   "title": "Search",
+   "roles": [
+    "buyer"
+   ],
+   "purpose": "Map and list of homes with filters, book a viewing",
+   "kind": "public"
+  },
+  {
+   "key": "myListings",
+   "title": "My listings",
+   "roles": [
+    "agent"
+   ],
+   "purpose": "Listings and viewing calendar",
+   "kind": "calendar"
+  }
+ ],
+ "notifications": [
+  {
+   "when": "A viewing is requested",
+   "to": "The agent"
+  }
+ ],
+ "reports": [
+  {
+   "title": "Viewings",
+   "measures": "Viewings per listing",
+   "roles": [
+    "agent"
+   ]
+  }
+ ],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "density": "comfortable",
+  "corners": "rounded",
+  "darkMode": true,
+  "fromPerson": false
+ },
+ "demo": {
+  "personas": [
+   {
+    "name": "Maya",
+    "role": "buyer",
+    "story": "Looking for a 2-bed"
+   },
+   {
+    "name": "Daniel",
+    "role": "agent",
+    "story": "Sells flats"
+   }
+  ],
+  "volume": "small"
+ },
+ "openQuestions": []
+}

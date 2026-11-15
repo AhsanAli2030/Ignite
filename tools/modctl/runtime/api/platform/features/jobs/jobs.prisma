@@ -1,0 +1,24 @@
+// P2: background jobs: queued by a step or a call, run a batch per transaction, their progress readable as they go.
+model AppJob {
+  id          String    @id @default(cuid())
+  name        String    @db.VarChar(64)
+  /// queued | running | done | failed
+  status      String    @db.VarChar(16)
+  input       Json?
+  total       Int?
+  done        Int       @default(0)
+  /// the last row a batch finished (the next starts after it)
+  cursor      String?   @db.VarChar(64)
+  error       String?   @db.Text
+  createdById String?
+  /// A1: the workspace it was started in: it walks only that workspace's rows (null outside workspace apps)
+  workspaceId String?   @db.VarChar(64)
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([createdById, createdAt])
+  @@index([workspaceId, createdAt])
+}

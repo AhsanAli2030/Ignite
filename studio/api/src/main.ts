@@ -4,6 +4,12 @@ import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
 import cookieParser from "cookie-parser";
 import { AppModule } from "./app.module";
 
+// Studio runs builds for minutes at a time: one stray rejection (a DB pool timeout while writing a job event) must be
+// logged, not end the process and every build running in it.
+process.on('unhandledRejection', (reason) => {
+  console.error('[studio] unhandled rejection (kept running):', reason instanceof Error ? reason.message : reason);
+});
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   // Studio's previews and builds are child processes: stop them with the API.

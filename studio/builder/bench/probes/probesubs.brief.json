@@ -1,0 +1,249 @@
+{
+ "app": {
+  "name": "Boxfresh",
+  "slug": "probesubs",
+  "oneLiner": "A monthly coffee subscription: customers pick a plan, are charged every month, can pause or skip a month, and get an email before each box ships.",
+  "audience": "Coffee lovers",
+  "locale": "en-GB",
+  "currency": "GBP",
+  "timezone": "Europe/London"
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "Subscription e-commerce",
+  "scale": "Small to start",
+  "today": "Spreadsheets and email",
+  "goals": "Recurring revenue without manual billing",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "roles": [
+  {
+   "key": "customer",
+   "label": "Customer",
+   "description": "Subscribes",
+   "staff": false,
+   "landsOn": "mySubscription"
+  },
+  {
+   "key": "admin",
+   "label": "Admin",
+   "description": "Packs boxes and manages plans",
+   "staff": true,
+   "landsOn": "packing"
+  }
+ ],
+ "records": [
+  {
+   "key": "plan",
+   "label": "Plan",
+   "description": "A subscription plan",
+   "fields": [
+    {
+     "key": "name",
+     "label": "Name",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "price",
+     "label": "Monthly price",
+     "type": "money",
+     "required": true
+    }
+   ]
+  },
+  {
+   "key": "subscription",
+   "label": "Subscription",
+   "description": "A customer's plan",
+   "fields": [
+    {
+     "key": "plan",
+     "label": "Plan",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "plan",
+      "many": false
+     }
+    },
+    {
+     "key": "nextBillingDate",
+     "label": "Next billing",
+     "type": "date",
+     "required": true
+    }
+   ],
+   "ownedBy": "customer"
+  },
+  {
+   "key": "box",
+   "label": "Box",
+   "description": "One monthly shipment",
+   "fields": [
+    {
+     "key": "subscription",
+     "label": "Subscription",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "subscription",
+      "many": false
+     }
+    },
+    {
+     "key": "month",
+     "label": "Month",
+     "type": "date",
+     "required": true
+    }
+   ]
+  }
+ ],
+ "lifecycles": [
+  {
+   "record": "subscription",
+   "states": [
+    {
+     "key": "ACTIVE",
+     "label": "Active"
+    },
+    {
+     "key": "PAUSED",
+     "label": "Paused"
+    },
+    {
+     "key": "CANCELLED",
+     "label": "Cancelled",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "pause",
+     "label": "Pause",
+     "from": [
+      "ACTIVE"
+     ],
+     "to": "PAUSED",
+     "roles": [
+      "customer"
+     ]
+    },
+    {
+     "key": "resume",
+     "label": "Resume",
+     "from": [
+      "PAUSED"
+     ],
+     "to": "ACTIVE",
+     "roles": [
+      "customer"
+     ]
+    },
+    {
+     "key": "cancel",
+     "label": "Cancel",
+     "from": [
+      "ACTIVE",
+      "PAUSED"
+     ],
+     "to": "CANCELLED",
+     "roles": [
+      "customer"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "text": "On the 1st of every month every active subscription is charged and a box is created.",
+   "kind": "automation"
+  },
+  {
+   "text": "Three days before a box ships the customer gets an email reminder.",
+   "kind": "automation"
+  },
+  {
+   "text": "A failed card payment retries after 3 days, then pauses the subscription.",
+   "kind": "automation"
+  },
+  {
+   "text": "A customer can skip next month.",
+   "kind": "automation"
+  }
+ ],
+ "screens": [
+  {
+   "key": "mySubscription",
+   "title": "My subscription",
+   "roles": [
+    "customer"
+   ],
+   "purpose": "Plan, next box, pause/skip",
+   "kind": "dashboard"
+  },
+  {
+   "key": "packing",
+   "title": "Packing",
+   "roles": [
+    "admin"
+   ],
+   "purpose": "This month's boxes",
+   "kind": "list"
+  }
+ ],
+ "notifications": [
+  {
+   "when": "A box is about to ship",
+   "to": "The customer by email"
+  },
+  {
+   "when": "A payment fails",
+   "to": "The customer by email and SMS"
+  }
+ ],
+ "reports": [
+  {
+   "title": "MRR",
+   "measures": "Monthly recurring revenue and churn",
+   "roles": [
+    "admin"
+   ]
+  }
+ ],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "density": "comfortable",
+  "corners": "rounded",
+  "darkMode": true,
+  "fromPerson": false
+ },
+ "demo": {
+  "personas": [
+   {
+    "name": "Maya",
+    "role": "customer",
+    "story": "Loves espresso"
+   },
+   {
+    "name": "Priya",
+    "role": "admin",
+    "story": "Packs the boxes"
+   }
+  ],
+  "volume": "small"
+ },
+ "openQuestions": []
+}

@@ -1,0 +1,439 @@
+{
+  "gaps": [
+    {
+      "need": "Locking records after a state change (R8 published policy text, R10 signed sign-off, R19 approved salary numbers, R27 submitted onboarding answers) and uniqueness/self-manager checks (R17, R20, R25, R26)",
+      "why": "Workflows can't block plain field edits by state, and the unique indexes and relation checks sit in the data design, not in steps.",
+      "closest": "Procedures check duplicates for performance reviews before creating them, publishing refuses a version not above the current one, and signing is only possible once. Edit locks and the other checks need entity-level rules from the data architect."
+    },
+    {
+      "need": "Test C1: Publishing a policy creates a sign-off for every current employee",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C6: Overdue sign-offs on the tracker",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C7: Not overdue on the due date itself",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C11: Policy version 0 is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C14: HR edits many proposed salaries in the grid",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C15: An approved salary review is locked",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: HR builds and assigns an onboarding form",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C34: Manager's calendar shows only their team",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C35: Employee cannot be their own manager",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C36: Duplicate work email is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C39: Headcount ignores people who left",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C40: Everyone sees the org chart without pay",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C13: Employee cannot see salary reviews, even their own",
+      "why": "no route \"me/employee\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C16: Zero proposed salary is refused",
+      "why": "no route \"me/employee\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C17: Second salary review in the same cycle is refused",
+      "why": "no route \"me/employee\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C18: Applying a review updates the salary",
+      "why": "no route \"me/employee\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C26: Employee sees only their own reviews",
+      "why": "no route \"me/employee\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C19: Line manager cannot propose or approve pay",
+      "why": "no route \"me/employee\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C27: Second performance review in a cycle is refused",
+      "why": "no route \"me/employee\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C29: Only the employee or HR completes a training",
+      "why": "no route \"me/employee\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C31: New starter submits and HR confirms",
+      "why": "no route \"me/employee\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C32: Someone else cannot submit my onboarding",
+      "why": "no route \"me/employee\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C8: Signed people never appear overdue",
+      "why": "no route \"me/employee\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C20: Manager rates a direct report",
+      "why": "no route \"me/employee\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "The checker's tests call the list and read endpoints for Employee, Policy and PolicySignoff (for example `GET /teamharbor/employees`), and all of them return 404.",
+      "why": "A 404 on `GET /teamharbor/employees` means the route doesn't exist. Whether an entity gets list and read routes, and which roles may call them, is set by `api.list` in the data architect's manifest. Workflow files can't create or change those routes. My workflow files already put the three entities' transitions and procedures in place and validate.",
+      "closest": "Nothing was changed. The data architect needs to give Employee, Policy, PolicySignoff and the other entities `api.list` and read access for the roles that should see them: HR, LINE_MANAGER (scoped to their team) and EMPLOYEE (scoped to their own rows). The G3 test also expects ADMIN to get 403 on employees, so the ADMIN role must be left out of that list."
+    }
+  ],
+  "api": {
+    "passed": 7,
+    "failed": 19,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 5091,
+        "error": "ADMIN GET employees: expected 403, got 404"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 6,
+        "error": "list Employee: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 5,
+        "error": "list Employee: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C4",
+        "name": "Signing without a signature is refused",
+        "ok": false,
+        "ms": 1168,
+        "error": "step 3 (GET /teamharbor/policy-signoffs?policy=%24p.id&limit=5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/policy-signoffs?policy=%24p.id&limit=5\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C5",
+        "name": "Someone else cannot sign my sign-off",
+        "ok": false,
+        "ms": 285,
+        "error": "step 3 (GET /teamharbor/policy-signoffs?policy=%24p.id&limit=5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/policy-signoffs?policy=%24p.id&limit=5\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C10",
+        "name": "A new version is a separate draft; the published one stays published",
+        "ok": false,
+        "ms": 173,
+        "error": "step 4 (GET /teamharbor/policies/cmwhuqwnw001f3cr9a527rztl): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/policies/cmwhuqwnw001f3cr9a527rztl\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C12",
+        "name": "Line manager never sees pay",
+        "ok": false,
+        "ms": 8,
+        "error": "step 1 (GET /teamharbor/employees?limit=5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?limit=5\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C25",
+        "name": "HR cannot complete a draft review",
+        "ok": false,
+        "ms": 9,
+        "error": "find Employee:fullName=Leo Dubois: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=Leo%20Dubois&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C28",
+        "name": "Bulk training assignment",
+        "ok": false,
+        "ms": 10,
+        "error": "find Employee:fullName=Sam Park: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=Sam%20Park&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C33",
+        "name": "Leave ending before it starts is refused",
+        "ok": false,
+        "ms": 8,
+        "error": "find Employee:fullName=Leo Dubois: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=Leo%20Dubois&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C37",
+        "name": "Only HR changes employee records and status",
+        "ok": false,
+        "ms": 11,
+        "error": "find Employee:email=sampark@teamharbor.dev: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=sampark%40teamharbor.dev&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C2",
+        "name": "New starter in onboarding also gets a sign-off",
+        "ok": false,
+        "ms": 135,
+        "error": "step 3 (GET /teamharbor/policy-signoffs?policy=%24p.id&employee=ref%3AEmployee%3Aemail%3Dsampark%40teamharbor.dev): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/policy-signoffs?policy=%24p.id&employee=ref%3AEmployee%3Aemail%3Dsampark%40teamharbor.dev\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C22",
+        "name": "Submitting without a rating is refused",
+        "ok": false,
+        "ms": 24,
+        "error": "find Employee:fullName=Aisha Shah: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=Aisha%20Shah&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C23",
+        "name": "Send back needs a note",
+        "ok": false,
+        "ms": 18,
+        "error": "find Employee:fullName=Aisha Shah: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=Aisha%20Shah&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C24",
+        "name": "Manager resubmits and HR completes",
+        "ok": false,
+        "ms": 13,
+        "error": "find Employee:fullName=Aisha Shah: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=Aisha%20Shah&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C9",
+        "name": "A new version needs signing again",
+        "ok": false,
+        "ms": 137,
+        "error": "step 3 (GET /teamharbor/policy-signoffs?policy=%24p.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/policy-signoffs?policy=%24p.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C21",
+        "name": "Manager cannot rate someone outside their team",
+        "ok": false,
+        "ms": 13,
+        "error": "find Employee:email=sampark@teamharbor.dev: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=sampark%40teamharbor.dev&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C38",
+        "name": "Manager is named reviewer when HR starts a review",
+        "ok": false,
+        "ms": 8,
+        "error": "find Employee:email=aishashah@teamharbor.dev: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=aishashah%40teamharbor.dev&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C3",
+        "name": "Employee signs a policy",
+        "ok": false,
+        "ms": 248,
+        "error": "step 5 (GET /teamharbor/policy-signoffs?policy=%24p2.id&limit=5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/policy-signoffs?policy=%24p2.id&limit=5\",\"error\":\"Not Found\",\"statusCode\":404}"
+      }
+    ]
+  },
+  "at": "2026-11-15T13:10:25.993Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: ADMIN GET employees: expected 403, got 404"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Employee: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Employee: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Signing without a signature is refused\" failed: step 3 (GET /teamharbor/policy-signoffs?policy=%24p.id&limit=5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/policy-signoffs?policy=%24p.id&limit=5\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Someone else cannot sign my sign-off\" failed: step 3 (GET /teamharbor/policy-signoffs?policy=%24p.id&limit=5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/policy-signoffs?policy=%24p.id&limit=5\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"A new version is a separate draft; the published one stays published\" failed: step 4 (GET /teamharbor/policies/cmwhuqwnw001f3cr9a527rztl): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/policies/cmwhuqwnw001f3cr9a527rztl\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Line manager never sees pay\" failed: step 1 (GET /teamharbor/employees?limit=5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?limit=5\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"HR cannot complete a draft review\" failed: find Employee:fullName=Leo Dubois: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=Leo%20Dubois&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C28",
+      "message": "The test \"Bulk training assignment\" failed: find Employee:fullName=Sam Park: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=Sam%20Park&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C33",
+      "message": "The test \"Leave ending before it starts is refused\" failed: find Employee:fullName=Leo Dubois: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=Leo%20Dubois&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C37",
+      "message": "The test \"Only HR changes employee records and status\" failed: find Employee:email=sampark@teamharbor.dev: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=sampark%40teamharbor.dev&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"New starter in onboarding also gets a sign-off\" failed: step 3 (GET /teamharbor/policy-signoffs?policy=%24p.id&employee=ref%3AEmployee%3Aemail%3Dsampark%40teamharbor.dev): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/policy-signoffs?policy=%24p.id&employee=ref%3AEmployee%3Aemail%3Dsampark%40teamharbor.dev\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Submitting without a rating is refused\" failed: find Employee:fullName=Aisha Shah: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=Aisha%20Shah&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Send back needs a note\" failed: find Employee:fullName=Aisha Shah: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=Aisha%20Shah&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Manager resubmits and HR completes\" failed: find Employee:fullName=Aisha Shah: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=Aisha%20Shah&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"A new version needs signing again\" failed: step 3 (GET /teamharbor/policy-signoffs?policy=%24p.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/policy-signoffs?policy=%24p.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Manager cannot rate someone outside their team\" failed: find Employee:email=sampark@teamharbor.dev: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=sampark%40teamharbor.dev&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C38",
+      "message": "The test \"Manager is named reviewer when HR starts a review\" failed: find Employee:email=aishashah@teamharbor.dev: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/employees?q=aishashah%40teamharbor.dev&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Employee signs a policy\" failed: step 5 (GET /teamharbor/policy-signoffs?policy=%24p2.id&limit=5): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/teamharbor/policy-signoffs?policy=%24p2.id&limit=5\",\"error\":\"Not Found\",\"statusCode\":404}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "teamharbor",
+    "database": "teamharbor_proof_mwhvqixvss",
+    "passed": 0,
+    "failed": 5,
+    "results": [
+      {
+        "id": "C28",
+        "name": "Bulk training assignment",
+        "ok": false,
+        "ms": 1217,
+        "error": "no page offers \"assignTraining\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C24",
+        "name": "Manager resubmits and HR completes",
+        "ok": false,
+        "ms": 888,
+        "error": "no page offers \"startPerformanceReview\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C9",
+        "name": "A new version needs signing again",
+        "ok": false,
+        "ms": 604,
+        "error": "no page offers \"createPolicy\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C38",
+        "name": "Manager is named reviewer when HR starts a review",
+        "ok": false,
+        "ms": 364,
+        "error": "no page offers \"startPerformanceReview\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C3",
+        "name": "Employee signs a policy",
+        "ok": false,
+        "ms": 95,
+        "error": "no page offers \"createPolicy\" to this person: the screens can't do what the API can"
+      }
+    ]
+  }
+}

@@ -1,0 +1,6 @@
+{"kind": "stateMachine", "name": "challengeFlow", "label": "Weekly challenge", "subject": "Challenge", "initial": "DRAFT", "states": ["DRAFT", "LIVE", "CLOSED"], "final": ["CLOSED"], "transitions": [
+  {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "LIVE", "roles": "INSTRUCTOR|ADMIN", "effects": [
+    {"notify": {"to": {"roles": ["STUDENT"]}, "title": "New challenge is live: {title}", "kind": "challenges"}}
+  ]},
+  {"action": "close", "label": "Close", "from": ["LIVE"], "to": "CLOSED", "roles": "INSTRUCTOR|ADMIN", "ui": {"confirm": "Close this challenge? No more submissions will be accepted."}}
+]}

@@ -21,20 +21,21 @@ import { authService } from '@/lib/services/auth.service';
 import { transformUser } from '@/lib/services/auth.types';
 import { useAuthStore } from '@/lib/stores';
 import { cn } from '@/lib/utils';
-import { api, errorMessage } from './api';
-import { interpolate } from './format';
+import { api, errorMessage, fieldErrors } from './api';
+import { MINOR, interpolate } from './format';
 import { Gate, useSignOut } from './layouts';
 import { BlockView as KitBlock, Problem, usePageLoads } from './page';
 import { hasAny, landingFor, pageForPath, pathFor, SPEC } from './spec';
 import { t } from './text';
 import type { PageCtx } from './types';
 import { Spinner } from './ui';
-import { fmt, hrefOf, num, ts, useRun, useStat, useViewList, type DoneHref, type RunSpec, type ViewCtx, type ViewForm, type ViewQuery, type ViewRow, type ViewRun, type ViewUser } from './view-hooks';
+import { fmt, hrefOf, num, toastOf, ts, useRun, useSave, useStat, useViewList, vx, type DoneHref, type DoneToast, type RunSpec, type ViewCtx, type ViewForm, type ViewQuery, type ViewRow, type ViewRun, type ViewSave, type ViewUser } from './view-hooks';
+import { PageSkeleton } from './resilience';
 
 export { cn, Gate, SPEC, useSignOut };
-export { fmt, num, ts, useRun, useStat, useViewList };
+export { fmt, num, ts, useRun, useSave, useStat, useViewList, vx };
 export { imageSet, imageUrl } from './image';
-export type { DoneHref, RunSpec, ViewCtx, ViewForm, ViewQuery, ViewRow, ViewRun, ViewUser };
+export type { DoneHref, DoneToast, RunSpec, ViewCtx, ViewForm, ViewQuery, ViewRow, ViewRun, ViewSave, ViewUser };
 
 // ── context ───────────────────────────────────────────────────────────────────
 
@@ -74,12 +75,15 @@ export function usePage(pageId: string, params: Record<string, string>): ViewCtx
   const user = useSessionUser();
   const now = useNow();
   const { records, loading, failed } = usePageLoads(page, params, query, { user });
+  // V1: the page's own state, starting where the page says
+  const [state, setStateRaw] = React.useState<Record<string, unknown>>(() => ({ ...(page.state ?? {}) }));
+  const setState = React.useCallback((patch: Record<string, unknown>) => setStateRaw((s) => ({ ...s, ...patch })), []);
   const title = page.title.includes('{') ? interpolate(page.title, { page: records, params, query }) : '';
   React.useEffect(() => {
     // not while the records load: a half-filled template would flash in the tab
     if (title && !loading) document.title = t('page.documentTitle', { title });
   }, [title, loading]);
-  return { pageId, surface: page.surface, params, query, page: records, user, roles: user?.roles ?? [], audience: audienceOf(page.surface), loading, error: failed, now };
+  return { pageId, surface: page.surface, params, query, page: records, user, roles: user?.roles ?? [], audience: audienceOf(page.surface), loading, error: failed, now, state, setState };
 }
 
 /** A surface chrome's context (header, footer): the session only. */
@@ -228,18 +232,34 @@ const sameOption = (a: unknown, b: unknown) =>
 /** "1,250.5" → 125050 (cents); empty or not a number → undefined. */
 const toCents = (text: string): number | undefined => {
   const n = Number(text.replace(/[\s,]/g, ''));
-  return text.trim() === '' || Number.isNaN(n) ? undefined : Math.round(n * 100);
+  return text.trim() === '' || Number.isNaN(n) ? undefined : Math.round(n * MINOR);
 };
 const cardComplete = (c: ViewRow | undefined) => !!c && String(c.number ?? '').replace(/\D/g, '').length >= 12 && !!c.expMonth && !!c.expYear && String(c.cvc ?? '').length >= 3;
 
 /** The field controls and submit handling shared by forms and wizard steps. */
-function useFields(required: () => Record<string, string>, onSubmit: (values: Values) => Promise<void>, initial?: Values) {
+function useFields(required: (values: Values) => Record<string, string>, onSubmit: (values: Values) => Promise<void>, initial?: Values, resetKey?: unknown) {
   const uid = React.useId();
-  // the starting values are read once (a form's `initial`, e.g. dates from the URL)
-  const [values, setValues] = React.useState<Values>(() => Object.fromEntries(Object.entries(initial ?? {}).filter(([, v]) => v !== undefined)));
+  const start = () => Object.fromEntries(Object.entries(initial ?? {}).filter(([, v]) => v !== undefined));
+  // the starting values are read once (a form's `initial`, e.g. dates from the URL) — and again for another record
+  const [values, setValues] = React.useState<Values>(start);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string>();
-  const set = React.useCallback((name: string, value: unknown) => setValues((s) => ({ ...s, [name]: value })), []);
+  // V3: what is wrong with each field; changing a field clears its own
+  const [errors, setErrors] = React.useState<Record<string, string>>({});
+  const set = React.useCallback((name: string, value: unknown) => {
+    setValues((s) => ({ ...s, [name]: value }));
+    setErrors((e) => (name in e ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== name)) : e));
+  }, []);
+  // V2: an edit form over a record that arrives (or changes) starts again from it
+  const seen = React.useRef(resetKey);
+  React.useEffect(() => {
+    if (resetKey === seen.current) return;
+    seen.current = resetKey;
+    setValues(start());
+    setErrors({});
+    setError(undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetKey]);
   const id = (name: string) => `v${uid.replace(/:/g, '')}-${name}`;
   const setCard = (name: string, patch: Values) => setValues((s) => ({ ...s, [name]: { ...(s[name] ?? {}), ...patch } }));
   const [moneyText, setMoneyText] = React.useState<Record<string, string>>({});
@@ -253,7 +273,7 @@ function useFields(required: () => Record<string, string>, onSubmit: (values: Va
       // the typed text is kept while it still means the held amount ("180." mid-typing), else the amount is shown
       const typed = moneyText[name];
       const held = values[name];
-      const shown = typed !== undefined && toCents(typed) === (held ?? undefined) ? typed : held === undefined || held === null || held === '' ? '' : String(Number(held) / 100);
+      const shown = typed !== undefined && toCents(typed) === (held ?? undefined) ? typed : held === undefined || held === null || held === '' ? '' : String(Number(held) / MINOR);
       return {
         id: id(name),
         name,
@@ -338,19 +358,31 @@ function useFields(required: () => Record<string, string>, onSubmit: (values: Va
     submit: (e) => {
       e.preventDefault();
       if (pending) return;
-      for (const [name, label] of Object.entries(required())) {
+      const missing: Record<string, string> = {};
+      for (const [name, label] of Object.entries(required(values))) {
         const v = values[name];
         const isCard = v !== null && typeof v === 'object' && ('cvc' in v || 'number' in v || 'expiryText' in v);
-        if (isCard ? !cardComplete(v) : isEmpty(v)) {
-          setError(isCard || name === 'card' ? t('form.cardIncomplete') : t('form.required', { field: label }));
-          return;
-        }
+        if (isCard ? !cardComplete(v) : isEmpty(v)) missing[name] = isCard || name === 'card' ? t('form.cardIncomplete') : t('form.required', { field: label });
+      }
+      const first = Object.keys(missing)[0];
+      if (first) {
+        setErrors(missing);
+        setError(missing[first]);
+        if (typeof document !== 'undefined') document.getElementById(id(first))?.focus();
+        return;
       }
       setError(undefined);
+      setErrors({});
       setPending(true);
       onSubmit(values)
         .catch((err) => {
-          setError(errorMessage(err));
+          // the server's refusal, field by field when it says which (V3); else one line
+          const byField = (err as { fields?: Record<string, string> } | undefined)?.fields ?? fieldErrors(err);
+          const named = Object.keys(byField).filter((k) => k in values || k in required(values));
+          if (named.length) {
+            setErrors(Object.fromEntries(named.map((k) => [k, byField[k]])));
+            setError(t('form.fixFields'));
+          } else setError(errorMessage(err));
           // a declined or failed card: ask for the CVC again
           setValues((s) => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v && typeof v === 'object' && 'cvc' in v ? { ...v, cvc: '' } : v])));
         })
@@ -358,6 +390,7 @@ function useFields(required: () => Record<string, string>, onSubmit: (values: Va
     },
     pending,
     error,
+    errors,
   };
   return form;
 }
@@ -370,103 +403,208 @@ function toLocalInput(iso: string): string {
 
 /** A single-step form: checks the required fields, runs `submit`, then shows `done.toast` and goes to `done.href`. */
 export function useViewForm(s: {
-  required: Record<string, string>;
+  /** the fields that must be filled, with their labels; a function when that depends on the answers (V20) */
+  required: Record<string, string> | ((values: Values) => Record<string, string>);
   submit(values: Values): Promise<unknown>;
   /** the action's own words for the result, shown when the form has no `done.toast` */
   say?(result: unknown): string | undefined;
-  done?: { href?: DoneHref; toast?: string };
-  /** starting values (read once) */
+  done?: { href?: DoneHref; toast?: DoneToast };
+  /** starting values (read once, and again when `resetKey` changes: an edit form's record arriving) */
   initial?: Values;
+  resetKey?: unknown;
 }): ViewForm {
   const router = useRouter();
   return useFields(
-    () => s.required,
+    (values) => (typeof s.required === 'function' ? s.required(values) : s.required),
     async (values) => {
       const res = await s.submit(values);
-      const message = s.done?.toast ?? s.say?.(res);
+      const message = toastOf(s.done?.toast, res) ?? s.say?.(res);
       if (message) toast.success(message);
       const href = hrefOf(s.done?.href, res);
       if (href) router.push(href);
     },
     s.initial,
+    s.resetKey,
   );
 }
 
 export interface ViewWizard extends ViewForm {
-  /** 1-based */
+  /** the step shown, 1-based among all steps (a page draws step n's body when this is n) */
   step: number;
+  /** where that step is among the steps taken (a branch passed over isn't counted) */
+  position: number;
+  /** the steps taken */
   count: number;
   ready: boolean;
   back(): void;
+  /** V14: what was typed last time came back (a draft); start over forgets it */
+  restored: boolean;
+  discard(): void;
   steps: { id: string; title: string; index: number; state: 'done' | 'current' | 'todo' }[];
 }
 
 export interface WizardStepSpec {
   id: string;
   title: string;
-  required: Record<string, string>;
+  required: Record<string, string> | ((values: Values) => Record<string, string>);
   /** skip this step for a signed-in visitor (e.g. creating the account) */
   skip?: 'signedIn';
+  /** V14: a branch: the step is taken only while this holds of the answers so far */
+  when?(values: Values): boolean;
   run?(values: Values): Promise<unknown>;
   /** the run's own words for its result; the last ones are shown at the end when the wizard has no `onDone.toast` */
   say?(result: unknown): string | undefined;
 }
 
-/** Steps sharing one set of values; each step checks its own required fields and may run an action before moving on. */
-export function useWizard(v: ViewCtx, s: { steps: WizardStepSpec[]; onDone?: { href?: DoneHref; toast?: string }; initial?: Values }): ViewWizard {
+const requiredOf = (st: WizardStepSpec | undefined, values: Values) => (!st ? {} : typeof st.required === 'function' ? st.required(values) : st.required);
+
+/**
+ * Steps sharing one set of values; each step checks its own required fields and may run an action before moving on.
+ * V14: a step may be a branch (`when`); `draft` keeps the answers in this browser until the wizard is done (by this
+ * key); `param` keeps the step in the URL, so the browser's Back and a shared link land on it.
+ */
+export function useWizard(
+  v: ViewCtx,
+  s: { steps: WizardStepSpec[]; onDone?: { href?: DoneHref; toast?: DoneToast }; initial?: Values; draft?: string; param?: string; resetKey?: unknown },
+): ViewWizard {
   const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams();
   const signedIn = useAuthStore((x) => x.isAuthenticated);
   const [at, setAt] = React.useState(0);
   const said = React.useRef<string | undefined>(undefined);
   const last = React.useRef<unknown>(undefined);
+  const valuesRef = React.useRef<Values>({});
   const ready = v.user !== undefined;
-  const skipped = (i: number) => s.steps[i]?.skip === 'signedIn' && signedIn;
-  const firstOpen = React.useCallback(
-    (from: number) => {
-      let i = from;
-      while (i < s.steps.length && s.steps[i]?.skip === 'signedIn' && signedIn) i++;
-      return i;
+  const draftKey = s.draft ? `cc-draft:${s.draft}:${v.user?.id ?? 'visitor'}` : undefined;
+  const [restored, setRestored] = React.useState(false);
+  /** a step not taken: an account step for a signed-in visitor, or a branch whose condition doesn't hold */
+  const passed = React.useCallback(
+    (i: number, values: Values = valuesRef.current, justRegistered = false) => {
+      const st = s.steps[i];
+      if (!st) return false;
+      if (st.skip === 'signedIn' && (signedIn || justRegistered)) return true;
+      return !!st.when && !st.when(values);
     },
     [s.steps, signedIn],
   );
-  // a signed-in visitor (or a reload after registering) starts past the account steps
-  React.useEffect(() => {
-    if (ready) setAt((cur) => (skipped(cur) ? firstOpen(cur) : cur));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, signedIn]);
-  const current = s.steps[Math.min(at, s.steps.length - 1)];
+  const firstOpen = React.useCallback(
+    (from: number) => {
+      let i = from;
+      while (i < s.steps.length && passed(i)) i++;
+      return i;
+    },
+    [s.steps, passed],
+  );
+  // the step in the URL: written on each move (a history entry, so Back steps back), read when it changes
+  const go = React.useCallback(
+    (i: number) => {
+      setAt(i);
+      setRestored(false);
+      if (!s.param) return;
+      const q = new URLSearchParams(search.toString());
+      q.set(s.param, s.steps[i]?.id ?? '');
+      router.push(`${pathname}?${q.toString()}`, { scroll: false });
+    },
+    [s.param, s.steps, search, pathname, router],
+  );
+  const finish = () => {
+    if (draftKey) window.localStorage.removeItem(draftKey);
+  };
   const form = useFields(
-    () => current.required,
+    (values) => requiredOf(s.steps[Math.min(at, s.steps.length - 1)], values),
     async (values) => {
+      const current = s.steps[Math.min(at, s.steps.length - 1)];
       if (current.run) {
         const res = await current.run(values);
         said.current = current.say?.(res) ?? said.current;
         last.current = res;
       }
       let next = at + 1;
-      // registering at this step signs the visitor in; later account steps no longer apply
-      while (next < s.steps.length && s.steps[next].skip === 'signedIn' && (signedIn || current.run)) next++;
+      // registering at this step signs the visitor in; later account steps no longer apply. Branches follow the answers.
+      while (next < s.steps.length && passed(next, values, !!current.run)) next++;
       if (next < s.steps.length) {
-        setAt(next);
+        go(next);
         return;
       }
-      const message = s.onDone?.toast ?? said.current;
+      finish();
+      const message = toastOf(s.onDone?.toast, last.current) ?? said.current;
       if (message) toast.success(message);
       router.push(hrefOf(s.onDone?.href, last.current) ?? landingFor(useAuthStore.getState().user?.roles ?? []));
     },
     s.initial,
+    s.resetKey,
   );
+  valuesRef.current = form.values;
+  // a signed-in visitor (or a reload after registering) starts past the account steps
+  React.useEffect(() => {
+    if (ready) setAt((cur) => (passed(cur) ? firstOpen(cur) : cur));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, signedIn]);
+  // V14: a draft comes back once the session is known (a different person's never does: the key is theirs)
+  React.useEffect(() => {
+    if (!ready || !draftKey) return;
+    try {
+      const raw = window.localStorage.getItem(draftKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { values?: Values; at?: number };
+      if (!saved.values || !Object.keys(saved.values).length) return;
+      for (const [k, x] of Object.entries(saved.values)) form.set(k, x);
+      // the URL's step is checked next, in this same pass: it must see the answers that came back
+      valuesRef.current = { ...valuesRef.current, ...saved.values };
+      if (!s.param && typeof saved.at === 'number' && saved.at > 0 && saved.at < s.steps.length) setAt(saved.at);
+      setRestored(true);
+    } catch {
+      // a broken draft is forgotten
+      window.localStorage.removeItem(draftKey);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, draftKey]);
+  // …and is kept as the answers change (never a card: those are typed again)
+  React.useEffect(() => {
+    if (!draftKey || !ready) return;
+    const keep = Object.fromEntries(Object.entries(form.values).filter(([, x]) => !isEmpty(x) && !(x && typeof x === 'object' && ('cvc' in x || 'number' in x))));
+    if (Object.keys(keep).length) window.localStorage.setItem(draftKey, JSON.stringify({ values: keep, at }));
+    else window.localStorage.removeItem(draftKey);
+  }, [draftKey, ready, form.values, at]);
+  // the URL's step (a reload, a shared link, the browser's Back): honoured when the steps before it are answered
+  const wanted = s.param ? search.get(s.param) : null;
+  React.useEffect(() => {
+    if (!s.param || !ready) return;
+    const i = wanted ? s.steps.findIndex((st) => st.id === wanted) : 0;
+    if (i < 0 || i === at) return;
+    for (let j = 0; j < i; j++) {
+      if (passed(j)) continue;
+      if (Object.entries(requiredOf(s.steps[j], valuesRef.current)).some(([k]) => isEmpty(valuesRef.current[k]))) {
+        setAt(j);
+        return;
+      }
+    }
+    setAt(passed(i) ? firstOpen(i) : i);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted, ready]);
+  const taken = s.steps.map((st, i) => ({ st, i })).filter(({ i }) => !passed(i) || i === at);
+  const position = Math.max(1, taken.findIndex(({ i }) => i === at) + 1);
   return {
     ...form,
     step: at + 1,
-    count: s.steps.length,
+    position,
+    count: taken.length,
     ready,
+    restored,
+    discard: () => {
+      finish();
+      for (const k of Object.keys(form.values)) form.set(k, undefined);
+      for (const [k, x] of Object.entries(s.initial ?? {})) form.set(k, x);
+      setRestored(false);
+      go(firstOpen(0));
+    },
     back: () => {
       let prev = at - 1;
-      while (prev > 0 && skipped(prev)) prev--;
-      if (prev >= 0 && !skipped(prev)) setAt(prev);
+      while (prev > 0 && passed(prev)) prev--;
+      if (prev >= 0 && !passed(prev)) go(prev);
     },
-    steps: s.steps.map((st, i) => ({ id: st.id, title: st.title, index: i + 1, state: i < at || skipped(i) ? 'done' : i === at ? 'current' : 'todo' })),
+    steps: taken.map(({ st, i }, k) => ({ id: st.id, title: st.title, index: k + 1, state: i < at ? 'done' : i === at ? 'current' : 'todo' })),
   };
 }
 
@@ -604,12 +742,9 @@ export function ViewScroll({ watch, className, children }: { watch: unknown; cla
 
 // ── placeholders ──────────────────────────────────────────────────────────────
 
+/** V11: a page still loading shows the shape of a page, not a spinner. */
 export function PageLoading() {
-  return (
-    <div className="flex min-h-[40vh] items-center justify-center">
-      <Spinner />
-    </div>
-  );
+  return <PageSkeleton />;
 }
 
 export function PageProblem({ error }: { error: unknown }) {

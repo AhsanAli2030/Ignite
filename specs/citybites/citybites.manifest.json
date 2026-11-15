@@ -1,0 +1,1816 @@
+{
+  "version": 2,
+  "app": {"name": "citybites", "title": "CityBites", "description": "I want a food delivery app for my city: restaurants list their menus, customers order, and couriers deliver.", "currency": "EUR", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5474, "apiPort": 5475}},
+  "backend": {
+    "roles": [
+      {"name": "RESTAURANT", "label": "Restaurant owner", "staff": true, "description": "Manages own menu and prepares orders"},
+      {"name": "COURIER", "label": "Courier", "staff": true, "description": "Picks up and delivers orders"},
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Browses restaurants and places orders"}
+    ],
+    "scopes": [
+      {"role": "RESTAURANT", "principal": "Restaurant", "userField": "owner", "entities": [{"entity": "MenuItem", "via": "restaurant"}]},
+      {"role": "COURIER", "principal": "Courier", "userField": "user", "entities": []},
+      {"role": "CUSTOMER", "principal": "Customer", "userField": "user", "entities": [
+        {"entity": "Order", "via": "customer"},
+        {"entity": "Cart", "via": "customer"},
+        {"entity": "Courier", "through": "currentOrder"},
+        {"entity": "OrderItem", "through": "order"},
+        {"entity": "CartItem", "through": "cart"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Customer",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "email": "string!unique", "name": "string", "phone": "string?"},
+        "api": {"list": "ADMIN", "detail": "ADMIN|CUSTOMER", "update": "CUSTOMER"},
+        "ui": {"list": ["name", "email", "phone"], "form": ["name", "phone"], "search": ["name", "email"]}
+      },
+      {
+        "model": "Courier",
+        "label": ["name"],
+        "fields": {
+          "user": {"relation": "User", "onDelete": "Cascade", "unique": true},
+          "email": "string!unique",
+          "name": "string",
+          "phone": "string",
+          "vehicle": {"values": ["BIKE", "SCOOTER", "CAR", "ON_FOOT"], "default": "BIKE"},
+          "onShift": "boolean=false",
+          "latitude": "int?",
+          "longitude": "int?",
+          "locationUpdatedAt": "datetime?",
+          "currentOrder": {"relation": "Order", "onDelete": "SetNull", "optional": true, "unique": true, "inverse": "courierOn"},
+          "deliveriesDone": "int=0"
+        },
+        "system": ["latitude", "longitude", "locationUpdatedAt", "currentOrder", "deliveriesDone"],
+        "api": {"list": "ADMIN|COURIER", "detail": "ADMIN|COURIER|CUSTOMER", "create": "ADMIN", "update": "ADMIN|COURIER", "delete": "ADMIN"},
+        "ui": {"list": ["name", "vehicle", "phone", "onShift", "locationUpdatedAt", "deliveriesDone"], "form": ["user", "email", "name", "phone", "vehicle", "onShift"], "search": ["name", "phone"]}
+      },
+      {
+        "model": "Restaurant",
+        "label": ["name"],
+        "fields": {
+          "owner": {"relation": "User", "onDelete": "Cascade", "unique": true},
+          "slug": "string!unique",
+          "name": "string",
+          "cuisine": {"values": ["ITALIAN", "BURGERS", "ASIAN", "INDIAN", "VEGETARIAN", "OTHER"], "default": "OTHER"},
+          "description": "text?",
+          "address": "string",
+          "phone": "string",
+          "photo": "string?",
+          "averageRating": "int?",
+          "ratingSum": "int=0",
+          "ratingCount": "int=0",
+          "approvedAt": "datetime?",
+          "statusReason": "text?"
+        },
+        "system": ["averageRating", "ratingSum", "ratingCount", "approvedAt", "statusReason"],
+        "publicWhere": {"state": ["LIVE"]},
+        "api": {"list": "ADMIN|RESTAURANT|CUSTOMER|COURIER", "detail": "ADMIN|RESTAURANT|CUSTOMER|COURIER", "create": "ADMIN|RESTAURANT", "update": "ADMIN|RESTAURANT", "delete": "ADMIN"},
+        "ui": {"list": ["photo", "name", "cuisine", "address", "averageRating", "state"], "form": ["owner", "slug", "name", "cuisine", "description", "address", "phone", "photo"], "search": ["name", "address"], "public": ["slug", "name", "cuisine", "description", "address", "photo", "averageRating"], "publicKey": "slug"}
+      },
+      {
+        "model": "MenuItem",
+        "label": ["name"],
+        "fields": {"restaurant": {"relation": "Restaurant", "onDelete": "Restrict", "inverse": "menuItems"}, "name": "string", "description": "text?", "category": {"values": ["STARTER", "MAIN", "DESSERT", "DRINK", "SIDE"], "default": "MAIN"}, "price": "money", "available": "boolean=false", "photo": "string"},
+        "invariants": [{"test": {"$row.price": {"gt": 0}}, "message": "Price must be more than zero"}],
+        "api": {"list": "ADMIN|RESTAURANT|CUSTOMER", "detail": "ADMIN|RESTAURANT|CUSTOMER", "create": "RESTAURANT|ADMIN", "update": "RESTAURANT|ADMIN", "delete": "RESTAURANT|ADMIN"},
+        "ui": {"list": ["photo", "name", "restaurant", "category", "price", "available"], "form": ["name", "description", "category", "price", "photo", "available"], "search": ["name"], "public": ["restaurant", "name", "description", "category", "price", "photo", "available"]},
+        "publicWhere": {"available": [true]}
+      },
+      {
+        "model": "Order",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "customer": {"relation": "Customer", "onDelete": "Restrict", "inverse": "orders"}, "restaurant": {"relation": "Restaurant", "onDelete": "Restrict", "inverse": "orders"}, "courierName": "string?", "courierPhone": "string?", "deliveryAddress": "string", "customerPhone": "string", "subtotal": "money=0", "deliveryFee": "money=250", "total": "money=0", "placedAt": "datetime=now", "paymentStatus": {"values": ["PAID", "REFUNDED"], "default": "PAID"}, "acceptedAt": "datetime?", "readyAt": "datetime?", "pickedUpAt": "datetime?", "deliveredAt": "datetime?", "cancelledAt": "datetime?", "cancelReason": "text?", "failReason": "text?", "resolutionNote": "text?", "statusNote": "text?", "adminAlertedAt": "datetime?", "readyAlerted": "boolean=false", "rating": "int?", "ratingComment": "text?"},
+        "system": ["reference", "courierName", "courierPhone", "subtotal", "deliveryFee", "total", "placedAt", "paymentStatus", "acceptedAt", "readyAt", "pickedUpAt", "deliveredAt", "cancelledAt", "cancelReason", "failReason", "resolutionNote", "statusNote", "adminAlertedAt", "readyAlerted", "rating"],
+        "numbering": {"field": "reference", "prefix": "CB-", "pad": 5, "start": 10001},
+        "detail": {"include": {"items": ["menuItem", "quantity", "unitPrice", "lineTotal"]}},
+        "api": {"list": "ADMIN|RESTAURANT|COURIER|CUSTOMER", "detail": "ADMIN|RESTAURANT|COURIER|CUSTOMER"},
+        "ui": {"list": ["reference", "restaurant", "deliveryAddress", "total", "placedAt", "state"], "form": ["ratingComment"], "search": ["reference", "deliveryAddress"], "dateField": "placedAt"}
+      },
+      {
+        "model": "Cart",
+        "fields": {"customer": {"relation": "Customer", "onDelete": "Cascade", "unique": true, "inverse": "cart"}, "restaurant": {
+          "relation": "Restaurant",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "carts"
+        }},
+        "system": ["restaurant"],
+        "api": {"list": "CUSTOMER", "detail": "CUSTOMER", "create": "CUSTOMER", "update": "CUSTOMER", "delete": "CUSTOMER"},
+        "ui": {"list": ["restaurant"], "form": []},
+        "detail": {"include": {"items": ["menuItem", "quantity"]}}
+      },
+      {
+        "model": "OrderItem",
+        "label": ["menuItem"],
+        "fields": {"order": {"relation": "Order", "onDelete": "Restrict", "inverse": "items"}, "menuItem": {"relation": "MenuItem", "onDelete": "Restrict", "inverse": "orderItems"}, "quantity": "int=1", "unitPrice": "money=0", "lineTotal": "money=0"},
+        "system": ["unitPrice", "lineTotal"],
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "Quantity must be at least 1"}],
+        "api": {"list": "ADMIN|RESTAURANT|CUSTOMER", "detail": "ADMIN|RESTAURANT|CUSTOMER"},
+        "ui": {"list": ["order", "menuItem", "quantity", "unitPrice", "lineTotal"], "search": []}
+      },
+      {
+        "model": "CartItem",
+        "fields": {"cart": {"relation": "Cart", "onDelete": "Cascade", "inverse": "items"}, "menuItem": {"relation": "MenuItem", "onDelete": "Cascade", "inverse": "cartItems"}, "quantity": "int=1"},
+        "unique": [["cart", "menuItem"]],
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "Quantity must be at least 1"}],
+        "api": {"list": "CUSTOMER", "detail": "CUSTOMER", "create": "CUSTOMER", "update": "CUSTOMER", "delete": "CUSTOMER"},
+        "ui": {"list": ["menuItem", "quantity"], "form": ["cart", "menuItem", "quantity"]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "karla", "mode": "light", "radius": "lg"},
+    "brand": {"name": "CityBites", "tagline": "Your city's kitchens, at your door", "logoIcon": "UtensilsCrossed"},
+    "design": {
+      "colors": {"background": "#FFFFFF", "foreground": "#2B1D14", "primary": "#C2410C", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#FBF1E4", "mutedForeground": "#6B5646", "accent": "#E8590C", "border": "#EBDCCB", "dark": {
+        "background": "#1F1712",
+        "foreground": "#F7EDE3",
+        "primary": "#FB8C3C",
+        "primaryForeground": "#1F1712",
+        "card": "#2A1F18",
+        "muted": "#36291F",
+        "mutedForeground": "#CDBBAA",
+        "accent": "#FB923C",
+        "border": "#4A3A2D"
+      }},
+      "typography": {"heading": "albert-sans", "body": "karla", "headingWeight": 700, "headingTracking": "tight"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "soft", "radius": "xl"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"pillAction": "rounded-full px-4 py-2 font-semibold transition active:scale-95", "pillSolid": "@pillAction bg-primary text-primary-foreground", "pillOutline": "@pillAction border border-primary text-primary bg-transparent", "pillOnDark": "@pillAction bg-background text-foreground", "floatingOrder": "fixed bottom-5 right-5 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg active:scale-95", "softCard": "bg-card border border-border rounded-xl shadow-sm p-5", "colorBand": "bg-primary text-primary-foreground py-14", "creamBand": "bg-muted text-foreground py-12", "labelPlate": "text-xs font-semibold tracking-wide text-muted-foreground", "figureLine": "text-3xl font-semibold tracking-tight text-foreground", "ruledRow": "flex items-center justify-between border-b border-border py-3", "quietNote": "text-sm text-muted-foreground", "bagSlip": "bg-card border border-dashed border-border rounded-xl shadow-sm p-5", "routeDots": "border-t-2 border-dotted border-primary/60 my-3"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border rounded-xl shadow-sm",
+          "title": "font-semibold text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill"},
+        "dataTable": {"variant": "cards", "parts": {
+          "row": "border-b border-border",
+          "head": "text-muted-foreground font-semibold",
+          "card": "bg-card border border-border rounded-xl shadow-sm"
+        }},
+        "tabs": {"variant": "segmented", "parts": {
+          "list": "bg-muted rounded-full p-1",
+          "tab": "rounded-full font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+        }},
+        "calendar": {"variant": "grid", "parts": {
+          "header": "font-bold text-foreground",
+          "day": "rounded-xl hover:bg-muted data-[state=selected]:bg-primary data-[state=selected]:text-primary-foreground"
+        }},
+        "gallery": {"variant": "single", "parts": {
+          "tile": "rounded-xl shadow-sm",
+          "more": "bg-primary text-primary-foreground font-semibold"
+        }},
+        "schedule": {"variant": "grid", "parts": {
+          "event": "bg-primary text-primary-foreground rounded-lg",
+          "laneHead": "font-semibold text-foreground"
+        }},
+        "map": {"variant": "inset", "parts": {
+          "pin": "bg-primary text-primary-foreground shadow-lg",
+          "item": "rounded-xl border border-border bg-card shadow-sm"
+        }},
+        "chart": {"variant": "kpi", "parts": {
+          "root": "bg-card border border-border rounded-xl shadow-sm",
+          "area": "fill-primary/20",
+          "bar": "fill-primary"
+        }},
+        "band": {"parts": {"inner": "max-w-7xl mx-auto px-5 sm:px-8 py-14"}},
+        "figures": {"variant": "inline", "parts": {"value": "font-semibold text-foreground", "label": "text-muted-foreground"}},
+        "brand": {"variant": "inline", "parts": {"wordmark": "text-foreground font-semibold tracking-tight"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground font-semibold tracking-tight hover:text-primary"}},
+        "accountMenu": {"variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-foreground font-semibold"}},
+        "board": {"variant": "lanes", "parts": {
+          "column": "bg-muted rounded-xl",
+          "card": "bg-card border border-dashed border-border rounded-xl shadow-sm"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {"bar": "bg-primary rounded-full", "group": "bg-muted font-semibold"}},
+        "notificationCenter": {"variant": "split", "parts": {"item": "rounded-xl hover:bg-muted", "unreadDot": "bg-primary"}},
+        "headerBar": {"variant": "sticky"},
+        "sideBar": {"variant": "open", "parts": {"root": "bg-card text-foreground border-border"}}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-5 sm:px-8 py-10", "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {
+      "ADMIN": "admin-dashboard",
+      "RESTAURANT": "incoming-orders",
+      "COURIER": "available-deliveries",
+      "CUSTOMER": "restaurants",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background", "children": [
+            {"el": "div", "class": "bg-muted text-muted-foreground", "children": [
+              {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 h-9 flex items-center justify-between gap-4 text-xs", "children": [
+                {"el": "p", "class": "truncate", "text": "Local kitchens, one flat €2.50 delivery fee on every order"},
+                {"el": "div", "class": "flex items-center gap-4", "children": [
+                  {"el": "a", "to": "how-it-works", "class": "hidden sm:inline hover:text-foreground", "text": "Cook or ride with us"},
+                  {"el": "a", "to": "join", "when": "signedOut", "class": "hover:text-foreground", "text": "New here? Make an account"},
+                  {"el": "themeToggle", "variant": "text"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "border-b border-dashed border-border", "children": [
+              {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 h-20 flex items-center gap-6", "children": [
+                {"el": "mobileNav", "links": [
+                  {"label": "Restaurants", "to": "restaurants", "icon": "Store"},
+                  {"label": "How it works", "to": "how-it-works", "icon": "Route"},
+                  {"label": "Your cart", "to": "cart", "icon": "ShoppingBasket", "roles": "CUSTOMER"}
+                ]},
+                {"el": "brand", "variant": "inline"},
+                {"el": "navLinks", "variant": "plain", "class": "ml-4", "links": [
+                  {"label": "Restaurants", "to": "restaurants"},
+                  {"label": "How it works", "to": "how-it-works"},
+                  {"label": "Your cart", "to": "cart", "roles": "CUSTOMER"}
+                ]},
+                {"el": "div", "class": "ml-auto flex items-center gap-3", "children": [
+                  {"el": "bell"},
+                  {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "side": "right", "signedOut": "button"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-primary text-primary-foreground mt-16", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 pt-20 pb-10", "children": [
+              {"el": "div", "class": "grid gap-12 md:grid-cols-12 items-start", "children": [
+                {"el": "p", "class": "md:col-span-7 ds-display text-title leading-tight", "text": "Food from the city's own restaurants, carried across town by couriers who live here. Kitchens keep their menu prices; the only charge on top is €2.50 for delivery."},
+                {"el": "div", "class": "md:col-span-4 md:col-start-9", "children": [
+                  {"el": "footerLinks", "variant": "list", "columns": [
+                    {"title": "Find your way", "lines": [
+                      {"label": "Restaurants", "to": "restaurants"},
+                      {"label": "How it works", "to": "how-it-works"},
+                      {"label": "My orders", "to": "my-orders", "roles": "CUSTOMER"},
+                      {"label": "Sign in", "to": "login", "when": "signedOut"},
+                      {"label": "Create an account", "to": "join", "when": "signedOut"},
+                      {"label": "List your restaurant", "href": "mailto:kitchens@citybites.dev"},
+                      {"label": "Deliver with us", "href": "mailto:couriers@citybites.dev"}
+                    ]}
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "mt-20 pt-6 border-t-2 border-dotted border-primary-foreground/40 flex flex-wrap items-end justify-between gap-6", "children": [
+                {"el": "brand", "variant": "stacked", "tagline": true},
+                {"el": "smallPrint", "variant": "inline"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "customer-dashboard", "menu": "account", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[60vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-dashed border-border", "children": [
+            {"el": "div", "class": "bg-muted", "children": [
+              {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 h-9 flex items-center justify-between gap-4 text-xs text-muted-foreground", "children": [
+                {"el": "p", "class": "truncate", "text": "Every order pays the same 2.50 EUR delivery fee, whichever kitchen cooks it."},
+                {"el": "div", "class": "flex items-center gap-4 shrink-0", "children": [
+                  {"el": "a", "to": "how-it-works", "class": "hidden sm:inline hover:text-foreground", "text": "How ordering works"},
+                  {"el": "themeToggle", "variant": "text"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 h-20 flex items-center gap-6", "children": [
+              {"el": "mobileNav", "menu": "account", "label": "Menu", "notes": [{"label": "Flat 2.50 EUR delivery, 10 EUR minimum"}]},
+              {"el": "brand", "variant": "inline"},
+              {"el": "navLinks", "menu": "account", "variant": "underline", "label": "Your account", "class": "hidden md:flex flex-1"},
+              {"el": "div", "class": "ml-auto flex items-center gap-3", "children": [
+                {"el": "a", "to": "restaurants", "class": "@pillOutline hidden lg:inline-flex items-center gap-2 text-sm", "children": [{"el": "icon", "icon": "Store"}, "Order food"]},
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "side": "right", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-primary text-primary-foreground mt-20", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 pt-16 pb-10 grid gap-12 md:grid-cols-[5fr_7fr]", "children": [
+              {"el": "div", "class": "space-y-4", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-lede max-w-sm", "text": "The city's own kitchens, cooking to order. Pay by card when you order, cancel any time before the restaurant accepts, and the delivery fee never changes."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Your orders", "lines": [
+                  {"label": "Overview", "to": "customer-dashboard"},
+                  {"label": "My orders", "to": "my-orders"},
+                  {"label": "Your cart", "to": "cart"}
+                ]},
+                {"title": "Eating in tonight", "lines": [
+                  {"label": "Restaurants", "to": "restaurants"},
+                  {"label": "How it works", "to": "how-it-works"},
+                  {"label": "Delivery details", "to": "customer-profile"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-5 sm:px-8 pb-8 border-t border-dashed border-primary-foreground/30 pt-6", "children": [{"el": "smallPrint", "variant": "inline"}]}
+          ]}
+        ]
+      }},
+      "kitchen": {"layout": "console", "access": "RESTAURANT", "basePath": "/kitchen", "home": "incoming-orders", "menu": "kitchen", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "sideBar", "variant": "open", "label": "Kitchen", "children": [
+            {"el": "div", "class": "px-4 pt-5 pb-4 border-b border-dashed border-border", "children": [
+              {"el": "brand", "variant": "inline", "label": "Kitchen", "home": "kitchen-dashboard"}
+            ]},
+            {"el": "navLinks", "variant": "list", "menu": "kitchen", "label": "Kitchen", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-dashed border-border px-4 py-4", "children": [
+              {"el": "bell"},
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-dashed border-border bg-card px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "kitchen", "label": "Kitchen", "theme": true},
+            {"el": "brand", "variant": "inline", "home": "kitchen-dashboard"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border bg-muted px-6 py-3", "children": [
+            {"el": "p", "class": "@quietNote", "text": "Orders you haven't accepted within 10 minutes of being placed are cancelled automatically. Mark a bag ready and on-shift couriers see it straight away."}
+          ]}
+        ]
+      }},
+      "courier": {"layout": "console", "access": "COURIER", "basePath": "/courier", "home": "available-deliveries", "menu": "courier", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "open", "label": "Courier", "children": [
+            {"el": "brand", "label": "Courier"},
+            {"el": "navLinks", "variant": "list", "menu": "courier", "class": "mt-6"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 border-t border-dashed border-border pt-4", "children": [
+              {"el": "bell"},
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between border-b border-dashed border-border bg-background px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "courier"},
+            {"el": "brand", "label": "Courier"},
+            {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border px-6 py-3", "children": [
+            {"el": "p", "class": "@quietNote", "text": "First tap takes the bag. Keep the app open while you ride so the customer sees you coming."}
+          ]}
+        ]
+      }},
+      "admin": {"layout": "console", "access": "ADMIN", "basePath": "/admin", "home": "admin-dashboard", "menu": "admin", "chrome": {
+        "main": "min-w-0",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Control room", "children": [
+            {"el": "brand", "label": "Control room"},
+            {"el": "navLinks", "variant": "list", "menu": "admin", "label": "Control room", "class": "mt-6"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 border-t border-dashed border-border pt-4", "children": [
+              {"el": "bell"},
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-dashed border-border bg-background px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "admin", "label": "Menu"},
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "flex items-center gap-1", "children": [
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border px-6 py-3", "children": [
+            {"el": "p", "class": "@quietNote", "text": "CityBites control room · flat €2.50 delivery fee on every order, no commission"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "Restaurants", "page": "restaurants"}, {"label": "How it works", "page": "how-it-works"}], "search": {"page": "restaurants", "param": "q", "placeholder": "Search restaurants"}, "cart": {"page": "cart"}, "notifications": {"roles": "CUSTOMER", "page": "customer-inbox"}, "account": {
+      "signedOut": [{"label": "Order now", "page": "login", "icon": "UtensilsCrossed"}],
+      "byRole": {
+        "CUSTOMER": [
+          {"label": "Your table", "page": "customer-dashboard", "icon": "HandPlatter"},
+          {"label": "My orders", "page": "my-orders", "icon": "Receipt"},
+          {"label": "Your cart", "page": "cart", "icon": "ShoppingBasket"},
+          {"label": "Delivery details", "page": "customer-profile", "icon": "MapPin"}
+        ],
+        "RESTAURANT": [
+          {"label": "Kitchen board", "page": "incoming-orders", "icon": "ChefHat"},
+          {"label": "My menu", "page": "my-menu", "icon": "BookOpen"},
+          {"label": "My restaurant", "page": "my-restaurant", "icon": "Store"}
+        ],
+        "COURIER": [
+          {"label": "Ready to take", "page": "available-deliveries", "icon": "Bike"},
+          {"label": "Current delivery", "page": "my-delivery", "icon": "Navigation"},
+          {"label": "My shift", "page": "courier-profile", "icon": "Timer"}
+        ],
+        "ADMIN": [
+          {"label": "Control room", "page": "admin-dashboard", "icon": "Gauge"},
+          {"label": "Restaurants", "page": "admin-restaurants", "icon": "Store"},
+          {"label": "All orders", "page": "admin-orders", "icon": "ClipboardList"}
+        ]
+      }
+    }},
+    "footer": {
+      "note": "© CityBites",
+      "about": "Local food, delivered by local couriers, for a flat 2.50 EUR.",
+      "columns": [
+        {"title": "CityBites", "links": [
+          {"label": "Restaurants", "page": "restaurants"},
+          {"label": "How it works", "page": "how-it-works"}
+        ]},
+        {"title": "Account", "links": [
+          {"label": "Sign in", "page": "login"},
+          {"label": "Create account", "page": "join"}
+        ]}
+      ],
+      "trust": [
+        {"icon": "Bike", "title": "Flat 2.50 EUR delivery", "text": "No commission, no surprises"},
+        {"icon": "CreditCard", "title": "Pay by card", "text": "Refunds go back to the same card"}
+      ]
+    },
+    "menus": {
+      "account": [
+        {"label": "Ordering", "items": [
+          {"label": "Overview", "page": "customer-dashboard", "icon": "HandPlatter"},
+          {"label": "Your cart", "page": "cart", "icon": "ShoppingBasket"},
+          {"label": "My orders", "page": "my-orders", "icon": "Receipt"},
+          {"label": "Notifications", "page": "customer-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Delivery details", "page": "customer-profile", "icon": "MapPin"}
+        ]}
+      ],
+      "kitchen": [
+        {"label": "Service", "items": [
+          {"label": "Overview", "page": "kitchen-dashboard", "icon": "TrendingUp"},
+          {"label": "Incoming orders", "page": "incoming-orders", "icon": "ChefHat", "badge": {"entity": "Order", "states": ["PLACED"]}},
+          {"label": "Dishes ordered", "page": "kitchen-lines", "icon": "Soup"}
+        ]},
+        {"label": "Menu", "items": [
+          {"label": "My menu", "page": "my-menu", "icon": "BookOpen"},
+          {"label": "Add a dish", "page": "menu-item-new", "icon": "CirclePlus"},
+          {"label": "My restaurant", "page": "my-restaurant", "icon": "Store"},
+          {"label": "Notifications", "page": "kitchen-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "courier": [
+        {"label": "Deliveries", "items": [
+          {"label": "Your shift", "page": "courier-dashboard", "icon": "Timer"},
+          {"label": "Ready for pickup", "page": "available-deliveries", "icon": "Bike", "badge": {"entity": "Order", "states": ["READY_FOR_PICKUP"]}},
+          {"label": "Current delivery", "page": "my-delivery", "icon": "Navigation"},
+          {"label": "My deliveries", "page": "delivery-history", "icon": "PackageCheck"}
+        ]},
+        {"label": "Me", "items": [
+          {"label": "Profile", "page": "courier-profile", "icon": "CircleUser"},
+          {"label": "Notifications", "page": "courier-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Today", "items": [
+          {"label": "Dashboard", "page": "admin-dashboard", "icon": "Gauge"},
+          {"label": "Alerts", "page": "admin-inbox", "icon": "Siren", "badge": "unread"},
+          {"label": "Weekly summary", "page": "admin-reports", "icon": "TrendingUp"}
+        ]},
+        {"label": "Marketplace", "items": [
+          {"label": "Restaurants", "page": "admin-restaurants", "icon": "Store", "badge": {"entity": "Restaurant", "states": ["PENDING_APPROVAL"]}},
+          {"label": "All dishes", "page": "admin-menu-items", "icon": "UtensilsCrossed"},
+          {"label": "Couriers", "page": "admin-couriers", "icon": "Bike"}
+        ]},
+        {"label": "Orders", "items": [
+          {"label": "All orders", "page": "admin-orders", "icon": "ClipboardList"},
+          {"label": "Failed deliveries", "page": "admin-failed", "icon": "TriangleAlert", "badge": {"entity": "Order", "states": ["DELIVERY_FAILED"]}},
+          {"label": "Order lines", "page": "admin-order-lines", "icon": "Receipt"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Restaurant": {"name": "Restaurant", "plural": "Restaurants", "icon": "Store"}, "MenuItem": {"name": "Dish", "plural": "Dishes", "icon": "UtensilsCrossed"}, "Courier": {"name": "Courier", "plural": "Couriers", "icon": "Bike"}, "Order": {"name": "Order", "plural": "Orders", "icon": "Receipt"}, "OrderItem": {"name": "Order line", "plural": "Order lines", "icon": "Soup"}, "Cart": {"name": "Cart", "plural": "Carts", "icon": "ShoppingBasket"}, "CartItem": {"name": "Cart line", "plural": "Cart lines", "icon": "ShoppingBasket"}, "Customer": {"name": "Customer", "plural": "Customers", "icon": "CircleUser"}},
+      "states": {
+        "orderFlow": {
+          "PLACED": {"text": "Placed", "tone": "info", "customerText": "Waiting for the restaurant", "icon": "Hourglass"},
+          "ACCEPTED": {"text": "Accepted", "tone": "info", "customerText": "Restaurant accepted", "icon": "CircleCheck"},
+          "PREPARING": {"text": "Preparing", "tone": "warning", "customerText": "Being cooked", "icon": "ChefHat"},
+          "READY_FOR_PICKUP": {"text": "Ready for pickup", "tone": "warning", "customerText": "Waiting for a courier", "icon": "PackageCheck"},
+          "OUT_FOR_DELIVERY": {"text": "Out for delivery", "tone": "primary", "customerText": "On its way", "icon": "Bike"},
+          "DELIVERED": {"text": "Delivered", "tone": "success", "customerText": "Delivered", "icon": "CircleCheck"},
+          "REJECTED": {"text": "Rejected", "tone": "danger", "customerText": "Restaurant could not take it", "icon": "CircleX"},
+          "CANCELLED": {"text": "Cancelled", "tone": "muted", "customerText": "Cancelled", "icon": "Ban"},
+          "DELIVERY_FAILED": {"text": "Delivery failed", "tone": "danger", "customerText": "Delivery problem", "icon": "TriangleAlert"},
+          "REFUNDED": {"text": "Refunded", "tone": "neutral", "customerText": "Refunded to your card", "icon": "Undo2"},
+          "FAILED_CLOSED": {"text": "Closed without refund", "tone": "muted", "customerText": "Closed", "icon": "Archive"}
+        },
+        "restaurantFlow": {"PENDING_APPROVAL": {"text": "Pending approval", "tone": "warning", "icon": "Hourglass"}, "LIVE": {"text": "Live", "tone": "success", "icon": "CircleCheck"}, "SUSPENDED": {"text": "Suspended", "tone": "danger", "icon": "CirclePause"}, "REJECTED": {"text": "Rejected", "tone": "muted", "icon": "CircleX"}}
+      },
+      "enums": {
+        "Restaurant.cuisine": {"ITALIAN": {"text": "Italian", "icon": "Pizza"}, "BURGERS": {"text": "Burgers", "icon": "Beef"}, "ASIAN": {"text": "Asian", "icon": "Soup"}, "INDIAN": {"text": "Indian", "icon": "Flame"}, "VEGETARIAN": {"text": "Vegetarian", "icon": "Salad"}, "OTHER": {"text": "Other", "icon": "Utensils"}},
+        "Courier.vehicle": {"BIKE": {"text": "Bike", "icon": "Bike"}, "SCOOTER": {"text": "Scooter", "icon": "Bike"}, "CAR": {"text": "Car", "icon": "Car"}, "ON_FOOT": {"text": "On foot", "icon": "Footprints"}},
+        "MenuItem.category": {"STARTER": {"text": "Starter"}, "MAIN": {"text": "Main"}, "DESSERT": {"text": "Dessert"}, "DRINK": {"text": "Drink"}, "SIDE": {"text": "Side"}},
+        "Order.paymentStatus": {"PAID": {"text": "Paid by card", "icon": "CreditCard"}, "REFUNDED": {"text": "Refunded to card", "icon": "Undo2"}}
+      },
+      "fields": {"Order.deliveryFee": "Delivery fee", "Order.customerPhone": "Customer phone", "Restaurant.averageRating": "Average rating", "MenuItem.available": "Available to order"},
+      "formats": {"Restaurant.photo": {"image": {"size": "md", "shape": "square"}}, "MenuItem.photo": {"image": {"size": "sm", "shape": "square"}}, "Restaurant.averageRating": {"rating": {"scale": 1}}, "Order.rating": {"rating": {"scale": 5}}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "CityBites", "layout": "full", "view": [
+        {"el": "section", "class": "max-w-7xl mx-auto px-5 sm:px-8 pt-10 pb-16 grid gap-10 md:grid-cols-12 items-end", "children": [
+          {"el": "div", "class": "md:col-span-5 space-y-6 pb-2", "children": [
+            {"el": "h1", "class": "ds-display text-display", "text": "Dinner from the kitchens down your street"},
+            {"el": "p", "class": "text-lede text-muted-foreground", "text": "Order from the city's approved restaurants, pay by card, and watch your courier on the map once the bag leaves the kitchen."},
+            {"el": "div", "class": "flex items-center gap-2 rounded-full border border-border bg-card p-1.5 shadow-sm", "children": [
+              {"el": "span", "class": "flex-1 px-4 py-2 text-muted-foreground", "text": "Pizza, ramen, a restaurant…"},
+              {"el": "a", "to": "restaurants", "class": "@pillSolid", "text": "Find food"}
+            ]},
+            {"el": "p", "class": "@quietNote", "text": "€10 of dishes minimum · €2.50 delivery, always"}
+          ]},
+          {"el": "figure", "class": "md:col-span-7", "children": [
+            {"el": "img", "src": "unsplash:1504674900247-0877df9cc836", "alt": "A table of freshly cooked dishes from a local kitchen", "eager": true, "width": 900, "class": "w-full aspect-[4/3] object-cover rounded-3xl shadow-sm"}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "width": "wide", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center gap-x-8 gap-y-4", "children": [
+            {"el": "h2", "class": "ds-display text-xl", "text": "What are you hungry for?"},
+            {"el": "nav", "label": "Cuisines", "class": "flex flex-wrap gap-2", "children": [
+              {"el": "a", "to": {"page": "restaurants", "query": {"cuisine": "ITALIAN"}}, "class": "@pillOutline inline-flex items-center gap-2 bg-card", "children": [{"el": "icon", "icon": "Pizza"}, "Italian"]},
+              {"el": "a", "to": {"page": "restaurants", "query": {"cuisine": "BURGERS"}}, "class": "@pillOutline inline-flex items-center gap-2 bg-card", "children": [{"el": "icon", "icon": "Beef"}, "Burgers"]},
+              {"el": "a", "to": {"page": "restaurants", "query": {"cuisine": "ASIAN"}}, "class": "@pillOutline inline-flex items-center gap-2 bg-card", "children": [{"el": "icon", "icon": "Soup"}, "Asian"]},
+              {"el": "a", "to": {"page": "restaurants", "query": {"cuisine": "INDIAN"}}, "class": "@pillOutline inline-flex items-center gap-2 bg-card", "children": [{"el": "icon", "icon": "Flame"}, "Indian"]},
+              {"el": "a", "to": {"page": "restaurants", "query": {"cuisine": "VEGETARIAN"}}, "class": "@pillOutline inline-flex items-center gap-2 bg-card", "children": [{"el": "icon", "icon": "Salad"}, "Vegetarian"]},
+              {"el": "a", "to": {"page": "restaurants", "query": {"cuisine": "OTHER"}}, "class": "@pillOutline inline-flex items-center gap-2 bg-card", "children": [{"el": "icon", "icon": "Utensils"}, "Something else"]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-7xl mx-auto px-5 sm:px-8 py-16 space-y-8", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+            {"el": "h2", "class": "ds-display text-title", "text": "Kitchens our customers rate highest"},
+            {"el": "a", "to": "restaurants", "class": "font-semibold text-primary hover:underline shrink-0", "text": "Every restaurant"}
+          ]},
+          {"el": "each", "tag": "div", "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-4", "source": {"entity": "Restaurant", "public": true, "sort": "averageRating:desc", "limit": 4}, "as": "r", "children": [{"el": "use", "view": "siteRestaurantCard", "with": {"r": "$r"}}], "empty": [
+            {"el": "emptyState", "icon": "Store", "title": "The first kitchens are on their way", "text": "Restaurants appear here as soon as our team approves them. Have a look at how ordering works in the meantime.", "action": {"label": "How it works", "to": "how-it-works"}, "variant": "dashed"}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-10 md:grid-cols-12", "children": [
+            {"el": "div", "class": "md:col-span-4 space-y-3", "children": [
+              {"el": "h2", "class": "ds-display text-title", "text": "How an order travels"},
+              {"el": "p", "class": "@quietNote", "text": "From the kitchen's pass to your hands, with the time beside every step."},
+              {"el": "use", "view": "routeLine"}
+            ]},
+            {"el": "ol", "class": "md:col-span-8 grid gap-4", "children": [
+              {"el": "li", "class": "@bagSlip flex gap-5", "children": [
+                {"el": "span", "class": "text-3xl font-semibold text-primary tabular-nums", "text": "1"},
+                {"el": "div", "class": "space-y-1", "children": [
+                  {"el": "h3", "class": "font-semibold text-lg", "text": "Fill your cart from one kitchen"},
+                  {"el": "p", "class": "@quietNote", "text": "A cart holds dishes from a single restaurant. Orders start at €10 of dishes, plus €2.50 for delivery."}
+                ]}
+              ]},
+              {"el": "li", "class": "@bagSlip flex gap-5", "children": [
+                {"el": "span", "class": "text-3xl font-semibold text-primary tabular-nums", "text": "2"},
+                {"el": "div", "class": "space-y-1", "children": [
+                  {"el": "h3", "class": "font-semibold text-lg", "text": "Pay by card, then the kitchen says yes"},
+                  {"el": "p", "class": "@quietNote", "text": "You can cancel until the restaurant accepts. If it hasn't accepted within 10 minutes, the order is cancelled for you."}
+                ]}
+              ]},
+              {"el": "li", "class": "@bagSlip flex gap-5", "children": [
+                {"el": "span", "class": "text-3xl font-semibold text-primary tabular-nums", "text": "3"},
+                {"el": "div", "class": "space-y-1", "children": [
+                  {"el": "h3", "class": "font-semibold text-lg", "text": "Follow the courier on the map"},
+                  {"el": "p", "class": "@quietNote", "text": "When the bag is picked up you see where your courier is until it's delivered. Afterwards, give the meal one to five stars."}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-7xl mx-auto px-5 sm:px-8 py-20 grid gap-12 md:grid-cols-2", "children": [
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "h2", "class": "ds-display text-title", "text": "Run a kitchen?"},
+            {"el": "p", "class": "text-lede text-muted-foreground", "text": "List your menu with no commission. Once we approve your restaurant it goes live, and orders arrive on your kitchen board to accept, cook and mark ready."},
+            {"el": "a", "href": "mailto:kitchens@citybites.dev", "class": "@pillSolid inline-flex", "text": "Write to us about listing"}
+          ]},
+          {"el": "div", "class": "space-y-4 md:border-l-2 md:border-dashed md:border-border md:pl-12", "children": [
+            {"el": "h2", "class": "ds-display text-title", "text": "Ride with us?"},
+            {"el": "p", "class": "text-lede text-muted-foreground", "text": "Go on shift on your bike, scooter, car or feet. Ready bags appear in one shared list, and the first courier to tap takes the delivery."},
+            {"el": "a", "href": "mailto:couriers@citybites.dev", "class": "@pillOutline inline-flex", "text": "Write to us about delivering"}
+          ]}
+        ]}
+      ]},
+      {"id": "restaurants", "surface": "site", "path": "/restaurants", "title": "Restaurants near you", "layout": "wide", "query": {"q": "string", "cuisine": {"of": "Restaurant.cuisine"}}, "view": [
+        {"el": "pageHeader", "title": "Restaurants near you", "lead": "Every kitchen here has been approved and is taking orders. Tap one to see what's on today."},
+        {"el": "div", "class": "flex flex-col sm:flex-row sm:items-center gap-3 mb-8", "children": [
+          {"el": "form", "action": {"query": "restaurants"}, "initial": {"q": "$query.q"}, "class": "flex flex-1 items-center gap-2 rounded-full border border-border bg-card p-1.5 shadow-sm", "children": [
+            {"el": "icon", "icon": "Search", "class": "ml-3 text-muted-foreground"},
+            {"el": "input", "name": "q", "type": "text", "placeholder": "Search by restaurant name or street", "class": "flex-1 bg-transparent px-2 py-2 outline-none"},
+            {"el": "button", "action": "submit", "class": "@pillSolid", "text": "Search"}
+          ]},
+          {"el": "filters", "page": "restaurants", "variant": "bar", "count": {"entity": "Restaurant", "public": true}, "sections": [{"kind": "choice", "title": "Cuisine", "param": "cuisine"}]}
+        ]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+          "source": {"entity": "Restaurant", "public": true, "sort": "averageRating:desc", "limit": 60, "query": {"q": "$query.q", "cuisine": "$query.cuisine"}},
+          "as": "r",
+          "children": [{"el": "use", "view": "siteRestaurantCard", "with": {"r": "$r"}}],
+          "empty": [
+            {"el": "emptyState", "icon": "SearchX", "title": "No kitchen matches that", "text": "Try another name or cuisine, or clear the search to see every restaurant taking orders.", "action": {"label": "Show all restaurants", "to": "restaurants"}, "variant": "dashed"}
+          ]
+        }
+      ]},
+      {"id": "restaurant-menu", "surface": "site", "path": "/restaurants/[slug]", "title": "{$page.r.name}", "layout": "wide", "load": {"r": {"entity": "Restaurant", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "restaurants", "class": "inline-flex items-center gap-1 text-sm font-semibold text-primary mb-4", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All restaurants"]},
+        {"el": "band", "tone": "accent", "pad": "md", "class": "rounded-3xl overflow-hidden", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-12 items-end", "children": [
+            {"el": "div", "class": "md:col-span-5 space-y-4", "children": [
+              {"el": "p", "class": "text-sm font-semibold", "text": "{$page.r.cuisine} kitchen"},
+              {"el": "h1", "class": "ds-display text-display", "text": "{$page.r.name}"},
+              {"el": "rating", "value": "$page.r.averageRating", "variant": "badge"},
+              {"el": "facts", "variant": "inline", "items": [
+                {"label": "Kitchen", "value": "{$page.r.address}", "icon": "MapPin"},
+                {"label": "Delivery", "value": "€2.50 flat", "icon": "Bike"},
+                {"label": "Minimum", "value": "€10 of dishes", "icon": "ShoppingBasket"}
+              ]}
+            ]},
+            {"el": "div", "class": "md:col-span-7", "children": [
+              {"el": "img", "src": "{$page.r.photo}", "alt": "Food from {$page.r.name}", "eager": true, "width": 900, "class": "w-full aspect-[16/9] object-cover rounded-2xl"}
+            ]}
+          ]}
+        ]},
+        {"el": "p", "class": "text-lede text-muted-foreground max-w-3xl mt-10", "when": {"$page.r.description": {"isNull": false}}, "text": "{$page.r.description}"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-12 mt-10", "children": [
+          {"el": "section", "class": "lg:col-span-8 space-y-6", "children": [
+            {"el": "h2", "class": "ds-display text-title", "text": "On the menu today"},
+            {"el": "tabs", "param": "course", "tabs": [
+              {"id": "mains", "label": "Mains", "children": [
+                {
+                  "el": "each",
+                  "as": "m",
+                  "class": "grid gap-5 sm:grid-cols-2",
+                  "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"restaurant": "$page.r.id", "category": "MAIN"}}, "sort": "name:asc", "limit": 100},
+                  "empty": [{"el": "p", "class": "@quietNote", "text": "No mains on today's menu."}],
+                  "children": [
+                    {"el": "article", "class": "@softCard space-y-3", "children": [
+                      {"el": "img", "src": "{$m.photo}", "alt": "{$m.name}", "width": 500, "class": "w-full aspect-[4/3] object-cover rounded-xl"},
+                      {"el": "h3", "class": "font-semibold", "text": "{$m.name}"},
+                      {"el": "p", "class": "@quietNote", "text": "{$m.description}"},
+                      {"el": "p", "class": "font-semibold tabular-nums", "text": "{$m.price}"}
+                    ]}
+                  ]
+                }
+              ]},
+              {"id": "starters", "label": "Starters", "children": [
+                {
+                  "el": "each",
+                  "as": "m",
+                  "class": "grid gap-5 sm:grid-cols-2",
+                  "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"restaurant": "$page.r.id", "category": "STARTER"}}, "sort": "name:asc", "limit": 100},
+                  "empty": [{"el": "p", "class": "@quietNote", "text": "No starters on today's menu."}],
+                  "children": [
+                    {"el": "article", "class": "@softCard space-y-3", "children": [
+                      {"el": "img", "src": "{$m.photo}", "alt": "{$m.name}", "width": 500, "class": "w-full aspect-[4/3] object-cover rounded-xl"},
+                      {"el": "h3", "class": "font-semibold", "text": "{$m.name}"},
+                      {"el": "p", "class": "@quietNote", "text": "{$m.description}"},
+                      {"el": "p", "class": "font-semibold tabular-nums", "text": "{$m.price}"}
+                    ]}
+                  ]
+                }
+              ]},
+              {"id": "sides", "label": "Sides", "children": [
+                {
+                  "el": "each",
+                  "as": "m",
+                  "class": "grid gap-5 sm:grid-cols-2",
+                  "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"restaurant": "$page.r.id", "category": "SIDE"}}, "sort": "name:asc", "limit": 100},
+                  "empty": [{"el": "p", "class": "@quietNote", "text": "No sides on today's menu."}],
+                  "children": [
+                    {"el": "article", "class": "@softCard space-y-3", "children": [
+                      {"el": "img", "src": "{$m.photo}", "alt": "{$m.name}", "width": 500, "class": "w-full aspect-[4/3] object-cover rounded-xl"},
+                      {"el": "h3", "class": "font-semibold", "text": "{$m.name}"},
+                      {"el": "p", "class": "@quietNote", "text": "{$m.description}"},
+                      {"el": "p", "class": "font-semibold tabular-nums", "text": "{$m.price}"}
+                    ]}
+                  ]
+                }
+              ]},
+              {"id": "desserts", "label": "Desserts", "children": [
+                {
+                  "el": "each",
+                  "as": "m",
+                  "class": "grid gap-5 sm:grid-cols-2",
+                  "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"restaurant": "$page.r.id", "category": "DESSERT"}}, "sort": "name:asc", "limit": 100},
+                  "empty": [{"el": "p", "class": "@quietNote", "text": "No desserts on today's menu."}],
+                  "children": [
+                    {"el": "article", "class": "@softCard space-y-3", "children": [
+                      {"el": "img", "src": "{$m.photo}", "alt": "{$m.name}", "width": 500, "class": "w-full aspect-[4/3] object-cover rounded-xl"},
+                      {"el": "h3", "class": "font-semibold", "text": "{$m.name}"},
+                      {"el": "p", "class": "@quietNote", "text": "{$m.description}"},
+                      {"el": "p", "class": "font-semibold tabular-nums", "text": "{$m.price}"}
+                    ]}
+                  ]
+                }
+              ]},
+              {"id": "drinks", "label": "Drinks", "children": [
+                {
+                  "el": "each",
+                  "as": "m",
+                  "class": "grid gap-5 sm:grid-cols-2",
+                  "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"restaurant": "$page.r.id", "category": "DRINK"}}, "sort": "name:asc", "limit": 100},
+                  "empty": [{"el": "p", "class": "@quietNote", "text": "No drinks on today's menu."}],
+                  "children": [
+                    {"el": "article", "class": "@softCard space-y-3", "children": [
+                      {"el": "img", "src": "{$m.photo}", "alt": "{$m.name}", "width": 500, "class": "w-full aspect-[4/3] object-cover rounded-xl"},
+                      {"el": "h3", "class": "font-semibold", "text": "{$m.name}"},
+                      {"el": "p", "class": "@quietNote", "text": "{$m.description}"},
+                      {"el": "p", "class": "font-semibold tabular-nums", "text": "{$m.price}"}
+                    ]}
+                  ]
+                }
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4", "children": [
+            {"el": "div", "class": "@bagSlip space-y-4 lg:sticky lg:top-32", "children": [
+              {"el": "h2", "class": "font-semibold text-lg", "text": "Add to your bag"},
+              {"el": "use", "view": "routeLine"},
+              {"el": "div", "when": "signedOut", "class": "space-y-3", "children": [
+                {"el": "p", "class": "@quietNote", "text": "Sign in to put dishes from {$page.r.name} in your cart and order."},
+                {"el": "a", "to": {"page": "login", "next": true}, "class": "@pillSolid inline-flex", "text": "Sign in to order"},
+                {"el": "p", "class": "@quietNote", "children": [
+                  "First time? ",
+                  {"el": "a", "to": "join", "class": "text-primary font-semibold", "text": "Make an account"}
+                ]}
+              ]},
+              {"el": "div", "roles": "CUSTOMER", "class": "space-y-3", "children": [
+                {"el": "p", "class": "@quietNote", "text": "Pick a dish and how many. Your cart holds dishes from one restaurant at a time: if it has another kitchen's dishes, empty it from your cart first."},
+                {"el": "block", "block": {
+                  "type": "form",
+                  "entity": "CartItem",
+                  "mode": "create",
+                  "fields": ["cart", "menuItem", "quantity"],
+                  "onSuccess": {"page": "cart", "toast": "Added to your cart"}
+                }},
+                {"el": "a", "to": "cart", "class": "@pillOutline inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "ShoppingBasket"}, "Open your cart"]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "how-it-works", "surface": "site", "path": "/how-it-works", "title": "How CityBites works", "layout": "full", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-12 items-end", "children": [
+            {"el": "div", "class": "md:col-span-7", "children": [
+              {"el": "use", "view": "bagTag"},
+              {"el": "h1", "class": "ds-display text-display mt-4", "text": "One city, three kinds of people, one paper bag"},
+              {"el": "p", "class": "text-lede text-muted-foreground mt-4", "text": "Customers order, restaurants cook, couriers carry. Here is what each of you can expect."}
+            ]},
+            {"el": "div", "class": "md:col-span-5 @softCard", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "The numbers that matter"},
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "span", "text": "Minimum order"},
+                {"el": "strong", "text": "€10.00 of dishes"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "span", "text": "Delivery fee"},
+                {"el": "strong", "text": "€2.50, always"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "children": [{"el": "span", "text": "Commission"}, {"el": "strong", "text": "None"}]}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "h2", "class": "ds-display text-title", "text": "If you're hungry"},
+          {"el": "featureGrid", "variant": "numbered", "items": [
+            {"title": "Pick one kitchen", "text": "A cart holds dishes from one restaurant. Switching means emptying the cart first."},
+            {"title": "Pay by card", "text": "Spend at least €10 on dishes, add your address and phone, and pay online. The €2.50 delivery fee is added on top."},
+            {"title": "Changed your mind?", "text": "You can cancel while the order is still Placed. Once the restaurant accepts, it's cooking."},
+            {"title": "Watch it come", "text": "When a courier picks it up, you see their last known position on a map until it arrives. Then rate it from 1 to 5 stars."}
+          ]}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "lg", "children": [
+          {"el": "div", "class": "grid gap-10 md:grid-cols-2", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "ds-display text-title", "text": "If you run a kitchen"},
+              {"el": "p", "class": "mt-3", "text": "Apply, and we approve you before your menu goes live. Orders arrive on your board: accept within 10 minutes or the order is cancelled automatically. Prepare it, mark it ready, and a courier takes it from there. We take no commission on your food."}
+            ]},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "ds-display text-title", "text": "If you deliver"},
+              {"el": "p", "class": "mt-3", "text": "Go on shift and you'll see every bag ready for pickup. The first courier to tap Take this delivery gets it. Mark it delivered, or tell us why it failed and we'll sort out the refund."}
+            ]}
+          ]}
+        ]},
+        {"el": "ctaBand", "variant": "split", "heading": "Hungry now?", "cta": {"label": "See the restaurants", "to": "restaurants"}}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen md:grid-cols-12", "children": [
+          {"el": "div", "class": "md:col-span-5 bg-primary text-primary-foreground p-10 flex flex-col justify-between", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "p", "class": "ds-display text-display", "text": "The bag is folded. Your slip is waiting."},
+            {"el": "p", "class": "opacity-80", "text": "Customers, kitchens, couriers and the control room all sign in here."}
+          ]},
+          {"el": "div", "class": "md:col-span-7 flex items-center justify-center p-8", "children": [
+            {"el": "div", "class": "w-full max-w-sm", "children": [
+              {"el": "h1", "class": "ds-display text-title", "text": "Welcome back"},
+              {"el": "p", "class": "@quietNote mb-6", "text": "Use the email you signed up with."},
+              {"el": "form", "action": {"auth": "signIn"}},
+              {"el": "p", "class": "@quietNote mt-6", "children": [
+                "New to CityBites? ",
+                {"el": "a", "to": "join", "class": "text-primary font-semibold", "text": "Create an account"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen md:grid-cols-12", "children": [
+          {"el": "div", "class": "md:col-span-5 bg-primary text-primary-foreground p-10 flex flex-col justify-between", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "p", "class": "ds-display text-display", "text": "First order, first slip."},
+            {"el": "p", "class": "opacity-80", "text": "€10 minimum, €2.50 delivery, paid by card."}
+          ]},
+          {"el": "div", "class": "md:col-span-7 flex items-center justify-center p-8", "children": [
+            {"el": "div", "class": "w-full max-w-sm", "children": [
+              {"el": "h1", "class": "ds-display text-title", "text": "Create your account"},
+              {"el": "p", "class": "@quietNote mb-6", "text": "We use your phone only so the courier can reach you."},
+              {"el": "form", "action": {"auth": "register"}},
+              {"el": "p", "class": "@quietNote mt-6", "children": [
+                "Already ordering with us? ",
+                {"el": "a", "to": "login", "class": "text-primary font-semibold", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "customer-dashboard", "surface": "account", "path": "/account", "title": "Your CityBites", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your table", "title": "Hello, {$user.firstName}", "lead": "What's cooking for you, and what's waiting on you."},
+        {"el": "figures", "variant": "inline", "class": "mb-10", "items": [
+          {"label": "orders placed", "entity": "Order"},
+          {"label": "on the way now", "entity": "Order", "state": ["PLACED", "ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"]},
+          {"label": "spent on delivered food", "entity": "Order", "state": ["DELIVERED"], "metric": "sum.total", "format": "money"}
+        ]},
+        {"el": "section", "class": "space-y-4", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "On its way"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-4 md:grid-cols-2",
+            "live": 15,
+            "source": {
+              "entity": "Order",
+              "filter": {"state": ["PLACED", "ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"]},
+              "sort": "placedAt:asc",
+              "limit": 10
+            },
+            "as": "o",
+            "children": [
+              {"el": "a", "to": {"page": "track-order", "params": {"id": "$o.id"}}, "class": "@bagSlip block hover:border-primary transition", "children": [
+                {"el": "span", "class": "flex items-start justify-between gap-3", "children": [
+                  {"el": "span", "class": "block", "children": [
+                    {"el": "small", "class": "@labelPlate block", "text": "{$o.reference} · placed {time:$o.placedAt}"},
+                    {"el": "strong", "class": "block text-xl mt-1", "text": "{$o.restaurant}"}
+                  ]},
+                  {"el": "strong", "class": "text-xl tabular-nums", "text": "{money:$o.total}"}
+                ]},
+                {"el": "span", "class": "block @routeDots"},
+                {"el": "span", "class": "flex items-center justify-between gap-3 text-sm", "children": [
+                  {"el": "span", "class": "text-muted-foreground truncate", "text": "To {$o.deliveryAddress}"},
+                  {"el": "span", "class": "text-primary font-semibold", "text": "Track it"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "div", "class": "@bagSlip text-center py-10", "children": [
+                {"el": "use", "view": "bagTag"},
+                {"el": "p", "class": "text-lg font-semibold mt-3", "text": "Nothing on its way right now."},
+                {"el": "p", "class": "@quietNote", "text": "Pick a kitchen and your order will show up here while it cooks and travels."},
+                {"el": "a", "to": "restaurants", "class": "@pillSolid inline-block mt-4", "text": "Browse restaurants"}
+              ]}
+            ]
+          },
+          {
+            "el": "each",
+            "source": {
+              "entity": "Order",
+              "filter": {"state": ["PLACED", "ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"]},
+              "sort": "placedAt:asc",
+              "limit": 10
+            },
+            "as": "s",
+            "live": 15,
+            "tag": "div",
+            "class": "flex flex-wrap gap-2",
+            "children": [
+              {"el": "div", "class": "flex items-center gap-2 text-sm", "children": [
+                {"el": "span", "class": "@labelPlate", "text": "{$s.reference}"},
+                {"el": "status", "value": "$s.state", "audience": "customer", "size": "sm"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-14 space-y-2", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Waiting for your stars"},
+          {"el": "p", "class": "@quietNote mb-2", "text": "Your rating goes into the kitchen's average, so the next person knows what to order."},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Order", "filter": {"state": ["DELIVERED"]}, "sort": "placedAt:desc", "limit": 10},
+            "as": "d",
+            "children": [
+              {"el": "div", "class": "@ruledRow", "when": {"$d.rating": {"isNull": true}}, "children": [
+                {"el": "div", "children": [
+                  {"el": "strong", "class": "block", "text": "{$d.restaurant}"},
+                  {"el": "small", "class": "@quietNote", "text": "{$d.reference} · delivered {relative:$d.deliveredAt}"}
+                ]},
+                {"el": "a", "to": {"page": "rate-order", "params": {"id": "$d.id"}}, "class": "@pillOutline text-sm", "text": "Rate it"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@quietNote py-3", "text": "Once an order is delivered, you can rate it here."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "rail", "title": "Best-rated kitchens", "action": {"label": "All restaurants", "to": "restaurants"}, "children": [
+            {"el": "each", "source": {"entity": "Restaurant", "public": true, "sort": "averageRating:desc", "limit": 8}, "as": "r", "children": [
+              {"el": "card", "image": "$r.photo", "title": "{$r.name}", "subtitle": "{$r.cuisine}", "rating": "$r.averageRating", "ratio": "landscape", "to": {"page": "restaurant-menu", "params": {"slug": "$r.slug"}}, "class": "w-64"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "cart", "surface": "account", "path": "/account/cart", "title": "Your cart", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "children": [
+          {"el": "div", "class": "@bagSlip p-6 sm:p-8 space-y-6", "children": [
+            {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@labelPlate text-primary", "text": "Your bag"},
+                {"el": "h1", "class": "text-title font-bold tracking-tight", "text": "Your cart"},
+                {"el": "each", "source": {"entity": "Cart", "limit": 1}, "as": "c", "children": [
+                  {"el": "p", "class": "@quietNote", "when": {"$c.restaurant": {"isNull": false}}, "text": "Cooked by {$c.restaurant}"}
+                ]}
+              ]},
+              {"el": "use", "view": "bagTag"}
+            ]},
+            {"el": "block", "block": {
+              "type": "crud",
+              "entity": "CartItem",
+              "columns": ["menuItem", "quantity"],
+              "rowActions": {"procedures": ["setQuantity"]},
+              "remove": true
+            }},
+            {"el": "div", "class": "@routeDots"},
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "div", "class": "flex justify-between", "children": [
+                {"el": "span", "text": "Delivery, any kitchen"},
+                {"el": "span", "class": "tabular-nums font-semibold", "text": "2.50 EUR"}
+              ]},
+              {"el": "p", "class": "@quietNote", "text": "Your bag holds dishes from one restaurant at a time. The minimum is 10.00 EUR of dishes before delivery; checkout shows the full total and tells you if you're short."}
+            ]},
+            {"el": "div", "class": "flex flex-wrap items-center justify-between gap-3 pt-2", "children": [
+              {"el": "a", "to": "restaurants", "class": "text-sm text-muted-foreground hover:text-foreground", "text": "Keep browsing"},
+              {"el": "a", "to": "checkout", "class": "@pillSolid inline-flex items-center gap-2", "children": ["Go to checkout", {"el": "icon", "icon": "ArrowRight"}]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "checkout", "surface": "account", "path": "/account/checkout", "title": "Checkout", "roles": "CUSTOMER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Your bag", "title": "Checkout", "lead": "Tell us where to bring it. You pay by card; the delivery fee is a flat €2.50."},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "Cart", "limit": 1},
+            "as": "c",
+            "empty": [
+              {"el": "emptyState", "icon": "ShoppingBasket", "title": "Your bag is empty", "text": "Pick a kitchen and add a few dishes, then come back here to pay.", "action": {"label": "Browse restaurants", "to": "restaurants"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@bagSlip space-y-5", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Order from {$c.restaurant}"},
+                {"el": "use", "view": "routeLine"},
+                {"el": "form", "action": {"procedure": "placeOrder", "record": "$c.restaurant"}, "onDone": {"to": "my-orders"}, "children": [
+                  {"el": "field", "name": "deliveryAddress", "label": "Delivery address", "placeholder": "Street, number, floor, buzzer", "autoComplete": "street-address"},
+                  {"el": "field", "name": "customerPhone", "label": "Phone for the courier", "type": "tel", "autoComplete": "tel"},
+                  {"el": "p", "class": "@quietNote", "text": "Dishes must come to at least €10.00 before the €2.50 delivery fee. You can cancel until the restaurant accepts."},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "@pillSolid w-full", "text": "Place order", "pendingText": "Placing your order…"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "my-orders", "surface": "account", "path": "/account/orders", "title": "My orders", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your slips", "title": "My orders", "lead": "Newest first. Open one to follow it or rate it."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-5 sm:grid-cols-2 lg:grid-cols-3",
+          "source": {"entity": "Order", "sort": "placedAt:desc", "limit": 50},
+          "as": "o",
+          "live": 15,
+          "empty": [
+            {"el": "emptyState", "icon": "Receipt", "title": "No orders yet", "text": "Your first order will show up here as soon as you place it.", "action": {"label": "Find a restaurant", "to": "restaurants"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "card", "variant": "compact", "class": "@bagSlip", "title": "{money:$o.total}", "subtitle": "{$o.restaurant} · {$o.reference}", "meta": "{datetime:$o.placedAt}", "status": "$o.state", "audience": "customer", "to": {"page": "track-order", "params": {"id": "$o.id"}}}
+          ]
+        }
+      ]},
+      {
+        "id": "track-order",
+        "surface": "account",
+        "path": "/account/orders/[id]",
+        "title": "Order {$page.o.reference}",
+        "roles": "CUSTOMER",
+        "layout": "wide",
+        "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}, "live": 10}, "c": {"entity": "Courier", "by": {"currentOrder": "$param.id"}, "live": 10}},
+        "view": [
+          {"el": "band", "tone": "accent", "pad": "lg", "children": [
+            {"el": "a", "to": "my-orders", "class": "text-sm inline-flex items-center gap-1 opacity-80 hover:opacity-100", "children": [{"el": "icon", "icon": "ArrowLeft"}, "My orders"]},
+            {"el": "div", "class": "mt-4 flex flex-wrap items-end justify-between gap-6", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "{$page.o.restaurant} · placed {datetime:$page.o.placedAt}"},
+                {"el": "h1", "class": "text-display font-bold tracking-tight", "text": "{$page.o.reference}"},
+                {"el": "div", "class": "mt-3", "children": [
+                  {"el": "status", "value": "$page.o.state", "audience": "customer", "size": "lg"}
+                ]}
+              ]},
+              {"el": "facts", "variant": "inline", "items": [
+                {"label": "Total", "value": "{money:$page.o.total}", "icon": "CreditCard"},
+                {"label": "Courier", "value": "{$page.o.courierName}", "icon": "Bike"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "mt-10", "children": [
+            {"el": "block", "block": {
+              "type": "progress",
+              "record": "o",
+              "workflow": "orderFlow",
+              "path": ["PLACED", "ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED"]
+            }}
+          ]},
+          {"el": "div", "class": "@softCard mt-8", "when": {"$page.o.state": "PLACED"}, "children": [
+            {"el": "p", "class": "font-semibold", "text": "Changed your mind?"},
+            {"el": "p", "class": "@quietNote mb-3", "text": "You can cancel until the restaurant accepts. Your card is refunded."},
+            {"el": "button", "class": "@pillOutline", "action": {"transition": "orderFlow.cancel", "record": "$page.o"}, "text": "Cancel this order", "pendingText": "Cancelling…"}
+          ]},
+          {"el": "div", "class": "@softCard mt-8 flex flex-wrap items-center justify-between gap-4", "when": {"all": [{"$page.o.state": "DELIVERED"}, {"$page.o.rating": {"isNull": true}}]}, "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "font-semibold", "text": "How was it?"},
+              {"el": "p", "class": "@quietNote", "text": "Give {$page.o.restaurant} one to five stars."}
+            ]},
+            {"el": "a", "to": {"page": "rate-order", "params": {"id": "$page.o.id"}}, "class": "@pillSolid", "text": "Rate your order"}
+          ]},
+          {"el": "div", "class": "@softCard mt-8", "when": {"$page.o.rating": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Your rating"},
+            {"el": "rating", "value": "$page.o.rating"},
+            {"el": "p", "class": "@quietNote mt-1", "when": {"$page.o.ratingComment": {"isNull": false}}, "text": "“{$page.o.ratingComment}”"}
+          ]},
+          {"el": "section", "class": "mt-12 grid gap-10 lg:grid-cols-[7fr_5fr]", "children": [
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "From the kitchen to your door"},
+              {"el": "use", "view": "routeLine"},
+              {"el": "div", "when": {"$page.o.state": "OUT_FOR_DELIVERY"}, "children": [
+                {"el": "map", "points": "$page.c", "lat": "latitude", "lng": "longitude", "scale": 1000000, "pin": "trip", "live": 10, "zoom": 14, "height": "h-80", "as": "c", "title": "{$c.name}", "subtitle": "Last seen {relative:$c.locationUpdatedAt}"},
+                {"el": "p", "class": "@quietNote mt-2", "text": "{$page.o.courierName} is carrying your bag. The pin is their last reported position."}
+              ]},
+              {"el": "facts", "items": [
+                {"label": "Delivering to", "value": "{$page.o.deliveryAddress}", "icon": "MapPin"},
+                {"label": "Your phone", "value": "{$page.o.customerPhone}", "icon": "Phone"},
+                {"label": "Picked up", "value": "{time:$page.o.pickedUpAt}", "icon": "PackageCheck"},
+                {"label": "Delivered", "value": "{time:$page.o.deliveredAt}", "icon": "CircleCheck"}
+              ]},
+              {"el": "p", "class": "@quietNote", "when": {"$page.o.cancelReason": {"isNull": false}}, "text": "Reason given: {$page.o.cancelReason}"}
+            ]},
+            {"el": "div", "class": "@bagSlip space-y-4", "children": [
+              {"el": "h2", "class": "font-semibold text-lg", "text": "Your slip"},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "o",
+                "include": "items",
+                "columns": ["menuItem", "quantity", "unitPrice", "lineTotal"],
+                "empty": "No dishes on this order."
+              }},
+              {"el": "div", "class": "border-t border-dashed border-border pt-3 space-y-1 tabular-nums", "children": [
+                {"el": "div", "class": "flex justify-between text-sm", "children": [
+                  {"el": "span", "text": "Dishes"},
+                  {"el": "span", "text": "{money:$page.o.subtotal}"}
+                ]},
+                {"el": "div", "class": "flex justify-between text-sm", "children": [
+                  {"el": "span", "text": "Delivery"},
+                  {"el": "span", "text": "{money:$page.o.deliveryFee}"}
+                ]},
+                {"el": "div", "class": "flex justify-between text-xl font-semibold pt-2", "children": [
+                  {"el": "span", "text": "Total"},
+                  {"el": "span", "text": "{money:$page.o.total}"}
+                ]},
+                {"el": "p", "class": "@quietNote pt-1", "text": "{$page.o.paymentStatus}"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "mt-12", "children": [
+            {"el": "h2", "class": "text-title font-semibold mb-4", "text": "What happened, and when"},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "o",
+              "workflow": "orderFlow",
+              "audience": "customer"
+            }}
+          ]}
+        ]
+      },
+      {"id": "rate-order", "surface": "account", "path": "/account/orders/[id]/rate", "title": "Rate your order", "roles": "CUSTOMER", "layout": "narrow", "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "track-order", "params": {"id": "$page.o.id"}}, "label": "Back to the order"},
+          "eyebrow": "{$page.o.restaurant}",
+          "title": "How was {$page.o.reference}?"
+        },
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@bagSlip", "when": {"$page.o.state": "DELIVERED"}, "children": [
+            {"el": "p", "class": "@quietNote", "when": {"$page.o.rating": {"isNull": false}}, "text": "You already rated this order {$page.o.rating} out of 5. Thank you."},
+            {"el": "form", "when": {"$page.o.rating": {"isNull": true}}, "action": {"procedure": "rateOrder", "record": "$page.o"}, "onDone": {"to": "my-orders"}, "children": [
+              {"el": "rating", "name": "stars", "size": "lg", "labels": ["Poor", "Not great", "Fine", "Tasty", "Excellent"]},
+              {"el": "field", "name": "comment", "label": "Anything to tell the kitchen?", "rows": 4},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@pillSolid", "text": "Rate your order", "pendingText": "Sending…"}
+            ]}
+          ]},
+          {"el": "p", "class": "@quietNote", "when": {"$page.o.state": {"ne": "DELIVERED"}}, "text": "You can rate this order once it has been delivered."}
+        ]}
+      ]},
+      {"id": "customer-inbox", "surface": "account", "path": "/account/notifications", "title": "Notifications", "roles": "CUSTOMER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "customer-profile", "surface": "account", "path": "/account/profile", "title": "Profile", "roles": "CUSTOMER", "layout": "narrow", "load": {"me": {"principal": "Customer"}}, "view": [
+        {"el": "pageHeader", "lead": "Your name and phone for deliveries"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Customer",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["name", "phone"]
+        }}
+      ]},
+      {"id": "kitchen-dashboard", "surface": "kitchen", "path": "/kitchen", "title": "Kitchen overview", "roles": "RESTAURANT", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Today's pass", "title": "Kitchen overview", "lead": "New orders first, oldest at the top. Accept them before the 10-minute mark."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "waiting to accept", "entity": "Order", "state": ["PLACED"], "to": {"page": "incoming-orders"}},
+          {"label": "orders in the last 30 days", "entity": "Order", "period": "30d", "compare": true},
+          {"label": "sales in the last 30 days", "entity": "Order", "metric": "sum.total", "period": "30d", "format": "money", "state": ["DELIVERED"]},
+          {"label": "average stars", "entity": "Restaurant", "metric": "avg.averageRating"}
+        ]},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "text-title ds-display", "text": "Waiting for you to accept"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4 flex flex-col gap-3",
+            "source": {"entity": "Order", "filter": {"state": ["PLACED"]}, "sort": "placedAt:asc", "limit": 20},
+            "as": "o",
+            "live": 10,
+            "children": [
+              {"el": "div", "class": "@bagSlip flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between", "children": [
+                {"el": "div", "class": "flex flex-col gap-1", "children": [
+                  {"el": "a", "class": "text-lg font-semibold hover:text-primary", "to": {"page": "kitchen-order", "params": {"id": "$o.id"}}, "text": "{$o.reference}"},
+                  {"el": "p", "class": "@quietNote", "text": "Placed {relative:$o.placedAt} · {time:$o.placedAt} · to {$o.deliveryAddress}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "span", "class": "text-xl font-semibold tabular-nums", "text": "{money:$o.total}"},
+                  {"el": "button", "class": "@pillOutline", "action": {"transition": "orderFlow.reject", "record": "$o"}, "text": "Reject", "pendingText": "Rejecting…"},
+                  {"el": "button", "class": "@pillSolid", "action": {"transition": "orderFlow.accept", "record": "$o"}, "text": "Accept", "pendingText": "Accepting…"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "div", "class": "@softCard flex flex-col items-center gap-3 py-10 text-center", "children": [
+                {"el": "use", "view": "bagTag"},
+                {"el": "p", "class": "font-semibold", "text": "No new orders right now."},
+                {"el": "p", "class": "@quietNote", "text": "New orders land here the moment a customer pays. Check your menu is up to date while it's quiet."},
+                {"el": "a", "class": "@pillOutline", "to": "my-menu", "text": "Open my menu"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-xl font-semibold", "text": "On the stove"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-3 flex flex-col",
+            "source": {"entity": "Order", "filter": {"state": ["ACCEPTED", "PREPARING"]}, "sort": "placedAt:asc", "limit": 20},
+            "as": "c",
+            "live": 15,
+            "children": [
+              {"el": "div", "class": "@ruledRow gap-3", "children": [
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "div", "children": [{"el": "status", "value": "$c.state", "size": "sm"}]},
+                  {"el": "a", "class": "font-semibold hover:text-primary", "to": {"page": "kitchen-order", "params": {"id": "$c.id"}}, "text": "{$c.reference}"},
+                  {"el": "span", "class": "@quietNote", "text": "placed {time:$c.placedAt}"}
+                ]},
+                {"el": "div", "class": "flex gap-2", "children": [
+                  {"el": "button", "class": "@pillOutline", "action": {"transition": "orderFlow.startPreparing", "record": "$c"}, "text": "Start preparing", "pendingText": "Starting…"},
+                  {"el": "button", "class": "@pillSolid", "action": {"transition": "orderFlow.markReady", "record": "$c"}, "text": "Ready for pickup", "pendingText": "Marking…"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@quietNote py-3", "text": "Nothing cooking. Accepted orders show here until you mark them ready."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "chart", "source": {"entity": "Order", "limit": 100}, "field": "count", "date": "placedAt", "by": "day", "periods": 14, "mark": "column", "title": "Orders per day", "compare": true}
+        ]}
+      ]},
+      {"id": "incoming-orders", "surface": "kitchen", "path": "/kitchen/orders", "title": "Incoming orders", "roles": "RESTAURANT", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "The pass", "title": "Incoming orders", "lead": "Move a bag along its row: accept, start preparing, then mark it ready for a courier. Orders you haven't accepted within 10 minutes of being placed are cancelled automatically."},
+        {"el": "board", "variant": "lanes", "source": {"entity": "Order"}, "as": "o", "columns": ["PLACED", "ACCEPTED", "PREPARING", "READY_FOR_PICKUP"], "title": "{$o.reference} · {money:$o.total}", "subtitle": "{$o.deliveryAddress}", "meta": "Placed {time:$o.placedAt} · {relative:$o.placedAt}", "to": {"page": "kitchen-order", "params": {"id": "$o.id"}}, "live": 15},
+        {"el": "p", "class": "@quietNote mt-6", "text": "Rejecting an order asks for a reason, which the customer sees. Ready bags leave this board once a courier takes them."}
+      ]},
+      {"id": "kitchen-order", "surface": "kitchen", "path": "/kitchen/orders/[id]", "title": "Order", "roles": "RESTAURANT", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "incoming-orders", "label": "Incoming orders"}, "title": "{$page.r.reference}", "lead": "What to prepare and where it goes", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "items",
+            "columns": ["menuItem", "quantity", "unitPrice", "lineTotal"],
+            "title": "Items"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "kitchen-lines", "surface": "kitchen", "path": "/kitchen/dishes-ordered", "title": "Dishes ordered", "roles": "RESTAURANT", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every dish line across your orders"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "OrderItem",
+          "titleField": "menuItem",
+          "fields": ["order", "quantity", "unitPrice"]
+        }}
+      ]},
+      {"id": "my-menu", "surface": "kitchen", "path": "/kitchen/menu", "title": "My menu", "roles": "RESTAURANT", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The dishes customers can order from you", "actions": [{"label": "New menu item", "to": "menu-item-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "MenuItem",
+          "titleField": "photo",
+          "fields": ["name", "restaurant", "category"],
+          "image": "photo"
+        }}
+      ]},
+      {"id": "menu-item-new", "surface": "kitchen", "path": "/kitchen/menu/new", "title": "Add a dish", "roles": "RESTAURANT", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "my-menu", "label": "My menu"}, "lead": "A photo, price and category are required"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "MenuItem",
+            "mode": "create",
+            "fields": ["name", "description", "category", "price", "photo", "available"],
+            "onSuccess": {"page": "my-menu"}
+          }}
+        ]}
+      ]},
+      {"id": "menu-item-edit", "surface": "kitchen", "path": "/kitchen/menu/[id]", "title": "Edit {$page.item.name}", "roles": "RESTAURANT", "layout": "narrow", "load": {"item": {"entity": "MenuItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-menu", "label": "My menu"}, "eyebrow": "Menu", "title": "Edit {$page.item.name}", "lead": "Switch it off when you run out; customers can't order unavailable dishes."},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@softCard", "children": [
+            {"el": "img", "class": "mb-5 aspect-[16/9] w-full rounded-lg object-cover", "src": "{$page.item.photo}", "alt": "{$page.item.name}", "width": 640},
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "MenuItem",
+              "mode": "edit",
+              "record": "item",
+              "fields": ["name", "description", "category", "price", "photo", "available"],
+              "onSuccess": {"page": "my-menu", "toast": "Dish saved"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "my-restaurant", "surface": "kitchen", "path": "/kitchen/restaurant", "title": "My restaurant", "roles": "RESTAURANT", "layout": "wide", "view": [
+        {
+          "el": "each",
+          "tag": "div",
+          "source": {"entity": "Restaurant", "limit": 1},
+          "as": "r",
+          "live": 30,
+          "children": [
+            {"el": "band", "tone": "accent", "pad": "md", "children": [
+              {"el": "div", "class": "flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between", "children": [
+                {"el": "div", "class": "flex flex-col gap-2", "children": [
+                  {"el": "p", "class": "ds-eyebrow", "text": "Your kitchen on CityBites"},
+                  {"el": "h1", "class": "text-display ds-display", "text": "{$r.name}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$r.state", "size": "lg"}]}
+                ]},
+                {"el": "facts", "variant": "inline", "items": [
+                  {"label": "Cuisine", "value": "{$r.cuisine}", "icon": "Utensils"},
+                  {"label": "Average rating", "value": "{$r.averageRating} / 5", "icon": "Star"},
+                  {"label": "Ratings", "value": "{$r.ratingCount}", "icon": "MessageSquare"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "@bagSlip mt-6", "when": {"$r.statusReason": {"isNull": false}}, "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Note from the CityBites team"},
+              {"el": "p", "class": "mt-1 text-lede", "text": "{$r.statusReason}"}
+            ]},
+            {"el": "div", "class": "@softCard mt-6", "when": {"$r.state": "PENDING_APPROVAL"}, "children": [
+              {"el": "p", "class": "font-semibold", "text": "Waiting for approval"},
+              {"el": "p", "class": "@quietNote", "text": "Customers can't see your restaurant or menu until the CityBites team approves it. You can keep adding dishes meanwhile."}
+            ]},
+            {"el": "div", "class": "mt-8 grid gap-8 lg:grid-cols-12", "children": [
+              {"el": "div", "class": "lg:col-span-5", "children": [
+                {"el": "img", "class": "aspect-[4/3] w-full rounded-xl object-cover", "src": "{$r.photo}", "alt": "Cover photo of {$r.name}", "width": 560, "when": {"$r.photo": {"isNull": false}}},
+                {"el": "p", "class": "@quietNote mt-3", "text": "{$r.address} · {$r.phone}"}
+              ]},
+              {"el": "div", "class": "lg:col-span-7", "children": [
+                {"el": "h2", "class": "text-xl font-semibold", "text": "About your restaurant"},
+                {"el": "p", "class": "mt-2 whitespace-pre-line", "text": "{$r.description}"}
+              ]}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Store", "title": "No restaurant on your account yet", "text": "Your restaurant appears here once it's set up. Add its details below.", "variant": "card"}
+          ]
+        },
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-xl font-semibold", "text": "Edit details"},
+          {"el": "p", "class": "@quietNote mb-4", "text": "Change your name, cuisine, description, address, phone or cover photo."},
+          {"el": "block", "block": {
+            "type": "crud",
+            "entity": "Restaurant",
+            "columns": ["name", "cuisine", "address", "phone", "state"],
+            "edit": true
+          }}
+        ]}
+      ]},
+      {"id": "kitchen-inbox", "surface": "kitchen", "path": "/kitchen/notifications", "title": "Notifications", "roles": "RESTAURANT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "courier-dashboard", "surface": "courier", "path": "/courier", "title": "Your shift", "roles": "COURIER", "layout": "wide", "load": {"me": {"principal": "Courier", "detail": true, "live": 5}}, "view": [
+        {"el": "pageHeader", "eyebrow": "{$page.me.name}", "title": "Your shift", "children": [
+          {"el": "a", "to": "courier-profile", "class": "@pillOutline text-sm", "text": "Shift settings"}
+        ]},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "Bags waiting for a courier", "entity": "Order", "state": ["READY_FOR_PICKUP"], "to": {"page": "available-deliveries"}},
+          {"label": "Delivered by you", "value": "$page.me.deliveriesDone"}
+        ]},
+        {"el": "div", "class": "@bagSlip mt-6", "when": {"$page.me.onShift": false}, "children": [
+          {"el": "p", "class": "font-semibold", "text": "You are off shift."},
+          {"el": "p", "class": "@quietNote", "text": "Bags can only be taken while you are on shift. Switch it on in your shift settings."}
+        ]},
+        {"el": "section", "class": "mt-8", "when": {"$page.me.currentOrder": {"isNull": false}}, "children": [
+          {"el": "p", "class": "@labelPlate", "text": "On the road now"},
+          {"el": "a", "to": "my-delivery", "class": "@softCard mt-2 flex items-center justify-between gap-4 border-primary", "children": [
+            {"el": "span", "class": "flex flex-col", "children": [
+              {"el": "strong", "class": "text-title", "text": "Order {$page.me.currentOrder}"},
+              {"el": "span", "class": "@quietNote", "text": "Open the delivery to see the addresses and finish it"}
+            ]},
+            {"el": "icon", "icon": "Navigation"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Ready bags, longest waiting first"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4 flex flex-col",
+            "source": {"entity": "Order", "filter": {"state": ["READY_FOR_PICKUP"]}, "sort": "readyAt:asc", "limit": 20},
+            "as": "o",
+            "live": 10,
+            "children": [
+              {"el": "div", "class": "@ruledRow gap-4", "children": [
+                {"el": "div", "class": "flex flex-col", "children": [
+                  {"el": "strong", "text": "{$o.restaurant}"},
+                  {"el": "span", "class": "@quietNote", "text": "To {$o.deliveryAddress} · ready {relative:$o.readyAt}"}
+                ]},
+                {"el": "button", "class": "@pillSolid text-sm", "action": {"transition": "orderFlow.pickUp", "record": "$o"}, "text": "Take this delivery", "pendingText": "Taking…", "onDone": {"to": "my-delivery"}}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Bike", "title": "No bags waiting right now", "text": "Kitchens mark orders ready as they finish. New ones appear here on their own.", "variant": "dashed"}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "available-deliveries", "surface": "courier", "path": "/courier/ready", "title": "Ready for pickup", "roles": "COURIER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Ready bags", "title": "Ready for pickup", "lead": "The first courier to tap takes the bag. Once someone has it, it leaves this list."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3",
+          "source": {"entity": "Order", "filter": {"state": ["READY_FOR_PICKUP"]}, "sort": "readyAt:asc", "limit": 50},
+          "as": "o",
+          "live": 8,
+          "children": [
+            {"el": "article", "class": "@bagSlip flex flex-col gap-3", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-2", "children": [
+                {"el": "span", "class": "@labelPlate", "text": "{$o.reference}"},
+                {"el": "span", "class": "text-sm font-semibold text-primary", "text": "Waiting {relative:$o.readyAt}"}
+              ]},
+              {"el": "h2", "class": "text-title font-semibold", "text": "{$o.restaurant}"},
+              {"el": "hr", "class": "@routeDots"},
+              {"el": "p", "class": "flex items-center gap-2", "children": [{"el": "icon", "icon": "House"}, "{$o.deliveryAddress}"]},
+              {"el": "p", "class": "@quietNote", "text": "Bag of {money:$o.subtotal} · placed {time:$o.placedAt}"},
+              {"el": "button", "class": "@pillSolid mt-auto", "action": {"transition": "orderFlow.pickUp", "record": "$o"}, "text": "Take this delivery", "pendingText": "Taking…", "onDone": {"to": "my-delivery"}}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Bike", "title": "Nothing ready yet", "text": "Stay on shift: bags show up here the moment a kitchen marks them ready.", "action": {"label": "Back to your shift", "to": "courier-dashboard"}, "variant": "dashed"}
+          ]
+        }
+      ]},
+      {
+        "id": "my-delivery",
+        "surface": "courier",
+        "path": "/courier/delivery",
+        "title": "Current delivery",
+        "roles": "COURIER",
+        "layout": "wide",
+        "load": {"me": {"principal": "Courier", "detail": true, "live": 5}, "order": {"entity": "Order", "by": {"id": "$page.me.currentOrder.id"}, "live": 5}},
+        "view": [
+          {"el": "div", "when": {"$page.me.currentOrder": {"isNull": true}}, "class": "flex flex-col items-center gap-4 py-16 text-center", "children": [
+            {"el": "use", "view": "bagTag"},
+            {"el": "h1", "class": "text-title font-semibold", "text": "No bag in your hands"},
+            {"el": "p", "class": "@quietNote", "text": "Take a ready order and its pickup and drop-off appear here."},
+            {"el": "a", "to": "available-deliveries", "class": "@pillSolid", "text": "See ready bags"}
+          ]},
+          {"el": "div", "when": {"$page.me.currentOrder": {"isNull": false}}, "children": [
+            {"el": "band", "tone": "accent", "pad": "md", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Out for delivery"},
+              {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+                {"el": "h1", "class": "text-display font-bold tracking-tight", "text": "{$page.order.reference}"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.order.state"}]}
+              ]},
+              {"el": "p", "class": "text-lede", "text": "Picked up {time:$page.order.pickedUpAt} · {money:$page.order.total} paid by card"}
+            ]},
+            {"el": "div", "class": "mt-8 grid gap-6 md:grid-cols-2", "children": [
+              {"el": "each", "source": {"entity": "Restaurant", "limit": 100}, "as": "rest", "children": [
+                {"el": "section", "class": "@softCard", "when": {"$rest.id": "$page.order.restaurant.id"}, "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "Pick up"},
+                  {"el": "facts", "items": [
+                    {"label": "Kitchen", "value": "{$rest.name}", "icon": "Store"},
+                    {"label": "Address", "value": "{$rest.address}", "icon": "MapPin"},
+                    {"label": "Phone", "value": "{$rest.phone}", "icon": "Phone"}
+                  ]}
+                ]}
+              ]},
+              {"el": "section", "class": "@softCard", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Drop off"},
+                {"el": "facts", "items": [
+                  {"label": "Address", "value": "{$page.order.deliveryAddress}", "icon": "House"},
+                  {"label": "Customer phone", "value": "{$page.order.customerPhone}", "icon": "Phone"}
+                ]}
+              ]}
+            ]},
+            {"el": "use", "view": "routeLine"},
+            {"el": "section", "class": "mt-6", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "In the bag"},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "order",
+                "include": "items",
+                "columns": ["menuItem", "quantity"],
+                "empty": "No lines on this order."
+              }}
+            ]},
+            {"el": "section", "class": "@bagSlip mt-8 flex flex-col gap-4", "when": {"$page.order.state": "OUT_FOR_DELIVERY"}, "children": [
+              {"el": "locationReporter", "variant": "panel"},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "button", "class": "@pillSolid", "action": {"transition": "orderFlow.deliver", "record": "$page.order"}, "text": "Delivered", "pendingText": "Saving…", "onDone": {"to": "courier-dashboard"}},
+                {"el": "button", "class": "@pillOutline", "action": {"transition": "orderFlow.markFailed", "record": "$page.order"}, "text": "Delivery failed", "pendingText": "Saving…", "onDone": {"to": "courier-dashboard"}}
+              ]},
+              {"el": "p", "class": "@quietNote", "text": "A failed delivery asks for the reason; the admin then decides on the customer's refund."}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "delivery-history", "surface": "courier", "path": "/courier/history", "title": "My deliveries", "roles": "COURIER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Deliveries you have taken"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Order",
+          "titleField": "reference",
+          "fields": ["restaurant", "deliveryAddress", "total"],
+          "sort": "placedAt:desc"
+        }}
+      ]},
+      {"id": "courier-profile", "surface": "courier", "path": "/courier/profile", "title": "My courier profile", "roles": "COURIER", "layout": "narrow", "load": {"me": {"principal": "Courier"}}, "view": [
+        {"el": "pageHeader", "lead": "Vehicle, phone and shift status"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Courier",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["email", "name", "phone", "vehicle", "onShift"]
+        }}
+      ]},
+      {"id": "courier-inbox", "surface": "courier", "path": "/courier/notifications", "title": "Notifications", "roles": "COURIER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "admin-dashboard", "surface": "admin", "path": "/admin", "title": "Dashboard", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Control room", "title": "What needs you now", "lead": "Kitchens waiting to go live, bags nobody has picked up, and deliveries that went wrong. Oldest first.", "children": [{"el": "use", "view": "bagTag"}]},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "orders today", "entity": "Order", "period": "today", "to": "admin-orders"},
+          {"label": "delivery fees earned today", "entity": "Order", "metric": "sum.deliveryFee", "period": "today", "state": ["DELIVERED"], "format": "money"},
+          {"label": "out with couriers", "entity": "Order", "state": ["OUT_FOR_DELIVERY"]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Bags waiting for a courier"},
+            {"el": "a", "class": "@quietNote underline", "to": "admin-orders", "text": "All orders"}
+          ]},
+          {"el": "p", "class": "@quietNote mt-1", "text": "Ready at the kitchen and not yet taken. Couriers claim these themselves; after 20 minutes you get an alert."},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4 flex flex-col gap-3",
+            "source": {"entity": "Order", "filter": {"state": ["READY_FOR_PICKUP"]}, "sort": "readyAt:asc", "limit": 20},
+            "as": "o",
+            "live": 20,
+            "empty": [
+              {"el": "emptyState", "icon": "PackageCheck", "title": "No bags are waiting", "text": "Every ready order has a courier on it.", "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "div", "class": "@bagSlip flex flex-wrap items-center justify-between gap-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-semibold", "text": "{$o.reference} · {$o.restaurant}"},
+                  {"el": "p", "class": "@quietNote", "text": "To {$o.deliveryAddress}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-4", "children": [
+                  {"el": "p", "class": "text-sm font-semibold text-primary", "text": "Ready {relative:$o.readyAt}"},
+                  {"el": "a", "class": "@pillOutline text-sm", "to": {"page": "admin-order", "params": {"id": "$o.id"}}, "text": "Open order"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Kitchens asking to go live"},
+            {"el": "a", "class": "@quietNote underline", "to": "admin-restaurants", "text": "All restaurants"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4 flex flex-col gap-3",
+            "source": {"entity": "Restaurant", "filter": {"state": ["PENDING_APPROVAL"]}, "sort": "createdAt:asc", "limit": 20},
+            "as": "r",
+            "live": 30,
+            "empty": [
+              {"el": "emptyState", "icon": "Store", "title": "No kitchens are waiting", "text": "New restaurants appear here when they apply to join.", "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "div", "class": "@softCard flex flex-wrap items-center justify-between gap-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "a", "class": "font-semibold hover:underline", "to": {"page": "admin-restaurant", "params": {"id": "$r.id"}}, "text": "{$r.name}"},
+                  {"el": "p", "class": "@quietNote", "text": "{$r.cuisine} · {$r.address} · applied {relative:$r.createdAt}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-2", "children": [
+                  {"el": "button", "class": "@pillOutline text-sm", "action": {"transition": "restaurantFlow.reject", "record": "$r"}, "text": "Reject", "pendingText": "Rejecting…"},
+                  {"el": "button", "class": "@pillSolid text-sm", "action": {"transition": "restaurantFlow.approve", "record": "$r"}, "text": "Approve", "pendingText": "Approving…"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Failed deliveries to decide on"},
+            {"el": "a", "class": "@quietNote underline", "to": "admin-failed", "text": "Failed deliveries"}
+          ]},
+          {"el": "p", "class": "@quietNote mt-1", "text": "Refund puts the money back on the customer's card; closing keeps it. Both ask for a note."},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-4 flex flex-col gap-3",
+            "source": {"entity": "Order", "filter": {"state": ["DELIVERY_FAILED"]}, "sort": "pickedUpAt:asc", "limit": 20},
+            "as": "f",
+            "live": 30,
+            "empty": [
+              {"el": "emptyState", "icon": "CircleCheck", "title": "No failed deliveries", "text": "When a courier marks a delivery failed, it lands here for your decision.", "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "div", "class": "@bagSlip flex flex-wrap items-center justify-between gap-4", "children": [
+                {"el": "div", "class": "min-w-0", "children": [
+                  {"el": "a", "class": "font-semibold hover:underline", "to": {"page": "admin-order", "params": {"id": "$f.id"}}, "text": "{$f.reference} · {$f.restaurant} · {money:$f.total}"},
+                  {"el": "p", "class": "@quietNote", "text": "{$f.courierName}: “{$f.failReason}”"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-2", "children": [
+                  {"el": "button", "class": "@pillOutline text-sm", "action": {"transition": "orderFlow.closeNoRefund", "record": "$f"}, "text": "Close without refund", "pendingText": "Closing…"},
+                  {"el": "button", "class": "@pillSolid text-sm", "action": {"transition": "orderFlow.refund", "record": "$f"}, "text": "Refund to card", "pendingText": "Refunding…"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "chart", "variant": "bare", "source": {"entity": "Order", "limit": 100}, "field": "count", "date": "placedAt", "by": "day", "periods": 14, "mark": "column", "title": "Orders per day, last two weeks", "compare": true}
+        ]}
+      ]},
+      {"id": "admin-restaurants", "surface": "admin", "path": "/admin/restaurants", "title": "Restaurants", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every restaurant and whether it is live"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Restaurant",
+          "titleField": "photo",
+          "fields": ["name", "cuisine", "address"],
+          "image": "photo",
+          "rowLink": {"page": "admin-restaurant"}
+        }}
+      ]},
+      {"id": "admin-restaurant", "surface": "admin", "path": "/admin/restaurants/[id]", "title": "Restaurant", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Restaurant", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "admin-restaurants", "label": "Restaurants"}, "title": "{$page.r.name}", "lead": "Review and decide", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "restaurantFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "restaurantFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "admin-orders", "surface": "admin", "path": "/admin/orders", "title": "All orders", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every order on the platform"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Order",
+          "titleField": "reference",
+          "fields": ["restaurant", "deliveryAddress", "total"],
+          "rowLink": {"page": "admin-order"},
+          "sort": "placedAt:desc"
+        }}
+      ]},
+      {"id": "admin-order", "surface": "admin", "path": "/admin/orders/[id]", "title": "Order", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "admin-orders", "label": "All orders"}, "title": "{$page.r.reference}", "lead": "The full story of one order", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "items",
+            "columns": ["menuItem", "quantity", "unitPrice", "lineTotal"],
+            "title": "Items"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "admin-failed", "surface": "admin", "path": "/admin/failed-deliveries", "title": "Failed deliveries", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Deliveries a courier could not complete"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Order",
+          "titleField": "reference",
+          "fields": ["restaurant", "deliveryAddress", "total"],
+          "rowLink": {"page": "admin-order"},
+          "sort": "placedAt:desc"
+        }}
+      ]},
+      {"id": "admin-couriers", "surface": "admin", "path": "/admin/couriers", "title": "Couriers", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who is on shift and where"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Courier",
+          "titleField": "name",
+          "fields": ["vehicle", "phone", "onShift"],
+          "rowLink": {"page": "admin-courier"}
+        }}
+      ]},
+      {"id": "admin-courier", "surface": "admin", "path": "/admin/couriers/[id]", "title": "Courier", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Courier", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "admin-couriers", "label": "Couriers"}, "title": "{$page.r.name}", "lead": "One courier at a glance"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "admin-menu-items", "surface": "admin", "path": "/admin/menu-items", "title": "All dishes", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every dish across restaurants"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "MenuItem",
+          "titleField": "photo",
+          "fields": ["name", "restaurant", "category"],
+          "image": "photo"
+        }}
+      ]},
+      {"id": "admin-order-lines", "surface": "admin", "path": "/admin/order-lines", "title": "Order lines", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every dish sold, line by line"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "OrderItem",
+          "titleField": "menuItem",
+          "fields": ["order", "quantity", "unitPrice"]
+        }}
+      ]},
+      {"id": "admin-reports", "surface": "admin", "path": "/admin/reports", "title": "Weekly summary", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Last seven days", "title": "Weekly summary", "lead": "How the city ate this week, and which kitchens carried it."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "orders placed", "entity": "Order", "period": "7d", "compare": true},
+          {"label": "delivery fees earned", "entity": "Order", "metric": "sum.deliveryFee", "state": ["DELIVERED"], "period": "7d", "format": "money", "compare": true},
+          {"label": "cancelled", "entity": "Order", "state": ["CANCELLED", "REJECTED"], "period": "7d"},
+          {"label": "failed deliveries", "entity": "Order", "state": ["DELIVERY_FAILED", "REFUNDED", "FAILED_CLOSED"], "period": "7d", "to": "admin-failed"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "chart", "variant": "card", "source": {"entity": "Order", "limit": 100}, "field": "deliveryFee", "date": "placedAt", "by": "day", "periods": 7, "mark": "area", "format": "money", "title": "Delivery fees by day", "compare": true}
+        ]},
+        {"el": "section", "class": "mt-12 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-7", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Top kitchens by orders"},
+            {"el": "p", "class": "@quietNote mt-1", "text": "Orders placed in the last seven days, per restaurant."},
+            {"el": "chart", "variant": "bare", "class": "mt-4", "type": "bars", "group": "restaurant", "source": {"entity": "Order", "limit": 100}, "field": "count", "title": "Orders by restaurant"}
+          ]},
+          {"el": "div", "class": "lg:col-span-5", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Best rated"},
+            {"el": "p", "class": "@quietNote mt-1", "text": "Average of customers' stars on delivered orders."},
+            {
+              "el": "each",
+              "tag": "ol",
+              "class": "mt-4",
+              "source": {"entity": "Restaurant", "filter": {"state": ["LIVE"]}, "sort": "averageRating:desc", "limit": 5},
+              "as": "r",
+              "empty": [
+                {"el": "p", "class": "@quietNote", "text": "No live kitchens have ratings yet. Ratings arrive once customers score delivered orders."}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow border-dashed", "children": [
+                  {"el": "a", "class": "font-semibold hover:underline", "to": {"page": "admin-restaurant", "params": {"id": "$r.id"}}, "text": "{$r.name}"},
+                  {"el": "div", "children": [
+                    {"el": "rating", "value": "$r.averageRating", "variant": "compact", "size": "sm"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Where this week's orders ended up"},
+          {"el": "chart", "variant": "bare", "class": "mt-4", "type": "bars", "group": "state", "source": {"entity": "Order", "limit": 100}, "field": "count", "title": "Orders by status"}
+        ]}
+      ]},
+      {"id": "admin-inbox", "surface": "admin", "path": "/admin/notifications", "title": "Alerts", "roles": "ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]}
+    ],
+    "views": {
+      "routeLine": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 16, "cy": 64, "r": 9, "fill": "primary"},
+          {"kind": "path", "d": "M25 64 Q48 20 71 40", "fill": "none", "stroke": "primary", "strokeWidth": 4, "strokeDasharray": "2 9", "round": true},
+          {"kind": "polygon", "points": "72,24 84,40 72,56 60,40", "fill": "primary"},
+          {"kind": "circle", "cx": 72, "cy": 40, "r": 4, "fill": "primary-foreground"}
+        ]}
+      ],
+      "bagTag": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M20 34 H76 L70 84 H26 Z", "fill": "primary"},
+          {"kind": "path", "d": "M20 34 L28 24 H68 L76 34 Z", "fill": "primary", "opacity": 0.7},
+          {"kind": "rect", "x": 36, "y": 46, "width": 24, "height": 22, "rx": 3, "fill": "primary-foreground"},
+          {"kind": "line", "x1": 40, "y1": 54, "x2": 56, "y2": 54, "stroke": "primary", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 40, "y1": 61, "x2": 52, "y2": 61, "stroke": "primary", "strokeWidth": 3, "round": true}
+        ]}
+      ],
+      "siteRestaurantCard": {"params": {"r": {}}, "children": [
+        {"el": "card", "image": "$r.photo", "title": "{$r.name}", "subtitle": "{$r.cuisine}", "meta": "{$r.address}", "rating": "$r.averageRating", "ratingScale": 1, "ratio": "landscape", "to": {"page": "restaurant-menu", "params": {"slug": "$r.slug"}}}
+      ]},
+      "siteDishGrid": {"params": {"category": {}, "none": {}}, "children": [
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-5 sm:grid-cols-2",
+          "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"restaurant": "$page.r", "category": "{@category}"}}, "sort": "name:asc", "limit": 50},
+          "as": "d",
+          "children": [
+            {"el": "card", "image": "$d.photo", "title": "{$d.name}", "subtitle": "{$d.description}", "price": "$d.price", "ratio": "landscape"}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "UtensilsCrossed", "title": "{@none}", "text": "Have a look under the other courses.", "variant": "dashed"}
+          ]
+        }
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-5 sm:px-8 py-24 text-center space-y-6", "children": [
+        {"el": "use", "view": "bagTag"},
+        {"el": "h1", "class": "ds-display text-title", "text": "This bag went to the wrong door"},
+        {"el": "p", "class": "@quietNote", "text": "The page you asked for isn't here. The kitchens are, though."},
+        {"el": "a", "to": "restaurants", "class": "@pillSolid inline-flex", "text": "See the restaurants"}
+      ]}
+    ]
+  }
+}

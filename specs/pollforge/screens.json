@@ -1,0 +1,819 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "PollForge",
+      "kind": "home",
+      "about": "Landing page: what PollForge does for people who build surveys, with a sign-up button and a link to open surveys"
+    },
+    {
+      "id": "open-surveys",
+      "surface": "site",
+      "path": "/open",
+      "title": "Open surveys",
+      "roles": "ADMIN|CREATOR|RESPONDENT",
+      "kind": "dashboard",
+      "entity": "Survey",
+      "about": "Public overview of surveys that are published right now with a count and cards to start answering one"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Survey creators sign in to reach their studio"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "A new survey creator signs up"
+    },
+    {
+      "id": "take-survey",
+      "surface": "site",
+      "path": "/s/[slug]",
+      "title": "Take survey",
+      "kind": "record",
+      "entity": "Survey",
+      "about": "Share-link page in the survey's brand colour: one page of questions at a time with a top progress bar; logs session opened, started, finished; polite 'not open yet' for drafts and 'This survey has closed' for closed; ends with the score if enabled",
+      "lead": "The public page behind a share link",
+      "custom": true
+    },
+    {
+      "id": "survey-done",
+      "surface": "site",
+      "path": "/s/[slug]/done",
+      "title": "Thank you",
+      "kind": "content",
+      "about": "Closing screen after submitting: thanks, and the respondent's total score when the survey shows scores",
+      "custom": true
+    },
+    {
+      "id": "dashboard",
+      "surface": "studio",
+      "path": "/studio",
+      "title": "My surveys",
+      "roles": "ADMIN|CREATOR",
+      "kind": "dashboard",
+      "about": "The creator's surveys with status and response counts, KPIs for responses this week and average score, a chart of responses over time and a button to start a new survey",
+      "custom": true
+    },
+    {
+      "id": "surveys",
+      "surface": "studio",
+      "path": "/studio/surveys",
+      "title": "Surveys",
+      "roles": "ADMIN|CREATOR",
+      "kind": "list",
+      "entity": "Survey",
+      "about": "All surveys with status, close date and response counts; filter by status, search by title, open one",
+      "lead": "Every survey you have built, from draft to archived",
+      "empty": "You have no surveys yet. Start one and add your first question."
+    },
+    {
+      "id": "survey",
+      "surface": "studio",
+      "path": "/studio/surveys/[id]",
+      "title": "Survey",
+      "roles": "ADMIN|CREATOR",
+      "kind": "record",
+      "entity": "Survey",
+      "about": "Survey details with publish, close, reopen and archive buttons, its questions and recent responses",
+      "lead": "One survey, its status and its questions"
+    },
+    {
+      "id": "survey-new",
+      "surface": "studio",
+      "path": "/studio/surveys/new",
+      "title": "New survey",
+      "roles": "ADMIN|CREATOR",
+      "kind": "form",
+      "entity": "Survey",
+      "about": "Create a survey with title, description, close date and whether to show the score at the end",
+      "lead": "Name your survey, then add questions in the builder"
+    },
+    {
+      "id": "survey-edit",
+      "surface": "studio",
+      "path": "/studio/surveys/[id]/edit",
+      "title": "Edit survey",
+      "roles": "ADMIN|CREATOR",
+      "kind": "form",
+      "entity": "Survey",
+      "about": "Edit a survey's details",
+      "lead": "Change the survey's title, description and closing date"
+    },
+    {
+      "id": "survey-builder",
+      "surface": "studio",
+      "path": "/studio/surveys/[id]/build",
+      "title": "Build",
+      "roles": "ADMIN|CREATOR",
+      "kind": "form",
+      "entity": "Survey",
+      "about": "Add questions of each type, add options with points, drag questions and options to reorder (saved as position); after the first response only wording can be corrected",
+      "lead": "Add questions and options, drag to reorder",
+      "custom": true
+    },
+    {
+      "id": "survey-share",
+      "surface": "studio",
+      "path": "/studio/surveys/[id]/share",
+      "title": "Share",
+      "roles": "ADMIN|CREATOR",
+      "kind": "record",
+      "entity": "Survey",
+      "about": "Share link with copy button, QR code downloadable as an image for posters, and a colour picker for the survey's brand colour",
+      "lead": "Send people the link or print the QR code",
+      "custom": true
+    },
+    {
+      "id": "survey-results",
+      "surface": "studio",
+      "path": "/studio/surveys/[id]/results",
+      "title": "Results ·",
+      "roles": "ADMIN|CREATOR",
+      "kind": "dashboard",
+      "entity": "Survey",
+      "about": "Live bars per question that grow as answers arrive without refreshing, answers per question, average score and an opened, started, finished funnel chart",
+      "custom": true
+    },
+    {
+      "id": "report-funnel",
+      "surface": "studio",
+      "path": "/studio/reports/funnel",
+      "title": "Survey funnel",
+      "roles": "ADMIN|CREATOR",
+      "kind": "dashboard",
+      "entity": "SurveySession",
+      "about": "For each survey, people who opened, started and finished, with drop-off between steps",
+      "custom": true
+    },
+    {
+      "id": "report-weekly",
+      "surface": "studio",
+      "path": "/studio/reports/weekly",
+      "title": "Weekly summary",
+      "roles": "ADMIN|CREATOR",
+      "kind": "dashboard",
+      "entity": "Response",
+      "about": "Responses received and average score per survey over the past week",
+      "custom": true
+    },
+    {
+      "id": "responses",
+      "surface": "studio",
+      "path": "/studio/responses",
+      "title": "Responses",
+      "roles": "ADMIN|CREATOR",
+      "kind": "list",
+      "entity": "Response",
+      "about": "Browse responses with survey, time, email and score; filter by survey, open one",
+      "lead": "Every completed response with its score",
+      "empty": "No one has answered yet. Share a survey link to collect the first response."
+    },
+    {
+      "id": "response",
+      "surface": "studio",
+      "path": "/studio/responses/[id]",
+      "title": "Response",
+      "roles": "ADMIN|CREATOR",
+      "kind": "record",
+      "entity": "Response",
+      "about": "A response with each answer given and the points earned",
+      "lead": "One person's answers and score"
+    },
+    {
+      "id": "response-grid",
+      "surface": "studio",
+      "path": "/studio/surveys/[id]/grid",
+      "title": "All responses ·",
+      "roles": "ADMIN|CREATOR",
+      "kind": "list",
+      "entity": "Response",
+      "about": "Spreadsheet-style scrollable grid of a survey's responses, one column per question, sortable by clicking a column header",
+      "lead": "One row per respondent, one column per question",
+      "empty": "No responses to show yet.",
+      "custom": true
+    },
+    {
+      "id": "questions",
+      "surface": "studio",
+      "path": "/studio/questions",
+      "title": "Questions",
+      "roles": "ADMIN|CREATOR",
+      "kind": "list",
+      "entity": "Question",
+      "about": "All questions with survey, type, position and required flag",
+      "lead": "Every question across your surveys",
+      "empty": "No questions yet. Open a survey in the builder to add some."
+    },
+    {
+      "id": "question",
+      "surface": "studio",
+      "path": "/studio/questions/[id]",
+      "title": "Question",
+      "roles": "ADMIN|CREATOR",
+      "kind": "record",
+      "entity": "Question",
+      "about": "Question wording, type, and its options with points",
+      "lead": "A question and its answer options"
+    },
+    {
+      "id": "question-new",
+      "surface": "studio",
+      "path": "/studio/questions/new",
+      "title": "New question",
+      "roles": "ADMIN|CREATOR",
+      "kind": "form",
+      "entity": "Question",
+      "about": "Create or edit a question: survey, wording, type, required",
+      "lead": "Add a question to a survey"
+    },
+    {
+      "id": "options",
+      "surface": "studio",
+      "path": "/studio/options",
+      "title": "Answer options",
+      "roles": "ADMIN|CREATOR",
+      "kind": "list",
+      "entity": "AnswerOption",
+      "about": "All options with question, text, points and position",
+      "lead": "Every choice and the points it is worth",
+      "empty": "No options yet. Add a choice question in the builder."
+    },
+    {
+      "id": "option",
+      "surface": "studio",
+      "path": "/studio/options/[id]",
+      "title": "Answer option",
+      "roles": "ADMIN|CREATOR",
+      "kind": "record",
+      "entity": "AnswerOption",
+      "about": "Option text, points and the question it belongs to",
+      "lead": "One choice and its points"
+    },
+    {
+      "id": "option-new",
+      "surface": "studio",
+      "path": "/studio/options/new",
+      "title": "New answer option",
+      "roles": "ADMIN|CREATOR",
+      "kind": "form",
+      "entity": "AnswerOption",
+      "about": "Create or edit an option with text and points",
+      "lead": "Add a choice to a question"
+    },
+    {
+      "id": "answers",
+      "surface": "studio",
+      "path": "/studio/answers",
+      "title": "Answers",
+      "roles": "ADMIN|CREATOR",
+      "kind": "list",
+      "entity": "Answer",
+      "about": "All answers with question, text, rating and points earned",
+      "lead": "Every individual answer given",
+      "empty": "No answers yet."
+    },
+    {
+      "id": "answer",
+      "surface": "studio",
+      "path": "/studio/answers/[id]",
+      "title": "Answer",
+      "roles": "ADMIN|CREATOR",
+      "kind": "record",
+      "entity": "Answer",
+      "about": "The answer, selected options and points",
+      "lead": "One answer to one question"
+    },
+    {
+      "id": "sessions",
+      "surface": "studio",
+      "path": "/studio/sessions",
+      "title": "Survey sessions",
+      "roles": "ADMIN|CREATOR",
+      "kind": "list",
+      "entity": "SurveySession",
+      "about": "Visits with opened, started and finished times",
+      "lead": "Every visit to a share link",
+      "empty": "No visits yet. Share a published survey to see opens."
+    },
+    {
+      "id": "session",
+      "surface": "studio",
+      "path": "/studio/sessions/[id]",
+      "title": "Survey session",
+      "roles": "ADMIN|CREATOR",
+      "kind": "record",
+      "entity": "SurveySession",
+      "about": "Opened, started, finished times and linked response",
+      "lead": "One visit and how far it got"
+    },
+    {
+      "id": "notifications",
+      "surface": "studio",
+      "path": "/studio/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN|CREATOR",
+      "kind": "inbox",
+      "about": "First response, automatic closes, 100-response milestones and weekly summaries"
+    },
+    {
+      "id": "settings",
+      "surface": "studio",
+      "path": "/studio/settings",
+      "title": "Settings",
+      "roles": "ADMIN|CREATOR",
+      "kind": "settings",
+      "about": "Profile details and which notifications to receive",
+      "lead": "Your profile and notification choices"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "studio": {
+      "layout": "console",
+      "access": "ADMIN|CREATOR",
+      "basePath": "/studio",
+      "home": "dashboard",
+      "menu": "studio"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Open surveys",
+        "page": "open-surveys"
+      }
+    ],
+    "notifications": {
+      "roles": "ADMIN|CREATOR",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Build a survey",
+          "page": "register",
+          "icon": "PenLine"
+        }
+      ],
+      "byRole": {
+        "CREATOR": [
+          {
+            "label": "My surveys",
+            "page": "dashboard",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Responses",
+            "page": "responses",
+            "icon": "Inbox"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "All surveys",
+            "page": "surveys",
+            "icon": "LibraryBig"
+          },
+          {
+            "label": "Responses",
+            "page": "responses",
+            "icon": "Inbox"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "RESPONDENT": [
+          {
+            "label": "Open surveys",
+            "page": "open-surveys",
+            "icon": "Vote"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© PollForge",
+    "about": "Build surveys, share a link, see the answers come in.",
+    "columns": [
+      {
+        "title": "PollForge",
+        "links": [
+          {
+            "label": "Open surveys",
+            "page": "open-surveys"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Create account",
+            "page": "register"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "studio": [
+      {
+        "label": "Surveys",
+        "items": [
+          {
+            "label": "My surveys",
+            "page": "dashboard",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "All surveys",
+            "page": "surveys",
+            "icon": "LibraryBig"
+          },
+          {
+            "label": "New survey",
+            "page": "survey-new",
+            "icon": "FilePlus2"
+          }
+        ]
+      },
+      {
+        "label": "Results",
+        "items": [
+          {
+            "label": "Responses",
+            "page": "responses",
+            "icon": "Inbox"
+          },
+          {
+            "label": "Answers",
+            "page": "answers",
+            "icon": "MessageSquareText"
+          },
+          {
+            "label": "Funnel",
+            "page": "report-funnel",
+            "icon": "Filter"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "report-weekly",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "Visits",
+            "page": "sessions",
+            "icon": "MousePointerClick"
+          }
+        ]
+      },
+      {
+        "label": "Content",
+        "items": [
+          {
+            "label": "Questions",
+            "page": "questions",
+            "icon": "CircleHelp"
+          },
+          {
+            "label": "Answer options",
+            "page": "options",
+            "icon": "ListChecks"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Survey": {
+        "name": "Survey",
+        "plural": "Surveys",
+        "icon": "ClipboardList"
+      },
+      "Question": {
+        "name": "Question",
+        "plural": "Questions",
+        "icon": "CircleHelp"
+      },
+      "AnswerOption": {
+        "name": "Answer option",
+        "plural": "Answer options",
+        "icon": "ListChecks"
+      },
+      "Response": {
+        "name": "Response",
+        "plural": "Responses",
+        "icon": "Inbox"
+      },
+      "Answer": {
+        "name": "Answer",
+        "plural": "Answers",
+        "icon": "MessageSquareText"
+      },
+      "SurveySession": {
+        "name": "Survey session",
+        "plural": "Survey sessions",
+        "icon": "MousePointerClick"
+      }
+    },
+    "states": {
+      "surveyFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "PUBLISHED": {
+          "text": "Open for answers",
+          "tone": "success",
+          "icon": "Radio"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "warning",
+          "icon": "Lock"
+        },
+        "ARCHIVED": {
+          "text": "Archived",
+          "tone": "neutral",
+          "icon": "Archive"
+        }
+      }
+    },
+    "fields": {
+      "Survey.shareSlug": "Share link code",
+      "Survey.closesOn": "Closes on",
+      "Survey.brandColour": "Brand colour",
+      "Answer.points": "Points earned"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "CREATOR": "dashboard",
+      "ADMIN": "dashboard",
+      "RESPONDENT": "open-surveys",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Survey": {
+      "api": {
+        "list": "ADMIN|CREATOR",
+        "detail": "ADMIN|CREATOR",
+        "create": "ADMIN|CREATOR",
+        "update": "ADMIN|CREATOR",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "state",
+          "closesOn",
+          "createdAt"
+        ],
+        "form": [
+          "title",
+          "shareSlug",
+          "description",
+          "showScore",
+          "closesOn",
+          "brandColour"
+        ],
+        "search": [
+          "title"
+        ],
+        "public": [
+          "title",
+          "description",
+          "shareSlug",
+          "showScore",
+          "closesOn",
+          "brandColour"
+        ],
+        "publicKey": "shareSlug"
+      },
+      "publicWhere": {
+        "state": [
+          "DRAFT",
+          "PUBLISHED",
+          "CLOSED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "questions": [
+            "prompt",
+            "type",
+            "position",
+            "required"
+          ],
+          "responses": [
+            "submittedAt",
+            "totalScore",
+            "respondentEmail"
+          ]
+        }
+      }
+    },
+    "Question": {
+      "api": {
+        "list": "ADMIN|CREATOR",
+        "detail": "ADMIN|CREATOR",
+        "create": "ADMIN|CREATOR",
+        "update": "ADMIN|CREATOR",
+        "delete": "ADMIN|CREATOR"
+      },
+      "ui": {
+        "list": [
+          "survey",
+          "prompt",
+          "type",
+          "position",
+          "required"
+        ],
+        "form": [
+          "survey",
+          "prompt",
+          "type",
+          "position",
+          "required"
+        ],
+        "search": [
+          "prompt"
+        ],
+        "public": [
+          "survey",
+          "prompt",
+          "type",
+          "position",
+          "required"
+        ]
+      },
+      "detail": {
+        "include": {
+          "options": [
+            "label",
+            "points",
+            "position"
+          ]
+        }
+      }
+    },
+    "AnswerOption": {
+      "api": {
+        "list": "ADMIN|CREATOR",
+        "detail": "ADMIN|CREATOR",
+        "create": "ADMIN|CREATOR",
+        "update": "ADMIN|CREATOR",
+        "delete": "ADMIN|CREATOR"
+      },
+      "ui": {
+        "list": [
+          "question",
+          "label",
+          "points",
+          "position"
+        ],
+        "form": [
+          "question",
+          "label",
+          "points",
+          "position"
+        ],
+        "search": [
+          "label"
+        ],
+        "public": [
+          "question",
+          "label",
+          "position"
+        ]
+      }
+    },
+    "Response": {
+      "api": {
+        "list": "ADMIN|CREATOR",
+        "detail": "ADMIN|CREATOR",
+        "create": "ADMIN|CREATOR|RESPONDENT",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "survey",
+          "submittedAt",
+          "respondentEmail",
+          "totalScore"
+        ],
+        "form": [
+          "survey",
+          "respondentEmail"
+        ],
+        "search": [
+          "respondentEmail"
+        ],
+        "dateField": "submittedAt"
+      },
+      "detail": {
+        "include": {
+          "answers": [
+            "question",
+            "textValue",
+            "ratingValue",
+            "points"
+          ]
+        }
+      }
+    },
+    "Answer": {
+      "api": {
+        "list": "ADMIN|CREATOR",
+        "detail": "ADMIN|CREATOR",
+        "create": "ADMIN|CREATOR|RESPONDENT",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "response",
+          "question",
+          "textValue",
+          "ratingValue",
+          "points"
+        ],
+        "form": [
+          "response",
+          "question",
+          "textValue",
+          "ratingValue"
+        ],
+        "search": [
+          "textValue"
+        ]
+      }
+    },
+    "SurveySession": {
+      "api": {
+        "list": "ADMIN|CREATOR",
+        "detail": "ADMIN|CREATOR",
+        "create": "ADMIN|CREATOR|RESPONDENT",
+        "update": "ADMIN|CREATOR|RESPONDENT",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "survey",
+          "openedAt",
+          "startedAt",
+          "finishedAt"
+        ],
+        "form": [
+          "survey"
+        ],
+        "dateField": "openedAt"
+      }
+    }
+  }
+}

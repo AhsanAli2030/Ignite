@@ -1,0 +1,66 @@
+{
+  "kind": "stateMachine",
+  "name": "leadFlow",
+  "label": "Lead",
+  "subject": "Lead",
+  "initial": "NEW",
+  "states": ["NEW", "CONTACTED", "QUALIFIED", "DISQUALIFIED"],
+  "final": ["QUALIFIED"],
+  "transitions": [
+    {"action": "markContacted", "label": "Mark contacted", "from": ["NEW"], "to": "CONTACTED", "roles": "SALES_REP|SALES_MANAGER", "effects": [{"set": {"lastContactedAt": "$now"}}], "implements": ["R8"]},
+    {
+      "action": "qualify",
+      "label": "Qualify and create deal",
+      "from": ["NEW", "CONTACTED"],
+      "to": "QUALIFIED",
+      "roles": "SALES_REP|SALES_MANAGER",
+      "effects": [
+        {"set": {"qualifiedAt": "$now"}},
+        {"find": "Company", "where": {"name": "$row.companyName"}, "as": "co", "require": false},
+        {"if": {"$co.id": {"isNull": true}}, "then": [{"create": "Company", "data": {"name": "$row.companyName"}, "as": "co"}]},
+        {
+          "create": "Deal",
+          "data": {"title": "$row.companyName", "company": "$co.id", "value": 0, "expectedCloseDate": {"shift": ["$now", {"days": 30}]}, "owner": "$row.owner", "sourceLead": "$row.id", "lastActivityAt": "$now", "stalled": false},
+          "as": "deal"
+        },
+        {"notify": {"to": "$actor.id", "title": "Deal created for {companyName}", "link": "/app/deals/{$deal.id}"}}
+      ],
+      "implements": ["R6", "R8"]
+    },
+    {"action": "disqualify", "label": "Disqualify", "from": ["NEW", "CONTACTED"], "to": "DISQUALIFIED", "roles": "SALES_REP|SALES_MANAGER", "pre": {"requireNote": "Why is this lead disqualified?"}, "effects": [{"set": {"disqualifyReason": "$note", "disqualifiedAt": "$now"}}], "ui": {"danger": true}, "implements": ["R5", "R8"]},
+    {
+      "action": "reopen",
+      "label": "Reopen lead",
+      "from": ["DISQUALIFIED"],
+      "to": "CONTACTED",
+      "roles": "SALES_REP|SALES_MANAGER",
+      "pre": {"where": [
+        {
+          "test": {"not": {"all": [{"$actor.role": "SALES_REP"}, {"$row.owner": {"ne": "$actor.id"}}]}},
+          "message": "You can only reopen leads assigned to you.",
+          "status": 403
+        }
+      ]},
+      "effects": [{"set": {"disqualifyReason": null, "disqualifiedAt": null}}],
+      "implements": ["R7", "R8"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "assignLead",
+      "label": "Assign to salesperson",
+      "subject": "Lead",
+      "roles": "SALES_REP|SALES_MANAGER",
+      "input": {"owner": {
+        "type": "ref",
+        "entity": "User",
+        "where": {"role": ["SALES_REP", "SALES_MANAGER"]},
+        "required": true,
+        "label": "Salesperson"
+      }},
+      "steps": [{"set": {"owner": "$input.owner"}}],
+      "ui": {"successToast": "Lead assigned."},
+      "implements": ["R1", "R2", "R3"]
+    }
+  ]
+}

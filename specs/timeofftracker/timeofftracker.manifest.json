@@ -1,0 +1,1254 @@
+{
+  "version": 2,
+  "app": {"name": "timeofftracker", "title": "TimeOffTracker", "description": "We want a leave management app. Employees request holidays or sick days, managers approve, and everyone can see who is off.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5472, "apiPort": 5473}},
+  "backend": {
+    "roles": [
+      {"name": "EMPLOYEE", "label": "Employee", "staff": true, "description": "Requests leave and sees the team calendar"},
+      {"name": "MANAGER", "label": "Manager", "staff": true, "description": "Approves or declines requests from their team"},
+      {"name": "HR", "label": "HR admin", "staff": true, "description": "Manages leave types, allowances and all requests"}
+    ],
+    "entities": [
+      {
+        "model": "Employee",
+        "label": ["name"],
+        "fields": {
+          "user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true},
+          "name": "string",
+          "email": "string!unique",
+          "manager": {"relation": "Employee", "onDelete": "SetNull", "optional": true, "inverse": "reports"},
+          "annualAllowance": "int=25",
+          "jobTitle": "string?"
+        },
+        "api": {"list": "MANAGER|HR|ADMIN", "detail": "EMPLOYEE|MANAGER|HR|ADMIN", "create": "HR|ADMIN", "update": "HR|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["name", "email", "jobTitle", "manager", "annualAllowance"], "form": ["name", "email", "jobTitle", "manager", "annualAllowance"], "search": ["name", "email", "jobTitle"]}
+      },
+      {
+        "model": "NonWorkingDay",
+        "label": ["name"],
+        "fields": {"name": "string", "date": "date!unique", "kind": {"values": ["BANK_HOLIDAY", "COMPANY_CLOSURE"], "default": "BANK_HOLIDAY"}, "notes": "text?"},
+        "api": {"list": "EMPLOYEE|MANAGER|HR|ADMIN", "detail": "EMPLOYEE|MANAGER|HR|ADMIN", "create": "HR|ADMIN", "update": "HR|ADMIN", "delete": "HR|ADMIN"},
+        "ui": {"list": ["name", "date", "kind", "notes"], "form": ["name", "date", "kind", "notes"], "search": ["name"], "dateField": "date"}
+      },
+      {
+        "model": "LeaveRequest",
+        "label": ["employee", "startDate"],
+        "fields": {"reference": "string!unique", "employee": {"relation": "Employee", "onDelete": "Restrict", "inverse": "leaveRequests"}, "leaveType": {"values": ["HOLIDAY", "SICK", "UNPAID", "OTHER"], "default": "HOLIDAY"}, "startDate": "date", "endDate": "date", "halfDay": "boolean=false", "days": "int", "reason": "text?", "decisionNote": "text?", "decidedAt": "datetime?", "cancelledAt": "datetime?", "cancelReason": "text?", "submittedAt": "datetime?", "reminderSentAt": "datetime?"},
+        "system": ["reference", "decidedAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "LR-", "pad": 4, "start": 1},
+        "invariants": [
+          {"test": {"$row.endDate": {"gte": "$row.startDate"}}, "message": "End date cannot be before start date"}
+        ],
+        "api": {"list": "EMPLOYEE|MANAGER|HR|ADMIN", "detail": "EMPLOYEE|MANAGER|HR|ADMIN", "create": "EMPLOYEE|MANAGER|ADMIN", "update": "HR|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["reference", "employee", "leaveType", "startDate", "endDate", "days"], "form": ["employee", "leaveType", "startDate", "endDate", "halfDay", "days", "reason"], "search": ["reference", "reason"], "dateField": "startDate", "filters": {
+          "startsOnOrAfter": {"field": "startDate", "op": "gte"},
+          "endsOnOrBefore": {"field": "endDate", "op": "lte"}
+        }}
+      },
+      {
+        "model": "LeaveBalance",
+        "label": ["employee", "year", "leaveType"],
+        "fields": {"employee": {"relation": "Employee", "onDelete": "Restrict", "inverse": "balances"}, "year": "int", "leaveType": {"values": ["HOLIDAY", "SICK", "UNPAID", "OTHER"], "default": "HOLIDAY"}, "allowance": "int=0", "daysTaken": "int=0", "daysHeld": "int=0", "daysRemaining": "int?", "periodStart": "date", "periodEnd": "date"},
+        "system": ["daysTaken", "daysHeld", "daysRemaining"],
+        "unique": [["employee", "year", "leaveType"]],
+        "hooks": {"afterWrite": [
+          {"set": {
+            "daysRemaining": {"add": [
+              "$row.allowance",
+              {"mul": ["$row.daysTaken", -1]},
+              {"mul": ["$row.daysHeld", -1]}
+            ]}
+          }}
+        ]},
+        "api": {"list": "EMPLOYEE|MANAGER|HR|ADMIN", "detail": "EMPLOYEE|MANAGER|HR|ADMIN", "create": "HR|ADMIN", "update": "HR|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["employee", "year", "leaveType", "allowance", "daysTaken", "daysHeld", "daysRemaining"], "form": ["employee", "year", "leaveType", "allowance", "periodStart", "periodEnd"], "dateField": "periodStart", "filters": {
+          "yearIs": {"field": "year", "op": "eq"}
+        }}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "figtree", "mode": "light", "radius": "sm"},
+    "brand": {"name": "TimeOffTracker", "tagline": "Who is off, and who still has days", "logoIcon": "CalendarCheck"},
+    "design": {
+      "colors": {"background": "#F1F7F2", "foreground": "#0F2A1A", "primary": "#14532D", "primaryForeground": "#FFFFFF", "card": "#FAFDFB", "muted": "#E1EDE4", "mutedForeground": "#4A6355", "accent": "#166534", "border": "#C5D8CB", "dark": {
+        "background": "#0C1A12",
+        "foreground": "#E4F0E8",
+        "primary": "#6FCF97",
+        "primaryForeground": "#07190E",
+        "card": "#12261A",
+        "muted": "#1B3326",
+        "mutedForeground": "#A3BBAB",
+        "accent": "#4FB67A",
+        "border": "#2A4636"
+      }},
+      "typography": {"heading": "roboto-slab", "body": "figtree", "headingWeight": 600, "headingCase": "normal", "headingTracking": "normal", "labels": "normal"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "soft"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"plannerHeading": "font-semibold text-foreground text-title", "plannerDisplay": "font-semibold text-foreground text-display", "daysFigure": "font-semibold tabular-nums text-foreground", "dayTag": "text-xs text-muted-foreground border border-border px-1.5 py-0.5", "leaveRow": "border-b border-border py-3 flex items-center justify-between", "greenBand": "bg-primary text-primary-foreground", "paleBand": "bg-muted text-foreground", "requestSlip": "bg-card border border-border shadow-md p-5", "approvedCell": "bg-primary text-primary-foreground tabular-nums", "heldCell": "border border-dashed border-primary text-primary tabular-nums", "pendingDrop": "border border-dashed border-primary/50 p-6 text-muted-foreground", "textLink": "text-primary underline underline-offset-4"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {"title": "font-semibold text-foreground", "lead": "text-muted-foreground"}},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm text-foreground",
+          "control": "bg-background border border-border"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border shadow-md",
+          "title": "font-semibold text-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "text-xs border border-border"}},
+        "dataTable": {"variant": "lined", "parts": {"head": "text-xs text-muted-foreground font-normal", "cell": "tabular-nums"}},
+        "tabs": {"variant": "pills", "parts": {"tab": "text-sm"}},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "border border-border bg-card tabular-nums",
+          "header": "font-semibold text-foreground"
+        }},
+        "schedule": {"variant": "agenda", "parts": {"day": "border-b border-border", "event": "border border-border bg-card"}},
+        "filters": {"variant": "bar", "parts": {"pill": "border border-border text-sm"}},
+        "chart": {"variant": "kpi", "parts": {
+          "title": "font-semibold text-foreground",
+          "total": "font-semibold tabular-nums text-foreground"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-semibold tabular-nums text-foreground",
+          "label": "text-xs text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-semibold text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "list", "parts": {
+          "column": "bg-muted border border-border",
+          "card": "bg-card border border-border"
+        }},
+        "gantt": {"variant": "lanes", "parts": {"bar": "bg-primary text-primary-foreground", "lane": "border-b border-border"}},
+        "notificationCenter": {"variant": "split", "parts": {"item": "border-b border-border", "unreadDot": "bg-primary"}}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-6 md:px-8", "narrow": "max-w-3xl mx-auto px-6"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "login", "landing": {
+      "EMPLOYEE": "my-leave",
+      "MANAGER": "approvals",
+      "HR": "hr-dashboard",
+      "ADMIN": "hr-dashboard",
+      "*": "overview"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "login", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[60vh]",
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 md:px-8 h-14 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-6", "children": [
+              {"el": "div", "class": "flex items-baseline gap-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "span", "class": "hidden lg:inline text-xs text-muted-foreground border-l border-border pl-3", "text": "Leave planner"}
+              ]},
+              {"el": "navLinks", "class": "text-sm", "variant": "underline", "label": "Leave", "links": [
+                {"label": "Who is off", "to": "team-calendar"},
+                {"label": "My leave", "to": "my-leave"},
+                {"label": "Approvals", "to": "approvals"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+                {"el": "mobileNav", "side": "right", "label": "Menu"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 md:px-8 py-10 grid gap-8 md:grid-cols-[1fr_auto] md:items-end", "children": [
+              {"el": "div", "class": "space-y-3 max-w-md", "children": [
+                {"el": "use", "view": "weekStrip"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Request days off, get your manager's decision, see who is away this week."}
+              ]},
+              {"el": "footerLinks", "variant": "inline", "class": "text-sm", "columns": [
+                {"title": "Leave", "lines": [
+                  {"label": "My leave", "to": "my-leave"},
+                  {"label": "Request leave", "to": "request-leave"},
+                  {"label": "Who is off", "to": "team-calendar"},
+                  {"label": "Approvals", "to": "approvals"},
+                  {"label": "Bank holidays", "to": "non-working-days"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 md:px-8 py-4 border-t border-border flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground", "children": [
+              {"el": "smallPrint", "variant": "stacked", "note": "For staff use only. Allowance questions go to HR."},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "work": {"layout": "console", "access": "EMPLOYEE|MANAGER|HR|ADMIN", "basePath": "/app", "home": "overview", "menu": "work", "chrome": {
+        "main": "min-h-screen bg-background",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Your leave", "children": [
+            {"el": "div", "class": "px-4 pt-5 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "inline", "home": "overview"}]},
+            {"el": "navLinks", "variant": "list", "menu": "work", "label": "Your leave", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border px-4 py-3", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start", "signedOut": "links"},
+              {"el": "bell"},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "work", "side": "left", "theme": true},
+              {"el": "brand", "variant": "name", "home": "overview"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 md:px-8 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground", "children": [
+            {"el": "p", "text": "Only working days count: weekends, bank holidays and closure days are never taken from your balance."},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "team": {"layout": "console", "access": "MANAGER|HR|ADMIN", "basePath": "/team", "home": "approvals", "menu": "team", "chrome": {
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "open", "label": "Team leave", "children": [
+            {"el": "brand", "label": "Team"},
+            {"el": "navLinks", "variant": "list", "menu": "team", "label": "Team leave"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 border-t border-border pt-3", "children": [
+              {"el": "bell"},
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-2", "children": [
+            {"el": "mobileNav", "menu": "team", "label": "Team"},
+            {"el": "brand", "label": "Team"},
+            {"el": "div", "class": "flex items-center gap-1", "children": [
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3 text-xs text-muted-foreground", "children": [
+            {"el": "p", "text": "Each request waits for the person's own manager. HR can read every request here but does not decide them."}
+          ]}
+        ]
+      }},
+      "hr": {"layout": "console", "access": "HR|ADMIN", "basePath": "/hr", "home": "hr-dashboard", "menu": "hr", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "HR", "class": "border-r border-border bg-background", "children": [
+            {"el": "div", "class": "px-4 pt-5 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "name", "label": "HR"}]},
+            {"el": "navLinks", "variant": "list", "menu": "hr", "label": "HR", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border px-4 py-3", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+              {"el": "bell"},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between border-b border-border px-4 py-3 bg-background", "children": [
+            {"el": "mobileNav", "menu": "hr", "label": "Menu", "theme": true},
+            {"el": "brand", "variant": "name"},
+            {"el": "bell"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3 text-xs text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "HR · leave requests, balances and bank holidays"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "EMPLOYEE|MANAGER|HR|ADMIN", "page": "notifications"}, "account": {
+      "signedOut": [{"label": "Sign in with Google", "page": "login", "icon": "KeyRound"}],
+      "byRole": {
+        "EMPLOYEE": [
+          {"label": "My leave", "page": "my-leave", "icon": "Palmtree"},
+          {"label": "Who is off", "page": "team-calendar", "icon": "CalendarDays"},
+          {"label": "My details", "page": "profile", "icon": "IdCard"}
+        ],
+        "MANAGER": [
+          {"label": "Approvals", "page": "approvals", "icon": "ClipboardCheck"},
+          {"label": "My leave", "page": "my-leave", "icon": "Palmtree"},
+          {"label": "Who is off", "page": "team-calendar", "icon": "CalendarDays"},
+          {"label": "My details", "page": "profile", "icon": "IdCard"}
+        ],
+        "HR": [
+          {"label": "HR dashboard", "page": "hr-dashboard", "icon": "Gauge"},
+          {"label": "All requests", "page": "leave-requests", "icon": "Files"},
+          {"label": "Who is off", "page": "team-calendar", "icon": "CalendarDays"},
+          {"label": "My details", "page": "profile", "icon": "IdCard"}
+        ],
+        "ADMIN": [
+          {"label": "HR dashboard", "page": "hr-dashboard", "icon": "Gauge"},
+          {"label": "People", "page": "employees", "icon": "Users"},
+          {"label": "Who is off", "page": "team-calendar", "icon": "CalendarDays"}
+        ]
+      }
+    }},
+    "footer": {"note": "© TimeOffTracker"},
+    "menus": {
+      "work": [
+        {"label": "Me", "items": [
+          {"label": "Overview", "page": "overview", "icon": "LayoutGrid"},
+          {"label": "My leave", "page": "my-leave", "icon": "Palmtree", "roles": "EMPLOYEE|MANAGER"},
+          {"label": "My balance", "page": "my-balance", "icon": "Scale", "roles": "EMPLOYEE|MANAGER"},
+          {"label": "Profile", "page": "profile", "icon": "IdCard"}
+        ]},
+        {"label": "Everyone", "items": [
+          {"label": "Who is off", "page": "team-calendar", "icon": "CalendarDays"},
+          {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "team": [
+        {"label": "Decide", "items": [
+          {"label": "Approvals", "page": "approvals", "icon": "ClipboardCheck", "badge": {"entity": "LeaveRequest", "states": ["PENDING"]}}
+        ]},
+        {"label": "My team", "items": [
+          {"label": "Team", "page": "team-members", "icon": "Users", "roles": "MANAGER"},
+          {"label": "Team balances", "page": "team-balances", "icon": "Scale", "roles": "MANAGER"},
+          {"label": "Team requests", "page": "team-history", "icon": "History", "roles": "MANAGER"},
+          {"label": "Who is off", "page": "team-calendar", "icon": "CalendarDays"}
+        ]}
+      ],
+      "hr": [
+        {"label": "Leave", "items": [
+          {"label": "HR dashboard", "page": "hr-dashboard", "icon": "Gauge"},
+          {"label": "All requests", "page": "leave-requests", "icon": "Files", "badge": {"entity": "LeaveRequest", "states": ["PENDING"]}},
+          {"label": "Balances", "page": "leave-balances", "icon": "Scale"},
+          {"label": "Who is off", "page": "team-calendar", "icon": "CalendarDays"}
+        ]},
+        {"label": "Company", "items": [
+          {"label": "People", "page": "employees", "icon": "Users"},
+          {"label": "Bank holidays & closures", "page": "non-working-days", "icon": "CalendarOff"}
+        ]},
+        {"label": "Reports", "items": [
+          {"label": "Monthly leave taken", "page": "report-monthly", "icon": "ChartColumn"},
+          {"label": "Allowance nearly used", "page": "report-allowance", "icon": "BatteryLow"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"LeaveRequest": {"name": "Leave request", "plural": "Leave requests", "icon": "Palmtree"}, "Employee": {"name": "Employee", "plural": "People", "icon": "Users"}, "LeaveBalance": {"name": "Balance", "plural": "Balances", "icon": "Scale"}, "NonWorkingDay": {
+        "name": "Bank holiday / closure",
+        "plural": "Bank holidays & closures",
+        "icon": "CalendarOff"
+      }},
+      "states": {"leaveRequestFlow": {
+        "PENDING": {"text": "Pending", "tone": "warning", "customerText": "Waiting for your manager", "icon": "Hourglass"},
+        "APPROVED": {"text": "Approved", "tone": "success", "customerText": "Approved", "icon": "CircleCheck"},
+        "REJECTED": {"text": "Rejected", "tone": "danger", "customerText": "Declined", "icon": "CircleX"},
+        "CANCELLED": {"text": "Cancelled", "tone": "muted", "customerText": "Cancelled", "icon": "Ban"}
+      }},
+      "enums": {
+        "LeaveRequest.leaveType": {"HOLIDAY": {"text": "Holiday", "icon": "Sun"}, "SICK": {"text": "Sick", "icon": "Thermometer"}, "UNPAID": {"text": "Unpaid", "icon": "PiggyBank"}, "OTHER": {"text": "Other", "icon": "Ellipsis"}},
+        "LeaveBalance.leaveType": {"HOLIDAY": {"text": "Holiday"}, "SICK": {"text": "Sick"}, "UNPAID": {"text": "Unpaid"}, "OTHER": {"text": "Other"}},
+        "NonWorkingDay.kind": {"BANK_HOLIDAY": {"text": "Bank holiday", "icon": "Landmark"}, "COMPANY_CLOSURE": {"text": "Company closure", "icon": "DoorClosed"}}
+      },
+      "fields": {"LeaveRequest.days": "Working days", "Employee.annualAllowance": "Annual allowance (days)", "LeaveBalance.daysHeld": "Days held (pending)", "LeaveBalance.daysRemaining": "Days remaining"}
+    },
+    "pages": [
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-[1.1fr_1fr] bg-background", "children": [
+          {"el": "section", "class": "@greenBand flex flex-col justify-between gap-12 p-8 md:p-14", "children": [
+            {"el": "brand", "variant": "name", "class": "text-primary-foreground"},
+            {"el": "div", "class": "space-y-6 max-w-lg", "children": [
+              {"el": "p", "class": "@plannerDisplay text-primary-foreground", "text": "Ask for the days. Get an answer. See who is away."},
+              {"el": "p", "class": "text-lede text-primary-foreground/80", "text": "Requests go straight to your manager, held days come off your balance at once, and the planner shows everyone who is off."}
+            ]},
+            {"el": "div", "class": "border-t border-primary-foreground/30 pt-6 grid grid-cols-3 gap-6 text-sm text-primary-foreground/80", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "font-semibold text-primary-foreground", "text": "Blank"},
+                {"el": "p", "text": "A working day"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "font-semibold text-primary-foreground", "text": "Dashed"},
+                {"el": "p", "text": "Held, waiting for a decision"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "font-semibold text-primary-foreground", "text": "Solid"},
+                {"el": "p", "text": "Approved and taken"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "flex items-center justify-center p-8 md:p-14", "children": [
+            {"el": "div", "class": "w-full max-w-sm space-y-8", "children": [
+              {"el": "use", "view": "weekStrip"},
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h1", "class": "@plannerHeading", "text": "Sign in"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Use your work email. It has to match your record in People; if it doesn't, ask HR."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "space-y-4", "children": [
+                {"el": "field", "name": "email", "label": "Work email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "w-full", "text": "Sign in", "pendingText": "Signing in…"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "overview", "surface": "work", "path": "/app", "title": "Overview", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-col md:flex-row md:items-end md:justify-between gap-4 pt-8", "children": [
+          {"el": "pageHeader", "title": "Your leave at a glance", "lead": "What you have left, what is waiting, and who is away this week."},
+          {"el": "use", "view": "weekStrip"}
+        ]},
+        {"el": "figures", "variant": "ruled", "class": "mt-6", "items": [
+          {"label": "Pending requests", "entity": "LeaveRequest", "state": ["PENDING"], "to": "my-leave"},
+          {"label": "Approved in the last 30 days", "entity": "LeaveRequest", "state": ["APPROVED"], "period": "30d"},
+          {"label": "Bank holidays & closures on the list", "entity": "NonWorkingDay", "to": "team-calendar"}
+        ]},
+        {"el": "div", "roles": "MANAGER", "class": "@paleBand mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4", "children": [
+          {"el": "stat", "source": {"entity": "LeaveRequest", "filter": {"state": ["PENDING"]}}, "class": "@daysFigure text-title"},
+          {"el": "p", "class": "text-sm", "text": "pending requests in your team, waiting for a decision."},
+          {"el": "a", "to": "approvals", "class": "@textLink text-sm ml-auto", "text": "Open approvals"}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 md:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "class": "space-y-10", "children": [
+            {"el": "section", "roles": "EMPLOYEE|MANAGER", "children": [
+              {"el": "h2", "class": "@plannerHeading", "text": "Your Holiday"},
+              {
+                "el": "each",
+                "source": {"entity": "LeaveBalance", "filter": {"where": {"leaveType": "HOLIDAY"}}, "sort": "year:desc", "limit": 1},
+                "as": "b",
+                "tag": "div",
+                "class": "mt-4",
+                "empty": [
+                  {"el": "emptyState", "icon": "Scale", "title": "No Holiday balance set up yet", "text": "HR sets up each year's allowance. Ask them if yours is missing.", "variant": "dashed"}
+                ],
+                "children": [
+                  {"el": "div", "class": "flex items-baseline gap-3", "children": [
+                    {"el": "span", "class": "@plannerDisplay tabular-nums", "text": "{$b.daysRemaining}"},
+                    {"el": "span", "class": "text-muted-foreground", "text": "days of Holiday left in {$b.year}"}
+                  ]},
+                  {"el": "meter", "value": "$b.daysTaken", "max": "$b.allowance", "label": "Taken so far", "class": "mt-4 max-w-md"},
+                  {"el": "p", "class": "mt-3 text-sm text-muted-foreground tabular-nums", "text": "{$b.daysTaken} taken · {$b.daysHeld} held for pending requests · {$b.allowance} allowance"},
+                  {"el": "a", "to": "my-balance", "class": "@textLink text-sm mt-3 inline-block", "text": "See every leave type"}
+                ]
+              }
+            ]},
+            {"el": "section", "roles": "EMPLOYEE|MANAGER", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "h2", "class": "@plannerHeading", "text": "Waiting for your manager"},
+                {"el": "a", "to": "request-leave", "class": "@textLink text-sm", "text": "Request leave"}
+              ]},
+              {
+                "el": "each",
+                "source": {"entity": "LeaveRequest", "filter": {"state": ["PENDING"]}, "sort": "startDate:asc", "limit": 6},
+                "as": "r",
+                "tag": "div",
+                "class": "mt-3",
+                "empty": [
+                  {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "Nothing pending. When you send a request it waits here until your manager decides."}
+                ],
+                "children": [
+                  {"el": "a", "to": {"page": "my-request", "params": {"id": "$r.id"}}, "class": "@leaveRow hover:bg-muted px-1", "children": [
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "strong", "class": "font-medium", "text": "{$r.leaveType} · {date:$r.startDate} – {date:$r.endDate}"},
+                      {"el": "small", "class": "text-muted-foreground", "text": "{$r.reference}"}
+                    ]},
+                    {"el": "span", "class": "@heldCell px-2 py-0.5 text-sm", "text": "{plural:$r.days|# day|# days} held"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-10", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@plannerHeading", "text": "Off this week"},
+              {
+                "el": "each",
+                "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "range": {"days": 7}, "sort": "startDate:asc", "limit": 20},
+                "as": "o",
+                "tag": "div",
+                "class": "mt-3",
+                "live": 60,
+                "empty": [
+                  {"el": "p", "class": "py-2 text-sm text-muted-foreground", "text": "Nobody is off this week."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@leaveRow", "children": [
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "strong", "class": "font-medium", "text": "{$o.employee}"},
+                      {"el": "small", "class": "text-muted-foreground tabular-nums", "text": "{$o.leaveType} · {date:$o.startDate} – {date:$o.endDate}"}
+                    ]},
+                    {"el": "span", "class": "@approvedCell px-2 py-0.5 text-sm", "text": "{plural:$o.days|# day|# days}"}
+                  ]}
+                ]
+              },
+              {"el": "a", "to": "team-calendar", "class": "@textLink text-sm mt-3 inline-block", "text": "Open the full calendar"}
+            ]},
+            {"el": "section", "class": "border-t border-border pt-6", "children": [
+              {"el": "h2", "class": "text-sm font-medium text-muted-foreground", "text": "Next day off for everyone"},
+              {
+                "el": "each",
+                "source": {"entity": "NonWorkingDay", "range": {"days": 365}, "sort": "date:asc", "limit": 1},
+                "as": "d",
+                "tag": "div",
+                "class": "mt-2",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No bank holidays or closures listed for the coming year."}
+                ],
+                "children": [
+                  {"el": "p", "class": "@plannerHeading", "text": "{$d.name}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{weekday:$d.date} {date:$d.date} · {$d.kind}"}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-leave", "surface": "work", "path": "/app/my-leave", "title": "My leave", "roles": "EMPLOYEE|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My leave", "lead": "Every request you have sent, and what each leave type has left.", "actions": [{"label": "Request leave", "to": "request-leave", "icon": "CalendarPlus"}], "class": "pt-8"},
+        {
+          "el": "each",
+          "source": {"entity": "LeaveBalance", "sort": "leaveType:asc", "limit": 8},
+          "as": "b",
+          "tag": "div",
+          "class": "mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4",
+          "empty": [
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "No balances set up for you yet. HR adds them at the start of each leave year."}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "my-balance-detail", "params": {"id": "$b.id"}}, "class": "block border-l-2 border-primary pl-4 hover:bg-muted py-1", "children": [
+              {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$b.leaveType} · {$b.year}"},
+              {"el": "span", "class": "@daysFigure block text-title", "text": "{plural:$b.daysRemaining|# day|# days}"},
+              {"el": "small", "class": "block text-xs text-muted-foreground tabular-nums", "text": "{$b.allowance} allowance · {$b.daysTaken} taken · {$b.daysHeld} held"}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@plannerHeading mb-3", "text": "Requests"},
+          {"el": "block", "block": {
+            "type": "table",
+            "entity": "LeaveRequest",
+            "scope": "own",
+            "columns": ["reference", "leaveType", "startDate", "endDate", "days", "state"],
+            "tabs": [
+              {"label": "Pending", "state": ["PENDING"]},
+              {"label": "Approved", "state": ["APPROVED"]},
+              {"label": "Declined or cancelled", "state": ["REJECTED", "CANCELLED"]},
+              {"label": "All"}
+            ],
+            "facets": ["leaveType"],
+            "search": true,
+            "sort": "startDate:desc",
+            "pageSize": 20,
+            "rowLink": {"page": "my-request"},
+            "rowActions": {"transitions": ["cancel", "cancelApproved"]},
+            "empty": "No requests here. Use Request leave to send your first one."
+          }}
+        ]}
+      ]},
+      {"id": "request-leave", "surface": "work", "path": "/app/my-leave/new", "title": "Request leave", "roles": "EMPLOYEE|MANAGER", "layout": "wide", "load": {"me": {"principal": "Employee"}}, "view": [
+        {"el": "pageHeader", "title": "Request leave", "lead": "Three short steps. Your manager decides; you can cancel any time before it starts.", "back": {"to": "my-leave", "label": "My leave"}, "class": "pt-8"},
+        {"el": "div", "class": "mt-6 grid gap-10 lg:grid-cols-[1fr_17rem]", "children": [
+          {"el": "wizard", "onDone": {"to": "my-leave"}, "header": [{"el": "steps", "variant": "bar", "class": "mb-6"}], "steps": [
+            {"id": "type", "title": "Type", "children": [
+              {"el": "div", "class": "grid gap-6 md:grid-cols-[13rem_1fr] border-t border-border pt-6", "children": [
+                {"el": "div", "children": [
+                  {"el": "h2", "class": "@plannerHeading", "text": "Type of leave"},
+                  {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "Only Holiday comes out of your 25 days. Sick and Unpaid are tracked on their own."}
+                ]},
+                {"el": "div", "class": "space-y-6", "children": [
+                  {"el": "choice", "name": "leaveType", "as": "t", "class": "grid gap-2 sm:grid-cols-2", "option": {
+                    "class": "border border-border px-4 py-3 cursor-pointer hover:bg-muted aria-checked:bg-primary aria-checked:text-primary-foreground aria-checked:border-primary",
+                    "children": [{"el": "span", "class": "font-medium", "text": "{$t.label}"}]
+                  }},
+                  {"el": "button", "action": "submit", "text": "Next: dates"}
+                ]}
+              ]}
+            ]},
+            {"id": "dates", "title": "Dates", "children": [
+              {"el": "div", "class": "grid gap-6 md:grid-cols-[13rem_1fr] border-t border-border pt-6", "children": [
+                {"el": "div", "children": [
+                  {"el": "h2", "class": "@plannerHeading", "text": "When you are away"},
+                  {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "Count weekdays only. Weekends, bank holidays and closure days are never taken from your balance."}
+                ]},
+                {"el": "div", "class": "space-y-5", "children": [
+                  {"el": "div", "class": "grid gap-4 sm:grid-cols-2", "children": [
+                    {"el": "field", "name": "startDate", "label": "First day off"},
+                    {"el": "field", "name": "endDate", "label": "Last day off", "hint": "Can't be before the first day."}
+                  ]},
+                  {"el": "field", "name": "halfDay", "label": "Half day"},
+                  {"el": "field", "name": "days", "label": "Working days", "hint": "The weekdays in your dates, minus any bank holiday or closure below."},
+                  {"el": "div", "class": "@paleBand px-4 py-3", "children": [
+                    {"el": "p", "class": "text-sm font-medium", "text": "Days off for everyone, next three months"},
+                    {
+                      "el": "each",
+                      "source": {"entity": "NonWorkingDay", "range": {"days": 92}, "sort": "date:asc", "limit": 10},
+                      "as": "d",
+                      "tag": "ul",
+                      "class": "mt-2 text-sm",
+                      "empty": [
+                        {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "None in the next three months: count every weekday."}
+                      ],
+                      "children": [
+                        {"el": "li", "class": "flex justify-between border-b border-border py-1 tabular-nums", "children": [
+                          {"el": "span", "text": "{$d.name}"},
+                          {"el": "span", "class": "text-muted-foreground", "text": "{weekday:$d.date} {date:$d.date}"}
+                        ]}
+                      ]
+                    }
+                  ]},
+                  {"el": "div", "class": "flex gap-3", "children": [
+                    {"el": "button", "action": "back", "class": "border border-border px-4 py-2", "text": "Back"},
+                    {"el": "button", "action": "submit", "text": "Next: reason"}
+                  ]}
+                ]}
+              ]}
+            ]},
+            {"id": "reason", "title": "Reason", "run": {"procedure": "submitRequest"}, "children": [
+              {"el": "div", "class": "grid gap-6 md:grid-cols-[13rem_1fr] border-t border-border pt-6", "children": [
+                {"el": "div", "children": [
+                  {"el": "h2", "class": "@plannerHeading", "text": "Anything to add"},
+                  {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "Optional. Your manager sees it with the request."}
+                ]},
+                {"el": "div", "class": "space-y-5", "children": [
+                  {"el": "field", "name": "reason", "label": "Reason", "rows": 4, "placeholder": "e.g. Family wedding in Lisbon"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Sending {plural:$form.days|# working day|# working days} of {$form.leaveType}, {date:$form.startDate} to {date:$form.endDate}."},
+                  {"el": "error"},
+                  {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+                    {"el": "button", "action": "back", "class": "border border-border px-4 py-2", "text": "Back"},
+                    {"el": "button", "action": "submit", "text": "Send request", "pendingText": "Sending…"}
+                  ]},
+                  {"el": "p", "class": "text-xs text-muted-foreground", "text": "Your manager is notified as soon as you send it. Holiday days are held until they decide."}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "section", "class": "border-t-2 border-primary pt-4", "children": [
+              {"el": "h2", "class": "text-sm font-medium text-muted-foreground", "text": "Holiday left"},
+              {
+                "el": "each",
+                "source": {"entity": "LeaveBalance", "filter": {"where": {"employee": "$page.me", "leaveType": "HOLIDAY"}}, "sort": "year:desc", "limit": 1},
+                "as": "b",
+                "tag": "div",
+                "empty": [
+                  {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "No Holiday balance yet. HR sets one up for each leave year."}
+                ],
+                "children": [
+                  {"el": "p", "class": "@plannerDisplay tabular-nums", "text": "{$b.daysRemaining}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground tabular-nums", "text": "days in {$b.year} · {$b.daysHeld} already held"}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "border-t border-border pt-4 text-sm text-muted-foreground space-y-2", "children": [
+              {"el": "p", "text": "A Holiday request can't be longer than what you have left after held days."},
+              {"el": "p", "text": "It can't overlap another pending or approved request of yours."},
+              {"el": "p", "text": "You need a manager set before you can send. If you have none, HR adds one in People."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-request", "surface": "work", "path": "/app/my-leave/[id]", "title": "Leave request", "layout": "wide", "load": {"r": {"entity": "LeaveRequest", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-leave", "label": "My leave"}, "title": "{$page.r.employee}", "lead": "Dates, days, decision and history of one request", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "leaveRequestFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "leaveRequestFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "my-balance", "surface": "work", "path": "/app/balances", "title": "My balance", "roles": "EMPLOYEE|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Allowance, days taken, held and remaining for each leave type"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "LeaveBalance",
+          "search": false,
+          "sort": "periodStart:desc",
+          "rowLink": {"page": "my-balance-detail"},
+          "empty": "No balance has been set up for you this year. Ask HR to add one.",
+          "facets": ["leaveType"]
+        }}
+      ]},
+      {"id": "my-balance-detail", "surface": "work", "path": "/app/balances/[id]", "title": "Balance", "layout": "wide", "load": {"r": {"entity": "LeaveBalance", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-balance", "label": "My balance"}, "title": "{$page.r.employee}", "lead": "One year of one leave type"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "team-calendar", "surface": "work", "path": "/app/calendar", "title": "Who is off", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Who is off", "lead": "Approved leave for everyone, working days only."},
+        {
+          "el": "each",
+          "tag": "div",
+          "as": "day",
+          "groupBy": {"day": "startDate"},
+          "live": 60,
+          "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "sort": "startDate:asc", "range": {"days": 31}, "limit": 100},
+          "empty": [
+            {"el": "emptyState", "icon": "CalendarDays", "title": "Nobody is off in the coming month", "text": "Approved leave appears here."}
+          ],
+          "children": [
+            {"el": "h2", "class": "@plannerHeading mt-6", "text": "{weekday:$day.date} · {date:$day.date}"},
+            {"el": "each", "tag": "div", "source": "$day.items", "as": "r", "children": [
+              {"el": "div", "class": "@leaveRow", "children": [
+                {"el": "span", "class": "font-medium", "text": "{$r.employee}"},
+                {"el": "span", "class": "@dayTag", "text": "{$r.leaveType} · {date:$r.startDate} – {date:$r.endDate} · {plural:$r.days|# day|# days}"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@plannerHeading", "text": "Bank holidays and closures"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-3", "text": "These days are never counted against anyone's balance."},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "NonWorkingDay", "sort": "date:asc", "range": {"days": 365}, "limit": 20},
+            "as": "d",
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarOff", "title": "No bank holidays in the next year", "text": "HR adds them under Bank holidays & closures."}
+            ],
+            "children": [
+              {"el": "div", "class": "@leaveRow", "children": [
+                {"el": "span", "class": "font-medium", "text": "{$d.name}"},
+                {"el": "span", "class": "@dayTag", "text": "{$d.kind} · {date:$d.date}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "notifications", "surface": "work", "path": "/app/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "profile", "surface": "work", "path": "/app/profile", "title": "Profile", "layout": "narrow", "load": {"me": {"principal": "Employee"}}, "view": [
+        {"el": "pageHeader", "title": "{$page.me.name}", "lead": "Your details as HR holds them. Ask HR if anything here is wrong."},
+        {"el": "facts", "record": "$page.me", "fields": ["name", "email", "jobTitle", "manager", "annualAllowance"]},
+        {"el": "div", "class": "@pendingDrop mt-8", "children": [
+          {"el": "p", "text": "You get a notification when a decision is made on your request, and managers when a request needs them. They arrive under Notifications."},
+          {"el": "a", "class": "@textLink", "to": "notifications", "text": "Open notifications"}
+        ]}
+      ]},
+      {"id": "approvals", "surface": "team", "path": "/team/approvals", "title": "Approvals", "roles": "MANAGER|HR", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Waiting on a decision", "lead": "Oldest requests first. Approving takes the days from the person's balance; declining needs a short note and gives the held days back.", "actions": [
+          {"label": "Who is off", "to": "team-calendar", "icon": "CalendarDays", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-8", "label": "Pending requests", "children": [
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "border-t border-border",
+              "live": 30,
+              "source": {"entity": "LeaveRequest", "filter": {"state": ["PENDING"]}, "sort": "submittedAt:asc", "limit": 50},
+              "as": "r",
+              "empty": [
+                {"el": "div", "class": "py-10 flex flex-col items-start gap-4", "children": [
+                  {"el": "use", "view": "weekStrip"},
+                  {"el": "p", "class": "@plannerHeading", "text": "Nothing waiting on you."},
+                  {"el": "p", "class": "text-muted-foreground", "text": "New requests from your team land here, and you get a notification when one arrives. Meanwhile, check who is off this month."},
+                  {"el": "a", "to": "team-calendar", "class": "@textLink", "text": "Open the calendar"}
+                ]}
+              ],
+              "children": [
+                {"el": "li", "class": "border-b border-border py-5 grid gap-3 md:grid-cols-12 md:items-start", "children": [
+                  {"el": "div", "class": "md:col-span-8 flex flex-col gap-1", "children": [
+                    {"el": "a", "to": {"page": "approval", "params": {"id": "$r.id"}}, "class": "font-semibold text-foreground hover:underline underline-offset-4", "text": "{$r.employee}"},
+                    {"el": "p", "class": "text-sm text-foreground", "children": [
+                      {"el": "span", "class": "@daysFigure", "text": "{plural:$r.days|# working day|# working days}"},
+                      {"el": "span", "class": "text-muted-foreground", "text": " · {$r.leaveType} · {date:$r.startDate} – {date:$r.endDate}"}
+                    ]},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$r.reason": {"isNull": false}}, "text": "“{$r.reason}”"},
+                    {
+                      "el": "each",
+                      "source": {"entity": "LeaveBalance", "filter": {"where": {"employee": "$r.employee", "leaveType": "HOLIDAY"}}, "sort": "year:desc", "limit": 1},
+                      "as": "b",
+                      "children": [
+                        {"el": "p", "class": "text-xs text-muted-foreground tabular-nums", "text": "Holiday left after held requests: {plural:$b.daysRemaining|# day|# days} of {$b.allowance}"}
+                      ]
+                    },
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "{$r.reference} · asked {relative:$r.submittedAt}"}
+                  ]},
+                  {"el": "div", "class": "md:col-span-4 flex flex-wrap items-center gap-2 md:justify-end", "children": [
+                    {"el": "button", "roles": "MANAGER", "action": {"transition": "leaveRequestFlow.approve", "record": "$r"}, "text": "Approve", "pendingText": "Approving…"},
+                    {"el": "button", "roles": "MANAGER", "class": "@textLink", "action": {"transition": "leaveRequestFlow.reject", "record": "$r"}, "text": "Decline", "pendingText": "Declining…"},
+                    {"el": "div", "roles": "HR", "children": [{"el": "status", "value": "$r.state"}]}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "font-semibold text-foreground", "text": "Already off, next two weeks"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Approved leave, so you can see who else is away before you decide."},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "border-t border-border",
+              "live": 60,
+              "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "range": {"days": 14}, "sort": "startDate:asc", "limit": 30},
+              "as": "o",
+              "empty": [
+                {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "No one has approved leave starting in the next two weeks."}
+              ],
+              "children": [
+                {"el": "li", "class": "@leaveRow", "children": [
+                  {"el": "span", "class": "text-sm text-foreground", "text": "{$o.employee}"},
+                  {"el": "span", "class": "@dayTag tabular-nums", "text": "{date:$o.startDate} – {date:$o.endDate}"}
+                ]}
+              ]
+            },
+            {"el": "a", "to": "team-calendar", "class": "@textLink text-sm", "text": "See the whole month"}
+          ]}
+        ]}
+      ]},
+      {"id": "approval", "surface": "team", "path": "/team/approvals/[id]", "title": "Request", "roles": "MANAGER|HR|ADMIN", "layout": "wide", "load": {"r": {"entity": "LeaveRequest", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "approvals", "label": "Approvals"}, "title": "{$page.r.employee}", "lead": "Everything you need to decide on one request", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "leaveRequestFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "leaveRequestFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "team-members", "surface": "team", "path": "/team/people", "title": "My team", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The people who report to you"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Employee",
+          "search": true,
+          "rowLink": {"page": "team-member"},
+          "empty": "No one reports to you yet. HR sets managers in People."
+        }}
+      ]},
+      {"id": "team-member", "surface": "team", "path": "/team/people/[id]", "title": "Team member", "roles": "MANAGER|HR|ADMIN", "layout": "wide", "load": {"r": {"entity": "Employee", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "team-members", "label": "My team"}, "title": "{$page.r.name}", "lead": "One person on your team"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "team-balances", "surface": "team", "path": "/team/balances", "title": "Team balances", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "How much leave each person on your team has left"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "LeaveBalance",
+          "search": false,
+          "sort": "periodStart:desc",
+          "empty": "No balances for your team yet.",
+          "facets": ["leaveType"]
+        }}
+      ]},
+      {"id": "team-history", "surface": "team", "path": "/team/history", "title": "Team requests", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every request your team has made"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "LeaveRequest",
+          "search": true,
+          "sort": "startDate:desc",
+          "rowLink": {"page": "approval"},
+          "empty": "Your team has not made any requests yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Pending", "state": ["PENDING"]},
+            {"label": "Approved", "state": ["APPROVED"]},
+            {"label": "Rejected", "state": ["REJECTED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ],
+          "facets": ["leaveType"]
+        }}
+      ]},
+      {"id": "hr-dashboard", "surface": "hr", "path": "/hr", "title": "HR dashboard", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Leave this week", "lead": "Who is waiting on a decision, who is away and whose Holiday is running low.", "actions": [
+          {"label": "All requests", "to": "leave-requests", "icon": "Files", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "ruled", "class": "py-4 border-y border-border", "items": [
+          {"label": "Waiting for a manager", "entity": "LeaveRequest", "state": ["PENDING"], "to": {"page": "leave-requests"}},
+          {"label": "Requests in the last 30 days", "entity": "LeaveRequest", "period": "30d", "compare": true},
+          {"label": "Days approved, last 30 days", "entity": "LeaveRequest", "state": ["APPROVED"], "metric": "sum.days", "period": "30d"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-12 py-8", "children": [
+          {"el": "section", "class": "lg:col-span-8", "children": [
+            {"el": "h2", "class": "@plannerHeading", "text": "Requests still waiting"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-1 mb-4", "text": "Oldest first. Only the employee's own manager can decide; a reminder goes to them after three days."},
+            {
+              "el": "dataTable",
+              "variant": "lined",
+              "source": {"entity": "LeaveRequest", "filter": {"state": ["PENDING"]}, "sort": "submittedAt:asc", "limit": 10},
+              "as": "r",
+              "caption": "Pending requests",
+              "columns": [
+                {"label": "Sent", "value": "{relative:$r.submittedAt}"},
+                {"label": "Person", "value": "{$r.employee}"},
+                {"label": "Type", "value": "{$r.leaveType}", "hide": "sm"},
+                {"label": "Dates", "value": "{date:$r.startDate} – {date:$r.endDate}", "hide": "md"},
+                {"label": "Days", "value": "{$r.days}", "align": "end"}
+              ],
+              "to": {"page": "leave-request", "params": {"id": "$r.id"}},
+              "empty": "Nothing is waiting. Every request has a decision."
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-4", "children": [
+            {"el": "h2", "class": "@plannerHeading mb-3", "text": "Who is away"},
+            {"el": "calendar", "variant": "strip", "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "limit": 100}, "date": "startDate"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-4",
+              "live": 60,
+              "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "range": {"days": 7}, "sort": "startDate:asc", "limit": 10},
+              "as": "o",
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "No approved leave starts in the next seven days."}
+              ],
+              "children": [
+                {"el": "li", "class": "@leaveRow", "children": [
+                  {"el": "span", "class": "text-sm", "text": "{$o.employee}"},
+                  {"el": "span", "class": "@approvedCell px-2 py-0.5 text-xs", "text": "{day:$o.startDate} – {day:$o.endDate}"}
+                ]}
+              ]
+            },
+            {"el": "a", "class": "@textLink text-sm mt-3 inline-block", "to": "team-calendar", "text": "The whole month in Who is off"}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "chart", "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "limit": 100}, "field": "days", "date": "startDate", "by": "month", "periods": 12, "mark": "column", "format": "number", "title": "Approved leave days by month", "compare": true}
+        ]},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-2 py-8", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@plannerHeading mb-3", "text": "Fewest Holiday days left"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "LeaveBalance", "filter": {"where": {"leaveType": "HOLIDAY"}}, "sort": "daysRemaining:asc", "limit": 5},
+              "as": "b",
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "No Holiday balances set up yet. Add one under Balances."}
+              ],
+              "children": [
+                {"el": "div", "class": "border-b border-border py-3", "children": [
+                  {"el": "meter", "value": "$b.daysTaken", "max": "$b.allowance", "label": "{$b.employee}", "hint": "{$b.daysRemaining} days left, {$b.daysHeld} held", "size": "sm"}
+                ]}
+              ]
+            },
+            {"el": "a", "class": "@textLink text-sm mt-3 inline-block", "to": "report-allowance", "text": "Holiday allowance report"}
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@plannerHeading mb-3", "text": "Next days the office is shut"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "source": {"entity": "NonWorkingDay", "range": {"days": 120}, "sort": "date:asc", "limit": 5},
+              "as": "d",
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing in the next four months. Add bank holidays and closures so working days are counted right."}
+              ],
+              "children": [
+                {"el": "li", "class": "@leaveRow", "children": [
+                  {"el": "span", "class": "text-sm", "text": "{$d.name}"},
+                  {"el": "span", "class": "@dayTag", "text": "{weekday:$d.date} {date:$d.date}"}
+                ]}
+              ]
+            },
+            {"el": "a", "class": "@textLink text-sm mt-3 inline-block", "to": "non-working-days", "text": "Bank holidays & closures"}
+          ]}
+        ]}
+      ]},
+      {"id": "leave-requests", "surface": "hr", "path": "/hr/requests", "title": "All requests", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every leave request in the company"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "LeaveRequest",
+          "search": true,
+          "sort": "startDate:desc",
+          "rowLink": {"page": "leave-request"},
+          "empty": "No leave has been requested yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Pending", "state": ["PENDING"]},
+            {"label": "Approved", "state": ["APPROVED"]},
+            {"label": "Rejected", "state": ["REJECTED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ],
+          "facets": ["leaveType"]
+        }}
+      ]},
+      {"id": "leave-request", "surface": "hr", "path": "/hr/requests/[id]", "title": "Request", "roles": "HR|ADMIN", "layout": "wide", "load": {"r": {"entity": "LeaveRequest", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "leave-requests", "label": "All requests"}, "title": "{$page.r.employee}", "lead": "One request in full, with its history", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "leaveRequestFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "leaveRequestFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "employees", "surface": "hr", "path": "/hr/people", "title": "People", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who can take leave, with their manager and allowance", "actions": [{"label": "New employee", "to": "employee-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Employee",
+          "search": true,
+          "rowLink": {"page": "employee"},
+          "empty": "No employees yet. Add the first person."
+        }}
+      ]},
+      {"id": "employee", "surface": "hr", "path": "/hr/people/[id]", "title": "Employee", "roles": "HR|ADMIN", "layout": "wide", "load": {"r": {"entity": "Employee", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "employees", "label": "People"}, "title": "{$page.r.name}", "lead": "One person, their manager and allowance", "actions": [
+          {"label": "Edit", "to": {"page": "employee-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "employee-new", "surface": "hr", "path": "/hr/people/new", "title": "Add person", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "employees", "label": "People"}, "lead": "Add someone who can take leave"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add someone who can take leave"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Employee",
+              "mode": "create",
+              "fields": ["name", "email", "jobTitle", "manager", "annualAllowance"],
+              "onSuccess": {"page": "employees"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "employee-edit", "surface": "hr", "path": "/hr/people/[id]/edit", "title": "Edit person", "roles": "HR|ADMIN", "layout": "wide", "load": {"r": {"entity": "Employee", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "employees", "label": "People"}, "lead": "Change a manager, title or allowance"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change a manager, title or allowance"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Employee",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "email", "jobTitle", "manager", "annualAllowance"],
+              "onSuccess": {"page": "employees"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "leave-balances", "surface": "hr", "path": "/hr/balances", "title": "Balances", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every person's allowance, taken, held and remaining", "actions": [{"label": "New leave balance", "to": "leave-balance-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "LeaveBalance",
+          "search": false,
+          "sort": "periodStart:desc",
+          "rowLink": {"page": "leave-balance"},
+          "empty": "No balances yet. Add one per person, type and year.",
+          "facets": ["leaveType"]
+        }}
+      ]},
+      {"id": "leave-balance", "surface": "hr", "path": "/hr/balances/[id]", "title": "Balance", "roles": "HR|ADMIN", "layout": "wide", "load": {"r": {"entity": "LeaveBalance", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "leave-balances", "label": "Balances"}, "title": "{$page.r.employee}", "lead": "One person's balance for a type and year"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "leave-balance-new", "surface": "hr", "path": "/hr/balances/new", "title": "Add balance", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "leave-balances", "label": "Balances"}, "lead": "Set an allowance for a person, type and year"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set an allowance for a person, type and year"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "LeaveBalance",
+              "mode": "create",
+              "fields": ["employee", "year", "leaveType", "allowance", "periodStart", "periodEnd"],
+              "onSuccess": {"page": "leave-balances"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "non-working-days", "surface": "hr", "path": "/hr/bank-holidays", "title": "Bank holidays & closures", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Days skipped when counting working days", "actions": [{"label": "New non working day", "to": "non-working-day-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "NonWorkingDay",
+          "search": true,
+          "sort": "date:desc",
+          "empty": "No bank holidays or closures listed. Add them so leave counts correctly.",
+          "facets": ["kind"]
+        }}
+      ]},
+      {"id": "non-working-day-new", "surface": "hr", "path": "/hr/bank-holidays/new", "title": "Add day", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "non-working-days", "label": "Bank holidays & closures"}, "lead": "Add a bank holiday or closure day"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a bank holiday or closure day"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "NonWorkingDay",
+              "mode": "create",
+              "fields": ["name", "date", "kind", "notes"],
+              "onSuccess": {"page": "non-working-days"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "non-working-day-edit", "surface": "hr", "path": "/hr/bank-holidays/[id]", "title": "Edit {$page.day.name}", "roles": "HR|ADMIN", "layout": "narrow", "load": {"day": {"entity": "NonWorkingDay", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "non-working-days", "label": "Bank holidays & closures"}, "title": "{$page.day.name}", "lead": "{weekday:$page.day.date} {date:$page.day.date}. Requests that cover this day don't count it as a working day."},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-12 py-8 border-t border-border", "children": [
+          {"el": "div", "class": "md:col-span-4", "children": [
+            {"el": "h2", "class": "@plannerHeading", "text": "The day"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Its name, date and whether it is a bank holiday or a company closure. Add a note if the office is only partly shut."}
+          ]},
+          {"el": "div", "class": "md:col-span-8", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "NonWorkingDay",
+              "mode": "edit",
+              "record": "day",
+              "fields": ["name", "date", "kind", "notes"],
+              "onSuccess": {"page": "non-working-days", "toast": "Day saved"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "report-monthly", "surface": "hr", "path": "/hr/reports/monthly", "title": "Monthly leave taken", "roles": "HR|ADMIN", "layout": "wide", "query": {"from": "date"}, "view": [
+        {"el": "pageHeader", "title": "Monthly leave taken", "lead": "Approved days of leave, by month, person and leave type."},
+        {"el": "form", "class": "flex flex-wrap items-end gap-3 py-4 border-b border-border", "action": {"query": "report-monthly"}, "initial": {"from": "$query.from"}, "children": [
+          {"el": "field", "name": "from", "label": "Twelve months from"},
+          {"el": "button", "class": "@textLink text-sm pb-2", "action": "submit", "text": "Show these months"}
+        ]},
+        {"el": "div", "class": "py-8", "children": [
+          {"el": "chart", "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "limit": 100}, "field": "days", "date": "startDate", "by": "month", "periods": 12, "mark": "column", "format": "number", "title": "Days taken per month", "compare": true}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-12 items-start", "children": [
+            {"el": "div", "class": "md:col-span-4", "children": [
+              {"el": "h2", "class": "@plannerHeading", "text": "By leave type"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Sick and Unpaid days never come out of the 25 Holiday days."}
+            ]},
+            {"el": "div", "class": "md:col-span-8", "children": [
+              {"el": "chart", "type": "bars", "group": "leaveType", "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "limit": 100}, "field": "days", "format": "number", "variant": "bare", "title": "Approved days by type"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "py-8", "children": [
+          {"el": "h2", "class": "@plannerHeading mb-4", "text": "Every approved request"},
+          {
+            "el": "dataTable",
+            "variant": "lined",
+            "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "range": {"days": 366, "from": "$query.from"}, "sort": "startDate:asc", "limit": 100},
+            "as": "r",
+            "caption": "Approved leave",
+            "columns": [
+              {"label": "Month", "value": "{month:$r.startDate}"},
+              {"label": "Person", "value": "{$r.employee}"},
+              {"label": "Type", "value": "{$r.leaveType}"},
+              {"label": "Dates", "value": "{date:$r.startDate} – {date:$r.endDate}", "hide": "sm"},
+              {"label": "Days", "value": "{$r.days}", "align": "end"}
+            ],
+            "to": {"page": "leave-request", "params": {"id": "$r.id"}},
+            "empty": "No approved leave in these twelve months. Pick an earlier start date above."
+          }
+        ]}
+      ]},
+      {"id": "report-allowance", "surface": "hr", "path": "/hr/reports/allowance", "title": "Holiday allowance nearly used", "roles": "HR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Holiday allowance nearly used", "lead": "Remaining Holiday days after approved and pending requests, closest to nothing first."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-12 py-6", "children": [
+          {"el": "section", "class": "lg:col-span-7", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "LeaveBalance", "filter": {"where": {"leaveType": "HOLIDAY"}}, "sort": "daysRemaining:asc", "limit": 3},
+              "as": "t",
+              "empty": [
+                {"el": "emptyState", "icon": "Scale", "title": "No Holiday balances yet", "text": "Set up each person's Holiday balance for the year to see who is running low.", "action": {"label": "Add a balance", "to": "leave-balance-new"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "a", "class": "flex items-baseline justify-between gap-6 border-b border-border py-5 hover:bg-muted px-2", "to": {"page": "leave-balance", "params": {"id": "$t.id"}}, "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "class": "@plannerHeading", "text": "{$t.employee}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$t.daysTaken} taken · {$t.daysHeld} held · of {$t.allowance} days in {$t.year}"}
+                  ]},
+                  {"el": "span", "class": "@plannerDisplay tabular-nums", "text": "{$t.daysRemaining}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-5", "children": [
+            {"el": "use", "view": "allowanceRule"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-4", "text": "Held days are pending requests: they already count against what is left, and come back if a request is rejected or cancelled."}
+          ]}
+        ]},
+        {"el": "section", "class": "py-6", "children": [
+          {"el": "h2", "class": "@plannerHeading mb-4", "text": "Everyone's Holiday"},
+          {
+            "el": "dataTable",
+            "variant": "lined",
+            "source": {"entity": "LeaveBalance", "filter": {"where": {"leaveType": "HOLIDAY"}}, "sort": "daysRemaining:asc", "limit": 100},
+            "as": "b",
+            "caption": "Holiday balances",
+            "columns": [
+              {"label": "Person", "value": "{$b.employee}"},
+              {"label": "Year", "value": "{$b.year}", "hide": "sm"},
+              {"label": "Allowance", "value": "{$b.allowance}", "align": "end", "hide": "sm"},
+              {"label": "Taken", "value": "{$b.daysTaken}", "align": "end"},
+              {"label": "Held", "value": "{$b.daysHeld}", "align": "end"},
+              {"label": "Left", "value": "{$b.daysRemaining}", "align": "end"}
+            ],
+            "to": {"page": "leave-balance", "params": {"id": "$b.id"}},
+            "empty": "No Holiday balances yet. Add them under Balances."
+          }
+        ]}
+      ]}
+    ],
+    "views": {
+      "weekStrip": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 34, "width": 14, "height": 28, "fill": "none", "stroke": "border", "strokeWidth": 1.5},
+          {"kind": "rect", "x": 25, "y": 34, "width": 14, "height": 28, "fill": "primary", "stroke": "primary", "strokeWidth": 1.5},
+          {"kind": "rect", "x": 42, "y": 34, "width": 14, "height": 28, "fill": "primary", "stroke": "primary", "strokeWidth": 1.5},
+          {"kind": "rect", "x": 59, "y": 34, "width": 14, "height": 28, "fill": "none", "stroke": "primary", "strokeWidth": 1.5, "strokeDasharray": "3 3"},
+          {"kind": "rect", "x": 76, "y": 34, "width": 14, "height": 28, "fill": "none", "stroke": "border", "strokeWidth": 1.5}
+        ]}
+      ],
+      "allowanceRule": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 56, "x2": 88, "y2": 56, "stroke": "border", "strokeWidth": 1.5},
+          {"kind": "line", "x1": 8, "y1": 56, "x2": 52, "y2": 56, "stroke": "primary", "strokeWidth": 3},
+          {"kind": "line", "x1": 52, "y1": 56, "x2": 66, "y2": 56, "stroke": "primary", "strokeWidth": 3, "strokeDasharray": "3 3"},
+          {"kind": "line", "x1": 8, "y1": 46, "x2": 8, "y2": 66, "stroke": "foreground", "strokeWidth": 1.5},
+          {"kind": "line", "x1": 88, "y1": 46, "x2": 88, "y2": 66, "stroke": "foreground", "strokeWidth": 1.5}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-6 py-24 space-y-6", "children": [
+        {"el": "use", "view": "weekStrip"},
+        {"el": "h1", "class": "@plannerDisplay", "text": "No such day on the planner"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "This page doesn't exist or has moved. Start again from sign-in, or check who is off this week."},
+        {"el": "div", "class": "flex gap-6 text-sm", "children": [
+          {"el": "a", "to": "login", "class": "@textLink", "text": "Go to sign-in"},
+          {"el": "a", "to": "team-calendar", "class": "@textLink", "text": "See who is off"}
+        ]}
+      ]}
+    ]
+  }
+}

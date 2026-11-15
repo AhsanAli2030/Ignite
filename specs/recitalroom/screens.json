@@ -1,0 +1,1412 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Recital Room",
+      "kind": "home",
+      "about": "Public front door of the music school: warm concert-hall hero, the piano and guitar teachers, next recitals, how booking works, sign-in and join buttons"
+    },
+    {
+      "id": "public-teachers",
+      "surface": "site",
+      "path": "/teachers",
+      "title": "Our teachers",
+      "kind": "list",
+      "entity": "Teacher",
+      "about": "The school's active piano and guitar teachers with instrument and bio, filter by instrument",
+      "lead": "Meet the piano and guitar teachers who will teach you",
+      "empty": "No teachers are listed yet. Check back soon."
+    },
+    {
+      "id": "public-recitals",
+      "surface": "site",
+      "path": "/recitals",
+      "title": "Recitals",
+      "kind": "list",
+      "entity": "Recital",
+      "about": "Upcoming school concerts with date, venue and sign-up deadline; a sign-in prompt to request a place",
+      "lead": "Where our students take the stage",
+      "empty": "No recitals are scheduled yet. The next one will appear here."
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for students, parents, teachers and the owner, with one-click demo accounts and a concert-hall photo aside"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your family account",
+      "kind": "auth",
+      "about": "A parent or student registers a family account, then adds children with their instrument and level"
+    },
+    {
+      "id": "student-home",
+      "surface": "student",
+      "path": "/student",
+      "title": "Home",
+      "roles": "STUDENT",
+      "kind": "dashboard",
+      "about": "Countdown to the next recital, the next booked lesson for each child, this week's practice minutes, and practice tracks for the child's instrument and level",
+      "custom": true
+    },
+    {
+      "id": "book-lesson",
+      "surface": "student",
+      "path": "/student/book",
+      "title": "Book a lesson",
+      "roles": "STUDENT",
+      "kind": "form",
+      "entity": "Lesson",
+      "about": "Pick a child, then a day grid with one row per teacher of that child's instrument; click a free slot to book it. Booked slots disappear from the grid",
+      "lead": "Pick a child, then click a free slot to book it",
+      "empty": "No free slots on this day. Try another day.",
+      "custom": true
+    },
+    {
+      "id": "my-lessons",
+      "surface": "student",
+      "path": "/student/lessons",
+      "title": "My lessons",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Lesson",
+      "about": "Every lesson for the family's children: child, teacher, time and state; filter by child and state, open one",
+      "lead": "Every lesson booked for your children",
+      "empty": "No lessons yet. Book the first one from the grid."
+    },
+    {
+      "id": "my-lesson",
+      "surface": "student",
+      "path": "/student/lessons/[id]",
+      "title": "Lesson",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Lesson",
+      "about": "One lesson with child, teacher, time, teacher's note and state history; cancel (free with 24 hours' notice, otherwise cancel late, which still counts as taken) with a note; after a teacher cancellation shows free slots with other teachers of the same instrument to rebook",
+      "lead": "Details, notes and cancellation for this lesson",
+      "custom": true
+    },
+    {
+      "id": "my-children",
+      "surface": "student",
+      "path": "/student/children",
+      "title": "My children",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Student",
+      "about": "The students in this family with instrument, level and teacher; open one or add a child",
+      "lead": "The learners in your family",
+      "empty": "No children added yet. Add the first learner to start booking."
+    },
+    {
+      "id": "child-new",
+      "surface": "student",
+      "path": "/student/children/new",
+      "title": "Add a child",
+      "roles": "STUDENT",
+      "kind": "form",
+      "entity": "Student",
+      "about": "Add a learner with name, instrument, level, date of birth and guardian email",
+      "lead": "Tell us who is learning and what they play"
+    },
+    {
+      "id": "child",
+      "surface": "student",
+      "path": "/student/children/[id]",
+      "title": "Learner",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Student",
+      "about": "One child: instrument, level, teacher, guardian details; edit them",
+      "lead": "Profile of this learner"
+    },
+    {
+      "id": "child-progress",
+      "surface": "student",
+      "path": "/student/progress/[id]",
+      "title": "Practice:",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Student",
+      "about": "For one child: a GitHub-style heatmap of days practised this year (a day lights up with at least one minute logged) and a chart of practice minutes per week",
+      "lead": "Every day practised, week by week",
+      "custom": true
+    },
+    {
+      "id": "my-practice-log",
+      "surface": "student",
+      "path": "/student/practice",
+      "title": "My practice log",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "PracticeLog",
+      "about": "Practice entries per day with minutes and how recorded (track played or added by hand), filter by child; button to add minutes by hand",
+      "lead": "Every minute practised at home",
+      "empty": "Nothing logged yet. Play a track or add minutes by hand."
+    },
+    {
+      "id": "practice-log-new",
+      "surface": "student",
+      "path": "/student/practice/new",
+      "title": "Add practice minutes",
+      "roles": "STUDENT",
+      "kind": "form",
+      "entity": "PracticeLog",
+      "about": "Add minutes practised away from the app: child, date, minutes and a note",
+      "lead": "Practised without the app? Add it by hand"
+    },
+    {
+      "id": "student-tracks",
+      "surface": "student",
+      "path": "/student/tracks",
+      "title": "Practice tracks",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "PracticeTrack",
+      "about": "A playlist of backing tracks for the child's instrument and level with play, next and previous buttons; playing logs the minutes to the child's practice log",
+      "lead": "Play along at home",
+      "empty": "No tracks for this instrument and level yet.",
+      "custom": true
+    },
+    {
+      "id": "student-videos",
+      "surface": "student",
+      "path": "/student/videos",
+      "title": "Lesson videos",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "LessonVideo",
+      "about": "Short teacher videos for the child's instrument and level; filter by level and teacher and watch in the app",
+      "lead": "Short videos from your teachers",
+      "empty": "No videos for this instrument and level yet."
+    },
+    {
+      "id": "student-recitals",
+      "surface": "student",
+      "path": "/student/recitals",
+      "title": "Recitals",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Recital",
+      "about": "Upcoming recitals with venue, date and sign-up deadline; open one to request a place for a child",
+      "lead": "Concerts you can perform at",
+      "empty": "No upcoming recitals. We will tell you when one is announced."
+    },
+    {
+      "id": "student-recital",
+      "surface": "student",
+      "path": "/student/recitals/[id]",
+      "title": "Recital",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Recital",
+      "about": "One recital: date, venue, deadline and the programme of confirmed performers; request a place for a child with a piece title until sign-up closes",
+      "lead": "Programme and sign-up for this concert",
+      "custom": true
+    },
+    {
+      "id": "my-entries",
+      "surface": "student",
+      "path": "/student/entries",
+      "title": "My recital entries",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "RecitalEntry",
+      "about": "The children's recital sign-ups with piece and status (requested, confirmed, withdrawn); withdraw an entry",
+      "lead": "Where your children are performing",
+      "empty": "No recital entries yet. Open a recital to request a place."
+    },
+    {
+      "id": "setlist",
+      "surface": "student",
+      "path": "/student/setlist",
+      "title": "My setlist",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "RecitalEntry",
+      "about": "Drag a child's own recital pieces into the order to perform them; the order is saved in position",
+      "lead": "Drag your pieces into performing order",
+      "custom": true
+    },
+    {
+      "id": "student-inbox",
+      "surface": "student",
+      "path": "/student/notifications",
+      "title": "Notifications",
+      "roles": "STUDENT",
+      "kind": "inbox",
+      "about": "Messages about cancelled lessons with a rebook link and confirmed recital places"
+    },
+    {
+      "id": "student-settings",
+      "surface": "student",
+      "path": "/student/settings",
+      "title": "Settings",
+      "roles": "STUDENT",
+      "kind": "settings",
+      "about": "Family contact details, email notification choices and password",
+      "lead": "Your family account and how we reach you"
+    },
+    {
+      "id": "schedule",
+      "surface": "staff",
+      "path": "/staff",
+      "title": "Schedule",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "dashboard",
+      "about": "The day grid with one row per teacher (teachers see their own row) showing lessons and free slots; mark a lesson completed, no-show or cancelled for teacher unavailable; KPIs for today's lessons, free slots and requested recital places",
+      "lead": "Every teacher's day in one place",
+      "custom": true
+    },
+    {
+      "id": "staff-lessons",
+      "surface": "staff",
+      "path": "/staff/lessons",
+      "title": "Lessons",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "list",
+      "entity": "Lesson",
+      "about": "All lessons (a teacher sees their own): student, teacher, time and state; filter by state, teacher and date, search by student or reference",
+      "lead": "Every lesson booked, taught or cancelled",
+      "empty": "No lessons booked yet. They appear here when students book from the grid."
+    },
+    {
+      "id": "staff-lesson",
+      "surface": "staff",
+      "path": "/staff/lessons/[id]",
+      "title": "Lesson",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "record",
+      "entity": "Lesson",
+      "about": "One lesson with student, teacher, time, notes and state timeline; mark completed, no-show, cancel or cancel because the teacher is unavailable (needs a note)",
+      "lead": "Run this lesson and record what happened"
+    },
+    {
+      "id": "staff-availability",
+      "surface": "staff",
+      "path": "/staff/availability",
+      "title": "My availability",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "list",
+      "entity": "Availability",
+      "about": "Open bookable slots with teacher, start, length and whether booked or closed; edit or remove free ones",
+      "lead": "The slots students can book",
+      "empty": "No slots open. Open some so students can book you."
+    },
+    {
+      "id": "availability-new",
+      "surface": "staff",
+      "path": "/staff/availability/new",
+      "title": "Open a slot",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "form",
+      "entity": "Availability",
+      "about": "Open a bookable slot with teacher, start and length; overlapping slots or lessons are refused",
+      "lead": "Choose when you can teach"
+    },
+    {
+      "id": "availability-edit",
+      "surface": "staff",
+      "path": "/staff/availability/[id]",
+      "title": "Slot",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "record",
+      "entity": "Availability",
+      "about": "One slot: teacher, time, length, booked or closed; change the time or remove it while free",
+      "lead": "Adjust or remove this slot"
+    },
+    {
+      "id": "staff-students",
+      "surface": "staff",
+      "path": "/staff/students",
+      "title": "Students",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "list",
+      "entity": "Student",
+      "about": "All students (a teacher sees their own) with instrument, level, teacher and guardian; search and filter by instrument and level",
+      "lead": "Everyone learning at the school",
+      "empty": "No students yet. They appear when families sign up."
+    },
+    {
+      "id": "staff-student",
+      "surface": "staff",
+      "path": "/staff/students/[id]",
+      "title": "Student",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "record",
+      "entity": "Student",
+      "about": "One student: instrument, level, guardian and phone, assigned teacher; edit details",
+      "lead": "Profile of this student"
+    },
+    {
+      "id": "staff-teachers",
+      "surface": "staff",
+      "path": "/staff/teachers",
+      "title": "Teachers",
+      "roles": "ADMIN|OWNER",
+      "kind": "list",
+      "entity": "Teacher",
+      "about": "All teachers with instrument, email and whether active; open one to see availability",
+      "lead": "The people who teach at the school",
+      "empty": "No teachers yet. Add the first one."
+    },
+    {
+      "id": "teacher-new",
+      "surface": "staff",
+      "path": "/staff/teachers/new",
+      "title": "Add a teacher",
+      "roles": "ADMIN|OWNER",
+      "kind": "form",
+      "entity": "Teacher",
+      "about": "Add a piano or guitar teacher with name, email, bio and active flag",
+      "lead": "Bring a new teacher onto the schedule"
+    },
+    {
+      "id": "staff-teacher",
+      "surface": "staff",
+      "path": "/staff/teachers/[id]",
+      "title": "Teacher",
+      "roles": "ADMIN|OWNER",
+      "kind": "record",
+      "entity": "Teacher",
+      "about": "One teacher: bio, instrument, active flag; edit or deactivate",
+      "lead": "Details for this teacher"
+    },
+    {
+      "id": "staff-tracks",
+      "surface": "staff",
+      "path": "/staff/tracks",
+      "title": "Practice tracks",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "list",
+      "entity": "PracticeTrack",
+      "about": "All practice tracks with instrument, level and audio; search and filter, add and edit",
+      "lead": "The backing tracks students play at home",
+      "empty": "No tracks yet. Add one for students to play along."
+    },
+    {
+      "id": "track-new",
+      "surface": "staff",
+      "path": "/staff/tracks/new",
+      "title": "Add a track",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "form",
+      "entity": "PracticeTrack",
+      "about": "Add a practice track with title, instrument, level, audio link and notes",
+      "lead": "Share a new backing track"
+    },
+    {
+      "id": "staff-track",
+      "surface": "staff",
+      "path": "/staff/tracks/[id]",
+      "title": "Track",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "record",
+      "entity": "PracticeTrack",
+      "about": "One track with audio player and notes; edit or delete",
+      "lead": "Edit this practice track"
+    },
+    {
+      "id": "staff-recitals",
+      "surface": "staff",
+      "path": "/staff/recitals",
+      "title": "Recitals",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "list",
+      "entity": "Recital",
+      "about": "Recitals with date, venue, deadline, maximum and confirmed performers",
+      "lead": "The school's concerts",
+      "empty": "No recitals planned. Create the next concert."
+    },
+    {
+      "id": "recital-new",
+      "surface": "staff",
+      "path": "/staff/recitals/new",
+      "title": "Plan a recital",
+      "roles": "ADMIN|OWNER",
+      "kind": "form",
+      "entity": "Recital",
+      "about": "Create a recital with title, date, venue, sign-up deadline and maximum performers (default 20)",
+      "lead": "Set up the next concert"
+    },
+    {
+      "id": "staff-recital",
+      "surface": "staff",
+      "path": "/staff/recitals/[id]",
+      "title": "Recital",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "record",
+      "entity": "Recital",
+      "about": "One recital with confirmed count against the maximum, the programme of confirmed entries in running order and the requested entries to confirm",
+      "lead": "Programme and sign-ups for this concert",
+      "custom": true
+    },
+    {
+      "id": "staff-entries",
+      "surface": "staff",
+      "path": "/staff/entries",
+      "title": "Recital entries",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "list",
+      "entity": "RecitalEntry",
+      "about": "Sign-ups per recital with student, piece, order and state; filter by recital and state; confirm or withdraw",
+      "lead": "Who wants to perform, and who is confirmed",
+      "empty": "No sign-ups yet. Requests appear when students ask for a place."
+    },
+    {
+      "id": "staff-entry",
+      "surface": "staff",
+      "path": "/staff/entries/[id]",
+      "title": "Recital entry",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "record",
+      "entity": "RecitalEntry",
+      "about": "One entry with student, recital, piece, position and state timeline; confirm (blocked when the recital is full) or withdraw",
+      "lead": "Confirm or withdraw this place"
+    },
+    {
+      "id": "staff-videos",
+      "surface": "staff",
+      "path": "/staff/videos",
+      "title": "Lesson videos",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "list",
+      "entity": "LessonVideo",
+      "about": "Lesson videos with teacher, instrument and level; teachers edit their own",
+      "lead": "Videos students watch between lessons",
+      "empty": "No videos yet. Post a short lesson video."
+    },
+    {
+      "id": "video-new",
+      "surface": "staff",
+      "path": "/staff/videos/new",
+      "title": "Post a video",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "form",
+      "entity": "LessonVideo",
+      "about": "Post a lesson video with title, teacher, instrument, level, link and description",
+      "lead": "Share a short lesson"
+    },
+    {
+      "id": "staff-video",
+      "surface": "staff",
+      "path": "/staff/videos/[id]",
+      "title": "Video",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "record",
+      "entity": "LessonVideo",
+      "about": "One video with player and description; edit or delete",
+      "lead": "Edit this lesson video"
+    },
+    {
+      "id": "staff-practice-logs",
+      "surface": "staff",
+      "path": "/staff/practice",
+      "title": "Practice logs",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "list",
+      "entity": "PracticeLog",
+      "about": "Practice entries of students (a teacher sees their own) with date, minutes and source; filter by student and source",
+      "lead": "What students practised at home",
+      "empty": "No practice logged yet."
+    },
+    {
+      "id": "staff-progress",
+      "surface": "staff",
+      "path": "/staff/progress/[id]",
+      "title": "Practice:",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "record",
+      "entity": "Student",
+      "about": "For one student: heatmap of days practised this year and chart of practice minutes per week",
+      "lead": "How steadily this student practises",
+      "custom": true
+    },
+    {
+      "id": "practice-report",
+      "surface": "staff",
+      "path": "/staff/reports",
+      "title": "Practice report",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "dashboard",
+      "about": "Practice minutes per week per student and days practised this year, with a chart and a table of students; teachers see their own students",
+      "lead": "Who is practising and who is not",
+      "custom": true
+    },
+    {
+      "id": "staff-inbox",
+      "surface": "staff",
+      "path": "/staff/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "inbox",
+      "about": "Late cancellations by students and new recital place requests"
+    },
+    {
+      "id": "staff-settings",
+      "surface": "staff",
+      "path": "/staff/settings",
+      "title": "Settings",
+      "roles": "ADMIN|OWNER|TEACHER",
+      "kind": "settings",
+      "about": "Your profile, notification choices and password",
+      "lead": "Your account and how we reach you"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "student": {
+      "layout": "account",
+      "access": "STUDENT",
+      "basePath": "/student",
+      "home": "student-home",
+      "menu": "student"
+    },
+    "staff": {
+      "layout": "console",
+      "access": "ADMIN|OWNER|TEACHER",
+      "basePath": "/staff",
+      "home": "schedule",
+      "menu": "staff"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Teachers",
+        "page": "public-teachers"
+      },
+      {
+        "label": "Recitals",
+        "page": "public-recitals"
+      }
+    ],
+    "notifications": {
+      "roles": "STUDENT",
+      "page": "student-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Music"
+        }
+      ],
+      "byRole": {
+        "STUDENT": [
+          {
+            "label": "Home",
+            "page": "student-home",
+            "icon": "House"
+          },
+          {
+            "label": "My lessons",
+            "page": "my-lessons",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Practice progress",
+            "page": "my-practice-log",
+            "icon": "Flame"
+          },
+          {
+            "label": "My children",
+            "page": "my-children",
+            "icon": "Users"
+          },
+          {
+            "label": "Settings",
+            "page": "student-settings",
+            "icon": "Settings"
+          }
+        ],
+        "TEACHER": [
+          {
+            "label": "My day",
+            "page": "schedule",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My slots",
+            "page": "staff-availability",
+            "icon": "Clock"
+          },
+          {
+            "label": "My students",
+            "page": "staff-students",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "Settings",
+            "page": "staff-settings",
+            "icon": "Settings"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "School schedule",
+            "page": "schedule",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Teachers",
+            "page": "staff-teachers",
+            "icon": "Piano"
+          },
+          {
+            "label": "Practice report",
+            "page": "practice-report",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Settings",
+            "page": "staff-settings",
+            "icon": "Settings"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "School schedule",
+            "page": "schedule",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Teachers",
+            "page": "staff-teachers",
+            "icon": "Piano"
+          },
+          {
+            "label": "Settings",
+            "page": "staff-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Recital Room music school",
+    "about": "Piano and guitar lessons, home practice and recitals.",
+    "columns": [
+      {
+        "title": "The school",
+        "links": [
+          {
+            "label": "Our teachers",
+            "page": "public-teachers"
+          },
+          {
+            "label": "Recitals",
+            "page": "public-recitals"
+          }
+        ]
+      },
+      {
+        "title": "Join us",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Create an account",
+            "page": "join"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "student": [
+      {
+        "label": "Lessons",
+        "items": [
+          {
+            "label": "Home",
+            "page": "student-home",
+            "icon": "House"
+          },
+          {
+            "label": "Book a lesson",
+            "page": "book-lesson",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My lessons",
+            "page": "my-lessons",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "My children",
+            "page": "my-children",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Practice",
+        "items": [
+          {
+            "label": "Practice tracks",
+            "page": "student-tracks",
+            "icon": "Headphones"
+          },
+          {
+            "label": "Lesson videos",
+            "page": "student-videos",
+            "icon": "PlayCircle"
+          },
+          {
+            "label": "My practice log",
+            "page": "my-practice-log",
+            "icon": "NotebookPen"
+          }
+        ]
+      },
+      {
+        "label": "Recitals",
+        "items": [
+          {
+            "label": "Recitals",
+            "page": "student-recitals",
+            "icon": "Theater"
+          },
+          {
+            "label": "My recital entries",
+            "page": "my-entries",
+            "icon": "Ticket"
+          },
+          {
+            "label": "My setlist",
+            "page": "setlist",
+            "icon": "ListOrdered"
+          }
+        ]
+      },
+      {
+        "label": "Account",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "student-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "staff": [
+      {
+        "label": "Teaching",
+        "items": [
+          {
+            "label": "Schedule",
+            "page": "schedule",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Lessons",
+            "page": "staff-lessons",
+            "icon": "CalendarCheck",
+            "badge": {
+              "entity": "Lesson",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "My availability",
+            "page": "staff-availability",
+            "icon": "Clock"
+          },
+          {
+            "label": "Students",
+            "page": "staff-students",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "Teachers",
+            "page": "staff-teachers",
+            "icon": "Piano",
+            "roles": "ADMIN|OWNER"
+          }
+        ]
+      },
+      {
+        "label": "Recitals",
+        "items": [
+          {
+            "label": "Recitals",
+            "page": "staff-recitals",
+            "icon": "Theater"
+          },
+          {
+            "label": "Recital entries",
+            "page": "staff-entries",
+            "icon": "Ticket",
+            "badge": {
+              "entity": "RecitalEntry",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Practice",
+        "items": [
+          {
+            "label": "Practice tracks",
+            "page": "staff-tracks",
+            "icon": "Headphones"
+          },
+          {
+            "label": "Lesson videos",
+            "page": "staff-videos",
+            "icon": "Video"
+          },
+          {
+            "label": "Practice logs",
+            "page": "staff-practice-logs",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Practice report",
+            "page": "practice-report",
+            "icon": "ChartColumn"
+          }
+        ]
+      },
+      {
+        "label": "Account",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "staff-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Teacher": {
+        "name": "Teacher",
+        "plural": "Teachers",
+        "icon": "Piano"
+      },
+      "Family": {
+        "name": "Family",
+        "plural": "Families",
+        "icon": "House"
+      },
+      "Student": {
+        "name": "Student",
+        "plural": "Students",
+        "icon": "GraduationCap"
+      },
+      "PracticeTrack": {
+        "name": "Practice track",
+        "plural": "Practice tracks",
+        "icon": "Headphones"
+      },
+      "Recital": {
+        "name": "Recital",
+        "plural": "Recitals",
+        "icon": "Theater"
+      },
+      "LessonVideo": {
+        "name": "Lesson video",
+        "plural": "Lesson videos",
+        "icon": "PlayCircle"
+      },
+      "Availability": {
+        "name": "Slot",
+        "plural": "Availability",
+        "icon": "Clock"
+      },
+      "PracticeLog": {
+        "name": "Practice entry",
+        "plural": "Practice log",
+        "icon": "NotebookPen"
+      },
+      "RecitalEntry": {
+        "name": "Recital entry",
+        "plural": "Recital entries",
+        "icon": "Ticket"
+      },
+      "Lesson": {
+        "name": "Lesson",
+        "plural": "Lessons",
+        "icon": "CalendarCheck"
+      }
+    },
+    "states": {
+      "lessonFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled (free)",
+          "tone": "muted",
+          "icon": "CalendarX"
+        },
+        "LATE_CANCELLED": {
+          "text": "Cancelled late",
+          "tone": "warning",
+          "customerText": "Cancelled late, counts as taken",
+          "icon": "CalendarClock"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      },
+      "recitalEntryFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "muted",
+          "icon": "Undo2"
+        }
+      }
+    },
+    "enums": {
+      "Teacher.instrument": {
+        "PIANO": {
+          "text": "Piano",
+          "icon": "Piano"
+        },
+        "GUITAR": {
+          "text": "Guitar",
+          "icon": "Guitar"
+        }
+      },
+      "Student.instrument": {
+        "PIANO": {
+          "text": "Piano",
+          "icon": "Piano"
+        },
+        "GUITAR": {
+          "text": "Guitar",
+          "icon": "Guitar"
+        }
+      },
+      "PracticeTrack.instrument": {
+        "PIANO": {
+          "text": "Piano",
+          "icon": "Piano"
+        },
+        "GUITAR": {
+          "text": "Guitar",
+          "icon": "Guitar"
+        }
+      },
+      "LessonVideo.instrument": {
+        "PIANO": {
+          "text": "Piano",
+          "icon": "Piano"
+        },
+        "GUITAR": {
+          "text": "Guitar",
+          "icon": "Guitar"
+        }
+      },
+      "Student.level": {
+        "BEGINNER": {
+          "text": "Beginner"
+        },
+        "INTERMEDIATE": {
+          "text": "Intermediate"
+        },
+        "ADVANCED": {
+          "text": "Advanced"
+        }
+      },
+      "PracticeTrack.level": {
+        "BEGINNER": {
+          "text": "Beginner"
+        },
+        "INTERMEDIATE": {
+          "text": "Intermediate"
+        },
+        "ADVANCED": {
+          "text": "Advanced"
+        }
+      },
+      "LessonVideo.level": {
+        "BEGINNER": {
+          "text": "Beginner"
+        },
+        "INTERMEDIATE": {
+          "text": "Intermediate"
+        },
+        "ADVANCED": {
+          "text": "Advanced"
+        }
+      },
+      "PracticeLog.source": {
+        "TRACK_PLAYED": {
+          "text": "Track played",
+          "icon": "Play"
+        },
+        "ADDED_BY_HAND": {
+          "text": "Added by hand",
+          "icon": "PenLine"
+        }
+      }
+    },
+    "fields": {
+      "Availability.durationMinutes": "Length (minutes)",
+      "Recital.maxPerformers": "Maximum performers",
+      "Recital.confirmedCount": "Confirmed performers",
+      "RecitalEntry.position": "Order in setlist",
+      "PracticeLog.minutes": "Minutes practised"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "STUDENT": "student-home",
+      "OWNER": "schedule",
+      "TEACHER": "schedule",
+      "ADMIN": "schedule",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Teacher": {
+      "api": {
+        "list": "ADMIN|OWNER|TEACHER|STUDENT",
+        "detail": "ADMIN|OWNER|TEACHER|STUDENT",
+        "create": "ADMIN|OWNER",
+        "update": "ADMIN|OWNER",
+        "delete": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "instrument",
+          "email",
+          "active"
+        ],
+        "form": [
+          "name",
+          "instrument",
+          "email",
+          "bio",
+          "active"
+        ],
+        "search": [
+          "name",
+          "email"
+        ],
+        "public": [
+          "name",
+          "instrument",
+          "bio"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Family": {
+      "api": {
+        "list": "ADMIN|OWNER|STUDENT",
+        "detail": "ADMIN|OWNER|STUDENT",
+        "create": "ADMIN|OWNER|STUDENT",
+        "update": "ADMIN|OWNER|STUDENT",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "user",
+          "name",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      }
+    },
+    "Student": {
+      "api": {
+        "list": "ADMIN|OWNER|TEACHER|STUDENT",
+        "detail": "ADMIN|OWNER|TEACHER|STUDENT",
+        "create": "ADMIN|OWNER|STUDENT",
+        "update": "ADMIN|OWNER|TEACHER|STUDENT",
+        "delete": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "instrument",
+          "level",
+          "teacher",
+          "guardianEmail"
+        ],
+        "form": [
+          "family",
+          "name",
+          "instrument",
+          "level",
+          "dateOfBirth",
+          "guardianEmail",
+          "phone"
+        ],
+        "search": [
+          "name",
+          "guardianEmail"
+        ]
+      }
+    },
+    "PracticeTrack": {
+      "api": {
+        "list": "ADMIN|OWNER|TEACHER|STUDENT",
+        "detail": "ADMIN|OWNER|TEACHER|STUDENT",
+        "create": "ADMIN|OWNER|TEACHER",
+        "update": "ADMIN|OWNER|TEACHER",
+        "delete": "ADMIN|OWNER|TEACHER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "instrument",
+          "level",
+          "durationSeconds"
+        ],
+        "form": [
+          "title",
+          "instrument",
+          "level",
+          "audioUrl",
+          "durationSeconds",
+          "notes"
+        ],
+        "search": [
+          "title"
+        ]
+      }
+    },
+    "Recital": {
+      "api": {
+        "list": "ADMIN|OWNER|TEACHER|STUDENT",
+        "detail": "ADMIN|OWNER|TEACHER|STUDENT",
+        "create": "ADMIN|OWNER",
+        "update": "ADMIN|OWNER",
+        "delete": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "startsAt",
+          "venue",
+          "signupDeadline",
+          "maxPerformers",
+          "confirmedCount"
+        ],
+        "form": [
+          "title",
+          "startsAt",
+          "venue",
+          "signupDeadline",
+          "maxPerformers"
+        ],
+        "search": [
+          "title",
+          "venue"
+        ],
+        "dateField": "startsAt",
+        "public": [
+          "title",
+          "startsAt",
+          "venue",
+          "signupDeadline",
+          "maxPerformers"
+        ]
+      }
+    },
+    "LessonVideo": {
+      "api": {
+        "list": "ADMIN|OWNER|TEACHER|STUDENT",
+        "detail": "ADMIN|OWNER|TEACHER|STUDENT",
+        "create": "ADMIN|OWNER|TEACHER",
+        "update": "ADMIN|OWNER|TEACHER",
+        "delete": "ADMIN|OWNER|TEACHER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "teacher",
+          "instrument",
+          "level"
+        ],
+        "form": [
+          "title",
+          "teacher",
+          "instrument",
+          "level",
+          "videoUrl",
+          "description"
+        ],
+        "search": [
+          "title"
+        ]
+      }
+    },
+    "Availability": {
+      "api": {
+        "list": "ADMIN|OWNER|TEACHER|STUDENT",
+        "detail": "ADMIN|OWNER|TEACHER|STUDENT",
+        "create": "ADMIN|OWNER|TEACHER",
+        "update": "ADMIN|OWNER|TEACHER",
+        "delete": "ADMIN|OWNER|TEACHER"
+      },
+      "ui": {
+        "list": [
+          "teacher",
+          "startsAt",
+          "durationMinutes",
+          "booked",
+          "closed"
+        ],
+        "form": [
+          "teacher",
+          "startsAt",
+          "durationMinutes"
+        ],
+        "search": [],
+        "dateField": "startsAt"
+      }
+    },
+    "PracticeLog": {
+      "api": {
+        "list": "ADMIN|OWNER|TEACHER|STUDENT",
+        "detail": "ADMIN|OWNER|TEACHER|STUDENT",
+        "create": "ADMIN|OWNER|STUDENT",
+        "update": "ADMIN|OWNER|STUDENT",
+        "delete": "ADMIN|OWNER|STUDENT"
+      },
+      "ui": {
+        "list": [
+          "practiceDate",
+          "student",
+          "minutes",
+          "source",
+          "track"
+        ],
+        "form": [
+          "student",
+          "practiceDate",
+          "minutes",
+          "note"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "practiceDate"
+      }
+    },
+    "RecitalEntry": {
+      "api": {
+        "list": "ADMIN|OWNER|TEACHER|STUDENT",
+        "detail": "ADMIN|OWNER|TEACHER|STUDENT",
+        "create": "ADMIN|OWNER|STUDENT",
+        "update": "ADMIN|OWNER|TEACHER|STUDENT",
+        "delete": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "recital",
+          "student",
+          "pieceTitle",
+          "position"
+        ],
+        "form": [
+          "recital",
+          "student",
+          "pieceTitle",
+          "position"
+        ],
+        "search": [
+          "pieceTitle"
+        ]
+      }
+    },
+    "Lesson": {
+      "api": {
+        "list": "ADMIN|OWNER|TEACHER|STUDENT",
+        "detail": "ADMIN|OWNER|TEACHER|STUDENT",
+        "create": "ADMIN|OWNER|STUDENT",
+        "update": "ADMIN|OWNER|TEACHER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "student",
+          "teacher",
+          "startsAt",
+          "durationMinutes"
+        ],
+        "form": [
+          "student",
+          "teacher",
+          "availability",
+          "startsAt",
+          "durationMinutes",
+          "note"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startsAt"
+      }
+    }
+  }
+}

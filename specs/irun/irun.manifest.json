@@ -1,0 +1,1378 @@
+{
+  "version": 2,
+  "app": {"name": "irun", "title": "I Run", "description": "I run a brasserie. I want to manage the floor: table layout, reservations through the evening, kitchen tickets and QR menus.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5562, "apiPort": 5563}},
+  "backend": {
+    "roles": [
+      {"name": "MANAGER", "label": "Manager", "staff": true, "description": "Runs the floor, sets the table layout, sees reports"},
+      {"name": "HOST", "label": "Host", "staff": true, "description": "Takes reservations, seats guests"},
+      {"name": "SERVER", "label": "Server", "staff": true, "description": "Takes orders at tables and sends tickets to the kitchen"},
+      {"name": "KITCHEN", "label": "Kitchen", "staff": true, "description": "Works the ticket queue"},
+      {"name": "GUEST", "label": "Guest", "staff": false, "description": "Books online and browses the menu from a table QR code; no sign-in"}
+    ],
+    "entities": [
+      {
+        "model": "DiningTable",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "seats": "int=2", "shape": {"values": ["ROUND", "SQUARE", "RECTANGLE"], "default": "SQUARE"}, "posX": "int=0", "posY": "int=0", "width": "int=80", "height": "int=80", "bookingClaims": "int=0"},
+        "invariants": [{"test": {"$row.seats": {"gte": 1}}, "message": "A table needs at least one seat"}],
+        "api": {"list": "ADMIN|MANAGER|HOST|SERVER|KITCHEN", "detail": "ADMIN|MANAGER|HOST|SERVER|KITCHEN", "create": "ADMIN|MANAGER", "update": "ADMIN|MANAGER", "delete": "ADMIN|MANAGER"},
+        "ui": {"list": ["name", "seats", "shape", "state"], "form": ["name", "seats", "shape", "width", "height", "posX", "posY"], "search": ["name"], "public": ["name", "seats", "shape", "posX", "posY", "width", "height", "state"]},
+        "publicWhere": {"state": ["FREE", "RESERVED", "SEATED", "NEEDS_CLEARING"]}
+      },
+      {
+        "model": "MenuItem",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "description": "text?", "course": {"values": ["STARTER", "MAIN", "DESSERT", "DRINK"], "default": "MAIN"}, "price": "money", "photo": "image?", "available": "boolean=false"},
+        "api": {"list": "ADMIN|MANAGER|HOST|SERVER|KITCHEN", "detail": "ADMIN|MANAGER|HOST|SERVER|KITCHEN", "create": "ADMIN|MANAGER", "update": "ADMIN|MANAGER", "delete": "ADMIN|MANAGER"},
+        "ui": {"list": ["name", "course", "price", "available"], "form": ["name", "description", "course", "price", "photo", "available"], "search": ["name"], "public": ["name", "description", "course", "price", "photo"]},
+        "publicWhere": {"available": [true]}
+      },
+      {
+        "model": "Reservation",
+        "label": ["code", "guestName"],
+        "fields": {
+          "code": "string!unique",
+          "guestName": "string",
+          "phone": "phone?",
+          "partySize": "int",
+          "time": "datetime",
+          "durationMinutes": "int=90",
+          "endsAt": "datetime?",
+          "table": {"relation": "DiningTable", "onDelete": "SetNull", "optional": true, "inverse": "reservations"},
+          "notes": "text?",
+          "cancelReason": "text?",
+          "seatedAt": "datetime?",
+          "cancelledAt": "datetime?"
+        },
+        "system": ["code", "endsAt", "seatedAt", "cancelledAt"],
+        "numbering": {"field": "code", "prefix": "RES-", "pad": 4, "start": 1},
+        "unique": [["table", "time"]],
+        "invariants": [
+          {"test": {"$row.partySize": {"gte": 1}}, "message": "Party size must be at least 1"},
+          {
+            "test": {"any": [{"$row.table": {"isNull": true}}, {"$row.table.seats": {"gte": "$row.partySize"}}]},
+            "message": "That table doesn't have enough seats"
+          }
+        ],
+        "hooks": {"afterWrite": [{"set": {"endsAt": {"shift": ["$row.time", {"minutes": "$row.durationMinutes"}]}}}]},
+        "api": {"list": "ADMIN|MANAGER|HOST|SERVER", "detail": "ADMIN|MANAGER|HOST|SERVER", "create": "ADMIN|MANAGER|HOST", "update": "ADMIN|MANAGER|HOST", "delete": "ADMIN"},
+        "ui": {"list": ["code", "guestName", "partySize", "time", "table", "state"], "form": ["guestName", "phone", "partySize", "time", "durationMinutes", "table", "notes"], "search": ["guestName", "code", "phone"], "dateField": "time"}
+      },
+      {
+        "model": "KitchenTicket",
+        "label": ["number"],
+        "fields": {"number": "string!unique", "table": {"relation": "DiningTable", "onDelete": "Restrict", "inverse": "tickets"}, "items": "text?", "orderedAt": "datetime=now", "notes": "text?", "readyAt": "datetime?"},
+        "system": ["number", "orderedAt"],
+        "numbering": {"field": "number", "prefix": "T-", "pad": 4, "start": 1},
+        "api": {"list": "ADMIN|MANAGER|SERVER|KITCHEN", "detail": "ADMIN|MANAGER|SERVER|KITCHEN", "create": "ADMIN|MANAGER|SERVER", "update": "ADMIN|MANAGER|SERVER|KITCHEN", "delete": "ADMIN"},
+        "ui": {"list": ["number", "table", "orderedAt", "state"], "form": ["table", "notes"], "search": ["number"], "dateField": "orderedAt"},
+        "detail": {"include": {"lines": ["menuItem", "quantity", "note", "lineTotal"]}}
+      },
+      {
+        "model": "OrderLine",
+        "fields": {"ticket": {"relation": "KitchenTicket", "onDelete": "Restrict", "inverse": "lines"}, "menuItem": {"relation": "MenuItem", "onDelete": "Restrict", "inverse": "orderLines"}, "quantity": "int=1", "unitPrice": "money?", "lineTotal": "money?", "note": "string?"},
+        "system": ["unitPrice", "lineTotal"],
+        "invariants": [
+          {"test": {"$row.quantity": {"gte": 1}}, "message": "Quantity must be at least 1"},
+          {"on": ["create"], "test": {"$row.menuItem.available": true}, "message": "That dish isn't available tonight"}
+        ],
+        "hooks": {"afterWrite": [
+          {"set": {"unitPrice": "$row.menuItem.price"}},
+          {"set": {"lineTotal": {"mul": ["$row.unitPrice", "$row.quantity"]}}}
+        ]},
+        "api": {"list": "ADMIN|MANAGER|SERVER|KITCHEN", "detail": "ADMIN|MANAGER|SERVER|KITCHEN", "create": "ADMIN|MANAGER|SERVER", "update": "ADMIN|MANAGER", "delete": "ADMIN"},
+        "ui": {"list": ["ticket", "menuItem", "quantity", "unitPrice", "lineTotal"], "form": ["ticket", "menuItem", "quantity", "note"], "search": ["note"]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "default", "font": "karla", "mode": "light", "radius": "lg"},
+    "brand": {"name": "I Run", "tagline": "The whole floor, on one screen", "logoIcon": "UtensilsCrossed"},
+    "design": {
+      "colors": {"background": "#F5EFE0", "foreground": "#1B2A22", "primary": "#1F4D3A", "primaryForeground": "#F5EFE0", "card": "#FBF7EB", "muted": "#E9E1CB", "mutedForeground": "#58604F", "accent": "#8A6414", "border": "#D3C9AE", "dark": {
+        "background": "#101A15",
+        "foreground": "#EFE8D3",
+        "primary": "#7FC19B",
+        "primaryForeground": "#0E1D15",
+        "card": "#18241D",
+        "muted": "#22322A",
+        "mutedForeground": "#B3B9A6",
+        "accent": "#D9A63F",
+        "border": "#35463C"
+      }},
+      "typography": {"heading": "hanken-grotesk", "body": "karla", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "deep", "radius": "md"},
+      "spacing": "compact",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "styles": {"heroFrame": "relative w-full min-h-[70vh] overflow-hidden bg-muted", "heroCaption": "absolute bottom-0 left-0 max-w-md rounded-tr-lg bg-primary p-6 text-primary-foreground sm:p-8", "heroHeadline": "font-heading text-display tracking-tight leading-none", "pageStack": "flex flex-col gap-10 lg:gap-14", "boldBlock": "rounded-lg bg-primary p-6 text-primary-foreground sm:p-8", "flatSlab": "rounded-lg bg-card p-5 sm:p-6", "timeFigure": "font-heading text-2xl font-bold leading-none tracking-tight tabular-nums", "ruledRow": "leader-row flex items-baseline justify-between gap-4 py-3 leading-7", "optionPick": "rounded-md border border-border bg-card px-3 py-2 font-medium tabular-nums hover:border-primary", "optionTaken": "rounded-md bg-muted px-3 py-2 tabular-nums text-muted-foreground line-through", "mainLayout": "grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]", "sideColumn": "flex flex-col gap-3", "alertFlag": "clay-flag rounded-lg border-l-4 bg-card p-4 text-sm", "summaryChart": "min-h-96 rounded-lg bg-card p-5 lg:p-8", "formLayout": "grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]", "nextNote": "rounded-lg bg-muted p-5 text-sm leading-6 text-foreground", "headBand": "flex flex-wrap items-end justify-between gap-6", "entryStatement": "font-heading text-display max-w-2xl tracking-tight leading-none", "statusStrip": "flex flex-wrap items-center gap-4 text-xs text-muted-foreground", "alertLine": "clay-text text-sm font-medium", "leaderRule": "block h-0 w-full border-t-2 border-dotted border-primary/60", "tableTag": "inline-flex items-center gap-2 text-sm font-semibold text-primary"},
+      "elements": {
+        "pageHeader": {"variant": "split", "parts": {
+          "eyebrow": "text-sm font-medium text-primary",
+          "title": "text-title font-heading tracking-tight leading-none",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm font-medium text-foreground",
+          "optional": "text-xs text-muted-foreground",
+          "control": "rounded-md border-border bg-card",
+          "hint": "text-xs text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "rounded-lg border-0 bg-card",
+          "title": "font-heading text-lg tracking-tight",
+          "subtitle": "text-sm text-muted-foreground",
+          "meta": "text-sm text-muted-foreground",
+          "price": "font-semibold tabular-nums"
+        }},
+        "facts": {"variant": "inline", "parts": {"label": "text-xs opacity-80", "value": "font-semibold tabular-nums"}},
+        "status": {"variant": "text", "parts": {"text": "text-sm font-medium"}},
+        "emptyState": {"variant": "plain", "parts": {
+          "icon": "text-primary",
+          "title": "font-heading text-xl tracking-tight",
+          "text": "text-sm text-muted-foreground"
+        }},
+        "dataTable": {"variant": "rows", "parts": {
+          "head": "text-xs font-medium text-muted-foreground",
+          "row": "border-b border-border hover:bg-muted",
+          "cell": "py-3 leading-7 tabular-nums",
+          "empty": "text-muted-foreground"
+        }},
+        "siteFooter": {"variant": "columns", "parts": {
+          "wordmark": "font-heading tracking-tight",
+          "about": "text-sm opacity-80",
+          "title": "text-sm font-semibold",
+          "note": "text-xs opacity-80"
+        }},
+        "avatar": {"variant": "rounded"},
+        "tabs": {"variant": "vertical", "parts": {
+          "tab": "font-medium text-muted-foreground data-[state=active]:text-primary",
+          "count": "tabular-nums"
+        }},
+        "dialog": {"variant": "modal", "parts": {
+          "title": "font-heading text-xl tracking-tight",
+          "description": "text-sm text-muted-foreground"
+        }},
+        "steps": {"variant": "bar", "parts": {"label": "text-sm font-medium"}},
+        "calendar": {"variant": "year", "parts": {
+          "month": "font-heading text-lg tracking-tight",
+          "weekday": "text-xs text-muted-foreground",
+          "day": "rounded-md tabular-nums"
+        }},
+        "gallery": {"variant": "single", "parts": {
+          "tile": "rounded-lg",
+          "counter": "text-xs font-semibold tabular-nums",
+          "caption": "text-sm text-muted-foreground"
+        }},
+        "schedule": {"variant": "cards", "parts": {
+          "event": "rounded-lg bg-primary text-primary-foreground font-semibold",
+          "laneHead": "font-heading font-bold tabular-nums",
+          "now": "bg-accent"
+        }},
+        "chart": {"variant": "split", "parts": {
+          "root": "rounded-lg bg-card",
+          "title": "font-heading text-xl tracking-tight",
+          "total": "font-heading tabular-nums",
+          "bar": "fill-primary bg-primary",
+          "axis": "text-xs text-muted-foreground"
+        }},
+        "figures": {"variant": "lead", "parts": {
+          "label": "text-sm text-muted-foreground",
+          "value": "font-heading tracking-tight tabular-nums",
+          "hint": "text-xs text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {
+          "wordmark": "font-heading tracking-tight text-current",
+          "mark": "text-current",
+          "tagline": "text-xs opacity-80"
+        }},
+        "navLinks": {"variant": "list", "parts": {
+          "link": "font-medium text-current opacity-80 hover:opacity-100 aria-[current=page]:opacity-100 aria-[current=page]:font-semibold aria-[current=page]:underline decoration-2 underline-offset-4",
+          "icon": "text-current",
+          "badge": "font-semibold tabular-nums"
+        }},
+        "accountMenu": {
+          "variant": "icon",
+          "parts": {"trigger": "text-current", "icon": "text-current", "panel": "bg-card text-foreground", "item": "text-sm font-medium", "who": "text-sm text-muted-foreground"},
+          "face": "none",
+          "panel": "dropdown",
+          "signedOut": "menu"
+        },
+        "themeToggle": {"variant": "icon", "parts": {"root": "text-current"}},
+        "mobileNav": {"variant": "sheet", "parts": {
+          "trigger": "text-current",
+          "panel": "bg-card text-foreground",
+          "link": "font-heading text-xl text-foreground",
+          "note": "text-xs text-muted-foreground"
+        }},
+        "board": {"variant": "list", "parts": {
+          "column": "rounded-lg bg-muted",
+          "columnTitle": "font-heading font-bold",
+          "card": "rounded-md bg-card border-0",
+          "due": "tabular-nums font-semibold"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "bg-primary text-primary-foreground rounded-md",
+          "barName": "text-sm font-semibold",
+          "today": "bg-accent"
+        }},
+        "notificationCenter": {"variant": "feed", "parts": {
+          "item": "rounded-lg bg-card",
+          "itemTitle": "font-heading font-bold",
+          "time": "text-xs tabular-nums text-muted-foreground"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-primary text-primary-foreground"}},
+        "sideBar": {"variant": "open", "parts": {
+          "root": "text-primary-foreground",
+          "panel": "bg-primary text-primary-foreground"
+        }},
+        "qrCode": {"variant": "ticket", "parts": {
+          "root": "rounded-lg bg-card",
+          "title": "font-heading font-bold",
+          "caption": "text-sm text-muted-foreground"
+        }},
+        "plan": {"variant": "filled", "parts": {
+          "item": "font-heading font-bold tabular-nums",
+          "canvas": "rounded-lg bg-card",
+          "legend": "text-xs text-muted-foreground"
+        }},
+        "timer": {"variant": "digits", "parts": {
+          "time": "font-heading font-bold tabular-nums",
+          "label": "text-xs text-muted-foreground",
+          "phase": "text-sm font-semibold text-accent"
+        }}
+      },
+      "page": {"wide": "max-w-7xl px-4 sm:px-8 py-6 lg:py-10", "narrow": "max-w-3xl px-4 sm:px-6 py-6 lg:py-10"},
+      "customCss": ".leader-row { border-bottom: 2px dotted color-mix(in srgb, var(--ds-border) 90%, transparent); } :root { --clay-status: #A5492A; } .dark { --clay-status: #E28A63; } .clay-flag { border-color: var(--clay-status); } .clay-text { color: var(--clay-status); }",
+      "density": "compact",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "login", "landing": {
+      "ADMIN": "floor-overview",
+      "MANAGER": "floor-overview",
+      "HOST": "reservations-board",
+      "SERVER": "floor-overview",
+      "KITCHEN": "kitchen-tickets",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "open", "label": "The brasserie", "children": [
+            {"el": "brand", "variant": "stacked", "tagline": true},
+            {"el": "navLinks", "variant": "list", "label": "The brasserie", "links": [
+              {"label": "Front door", "to": "home", "icon": "DoorOpen", "exact": true},
+              {"label": "Menu", "to": "public-menu", "icon": "BookOpen"},
+              {"label": "Tonight", "to": "tonight", "icon": "Moon"},
+              {"label": "Book a table", "to": "book-online", "icon": "CalendarCheck"},
+              {"label": "Visit", "to": "visit", "icon": "MapPin"}
+            ]},
+            {"el": "div", "class": "mt-auto flex items-center justify-between gap-2 border-t border-border pt-4", "children": [
+              {"el": "accountMenu", "variant": "icon", "icon": "ConciergeBell", "panel": "dropdown", "signedOut": "menu", "label": "Staff and bookings"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-2", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-1", "children": [
+                {"el": "accountMenu", "variant": "icon", "icon": "ConciergeBell", "panel": "dropdown", "signedOut": "menu"},
+                {
+                  "el": "mobileNav",
+                  "variant": "sheet",
+                  "label": "Menu",
+                  "links": [
+                    {"label": "Front door", "to": "home", "icon": "DoorOpen", "exact": true},
+                    {"label": "Menu", "to": "public-menu", "icon": "BookOpen"},
+                    {"label": "Tonight", "to": "tonight", "icon": "Moon"},
+                    {"label": "Book a table", "to": "book-online", "icon": "CalendarCheck"},
+                    {"label": "Visit", "to": "visit", "icon": "MapPin"}
+                  ],
+                  "theme": true,
+                  "notes": [{"label": "Open from 5:30 pm, kitchen until 10:30 pm"}]
+                }
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-16 bg-primary text-primary-foreground", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl flex-col gap-8 px-4 py-12 sm:px-8", "children": [
+              {"el": "div", "class": "flex flex-wrap items-baseline gap-x-6 gap-y-2", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-sm leading-6 opacity-80", "text": "A neighbourhood brasserie: one green room, thirty tables, a kitchen that cooks until half past ten."}
+              ]},
+              {"el": "use", "view": "leaderEdge"},
+              {"el": "div", "class": "flex flex-col gap-6 md:flex-row md:items-end md:justify-between", "children": [
+                {"el": "footerLinks", "variant": "inline", "columns": [
+                  {"title": "Eat", "lines": [
+                    {"label": "The menu", "to": "public-menu"},
+                    {"label": "Tonight", "to": "tonight"}
+                  ]},
+                  {"title": "Book", "lines": [
+                    {"label": "Book a table", "to": "book-online"},
+                    {"label": "Visit us", "to": "visit"}
+                  ]},
+                  {"title": "Staff", "lines": [
+                    {"label": "Staff sign in", "to": "login", "when": "signedOut"},
+                    {"label": "The floor", "to": "floor-overview", "when": "signedIn"}
+                  ]}
+                ]},
+                {"el": "smallPrint", "variant": "stacked"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "floor": {"layout": "console", "access": "ADMIN|MANAGER|HOST|SERVER|KITCHEN", "basePath": "/floor", "home": "floor-overview", "menu": "floor", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-w-0",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "The floor", "children": [
+            {"el": "div", "class": "flex flex-col gap-1 px-3 pt-5 pb-4", "children": [{"el": "brand", "variant": "inline", "label": "Floor"}]},
+            {"el": "div", "class": "px-3", "children": [{"el": "span", "class": "@leaderRule"}]},
+            {"el": "navLinks", "variant": "list", "menu": "floor", "label": "Service menu", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border px-3 py-3", "children": [
+              {"el": "accountMenu", "variant": "icon", "icon": "ConciergeBell", "panel": "dropdown", "signedOut": "menu", "align": "start"},
+              {"el": "bell"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-2", "children": [
+              {"el": "mobileNav", "menu": "floor", "label": "Menu", "theme": true},
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-1", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "icon", "icon": "ConciergeBell", "panel": "dropdown"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@statusStrip border-t border-border px-4 py-3 sm:px-8", "children": [
+            {"el": "span", "text": "I Run · the floor, the book and the pass"},
+            {"el": "span", "class": "ml-auto", "text": "Signed in as {$user.fullName}"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {
+      "links": [
+        {"label": "Menu", "page": "public-menu"},
+        {"label": "Tonight", "page": "tonight"},
+        {"label": "Book a table", "page": "book-online"},
+        {"label": "Visit", "page": "visit"}
+      ],
+      "notifications": {"roles": "ADMIN|MANAGER|HOST|SERVER|KITCHEN", "page": "notifications"},
+      "account": {
+        "signedOut": [
+          {"label": "Book a table", "page": "book-online", "icon": "CalendarCheck"},
+          {"label": "Staff sign in", "page": "login", "icon": "KeyRound"}
+        ],
+        "byRole": {
+          "ADMIN": [
+            {"label": "The floor", "page": "floor-overview", "icon": "UtensilsCrossed"},
+            {"label": "Settings", "page": "settings", "icon": "Settings"}
+          ],
+          "MANAGER": [
+            {"label": "The floor", "page": "floor-overview", "icon": "UtensilsCrossed"},
+            {"label": "Tonight's sales", "page": "sales-tonight", "icon": "ChartPie"},
+            {"label": "Settings", "page": "settings", "icon": "Settings"}
+          ],
+          "HOST": [
+            {"label": "Reservations", "page": "reservations-board", "icon": "BookOpen"},
+            {"label": "New booking", "page": "reservation-new", "icon": "CalendarPlus"},
+            {"label": "Settings", "page": "settings", "icon": "Settings"}
+          ],
+          "SERVER": [
+            {"label": "The floor", "page": "floor-overview", "icon": "ConciergeBell"},
+            {"label": "Send ticket", "page": "new-ticket", "icon": "Send"},
+            {"label": "Settings", "page": "settings", "icon": "Settings"}
+          ],
+          "KITCHEN": [
+            {"label": "Ticket queue", "page": "kitchen-tickets", "icon": "ChefHat"},
+            {"label": "Settings", "page": "settings", "icon": "Settings"}
+          ],
+          "GUEST": [
+            {"label": "Book a table", "page": "book-online", "icon": "CalendarCheck"},
+            {"label": "Menu", "page": "public-menu", "icon": "Wine"}
+          ]
+        }
+      }
+    },
+    "footer": {"note": "© I Run Brasserie", "about": "A classic brasserie, run well.", "columns": [
+      {"title": "Guests", "links": [
+        {"label": "Book a table", "page": "book-online"},
+        {"label": "Menu", "page": "public-menu"},
+        {"label": "Visit us", "page": "visit"}
+      ]},
+      {"title": "Staff", "links": [{"label": "Staff sign in", "page": "login"}]}
+    ]},
+    "menus": {"floor": [
+      {"label": "Service", "items": [
+        {"label": "Floor", "page": "floor-overview", "icon": "LayoutGrid", "roles": "ADMIN|MANAGER|SERVER"},
+        {"label": "Reservations", "page": "reservations-board", "icon": "CalendarClock", "roles": "ADMIN|MANAGER|HOST", "badge": {"entity": "Reservation", "states": ["BOOKED"]}},
+        {"label": "All bookings", "page": "reservations-list", "icon": "BookOpen", "roles": "ADMIN|MANAGER|HOST"},
+        {"label": "Send ticket", "page": "new-ticket", "icon": "Send", "roles": "ADMIN|MANAGER|SERVER"}
+      ]},
+      {"label": "Kitchen", "items": [
+        {"label": "Ticket queue", "page": "kitchen-tickets", "icon": "ChefHat", "roles": "ADMIN|MANAGER|KITCHEN", "badge": {"entity": "KitchenTicket", "states": ["NEW"]}},
+        {"label": "Ticket history", "page": "tickets-history", "icon": "History", "roles": "ADMIN|MANAGER|SERVER|KITCHEN"}
+      ]},
+      {"label": "The room", "items": [
+        {"label": "Tables", "page": "tables-list", "icon": "Armchair", "roles": "ADMIN|MANAGER|HOST|SERVER"},
+        {"label": "Table QR codes", "page": "qr-codes", "icon": "QrCode", "roles": "ADMIN|MANAGER"},
+        {"label": "Menu items", "page": "menu-list", "icon": "BookText", "roles": "ADMIN|MANAGER"},
+        {"label": "Sales tonight", "page": "sales-tonight", "icon": "ChartPie", "roles": "ADMIN|MANAGER"}
+      ]},
+      {"label": "You", "items": [
+        {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"},
+        {"label": "Settings", "page": "settings", "icon": "Settings"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"DiningTable": {"name": "Table", "plural": "Tables", "icon": "Armchair"}, "Reservation": {"name": "Booking", "plural": "Bookings", "icon": "CalendarClock"}, "KitchenTicket": {"name": "Kitchen ticket", "plural": "Kitchen tickets", "icon": "ChefHat"}, "MenuItem": {"name": "Dish", "plural": "Menu items", "icon": "UtensilsCrossed"}, "OrderLine": {"name": "Order line", "plural": "Order lines", "icon": "ReceiptText"}},
+      "states": {
+        "diningTableFlow": {"FREE": {"text": "Free", "tone": "success", "icon": "CircleCheck"}, "RESERVED": {"text": "Reserved", "tone": "info", "icon": "Bookmark"}, "SEATED": {"text": "Seated", "tone": "primary", "icon": "Users"}, "NEEDS_CLEARING": {"text": "Needs clearing", "tone": "warning", "icon": "Brush"}},
+        "reservationFlow": {"BOOKED": {"text": "Booked", "tone": "info", "customerText": "Booked", "icon": "CalendarCheck"}, "SEATED": {"text": "Seated", "tone": "primary", "customerText": "Seated", "icon": "Users"}, "COMPLETED": {"text": "Completed", "tone": "success", "customerText": "Completed", "icon": "CircleCheck"}, "NO_SHOW": {"text": "No-show", "tone": "danger", "customerText": "Missed", "icon": "UserX"}, "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "CircleX"
+        }},
+        "kitchenTicketFlow": {"NEW": {"text": "New", "tone": "info", "icon": "Bell"}, "COOKING": {"text": "Cooking", "tone": "warning", "icon": "Flame"}, "READY": {"text": "Ready", "tone": "success", "icon": "BellRing"}}
+      },
+      "enums": {
+        "DiningTable.shape": {"ROUND": {"text": "Round", "icon": "Circle"}, "SQUARE": {"text": "Square", "icon": "Square"}, "RECTANGLE": {"text": "Rectangle", "icon": "RectangleHorizontal"}},
+        "MenuItem.course": {"STARTER": {"text": "Starter"}, "MAIN": {"text": "Main"}, "DESSERT": {"text": "Dessert"}, "DRINK": {"text": "Drink"}}
+      },
+      "fields": {"Reservation.time": "Booking time", "Reservation.partySize": "Party size", "KitchenTicket.notes": "Allergies and notes", "MenuItem.available": "Available tonight"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "I Run Brasserie", "layout": "full", "view": [
+        {"el": "section", "class": "@heroFrame", "children": [
+          {"el": "img", "src": "unsplash:1517248135467-4c7edcad34c4", "alt": "The dining room at evening service, green banquettes and lit tables", "eager": true, "width": 1920, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "@heroCaption", "children": [
+            {"el": "h1", "class": "@heroHeadline", "text": "A table in the green room."},
+            {"el": "p", "class": "mt-4 text-base leading-7 opacity-90", "text": "Steak frites, onion soup and a long wine list, served nightly from half past five."},
+            {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-5", "children": [
+              {"el": "a", "to": "book-online", "class": "rounded-md bg-background px-4 py-2 font-semibold text-foreground", "text": "Book a table"},
+              {"el": "a", "to": "public-menu", "class": "font-semibold underline underline-offset-4", "text": "See the menu"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto grid w-full max-w-7xl gap-8 px-4 py-14 sm:px-8 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-14", "children": [
+          {"el": "div", "class": "@flatSlab flex flex-col gap-3", "children": [
+            {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "Tonight"},
+            {"el": "p", "class": "@timeFigure text-4xl", "text": "5:30 – 11:00"},
+            {"el": "p", "class": "text-sm leading-6 text-muted-foreground", "text": "The kitchen takes its last orders at half past ten. Walk-ins sit at the bar while tables turn."},
+            {"el": "a", "to": "tonight", "class": "@tableTag", "children": [{"el": "icon", "icon": "Moon"}, "How the room looks right now"]}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "On the board this evening"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "flex flex-col",
+              "source": {"entity": "MenuItem", "public": true, "sort": "course:asc", "limit": 8},
+              "as": "d",
+              "empty": [
+                {"el": "p", "class": "text-muted-foreground", "text": "The board is being chalked up. The full menu is a click away."}
+              ],
+              "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "to": {"page": "menu-dish", "params": {"id": "$d.id"}}, "class": "@ruledRow", "children": [
+                    {"el": "span", "class": "font-semibold", "text": "{$d.name}"},
+                    {"el": "span", "class": "font-semibold tabular-nums", "text": "{money:$d.price}"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "a", "to": "public-menu", "class": "@tableTag", "children": ["The whole menu", {"el": "icon", "icon": "ArrowRight"}]}
+          ]}
+        ]},
+        {"el": "band", "tone": "accent", "pad": "lg", "width": "default", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[minmax(0,1fr)_auto] md:items-end", "children": [
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "Where to find us"},
+              {"el": "p", "class": "text-lede", "text": "On the corner of the market square, under the green awning."},
+              {"el": "p", "class": "text-sm opacity-80", "text": "Parties of eight or more, please ring ahead."}
+            ]},
+            {"el": "a", "to": "visit", "class": "rounded-md bg-background px-4 py-2 font-semibold text-foreground", "text": "Directions and hours"}
+          ]},
+          {"el": "div", "class": "mt-8", "children": [{"el": "use", "view": "leaderEdge"}]}
+        ]}
+      ]},
+      {"id": "tonight", "surface": "site", "path": "/tonight", "title": "Tonight", "layout": "wide", "view": [
+        {"el": "div", "class": "@pageStack", "children": [
+          {"el": "pageHeader", "title": "Tonight in the room", "lead": "How the floor looks right now, and what the kitchen is cooking this evening.", "actions": [{"label": "Book a table", "to": "book-online", "icon": "CalendarCheck"}]},
+          {"el": "div", "class": "@mainLayout", "children": [
+            {"el": "section", "class": "@flatSlab flex flex-col gap-8", "children": [
+              {"el": "h2", "class": "font-heading text-title font-bold tracking-tight", "text": "On the menu tonight"},
+              {"el": "use", "view": "siteCourseDishes", "with": {"course": "STARTER", "title": "Starters"}},
+              {"el": "use", "view": "siteCourseDishes", "with": {"course": "MAIN", "title": "Mains"}},
+              {"el": "use", "view": "siteCourseDishes", "with": {"course": "DESSERT", "title": "Desserts"}},
+              {"el": "use", "view": "siteCourseDishes", "with": {"course": "DRINK", "title": "Drinks"}}
+            ]},
+            {"el": "aside", "class": "@sideColumn", "children": [
+              {"el": "div", "class": "@boldBlock flex flex-col gap-3", "children": [
+                {"el": "p", "class": "text-sm", "text": "Tables free right now"},
+                {"el": "each", "tag": "div", "class": "flex flex-wrap gap-2 font-heading text-2xl font-bold leading-none tabular-nums", "source": {"entity": "DiningTable", "public": true, "sort": "name:asc", "limit": 100}, "as": "t", "children": [{"el": "span", "when": {"$t.state": "FREE"}, "text": "{$t.name}"}]},
+                {"el": "p", "class": "text-sm leading-6", "text": "Choose one on the floor plan, tell us when you're coming, and it's held for you."},
+                {"el": "a", "to": "book-online", "class": "mt-2 inline-flex items-center gap-2 rounded-md bg-background px-4 py-2 font-semibold text-foreground", "children": [{"el": "icon", "icon": "CalendarCheck"}, "Book a table"]}
+              ]},
+              {"el": "div", "class": "@flatSlab flex items-baseline justify-between gap-4", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Tables with guests at them"},
+                {"el": "each", "tag": "div", "class": "flex flex-wrap justify-end gap-2 @timeFigure", "source": {"entity": "DiningTable", "public": true, "sort": "name:asc", "limit": 100}, "as": "t", "children": [{"el": "span", "when": {"$t.state": "SEATED"}, "text": "{$t.name}"}]}
+              ]},
+              {"el": "div", "class": "@flatSlab flex items-baseline justify-between gap-4", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Tables held for a booking"},
+                {"el": "each", "tag": "div", "class": "flex flex-wrap justify-end gap-2 @timeFigure", "source": {"entity": "DiningTable", "public": true, "sort": "name:asc", "limit": 100}, "as": "t", "children": [{"el": "span", "when": {"$t.state": "RESERVED"}, "text": "{$t.name}"}]}
+              ]},
+              {"el": "p", "class": "@nextNote", "text": "The room changes through the evening as guests arrive and leave. Prefer to see the full list first? The menu page has every dish with its photo."},
+              {"el": "a", "to": "public-menu", "class": "@tableTag", "children": ["See the full menu", {"el": "icon", "icon": "ArrowRight"}]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "book-online", "surface": "site", "path": "/book", "title": "Book a table", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Book a table", "lead": "Choose your table on the floor plan, tell us when and how many, and it's yours."},
+        {"el": "div", "class": "@formLayout", "children": [
+          {"el": "form", "action": {"procedure": "bookOnline"}, "onDone": {"to": "booking-confirmed"}, "class": "flex flex-col gap-6", "children": [
+            {"el": "div", "class": "grid gap-4 sm:grid-cols-2", "children": [
+              {"el": "field", "name": "partySize", "label": "How many of you"},
+              {"el": "field", "name": "time", "label": "Date and time"}
+            ]},
+            {"el": "div", "class": "@flatSlab flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "font-heading text-xl font-bold tracking-tight", "text": "Pick your table"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Each table shows how many it seats. Choose one big enough for your party."},
+              {"el": "plan", "mode": "pick", "input": "table", "source": {"entity": "DiningTable", "public": true}, "as": "t", "x": "posX", "y": "posY", "w": "width", "h": "height", "shape": "shape", "label": "{$t.name}", "capacity": "seats"}
+            ]},
+            {"el": "div", "class": "grid gap-4 sm:grid-cols-2", "children": [
+              {"el": "field", "name": "guestName", "label": "Name for the booking", "autoComplete": "name"},
+              {"el": "field", "name": "phone", "label": "Phone", "type": "tel", "autoComplete": "tel"}
+            ]},
+            {"el": "field", "name": "notes", "label": "Anything we should know", "hint": "Allergies, a birthday, a high chair.", "rows": 3},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "text": "Book this table", "pendingText": "Booking…", "class": "self-start rounded-md bg-primary px-5 py-2.5 font-semibold text-primary-foreground"}
+          ]},
+          {"el": "aside", "class": "@sideColumn", "children": [
+            {"el": "div", "class": "@nextNote flex flex-col gap-2", "children": [
+              {"el": "p", "class": "font-semibold", "text": "What happens next"},
+              {"el": "p", "text": "Your booking is confirmed straight away; there is no waiting for a reply. You'll get a booking code on the next screen."},
+              {"el": "p", "text": "We hold the table for 15 minutes past your time. After that it goes to someone else."}
+            ]},
+            {"el": "div", "class": "@nextNote flex flex-col gap-2", "children": [
+              {"el": "p", "class": "font-semibold", "text": "What we need"},
+              {"el": "p", "text": "Your name, a phone number, the party size and a time. If the table is already booked around then, we'll say so and you can pick another."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "booking-confirmed", "surface": "site", "path": "/book/confirmed", "title": "You're booked", "layout": "narrow", "query": {"code": "string", "time": "date", "party": "int", "table": "string"}, "view": [
+        {"el": "div", "class": "@pageStack", "children": [
+          {"el": "div", "class": "flex flex-col gap-4", "children": [
+            {"el": "h1", "class": "@entryStatement", "text": "You're booked. We'll set the table."},
+            {"el": "p", "class": "text-lede leading-7 text-muted-foreground", "text": "Your table is held from the moment you booked; there's nothing more to confirm. Give the name on the booking when you arrive."}
+          ]},
+          {"el": "section", "class": "@flatSlab flex flex-col gap-2", "when": {"$query.code": {"isNull": false}}, "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "Booking code"},
+              {"el": "span", "class": "@timeFigure", "text": "{$query.code}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "when": {"$query.time": {"isNull": false}}, "children": [
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "When"},
+              {"el": "span", "class": "font-semibold", "text": "{weekday:$query.time} {date:$query.time}, {time:$query.time}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "when": {"$query.party": {"isNull": false}}, "children": [
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "Party"},
+              {"el": "span", "class": "font-semibold", "text": "{plural:$query.party|# guest|# guests}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "when": {"$query.table": {"isNull": false}}, "children": [
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "Table"},
+              {"el": "span", "class": "@tableTag", "text": "{$query.table}"}
+            ]}
+          ]},
+          {"el": "p", "class": "@alertFlag", "children": [
+            "Running late? A table still waiting 15 minutes after the booking time is released for other guests, so please arrive close to your time."
+          ]},
+          {"el": "use", "view": "leaderEdge"},
+          {"el": "div", "class": "flex flex-wrap items-center gap-6", "children": [
+            {"el": "a", "to": "public-menu", "class": "inline-flex items-center gap-2 rounded-md bg-primary px-5 py-3 font-semibold text-primary-foreground", "children": [{"el": "icon", "icon": "BookOpen"}, "Look over the menu"]},
+            {"el": "a", "to": "visit", "class": "@tableTag", "children": ["How to find us", {"el": "icon", "icon": "ArrowRight"}]}
+          ]}
+        ]}
+      ]},
+      {"id": "public-menu", "surface": "site", "path": "/menu", "title": "Menu", "layout": "wide", "view": [
+        {"el": "div", "class": "@pageStack", "children": [
+          {"el": "div", "class": "@headBand", "children": [
+            {"el": "h1", "class": "@entryStatement", "text": "Tonight's menu"},
+            {"el": "p", "class": "text-lede max-w-md text-muted-foreground", "text": "Only what the kitchen is cooking this evening. Ask your server to order."}
+          ]},
+          {"el": "tabs", "param": "course", "tabs": [
+            {"id": "starters", "label": "Starters", "children": [
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "flex flex-col",
+                "as": "m",
+                "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"course": "STARTER"}}, "sort": "name:asc", "limit": 100},
+                "empty": [
+                  {"el": "p", "class": "text-muted-foreground", "text": "Nothing available in this course tonight."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "span", "class": "font-semibold", "text": "{$m.name}"},
+                    {"el": "span", "class": "font-semibold tabular-nums", "text": "{$m.price}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"id": "mains", "label": "Mains", "children": [
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "flex flex-col",
+                "as": "m",
+                "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"course": "MAIN"}}, "sort": "name:asc", "limit": 100},
+                "empty": [
+                  {"el": "p", "class": "text-muted-foreground", "text": "Nothing available in this course tonight."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "span", "class": "font-semibold", "text": "{$m.name}"},
+                    {"el": "span", "class": "font-semibold tabular-nums", "text": "{$m.price}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"id": "desserts", "label": "Desserts", "children": [
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "flex flex-col",
+                "as": "m",
+                "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"course": "DESSERT"}}, "sort": "name:asc", "limit": 100},
+                "empty": [
+                  {"el": "p", "class": "text-muted-foreground", "text": "Nothing available in this course tonight."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "span", "class": "font-semibold", "text": "{$m.name}"},
+                    {"el": "span", "class": "font-semibold tabular-nums", "text": "{$m.price}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"id": "drinks", "label": "Drinks", "children": [
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "flex flex-col",
+                "as": "m",
+                "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"course": "DRINK"}}, "sort": "name:asc", "limit": 100},
+                "empty": [
+                  {"el": "p", "class": "text-muted-foreground", "text": "Nothing available in this course tonight."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "span", "class": "font-semibold", "text": "{$m.name}"},
+                    {"el": "span", "class": "font-semibold tabular-nums", "text": "{$m.price}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "div", "class": "@nextNote", "children": [
+            "Planning an evening with us? ",
+            {"el": "a", "to": "book-online", "class": "font-semibold text-primary underline", "text": "Book a table"}
+          ]}
+        ]}
+      ]},
+      {"id": "menu-dish", "surface": "site", "path": "/menu/[id]", "title": "{$page.dish.name}", "load": {"dish": {"entity": "MenuItem", "by": {"id": "$param.id"}, "source": "public"}}, "layout": "full", "view": [
+        {"el": "band", "tone": "accent", "pad": "lg", "width": "default", "children": [
+          {"el": "a", "to": "public-menu", "class": "inline-flex items-center gap-2 text-sm font-semibold opacity-90", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to the menu"]},
+          {"el": "div", "class": "mt-6 flex flex-wrap items-end justify-between gap-6", "children": [
+            {"el": "h1", "class": "@entryStatement", "text": "{$page.dish.name}"},
+            {"el": "p", "class": "@timeFigure text-4xl", "text": "{money:$page.dish.price}"}
+          ]},
+          {"el": "p", "class": "mt-3 text-sm font-semibold opacity-90", "text": "{$page.dish.course}"},
+          {"el": "div", "class": "mt-8", "children": [{"el": "use", "view": "leaderEdge"}]}
+        ]},
+        {"el": "section", "class": "mx-auto grid w-full max-w-7xl gap-10 px-4 py-12 sm:px-8 lg:grid-cols-[minmax(0,1fr)_22rem]", "children": [
+          {"el": "div", "class": "flex flex-col gap-6", "children": [
+            {"el": "img", "when": {"$page.dish.photo": {"isNull": false}}, "src": "{raw:$page.dish.photo}", "alt": "{$page.dish.name}", "width": 900, "class": "aspect-[4/3] w-full rounded-lg object-cover"},
+            {"el": "p", "when": {"$page.dish.description": {"isNull": false}}, "class": "text-lede max-w-2xl leading-8", "text": "{$page.dish.description}"},
+            {"el": "p", "when": {"$page.dish.description": {"isNull": true}}, "class": "text-muted-foreground", "text": "Ask your server how the kitchen is making this one tonight."}
+          ]},
+          {"el": "aside", "class": "@nextNote flex flex-col gap-3", "children": [
+            {"el": "p", "class": "font-semibold", "text": "Ordering this?"},
+            {"el": "p", "text": "The menu here is for reading. Your server takes the order at the table and sends it to the kitchen."},
+            {"el": "a", "to": "book-online", "class": "@tableTag", "children": [{"el": "icon", "icon": "CalendarCheck"}, "Book a table"]}
+          ]}
+        ]}
+      ]},
+      {"id": "table-menu", "surface": "site", "path": "/t/[id]", "title": "Table {$page.t.name}", "layout": "narrow", "load": {"t": {"entity": "DiningTable", "by": {"id": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "div", "class": "@pageStack", "children": [
+          {"el": "band", "tone": "accent", "pad": "md", "label": "Your table", "children": [
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "use", "view": "tableRoundel"},
+                {"el": "p", "class": "text-sm", "text": "{plural:$page.t.seats|# seat|# seats} at this table"}
+              ]},
+              {"el": "h1", "class": "@entryStatement", "text": "Good evening, table {$page.t.name}"},
+              {"el": "p", "class": "text-lede leading-7", "text": "This is what the kitchen is cooking tonight. When you've chosen, catch your server's eye: they take the order and send it to the kitchen."},
+              {"el": "use", "view": "leaderEdge"}
+            ]}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-8", "children": [
+            {"el": "use", "view": "siteCourseDishes", "with": {"course": "STARTER", "title": "Starters"}},
+            {"el": "use", "view": "siteCourseDishes", "with": {"course": "MAIN", "title": "Mains"}},
+            {"el": "use", "view": "siteCourseDishes", "with": {"course": "DESSERT", "title": "Desserts"}},
+            {"el": "use", "view": "siteCourseDishes", "with": {"course": "DRINK", "title": "Drinks"}}
+          ]},
+          {"el": "p", "class": "@nextNote", "text": "Allergies or something you'd rather leave out? Tell your server when you order and it goes on your ticket for the kitchen."}
+        ]}
+      ]},
+      {"id": "visit", "surface": "site", "path": "/visit", "title": "Visit us", "layout": "wide", "view": [
+        {"el": "div", "class": "@pageStack", "children": [
+          {"el": "h1", "class": "@entryStatement", "text": "Find us, book us, come hungry"},
+          {"el": "div", "class": "grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]", "children": [
+            {"el": "div", "class": "@flatSlab", "children": [
+              {"el": "h2", "class": "font-heading text-title font-bold", "text": "Opening hours"},
+              {"el": "ul", "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "text": "Tuesday to Thursday"},
+                  {"el": "span", "class": "font-semibold tabular-nums", "text": "17:30 – 22:30"}
+                ]},
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "text": "Friday and Saturday"},
+                  {"el": "span", "class": "font-semibold tabular-nums", "text": "17:00 – 23:30"}
+                ]},
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "text": "Sunday lunch"},
+                  {"el": "span", "class": "font-semibold tabular-nums", "text": "12:00 – 16:00"}
+                ]},
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "text": "Monday"},
+                  {"el": "span", "class": "font-semibold", "text": "Closed"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "@boldBlock", "children": [
+              {"el": "h2", "class": "font-heading text-2xl font-bold", "text": "Booking"},
+              {"el": "p", "class": "mt-3 leading-7", "text": "Pick your own table on our floor plan and you're booked at once. Rather talk to us? Ring the host stand during opening hours."},
+              {"el": "div", "class": "mt-5 flex flex-wrap gap-3", "children": [
+                {"el": "a", "to": "book-online", "class": "rounded-md bg-background px-4 py-2 font-semibold text-foreground", "text": "Book a table"},
+                {"el": "a", "href": "tel:+15550142200", "class": "rounded-md border border-primary-foreground/40 px-4 py-2 font-semibold", "text": "Call 555 014 2200"}
+              ]}
+            ]}
+          ]},
+          {"el": "band", "tone": "surface", "pad": "md", "children": [
+            {"el": "h2", "class": "font-heading text-title font-bold", "text": "What to expect"},
+            {"el": "p", "class": "mt-3 max-w-2xl text-lede leading-8", "text": "One long room of thirty tables, about a hundred covers on a busy night. Tables are held for fifteen minutes after your booking time. Each table has a QR code that opens tonight's menu on your phone; your server takes the order."},
+            {"el": "use", "view": "leaderEdge"}
+          ]},
+          {"el": "div", "class": "@flatSlab", "children": [
+            {"el": "h2", "class": "font-heading text-2xl font-bold", "text": "Address"},
+            {"el": "p", "class": "mt-2 leading-7", "text": "14 Market Row, at the corner of Vine Street. Street parking after 18:00; the tram stops two minutes away."}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Staff sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "mx-auto flex w-full max-w-md flex-col gap-8 px-4 py-16", "children": [
+          {"el": "brand"},
+          {"el": "h1", "class": "@entryStatement", "text": "Service starts here."},
+          {"el": "p", "class": "text-muted-foreground", "text": "Floor, host stand and kitchen sign in with the email the manager gave you."},
+          {"el": "form", "action": {"auth": "signIn"}},
+          {"el": "a", "to": "home", "class": "text-sm text-primary underline", "text": "Back to the brasserie"}
+        ]}
+      ]},
+      {"id": "floor-overview", "surface": "floor", "path": "/floor", "title": "Floor", "roles": "ADMIN|MANAGER|SERVER", "layout": "wide", "class": "@pageStack", "view": [
+        {"el": "pageHeader", "title": "The room", "lead": "Live from the floor: every table where it stands, coloured by what is happening at it.", "children": [
+          {"el": "figures", "variant": "inline", "items": [
+            {"label": "Free", "entity": "DiningTable", "state": ["FREE"]},
+            {"label": "Reserved", "entity": "DiningTable", "state": ["RESERVED"]},
+            {"label": "Seated", "entity": "DiningTable", "state": ["SEATED"]},
+            {"label": "To clear", "entity": "DiningTable", "state": ["NEEDS_CLEARING"]}
+          ]}
+        ]},
+        {"el": "div", "class": "@mainLayout", "children": [
+          {"el": "div", "class": "@flatSlab", "children": [
+            {"el": "plan", "roles": "ADMIN|MANAGER", "mode": "edit", "create": false, "source": {"entity": "DiningTable"}, "as": "t", "x": "posX", "y": "posY", "w": "width", "h": "height", "shape": "shape", "label": "{$t.name}", "capacity": "seats", "status": "state", "taken": ["RESERVED", "SEATED", "NEEDS_CLEARING"], "grid": 10, "minimap": true, "height": "72vh"},
+            {"el": "plan", "roles": "SERVER", "mode": "view", "source": {"entity": "DiningTable"}, "as": "t", "x": "posX", "y": "posY", "w": "width", "h": "height", "shape": "shape", "label": "{$t.name}", "capacity": "seats", "status": "state", "taken": ["RESERVED", "SEATED", "NEEDS_CLEARING"], "to": {"page": "table", "params": {"id": "$t.id"}}, "height": "72vh"},
+            {"el": "p", "class": "@statusStrip mt-3", "roles": "ADMIN|MANAGER", "text": "Drag a table to where it stands; pull a corner to match its size. Each change is saved at once."}
+          ]},
+          {"el": "aside", "class": "@sideColumn", "children": [
+            {"el": "div", "class": "@boldBlock", "children": [
+              {"el": "p", "class": "text-sm", "text": "Next to arrive"},
+              {
+                "el": "each",
+                "source": {"entity": "Reservation", "filter": {"state": ["BOOKED"]}, "range": {"days": 1}, "sort": "time:asc", "limit": 3},
+                "as": "r",
+                "live": 30,
+                "tag": "ul",
+                "empty": [{"el": "p", "class": "text-sm", "text": "No more bookings to arrive today."}],
+                "children": [
+                  {"el": "li", "class": "flex items-baseline gap-3 py-2", "children": [
+                    {"el": "time", "class": "@timeFigure", "text": "{time:$r.time}"},
+                    {"el": "span", "text": "{$r.guestName} · {$r.partySize} · {$r.table}"}
+                  ]}
+                ]
+              },
+              {"el": "use", "view": "leaderEdge"}
+            ]},
+            {"el": "tabs", "variant": "underline", "tabs": [
+              {"id": "clear", "label": "To clear", "count": {"entity": "DiningTable", "filter": {"state": ["NEEDS_CLEARING"]}}, "children": [
+                {
+                  "el": "each",
+                  "source": {"entity": "DiningTable", "filter": {"state": ["NEEDS_CLEARING"]}, "sort": "name:asc", "limit": 20},
+                  "as": "t",
+                  "live": 10,
+                  "tag": "ul",
+                  "empty": [
+                    {"el": "p", "class": "py-3 text-sm text-muted-foreground", "text": "Every table is laid. Nothing to clear."}
+                  ],
+                  "children": [
+                    {"el": "li", "class": "@ruledRow", "children": [
+                      {"el": "a", "class": "@tableTag", "to": {"page": "table", "params": {"id": "$t.id"}}, "text": "{$t.name}"},
+                      {"el": "button", "action": {"transition": "diningTableFlow.markCleared", "record": "$t"}, "text": "Cleared", "pendingText": "Saving…"}
+                    ]}
+                  ]
+                }
+              ]},
+              {"id": "seated", "label": "Seated", "count": {"entity": "DiningTable", "filter": {"state": ["SEATED"]}}, "children": [
+                {
+                  "el": "each",
+                  "source": {"entity": "DiningTable", "filter": {"state": ["SEATED"]}, "sort": "name:asc", "limit": 30},
+                  "as": "t",
+                  "live": 10,
+                  "tag": "ul",
+                  "empty": [
+                    {"el": "p", "class": "py-3 text-sm text-muted-foreground", "text": "No one is seated yet. Tables fill as the host seats bookings."}
+                  ],
+                  "children": [
+                    {"el": "li", "class": "@ruledRow", "children": [
+                      {"el": "a", "class": "@tableTag", "to": {"page": "table", "params": {"id": "$t.id"}}, "text": "{$t.name} · {plural:$t.seats|# seat|# seats}"},
+                      {"el": "button", "action": {"transition": "diningTableFlow.guestsLeft", "record": "$t"}, "text": "Guests left", "pendingText": "Saving…"}
+                    ]}
+                  ]
+                }
+              ]},
+              {"id": "pass", "label": "At the pass", "count": {"entity": "KitchenTicket", "filter": {"state": ["READY"]}}, "children": [
+                {
+                  "el": "each",
+                  "source": {"entity": "KitchenTicket", "filter": {"state": ["READY"]}, "sort": "orderedAt:desc", "limit": 5},
+                  "as": "k",
+                  "live": 10,
+                  "tag": "ul",
+                  "empty": [
+                    {"el": "p", "class": "py-3 text-sm text-muted-foreground", "text": "Nothing at the pass. You'll be notified when a ticket is ready."}
+                  ],
+                  "children": [
+                    {"el": "li", "class": "@ruledRow", "children": [
+                      {"el": "a", "to": {"page": "ticket", "params": {"id": "$k.id"}}, "text": "{$k.number} · {$k.table}"},
+                      {"el": "time", "class": "text-sm text-muted-foreground", "text": "{relative:$k.orderedAt}"}
+                    ]}
+                  ]
+                }
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "reservations-board", "surface": "floor", "path": "/floor/reservations", "title": "Reservations", "roles": "ADMIN|MANAGER|HOST", "layout": "wide", "class": "@pageStack", "view": [
+        {"el": "pageHeader", "title": "The book tonight", "lead": "One row per table. Drag a booking to another table or time; the server checks seats and overlaps.", "actions": [
+          {"label": "New booking", "to": "reservation-new", "icon": "CalendarPlus"},
+          {"label": "All bookings", "to": "reservations-list", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "Still to arrive", "entity": "Reservation", "state": ["BOOKED"]},
+          {"label": "Seated", "entity": "Reservation", "state": ["SEATED"]},
+          {"label": "No-shows today", "entity": "Reservation", "state": ["NO_SHOW"], "period": "today"}
+        ]},
+        {
+          "el": "schedule",
+          "variant": "timeline",
+          "view": "day",
+          "source": {"entity": "Reservation", "filter": {"state": ["BOOKED", "SEATED", "COMPLETED"]}},
+          "start": "time",
+          "end": "endsAt",
+          "minutes": 90,
+          "resource": "table",
+          "laneSource": {"entity": "DiningTable", "sort": "name:asc"},
+          "laneTitle": "name",
+          "open": 12,
+          "close": 23,
+          "skip": ["CANCELLED", "NO_SHOW"],
+          "as": "r",
+          "title": "{$r.guestName} · {$r.partySize}",
+          "subtitle": "{$r.code}",
+          "to": {"page": "reservation", "params": {"id": "$r.id"}},
+          "live": 30,
+          "move": true,
+          "snap": 15,
+          "height": "65vh"
+        },
+        {"el": "section", "class": "@flatSlab", "children": [
+          {"el": "h2", "class": "text-title font-heading font-bold tracking-tight", "text": "Arriving next"},
+          {
+            "el": "each",
+            "source": {"entity": "Reservation", "filter": {"state": ["BOOKED"]}, "range": {"days": 1}, "sort": "time:asc", "limit": 12},
+            "as": "r",
+            "live": 30,
+            "tag": "ul",
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarCheck", "title": "No one left to arrive today", "text": "Take a booking by phone and it lands on the timeline.", "action": {"label": "New booking", "to": "reservation-new"}}
+            ],
+            "children": [
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "time", "class": "@timeFigure", "text": "{time:$r.time}"},
+                {"el": "a", "class": "flex-1", "to": {"page": "reservation", "params": {"id": "$r.id"}}, "text": "{$r.guestName} · {plural:$r.partySize|# guest|# guests} · {$r.table}"},
+                {"el": "button", "action": {"transition": "reservationFlow.seat", "record": "$r"}, "text": "Seat guests", "pendingText": "Seating…"},
+                {"el": "button", "class": "text-muted-foreground", "action": {"transition": "reservationFlow.markNoShow", "record": "$r"}, "text": "No-show"},
+                {"el": "button", "class": "text-muted-foreground", "action": {"transition": "reservationFlow.cancel", "record": "$r"}, "text": "Cancel"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "reservations-list", "surface": "floor", "path": "/floor/reservations/all", "title": "All bookings", "roles": "ADMIN|MANAGER|HOST", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every booking, soonest first", "actions": [{"label": "New reservation", "to": "reservation-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "reservations-list"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search bookings", "placeholder": "Search bookings"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Reservation", "sort": "time:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Code", "value": "{$r.code}"},
+              {"label": "Guest name", "value": "{$r.guestName}"},
+              {"label": "Party size", "value": "{$r.partySize}", "hide": "sm"},
+              {"label": "Booking time", "value": "{date:$r.time}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "reservation", "params": {"id": "$r.id"}},
+            "caption": "All bookings",
+            "empty": "No bookings yet. Add one by phone or wait for online bookings."
+          }
+        ]}
+      ]},
+      {"id": "reservation", "surface": "floor", "path": "/floor/reservations/[id]", "title": "Booking", "roles": "ADMIN|MANAGER|HOST|SERVER", "layout": "wide", "load": {"r": {"entity": "Reservation", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "reservations-board", "label": "Reservations"}, "title": "{$page.r.code}", "lead": "One booking and what can happen to it", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "reservationFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "reservationFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "reservation-new", "surface": "floor", "path": "/floor/reservations/new", "title": "New booking", "roles": "ADMIN|MANAGER|HOST", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "reservations-board", "label": "Reservations"}, "lead": "Take a booking by phone or at the door"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Take a booking by phone or at the door"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Reservation",
+              "mode": "create",
+              "fields": ["guestName", "phone", "partySize", "time", "durationMinutes", "table", "notes"],
+              "onSuccess": {"page": "reservations-board"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "kitchen-tickets", "surface": "floor", "path": "/floor/kitchen", "title": "Kitchen tickets", "roles": "ADMIN|MANAGER|KITCHEN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "The pass", "lead": "Drag a ticket on when it moves: New, then Cooking, then Ready. Ready tells the server.", "actions": [
+          {"label": "Ticket history", "to": "tickets-history", "variant": "outline", "icon": "History"}
+        ]},
+        {"el": "div", "class": "@mainLayout", "children": [
+          {"el": "board", "source": {"entity": "KitchenTicket", "sort": "orderedAt:asc"}, "as": "t", "columns": ["NEW", "COOKING", "READY"], "title": "{$t.table} · {$t.number}", "subtitle": "{$t.items}", "meta": "Ordered {relative:$t.orderedAt} · {$t.notes}", "to": {"page": "ticket", "params": {"id": "$t.id"}}, "live": 10},
+          {"el": "aside", "class": "@sideColumn", "children": [
+            {"el": "div", "class": "@flatSlab", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Course timer"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Start it when a ticket goes on the stove; each card shows how long ago it was ordered."},
+              {"el": "timer", "mode": "stopwatch", "label": "Since fired"}
+            ]},
+            {"el": "p", "class": "@alertLine", "text": "Allergies print on each card under the dishes: read them before you fire."}
+          ]}
+        ]}
+      ]},
+      {"id": "ticket", "surface": "floor", "path": "/floor/kitchen/[id]", "title": "Ticket", "roles": "ADMIN|MANAGER|SERVER|KITCHEN", "layout": "wide", "load": {"r": {"entity": "KitchenTicket", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "kitchen-tickets", "label": "Kitchen tickets"}, "title": "{$page.r.number}", "lead": "One ticket with its dishes", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "kitchenTicketFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "lines",
+            "columns": ["menuItem", "quantity", "note", "lineTotal"],
+            "title": "Lines"
+          }},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "kitchenTicketFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "tickets-history", "surface": "floor", "path": "/floor/kitchen/history", "title": "Ticket history", "roles": "ADMIN|MANAGER|SERVER|KITCHEN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every ticket sent tonight and before", "actions": [{"label": "New kitchen ticket", "to": "new-ticket", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "tickets-history"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search kitchen tickets", "placeholder": "Search kitchen tickets"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "KitchenTicket", "sort": "orderedAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Number", "value": "{$r.number}"},
+              {"label": "Table", "value": "{$r.table}"},
+              {"label": "Ordered at", "value": "{date:$r.orderedAt}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "ticket", "params": {"id": "$r.id"}},
+            "caption": "Ticket history",
+            "empty": "No tickets yet. They appear when servers send orders."
+          }
+        ]}
+      ]},
+      {"id": "new-ticket", "surface": "floor", "path": "/floor/send-ticket", "title": "Send ticket", "roles": "ADMIN|MANAGER|SERVER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Send a ticket to the kitchen", "lead": "Pick the table and the first dish; add more dishes to the ticket after it is sent."},
+        {"el": "div", "class": "@formLayout", "children": [
+          {"el": "div", "class": "@flatSlab", "children": [
+            {
+              "el": "form",
+              "action": {"procedure": "sendTicket"},
+              "submit": "Send to the kitchen",
+              "fields": [
+                "table",
+                {"name": "menuItem", "label": "Dish", "where": {"available": true}},
+                "quantity",
+                {"name": "note", "label": "Note for this dish", "placeholder": "No onions"},
+                {"name": "notes", "label": "Allergies and notes", "rows": 3}
+              ],
+              "onDone": {"to": {"page": "ticket", "params": {"id": "$result.id"}}}
+            }
+          ]},
+          {"el": "aside", "class": "@nextNote", "children": [
+            {"el": "p", "class": "font-semibold", "text": "What happens next"},
+            {"el": "p", "text": "The ticket lands in the kitchen's New column at once, with a timer running from now."},
+            {"el": "p", "text": "When the kitchen marks it ready, you get a notification."},
+            {"el": "p", "text": "Only dishes marked available tonight can be sent."}
+          ]}
+        ]}
+      ]},
+      {"id": "add-dish", "surface": "floor", "path": "/floor/kitchen/[id]/add-dish", "title": "Add a dish", "roles": "ADMIN|MANAGER|SERVER", "layout": "wide", "load": {"ticket": {"entity": "KitchenTicket", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "ticket", "params": {"id": "$page.ticket.id"}}, "label": "Ticket {$page.ticket.number}"},
+          "title": "Add a dish to {$page.ticket.number}",
+          "lead": "Table {$page.ticket.table}"
+        },
+        {"el": "div", "class": "@formLayout", "children": [
+          {"el": "div", "class": "@flatSlab", "children": [
+            {
+              "el": "form",
+              "action": {"procedure": "addDish", "record": "$page.ticket"},
+              "submit": "Add to ticket",
+              "fields": [
+                {"name": "menuItem", "label": "Dish", "where": {"available": true}},
+                "quantity",
+                {"name": "note", "label": "Note for this dish"}
+              ],
+              "onDone": {"to": {"page": "ticket", "params": {"id": "$page.ticket.id"}}}
+            }
+          ]},
+          {"el": "aside", "class": "@nextNote", "children": [
+            {"el": "p", "class": "font-semibold", "text": "What happens next"},
+            {"el": "p", "text": "The dish joins this ticket's list and the kitchen sees it straight away. Its price is copied from the menu."}
+          ]}
+        ]}
+      ]},
+      {"id": "order-lines", "surface": "floor", "path": "/floor/order-lines", "title": "Order lines", "roles": "ADMIN|MANAGER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every dish sent to the kitchen"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "order-lines"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search order lines", "placeholder": "Search order lines"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "OrderLine", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Ticket", "value": "{$r.ticket}"},
+              {"label": "Menu item", "value": "{$r.menuItem}"},
+              {"label": "Quantity", "value": "{$r.quantity}", "hide": "sm"},
+              {"label": "Unit price", "value": "{money:$r.unitPrice}", "hide": "sm", "align": "end"},
+              {"label": "Line total", "value": "{money:$r.lineTotal}", "hide": "sm", "align": "end"}
+            ],
+            "to": {"page": "order-line", "params": {"id": "$r.id"}},
+            "caption": "Order lines",
+            "empty": "No dishes ordered yet."
+          }
+        ]}
+      ]},
+      {"id": "order-line", "surface": "floor", "path": "/floor/order-lines/[id]", "title": "Order line", "roles": "ADMIN|MANAGER", "layout": "wide", "load": {"r": {"entity": "OrderLine", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "order-lines", "label": "Order lines"}, "title": "{$page.r.id}", "lead": "One dish on a ticket"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "tables-list", "surface": "floor", "path": "/floor/tables", "title": "Tables", "roles": "ADMIN|MANAGER|HOST|SERVER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every table in the room", "actions": [{"label": "New dining table", "to": "table-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "tables-list"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search tables", "placeholder": "Search tables"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "DiningTable", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Seats", "value": "{$r.seats}"},
+              {"label": "Shape", "value": "{$r.shape}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "table", "params": {"id": "$r.id"}},
+            "caption": "Tables",
+            "empty": "No tables yet. Add your first table."
+          }
+        ]}
+      ]},
+      {"id": "table", "surface": "floor", "path": "/floor/tables/[id]", "title": "Table", "roles": "ADMIN|MANAGER|HOST|SERVER|KITCHEN", "layout": "wide", "load": {"r": {"entity": "DiningTable", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "tables-list", "label": "Tables"}, "title": "{$page.r.name}", "lead": "One table and what it is doing", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "diningTableFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "diningTableFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "table-new", "surface": "floor", "path": "/floor/tables/new", "title": "New table", "roles": "ADMIN|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "tables-list", "label": "Tables"}, "lead": "Add a table to the room"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a table to the room"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "DiningTable",
+              "mode": "create",
+              "fields": ["name", "seats", "shape", "width", "height", "posX", "posY"],
+              "onSuccess": {"page": "tables-list"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "qr-codes", "surface": "floor", "path": "/floor/qr-codes", "title": "Table QR codes", "roles": "ADMIN|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Table QR codes", "lead": "Print this sheet and set each code on its table. Scanning opens tonight's menu for that table."},
+        {"el": "document", "variant": "report", "title": "Table menus", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "DiningTable", "sort": "name:asc", "limit": 100},
+            "as": "t",
+            "class": "grid grid-cols-2 gap-6 sm:grid-cols-3",
+            "empty": [
+              {"el": "emptyState", "title": "No tables yet", "text": "Add a table and its code appears here.", "action": {"label": "New table", "to": "table-new"}}
+            ],
+            "children": [
+              {"el": "qrCode", "to": {"page": "table-menu", "params": {"id": "$t.id"}}, "label": "Table {$t.name}", "caption": "Scan for our menu", "size": "md"}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "menu-list", "surface": "floor", "path": "/floor/menu", "title": "Menu items", "roles": "ADMIN|MANAGER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Dishes, prices and what is on tonight", "actions": [{"label": "New menu item", "to": "menu-item-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "menu-list"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search menu items", "placeholder": "Search menu items"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "MenuItem", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Course", "value": "{$r.course}"},
+              {"label": "Price", "value": "{money:$r.price}", "hide": "sm", "align": "end"},
+              {"label": "Available tonight", "value": "{$r.available}", "hide": "sm"}
+            ],
+            "to": {"page": "menu-item-edit", "params": {"id": "$r.id"}},
+            "caption": "Menu items",
+            "empty": "The menu is empty. Add your first dish."
+          }
+        ]}
+      ]},
+      {"id": "menu-item-new", "surface": "floor", "path": "/floor/menu/new", "title": "New dish", "roles": "ADMIN|MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "menu-list", "label": "Menu items"}, "lead": "Add a dish or drink"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a dish or drink"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "MenuItem",
+              "mode": "create",
+              "fields": ["name", "description", "course", "price", "photo", "available"],
+              "onSuccess": {"page": "menu-list"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "menu-item-edit", "surface": "floor", "path": "/floor/menu/[id]", "title": "Dish", "roles": "ADMIN|MANAGER", "layout": "wide", "load": {"r": {"entity": "MenuItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "menu-list", "label": "Menu items"}, "title": "{$page.r.name}", "lead": "Edit a dish"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "sales-tonight", "surface": "floor", "path": "/floor/sales", "title": "Sales tonight", "roles": "ADMIN|MANAGER", "layout": "wide", "class": "@pageStack", "view": [
+        {"el": "pageHeader", "title": "Sales tonight", "lead": "What the room has ordered since the doors opened, by dish.", "actions": [{"label": "Order lines", "to": "order-lines", "variant": "outline"}]},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Takings tonight", "entity": "OrderLine", "metric": "sum.lineTotal", "period": "today", "format": "money", "compare": true},
+          {"label": "Dishes and drinks sent", "entity": "OrderLine", "metric": "sum.quantity", "period": "today"},
+          {"label": "Tickets tonight", "entity": "KitchenTicket", "period": "today", "to": "tickets-history"}
+        ]},
+        {"el": "div", "class": "@mainLayout", "children": [
+          {"el": "div", "class": "@summaryChart", "children": [
+            {"el": "chart", "type": "donut", "variant": "bare", "title": "Sales by dish", "source": {"entity": "OrderLine", "limit": 100}, "group": "menuItem", "field": "lineTotal", "format": "money"}
+          ]},
+          {"el": "aside", "class": "@sideColumn", "children": [
+            {"el": "h2", "class": "text-title font-heading font-bold tracking-tight", "text": "Still in the kitchen"},
+            {
+              "el": "each",
+              "source": {"entity": "KitchenTicket", "filter": {"state": ["NEW", "COOKING"]}, "sort": "orderedAt:asc", "limit": 10},
+              "as": "k",
+              "live": 15,
+              "tag": "ul",
+              "class": "@flatSlab",
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "The kitchen is clear. Every ticket tonight has gone out."}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "a", "class": "@tableTag", "to": {"page": "ticket", "params": {"id": "$k.id"}}, "text": "{$k.number} · {$k.table}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$k.state"}]}
+                ]}
+              ]
+            },
+            {"el": "p", "class": "@nextNote", "text": "Totals count each order line at the price copied from the menu when it was sent, so a price change later doesn't alter tonight's figures."}
+          ]}
+        ]}
+      ]},
+      {"id": "notifications", "surface": "floor", "path": "/floor/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "settings", "surface": "floor", "path": "/floor/settings", "title": "Settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your account", "lead": "Your name, password and how the screen looks on the floor."},
+        {"el": "themeToggle", "variant": "segmented"}
+      ]}
+    ],
+    "views": {
+      "tableRoundel": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 42, "fill": "primary"},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 34, "fill": "none", "stroke": "primary-foreground", "strokeWidth": 2},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 20, "fill": "none", "stroke": "primary-foreground", "strokeWidth": 3, "opacity": 0.8},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 8, "fill": "mark"}
+        ]}
+      ],
+      "leaderEdge": [
+        {"el": "drawing", "viewBox": "0 0 96 32", "shapes": [
+          {"kind": "circle", "cx": 8, "cy": 16, "r": 5, "fill": "current"},
+          {"kind": "line", "x1": 18, "y1": 16, "x2": 78, "y2": 16, "stroke": "current", "strokeWidth": 3, "strokeDasharray": "2 5", "round": true},
+          {"kind": "rect", "x": 82, "y": 11, "width": 10, "height": 10, "rx": 2, "fill": "current"}
+        ]}
+      ],
+      "siteMenuCourse": {"params": {"course": {}}, "children": [
+        {
+          "el": "each",
+          "tag": "ul",
+          "class": "flex flex-col",
+          "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"course": "{@course}"}}, "sort": "name:asc", "limit": 100},
+          "as": "m",
+          "empty": [
+            {"el": "emptyState", "icon": "UtensilsCrossed", "title": "Nothing on this course tonight", "text": "Have a look at the other courses, or ask your server what's coming.", "action": {"label": "Visit us", "to": "visit"}}
+          ],
+          "children": [
+            {"el": "li", "class": "flex gap-4 py-4", "children": [
+              {"el": "img", "when": {"$m.photo": {"isNull": false}}, "src": "{$m.photo.url}", "alt": "{$m.name}", "width": 96, "class": "h-20 w-20 shrink-0 rounded-md object-cover"},
+              {"el": "div", "class": "min-w-0 flex-1", "children": [
+                {"el": "a", "to": {"page": "menu-dish", "params": {"id": "$m.id"}}, "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "font-heading text-lg font-bold", "text": "{$m.name}"},
+                  {"el": "span", "class": "font-semibold tabular-nums", "text": "{money:$m.price}"}
+                ]},
+                {"el": "p", "class": "text-sm leading-6 text-muted-foreground", "text": "{$m.description}"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      "siteCourseDishes": {"params": {"course": {}, "title": {}}, "children": [
+        {"el": "section", "class": "flex flex-col gap-1", "children": [
+          {"el": "h3", "class": "font-heading text-xl font-bold tracking-tight", "text": "{@title}"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "source": {"entity": "MenuItem", "public": true, "filter": {"where": {"course": "{@course}"}}, "sort": "name:asc", "limit": 50},
+            "as": "d",
+            "empty": [
+              {"el": "p", "class": "py-3 text-sm text-muted-foreground", "text": "Nothing from this course tonight. Ask your server what else the kitchen has."}
+            ],
+            "children": [
+              {"el": "li", "children": [
+                {"el": "a", "to": {"page": "menu-dish", "params": {"id": "$d.id"}}, "class": "@ruledRow hover:text-primary", "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "class": "font-semibold", "text": "{$d.name}"},
+                    {"el": "small", "class": "text-sm leading-5 text-muted-foreground", "text": "{$d.description}"}
+                  ]},
+                  {"el": "span", "class": "shrink-0 font-semibold tabular-nums", "text": "{money:$d.price}"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto flex max-w-2xl flex-col gap-6 px-4 py-20 sm:px-8", "children": [
+        {"el": "h1", "class": "@entryStatement", "text": "That table isn't on our floor."},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The page you followed has been cleared away. The menu and the booking book are still here."},
+        {"el": "use", "view": "leaderEdge"},
+        {"el": "div", "class": "flex flex-wrap gap-4", "children": [
+          {"el": "a", "to": "public-menu", "class": "@tableTag", "text": "Read the menu"},
+          {"el": "a", "to": "book-online", "class": "@tableTag", "text": "Book a table"}
+        ]}
+      ]}
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "tournamentFlow", "label": "Tournament", "subject": "Tournament", "initial": "DRAFT", "states": ["DRAFT", "RUNNING", "FINISHED"], "final": ["FINISHED"], "transitions": [
+  {"action": "start", "label": "Start tournament", "from": ["DRAFT"], "to": "RUNNING", "roles": "ADMIN", "ui": {"confirm": "Start the tournament?"}},
+  {"action": "finish", "label": "Finish tournament", "from": ["RUNNING"], "to": "FINISHED", "roles": "ADMIN"}
+]}

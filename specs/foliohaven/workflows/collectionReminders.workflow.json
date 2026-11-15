@@ -1,0 +1,13 @@
+{"kind": "schedule", "name": "collectionReminders", "every": "hour", "steps": [
+  {"forEach": {"entity": "Order", "where": {"state": ["READY_FOR_COLLECTION"], "collectionReminderSentAt": {"isNull": true}}}, "as": "o", "do": [
+    {"if": {"$o.readyAt": {"lte": {"shift": ["$now", {"days": -7}]}}}, "then": [
+      {"notify": {
+        "to": "$o.customer.user",
+        "title": "Order {$o.orderNumber} is waiting for you",
+        "body": "Please collect it within 7 days or it will be cancelled.",
+        "kind": "orders"
+      }},
+      {"set": {"collectionReminderSentAt": "$now"}, "on": "$o"}
+    ]}
+  ]}
+]}

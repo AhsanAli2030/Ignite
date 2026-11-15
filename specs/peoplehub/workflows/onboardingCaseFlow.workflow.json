@@ -1,0 +1,64 @@
+{
+  "kind": "stateMachine",
+  "name": "onboardingCaseFlow",
+  "subject": "OnboardingCase",
+  "initial": "IN_PROGRESS",
+  "states": ["IN_PROGRESS", "COMPLETE", "CANCELLED"],
+  "final": ["COMPLETE", "CANCELLED"],
+  "transitions": [
+    {"action": "complete", "label": "Mark complete", "from": ["IN_PROGRESS"], "to": "COMPLETE", "roles": "HR", "pre": {
+      "notExists": [
+        {"entity": "OnboardingTask", "where": {"onboarding": "$row.id", "state": {"ne": "DONE"}}, "message": "Every task must be done first."}
+      ]
+    }},
+    {"action": "cancel", "label": "Cancel", "from": ["IN_PROGRESS"], "to": "CANCELLED", "roles": "HR", "pre": {"requireNote": "Why is this onboarding cancelled?"}, "ui": {"danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "startOnboarding",
+      "label": "Start onboarding",
+      "roles": "HR",
+      "input": {"employee": {"type": "ref", "entity": "Employee", "required": true, "label": "New hire"}, "form": {"type": "ref", "entity": "FormTemplate", "required": true, "label": "Form"}, "startDate": {"type": "date", "required": true, "label": "First day"}},
+      "steps": [
+        {"find": "Employee", "id": "$input.employee", "as": "hire"},
+        {
+          "create": "OnboardingCase",
+          "data": {"employee": "$input.employee", "form": "$input.form", "startDate": "$input.startDate"},
+          "as": "oc"
+        },
+        {"create": "OnboardingTask", "data": {
+          "onboarding": "$oc.id",
+          "title": "Sign contract",
+          "kind": "CONTRACT",
+          "owner": "$actor.employee.id",
+          "dueDate": "$input.startDate"
+        }},
+        {"create": "OnboardingTask", "data": {
+          "onboarding": "$oc.id",
+          "title": "Set up laptop",
+          "kind": "LAPTOP",
+          "dueDate": "$input.startDate"
+        }},
+        {"create": "OnboardingTask", "data": {
+          "onboarding": "$oc.id",
+          "title": "Create accounts",
+          "kind": "ACCOUNTS",
+          "dueDate": "$input.startDate"
+        }},
+        {"create": "OnboardingTask", "data": {
+          "onboarding": "$oc.id",
+          "title": "First-week checklist",
+          "kind": "FIRST_WEEK_CHECKLIST",
+          "owner": "$hire.reportsTo",
+          "dueDate": {"shift": ["$input.startDate", "P7D"]}
+        }},
+        {"notify": {
+          "to": {"roles": ["IT"]},
+          "title": "Laptop and accounts to set up for {$hire.fullName}",
+          "kind": "tasks"
+        }}
+      ],
+      "returns": {"id": "$oc.id", "message": "Onboarding started."}
+    }
+  ]
+}

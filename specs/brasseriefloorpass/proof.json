@@ -1,0 +1,507 @@
+{
+  "gaps": [
+    {
+      "need": "R33: a table with a Confirmed/Seated reservation from now on cannot be deleted",
+      "why": "Table has no lifecycle, so there is no move to guard; the delete is plain CRUD that workflows can't intercept. The Reservation.table relation is Restrict, which blocks deleting any table that has any reservation.",
+      "closest": "Restrict on the relation protects tables with bookings (stricter, not date-aware)."
+    },
+    {
+      "need": "Concurrency-safe no-overlap rule for bookings on a table",
+      "why": "An overlap between time ranges can't be a unique index (a unique on table+start would block rebooking a cancelled slot). I couldn't get the guarded-counter `adjust` step accepted in the entity hook; the reference I have doesn't give its syntax.",
+      "closest": "Table now has a system `bookingSeq` counter for the workflows designer to bump when bookings are created or moved. The Reservation hook still checks for overlap before saving. Two simultaneous bookings can still both pass until the counter is wired in."
+    },
+    {
+      "need": "Test C11: Scanning table 12's QR opens its menu",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: Floor now statuses",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: Live ticket timer",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C36: Table with upcoming bookings cannot be deleted",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C38: Owner prints table QR codes",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C39: Tonight's sales donut",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C40: Cancelled dish leaves the donut",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C41: Dashboard counts tonight",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C42: Weekly floor summary",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C2: Guest picks a table not bookable online",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C3: Guest books a time in the past",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C4: Party too big for the table",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C5: Party exactly fills the table",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C6: Overlapping booking refused",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C7: Back-to-back booking accepted",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C8: Cancelled booking does not block the table",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C9: Guest cancels her own booking",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C10: Guest cannot touch another guest's booking",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C1: Priya books table 12 online",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 25,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 5270,
+        "error": "ADMIN GET tables: expected 403, got 404"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 17,
+        "error": "list Reservation: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 24,
+        "error": "list Reservation: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 2
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 2
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 2
+      },
+      {
+        "id": "C25",
+        "name": "Unavailable dish cannot be ordered",
+        "ok": false,
+        "ms": 1447,
+        "error": "find Table:name=Table 12: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?q=Table%2012&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C26",
+        "name": "Menu price change does not alter ordered dishes",
+        "ok": false,
+        "ms": 678,
+        "error": "find Table:name=Table 12: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?q=Table%2012&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C27",
+        "name": "Cancel a dish ordered by mistake",
+        "ok": false,
+        "ms": 539,
+        "error": "find Table:name=Table 12: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?q=Table%2012&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C28",
+        "name": "Cancel a dish without a note",
+        "ok": false,
+        "ms": 172,
+        "error": "find Table:name=Table 12: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?q=Table%2012&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C29",
+        "name": "Kitchen works a ticket through",
+        "ok": false,
+        "ms": 98,
+        "error": "find Table:name=Table 12: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?q=Table%2012&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C13",
+        "name": "Staff take a phone booking",
+        "ok": false,
+        "ms": 523,
+        "error": "step 3 (GET /brasseriefloorpass/reservations/cmwgu9xg90006oqr9cydr62xs): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations/cmwgu9xg90006oqr9cydr62xs\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C30",
+        "name": "Tickets cannot skip steps or be moved by the wrong role",
+        "ok": false,
+        "ms": 595,
+        "error": "find Table:name=Table 1: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?q=Table%201&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C34",
+        "name": "Owner lays out the floor",
+        "ok": false,
+        "ms": 573,
+        "error": "step 3 (GET /brasseriefloorpass/tables/cmwgu9y880009oqr9u9pk5c7t): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables/cmwgu9y880009oqr9u9pk5c7t\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C15",
+        "name": "Drag onto a table that is too small",
+        "ok": false,
+        "ms": 911,
+        "error": "step 5 (GET /brasseriefloorpass/reservations/cmwgu9z0e000coqr9imc2hgr9): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations/cmwgu9z0e000coqr9imc2hgr9\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C35",
+        "name": "Invalid tables refused",
+        "ok": true,
+        "ms": 243
+      },
+      {
+        "id": "C12",
+        "name": "Unavailable dish cannot be ordered",
+        "ok": false,
+        "ms": 588,
+        "error": "step 4 (GET /brasseriefloorpass/menu-items/cmwgu9zok000goqr9dl4z1zlj): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/menu-items/cmwgu9zok000goqr9dl4z1zlj\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C16",
+        "name": "Drag onto an overlapping booking",
+        "ok": false,
+        "ms": 581,
+        "error": "step 6 (GET /brasseriefloorpass/reservations/cmwgua05e000loqr9z8efabvj): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations/cmwgua05e000loqr9z8efabvj\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C19",
+        "name": "Seat and complete a booking",
+        "ok": false,
+        "ms": 359,
+        "error": "step 4 (GET /brasseriefloorpass/reservations/cmwgua0dg000ooqr9c04gtd9a): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations/cmwgua0dg000ooqr9c04gtd9a\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C22",
+        "name": "Take an order for a seated table",
+        "ok": false,
+        "ms": 779,
+        "error": "step 7 (GET /brasseriefloorpass/tickets?table=%24t.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tickets?table=%24t.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C23",
+        "name": "Order refused for a table not seated",
+        "ok": false,
+        "ms": 721,
+        "error": "step 7 (GET /brasseriefloorpass/tickets?table=%24t8.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tickets?table=%24t8.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C24",
+        "name": "Empty or zero-quantity order refused",
+        "ok": false,
+        "ms": 392,
+        "error": "step 7 (GET /brasseriefloorpass/tickets?table=%24t.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tickets?table=%24t.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C37",
+        "name": "Floor staff cannot edit the room or menu",
+        "ok": false,
+        "ms": 19,
+        "error": "step 1 (GET /brasseriefloorpass/tables?limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C14",
+        "name": "Drag a booking to a free table",
+        "ok": false,
+        "ms": 414,
+        "error": "step 5 (GET /brasseriefloorpass/reservations/cmwgua240001doqr9hqubbbe8): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations/cmwgua240001doqr9hqubbbe8\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C18",
+        "name": "No-show at 15 minutes frees the table",
+        "ok": false,
+        "ms": 799,
+        "error": "step 5 (GET /brasseriefloorpass/reservations/cmwgua2hy001goqr9mf0hzzdz): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations/cmwgua2hy001goqr9mf0hzzdz\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C17",
+        "name": "No-show too early",
+        "ok": false,
+        "ms": 1605,
+        "error": "step 5 (GET /brasseriefloorpass/reservations/cmwgua3r6001koqr9zaae114m): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations/cmwgua3r6001koqr9zaae114m\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C20",
+        "name": "Finished bookings cannot move",
+        "ok": false,
+        "ms": 1462,
+        "error": "step 6 (GET /brasseriefloorpass/reservations/cmwgua4m1001noqr9mrp29y6v): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations/cmwgua4m1001noqr9mrp29y6v\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C32",
+        "name": "Slow ticket alert",
+        "ok": false,
+        "ms": 66,
+        "error": "find Table:name=Table 1: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?q=Table%201&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C33",
+        "name": "No slow alert at exactly 20 minutes or once served",
+        "ok": false,
+        "ms": 198,
+        "error": "find Table:name=Table 1: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?q=Table%201&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      }
+    ]
+  },
+  "at": "2026-11-14T20:10:44.457Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: ADMIN GET tables: expected 403, got 404"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Reservation: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Reservation: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Unavailable dish cannot be ordered\" failed: find Table:name=Table 12: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?q=Table%2012&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Menu price change does not alter ordered dishes\" failed: find Table:name=Table 12: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?q=Table%2012&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Cancel a dish ordered by mistake\" failed: find Table:name=Table 12: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?q=Table%2012&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C28",
+      "message": "The test \"Cancel a dish without a note\" failed: find Table:name=Table 12: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?q=Table%2012&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C29",
+      "message": "The test \"Kitchen works a ticket through\" failed: find Table:name=Table 12: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?q=Table%2012&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Staff take a phone booking\" failed: step 3 (GET /brasseriefloorpass/reservations/cmwgu9xg90006oqr9cydr62xs): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations/cmwgu9xg90006oqr9cydr62xs\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C30",
+      "message": "The test \"Tickets cannot skip steps or be moved by the wrong role\" failed: find Table:name=Table 1: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?q=Table%201&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C34",
+      "message": "The test \"Owner lays out the floor\" failed: step 3 (GET /brasseriefloorpass/tables/cmwgu9y880009oqr9u9pk5c7t): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables/cmwgu9y880009oqr9u9pk5c7t\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Drag onto a table that is too small\" failed: step 5 (GET /brasseriefloorpass/reservations/cmwgu9z0e000coqr9imc2hgr9): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations/cmwgu9z0e000coqr9imc2hgr9\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Unavailable dish cannot be ordered\" failed: step 4 (GET /brasseriefloorpass/menu-items/cmwgu9zok000goqr9dl4z1zlj): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/menu-items/cmwgu9zok000goqr9dl4z1zlj\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Drag onto an overlapping booking\" failed: step 6 (GET /brasseriefloorpass/reservations/cmwgua05e000loqr9z8efabvj): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations/cmwgua05e000loqr9z8efabvj\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Seat and complete a booking\" failed: step 4 (GET /brasseriefloorpass/reservations/cmwgua0dg000ooqr9c04gtd9a): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations/cmwgua0dg000ooqr9c04gtd9a\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Take an order for a seated table\" failed: step 7 (GET /brasseriefloorpass/tickets?table=%24t.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tickets?table=%24t.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Order refused for a table not seated\" failed: step 7 (GET /brasseriefloorpass/tickets?table=%24t8.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tickets?table=%24t8.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Empty or zero-quantity order refused\" failed: step 7 (GET /brasseriefloorpass/tickets?table=%24t.id): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tickets?table=%24t.id\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C37",
+      "message": "The test \"Floor staff cannot edit the room or menu\" failed: step 1 (GET /brasseriefloorpass/tables?limit=1): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Drag a booking to a free table\" failed: step 5 (GET /brasseriefloorpass/reservations/cmwgua240001doqr9hqubbbe8): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations/cmwgua240001doqr9hqubbbe8\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"No-show at 15 minutes frees the table\" failed: step 5 (GET /brasseriefloorpass/reservations/cmwgua2hy001goqr9mf0hzzdz): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations/cmwgua2hy001goqr9mf0hzzdz\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"No-show too early\" failed: step 5 (GET /brasseriefloorpass/reservations/cmwgua3r6001koqr9zaae114m): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations/cmwgua3r6001koqr9zaae114m\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Finished bookings cannot move\" failed: step 6 (GET /brasseriefloorpass/reservations/cmwgua4m1001noqr9mrp29y6v): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/reservations/cmwgua4m1001noqr9mrp29y6v\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"Slow ticket alert\" failed: find Table:name=Table 1: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?q=Table%201&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C33",
+      "message": "The test \"No slow alert at exactly 20 minutes or once served\" failed: find Table:name=Table 1: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/brasseriefloorpass/tables?q=Table%201&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "brasseriefloorpass",
+    "database": "brasseriefloorpass_proof_mwgwdg4e",
+    "passed": 0,
+    "failed": 8,
+    "results": [
+      {
+        "id": "C27",
+        "name": "Cancel a dish ordered by mistake",
+        "ok": false,
+        "ms": 421,
+        "error": "no page offers \"createMenuItem\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C29",
+        "name": "Kitchen works a ticket through",
+        "ok": false,
+        "ms": 166,
+        "error": "no page offers \"createMenuItem\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C13",
+        "name": "Staff take a phone booking",
+        "ok": false,
+        "ms": 5255,
+        "error": "no page offers \"createReservation\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C34",
+        "name": "Owner lays out the floor",
+        "ok": false,
+        "ms": 29927,
+        "error": "updateTable (form on /floor/plan): for: Timeout 25000ms exceeded.. At /floor/plan, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/updateTable-mwgwetzj.png"
+      },
+      {
+        "id": "C19",
+        "name": "Seat and complete a booking",
+        "ok": false,
+        "ms": 2399,
+        "error": "no page offers \"createReservation\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C22",
+        "name": "Take an order for a seated table",
+        "ok": false,
+        "ms": 2899,
+        "error": "no page offers \"createMenuItem\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C14",
+        "name": "Drag a booking to a free table",
+        "ok": false,
+        "ms": 7722,
+        "error": "no page offers \"createReservation\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C32",
+        "name": "Slow ticket alert",
+        "ok": false,
+        "ms": 8539,
+        "error": "step 1 (takeOrder): expected 2xx, got 409 {\"message\":\"That table has no seated reservation.\",\"statusCode\":409}"
+      }
+    ]
+  }
+}

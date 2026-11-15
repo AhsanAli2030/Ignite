@@ -1,0 +1,908 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Tavola Desk",
+      "kind": "home",
+      "about": "Welcome to the trattoria: warm hero, a book-a-table call to action, a taste of the menu by category, opening hours and the address"
+    },
+    {
+      "id": "menu",
+      "surface": "site",
+      "path": "/menu",
+      "title": "Menu",
+      "kind": "content",
+      "about": "The public menu grouped as antipasti, pasta, pizza and dolci with prices and dietary notes; only dishes on the menu are shown",
+      "custom": true
+    },
+    {
+      "id": "visit",
+      "surface": "site",
+      "path": "/visit",
+      "title": "Visit us",
+      "kind": "content",
+      "about": "Where to find the restaurant, terrace versus inside seating, the 10 euro per person deposit for parties of 6 or more, and a phone number for parties over 8"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for guests and staff, with demo accounts"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create an account",
+      "kind": "auth",
+      "about": "Guests create an account to book and manage tables"
+    },
+    {
+      "id": "account-home",
+      "surface": "guest",
+      "path": "/account",
+      "title": "Your table",
+      "roles": "GUEST",
+      "kind": "dashboard",
+      "about": "Your next booking with its status and deposit, upcoming and past counts, and a shortcut to book again"
+    },
+    {
+      "id": "book",
+      "surface": "guest",
+      "path": "/account/book",
+      "title": "Book a table",
+      "roles": "GUEST",
+      "kind": "form",
+      "entity": "Reservation",
+      "about": "Step-by-step online booking: date, time and party size (parties over 8 are told to phone), area preference, special requests, then deposit notice of 10 euros per person for 6 or more; the booking starts as Requested",
+      "lead": "Pick a date, time and party size and tell us about allergies or the occasion",
+      "custom": true
+    },
+    {
+      "id": "my-bookings",
+      "surface": "guest",
+      "path": "/account/bookings",
+      "title": "My bookings",
+      "roles": "GUEST",
+      "kind": "list",
+      "entity": "Reservation",
+      "about": "The guest's own reservations with date, party size, status and deposit status; open one",
+      "lead": "Every table you have booked with us",
+      "empty": "You have not booked yet. Choose a date and we will find you a table."
+    },
+    {
+      "id": "my-booking",
+      "surface": "guest",
+      "path": "/account/bookings/[id]",
+      "title": "Booking",
+      "roles": "GUEST",
+      "kind": "record",
+      "entity": "Reservation",
+      "about": "One booking with status timeline, deposit status and a Cancel booking button while Requested or Confirmed, noting that the deposit is refunded only 24 hours or more ahead",
+      "lead": "Your booking details and where it stands"
+    },
+    {
+      "id": "profile",
+      "surface": "guest",
+      "path": "/account/profile",
+      "title": "Profile",
+      "roles": "GUEST",
+      "kind": "settings",
+      "about": "Edit name, phone and email, and change password",
+      "lead": "Your name, phone and email used on bookings"
+    },
+    {
+      "id": "guest-inbox",
+      "surface": "guest",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "GUEST",
+      "kind": "inbox",
+      "about": "Booking submitted, confirmed, cancelled and day-before reminder messages"
+    },
+    {
+      "id": "tonight",
+      "surface": "floor",
+      "path": "/floor/tonight",
+      "title": "Tonight",
+      "roles": "FLOOR_STAFF|OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "Host screen: tonight's reservations as a timeline per table with confirm, seat guests, finish and no-show buttons, cancel with a note, and a mark deposit paid action; unconfirmed requests are highlighted",
+      "custom": true
+    },
+    {
+      "id": "floor-dashboard",
+      "surface": "floor",
+      "path": "/floor/overview",
+      "title": "Service overview",
+      "roles": "FLOOR_STAFF|OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "Covers expected tonight, requests waiting for confirmation, seated now, no-shows this week, bookings by status chart and by area"
+    },
+    {
+      "id": "reservations",
+      "surface": "floor",
+      "path": "/floor/reservations",
+      "title": "Reservations",
+      "roles": "FLOOR_STAFF|OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Reservation",
+      "about": "All reservations newest first: search by name or phone, filter by status, area, source and date; open one",
+      "lead": "Every booking, searchable by date, name and status",
+      "empty": "No bookings match. Enter a phone or walk-in booking to start the book."
+    },
+    {
+      "id": "reservation",
+      "surface": "floor",
+      "path": "/floor/reservations/[id]",
+      "title": "Reservation",
+      "roles": "FLOOR_STAFF|OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Reservation",
+      "about": "One booking with guest contact, table, notes, deposit, state timeline and the confirm, seat, finish, no-show, cancel and deposit paid actions",
+      "lead": "Guest, table, deposit and the moves available for this booking"
+    },
+    {
+      "id": "reservation-new",
+      "surface": "floor",
+      "path": "/floor/reservations/new",
+      "title": "Enter a booking",
+      "roles": "FLOOR_STAFF|ADMIN",
+      "kind": "form",
+      "entity": "Reservation",
+      "about": "Form for staff to enter a phone or walk-in booking: guest name, phone, party size, time, table, source and notes",
+      "lead": "For phone bookings and walk-ins"
+    },
+    {
+      "id": "floor-tables",
+      "surface": "floor",
+      "path": "/floor/tables",
+      "title": "Tables",
+      "roles": "FLOOR_STAFF|OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Table",
+      "about": "All tables with seats, area and whether in use, for reference during service",
+      "lead": "The dining room and terrace at a glance",
+      "empty": "No tables set up yet."
+    },
+    {
+      "id": "floor-table",
+      "surface": "floor",
+      "path": "/floor/tables/[id]",
+      "title": "Table",
+      "roles": "FLOOR_STAFF|OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Table",
+      "about": "A table's seats, area, in-use flag and its reservations",
+      "lead": "One table and its bookings"
+    },
+    {
+      "id": "floor-guests",
+      "surface": "floor",
+      "path": "/floor/guests",
+      "title": "Guests",
+      "roles": "FLOOR_STAFF|OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Guest",
+      "about": "Registered guests with phone and email, searchable by name",
+      "lead": "People who have booked online",
+      "empty": "No guests have registered yet."
+    },
+    {
+      "id": "floor-guest",
+      "surface": "floor",
+      "path": "/floor/guests/[id]",
+      "title": "Guest",
+      "roles": "FLOOR_STAFF|OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Guest",
+      "about": "One guest with contact details and their reservations",
+      "lead": "Contact details and booking history"
+    },
+    {
+      "id": "floor-inbox",
+      "surface": "floor",
+      "path": "/floor/notifications",
+      "title": "Notifications",
+      "roles": "FLOOR_STAFF|OWNER|ADMIN",
+      "kind": "inbox",
+      "about": "New online bookings and cancellations as they happen"
+    },
+    {
+      "id": "floor-settings",
+      "surface": "floor",
+      "path": "/floor/settings",
+      "title": "Settings",
+      "roles": "FLOOR_STAFF|OWNER|ADMIN",
+      "kind": "settings",
+      "about": "Edit your name, password and which alerts you receive",
+      "lead": "Your account and notification preferences"
+    },
+    {
+      "id": "menu-admin",
+      "surface": "office",
+      "path": "/office/menu",
+      "title": "Edit menu",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "MenuItem",
+      "about": "All dishes by category with price and an on-the-menu flag; search, filter by category, open or add",
+      "lead": "Dishes, prices and what is on the menu tonight",
+      "empty": "The menu is empty. Add your first dish."
+    },
+    {
+      "id": "menu-item-new",
+      "surface": "office",
+      "path": "/office/menu/new",
+      "title": "Add a dish",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "MenuItem",
+      "about": "Create a dish with name, description, category, price, dietary info and whether it is on the menu",
+      "lead": "Name, category, price and dietary notes"
+    },
+    {
+      "id": "menu-item",
+      "surface": "office",
+      "path": "/office/menu/[id]",
+      "title": "Dish",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "MenuItem",
+      "about": "One dish with its details, editable, with the ability to delete",
+      "lead": "Edit this dish or take it off the menu"
+    },
+    {
+      "id": "tables",
+      "surface": "office",
+      "path": "/office/tables",
+      "title": "Manage tables",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Table",
+      "about": "All tables with number, seats, area and in use; edit or add",
+      "lead": "The tables the booking system can assign",
+      "empty": "No tables yet. Add your first table."
+    },
+    {
+      "id": "table-new",
+      "surface": "office",
+      "path": "/office/tables/new",
+      "title": "Add a table",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "Table",
+      "about": "Create a table with number, seats (2, 4, 6 or 8), area and in-use flag",
+      "lead": "Number, seats and area"
+    },
+    {
+      "id": "table",
+      "surface": "office",
+      "path": "/office/tables/[id]",
+      "title": "Table",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Table",
+      "about": "One table, editable, with its upcoming bookings",
+      "lead": "Edit this table or take it out of use"
+    },
+    {
+      "id": "weekly-report",
+      "surface": "office",
+      "path": "/office/weekly",
+      "title": "Weekly summary",
+      "roles": "OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "This week's bookings by status, no-shows, deposits kept and refunded, charted by day"
+    },
+    {
+      "id": "office-inbox",
+      "surface": "office",
+      "path": "/office/notifications",
+      "title": "Notifications",
+      "roles": "OWNER|ADMIN",
+      "kind": "inbox",
+      "about": "The weekly summary and booking alerts"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "guest": {
+      "layout": "account",
+      "access": "GUEST",
+      "basePath": "/account",
+      "home": "account-home",
+      "menu": "account"
+    },
+    "floor": {
+      "layout": "console",
+      "access": "FLOOR_STAFF|OWNER|ADMIN",
+      "basePath": "/floor",
+      "home": "tonight",
+      "menu": "floor"
+    },
+    "office": {
+      "layout": "console",
+      "access": "OWNER|ADMIN",
+      "basePath": "/office",
+      "home": "menu-admin",
+      "menu": "office"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Menu",
+        "page": "menu"
+      },
+      {
+        "label": "Visit us",
+        "page": "visit"
+      }
+    ],
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Wine"
+        },
+        {
+          "label": "Join",
+          "page": "join",
+          "icon": "Utensils"
+        }
+      ],
+      "byRole": {
+        "GUEST": [
+          {
+            "label": "Book a table",
+            "page": "book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "ChefHat"
+          }
+        ],
+        "FLOOR_STAFF": [
+          {
+            "label": "Tonight",
+            "page": "tonight",
+            "icon": "ConciergeBell"
+          },
+          {
+            "label": "Reservations",
+            "page": "reservations",
+            "icon": "BookOpen"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Edit menu",
+            "page": "menu-admin",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Tables",
+            "page": "tables",
+            "icon": "Armchair"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "weekly-report",
+            "icon": "ChartColumn"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Tonight",
+            "page": "tonight",
+            "icon": "ConciergeBell"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "weekly-report",
+            "icon": "ChartColumn"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Tavola Desk",
+    "about": "Italian cooking, about twenty tables, one dining room and a terrace.",
+    "columns": [
+      {
+        "title": "Eat with us",
+        "links": [
+          {
+            "label": "Menu",
+            "page": "menu"
+          },
+          {
+            "label": "Visit us",
+            "page": "visit"
+          },
+          {
+            "label": "Book a table",
+            "page": "book"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Your visits",
+        "items": [
+          {
+            "label": "Your table",
+            "page": "account-home",
+            "icon": "UtensilsCrossed"
+          },
+          {
+            "label": "Book a table",
+            "page": "book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Notifications",
+            "page": "guest-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "ChefHat"
+          }
+        ]
+      }
+    ],
+    "floor": [
+      {
+        "label": "Service",
+        "items": [
+          {
+            "label": "Tonight",
+            "page": "tonight",
+            "icon": "ConciergeBell"
+          },
+          {
+            "label": "Overview",
+            "page": "floor-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Notifications",
+            "page": "floor-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Bookings",
+        "items": [
+          {
+            "label": "Reservations",
+            "page": "reservations",
+            "icon": "BookOpen",
+            "badge": {
+              "entity": "Reservation",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Enter a booking",
+            "page": "reservation-new",
+            "icon": "PhoneIncoming",
+            "roles": "FLOOR_STAFF|ADMIN"
+          },
+          {
+            "label": "Guests",
+            "page": "floor-guests",
+            "icon": "Users"
+          },
+          {
+            "label": "Tables",
+            "page": "floor-tables",
+            "icon": "Armchair"
+          }
+        ]
+      },
+      {
+        "label": "Account",
+        "items": [
+          {
+            "label": "Settings",
+            "page": "floor-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ],
+    "office": [
+      {
+        "label": "Kitchen",
+        "items": [
+          {
+            "label": "Edit menu",
+            "page": "menu-admin",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Add a dish",
+            "page": "menu-item-new",
+            "icon": "Plus"
+          }
+        ]
+      },
+      {
+        "label": "Dining room",
+        "items": [
+          {
+            "label": "Manage tables",
+            "page": "tables",
+            "icon": "Armchair"
+          },
+          {
+            "label": "Add a table",
+            "page": "table-new",
+            "icon": "SquarePlus"
+          },
+          {
+            "label": "Reservations",
+            "page": "reservations",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "Tonight",
+            "page": "tonight",
+            "icon": "ConciergeBell"
+          }
+        ]
+      },
+      {
+        "label": "Business",
+        "items": [
+          {
+            "label": "Weekly summary",
+            "page": "weekly-report",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Notifications",
+            "page": "office-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Table": {
+        "name": "Table",
+        "plural": "Tables",
+        "icon": "Armchair"
+      },
+      "Reservation": {
+        "name": "Reservation",
+        "plural": "Reservations",
+        "icon": "BookOpen"
+      },
+      "MenuItem": {
+        "name": "Dish",
+        "plural": "Menu",
+        "icon": "UtensilsCrossed"
+      },
+      "Guest": {
+        "name": "Guest",
+        "plural": "Guests",
+        "icon": "Users"
+      }
+    },
+    "states": {
+      "reservationFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "customerText": "Waiting for confirmation",
+          "icon": "Hourglass"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "info",
+          "customerText": "Your table is confirmed",
+          "icon": "BadgeCheck"
+        },
+        "SEATED": {
+          "text": "Seated",
+          "tone": "primary",
+          "customerText": "Enjoy your meal",
+          "icon": "Armchair"
+        },
+        "FINISHED": {
+          "text": "Finished",
+          "tone": "success",
+          "customerText": "Thanks for dining with us",
+          "icon": "CheckCheck"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "customerText": "Missed booking",
+          "icon": "UserX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Table.area": {
+        "INSIDE": {
+          "text": "Inside",
+          "icon": "House"
+        },
+        "TERRACE": {
+          "text": "Terrace",
+          "icon": "Sun"
+        }
+      },
+      "Reservation.area": {
+        "INSIDE": {
+          "text": "Inside"
+        },
+        "TERRACE": {
+          "text": "Terrace"
+        },
+        "NO_PREFERENCE": {
+          "text": "No preference"
+        }
+      },
+      "Reservation.source": {
+        "ONLINE": {
+          "text": "Online",
+          "icon": "Globe"
+        },
+        "PHONE": {
+          "text": "Phone",
+          "icon": "Phone"
+        },
+        "WALK_IN": {
+          "text": "Walk-in",
+          "icon": "Footprints"
+        }
+      },
+      "Reservation.depositStatus": {
+        "NOT_REQUIRED": {
+          "text": "No deposit"
+        },
+        "PENDING": {
+          "text": "Deposit pending",
+          "tone": "warning"
+        },
+        "PAID": {
+          "text": "Deposit paid",
+          "tone": "success"
+        },
+        "REFUNDED": {
+          "text": "Deposit refunded",
+          "tone": "info"
+        },
+        "FORFEITED": {
+          "text": "Deposit kept",
+          "tone": "danger"
+        }
+      },
+      "MenuItem.category": {
+        "ANTIPASTI": {
+          "text": "Antipasti",
+          "icon": "Salad"
+        },
+        "PASTA": {
+          "text": "Pasta",
+          "icon": "Wheat"
+        },
+        "PIZZA": {
+          "text": "Pizza",
+          "icon": "Pizza"
+        },
+        "DOLCI": {
+          "text": "Dolci",
+          "icon": "Cake"
+        }
+      }
+    },
+    "fields": {
+      "Reservation.startsAt": "Date and time",
+      "Reservation.partySize": "Party size",
+      "Reservation.depositAmount": "Deposit",
+      "Reservation.area": "Preferred area",
+      "MenuItem.available": "On the menu",
+      "Table.active": "In use"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "GUEST": "book",
+      "FLOOR_STAFF": "tonight",
+      "OWNER": "menu-admin",
+      "ADMIN": "tonight",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Guest": {
+      "api": {
+        "list": "ADMIN|FLOOR_STAFF|OWNER",
+        "detail": "ADMIN|FLOOR_STAFF|OWNER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "reservations": [
+            "reference",
+            "startsAt",
+            "partySize"
+          ]
+        }
+      }
+    },
+    "Table": {
+      "api": {
+        "list": "ADMIN|FLOOR_STAFF|OWNER",
+        "detail": "ADMIN|FLOOR_STAFF|OWNER",
+        "create": "ADMIN|OWNER",
+        "update": "ADMIN|OWNER",
+        "delete": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "number",
+          "seats",
+          "area",
+          "active"
+        ],
+        "form": [
+          "number",
+          "seats",
+          "area",
+          "active"
+        ],
+        "search": []
+      },
+      "detail": {
+        "include": {
+          "reservations": [
+            "reference",
+            "guestName",
+            "startsAt",
+            "partySize"
+          ]
+        }
+      }
+    },
+    "MenuItem": {
+      "api": {
+        "list": "ADMIN|OWNER|FLOOR_STAFF",
+        "detail": "ADMIN|OWNER|FLOOR_STAFF",
+        "create": "ADMIN|OWNER",
+        "update": "ADMIN|OWNER",
+        "delete": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "category",
+          "price",
+          "dietary",
+          "available"
+        ],
+        "form": [
+          "name",
+          "description",
+          "category",
+          "price",
+          "dietary",
+          "available"
+        ],
+        "search": [
+          "name",
+          "description"
+        ],
+        "public": [
+          "name",
+          "description",
+          "category",
+          "price",
+          "dietary"
+        ]
+      },
+      "publicWhere": {
+        "available": [
+          true
+        ]
+      }
+    },
+    "Reservation": {
+      "api": {
+        "list": "ADMIN|FLOOR_STAFF|OWNER|GUEST",
+        "detail": "ADMIN|FLOOR_STAFF|OWNER|GUEST",
+        "create": "ADMIN|FLOOR_STAFF",
+        "update": "ADMIN|FLOOR_STAFF"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "guestName",
+          "startsAt",
+          "partySize",
+          "table",
+          "source",
+          "depositStatus"
+        ],
+        "form": [
+          "guestName",
+          "phone",
+          "email",
+          "partySize",
+          "startsAt",
+          "table",
+          "area",
+          "notes",
+          "source"
+        ],
+        "search": [
+          "guestName",
+          "phone",
+          "reference"
+        ],
+        "dateField": "startsAt"
+      }
+    }
+  }
+}

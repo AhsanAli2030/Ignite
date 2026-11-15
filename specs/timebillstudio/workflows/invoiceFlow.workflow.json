@@ -1,0 +1,106 @@
+{
+  "kind": "stateMachine",
+  "name": "invoiceFlow",
+  "label": "Invoice",
+  "subject": "Invoice",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "SENT", "OVERDUE", "PAID", "VOID"],
+  "final": ["PAID", "VOID"],
+  "transitions": [
+    {
+      "action": "send",
+      "label": "Send to client",
+      "from": ["DRAFT"],
+      "to": "SENT",
+      "roles": "FREELANCER|ADMIN",
+      "effects": [
+        {"set": {"sentAt": "$now", "issueDate": "$now", "dueDate": {"shift": ["$now", "P30D"]}}},
+        {"notify": {
+          "to": "$row.client.user",
+          "title": "Invoice {number} is ready",
+          "body": "Total {money:total}",
+          "kind": "invoices"
+        }}
+      ],
+      "implements": ["R5"]
+    },
+    {
+      "action": "markOverdue",
+      "label": "Mark overdue",
+      "from": ["SENT"],
+      "to": "OVERDUE",
+      "roles": "system",
+      "effects": [
+        {"notify": {
+          "to": {"roles": ["FREELANCER"]},
+          "title": "Invoice {number} is overdue",
+          "body": "{money:total} unpaid",
+          "kind": "invoices"
+        }}
+      ],
+      "timeout": {"after": "P31D", "since": "sentAt"},
+      "implements": ["R4", "R24"]
+    },
+    {
+      "action": "markPaid",
+      "label": "Mark paid",
+      "from": ["SENT", "OVERDUE"],
+      "to": "PAID",
+      "roles": "FREELANCER|CLIENT|ADMIN",
+      "effects": [
+        {"set": {
+          "paidDate": "$now",
+          "paymentMethod": {"if": {"$actor.role": "CLIENT"}, "then": "CARD", "else": "BANK_TRANSFER"}
+        }},
+        {"notify": {
+          "to": {"roles": ["FREELANCER"]},
+          "title": "Invoice {number} was paid",
+          "body": "{money:total}",
+          "kind": "invoices"
+        }}
+      ],
+      "implements": ["R14", "R15", "R16", "R24"]
+    },
+    {
+      "action": "void",
+      "label": "Void",
+      "from": ["DRAFT", "SENT", "OVERDUE"],
+      "to": "VOID",
+      "roles": "FREELANCER|ADMIN",
+      "pre": {"requireNote": "Why is this invoice being voided?"},
+      "effects": [
+        {"set": {"voidReason": "$note", "voidedAt": "$now"}},
+        {"update": "TimeEntry", "where": {"invoice": "$row.id"}, "set": {"invoice": null}}
+      ],
+      "ui": {"danger": true},
+      "implements": ["R13", "R16"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "createInvoice",
+      "label": "Create invoice from unbilled hours",
+      "roles": "FREELANCER|ADMIN",
+      "input": {"client": {"type": "ref", "entity": "Client", "required": true, "label": "Client"}},
+      "steps": [
+        {"find": "Client", "id": "$input.client", "as": "c"},
+        {"create": "Invoice", "data": {"client": "$c.id", "hourlyRate": "$c.hourlyRate"}, "as": "inv"},
+        {"update": "TimeEntry", "where": {"project.client": "$c.id", "billable": true, "invoice": {"isNull": true}}, "set": {"invoice": "$inv.id"}},
+        {"aggregate": {
+          "entity": "Invoice",
+          "id": "$inv.id",
+          "set": {"totalMinutes": {"fn": "sum", "of": "TimeEntry.minutes", "via": "invoice"}}
+        }},
+        {"find": "Invoice", "id": "$inv.id", "as": "i2"},
+        {"assert": {"$i2.totalMinutes": {"gt": 0}}, "message": "This client has no unbilled billable hours."},
+        {"set": {"subtotal": {"mulDiv": ["$i2.totalMinutes", "$i2.hourlyRate", 60], "round": "halfUp"}}, "on": "$i2"},
+        {"find": "Invoice", "id": "$inv.id", "as": "i3"},
+        {"set": {"vatAmount": {"mulDiv": ["$i3.subtotal", 20, 100], "round": "halfUp"}}, "on": "$i3"},
+        {"find": "Invoice", "id": "$inv.id", "as": "i4"},
+        {"set": {"total": {"add": ["$i4.subtotal", "$i4.vatAmount"]}}, "on": "$i4"}
+      ],
+      "returns": {"id": "$inv.id", "message": "Draft invoice created."},
+      "implements": ["R6", "R7", "R8", "R9", "R10"]
+    }
+  ]
+}

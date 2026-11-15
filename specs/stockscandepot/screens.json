@@ -1,0 +1,967 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "StockScan Depot",
+      "kind": "home",
+      "about": "Front door for warehouse staff: what the app does (scan, receive, move, count) and a sign-in button; no stock data is shown to outsiders"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Staff sign in with email and password; demo account cards for floor staff, stock controller and manager"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Join the depot",
+      "kind": "auth",
+      "about": "New staff create an account to get onto the warehouse floor"
+    },
+    {
+      "id": "scan",
+      "surface": "depot",
+      "path": "/depot/scan",
+      "title": "Scan",
+      "kind": "form",
+      "about": "Big-button phone camera scan of a product or shelf barcode, with a type-it-in fallback; shows the product or location found with stock by location and quick buttons to receive or move",
+      "lead": "Point the camera at a barcode to see what is on the shelf",
+      "custom": true
+    },
+    {
+      "id": "receive",
+      "surface": "depot",
+      "path": "/depot/receive",
+      "title": "Receive stock",
+      "kind": "form",
+      "about": "Step flow: scan the product, type the quantity, scan the shelf label; warns before confirming when the barcode is unknown, the shelf is not in use, quantity is over 10 times reorder level, or the shelf holds a different product",
+      "lead": "Scan, count, shelve",
+      "custom": true
+    },
+    {
+      "id": "move-stock",
+      "surface": "depot",
+      "path": "/depot/move",
+      "title": "Move stock",
+      "kind": "form",
+      "about": "Move one or many selected products from a shelf to another location in one action, one movement logged each, with the same warnings before confirming",
+      "lead": "Take stock from one shelf to another",
+      "custom": true
+    },
+    {
+      "id": "overview",
+      "surface": "depot",
+      "path": "/depot/overview",
+      "title": "Depot overview",
+      "kind": "dashboard",
+      "about": "KPIs for products, shelf locations, stock units, low-stock count and open stocktakes, plus a chart of movements by type over recent weeks and the latest movements",
+      "lead": "The state of the warehouse at a glance"
+    },
+    {
+      "id": "stock-dashboard",
+      "surface": "depot",
+      "path": "/depot/stock-overview",
+      "title": "Stock overview",
+      "roles": "ADMIN|STOCK_CONTROLLER",
+      "kind": "dashboard",
+      "about": "Low and out-of-stock items, open stocktakes in draft or counting, and stocktakes sent back for recount",
+      "lead": "What needs restocking and counting today"
+    },
+    {
+      "id": "manager-dashboard",
+      "surface": "depot",
+      "path": "/depot/manager",
+      "title": "Manager overview",
+      "roles": "ADMIN|MANAGER",
+      "kind": "dashboard",
+      "about": "Stocktakes awaiting sign-off, low stock, and the most recent movements",
+      "lead": "What needs your sign-off"
+    },
+    {
+      "id": "stock-history",
+      "surface": "depot",
+      "path": "/depot/stock-history",
+      "title": "Stock over time",
+      "roles": "ADMIN|MANAGER",
+      "kind": "dashboard",
+      "about": "Line chart of quantity on hand per day for a chosen product, optionally by location, built from stock movements",
+      "lead": "How stock for one product moved over time",
+      "custom": true
+    },
+    {
+      "id": "products",
+      "surface": "depot",
+      "path": "/depot/products",
+      "title": "Products",
+      "kind": "list",
+      "entity": "Product",
+      "about": "Sortable, filterable product table with a two-handle min/max price slider, row selection for bulk move and label printing, and price editable by clicking the cell (stock controllers and managers)",
+      "lead": "Every SKU we stock",
+      "empty": "No products yet. Add the first SKU to start scanning.",
+      "custom": true
+    },
+    {
+      "id": "product",
+      "surface": "depot",
+      "path": "/depot/products/[id]",
+      "title": "Product",
+      "kind": "record",
+      "entity": "Product",
+      "about": "One product: photo, SKU, barcode, category, unit, reorder level, price, with where it is held and its recent movements",
+      "lead": "Everything about this SKU"
+    },
+    {
+      "id": "product-new",
+      "surface": "depot",
+      "path": "/depot/products/new",
+      "title": "New product",
+      "roles": "ADMIN|STOCK_CONTROLLER|MANAGER",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Create a product with SKU, name, barcode, category, unit, reorder level, photo and price",
+      "lead": "Add a SKU to the catalogue"
+    },
+    {
+      "id": "product-edit",
+      "surface": "depot",
+      "path": "/depot/products/[id]/edit",
+      "title": "Edit product",
+      "roles": "ADMIN|STOCK_CONTROLLER|MANAGER",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Change a product's details",
+      "lead": "Update this SKU"
+    },
+    {
+      "id": "product-labels",
+      "surface": "depot",
+      "path": "/depot/products/labels",
+      "title": "Product labels",
+      "roles": "ADMIN|STOCK_CONTROLLER|MANAGER",
+      "kind": "content",
+      "entity": "Product",
+      "about": "Printable sheet of product barcode labels for the products selected in the table, with name, SKU and barcode, and a print button",
+      "lead": "Print barcode labels for products",
+      "custom": true
+    },
+    {
+      "id": "categories",
+      "surface": "depot",
+      "path": "/depot/categories",
+      "title": "Categories",
+      "kind": "list",
+      "entity": "Category",
+      "about": "Expandable category and subcategory tree; open a branch to browse its products",
+      "lead": "Browse the catalogue by category",
+      "empty": "No categories yet. Create one to group your products.",
+      "custom": true
+    },
+    {
+      "id": "category",
+      "surface": "depot",
+      "path": "/depot/categories/[id]",
+      "title": "Category",
+      "kind": "record",
+      "entity": "Category",
+      "about": "One category with its parent, subcategories and the products in it",
+      "lead": "What sits in this category"
+    },
+    {
+      "id": "category-new",
+      "surface": "depot",
+      "path": "/depot/categories/new",
+      "title": "New category",
+      "roles": "ADMIN|STOCK_CONTROLLER|MANAGER",
+      "kind": "form",
+      "entity": "Category",
+      "about": "Create a category, optionally nested under a parent",
+      "lead": "Add a branch to the tree"
+    },
+    {
+      "id": "locations",
+      "surface": "depot",
+      "path": "/depot/locations",
+      "title": "Shelf locations",
+      "kind": "list",
+      "entity": "Location",
+      "about": "Shelf locations with zone, in-use flag and units held; filter by zone and select rows to print shelf labels",
+      "lead": "Every shelf position in the building",
+      "empty": "No shelf locations yet. Add one and print its label."
+    },
+    {
+      "id": "location",
+      "surface": "depot",
+      "path": "/depot/locations/[id]",
+      "title": "Shelf location",
+      "kind": "record",
+      "entity": "Location",
+      "about": "One shelf: code, zone, barcode, in-use flag and the products held on it",
+      "lead": "What is on this shelf"
+    },
+    {
+      "id": "location-new",
+      "surface": "depot",
+      "path": "/depot/locations/new",
+      "title": "New shelf location",
+      "roles": "ADMIN|STOCK_CONTROLLER|MANAGER",
+      "kind": "form",
+      "entity": "Location",
+      "about": "Create a shelf location with code, zone, barcode and in-use flag",
+      "lead": "Add a shelf position"
+    },
+    {
+      "id": "location-edit",
+      "surface": "depot",
+      "path": "/depot/locations/[id]/edit",
+      "title": "Edit shelf location",
+      "roles": "ADMIN|STOCK_CONTROLLER|MANAGER",
+      "kind": "form",
+      "entity": "Location",
+      "about": "Change a shelf's zone, barcode or in-use flag",
+      "lead": "Update this shelf"
+    },
+    {
+      "id": "location-labels",
+      "surface": "depot",
+      "path": "/depot/locations/labels",
+      "title": "Shelf labels",
+      "roles": "ADMIN|STOCK_CONTROLLER|MANAGER",
+      "kind": "content",
+      "entity": "Location",
+      "about": "Printable sheet of large shelf barcode labels with location code and zone for the selected locations, and a print button",
+      "lead": "Print shelf labels",
+      "custom": true
+    },
+    {
+      "id": "stock-levels",
+      "surface": "depot",
+      "path": "/depot/stock",
+      "title": "Stock levels",
+      "kind": "list",
+      "entity": "StockLevel",
+      "about": "Quantity of each product at each shelf, sortable, filterable by location and by low stock",
+      "lead": "What is held where",
+      "empty": "No stock on the shelves yet. Receive a delivery to start."
+    },
+    {
+      "id": "low-stock",
+      "surface": "depot",
+      "path": "/depot/stock/low",
+      "title": "Low stock",
+      "kind": "list",
+      "entity": "StockLevel",
+      "about": "Stock levels at or below the product's reorder level, lowest first, with out-of-stock rows marked",
+      "lead": "Running low or gone",
+      "empty": "Nothing is running low. Good."
+    },
+    {
+      "id": "stock-level",
+      "surface": "depot",
+      "path": "/depot/stock/[id]",
+      "title": "Stock level",
+      "kind": "record",
+      "entity": "StockLevel",
+      "about": "One product at one shelf with its quantity and the movements that touched it",
+      "lead": "One product on one shelf"
+    },
+    {
+      "id": "movements",
+      "surface": "depot",
+      "path": "/depot/movements",
+      "title": "Movements",
+      "roles": "ADMIN|STOCK_CONTROLLER|MANAGER",
+      "kind": "list",
+      "entity": "StockMovement",
+      "about": "Audit trail of every receipt, move and adjustment with who and when; filter by type and search by product",
+      "lead": "Every change to stock, with who and when",
+      "empty": "No movements logged yet. They appear as soon as stock is received or moved."
+    },
+    {
+      "id": "movement",
+      "surface": "depot",
+      "path": "/depot/movements/[id]",
+      "title": "Movement",
+      "roles": "ADMIN|STOCK_CONTROLLER|MANAGER",
+      "kind": "record",
+      "entity": "StockMovement",
+      "about": "One movement: product, from and to shelf, quantity, type, time, who and note",
+      "lead": "One logged change"
+    },
+    {
+      "id": "stocktakes",
+      "surface": "depot",
+      "path": "/depot/stocktakes",
+      "title": "Stocktakes",
+      "roles": "ADMIN|STOCK_CONTROLLER|MANAGER",
+      "kind": "list",
+      "entity": "Stocktake",
+      "about": "Stocktakes with count date and status; filter by status",
+      "lead": "Counting sessions and their sign-off state",
+      "empty": "No stocktakes yet. Start one to count a zone."
+    },
+    {
+      "id": "stocktake-new",
+      "surface": "depot",
+      "path": "/depot/stocktakes/new",
+      "title": "New stocktake",
+      "roles": "ADMIN|STOCK_CONTROLLER",
+      "kind": "form",
+      "entity": "Stocktake",
+      "about": "Create a stocktake with title, count date and notes",
+      "lead": "Plan a count"
+    },
+    {
+      "id": "stocktake",
+      "surface": "depot",
+      "path": "/depot/stocktakes/[id]",
+      "title": "Stocktake",
+      "roles": "ADMIN|STOCK_CONTROLLER|MANAGER",
+      "kind": "record",
+      "entity": "Stocktake",
+      "about": "One stocktake with its status timeline, lines, send-back note, and the moves available to the viewer: start, submit, approve, send back, cancel",
+      "lead": "Where this count stands"
+    },
+    {
+      "id": "stocktake-grid",
+      "surface": "depot",
+      "path": "/depot/stocktakes/[id]/count",
+      "title": "Count:",
+      "roles": "ADMIN|STOCK_CONTROLLER|MANAGER",
+      "kind": "record",
+      "entity": "Stocktake",
+      "about": "Spreadsheet-style grid of lines: product, location, system quantity, counted quantity typed into the cell (stock controller only, while Counting), previous count beside the recount, over-limit rows flagged, and an add-line action",
+      "lead": "Type counts straight into the grid",
+      "custom": true
+    },
+    {
+      "id": "stocktake-lines",
+      "surface": "depot",
+      "path": "/depot/stocktake-lines",
+      "title": "Stocktake lines",
+      "roles": "ADMIN|STOCK_CONTROLLER|MANAGER",
+      "kind": "list",
+      "entity": "StocktakeLine",
+      "about": "All counted lines across stocktakes, filterable by over-limit and stocktake",
+      "lead": "Every line counted, and where it was off",
+      "empty": "No lines counted yet."
+    },
+    {
+      "id": "stocktake-line",
+      "surface": "depot",
+      "path": "/depot/stocktake-lines/[id]",
+      "title": "Stocktake line",
+      "roles": "ADMIN|STOCK_CONTROLLER|MANAGER",
+      "kind": "record",
+      "entity": "StocktakeLine",
+      "about": "One line: product, shelf, system quantity, counted and previous counts and the over-limit flag",
+      "lead": "One counted line"
+    },
+    {
+      "id": "notifications",
+      "surface": "depot",
+      "path": "/depot/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Stocktakes needing sign-off or sent back for recount, newest first",
+      "lead": "What needs your attention"
+    },
+    {
+      "id": "profile",
+      "surface": "depot",
+      "path": "/depot/profile",
+      "title": "Profile and settings",
+      "kind": "settings",
+      "about": "Your name, password and display mode",
+      "lead": "Your account on the floor"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "depot": {
+      "layout": "console",
+      "access": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER",
+      "basePath": "/depot",
+      "home": "scan",
+      "menu": "depot"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "STOCK_CONTROLLER|MANAGER",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "ScanBarcode"
+        },
+        {
+          "label": "Join the depot",
+          "page": "join",
+          "icon": "PackagePlus"
+        }
+      ],
+      "byRole": {
+        "FLOOR_STAFF": [
+          {
+            "label": "Scan",
+            "page": "scan",
+            "icon": "ScanLine"
+          },
+          {
+            "label": "Receive",
+            "page": "receive",
+            "icon": "PackageOpen"
+          },
+          {
+            "label": "Alerts",
+            "page": "notifications",
+            "icon": "Bell"
+          },
+          {
+            "label": "My settings",
+            "page": "profile",
+            "icon": "Settings"
+          }
+        ],
+        "STOCK_CONTROLLER": [
+          {
+            "label": "Stock overview",
+            "page": "stock-dashboard",
+            "icon": "Boxes"
+          },
+          {
+            "label": "Stocktakes",
+            "page": "stocktakes",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Alerts",
+            "page": "notifications",
+            "icon": "Bell"
+          },
+          {
+            "label": "My settings",
+            "page": "profile",
+            "icon": "Settings"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Sign-offs",
+            "page": "manager-dashboard",
+            "icon": "Stamp"
+          },
+          {
+            "label": "Stock over time",
+            "page": "stock-history",
+            "icon": "LineChart"
+          },
+          {
+            "label": "Alerts",
+            "page": "notifications",
+            "icon": "Bell"
+          },
+          {
+            "label": "My settings",
+            "page": "profile",
+            "icon": "Settings"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Depot overview",
+            "page": "overview",
+            "icon": "Warehouse"
+          },
+          {
+            "label": "Movements",
+            "page": "movements",
+            "icon": "ArrowLeftRight"
+          },
+          {
+            "label": "Alerts",
+            "page": "notifications",
+            "icon": "Bell"
+          },
+          {
+            "label": "My settings",
+            "page": "profile",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© StockScan Depot",
+    "about": "Fast scanning, clear labels and honest stock counts for one warehouse."
+  },
+  "menus": {
+    "depot": [
+      {
+        "label": "On the floor",
+        "items": [
+          {
+            "label": "Scan",
+            "page": "scan",
+            "icon": "ScanLine"
+          },
+          {
+            "label": "Receive stock",
+            "page": "receive",
+            "icon": "PackageOpen"
+          },
+          {
+            "label": "Move stock",
+            "page": "move-stock",
+            "icon": "MoveRight"
+          }
+        ]
+      },
+      {
+        "label": "Catalogue",
+        "items": [
+          {
+            "label": "Products",
+            "page": "products",
+            "icon": "Package"
+          },
+          {
+            "label": "Categories",
+            "page": "categories",
+            "icon": "FolderTree"
+          },
+          {
+            "label": "Shelf locations",
+            "page": "locations",
+            "icon": "LayoutGrid"
+          }
+        ]
+      },
+      {
+        "label": "Stock",
+        "items": [
+          {
+            "label": "Stock levels",
+            "page": "stock-levels",
+            "icon": "Layers"
+          },
+          {
+            "label": "Movements",
+            "page": "movements",
+            "icon": "ArrowLeftRight",
+            "roles": "ADMIN|STOCK_CONTROLLER|MANAGER"
+          },
+          {
+            "label": "Stocktakes",
+            "page": "stocktakes",
+            "icon": "ClipboardList",
+            "roles": "ADMIN|STOCK_CONTROLLER|MANAGER",
+            "badge": {
+              "entity": "Stocktake",
+              "states": [
+                "SUBMITTED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Depot overview",
+            "page": "overview",
+            "icon": "Warehouse"
+          },
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "profile",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Category": {
+        "name": "Category",
+        "plural": "Categories",
+        "icon": "FolderTree"
+      },
+      "Location": {
+        "name": "Shelf location",
+        "plural": "Shelf locations",
+        "icon": "LayoutGrid"
+      },
+      "Product": {
+        "name": "Product",
+        "plural": "Products",
+        "icon": "Package"
+      },
+      "StockLevel": {
+        "name": "Stock level",
+        "plural": "Stock levels",
+        "icon": "Layers"
+      },
+      "StockMovement": {
+        "name": "Movement",
+        "plural": "Movements",
+        "icon": "ArrowLeftRight"
+      },
+      "Stocktake": {
+        "name": "Stocktake",
+        "plural": "Stocktakes",
+        "icon": "ClipboardList"
+      },
+      "StocktakeLine": {
+        "name": "Counted line",
+        "plural": "Counted lines",
+        "icon": "ListChecks"
+      }
+    },
+    "states": {
+      "stocktakeFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "FilePen"
+        },
+        "COUNTING": {
+          "text": "Counting",
+          "tone": "info",
+          "icon": "Calculator"
+        },
+        "SUBMITTED": {
+          "text": "Awaiting sign-off",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Product.unit": {
+        "EACH": {
+          "text": "Each"
+        },
+        "BOX": {
+          "text": "Box"
+        },
+        "PACK": {
+          "text": "Pack"
+        },
+        "PALLET": {
+          "text": "Pallet"
+        }
+      },
+      "StockMovement.type": {
+        "RECEIPT": {
+          "text": "Receipt",
+          "icon": "PackageOpen"
+        },
+        "MOVE": {
+          "text": "Move",
+          "icon": "MoveRight"
+        },
+        "ADJUSTMENT": {
+          "text": "Adjustment",
+          "icon": "Scale"
+        }
+      }
+    },
+    "bands": {
+      "StockLevel.quantity": [
+        {
+          "lt": 1,
+          "text": "Out of stock",
+          "tone": "danger"
+        },
+        {
+          "lt": 6,
+          "text": "Low",
+          "tone": "warning"
+        },
+        {
+          "text": "In stock",
+          "tone": "success"
+        }
+      ]
+    },
+    "fields": {
+      "Stocktake.countDate": "Count date",
+      "StocktakeLine.expectedQty": "System quantity",
+      "StocktakeLine.countedQty": "Counted quantity",
+      "StocktakeLine.previousCountedQty": "Previous count",
+      "StocktakeLine.overLimit": "Over limit",
+      "Location.active": "In use",
+      "Location.code": "Location code",
+      "Location.zone": "Zone / aisle",
+      "Product.unit": "Unit of measure",
+      "Product.reorderLevel": "Reorder level",
+      "StockMovement.movedAt": "When"
+    },
+    "formats": {
+      "Product.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "FLOOR_STAFF": "scan",
+      "STOCK_CONTROLLER": "stock-dashboard",
+      "MANAGER": "manager-dashboard",
+      "ADMIN": "overview",
+      "*": "overview"
+    }
+  },
+  "entities": {
+    "Category": {
+      "api": {
+        "list": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER",
+        "detail": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER",
+        "create": "ADMIN|STOCK_CONTROLLER|MANAGER",
+        "update": "ADMIN|STOCK_CONTROLLER|MANAGER",
+        "delete": "ADMIN|STOCK_CONTROLLER|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "parent",
+          "description"
+        ],
+        "form": [
+          "name",
+          "parent",
+          "description"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "Location": {
+      "api": {
+        "list": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER",
+        "detail": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER",
+        "create": "ADMIN|STOCK_CONTROLLER|MANAGER",
+        "update": "ADMIN|STOCK_CONTROLLER|MANAGER",
+        "delete": "ADMIN|STOCK_CONTROLLER|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "zone",
+          "barcode",
+          "active"
+        ],
+        "form": [
+          "code",
+          "zone",
+          "barcode",
+          "active"
+        ],
+        "search": [
+          "code",
+          "zone",
+          "barcode"
+        ],
+        "filters": {
+          "zone": {
+            "field": "zone",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "Product": {
+      "api": {
+        "list": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER",
+        "detail": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER",
+        "create": "ADMIN|STOCK_CONTROLLER|MANAGER",
+        "update": "ADMIN|STOCK_CONTROLLER|MANAGER",
+        "delete": "ADMIN|STOCK_CONTROLLER|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "sku",
+          "name",
+          "category",
+          "unit",
+          "reorderLevel",
+          "price"
+        ],
+        "form": [
+          "sku",
+          "name",
+          "barcode",
+          "category",
+          "unit",
+          "reorderLevel",
+          "photo",
+          "price"
+        ],
+        "search": [
+          "sku",
+          "name",
+          "barcode"
+        ],
+        "filters": {
+          "minPrice": {
+            "field": "price",
+            "op": "gte"
+          },
+          "maxPrice": {
+            "field": "price",
+            "op": "lte"
+          }
+        }
+      }
+    },
+    "StockLevel": {
+      "api": {
+        "list": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER",
+        "detail": "ADMIN|FLOOR_STAFF|STOCK_CONTROLLER|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "product",
+          "location",
+          "quantity"
+        ],
+        "filters": {
+          "maxQuantity": {
+            "field": "quantity",
+            "op": "lte"
+          }
+        }
+      }
+    },
+    "StockMovement": {
+      "api": {
+        "list": "ADMIN|STOCK_CONTROLLER|MANAGER",
+        "detail": "ADMIN|STOCK_CONTROLLER|MANAGER"
+      },
+      "ui": {
+        "list": [
+          "movedAt",
+          "type",
+          "product",
+          "fromLocation",
+          "toLocation",
+          "quantity",
+          "performedBy"
+        ],
+        "search": [
+          "note",
+          "actedBy"
+        ],
+        "dateField": "movedAt",
+        "filters": {}
+      }
+    },
+    "Stocktake": {
+      "api": {
+        "list": "ADMIN|STOCK_CONTROLLER|MANAGER",
+        "detail": "ADMIN|STOCK_CONTROLLER|MANAGER",
+        "create": "ADMIN|STOCK_CONTROLLER",
+        "update": "ADMIN|STOCK_CONTROLLER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "countDate",
+          "state",
+          "submittedAt",
+          "approvedAt"
+        ],
+        "form": [
+          "title",
+          "countDate",
+          "notes"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "countDate"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "product",
+            "location",
+            "expectedQty",
+            "countedQty",
+            "previousCountedQty",
+            "overLimit"
+          ]
+        }
+      }
+    },
+    "StocktakeLine": {
+      "api": {
+        "list": "ADMIN|STOCK_CONTROLLER|MANAGER",
+        "detail": "ADMIN|STOCK_CONTROLLER|MANAGER",
+        "create": "ADMIN|STOCK_CONTROLLER",
+        "update": "ADMIN|STOCK_CONTROLLER",
+        "delete": "ADMIN|STOCK_CONTROLLER"
+      },
+      "ui": {
+        "list": [
+          "stocktake",
+          "product",
+          "location",
+          "expectedQty",
+          "countedQty",
+          "previousCountedQty",
+          "overLimit"
+        ],
+        "form": [
+          "stocktake",
+          "product",
+          "location",
+          "countedQty"
+        ],
+        "filters": {}
+      }
+    }
+  }
+}

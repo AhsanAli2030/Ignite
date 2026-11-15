@@ -1,0 +1,32 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "job",
+ "name": "tidySupplies",
+ "label": "Tidy supply names",
+ "input": {
+  "prefix": {
+   "type": "string",
+   "required": true
+  }
+ },
+ "each": {
+  "entity": "Supply",
+  "where": {
+   "name": {
+    "startsWith": "$input.prefix"
+   }
+  }
+ },
+ "as": "item",
+ "do": [
+  {
+   "set": {
+    "name": {
+     "upper": "$item.name"
+    }
+   }
+  }
+ ],
+ "batch": 2,
+ "roles": "ADMIN"
+}

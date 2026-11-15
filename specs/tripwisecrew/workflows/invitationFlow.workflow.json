@@ -1,0 +1,68 @@
+{
+  "kind": "stateMachine",
+  "name": "invitationFlow",
+  "label": "Invitation",
+  "subject": "Invitation",
+  "initial": "INVITED",
+  "states": ["INVITED", "ACCEPTED", "REVOKED"],
+  "final": ["REVOKED"],
+  "transitions": [
+    {
+      "action": "accept",
+      "label": "Accept invitation",
+      "from": "INVITED",
+      "to": "ACCEPTED",
+      "roles": "TRAVELLER",
+      "pre": {"where": [
+        {"test": {"$row.traveller": "$actor.traveller.id"}, "message": "This invitation is not for you.", "status": 403}
+      ]},
+      "effects": [
+        {"set": {"respondedAt": "$now"}},
+        {"create": "TripMember", "data": {"trip": "$row.trip", "traveller": "$row.traveller"}},
+        {"notify": {
+          "to": {"roles": ["ORGANISER"]},
+          "title": "{$row.email} accepted the invitation",
+          "link": "invitations",
+          "kind": "invitations"
+        }}
+      ],
+      "implements": ["R22", "R8"]
+    },
+    {"action": "revoke", "label": "Revoke", "from": ["INVITED", "ACCEPTED"], "to": "REVOKED", "roles": "ORGANISER", "effects": [{"set": {"revokedAt": "$now"}}], "ui": {"confirm": "Revoke this invitation? The traveller loses access to the trip.", "danger": true}, "implements": [
+      "R8"
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "inviteTraveller",
+      "label": "Invite a traveller",
+      "roles": "ORGANISER",
+      "input": {"trip": {"type": "ref", "entity": "Trip", "required": true, "label": "Trip"}, "email": {"type": "string", "required": true, "max": 200, "label": "Traveller email"}},
+      "pre": {"notExists": [
+        {
+          "entity": "Invitation",
+          "where": {"trip": "$input.trip", "email": "$input.email", "state": ["INVITED", "ACCEPTED"]},
+          "message": "That email already has an open invitation to this trip."
+        }
+      ]},
+      "steps": [
+        {"find": "Trip", "id": "$input.trip", "as": "t"},
+        {"find": "Traveller", "where": {"email": "$input.email"}, "as": "tv", "message": "No traveller has signed up with that email yet."},
+        {
+          "create": "Invitation",
+          "data": {"trip": "$input.trip", "email": "$input.email", "traveller": "$tv.id", "invitedAt": "$now"},
+          "as": "inv"
+        },
+        {"notify": {
+          "to": "$tv.user",
+          "title": "You're invited to {$t.name}",
+          "body": "{$t.destination}",
+          "link": "myTrip",
+          "kind": "invitations"
+        }}
+      ],
+      "returns": {"id": "$inv.id", "message": "Invitation sent."},
+      "implements": ["R6", "R20", "R21", "R26"]
+    }
+  ]
+}

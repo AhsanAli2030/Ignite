@@ -1,0 +1,1133 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Physio Week",
+      "kind": "home",
+      "about": "Clinic welcome page: what we treat, our four therapists, and a clear Book a session button leading to sign in or straight to booking"
+    },
+    {
+      "id": "services",
+      "surface": "site",
+      "path": "/services",
+      "title": "Treatments",
+      "kind": "content",
+      "about": "The three session types (initial assessment, follow-up, sports massage), what to expect, how cancellation with 24 hours' notice works"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password, with one-click demo accounts for patient, receptionist and therapist"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "A new patient registers with name, email, phone and password"
+    },
+    {
+      "id": "my-home",
+      "surface": "patient",
+      "path": "/my",
+      "title": "Your visits",
+      "roles": "PATIENT",
+      "kind": "dashboard",
+      "about": "Next appointment, a prompt to sign the consent form if unsigned, upcoming sessions and a Book a session button"
+    },
+    {
+      "id": "book-session",
+      "surface": "patient",
+      "path": "/my/book",
+      "title": "Book a session",
+      "roles": "PATIENT",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Pick session type and therapist, then a day; a simple list of free slots (booked and out-of-hours times hidden) and one click books it with an optional reason",
+      "lead": "Choose a session and a therapist, pick a day, then one click on a free time",
+      "custom": true
+    },
+    {
+      "id": "my-appointments",
+      "surface": "patient",
+      "path": "/my/appointments",
+      "title": "My appointments",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The patient's own appointments with therapist, time, type and state; open one to see details or cancel",
+      "lead": "Every session you have booked, soonest first",
+      "empty": "You have no sessions yet. Book one and it will appear here."
+    },
+    {
+      "id": "my-appointment",
+      "surface": "patient",
+      "path": "/my/appointments/[id]",
+      "title": "Appointment",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One of the patient's appointments with its details, status, and a Cancel button that needs a note (24 hours' notice applies)",
+      "lead": "Your session details and cancellation"
+    },
+    {
+      "id": "sign-consent",
+      "surface": "patient",
+      "path": "/my/consent",
+      "title": "Consent form",
+      "roles": "PATIENT",
+      "kind": "form",
+      "entity": "ConsentForm",
+      "about": "Shows the consent wording and a signature pad drawn with finger or mouse; saving records the signed form",
+      "lead": "Read the wording and sign before your first session",
+      "custom": true
+    },
+    {
+      "id": "my-notifications",
+      "surface": "patient",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "roles": "PATIENT",
+      "kind": "inbox",
+      "entity": "NotificationProfile",
+      "about": "Alerts opened from the bell, unread first, with mark as read",
+      "lead": "Alerts about your bookings, unread first",
+      "empty": "Nothing new. Alerts about your bookings show up here."
+    },
+    {
+      "id": "my-profile",
+      "surface": "patient",
+      "path": "/my/profile",
+      "title": "My details",
+      "roles": "PATIENT",
+      "kind": "settings",
+      "entity": "Patient",
+      "about": "Patient edits their name, phone and date of birth and sees consent status",
+      "lead": "Your contact details and date of birth"
+    },
+    {
+      "id": "clinic-dashboard",
+      "surface": "clinic",
+      "path": "/clinic",
+      "title": "Today at the clinic",
+      "roles": "ADMIN|RECEPTIONIST|THERAPIST",
+      "kind": "dashboard",
+      "about": "KPIs for today's appointments, check-ins waiting, late cancellations and unread alerts, plus a chart of sessions per therapist this week and a list of today's appointments"
+    },
+    {
+      "id": "clinic-week",
+      "surface": "clinic",
+      "path": "/clinic/week",
+      "title": "Clinic week",
+      "roles": "ADMIN|RECEPTIONIST",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Week calendar with a column per therapist; drag appointments to another time or column when that therapist is free; check in, late-cancel warnings; side list of skipped series dates in red to drag a replacement from",
+      "custom": true
+    },
+    {
+      "id": "my-week",
+      "surface": "clinic",
+      "path": "/clinic/my-week",
+      "title": "My week",
+      "roles": "THERAPIST",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "The therapist's own week calendar; click an appointment to open the patient's session",
+      "custom": true
+    },
+    {
+      "id": "clinic-appointments",
+      "surface": "clinic",
+      "path": "/clinic/appointments",
+      "title": "Appointments",
+      "roles": "ADMIN|RECEPTIONIST|THERAPIST",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Appointments list with state filter, search by patient or reference; therapists see only their own",
+      "lead": "Every booked session, filter by state, therapist or day",
+      "empty": "No appointments match. Book one from the clinic week."
+    },
+    {
+      "id": "clinic-appointment",
+      "surface": "clinic",
+      "path": "/clinic/appointments/[id]",
+      "title": "Appointment",
+      "roles": "ADMIN|RECEPTIONIST|THERAPIST",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "Appointment details with check in (needs signed consent), complete, cancel, late cancel and no-show moves, and its session notes",
+      "lead": "Details, status moves and session notes"
+    },
+    {
+      "id": "patients",
+      "surface": "clinic",
+      "path": "/clinic/patients",
+      "title": "Patients",
+      "roles": "ADMIN|RECEPTIONIST|THERAPIST",
+      "kind": "list",
+      "entity": "Patient",
+      "about": "Find and open patients by name, email or phone",
+      "lead": "Everyone treated at the clinic",
+      "empty": "No patients yet. Add the first one."
+    },
+    {
+      "id": "patient",
+      "surface": "clinic",
+      "path": "/clinic/patients/[id]",
+      "title": "Patient",
+      "roles": "ADMIN|RECEPTIONIST|THERAPIST",
+      "kind": "record",
+      "entity": "Patient",
+      "about": "Patient details, consent status, appointments, a line chart of pain score 0 to 10 across sessions, and the referral letter PDF read inline with upload",
+      "lead": "Details, consent, sessions and progress",
+      "custom": true
+    },
+    {
+      "id": "patient-new",
+      "surface": "clinic",
+      "path": "/clinic/patients/new",
+      "title": "New patient",
+      "roles": "ADMIN|RECEPTIONIST",
+      "kind": "form",
+      "entity": "Patient",
+      "about": "Create a patient with name, email, phone and date of birth",
+      "lead": "Add someone who booked by phone"
+    },
+    {
+      "id": "therapists",
+      "surface": "clinic",
+      "path": "/clinic/therapists",
+      "title": "Therapists",
+      "roles": "ADMIN|RECEPTIONIST",
+      "kind": "list",
+      "entity": "Therapist",
+      "about": "Therapists with specialism, colour and working days",
+      "lead": "The four physiotherapists and their calendar colours",
+      "empty": "No therapists yet. Add one to see a column in the week."
+    },
+    {
+      "id": "therapist",
+      "surface": "clinic",
+      "path": "/clinic/therapists/[id]",
+      "title": "Therapist",
+      "roles": "ADMIN|RECEPTIONIST",
+      "kind": "record",
+      "entity": "Therapist",
+      "about": "One therapist with specialism, colour, working days and hours, and their upcoming appointments",
+      "lead": "Working hours and upcoming sessions"
+    },
+    {
+      "id": "therapist-new",
+      "surface": "clinic",
+      "path": "/clinic/therapists/new",
+      "title": "New therapist",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Therapist",
+      "about": "Create a therapist with specialism, calendar colour, working days, and day start and end",
+      "lead": "Add a therapist and their working pattern"
+    },
+    {
+      "id": "session-notes",
+      "surface": "clinic",
+      "path": "/clinic/session-notes",
+      "title": "Session notes",
+      "roles": "ADMIN|THERAPIST",
+      "kind": "list",
+      "entity": "SessionNote",
+      "about": "Session notes newest first with pain score; therapists see only their own",
+      "lead": "Your treatment notes, newest first",
+      "empty": "No notes yet. Open an appointment to write one."
+    },
+    {
+      "id": "session-note",
+      "surface": "clinic",
+      "path": "/clinic/session-notes/[id]",
+      "title": "Session note",
+      "roles": "ADMIN|THERAPIST",
+      "kind": "record",
+      "entity": "SessionNote",
+      "about": "One note with treatment notes, plan for next visit, pain score and its appointment",
+      "lead": "Treatment notes, plan and pain score"
+    },
+    {
+      "id": "session-note-new",
+      "surface": "clinic",
+      "path": "/clinic/session-notes/new",
+      "title": "Write a note",
+      "roles": "THERAPIST",
+      "kind": "form",
+      "entity": "SessionNote",
+      "about": "Write notes, plan and a whole-number 0 to 10 pain score for an appointment",
+      "lead": "Record the treatment and a pain score from 0 to 10"
+    },
+    {
+      "id": "book-series",
+      "surface": "clinic",
+      "path": "/clinic/series/book",
+      "title": "Book a series",
+      "roles": "THERAPIST",
+      "kind": "form",
+      "entity": "AppointmentSeries",
+      "about": "Choose patient, days of the week, start time, first week and number of weeks; free dates are booked, busy or bank-holiday dates are skipped and listed",
+      "lead": "Choose weekdays, time and weeks and book them all at once",
+      "custom": true
+    },
+    {
+      "id": "series-list",
+      "surface": "clinic",
+      "path": "/clinic/series",
+      "title": "Series",
+      "roles": "ADMIN|RECEPTIONIST|THERAPIST",
+      "kind": "list",
+      "entity": "AppointmentSeries",
+      "about": "Series with patient, therapist, days, time and weeks",
+      "lead": "Recurring bookings made in one go",
+      "empty": "No series yet. Book one for a patient who needs regular sessions."
+    },
+    {
+      "id": "series",
+      "surface": "clinic",
+      "path": "/clinic/series/[id]",
+      "title": "Series",
+      "roles": "ADMIN|RECEPTIONIST|THERAPIST",
+      "kind": "record",
+      "entity": "AppointmentSeries",
+      "about": "The appointments a series created and the skipped dates with reasons and any replacement",
+      "lead": "The sessions booked and the dates skipped"
+    },
+    {
+      "id": "weekly-report",
+      "surface": "clinic",
+      "path": "/clinic/report",
+      "title": "Weekly clinic report",
+      "roles": "ADMIN|RECEPTIONIST",
+      "kind": "dashboard",
+      "about": "Sessions per therapist, no-shows, late cancellations and how full each therapist's week was, as KPIs and charts"
+    },
+    {
+      "id": "consents",
+      "surface": "clinic",
+      "path": "/clinic/consents",
+      "title": "Consent forms",
+      "roles": "ADMIN|RECEPTIONIST|THERAPIST",
+      "kind": "list",
+      "entity": "ConsentForm",
+      "about": "Signed consent forms by patient and date",
+      "lead": "Who has signed, and when",
+      "empty": "No consent forms signed yet."
+    },
+    {
+      "id": "consent",
+      "surface": "clinic",
+      "path": "/clinic/consents/[id]",
+      "title": "Consent form",
+      "roles": "ADMIN|RECEPTIONIST|THERAPIST",
+      "kind": "record",
+      "entity": "ConsentForm",
+      "about": "One signed consent form showing the signature image, date and wording",
+      "lead": "The signature and wording agreed"
+    },
+    {
+      "id": "referrals",
+      "surface": "clinic",
+      "path": "/clinic/referrals",
+      "title": "Referral letters",
+      "roles": "ADMIN|RECEPTIONIST|THERAPIST",
+      "kind": "list",
+      "entity": "ReferralLetter",
+      "about": "Referral letters by patient, referrer and upload date",
+      "lead": "Doctors' letters on file",
+      "empty": "No referral letters uploaded yet."
+    },
+    {
+      "id": "referral-new",
+      "surface": "clinic",
+      "path": "/clinic/referrals/new",
+      "title": "Upload a referral letter",
+      "roles": "ADMIN|RECEPTIONIST",
+      "kind": "form",
+      "entity": "ReferralLetter",
+      "about": "Choose a patient, upload the PDF and note the referring doctor",
+      "lead": "Attach the doctor's PDF to a patient"
+    },
+    {
+      "id": "clinic-notifications",
+      "surface": "clinic",
+      "path": "/clinic/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN|RECEPTIONIST|THERAPIST",
+      "kind": "inbox",
+      "entity": "NotificationProfile",
+      "about": "Alerts from the bell, unread first, with mark as read and a link to the appointment",
+      "lead": "Bookings, cancellations and late-cancellation warnings",
+      "empty": "All caught up."
+    },
+    {
+      "id": "bank-holidays",
+      "surface": "clinic",
+      "path": "/clinic/bank-holidays",
+      "title": "Bank holidays",
+      "roles": "ADMIN|RECEPTIONIST",
+      "kind": "list",
+      "entity": "BankHoliday",
+      "about": "Bank holidays by date and name",
+      "lead": "Days the clinic is closed; series skip these",
+      "empty": "No bank holidays listed. Add them so series skip them."
+    },
+    {
+      "id": "clinic-settings",
+      "surface": "clinic",
+      "path": "/clinic/settings",
+      "title": "My settings",
+      "roles": "ADMIN|RECEPTIONIST|THERAPIST",
+      "kind": "settings",
+      "entity": "Therapist",
+      "about": "Staff member's account details and theme",
+      "lead": "Your account and display preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "patient": {
+      "layout": "account",
+      "access": "PATIENT",
+      "basePath": "/my",
+      "home": "my-home",
+      "menu": "patient"
+    },
+    "clinic": {
+      "layout": "console",
+      "access": "ADMIN|RECEPTIONIST|THERAPIST",
+      "basePath": "/clinic",
+      "home": "clinic-dashboard",
+      "menu": "clinic"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Treatments",
+        "page": "services"
+      }
+    ],
+    "notifications": {
+      "roles": "PATIENT|RECEPTIONIST|THERAPIST|ADMIN",
+      "page": "clinic-notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Stethoscope"
+        }
+      ],
+      "byRole": {
+        "PATIENT": [
+          {
+            "label": "My visits",
+            "page": "my-home",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Book a session",
+            "page": "book-session",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "ClipboardList"
+          }
+        ],
+        "RECEPTIONIST": [
+          {
+            "label": "Clinic week",
+            "page": "clinic-week",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "Patients",
+            "page": "patients",
+            "icon": "Users"
+          },
+          {
+            "label": "Settings",
+            "page": "clinic-settings",
+            "icon": "Settings"
+          }
+        ],
+        "THERAPIST": [
+          {
+            "label": "My week",
+            "page": "my-week",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Session notes",
+            "page": "session-notes",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Settings",
+            "page": "clinic-settings",
+            "icon": "Settings"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Clinic today",
+            "page": "clinic-dashboard",
+            "icon": "Activity"
+          },
+          {
+            "label": "Therapists",
+            "page": "therapists",
+            "icon": "HeartPulse"
+          },
+          {
+            "label": "Settings",
+            "page": "clinic-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Physio Week",
+    "about": "An independent physiotherapy clinic with four therapists.",
+    "columns": [
+      {
+        "title": "Clinic",
+        "links": [
+          {
+            "label": "Treatments",
+            "page": "services"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "patient": [
+      {
+        "label": "Your care",
+        "items": [
+          {
+            "label": "My visits",
+            "page": "my-home",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Book a session",
+            "page": "book-session",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My appointments",
+            "page": "my-appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Consent form",
+            "page": "sign-consent",
+            "icon": "PenLine"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "my-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "clinic": [
+      {
+        "label": "The week",
+        "items": [
+          {
+            "label": "Today",
+            "page": "clinic-dashboard",
+            "icon": "Activity"
+          },
+          {
+            "label": "Clinic week",
+            "page": "clinic-week",
+            "icon": "CalendarRange",
+            "roles": "ADMIN|RECEPTIONIST"
+          },
+          {
+            "label": "My week",
+            "page": "my-week",
+            "icon": "CalendarDays",
+            "roles": "THERAPIST"
+          },
+          {
+            "label": "Appointments",
+            "page": "clinic-appointments",
+            "icon": "CalendarCheck",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Series",
+            "page": "series-list",
+            "icon": "Repeat"
+          },
+          {
+            "label": "Book a series",
+            "page": "book-series",
+            "icon": "CalendarPlus",
+            "roles": "THERAPIST"
+          },
+          {
+            "label": "Notifications",
+            "page": "clinic-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Patients",
+        "items": [
+          {
+            "label": "Patients",
+            "page": "patients",
+            "icon": "Users"
+          },
+          {
+            "label": "Consent forms",
+            "page": "consents",
+            "icon": "PenLine"
+          },
+          {
+            "label": "Referral letters",
+            "page": "referrals",
+            "icon": "FileText"
+          },
+          {
+            "label": "Session notes",
+            "page": "session-notes",
+            "icon": "NotebookPen",
+            "roles": "ADMIN|THERAPIST"
+          }
+        ]
+      },
+      {
+        "label": "Clinic",
+        "items": [
+          {
+            "label": "Therapists",
+            "page": "therapists",
+            "icon": "HeartPulse",
+            "roles": "ADMIN|RECEPTIONIST"
+          },
+          {
+            "label": "Weekly report",
+            "page": "weekly-report",
+            "icon": "ChartColumn",
+            "roles": "ADMIN|RECEPTIONIST"
+          },
+          {
+            "label": "Bank holidays",
+            "page": "bank-holidays",
+            "icon": "CalendarOff",
+            "roles": "ADMIN|RECEPTIONIST"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Patient": {
+        "name": "Patient",
+        "plural": "Patients",
+        "icon": "User"
+      },
+      "Therapist": {
+        "name": "Therapist",
+        "plural": "Therapists",
+        "icon": "HeartPulse"
+      },
+      "BankHoliday": {
+        "name": "Bank holiday",
+        "plural": "Bank holidays",
+        "icon": "CalendarOff"
+      },
+      "AppointmentSeries": {
+        "name": "Series",
+        "plural": "Series",
+        "icon": "Repeat"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      },
+      "SessionNote": {
+        "name": "Session note",
+        "plural": "Session notes",
+        "icon": "NotebookPen"
+      },
+      "NotificationProfile": {
+        "name": "Notification",
+        "plural": "Notifications",
+        "icon": "Bell"
+      },
+      "SkippedDate": {
+        "name": "Skipped date",
+        "plural": "Skipped dates",
+        "icon": "CalendarX"
+      },
+      "ConsentForm": {
+        "name": "Consent form",
+        "plural": "Consent forms",
+        "icon": "PenLine"
+      },
+      "ReferralLetter": {
+        "name": "Referral letter",
+        "plural": "Referral letters",
+        "icon": "FileText"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "icon": "UserCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        },
+        "LATE_CANCELLED": {
+          "text": "Late cancellation",
+          "tone": "warning",
+          "icon": "AlarmClockOff"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      }
+    },
+    "enums": {
+      "Appointment.sessionType": {
+        "INITIAL_ASSESSMENT": {
+          "text": "Initial assessment",
+          "icon": "ClipboardList"
+        },
+        "FOLLOW_UP": {
+          "text": "Follow-up",
+          "icon": "RotateCw"
+        },
+        "SPORTS_MASSAGE": {
+          "text": "Sports massage",
+          "icon": "Dumbbell"
+        }
+      },
+      "AppointmentSeries.sessionType": {
+        "INITIAL_ASSESSMENT": {
+          "text": "Initial assessment"
+        },
+        "FOLLOW_UP": {
+          "text": "Follow-up"
+        },
+        "SPORTS_MASSAGE": {
+          "text": "Sports massage"
+        }
+      },
+      "SkippedDate.reason": {
+        "THERAPIST_BUSY": {
+          "text": "Therapist busy",
+          "icon": "UserX"
+        },
+        "BANK_HOLIDAY": {
+          "text": "Bank holiday",
+          "icon": "CalendarOff"
+        },
+        "OUT_OF_HOURS": {
+          "text": "Out of hours",
+          "icon": "Moon"
+        }
+      }
+    },
+    "fields": {
+      "SessionNote.painScore": "Pain score (0-10)",
+      "SessionNote.plan": "Plan for next visit",
+      "Therapist.calendarColour": "Calendar colour",
+      "Appointment.startsAt": "Starts",
+      "Appointment.endsAt": "Ends"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "PATIENT": "book-session",
+      "RECEPTIONIST": "clinic-week",
+      "THERAPIST": "my-week",
+      "ADMIN": "clinic-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Patient": {
+      "api": {
+        "list": "ADMIN|RECEPTIONIST|THERAPIST",
+        "detail": "ADMIN|RECEPTIONIST|THERAPIST|PATIENT",
+        "create": "ADMIN|RECEPTIONIST|PATIENT",
+        "update": "ADMIN|RECEPTIONIST|PATIENT",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "dateOfBirth"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "dateOfBirth"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "startsAt",
+            "therapist",
+            "sessionType",
+            "state"
+          ]
+        }
+      }
+    },
+    "Therapist": {
+      "api": {
+        "list": "ADMIN|RECEPTIONIST|THERAPIST|PATIENT",
+        "detail": "ADMIN|RECEPTIONIST|THERAPIST",
+        "create": "ADMIN",
+        "update": "ADMIN|RECEPTIONIST",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "specialism",
+          "calendarColour",
+          "workingDays",
+          "active"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "specialism",
+          "calendarColour",
+          "workingDays",
+          "dayStart",
+          "dayEnd",
+          "active",
+          "bookingSeq"
+        ],
+        "search": [
+          "fullName",
+          "specialism"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "startsAt",
+            "patient",
+            "sessionType",
+            "state"
+          ]
+        }
+      }
+    },
+    "BankHoliday": {
+      "api": {
+        "list": "ADMIN|RECEPTIONIST|THERAPIST",
+        "detail": "ADMIN|RECEPTIONIST",
+        "create": "ADMIN|RECEPTIONIST",
+        "update": "ADMIN|RECEPTIONIST",
+        "delete": "ADMIN|RECEPTIONIST"
+      },
+      "ui": {
+        "list": [
+          "day",
+          "name"
+        ],
+        "form": [
+          "day",
+          "name"
+        ],
+        "search": [
+          "name"
+        ],
+        "dateField": "day"
+      }
+    },
+    "AppointmentSeries": {
+      "api": {
+        "list": "ADMIN|RECEPTIONIST|THERAPIST",
+        "detail": "ADMIN|RECEPTIONIST|THERAPIST",
+        "create": "ADMIN|THERAPIST",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "patient",
+          "therapist",
+          "weekdays",
+          "startTime",
+          "firstDate",
+          "weeks"
+        ],
+        "form": [
+          "patient",
+          "therapist",
+          "sessionType",
+          "weekdays",
+          "startTime",
+          "firstDate",
+          "weeks"
+        ],
+        "search": [
+          "code"
+        ],
+        "dateField": "firstDate"
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "startsAt",
+            "sessionType",
+            "state"
+          ]
+        }
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "ADMIN|RECEPTIONIST|THERAPIST|PATIENT",
+        "detail": "ADMIN|RECEPTIONIST|THERAPIST|PATIENT",
+        "create": "ADMIN|RECEPTIONIST|THERAPIST",
+        "update": "ADMIN|RECEPTIONIST",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "therapist",
+          "startsAt",
+          "sessionType",
+          "state"
+        ],
+        "form": [
+          "patient",
+          "therapist",
+          "startsAt",
+          "endsAt",
+          "sessionType",
+          "reason"
+        ],
+        "search": [
+          "reference",
+          "reason"
+        ],
+        "dateField": "startsAt",
+        "filters": {
+          "types": {
+            "field": "sessionType",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "SessionNote": {
+      "api": {
+        "list": "ADMIN|THERAPIST",
+        "detail": "ADMIN|THERAPIST",
+        "create": "ADMIN|THERAPIST",
+        "update": "ADMIN|THERAPIST",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "writtenAt",
+          "appointment",
+          "painScore",
+          "notes"
+        ],
+        "form": [
+          "appointment",
+          "notes",
+          "plan",
+          "writtenAt",
+          "painScore"
+        ],
+        "search": [
+          "notes"
+        ],
+        "dateField": "writtenAt"
+      }
+    },
+    "NotificationProfile": {
+      "api": {
+        "list": "ADMIN|RECEPTIONIST|THERAPIST|PATIENT",
+        "detail": "ADMIN|RECEPTIONIST|THERAPIST|PATIENT",
+        "create": "ADMIN",
+        "update": "ADMIN|RECEPTIONIST|THERAPIST|PATIENT",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "sentAt",
+          "message",
+          "appointment",
+          "readAt"
+        ],
+        "form": [
+          "recipient",
+          "message",
+          "appointment"
+        ],
+        "search": [
+          "message"
+        ],
+        "dateField": "sentAt"
+      }
+    },
+    "SkippedDate": {
+      "api": {
+        "list": "ADMIN|RECEPTIONIST|THERAPIST",
+        "detail": "ADMIN|RECEPTIONIST|THERAPIST",
+        "create": "ADMIN",
+        "update": "ADMIN|RECEPTIONIST",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "day",
+          "series",
+          "reason",
+          "replacement"
+        ],
+        "form": [
+          "series",
+          "day",
+          "reason",
+          "replacement"
+        ],
+        "dateField": "day"
+      }
+    },
+    "ConsentForm": {
+      "api": {
+        "list": "ADMIN|RECEPTIONIST|THERAPIST",
+        "detail": "ADMIN|RECEPTIONIST|THERAPIST|PATIENT",
+        "create": "PATIENT|ADMIN|RECEPTIONIST",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "patient",
+          "signedAt"
+        ],
+        "form": [
+          "patient",
+          "signature",
+          "consentText"
+        ],
+        "search": [],
+        "dateField": "signedAt"
+      }
+    },
+    "ReferralLetter": {
+      "api": {
+        "list": "ADMIN|RECEPTIONIST|THERAPIST",
+        "detail": "ADMIN|RECEPTIONIST|THERAPIST",
+        "create": "ADMIN|RECEPTIONIST",
+        "update": "ADMIN|RECEPTIONIST",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "patient",
+          "referrer",
+          "uploadedAt"
+        ],
+        "form": [
+          "patient",
+          "letter",
+          "referrer"
+        ],
+        "search": [
+          "referrer"
+        ],
+        "dateField": "uploadedAt"
+      }
+    }
+  }
+}

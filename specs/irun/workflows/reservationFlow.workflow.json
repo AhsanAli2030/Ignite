@@ -1,0 +1,141 @@
+{
+  "kind": "stateMachine",
+  "name": "reservationFlow",
+  "label": "Reservation",
+  "subject": "Reservation",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "SEATED", "COMPLETED", "NO_SHOW", "CANCELLED"],
+  "final": ["COMPLETED", "NO_SHOW", "CANCELLED"],
+  "transitions": [
+    {"action": "seat", "label": "Seat guests", "from": ["BOOKED"], "to": "SEATED", "roles": "HOST|MANAGER", "effects": [
+      {"set": {"seatedAt": "$now"}},
+      {"if": {"$row.table": {"isNull": false}}, "then": [
+        {"transition": {
+          "workflow": "diningTableFlow",
+          "action": "seatTable",
+          "target": "$row.table",
+          "when": ["FREE", "RESERVED"]
+        }}
+      ]}
+    ]},
+    {"action": "complete", "label": "Guests left", "from": ["SEATED"], "to": "COMPLETED", "roles": "HOST|SERVER|MANAGER", "effects": [
+      {"if": {"$row.table": {"isNull": false}}, "then": [
+        {"transition": {
+          "workflow": "diningTableFlow",
+          "action": "guestsLeft",
+          "target": "$row.table",
+          "when": ["SEATED"]
+        }}
+      ]}
+    ]},
+    {"action": "markNoShow", "label": "Mark no-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "HOST|MANAGER", "effects": [
+      {"if": {"$row.table": {"isNull": false}}, "then": [
+        {"transition": {
+          "workflow": "diningTableFlow",
+          "action": "releaseTable",
+          "target": "$row.table",
+          "when": ["RESERVED"]
+        }}
+      ]}
+    ]},
+    {
+      "action": "autoNoShow",
+      "label": "Auto no-show",
+      "from": ["BOOKED"],
+      "to": "NO_SHOW",
+      "roles": "system",
+      "effects": [
+        {"if": {"$row.table": {"isNull": false}}, "then": [
+          {"transition": {
+            "workflow": "diningTableFlow",
+            "action": "releaseTable",
+            "target": "$row.table",
+            "when": ["RESERVED"]
+          }}
+        ]}
+      ],
+      "timeout": {"after": "PT15M", "since": "time"},
+      "implements": ["R5"]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["BOOKED"],
+      "to": "CANCELLED",
+      "roles": "HOST|MANAGER",
+      "pre": {"requireNote": "Why is this booking cancelled?"},
+      "effects": [
+        {"set": {"cancelReason": "$note", "cancelledAt": "$now"}},
+        {"if": {"$row.table": {"isNull": false}}, "then": [
+          {"transition": {
+            "workflow": "diningTableFlow",
+            "action": "releaseTable",
+            "target": "$row.table",
+            "when": ["RESERVED"]
+          }}
+        ]}
+      ],
+      "ui": {"danger": true}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "bookOnline",
+      "label": "Book a table",
+      "roles": "GUEST|HOST|MANAGER",
+      "input": {"guestName": {"type": "string", "required": true, "max": 120, "label": "Name"}, "phone": {"type": "string", "required": true, "max": 40, "label": "Phone"}, "partySize": {"type": "int", "required": true, "min": 1, "max": 30, "label": "Party size"}, "time": {"type": "datetime", "required": true, "label": "Time"}, "table": {"type": "ref", "entity": "DiningTable", "required": true, "label": "Table"}, "notes": {"type": "text", "max": 1000, "label": "Notes"}},
+      "pre": {"where": [{"test": {"$input.time": {"gt": "$now"}}, "message": "Pick a time in the future."}]},
+      "steps": [
+        {"adjust": "DiningTable", "id": "$input.table", "field": "bookingClaims", "by": 1, "min": 0, "message": "That table is busy, try again."},
+        {"find": "DiningTable", "id": "$input.table", "as": "t"},
+        {"assert": {"$t.seats": {"gte": "$input.partySize"}}, "message": "That table has too few seats for your party."},
+        {
+          "find": "Reservation",
+          "where": {"table": "$input.table", "state": ["BOOKED", "SEATED"], "time": {"lt": {"shift": ["$input.time", {"minutes": 90}]}}, "endsAt": {"gt": "$input.time"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That table is already booked around that time."},
+        {
+          "create": "Reservation",
+          "data": {"guestName": "$input.guestName", "phone": "$input.phone", "partySize": "$input.partySize", "time": "$input.time", "durationMinutes": 90, "endsAt": {"shift": ["$input.time", {"minutes": 90}]}, "table": "$input.table", "notes": "$input.notes"},
+          "as": "r"
+        },
+        {"notify": {
+          "to": {"roles": ["HOST"]},
+          "title": "New booking: {$input.guestName}, party of {$input.partySize}",
+          "kind": "bookings"
+        }}
+      ],
+      "returns": {"id": "$r.id", "message": "Your table is booked. See you then!"},
+      "implements": ["R3", "R4"]
+    },
+    {
+      "name": "moveBooking",
+      "label": "Move booking",
+      "subject": "Reservation",
+      "roles": "HOST|MANAGER",
+      "when": ["BOOKED"],
+      "input": {"table": {"type": "ref", "entity": "DiningTable", "required": true, "label": "Table"}, "time": {"type": "datetime", "label": "Time"}},
+      "steps": [
+        {"adjust": "DiningTable", "id": "$input.table", "field": "bookingClaims", "by": 1, "min": 0, "message": "That table is busy, try again."},
+        {"find": "DiningTable", "id": "$input.table", "as": "t"},
+        {"assert": {"$t.seats": {"gte": "$row.partySize"}}, "message": "That table has too few seats."},
+        {
+          "find": "Reservation",
+          "where": {"table": "$input.table", "state": ["BOOKED", "SEATED"], "id": {"ne": "$row.id"}, "time": {"lt": {"shift": [{"coalesce": ["$input.time", "$row.time"]}, {"minutes": 90}]}}, "endsAt": {"gt": {"coalesce": ["$input.time", "$row.time"]}}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That table has an overlapping booking."},
+        {"set": {
+          "table": "$input.table",
+          "time": {"coalesce": ["$input.time", "$row.time"]},
+          "endsAt": {"shift": [{"coalesce": ["$input.time", "$row.time"]}, {"minutes": 90}]}
+        }}
+      ],
+      "ui": {"successToast": "Booking moved."},
+      "implements": ["R1"]
+    }
+  ]
+}

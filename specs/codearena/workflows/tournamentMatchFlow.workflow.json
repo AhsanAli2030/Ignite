@@ -1,0 +1,10 @@
+{"kind": "stateMachine", "name": "tournamentMatchFlow", "subject": "TournamentMatch", "initial": "WAITING", "states": ["WAITING", "READY", "PLAYED"], "final": ["PLAYED"], "transitions": [
+  {"action": "setPlayers", "label": "Set players", "from": ["WAITING"], "to": "READY", "roles": "ADMIN", "pre": {"requireFields": ["studentA"]}, "effects": [
+    {"notify": {
+      "to": {"roles": ["STUDENT"]},
+      "title": "A tournament match is ready: round {round}",
+      "kind": "tournament"
+    }}
+  ]},
+  {"action": "recordWinner", "label": "Record winner", "from": ["READY"], "to": "PLAYED", "roles": "ADMIN|INSTRUCTOR", "pre": {"requireFields": ["scoreA", "winner"]}}
+]}

@@ -1,0 +1,51 @@
+{
+  "Client": [
+    {"user": "danielokoye@framefolio.dev", "name": "Daniel Okoye", "email": "danielokoye@framefolio.dev", "phone": "+447700910000"},
+    {"user": "elenapark@framefolio.dev", "name": "Elena Park", "email": "elenapark@framefolio.dev", "phone": "+447700910037"},
+    {"user": "arjunnguyen@framefolio.dev", "name": "Arjun Nguyen", "email": "arjunnguyen@framefolio.dev", "phone": "+447700910074"},
+    {"user": "yusufkaur@framefolio.dev", "name": "Yusuf Kaur", "email": "yusufkaur@framefolio.dev", "phone": "+447700910111"}
+  ],
+  "AvailabilitySlot": [
+    {"start": "now+5d@17:30", "end": "now+5d@18:30", "booked": false, "id": "seed-availability-slot-1"},
+    {"start": "now-4d@17:15", "end": "now-4d@18:45", "id": "seed-availability-slot-2"},
+    {"start": "now+5d@09:45", "end": "now+5d@11:15", "id": "seed-availability-slot-3"},
+    {"start": "now+6d@18:30", "end": "now+6d@19:00", "booked": true, "id": "seed-availability-slot-4"},
+    {"start": "now+2d@17:45", "end": "now+2d@18:45", "booked": false, "id": "seed-availability-slot-5"},
+    {"start": "now-3d@14:45", "end": "now-3d@16:15", "booked": false, "id": "seed-availability-slot-6"}
+  ],
+  "Shoot": [
+    {"client": "danielokoye@framefolio.dev", "slot": "seed-availability-slot-4", "shootType": "PORTRAIT", "location": "Victoria Park, East Lake Path", "notes": "Family of five, two young children. Golden hour preferred, bring the 85mm for portraits.", "state": "BOOKED", "id": "seed-shoot-1"},
+    {"client": "arjunnguyen@framefolio.dev", "slot": "seed-availability-slot-3", "shootType": "WEDDING", "location": "Client's home, Clapham", "notes": "Relaxed lifestyle session at home, natural light in the kitchen and garden. Client has a small dog.", "state": "SHOT", "id": "seed-shoot-2"},
+    {"client": "yusufkaur@framefolio.dev", "slot": "seed-availability-slot-2", "shootType": "PORTRAIT", "location": "Studio, Unit 4 Foundry Yard", "notes": "Headshots for a small team of four. Plain white backdrop, 15 minutes each.", "state": "GALLERY_SHARED", "id": "seed-shoot-3"},
+    {"client": "danielokoye@framefolio.dev", "slot": "seed-availability-slot-4", "shootType": "PORTRAIT", "location": "Hampstead Heath, Parliament Hill", "notes": "Engagement-style couple portraits, they would like a few shots with the city skyline behind them.", "state": "BOOKED", "id": "seed-shoot-4"},
+    {"client": "elenapark@framefolio.dev", "slot": "seed-availability-slot-2", "shootType": "COMMERCIAL", "location": "Old Spitalfields Market", "notes": "Product shots for a new ceramics range, about 20 items. Client will bring props.", "state": "SHOT", "id": "seed-shoot-5"},
+    {"client": "elenapark@framefolio.dev", "slot": "seed-availability-slot-5", "shootType": "FAMILY", "location": "Brighton Beach, near the West Pier", "notes": "Three-generation family portrait for a grandmother's 80th birthday. Needs a step-free route to the spot.", "state": "GALLERY_SHARED", "id": "seed-shoot-6"}
+  ],
+  "Gallery": [
+    {"shoot": "seed-shoot-5", "title": "Old Spitalfields Market portraits", "state": "UPLOADING", "id": "seed-gallery-1"},
+    {"shoot": "seed-shoot-3", "title": "Foundry Yard studio session", "featured": false, "state": "UPLOADING", "id": "seed-gallery-2"},
+    {"shoot": "seed-shoot-2", "title": "Clapham family afternoon at home", "sharedAt": "now-23d@11:15", "featured": false, "state": "SHARED", "id": "seed-gallery-3"},
+    {"shoot": "seed-shoot-5", "title": "Spitalfields market stalls and street details", "state": "UPLOADING", "id": "seed-gallery-4"},
+    {"shoot": "seed-shoot-2", "title": "Family living room favourites", "state": "UPLOADING", "id": "seed-gallery-5"},
+    {"shoot": "seed-shoot-6", "title": "Brighton West Pier seaside shoot", "featured": false, "state": "UPLOADING", "id": "seed-gallery-6"}
+  ],
+  "Photo": [
+    {"gallery": "seed-gallery-2", "featured": false, "id": "seed-photo-1"},
+    {"gallery": "seed-gallery-4", "favourite": false, "featured": true, "id": "seed-photo-2"},
+    {"gallery": "seed-gallery-6", "featured": true, "id": "seed-photo-3"},
+    {"gallery": "seed-gallery-2", "featured": true, "id": "seed-photo-4"},
+    {"gallery": "seed-gallery-2", "id": "seed-photo-5"},
+    {"gallery": "seed-gallery-5", "featured": true, "id": "seed-photo-6"}
+  ],
+  "Comment": [
+    {"photo": "seed-photo-3", "author": "danielokoye@framefolio.dev", "text": "Love this one, could we use it as our Christmas card?", "postedAt": "now-8d@12:45", "id": "seed-comment-1"},
+    {"photo": "seed-photo-2", "text": "Could you brighten the faces a little in this shot?", "postedAt": "now-68d@15:30", "retouchRequest": false, "retouchDone": true, "id": "seed-comment-2"},
+    {"photo": "seed-photo-3", "author": "elenapark@framefolio.dev", "text": "Lovely, this is my favourite of the whole set.", "retouchRequest": false, "id": "seed-comment-3"},
+    {"photo": "seed-photo-1", "author": "danielokoye@framefolio.dev", "text": "Please remove the bag strap on the left shoulder.", "retouchRequest": false, "retouchDone": true, "id": "seed-comment-4"},
+    {"photo": "seed-photo-5", "text": "The light in this one is perfect, thank you!", "retouchDone": true, "id": "seed-comment-5"},
+    {"photo": "seed-photo-6", "author": "danielokoye@framefolio.dev", "text": "Can you crop this a bit tighter on the two of us?", "postedAt": "now-44d@17:00", "retouchRequest": true, "retouchDone": false, "id": "seed-comment-6"},
+    {"photo": "seed-photo-6", "text": "There is a small blemish on the cheek I circled, could you retouch it?", "postedAt": "now-53d@13:00", "retouchDone": false, "id": "seed-comment-7"},
+    {"photo": "seed-photo-5", "author": "elenapark@framefolio.dev", "text": "The kids look so happy here, we would like a large print.", "postedAt": "now-111d@13:45", "retouchDone": false, "id": "seed-comment-8"},
+    {"photo": "seed-photo-4", "author": "arjunnguyen@framefolio.dev", "text": "Thanks, the edited version looks great and exactly what we wanted.", "postedAt": "now-97d@12:30", "id": "seed-comment-9"}
+  ]
+}

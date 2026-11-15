@@ -1,0 +1,2115 @@
+{
+  "version": 2,
+  "app": {"name": "forkful", "title": "Forkful", "description": "I want a recipe community where people post recipes with photos, rate them, and follow along while cooking.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5500, "apiPort": 5501}},
+  "backend": {
+    "roles": [
+      {"name": "MEMBER", "label": "Member", "staff": false, "description": "Posts recipes, rates and reviews, saves favourites, cooks along"},
+      {"name": "MODERATOR", "label": "Moderator", "staff": true, "description": "Reviews reported recipes and reviews, keeps the community safe"}
+    ],
+    "scopes": [
+      {"role": "MEMBER", "principal": "MemberProfile", "userField": "user", "entities": [
+        {"entity": "Favourite", "via": "member"},
+        {"entity": "CookSession", "via": "cook"},
+        {"entity": "Report", "via": "reporter"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "MemberProfile",
+        "label": ["displayName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "displayName": "string!unique", "bio": "text?", "avatar": "string?"},
+        "api": {"list": "MEMBER|MODERATOR|ADMIN", "detail": "MEMBER|MODERATOR|ADMIN", "create": "MEMBER|ADMIN", "update": "MEMBER|ADMIN"},
+        "ui": {"list": ["avatar", "displayName", "bio"], "form": ["user", "displayName", "bio", "avatar"], "search": ["displayName", "bio"], "public": ["displayName", "bio", "avatar"]},
+        "detail": {"include": {"recipes": ["title", "photo", "category", "averageRating"]}}
+      },
+      {
+        "model": "Recipe",
+        "label": ["title"],
+        "fields": {
+          "code": "string!unique",
+          "author": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "recipes"},
+          "title": "string",
+          "summary": "text?",
+          "photo": "string",
+          "category": {"values": ["BREAKFAST", "STARTER", "MAIN", "SIDE", "DESSERT", "BAKING", "DRINK", "SNACK"]},
+          "prepMinutes": "int",
+          "cookMinutes": "int",
+          "servings": "int",
+          "method": "text",
+          "tags": "string?",
+          "averageRating": "int?",
+          "reviewCount": "int=0",
+          "likeCount": "int=0",
+          "reportCount": "int=0",
+          "cookCount": "int=0",
+          "moderatorNote": "text?",
+          "publishedAt": "datetime?",
+          "hiddenAt": "datetime?",
+          "removedAt": "datetime?",
+          "removalNote": "text?"
+        },
+        "system": ["code", "averageRating", "reviewCount", "likeCount", "reportCount", "cookCount", "publishedAt", "hiddenAt", "removedAt", "removalNote"],
+        "numbering": {"field": "code", "prefix": "RCP-", "pad": 5, "start": 1},
+        "attachments": true,
+        "invariants": [
+          {"test": {"$row.prepMinutes": {"gte": 0}}, "message": "Prep time can't be negative"},
+          {"test": {"$row.servings": {"gte": 1}}, "message": "Servings must be at least 1"}
+        ],
+        "api": {"list": "MEMBER|MODERATOR|ADMIN", "detail": "MEMBER|MODERATOR|ADMIN", "create": "MEMBER|ADMIN", "update": "MEMBER|MODERATOR|ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["photo", "title", "author", "category", "prepMinutes", "cookMinutes", "averageRating", "likeCount", "cookCount"],
+          "form": ["author", "title", "summary", "photo", "category", "prepMinutes", "cookMinutes", "servings", "method", "tags", "moderatorNote"],
+          "search": ["title", "tags", "summary"],
+          "public": ["title", "summary", "photo", "category", "prepMinutes", "cookMinutes", "servings", "method", "tags", "author", "averageRating", "reviewCount", "likeCount", "cookCount", "publishedAt", "code"],
+          "publicKey": "code",
+          "filters": {"minRating": {"field": "averageRating", "op": "gte"}, "maxPrep": {"field": "prepMinutes", "op": "lte"}, "maxCook": {"field": "cookMinutes", "op": "lte"}, "categories": {"field": "category", "op": "in"}}
+        },
+        "publicWhere": {"state": ["PUBLISHED"]},
+        "detail": {"include": {
+          "ingredients": ["name", "quantity", "unit", "note"],
+          "photos": ["image", "position", "caption"],
+          "timers": ["stepNumber", "seconds"],
+          "reviews": ["reviewer", "rating", "comment", "photo", "authorReply"],
+          "comments": ["author", "body", "postedOn", "replyTo"]
+        }}
+      },
+      {
+        "model": "Ingredient",
+        "label": ["name"],
+        "fields": {
+          "recipe": {"relation": "Recipe", "onDelete": "Cascade", "inverse": "ingredients"},
+          "name": "string",
+          "quantity": "int",
+          "unit": {"values": ["G", "KG", "ML", "L", "TSP", "TBSP", "CUP", "PIECE", "PINCH"], "optional": true},
+          "note": "string?",
+          "position": "int=0"
+        },
+        "api": {"list": "MEMBER|MODERATOR|ADMIN", "detail": "MEMBER|MODERATOR|ADMIN", "create": "MEMBER|ADMIN", "update": "MEMBER|ADMIN", "delete": "MEMBER|ADMIN"},
+        "ui": {"list": ["name", "quantity", "unit", "note"], "form": ["recipe", "name", "quantity", "unit", "note", "position"], "search": ["name"], "public": ["recipe", "name", "quantity", "unit", "note", "position"]}
+      },
+      {
+        "model": "Review",
+        "label": ["recipe", "rating"],
+        "fields": {"recipe": {"relation": "Recipe", "onDelete": "Cascade", "inverse": "reviews"}, "reviewer": {"relation": "MemberProfile", "onDelete": "Cascade", "inverse": "reviews"}, "rating": "int", "comment": "text?", "photo": "string?", "authorReply": "text?", "removedAt": "datetime?"},
+        "system": ["removedAt"],
+        "unique": [["recipe", "reviewer"]],
+        "invariants": [
+          {"test": {"$row.rating": {"gte": 1}}, "message": "Rating must be 1 to 5"},
+          {"test": {"$row.rating": {"lte": 5}}, "message": "Rating must be 1 to 5"}
+        ],
+        "api": {"list": "MEMBER|MODERATOR|ADMIN", "detail": "MEMBER|MODERATOR|ADMIN", "create": "MEMBER|ADMIN", "update": "MEMBER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["recipe", "reviewer", "rating", "comment", "photo"], "form": ["recipe", "reviewer", "rating", "comment", "photo", "authorReply"], "search": ["comment"], "public": ["recipe", "reviewer", "rating", "comment", "photo", "authorReply"], "filters": {"minRating": {"field": "rating", "op": "gte"}}}
+      },
+      {
+        "model": "Favourite",
+        "label": ["recipe"],
+        "fields": {"recipe": {"relation": "Recipe", "onDelete": "Cascade", "inverse": "favourites"}, "member": {"relation": "MemberProfile", "onDelete": "Cascade", "inverse": "favourites"}, "savedOn": "date=now", "note": "string?"},
+        "unique": [["recipe", "member"]],
+        "api": {"list": "MEMBER|ADMIN", "detail": "MEMBER|ADMIN", "create": "MEMBER|ADMIN", "update": "MEMBER|ADMIN", "delete": "MEMBER|ADMIN"},
+        "ui": {"list": ["recipe", "savedOn", "note"], "form": ["recipe", "note"], "search": ["note"]}
+      },
+      {
+        "model": "Follow",
+        "label": ["followed"],
+        "fields": {"follower": {"relation": "MemberProfile", "onDelete": "Cascade", "inverse": "following"}, "followed": {"relation": "MemberProfile", "onDelete": "Cascade", "inverse": "followers"}, "followedOn": "date=now", "notifyNewRecipes": "boolean=false"},
+        "unique": [["follower", "followed"]],
+        "api": {"list": "MEMBER|ADMIN", "detail": "MEMBER|ADMIN", "create": "MEMBER|ADMIN", "update": "MEMBER|ADMIN", "delete": "MEMBER|ADMIN"},
+        "ui": {"list": ["followed", "followedOn", "notifyNewRecipes"], "form": ["follower", "followed", "notifyNewRecipes"], "search": []}
+      },
+      {
+        "model": "Comment",
+        "label": ["recipe", "postedOn"],
+        "fields": {"recipe": {"relation": "Recipe", "onDelete": "Cascade", "inverse": "comments"}, "author": {"relation": "MemberProfile", "onDelete": "Cascade", "inverse": "comments"}, "body": "text", "postedOn": "datetime=now", "replyTo": {
+          "relation": "Comment",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "replies"
+        }},
+        "api": {"list": "MEMBER|MODERATOR|ADMIN", "detail": "MEMBER|MODERATOR|ADMIN", "create": "MEMBER|ADMIN", "update": "MEMBER|ADMIN", "delete": "MEMBER|ADMIN"},
+        "ui": {"list": ["recipe", "author", "body", "postedOn"], "form": ["recipe", "author", "body", "replyTo"], "search": ["body"], "public": ["recipe", "author", "body", "postedOn", "replyTo"]}
+      },
+      {
+        "model": "RecipePhoto",
+        "label": ["recipe", "position"],
+        "fields": {"recipe": {"relation": "Recipe", "onDelete": "Cascade", "inverse": "photos"}, "image": "string", "position": "int", "caption": "string?"},
+        "unique": [["recipe", "position"]],
+        "api": {"list": "MEMBER|MODERATOR|ADMIN", "detail": "MEMBER|MODERATOR|ADMIN", "create": "MEMBER|ADMIN", "update": "MEMBER|ADMIN", "delete": "MEMBER|ADMIN"},
+        "ui": {"list": ["image", "position", "caption"], "form": ["recipe", "image", "position", "caption"], "search": ["caption"], "public": ["recipe", "image", "position", "caption"]}
+      },
+      {
+        "model": "StepTimer",
+        "label": ["recipe", "stepNumber"],
+        "fields": {"recipe": {"relation": "Recipe", "onDelete": "Cascade", "inverse": "timers"}, "stepNumber": "int", "seconds": "int", "autoDetected": "boolean=false"},
+        "unique": [["recipe", "stepNumber"]],
+        "invariants": [{"test": {"$row.seconds": {"gte": 1}}, "message": "Timer must be at least a second"}],
+        "api": {"list": "MEMBER|MODERATOR|ADMIN", "detail": "MEMBER|MODERATOR|ADMIN", "create": "MEMBER|ADMIN", "update": "MEMBER|ADMIN", "delete": "MEMBER|ADMIN"},
+        "ui": {"list": ["stepNumber", "seconds", "autoDetected"], "form": ["recipe", "stepNumber", "seconds"], "search": []}
+      },
+      {
+        "model": "CookSession",
+        "label": ["recipe", "startedOn"],
+        "fields": {"recipe": {"relation": "Recipe", "onDelete": "Cascade", "inverse": "cookSessions"}, "cook": {"relation": "MemberProfile", "onDelete": "Cascade", "inverse": "cookSessions"}, "startedOn": "datetime=now", "finished": "boolean=false"},
+        "api": {"list": "MEMBER|MODERATOR|ADMIN", "detail": "MEMBER|MODERATOR|ADMIN", "create": "MEMBER|ADMIN", "update": "MEMBER|ADMIN"},
+        "ui": {"list": ["recipe", "startedOn", "finished"], "form": ["recipe", "finished"], "search": []}
+      },
+      {
+        "model": "Report",
+        "label": ["recipe", "reason"],
+        "fields": {
+          "recipe": {"relation": "Recipe", "onDelete": "Cascade", "inverse": "reports"},
+          "reporter": {"relation": "MemberProfile", "onDelete": "Cascade", "inverse": "reports"},
+          "review": {"relation": "Review", "onDelete": "SetNull", "optional": true, "inverse": "reports"},
+          "reason": {"values": ["SPAM", "OFFENSIVE", "COPIED_FROM_ELSEWHERE", "UNSAFE_ADVICE", "OTHER"]},
+          "details": "text?",
+          "decisionNote": "text?",
+          "decidedAt": "datetime?"
+        },
+        "system": ["decidedAt"],
+        "unique": [["recipe", "reporter"]],
+        "api": {"list": "MEMBER|MODERATOR|ADMIN", "detail": "MEMBER|MODERATOR|ADMIN", "create": "MEMBER|ADMIN", "update": "MODERATOR|ADMIN"},
+        "ui": {"list": ["recipe", "review", "reason", "reporter", "decisionNote"], "form": ["recipe", "review", "reason", "details"], "search": ["details"], "filters": {"reasons": {"field": "reason", "op": "in"}}}
+      },
+      {
+        "model": "Like",
+        "label": ["recipe", "likedOn"],
+        "fields": {
+          "recipe": {"relation": "Recipe", "onDelete": "Cascade", "inverse": "likes"},
+          "member": {"relation": "MemberProfile", "onDelete": "Cascade", "inverse": "likes"},
+          "comment": {"relation": "Comment", "onDelete": "Cascade", "optional": true, "inverse": "likes"},
+          "likedOn": "datetime=now"
+        },
+        "unique": [["member", "recipe", "comment"]],
+        "api": {"list": "MEMBER|ADMIN", "detail": "MEMBER|ADMIN", "create": "MEMBER|ADMIN", "delete": "MEMBER|ADMIN"},
+        "ui": {"list": ["recipe", "comment", "likedOn"], "form": ["recipe", "member", "comment"], "search": []}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "figtree", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Forkful", "tagline": "Post it, rate it, cook it together", "logoIcon": "CookingPot"},
+    "design": {
+      "colors": {"background": "#FFF8EC", "foreground": "#2E2118", "primary": "#566B14", "primaryForeground": "#FFFFFF", "card": "#FFFDF7", "muted": "#F6EAD3", "mutedForeground": "#6B5645", "accent": "#E8442F", "border": "#EAD9BC", "dark": {
+        "background": "#1F1712",
+        "foreground": "#F7EBDD",
+        "primary": "#B5CC5A",
+        "primaryForeground": "#1F1712",
+        "card": "#2A2019",
+        "muted": "#35291F",
+        "mutedForeground": "#CDBBA6",
+        "accent": "#FF7A62",
+        "border": "#4A3A2D"
+      }},
+      "typography": {"heading": "fredoka", "body": "figtree"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "deep", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"tileWall": "columns-2 md:columns-3 lg:columns-5 gap-3 [&>*]:mb-3 [&>*]:break-inside-avoid", "wallTile": "bg-card rounded-3xl overflow-hidden text-foreground", "leadTile": "bg-muted rounded-[2.5rem] p-8 text-foreground", "sandButton": "bg-muted text-foreground rounded-2xl px-4 py-1.5 text-sm font-semibold", "signalButton": "bg-primary text-primary-foreground rounded-2xl px-4 py-1.5 text-sm font-semibold", "roundIconButton": "bg-muted text-foreground rounded-full size-9 inline-flex items-center justify-center", "searchPlate": "bg-muted text-foreground rounded-full px-5 py-2.5 border border-transparent", "warmChip": "bg-muted/60 text-foreground rounded-full px-3 py-1 text-xs", "tileCaption": "px-3 py-2 text-sm font-semibold text-foreground", "softPanel": "bg-card rounded-[2rem] p-6 border border-border", "waitingRow": "flex items-center gap-4 bg-card rounded-2xl px-4 py-3", "sectionLabel": "text-sm font-semibold text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-title font-semibold text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "horizontal", "parts": {
+          "root": "bg-card border-0 rounded-3xl overflow-hidden",
+          "media": "rounded-3xl overflow-hidden",
+          "title": "text-sm font-semibold text-foreground",
+          "meta": "text-xs text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "bg-muted text-foreground text-xs rounded-full"}},
+        "emptyState": {"variant": "dashed", "parts": {"root": "rounded-3xl border-border", "title": "font-semibold text-foreground"}},
+        "dataTable": {"variant": "cards", "parts": {
+          "root": "bg-card rounded-3xl",
+          "row": "border-b border-border",
+          "head": "text-xs text-muted-foreground"
+        }},
+        "calendar": {"variant": "year", "parts": {
+          "day": "rounded-md text-foreground",
+          "header": "font-semibold text-foreground",
+          "heat": "bg-accent/30"
+        }},
+        "gallery": {"variant": "mosaic", "parts": {
+          "tile": "rounded-3xl overflow-hidden",
+          "image": "object-cover",
+          "caption": "text-sm text-muted-foreground"
+        }},
+        "chart": {"variant": "bare", "parts": {
+          "bar": "fill-accent",
+          "title": "text-sm font-semibold text-foreground",
+          "axis": "text-xs text-muted-foreground"
+        }},
+        "band": {"parts": {"root": "rounded-3xl"}},
+        "figures": {"variant": "inline", "parts": {
+          "value": "font-semibold text-foreground",
+          "label": "text-xs text-muted-foreground"
+        }},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "lanes", "parts": {
+          "column": "bg-muted/60 rounded-3xl",
+          "card": "bg-card rounded-2xl border border-border",
+          "columnTitle": "font-semibold text-foreground"
+        }},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card rounded-3xl border border-border",
+          "unreadDot": "bg-accent",
+          "groupLabel": "text-sm font-semibold text-muted-foreground"
+        }},
+        "gantt": {"variant": "roadmap"},
+        "attachments": {"variant": "inline"},
+        "schedule": {"variant": "timeline"},
+        "thread": {"variant": "bubbles"},
+        "tabs": {"variant": "underline"}
+      },
+      "page": {"wide": "max-w-[96rem] mx-auto px-4 sm:px-6 lg:px-8 py-8", "narrow": "max-w-2xl mx-auto px-4 sm:px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {
+      "MEMBER": "home-feed",
+      "MODERATOR": "report-queue",
+      "ADMIN": "mod-dashboard",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-transparent border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[96rem] mx-auto px-4 sm:px-6 lg:px-8 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "mobileNav", "links": [
+                  {"label": "Discover", "to": "discover"},
+                  {"label": "Cooks", "to": "cooks"},
+                  {"label": "Your kitchen", "to": "kitchen-today", "when": "signedIn"},
+                  {"label": "Join Forkful", "to": "join", "when": "signedOut"}
+                ]},
+                {"el": "brand"}
+              ]},
+              {"el": "navLinks", "variant": "plain", "class": "text-sm", "links": [
+                {"label": "Discover", "to": "discover"},
+                {"label": "Cooks", "to": "cooks"},
+                {"label": "Your kitchen", "to": "kitchen-today", "when": "signedIn"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-end gap-2", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-16", "children": [
+            {"el": "band", "tone": "ink", "pad": "lg", "width": "wide", "children": [
+              {"el": "div", "class": "grid gap-12 md:grid-cols-2 py-10 min-h-[22rem]", "children": [
+                {"el": "div", "class": "flex flex-col gap-4 max-w-md", "children": [
+                  {"el": "brand", "variant": "name"},
+                  {"el": "p", "class": "text-lede", "text": "A recipe wall kept by home cooks. Members post what they make with photos, give each other stars, and cook along one step at a time with timers on the steps that need them."},
+                  {"el": "p", "class": "text-sm opacity-70", "text": "Recipes go live the moment their cook publishes them; moderators only step in after a report."}
+                ]},
+                {"el": "div", "class": "flex flex-col justify-between gap-10", "children": [
+                  {"el": "footerLinks", "variant": "columns", "columns": [
+                    {"title": "At the table", "lines": [
+                      {"label": "Discover recipes", "to": "discover"},
+                      {"label": "Meet the cooks", "to": "cooks"},
+                      {"label": "Join Forkful", "to": "join", "when": "signedOut"},
+                      {"label": "Sign in", "to": "login", "when": "signedOut"}
+                    ]},
+                    {"title": "Your kitchen", "lines": [
+                      {"label": "Your feed", "to": "home-feed", "roles": "MEMBER"},
+                      {"label": "Post a recipe", "to": "new-recipe", "roles": "MEMBER"},
+                      {"label": "Saved recipes", "to": "favourites", "roles": "MEMBER"},
+                      {"label": "Moderation desk", "to": "mod-dashboard", "roles": "MODERATOR|ADMIN"},
+                      {"label": "Kitchen today", "to": "kitchen-today", "when": "signedIn"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6", "children": [
+                    {"el": "smallPrint", "variant": "inline"},
+                    {"el": "themeToggle", "variant": "text"}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "kitchen": {"layout": "account", "access": "MEMBER|MODERATOR|ADMIN", "basePath": "/kitchen", "home": "kitchen-today", "menu": "kitchen", "chrome": {
+        "class": "bg-background",
+        "main": "min-w-0",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Your kitchen", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4 border-b border-border", "children": [{"el": "brand", "label": "Kitchen"}]},
+            {"el": "navLinks", "variant": "list", "menu": "kitchen", "label": "Kitchen", "class": "px-2 py-4"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 px-4 py-4 border-t border-border", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+              {"el": "bell"},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden", "children": [
+            {"el": "div", "class": "flex items-center gap-3 px-4 py-2.5 border-b border-border bg-background", "children": [
+              {"el": "mobileNav", "menu": "kitchen", "label": "Kitchen"},
+              {"el": "brand"},
+              {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-foreground text-background mt-20", "children": [
+            {"el": "div", "class": "max-w-[96rem] mx-auto px-6 lg:px-10 py-16 grid gap-12 md:grid-cols-2", "children": [
+              {"el": "div", "class": "space-y-4 max-w-md", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-lede opacity-80", "text": "Home cooks posting what they made this week, rating each other's dishes and cooking along step by step, timer in hand."}
+              ]},
+              {"el": "div", "class": "space-y-8", "children": [
+                {"el": "footerLinks", "variant": "columns", "columns": [
+                  {"title": "Cook", "lines": [
+                    {"label": "Post a recipe", "to": "new-recipe"},
+                    {"label": "My kitchen", "to": "my-kitchen"},
+                    {"label": "Cooked so far", "to": "cook-history"}
+                  ]},
+                  {"title": "Find", "lines": [
+                    {"label": "Discover recipes", "to": "discover"},
+                    {"label": "Cooks", "to": "cooks"},
+                    {"label": "Saved recipes", "to": "favourites"}
+                  ]}
+                ]},
+                {"el": "smallPrint"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "console": {"layout": "console", "access": "MODERATOR|ADMIN", "basePath": "/moderation", "home": "mod-dashboard", "menu": "console", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-w-0",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Moderation", "class": "border-r border-border bg-card", "children": [
+            {"el": "div", "class": "px-4 pt-5 pb-4 border-b border-border", "children": [{"el": "brand", "label": "Moderation"}]},
+            {"el": "navLinks", "variant": "list", "menu": "console", "label": "Moderation menu", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center gap-2 px-4 py-4 border-t border-border", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start"},
+              {"el": "bell"},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 px-4 py-3 border-b border-border bg-card", "children": [
+            {"el": "mobileNav", "menu": "console", "label": "Menu", "theme": true},
+            {"el": "brand", "label": "Moderation"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "bell"}, {"el": "accountMenu", "variant": "face", "face": "circle"}]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3 text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-2", "children": [
+            {"el": "span", "text": "Forkful moderation · recipes hide themselves after three reports from different cooks"},
+            {"el": "a", "to": "home", "text": "Back to the recipes", "class": "underline underline-offset-4 hover:text-foreground"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "Discover", "page": "discover"}, {"label": "Cooks", "page": "cooks"}], "search": {"page": "discover", "param": "q", "placeholder": "Search recipes or tags"}, "notifications": {"roles": "MEMBER|MODERATOR|ADMIN", "page": "notifications"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "ChefHat"}],
+      "byRole": {
+        "MEMBER": [
+          {"label": "Your feed", "page": "home-feed", "icon": "Newspaper"},
+          {"label": "My kitchen", "page": "my-kitchen", "icon": "CookingPot"},
+          {"label": "Saved recipes", "page": "favourites", "icon": "Bookmark"},
+          {"label": "My cook page", "page": "profile", "icon": "Soup"}
+        ],
+        "MODERATOR": [
+          {"label": "Moderation desk", "page": "mod-dashboard", "icon": "ShieldCheck"},
+          {"label": "Report queue", "page": "report-queue", "icon": "Flag"}
+        ],
+        "ADMIN": [
+          {"label": "Moderation desk", "page": "mod-dashboard", "icon": "ShieldCheck"},
+          {"label": "Kitchen today", "page": "kitchen-today", "icon": "UtensilsCrossed"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Forkful", "about": "A community of home cooks sharing recipes, rating them and cooking along.", "columns": [
+      {"title": "Cook", "links": [
+        {"label": "Discover recipes", "page": "discover"},
+        {"label": "Meet the cooks", "page": "cooks"}
+      ]},
+      {"title": "Join", "links": [
+        {"label": "Sign in", "page": "login"},
+        {"label": "Create an account", "page": "join"}
+      ]}
+    ]},
+    "menus": {
+      "kitchen": [
+        {"label": "Cook", "items": [
+          {"label": "Kitchen today", "page": "kitchen-today", "icon": "UtensilsCrossed"},
+          {"label": "Home feed", "page": "home-feed", "icon": "Newspaper", "roles": "MEMBER"},
+          {"label": "Post a recipe", "page": "new-recipe", "icon": "PlusCircle", "roles": "MEMBER"},
+          {"label": "My kitchen", "page": "my-kitchen", "icon": "CookingPot", "roles": "MEMBER"},
+          {"label": "Cooked so far", "page": "cook-history", "icon": "Timer", "roles": "MEMBER"}
+        ]},
+        {"label": "Collection", "items": [
+          {"label": "Saved recipes", "page": "favourites", "icon": "Bookmark", "roles": "MEMBER"},
+          {"label": "Following", "page": "following", "icon": "UserPlus", "roles": "MEMBER"},
+          {"label": "My reviews", "page": "my-reviews", "icon": "Star", "roles": "MEMBER"}
+        ]},
+        {"label": "You", "items": [
+          {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "My cook page", "page": "profile", "icon": "Soup", "roles": "MEMBER"},
+          {"label": "My reports", "page": "my-reports", "icon": "Flag", "roles": "MEMBER"}
+        ]}
+      ],
+      "console": [
+        {"label": "Moderation", "items": [
+          {"label": "Moderation desk", "page": "mod-dashboard", "icon": "ShieldCheck"},
+          {"label": "Report queue", "page": "report-queue", "icon": "Flag", "badge": {"entity": "Report", "states": ["OPEN"]}},
+          {"label": "Recipes", "page": "mod-recipes", "icon": "CookingPot", "badge": {"entity": "Recipe", "states": ["HIDDEN"]}},
+          {"label": "Reviews", "page": "mod-reviews", "icon": "Star"},
+          {"label": "Comments", "page": "mod-comments", "icon": "MessageSquare"}
+        ]},
+        {"label": "Community", "items": [
+          {"label": "Members", "page": "mod-members", "icon": "Users"},
+          {"label": "Weekly summary", "page": "weekly-summary", "icon": "ChartColumn"},
+          {"label": "Notifications", "page": "mod-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Recipe": {"name": "Recipe", "plural": "Recipes", "icon": "CookingPot"}, "Ingredient": {"name": "Ingredient", "plural": "Ingredients", "icon": "Carrot"}, "Review": {"name": "Review", "plural": "Reviews", "icon": "Star"}, "Favourite": {"name": "Saved recipe", "plural": "Saved recipes", "icon": "Bookmark"}, "Report": {"name": "Report", "plural": "Reports", "icon": "Flag"}, "MemberProfile": {"name": "Cook", "plural": "Cooks", "icon": "ChefHat"}, "Follow": {"name": "Follow", "plural": "Following", "icon": "UserPlus"}, "Comment": {"name": "Comment", "plural": "Comments", "icon": "MessageCircle"}, "Like": {"name": "Like", "plural": "Likes", "icon": "Heart"}, "RecipePhoto": {"name": "Photo", "plural": "Photos", "icon": "Camera"}, "StepTimer": {"name": "Step timer", "plural": "Step timers", "icon": "Timer"}, "CookSession": {"name": "Cook session", "plural": "Cook sessions", "icon": "Flame"}},
+      "states": {
+        "recipeFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"}, "PUBLISHED": {"text": "Published", "tone": "success", "icon": "BookOpenCheck"}, "HIDDEN": {"text": "Hidden pending review", "tone": "warning", "icon": "EyeOff"}, "REMOVED": {"text": "Removed", "tone": "danger", "icon": "Trash2"}},
+        "reportFlow": {"OPEN": {"text": "Open", "tone": "warning", "icon": "Flag"}, "UPHELD": {"text": "Upheld", "tone": "danger", "icon": "Gavel"}, "DISMISSED": {"text": "Dismissed", "tone": "neutral", "icon": "CircleOff"}}
+      },
+      "enums": {
+        "Recipe.category": {"BREAKFAST": {"text": "Breakfast", "icon": "Egg"}, "STARTER": {"text": "Starter", "icon": "Salad"}, "MAIN": {"text": "Main", "icon": "UtensilsCrossed"}, "SIDE": {"text": "Side", "icon": "Wheat"}, "DESSERT": {"text": "Dessert", "icon": "IceCreamCone"}, "BAKING": {"text": "Baking", "icon": "Croissant"}, "DRINK": {"text": "Drink", "icon": "CupSoda"}, "SNACK": {"text": "Snack", "icon": "Cookie"}},
+        "Report.reason": {"SPAM": {"text": "Spam"}, "OFFENSIVE": {"text": "Offensive"}, "COPIED_FROM_ELSEWHERE": {"text": "Copied from elsewhere"}, "UNSAFE_ADVICE": {"text": "Unsafe advice"}, "OTHER": {"text": "Other"}},
+        "Ingredient.unit": {"G": {"text": "g"}, "KG": {"text": "kg"}, "ML": {"text": "ml"}, "L": {"text": "l"}, "TSP": {"text": "tsp"}, "TBSP": {"text": "tbsp"}, "CUP": {"text": "cup"}, "PIECE": {"text": "piece"}, "PINCH": {"text": "pinch"}}
+      },
+      "fields": {"Recipe.prepMinutes": "Prep time (minutes)", "Recipe.cookMinutes": "Cook time (minutes)", "Recipe.moderatorNote": "Note to moderator", "Recipe.averageRating": "Average rating", "Review.authorReply": "Author's reply", "Follow.notifyNewRecipes": "Alert me to new recipes", "Report.decisionNote": "Moderator note"},
+      "formats": {"Recipe.photo": {"image": {"size": "md", "shape": "square"}}, "Review.photo": {"image": {"size": "sm", "shape": "square"}}, "RecipePhoto.image": {"image": {"size": "sm", "shape": "square"}}, "MemberProfile.avatar": {"avatar": true}, "Recipe.author": {"avatar": true}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Forkful", "layout": "wide", "view": [
+        {"el": "section", "class": "grid gap-5 lg:grid-cols-12 lg:auto-rows-[minmax(13rem,auto)]", "children": [
+          {"el": "div", "class": "@leadTile lg:col-span-7 lg:row-span-2 flex flex-col justify-between gap-8 border-l-4 border-primary", "children": [
+            {"el": "use", "view": "timerDial"},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "h1", "class": "text-display", "text": "A kitchen wall of recipes, starred by the people who cooked them"},
+              {"el": "p", "class": "text-lede text-muted-foreground max-w-xl", "text": "Members pin up what they make with a photo, rate each other's dishes out of five, and follow any method one step at a time, with a timer on the steps that need watching."}
+            ]},
+            {"el": "form", "action": {"query": "discover"}, "class": "flex gap-2 items-center max-w-xl", "children": [
+              {"el": "input", "name": "q", "placeholder": "Look for shakshuka, sourdough, vegan…", "class": "@searchPlate flex-1 bg-background"},
+              {"el": "button", "action": "submit", "text": "Find it", "class": "@signalButton py-2.5"}
+            ]}
+          ]},
+          {"el": "each", "source": {"entity": "Recipe", "public": true, "sort": "averageRating:desc", "limit": 1}, "as": "t", "children": [
+            {"el": "a", "to": {"page": "recipe", "params": {"id": "$t.code"}}, "class": "@wallTile lg:col-span-5 lg:row-span-2 flex flex-col group", "children": [
+              {"el": "img", "src": "{$t.photo}", "alt": "{$t.title}", "width": 640, "eager": true, "class": "aspect-square w-full object-cover"},
+              {"el": "span", "class": "p-5 flex items-end justify-between gap-4", "children": [
+                {"el": "span", "class": "flex flex-col gap-1", "children": [
+                  {"el": "small", "class": "@sectionLabel", "text": "Highest marks on the wall"},
+                  {"el": "strong", "class": "text-title", "text": "{$t.title}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "by {$t.author}"}
+                ]},
+                {"el": "rating", "value": "$t.averageRating", "count": "$t.reviewCount", "variant": "badge"}
+              ]}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Recipe", "public": true, "sort": "publishedAt:desc", "limit": 3},
+            "as": "n",
+            "empty": [
+              {"el": "emptyState", "icon": "CookingPot", "title": "The wall is bare for now", "text": "Join and pin up the first recipe.", "action": {"label": "Join Forkful", "to": "join"}, "class": "lg:col-span-12"}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "recipe", "params": {"id": "$n.code"}}, "class": "@wallTile lg:col-span-4 flex items-center gap-4 p-3", "children": [
+                {"el": "img", "src": "{$n.photo}", "alt": "{$n.title}", "width": 160, "class": "size-28 shrink-0 rounded-2xl object-cover"},
+                {"el": "span", "class": "flex flex-col gap-1 min-w-0", "children": [
+                  {"el": "small", "class": "@sectionLabel", "text": "Just posted · {relative:$n.publishedAt}"},
+                  {"el": "strong", "class": "font-semibold leading-snug", "text": "{$n.title}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$n.prepMinutes} + {$n.cookMinutes} min, serves {$n.servings}"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "nav", "label": "Recipe categories", "class": "mt-12 flex gap-2 overflow-x-auto pb-2", "children": [
+          {"el": "a", "to": {"page": "discover", "query": {"categories": "BREAKFAST"}}, "class": "@warmChip text-sm px-4 py-2 inline-flex items-center gap-2 shrink-0", "children": [{"el": "icon", "icon": "Egg"}, "Breakfast"]},
+          {"el": "a", "to": {"page": "discover", "query": {"categories": "STARTER"}}, "class": "@warmChip text-sm px-4 py-2 inline-flex items-center gap-2 shrink-0", "children": [{"el": "icon", "icon": "Salad"}, "Starters"]},
+          {"el": "a", "to": {"page": "discover", "query": {"categories": "MAIN"}}, "class": "@warmChip text-sm px-4 py-2 inline-flex items-center gap-2 shrink-0", "children": [{"el": "icon", "icon": "UtensilsCrossed"}, "Mains"]},
+          {"el": "a", "to": {"page": "discover", "query": {"categories": "SIDE"}}, "class": "@warmChip text-sm px-4 py-2 inline-flex items-center gap-2 shrink-0", "children": [{"el": "icon", "icon": "Wheat"}, "Sides"]},
+          {"el": "a", "to": {"page": "discover", "query": {"categories": "DESSERT"}}, "class": "@warmChip text-sm px-4 py-2 inline-flex items-center gap-2 shrink-0", "children": [{"el": "icon", "icon": "IceCreamCone"}, "Desserts"]},
+          {"el": "a", "to": {"page": "discover", "query": {"categories": "BAKING"}}, "class": "@warmChip text-sm px-4 py-2 inline-flex items-center gap-2 shrink-0", "children": [{"el": "icon", "icon": "Croissant"}, "Baking"]},
+          {"el": "a", "to": {"page": "discover", "query": {"categories": "DRINK"}}, "class": "@warmChip text-sm px-4 py-2 inline-flex items-center gap-2 shrink-0", "children": [{"el": "icon", "icon": "CupSoda"}, "Drinks"]},
+          {"el": "a", "to": {"page": "discover", "query": {"categories": "SNACK"}}, "class": "@warmChip text-sm px-4 py-2 inline-flex items-center gap-2 shrink-0", "children": [{"el": "icon", "icon": "Cookie"}, "Snacks"]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "rail", "title": "Rated highest by the people who made them", "action": {"label": "All top-rated recipes", "to": {"page": "discover", "query": {"sort": "top"}}}, "children": [
+            {"el": "each", "source": {"entity": "Recipe", "public": true, "sort": "averageRating:desc", "limit": 10}, "as": "r", "children": [
+              {"el": "div", "class": "w-60 shrink-0", "children": [{"el": "use", "view": "siteRecipeCard", "with": {"r": "$r"}}]}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "class": "mt-14 rounded-[2.5rem]", "children": [
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] px-2 sm:px-6", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title mb-1", "text": "Most cooked along"},
+              {"el": "p", "class": "@sectionLabel mb-5", "text": "Counted every time a member presses Cook along."},
+              {
+                "el": "each",
+                "tag": "ol",
+                "class": "divide-y divide-border",
+                "source": {"entity": "Recipe", "public": true, "sort": "cookCount:desc", "limit": 5},
+                "as": "c",
+                "empty": [
+                  {"el": "p", "class": "text-muted-foreground py-4", "text": "No one has cooked along yet. Open any recipe and be the first."}
+                ],
+                "children": [
+                  {"el": "li", "children": [
+                    {"el": "a", "to": {"page": "recipe", "params": {"id": "$c.code"}}, "class": "flex items-center gap-4 py-3", "children": [
+                      {"el": "img", "src": "{$c.photo}", "alt": "{$c.title}", "width": 96, "class": "size-14 rounded-xl object-cover shrink-0"},
+                      {"el": "span", "class": "flex-1 min-w-0 flex flex-col", "children": [
+                        {"el": "strong", "class": "font-semibold truncate", "text": "{$c.title}"},
+                        {"el": "small", "class": "text-muted-foreground", "text": "by {$c.author}"}
+                      ]},
+                      {"el": "span", "class": "text-right flex flex-col items-end", "children": [
+                        {"el": "strong", "class": "text-3xl font-bold text-primary leading-none", "text": "{number:$c.cookCount}"},
+                        {"el": "small", "class": "text-muted-foreground", "text": "{plural:$c.cookCount|cook|cooks}"}
+                      ]}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "aside", "class": "@softPanel flex flex-col justify-center gap-4", "children": [
+              {"el": "h2", "class": "text-title", "text": "Got a dish your family asks for?"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Write it up with a photo, the ingredients and numbered steps. It goes live as soon as you publish, and any step that mentions a time gets its own timer."},
+              {"el": "a", "when": "signedOut", "to": "join", "class": "@signalButton self-start px-5 py-2.5", "text": "Join and post a recipe"},
+              {"el": "a", "roles": "MEMBER", "to": "new-recipe", "class": "@signalButton self-start px-5 py-2.5", "text": "Post a recipe"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "discover", "surface": "site", "path": "/discover", "title": "Discover recipes", "layout": "wide", "query": {"q": "string", "categories": {"of": "Recipe.category", "multiple": true}, "maxPrep": "int", "minRating": "int"}, "view": [
+        {"el": "pageHeader", "title": "What shall we cook?", "lead": "Every published recipe from the Forkful community, photo first."},
+        {"el": "form", "action": {"query": "discover"}, "initial": {"q": "$query.q"}, "class": "flex gap-2 items-center mb-4", "children": [
+          {"el": "input", "name": "q", "placeholder": "Search by title or tag — vegan, quick, sourdough", "class": "@searchPlate flex-1"},
+          {"el": "button", "action": "submit", "text": "Search", "class": "@signalButton"}
+        ]},
+        {"el": "filters", "page": "discover", "variant": "bar", "count": {"entity": "Recipe", "public": true}, "sections": [{"kind": "choice", "title": "Category", "param": "categories"}]},
+        {"el": "tabs", "param": "sort", "class": "mt-6", "tabs": [
+          {"id": "newest", "label": "Newest", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6",
+              "source": {"entity": "Recipe", "public": true, "query": {"q": "$query.q", "categories": "$query.categories"}, "sort": "publishedAt:desc", "limit": 48},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "Search", "title": "No recipes match that yet", "text": "Try a shorter search or clear the category.", "action": {"label": "Show every recipe", "to": "discover"}}
+              ],
+              "children": [
+                {"el": "card", "variant": "stacked", "ratio": "square", "image": "$r.photo", "title": "{$r.title}", "subtitle": "{$r.author}", "meta": "{$r.prepMinutes} min prep · {$r.cookMinutes} min cook", "rating": "$r.averageRating", "ratingCount": "$r.reviewCount", "to": {"page": "recipe", "params": {"id": "$r.code"}}}
+              ]
+            }
+          ]},
+          {"id": "top", "label": "Top rated", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6",
+              "source": {"entity": "Recipe", "public": true, "query": {"q": "$query.q", "categories": "$query.categories"}, "sort": "averageRating:desc", "limit": 48},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "Star", "title": "Nothing rated here yet", "text": "Cook something and leave the first stars."}
+              ],
+              "children": [
+                {"el": "card", "variant": "stacked", "ratio": "square", "image": "$r.photo", "title": "{$r.title}", "subtitle": "{$r.author}", "meta": "{$r.prepMinutes} min prep · {$r.cookMinutes} min cook", "rating": "$r.averageRating", "ratingCount": "$r.reviewCount", "to": {"page": "recipe", "params": {"id": "$r.code"}}}
+              ]
+            }
+          ]},
+          {"id": "cooked", "label": "Most cooked", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6",
+              "source": {"entity": "Recipe", "public": true, "query": {"q": "$query.q", "categories": "$query.categories"}, "sort": "cookCount:desc", "limit": 48},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "Flame", "title": "No one has cooked along yet", "text": "Open a recipe and press Cook along to be first."}
+              ],
+              "children": [
+                {"el": "card", "variant": "stacked", "ratio": "square", "image": "$r.photo", "title": "{$r.title}", "subtitle": "{$r.author}", "meta": "{plural:$r.cookCount|Cooked # time|Cooked # times}", "rating": "$r.averageRating", "ratingCount": "$r.reviewCount", "to": {"page": "recipe", "params": {"id": "$r.code"}}}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "recipe", "surface": "site", "path": "/recipes/[id]", "title": "{$page.recipe.title}", "layout": "wide", "load": {"recipe": {"entity": "Recipe", "by": {"code": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "article", "class": "flex flex-col gap-10 min-w-0", "children": [
+            {"el": "header", "class": "flex flex-col gap-3", "children": [
+              {"el": "use", "view": "timerDial"},
+              {"el": "h1", "class": "text-display", "text": "{$page.recipe.title}"},
+              {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+                {"el": "rating", "value": "$page.recipe.averageRating", "count": "$page.recipe.reviewCount", "size": "lg"},
+                {"el": "a", "to": {"page": "cook-profile", "params": {"id": "$page.recipe.author.id"}}, "class": "text-sm font-semibold underline-offset-4 hover:underline", "text": "by {$page.recipe.author}"},
+                {"el": "span", "class": "@warmChip", "text": "{$page.recipe.category}"}
+              ]},
+              {"el": "p", "when": {"$page.recipe.summary": {"isNull": false}}, "class": "text-lede text-muted-foreground max-w-2xl", "text": "{$page.recipe.summary}"},
+              {"el": "p", "when": {"$page.recipe.tags": {"isNull": false}}, "class": "text-sm text-muted-foreground inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "Tags"}, "{$page.recipe.tags}"]}
+            ]},
+            {"el": "section", "class": "flex flex-col gap-3", "children": [
+              {"el": "gallery", "variant": "single", "cover": "$page.recipe.photo", "alt": "{$page.recipe.title}", "class": "aspect-square max-w-2xl rounded-3xl overflow-hidden"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "flex gap-3 overflow-x-auto pb-1",
+                "source": {"entity": "RecipePhoto", "public": true, "filter": {"where": {"recipe": "$page.recipe"}}, "sort": "position:asc", "limit": 12},
+                "as": "p",
+                "children": [
+                  {
+                    "el": "dialog",
+                    "variant": "fullscreen",
+                    "title": "{$page.recipe.title}",
+                    "description": "{$p.caption}",
+                    "trigger": [
+                      {"el": "img", "src": "{$p.image}", "alt": "Another photo of {$page.recipe.title}", "width": 120, "class": "size-24 rounded-2xl object-cover"}
+                    ],
+                    "children": [
+                      {"el": "img", "src": "{$p.image}", "alt": "{$page.recipe.title}", "width": 1200, "class": "mx-auto max-h-[80vh] aspect-square object-cover rounded-3xl"}
+                    ]
+                  }
+                ]
+              }
+            ]},
+            {"el": "section", "class": "grid gap-10 md:grid-cols-[16rem_minmax(0,1fr)]", "children": [
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-title mb-1", "text": "Ingredients"},
+                {"el": "p", "class": "@sectionLabel mb-3", "text": "{plural:$page.recipe.servings|Serves #|Serves #}"},
+                {
+                  "el": "each",
+                  "tag": "ul",
+                  "class": "divide-y divide-border",
+                  "source": {"entity": "Ingredient", "public": true, "filter": {"where": {"recipe": "$page.recipe"}}, "sort": "position:asc", "limit": 60},
+                  "as": "i",
+                  "empty": [
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "The cook hasn't listed the ingredients yet."}
+                  ],
+                  "children": [
+                    {"el": "li", "class": "py-2 flex flex-col", "children": [
+                      {"el": "span", "children": [
+                        {"el": "strong", "class": "font-semibold", "text": "{$i.quantity} {$i.unit}"},
+                        " {$i.name}"
+                      ]},
+                      {"el": "small", "when": {"$i.note": {"isNull": false}}, "class": "text-muted-foreground", "text": "{$i.note}"}
+                    ]}
+                  ]
+                }
+              ]},
+              {"el": "div", "children": [
+                {"el": "use", "view": "indexCardRule"},
+                {"el": "h2", "class": "text-title mt-4 mb-4", "text": "Method"},
+                {"el": "p", "class": "text-lede whitespace-pre-line leading-relaxed", "text": "{$page.recipe.method}"}
+              ]}
+            ]},
+            {"el": "section", "class": "flex flex-col gap-5", "children": [
+              {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-title", "text": "Reviews"},
+                {"el": "span", "class": "@sectionLabel", "text": "{plural:$page.recipe.reviewCount|# review|# reviews}"}
+              ]},
+              {"el": "div", "roles": "MEMBER", "class": "@softPanel", "children": [
+                {"el": "h3", "class": "font-semibold mb-1", "text": "Cooked it? Give it stars"},
+                {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "One review per recipe, and not on your own."},
+                {"el": "form", "action": {"procedure": "submitReview"}, "initial": {"recipe": "$page.recipe"}, "onDone": {"toast": "Thanks, your review is up."}, "class": "flex flex-col gap-4", "children": [
+                  {"el": "rating", "name": "rating", "size": "lg", "labels": ["Wouldn't make again", "Needs work", "Decent", "Very good", "A keeper"]},
+                  {"el": "field", "name": "comment", "label": "How did it go?", "rows": 3},
+                  {"el": "upload", "name": "photo", "accept": "image", "label": "Photo of your attempt", "hint": "Square photos look best on the wall."},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "@signalButton self-start px-5 py-2", "text": "Post review", "pendingText": "Posting…"}
+                ]}
+              ]},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "flex flex-col divide-y divide-border",
+                "source": {"entity": "Review", "public": true, "filter": {"where": {"recipe": "$page.recipe"}}, "limit": 50},
+                "as": "v",
+                "empty": [
+                  {"el": "emptyState", "icon": "Star", "title": "No stars yet", "text": "Cook it and be the first to say how it turned out."}
+                ],
+                "children": [
+                  {"el": "li", "class": "py-5 flex gap-4", "children": [
+                    {"el": "avatar", "name": "{$v.reviewer}", "size": "md"},
+                    {"el": "div", "class": "flex-1 flex flex-col gap-2", "children": [
+                      {"el": "div", "class": "flex items-center gap-3", "children": [
+                        {"el": "strong", "text": "{$v.reviewer}"},
+                        {"el": "rating", "value": "$v.rating", "size": "sm"}
+                      ]},
+                      {"el": "p", "when": {"$v.comment": {"isNull": false}}, "text": "{$v.comment}"},
+                      {"el": "img", "when": {"$v.photo": {"isNull": false}}, "src": "{$v.photo}", "alt": "{$v.reviewer}'s attempt", "width": 160, "class": "size-32 rounded-2xl object-cover"},
+                      {"el": "blockquote", "when": {"$v.authorReply": {"isNull": false}}, "class": "border-l-2 border-primary pl-4 text-sm", "children": [
+                        {"el": "strong", "class": "block", "text": "The cook replied"},
+                        {"el": "span", "class": "text-muted-foreground", "text": "{$v.authorReply}"}
+                      ]}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-title", "text": "Comments"},
+                {"el": "a", "roles": "MEMBER", "to": "comment-new", "class": "@sandButton", "text": "Write a comment"}
+              ]},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "flex flex-col gap-3",
+                "source": {"entity": "Comment", "public": true, "filter": {"where": {"recipe": "$page.recipe"}}, "sort": "postedOn:asc", "limit": 80},
+                "as": "c",
+                "empty": [
+                  {"el": "p", "class": "text-muted-foreground", "text": "Nobody has commented yet. Ask the cook a question or share a swap you made."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@waitingRow items-start", "classIf": [{"when": {"$c.replyTo": {"isNull": false}}, "class": "ml-10 bg-muted"}], "children": [
+                    {"el": "avatar", "name": "{$c.author}", "size": "sm"},
+                    {"el": "div", "class": "flex flex-col gap-1", "children": [
+                      {"el": "p", "class": "text-sm", "children": [
+                        {"el": "strong", "text": "{$c.author}"},
+                        " ",
+                        {"el": "small", "class": "text-muted-foreground", "text": "{relative:$c.postedOn}"}
+                      ]},
+                      {"el": "p", "text": "{$c.body}"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-5 lg:sticky lg:top-6 self-start w-full", "children": [
+            {"el": "div", "class": "@softPanel border-l-4 border-l-primary flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-baseline gap-2", "children": [
+                {"el": "strong", "class": "text-display leading-none", "text": "{$page.recipe.averageRating}"},
+                {"el": "span", "class": "text-muted-foreground", "text": "out of 5"}
+              ]},
+              {"el": "a", "roles": "MEMBER", "to": {"page": "cook-along", "params": {"id": "$page.recipe.id"}}, "class": "@signalButton text-base px-5 py-3 inline-flex items-center justify-center gap-2", "children": [{"el": "icon", "icon": "Timer"}, "Cook along"]},
+              {"el": "a", "when": "signedOut", "to": {"page": "login", "next": true}, "class": "@signalButton text-base px-5 py-3 text-center", "text": "Sign in to cook along"},
+              {"el": "div", "class": "flex flex-wrap items-center gap-2", "children": [
+                {"el": "form", "roles": "MEMBER", "action": {"procedure": "likeRecipe"}, "initial": {"recipe": "$page.recipe"}, "onDone": {"toast": "Liked"}, "children": [
+                  {"el": "button", "action": "submit", "class": "@sandButton inline-flex items-center gap-1.5", "pendingText": "Liking…", "children": [{"el": "icon", "icon": "Heart"}, "Like · {$page.recipe.likeCount}"]}
+                ]},
+                {"el": "toggle", "roles": "MEMBER", "entity": "Favourite", "field": "recipe", "target": "$page.recipe", "variant": "pill", "label": "Save", "labelOn": "Saved", "undo": true},
+                {"el": "a", "to": {"page": "recipe-print", "params": {"id": "$page.recipe.code"}}, "newTab": true, "class": "@roundIconButton", "label": "Print recipe card", "children": [{"el": "icon", "icon": "Printer"}]}
+              ]}
+            ]},
+            {"el": "facts", "variant": "tiles", "items": [
+              {"label": "Prep", "value": "{$page.recipe.prepMinutes} min", "icon": "Clock"},
+              {"label": "Cook", "value": "{$page.recipe.cookMinutes} min", "icon": "Flame"},
+              {"label": "Serves", "value": "{$page.recipe.servings}", "icon": "Users"},
+              {"label": "Cooked along", "value": "{plural:$page.recipe.cookCount|# time|# times}", "icon": "Timer"}
+            ]},
+            {
+              "el": "dialog",
+              "roles": "MEMBER",
+              "variant": "modal",
+              "title": "Report this recipe",
+              "description": "A moderator will look at it. You can report a recipe once.",
+              "trigger": [
+                {"el": "span", "class": "text-sm text-muted-foreground inline-flex items-center gap-1.5", "children": [{"el": "icon", "icon": "Flag"}, "Report a problem"]}
+              ],
+              "children": [
+                {"el": "form", "action": {"procedure": "submitReport"}, "initial": {"recipe": "$page.recipe"}, "onDone": {"toast": "Thanks, a moderator will take a look."}, "class": "flex flex-col gap-4", "children": [
+                  {"el": "field", "name": "reason", "label": "What's wrong?", "type": "pills"},
+                  {"el": "field", "name": "details", "label": "Anything a moderator should know", "rows": 3},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "@signalButton self-start px-5 py-2", "text": "Send report", "pendingText": "Sending…"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "recipe-print", "surface": "site", "path": "/recipes/[id]/print", "title": "{$page.recipe.title}: recipe card", "layout": "auth", "load": {"recipe": {"entity": "Recipe", "by": {"code": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "article", "class": "max-w-3xl mx-auto bg-card text-foreground border border-border rounded-3xl p-8 border-l-4 border-l-primary flex flex-col gap-6", "children": [
+          {"el": "header", "class": "flex items-start gap-6", "children": [
+            {"el": "img", "src": "{$page.recipe.photo}", "alt": "{$page.recipe.title}", "width": 200, "eager": true, "class": "size-40 shrink-0 rounded-2xl object-cover"},
+            {"el": "div", "class": "flex flex-col gap-2", "children": [
+              {"el": "h1", "class": "text-title", "text": "{$page.recipe.title}"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Serves {$page.recipe.servings} · {$page.recipe.prepMinutes} min prep · {$page.recipe.cookMinutes} min cook"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "From {$page.recipe.author} on Forkful"}
+            ]}
+          ]},
+          {"el": "div", "class": "grid gap-8 grid-cols-[13rem_minmax(0,1fr)]", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "font-semibold mb-2", "text": "Ingredients"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "divide-y divide-border text-sm",
+                "source": {"entity": "Ingredient", "public": true, "filter": {"where": {"recipe": "$page.recipe"}}, "sort": "position:asc", "limit": 60},
+                "as": "i",
+                "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "No ingredients listed."}],
+                "children": [
+                  {"el": "li", "class": "py-1", "children": [{"el": "strong", "text": "{$i.quantity} {$i.unit}"}, " {$i.name}"]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "font-semibold mb-2", "text": "Method"},
+              {"el": "p", "class": "text-sm whitespace-pre-line leading-relaxed", "text": "{$page.recipe.method}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "cooks", "surface": "site", "path": "/cooks", "title": "Cooks", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "title": "The cooks behind the recipes", "lead": "Find someone whose kitchen you'd like to follow."},
+        {"el": "form", "action": {"query": "cooks"}, "initial": {"q": "$query.q"}, "class": "flex gap-2 max-w-xl mb-8", "children": [
+          {"el": "input", "name": "q", "placeholder": "Search cooks by name", "class": "@searchPlate flex-1"},
+          {"el": "button", "action": "submit", "text": "Find", "class": "@sandButton"}
+        ]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid sm:grid-cols-2 lg:grid-cols-3 gap-6",
+          "source": {"entity": "MemberProfile", "public": true, "query": {"q": "$query.q"}, "sort": "displayName:asc", "limit": 60},
+          "as": "c",
+          "empty": [
+            {"el": "emptyState", "icon": "ChefHat", "title": "No cook by that name", "text": "Check the spelling, or browse everyone.", "action": {"label": "See all cooks", "to": "cooks"}}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "cook-profile", "params": {"id": "$c.id"}}, "class": "@softPanel flex gap-4 items-start hover:border-accent", "children": [
+              {"el": "avatar", "name": "{$c.displayName}", "src": "$c.avatar", "size": "lg"},
+              {"el": "span", "class": "flex flex-col gap-1", "children": [
+                {"el": "strong", "class": "text-lg", "text": "{$c.displayName}"},
+                {"el": "span", "class": "text-sm text-muted-foreground line-clamp-3", "text": "{$c.bio}"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "cook-profile", "surface": "site", "path": "/cooks/[id]", "title": "{$page.cook.displayName}", "layout": "wide", "load": {"cook": {"entity": "MemberProfile", "by": {"id": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "section", "class": "flex flex-col gap-8 min-w-0", "children": [
+            {"el": "header", "class": "flex flex-col gap-3", "children": [
+              {"el": "a", "to": "cooks", "class": "text-sm text-muted-foreground inline-flex items-center gap-1.5", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All cooks"]},
+              {"el": "h1", "class": "text-display", "text": "{$page.cook.displayName}'s recipes"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid grid-cols-2 md:grid-cols-3 gap-6",
+              "source": {"entity": "Recipe", "public": true, "filter": {"where": {"author": "$page.cook"}}, "sort": "publishedAt:desc", "limit": 48},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "CookingPot", "title": "Nothing on the wall yet", "text": "This cook hasn't published a recipe. Follow them to hear when they do.", "action": {"label": "Browse other recipes", "to": "discover"}}
+              ],
+              "children": [{"el": "use", "view": "siteRecipeCard", "with": {"r": "$r"}}]
+            }
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-5 lg:sticky lg:top-6 self-start w-full", "children": [
+            {"el": "div", "class": "@softPanel border-l-4 border-l-primary flex flex-col items-start gap-4", "children": [
+              {"el": "avatar", "name": "{$page.cook.displayName}", "src": "$page.cook.avatar", "size": "xl"},
+              {"el": "div", "children": [
+                {"el": "h2", "class": "text-title", "text": "{$page.cook.displayName}"},
+                {"el": "p", "class": "@sectionLabel", "text": "Cooks on Forkful"}
+              ]},
+              {"el": "p", "when": {"$page.cook.bio": {"isNull": false}}, "class": "text-muted-foreground", "text": "{$page.cook.bio}"},
+              {"el": "p", "when": {"$page.cook.bio": {"isNull": true}}, "class": "text-muted-foreground", "text": "No introduction yet: the recipes will have to speak for themselves."},
+              {"el": "toggle", "roles": "MEMBER", "entity": "Follow", "field": "followed", "target": "$page.cook", "variant": "pill", "label": "Follow", "labelOn": "Following", "undo": true},
+              {"el": "a", "when": "signedOut", "to": {"page": "login", "next": true}, "class": "@signalButton", "text": "Sign in to follow"}
+            ]},
+            {"el": "div", "class": "@softPanel flex items-baseline justify-between gap-3", "children": [
+              {"el": "span", "class": "@sectionLabel", "text": "Recipes published"},
+              {"el": "stat", "class": "text-display leading-none text-primary", "source": {
+                "entity": "Recipe",
+                "public": true,
+                "filter": {"where": {"author": "$page.cook"}}
+              }}
+            ]},
+            {"el": "p", "roles": "MEMBER", "class": "text-sm text-muted-foreground", "text": "Following puts this cook's new recipes in your home feed."}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2 bg-background", "children": [
+          {"el": "div", "class": "hidden md:flex flex-col justify-between bg-muted p-12", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "grid grid-cols-3 gap-6 text-primary", "children": [
+              {"el": "icon", "icon": "CookingPot", "class": "size-14"},
+              {"el": "use", "view": "timerDial"},
+              {"el": "icon", "icon": "Croissant", "class": "size-14"},
+              {"el": "icon", "icon": "Soup", "class": "size-14"},
+              {"el": "icon", "icon": "Egg", "class": "size-14"},
+              {"el": "icon", "icon": "Salad", "class": "size-14"}
+            ]},
+            {"el": "p", "class": "text-lede text-foreground max-w-sm", "text": "Your saved recipes, your timers and the cooks you follow are waiting on the stove."}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center p-8", "children": [
+            {"el": "div", "class": "w-full max-w-sm flex flex-col gap-6", "children": [
+              {"el": "h1", "class": "text-title ds-display", "text": "Back to the kitchen"},
+              {"el": "form", "action": {"auth": "signIn"}, "onDone": {"to": "home"}},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "New to Forkful? ",
+                {"el": "a", "to": "join", "class": "text-foreground underline", "text": "Make your cook page"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Join Forkful", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen flex items-center justify-center bg-muted p-6", "children": [
+          {"el": "div", "class": "@softPanel w-full max-w-md flex flex-col gap-5", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "h1", "class": "text-title ds-display", "text": "Pull up a chair"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Open registration isn't available yet. Sign in to post your first recipe or cook along with someone else's."},
+            {"el": "form", "action": {"auth": "signIn"}, "submit": "Sign in"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+              "Already cooking with us? ",
+              {"el": "a", "to": "login", "class": "text-foreground underline", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "kitchen-today", "surface": "kitchen", "path": "/kitchen", "title": "Kitchen today", "layout": "wide", "view": [
+        {"el": "use", "view": "timerDial"},
+        {"el": "pageHeader", "title": "Kitchen today", "lead": "What's waiting on you, oldest first."},
+        {"el": "div", "roles": "MEMBER", "class": "space-y-12", "children": [
+          {"el": "figures", "variant": "inline", "items": [
+            {"label": "recipes of yours", "entity": "Recipe"},
+            {"label": "drafts not yet live", "entity": "Recipe", "state": ["DRAFT"], "to": "my-kitchen"},
+            {"label": "likes on your recipes", "entity": "Recipe", "metric": "sum.likeCount"},
+            {"label": "cook-alongs this month", "entity": "CookSession", "period": "30d", "compare": true, "to": "cook-history"}
+          ]},
+          {"el": "section", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "text-title", "text": "Drafts ready to go live"},
+            {"el": "p", "class": "@sectionLabel", "text": "Publishing puts a recipe on Discover straight away. It needs a photo, method, times and servings first."},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "space-y-2",
+              "source": {"entity": "Recipe", "filter": {"state": ["DRAFT"]}, "sort": "createdAt:asc", "limit": 20},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "PencilLine", "title": "No drafts sitting in the pan", "text": "Got something you cooked this weekend? Write it up.", "action": {"label": "Post a recipe", "to": "new-recipe"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@waitingRow border-l-4 border-l-accent", "children": [
+                  {"el": "img", "src": "{$r.photo}", "alt": "{$r.title}", "width": 64, "class": "size-14 rounded-xl object-cover"},
+                  {"el": "div", "class": "min-w-0 flex-1", "children": [
+                    {"el": "a", "to": {"page": "edit-recipe", "params": {"id": "$r.id"}}, "class": "font-semibold hover:underline", "text": "{$r.title}"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "{$r.category} · {$r.prepMinutes} min prep · {$r.cookMinutes} min cook"}
+                  ]},
+                  {"el": "a", "class": "@sandButton", "to": {"page": "edit-recipe", "params": {"id": "$r.id"}}, "text": "Edit"},
+                  {"el": "button", "class": "@signalButton", "action": {"transition": "recipeFlow.publish", "record": "$r"}, "text": "Publish", "pendingText": "Publishing…"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "text-title", "text": "Hidden, waiting for a moderator"},
+            {"el": "p", "class": "@sectionLabel", "text": "Three members reported these. Edit them and leave a note asking for another look."},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "space-y-2",
+              "source": {"entity": "Recipe", "filter": {"state": ["HIDDEN"]}, "sort": "hiddenAt:asc", "limit": 20},
+              "as": "h",
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing of yours is hidden. Carry on cooking."}
+              ],
+              "children": [
+                {"el": "div", "class": "@waitingRow", "children": [
+                  {"el": "img", "src": "{$h.photo}", "alt": "{$h.title}", "width": 64, "class": "size-14 rounded-xl object-cover"},
+                  {"el": "div", "class": "min-w-0 flex-1", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "{$h.title}"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "Hidden {relative:$h.hiddenAt}"}
+                  ]},
+                  {"el": "a", "class": "@sandButton", "to": {"page": "edit-recipe", "params": {"id": "$h.id"}}, "text": "Edit and add a note"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "chart", "source": {"entity": "CookSession", "limit": 100}, "field": "count", "date": "startedOn", "by": "week", "periods": 12, "mark": "area", "title": "Times you cooked along, by week", "compare": true}
+        ]},
+        {"el": "div", "roles": "MODERATOR|ADMIN", "class": "space-y-10", "children": [
+          {"el": "figures", "variant": "inline", "items": [
+            {"label": "reports open", "entity": "Report", "state": ["OPEN"], "to": "report-queue"},
+            {"label": "recipes hidden pending review", "entity": "Recipe", "state": ["HIDDEN"], "to": "mod-recipes"},
+            {"label": "reports this week", "entity": "Report", "period": "7d", "compare": true}
+          ]},
+          {"el": "section", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "text-title", "text": "Open reports, oldest first"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "divide-y divide-border border-y border-border",
+              "live": 30,
+              "source": {"entity": "Report", "filter": {"state": ["OPEN"]}, "sort": "createdAt:asc", "limit": 30},
+              "as": "rp",
+              "empty": [
+                {"el": "emptyState", "icon": "ShieldCheck", "title": "The queue is clear", "text": "No open reports. New ones land here as members send them."}
+              ],
+              "children": [
+                {"el": "div", "class": "flex flex-wrap items-center gap-4 py-3", "children": [
+                  {"el": "div", "class": "min-w-0 flex-1", "children": [
+                    {"el": "a", "class": "font-semibold hover:underline", "to": {"page": "report", "params": {"id": "$rp.id"}}, "text": "{$rp.recipe}"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "{$rp.reason} · reported by {$rp.reporter} · {relative:$rp.createdAt}"}
+                  ]},
+                  {"el": "button", "class": "@sandButton", "action": {"transition": "reportFlow.dismiss", "record": "$rp"}, "text": "Dismiss"},
+                  {"el": "button", "class": "@signalButton", "action": {"transition": "reportFlow.uphold", "record": "$rp"}, "text": "Uphold"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "home-feed", "surface": "kitchen", "path": "/kitchen/feed", "title": "Home feed", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-wrap items-end justify-between gap-4 mb-6", "children": [
+          {"el": "div", "children": [
+            {"el": "use", "view": "timerDial"},
+            {"el": "h1", "class": "text-display mt-2", "text": "What your cooks are making"},
+            {"el": "p", "class": "text-lede text-muted-foreground", "text": "The newest published recipes from each cook you follow."}
+          ]},
+          {"el": "a", "class": "@signalButton py-2.5", "to": "new-recipe", "text": "Post a recipe"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Follow", "sort": "followedOn:desc", "limit": 50},
+          "as": "f",
+          "class": "flex flex-col gap-12",
+          "live": 60,
+          "empty": [
+            {"el": "emptyState", "icon": "UserPlus", "title": "Your feed is waiting for its first cook", "text": "Follow a few cooks and their new recipes will land here, newest first.", "action": {"label": "Browse cooks", "to": "cooks"}}
+          ],
+          "children": [
+            {"el": "section", "class": "flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-3 border-b border-border pb-2", "children": [
+                {"el": "avatar", "name": "{$f.followed}", "size": "sm"},
+                {"el": "h2", "class": "text-title", "children": [
+                  {"el": "a", "to": {"page": "cook-profile", "params": {"id": "$f.followed.id"}}, "text": "{$f.followed}"}
+                ]}
+              ]},
+              {
+                "el": "each",
+                "source": {"entity": "Recipe", "filter": {"state": ["PUBLISHED"], "where": {"author": "$f.followed"}}, "sort": "publishedAt:desc", "limit": 6},
+                "as": "r",
+                "class": "grid gap-6 md:grid-cols-2 xl:grid-cols-3",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing published yet — you'll see their first recipe here."}
+                ],
+                "children": [
+                  {"el": "article", "class": "@wallTile flex flex-col", "children": [
+                    {"el": "a", "to": {"page": "recipe", "params": {"id": "$r.id"}}, "children": [
+                      {"el": "img", "src": "{$r.photo}", "alt": "{$r.title}", "width": 480, "class": "aspect-square w-full object-cover"}
+                    ]},
+                    {"el": "div", "class": "flex flex-col gap-2 p-4", "children": [
+                      {"el": "h3", "class": "text-lg font-semibold", "children": [
+                        {"el": "a", "to": {"page": "recipe", "params": {"id": "$r.id"}}, "text": "{$r.title}"}
+                      ]},
+                      {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$r.category} · {$r.prepMinutes} + {$r.cookMinutes} min · posted {relative:$r.publishedAt}"},
+                      {"el": "div", "class": "flex items-center gap-3 pt-1", "children": [
+                        {"el": "form", "action": {"procedure": "likeRecipe"}, "initial": {"recipe": "$r"}, "children": [
+                          {"el": "button", "action": "submit", "class": "@sandButton inline-flex items-center gap-1.5", "pendingText": "Liking…", "children": [{"el": "icon", "icon": "Heart"}, "{$r.likeCount}"]}
+                        ]},
+                        {"el": "span", "class": "@warmChip inline-flex items-center gap-1.5", "children": [
+                          {"el": "icon", "icon": "MessageCircle"},
+                          {"el": "stat", "source": {"entity": "Comment", "filter": {"where": {"recipe": "$r"}}}},
+                          " comments"
+                        ]}
+                      ]}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]
+        }
+      ]},
+      {"id": "cook-along", "surface": "kitchen", "path": "/kitchen/cook/[id]", "title": "Cook along: {$page.r.title}", "roles": "MEMBER", "layout": "wide", "load": {"r": {"entity": "Recipe", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "home-feed", "label": "Back to your feed"}, "title": "{$page.r.title}", "lead": "{plural:$page.r.servings|Serves #|Serves #} · {$page.r.prepMinutes} min prep · {$page.r.cookMinutes} min on the heat"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]", "children": [
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "img", "src": "{$page.r.photo}", "alt": "{$page.r.title}", "width": 360, "class": "aspect-square w-full rounded-3xl object-cover"},
+            {"el": "section", "class": "@softPanel", "children": [
+              {"el": "h2", "class": "text-title mb-3", "text": "First, gather"},
+              {
+                "el": "each",
+                "source": "$page.r.ingredients",
+                "as": "i",
+                "tag": "ul",
+                "class": "divide-y divide-border",
+                "empty": [
+                  {"el": "p", "class": "text-muted-foreground text-sm", "text": "This recipe has no ingredient lines yet."}
+                ],
+                "children": [
+                  {"el": "li", "class": "flex items-baseline justify-between gap-3 py-2", "children": [
+                    {"el": "span", "class": "font-semibold", "text": "{$i.name}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$i.quantity} {$i.unit}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "main", "class": "flex flex-col gap-8", "children": [
+            {"el": "section", "class": "@leadTile", "children": [
+              {"el": "div", "class": "flex items-start gap-4 mb-4", "children": [
+                {"el": "use", "view": "timerDial"},
+                {"el": "div", "children": [
+                  {"el": "h2", "class": "text-display", "text": "Ready when you are"},
+                  {"el": "p", "class": "text-lede text-muted-foreground", "text": "Starting counts this cook towards the recipe's most-cooked tally and adds it to your Cooked so far list."}
+                ]}
+              ]},
+              {"el": "form", "action": {"procedure": "startCookAlong"}, "initial": {"recipe": "$page.r"}, "onDone": {"to": "cook-history"}, "children": [
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@signalButton text-base px-6 py-3", "text": "Start cooking", "pendingText": "Lighting the hob…"}
+              ]}
+            ]},
+            {"el": "section", "children": [
+              {"el": "use", "view": "indexCardRule"},
+              {"el": "h2", "class": "text-title mt-4 mb-4", "text": "The method"},
+              {"el": "p", "class": "text-lede whitespace-pre-line leading-relaxed", "text": "{$page.r.method}"}
+            ]},
+            {"el": "section", "class": "@softPanel", "children": [
+              {"el": "h2", "class": "text-title mb-1", "text": "Step timers"},
+              {"el": "p", "class": "@sectionLabel mb-4", "text": "Keep these to hand for the steps that need watching."},
+              {
+                "el": "each",
+                "source": "$page.r.timers",
+                "as": "t",
+                "tag": "ul",
+                "class": "grid gap-3 sm:grid-cols-2",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No timed steps in this recipe: cook by eye and taste."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@waitingRow", "children": [
+                    {"el": "span", "class": "text-3xl font-bold text-primary", "text": "{$t.stepNumber}"},
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "font-semibold", "text": "Step {$t.stepNumber}"},
+                      {"el": "p", "class": "text-sm text-muted-foreground", "text": "{plural:$t.seconds|# second|# seconds}"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "new-recipe", "surface": "kitchen", "path": "/kitchen/recipes/new", "title": "Post a recipe", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "children": [
+          {"el": "div", "class": "@softPanel border-l-4 border-l-accent space-y-6", "children": [
+            {"el": "use", "view": "timerDial"},
+            {"el": "pageHeader", "title": "Post a recipe", "lead": "Photo first, then the basics and the method. It saves as a draft; you add ingredient lines and publish next."},
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Recipe",
+              "mode": "create",
+              "fields": ["photo", "title", "summary", "category", "prepMinutes", "cookMinutes", "servings", "tags", "method"],
+              "onSuccess": {"page": "my-kitchen", "toast": "Draft saved. Add its ingredients, then publish."}
+            }},
+            {"el": "p", "class": "text-xs text-muted-foreground", "text": "Use a square photo of the finished dish. Number your method steps (1., 2., …): a step that mentions a time gets a cook-along timer."}
+          ]}
+        ]}
+      ]},
+      {"id": "edit-recipe", "surface": "kitchen", "path": "/kitchen/recipes/[id]/edit", "title": "Edit {$page.recipe.title}", "roles": "MEMBER", "layout": "wide", "load": {"recipe": {"entity": "Recipe", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-kitchen", "label": "My kitchen"}, "title": "{$page.recipe.title}", "children": [{"el": "div", "children": [{"el": "status", "value": "$page.recipe.state"}]}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "band", "tone": "surface", "pad": "md", "children": [
+            {"el": "div", "class": "@softPanel border-l-4 border-l-accent", "children": [
+              {"el": "div", "when": {"$page.recipe.state": ["DRAFT", "PUBLISHED"]}, "children": [
+                {"el": "block", "block": {
+                  "type": "form",
+                  "entity": "Recipe",
+                  "mode": "edit",
+                  "record": "recipe",
+                  "fields": ["photo", "title", "summary", "category", "prepMinutes", "cookMinutes", "servings", "tags", "method"],
+                  "onSuccess": {"toast": "Recipe saved."}
+                }}
+              ]},
+              {"el": "div", "when": {"$page.recipe.state": "HIDDEN"}, "class": "space-y-4", "children": [
+                {"el": "p", "class": "text-sm", "text": "This recipe is hidden after members reported it. Fix what needs fixing and tell the moderator what you changed; it stays hidden until they restore it."},
+                {"el": "block", "block": {
+                  "type": "form",
+                  "entity": "Recipe",
+                  "mode": "edit",
+                  "record": "recipe",
+                  "fields": ["moderatorNote", "photo", "title", "summary", "category", "prepMinutes", "cookMinutes", "servings", "tags", "method"],
+                  "onSuccess": {"toast": "Saved. The moderators can see your note."}
+                }}
+              ]},
+              {"el": "p", "when": {"$page.recipe.state": "REMOVED"}, "class": "text-muted-foreground", "text": "A moderator removed this recipe, so it can no longer be edited."}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@softPanel space-y-3", "when": {"$page.recipe.state": "DRAFT"}, "children": [
+              {"el": "h2", "class": "font-semibold", "text": "Ready to share?"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "It goes live on Discover right away. It needs a photo, method, times and servings."},
+              {"el": "button", "class": "@signalButton w-full", "action": {"transition": "recipeFlow.publish", "record": "$page.recipe"}, "unavailable": "disable", "text": "Publish", "pendingText": "Publishing…"}
+            ]},
+            {"el": "div", "class": "@softPanel space-y-3", "when": {"$page.recipe.state": "PUBLISHED"}, "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Live since {date:$page.recipe.publishedAt}. Taking it back to draft hides it from Discover until you publish again."},
+              {"el": "button", "class": "@sandButton w-full", "action": {"transition": "recipeFlow.unpublish", "record": "$page.recipe"}, "text": "Back to draft", "pendingText": "Moving…"}
+            ]},
+            {"el": "facts", "record": "$page.recipe", "fields": ["averageRating", "likeCount", "cookCount"]},
+            {"el": "nav", "class": "@softPanel space-y-1", "label": "Parts of this recipe", "children": [
+              {"el": "p", "class": "@sectionLabel pb-1", "text": "Also on this recipe"},
+              {"el": "a", "class": "flex items-center gap-2 py-1.5 hover:underline", "to": {"page": "recipe-ingredients", "params": {"id": "$page.recipe.id"}}, "children": [{"el": "icon", "icon": "Carrot"}, "Ingredient lines"]},
+              {"el": "a", "class": "flex items-center gap-2 py-1.5 hover:underline", "to": {"page": "recipe-photos", "params": {"id": "$page.recipe.id"}}, "children": [{"el": "icon", "icon": "Camera"}, "Extra photos"]},
+              {"el": "a", "class": "flex items-center gap-2 py-1.5 hover:underline", "to": {"page": "recipe-timers", "params": {"id": "$page.recipe.id"}}, "children": [{"el": "icon", "icon": "Timer"}, "Step timers"]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-kitchen", "surface": "kitchen", "path": "/kitchen/recipes", "title": "My kitchen", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My kitchen", "lead": "Every recipe you've written, from first draft to the ones people cook.", "actions": [{"label": "Post a recipe", "to": "new-recipe", "icon": "PlusCircle"}]},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "live", "label": "Published", "count": {"entity": "Recipe", "filter": {"state": ["PUBLISHED"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-5 sm:grid-cols-2 lg:grid-cols-3",
+              "source": {"entity": "Recipe", "filter": {"state": ["PUBLISHED"]}, "sort": "publishedAt:desc", "limit": 60},
+              "as": "r",
+              "children": [
+                {"el": "card", "variant": "stacked", "ratio": "square", "image": "$r.photo", "title": "{$r.title}", "subtitle": "{$r.category} · {$r.prepMinutes} + {$r.cookMinutes} min", "meta": "{plural:$r.likeCount|# like|# likes} · cooked {plural:$r.cookCount|# time|# times}", "rating": "$r.averageRating", "ratingCount": "$r.reviewCount", "to": {"page": "recipe", "params": {"id": "$r.id"}}, "children": [
+                  {"el": "a", "class": "@sandButton", "to": {"page": "edit-recipe", "params": {"id": "$r.id"}}, "text": "Edit"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "CookingPot", "title": "Nothing published yet", "text": "Finish a draft and publish it — it goes live right away.", "action": {"label": "Post a recipe", "to": "new-recipe"}}
+              ]
+            }
+          ]},
+          {"id": "drafts", "label": "Drafts", "count": {"entity": "Recipe", "filter": {"state": ["DRAFT"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col gap-3",
+              "source": {"entity": "Recipe", "filter": {"state": ["DRAFT"]}, "sort": "updatedAt:desc", "limit": 60},
+              "as": "r",
+              "children": [
+                {"el": "div", "class": "@waitingRow", "children": [
+                  {"el": "img", "src": "{$r.photo}", "alt": "{$r.title}", "class": "size-16 rounded-xl object-cover", "width": 64},
+                  {"el": "div", "class": "flex-1 min-w-0", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "{$r.title}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$r.category} · serves {$r.servings}"}
+                  ]},
+                  {"el": "a", "class": "@sandButton", "to": {"page": "edit-recipe", "params": {"id": "$r.id"}}, "text": "Edit"},
+                  {"el": "button", "class": "@signalButton", "action": {"transition": "recipeFlow.publish", "record": "$r"}, "text": "Publish", "pendingText": "Publishing…"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "PencilLine", "title": "No drafts on the go", "text": "Start a new recipe and save it here until it's ready.", "action": {"label": "Post a recipe", "to": "new-recipe"}}
+              ]
+            }
+          ]},
+          {"id": "hidden", "label": "Hidden or removed", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Recipe", "filter": {"state": ["HIDDEN", "REMOVED"]}, "sort": "hiddenAt:desc", "limit": 50},
+              "as": "r",
+              "columns": [
+                {"label": "Recipe", "value": "{$r.title}"},
+                {"label": "Reports", "value": "{$r.reportCount}", "align": "end"},
+                {"label": "Status", "status": "$r.state"}
+              ],
+              "to": {"page": "edit-recipe", "params": {"id": "$r.id"}},
+              "empty": "None of your recipes are hidden — good news."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "favourites", "surface": "kitchen", "path": "/kitchen/favourites", "title": "Saved recipes", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Saved recipes", "lead": "Recipes you've kept for later, with your own notes."},
+        {
+          "el": "each",
+          "source": {"entity": "Favourite", "sort": "savedOn:desc", "limit": 60},
+          "as": "f",
+          "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+          "empty": [
+            {"el": "emptyState", "icon": "Bookmark", "title": "Nothing saved yet", "text": "Save a recipe from its page and it will wait for you here.", "action": {"label": "Discover recipes", "to": "discover"}}
+          ],
+          "children": [
+            {"el": "card", "title": "{$f.recipe}", "subtitle": "Saved {date:$f.savedOn}", "meta": "{$f.note}", "to": {"page": "favourite", "params": {"id": "$f.id"}}}
+          ]
+        }
+      ]},
+      {"id": "favourite", "surface": "kitchen", "path": "/kitchen/favourites/[id]", "title": "Saved: {$page.fav.recipe}", "roles": "MEMBER", "layout": "wide", "load": {"fav": {"entity": "Favourite", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "favourites", "label": "All saved recipes"}, "title": "{$page.fav.recipe}", "lead": "Saved on {date:$page.fav.savedOn}"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "section", "class": "@softPanel", "children": [
+            {"el": "use", "view": "indexCardRule"},
+            {"el": "h2", "class": "text-title mt-4 mb-2", "text": "Your note"},
+            {"el": "p", "class": "text-lede whitespace-pre-line mb-6", "when": {"$page.fav.note": {"isNull": false}}, "text": "{$page.fav.note}"},
+            {"el": "p", "class": "text-muted-foreground mb-6", "when": {"$page.fav.note": {"isNull": true}}, "text": "No note yet. Jot down a swap you tried or who it was a hit with."},
+            {"el": "block", "block": {
+              "type": "record",
+              "record": "fav",
+              "sections": [{"title": "Note", "fields": ["note"]}],
+              "edit": true
+            }}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-4", "children": [
+            {"el": "facts", "record": "$page.fav", "fields": ["recipe", "savedOn"]},
+            {"el": "a", "class": "@signalButton text-center py-2.5", "to": {"page": "cook-along", "params": {"id": "$page.fav.recipe.id"}}, "text": "Cook it now"},
+            {"el": "a", "class": "@sandButton text-center py-2.5", "to": {"page": "recipe", "params": {"id": "$page.fav.recipe.id"}}, "text": "Open the recipe"}
+          ]}
+        ]}
+      ]},
+      {"id": "following", "surface": "kitchen", "path": "/kitchen/following", "title": "Following", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Cooks you follow", "lead": "Their new recipes land in your home feed. Switch on alerts for the cooks you never want to miss.", "actions": [{"label": "Find cooks", "to": "cooks", "icon": "ChefHat"}]},
+        {"el": "block", "block": {
+          "type": "crud",
+          "entity": "Follow",
+          "columns": ["followed", "followedOn", "notifyNewRecipes"],
+          "sort": "followedOn:desc",
+          "rowLink": {"page": "follow"},
+          "edit": true,
+          "remove": true
+        }}
+      ]},
+      {"id": "follow", "surface": "kitchen", "path": "/kitchen/following/[id]", "title": "Following {$page.f.followed}", "roles": "MEMBER", "layout": "wide", "load": {"f": {"entity": "Follow", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "following", "label": "Everyone you follow"}, "title": "{$page.f.followed}", "lead": "You've followed this cook since {date:$page.f.followedOn}."},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "use", "view": "indexCardRule"},
+            {"el": "h2", "class": "text-title", "text": "Their latest recipes"},
+            {
+              "el": "each",
+              "source": {"entity": "Recipe", "filter": {"state": ["PUBLISHED"], "where": {"author": "$page.f.followed"}}, "sort": "publishedAt:desc", "limit": 6},
+              "as": "r",
+              "class": "grid gap-4 sm:grid-cols-2",
+              "empty": [
+                {"el": "emptyState", "icon": "CookingPot", "title": "Nothing published yet", "text": "When this cook posts a recipe it will show here and in your feed.", "action": {"label": "Find more cooks", "to": "cooks"}}
+              ],
+              "children": [
+                {"el": "card", "image": "$r.photo", "title": "{$r.title}", "subtitle": "{$r.category}", "meta": "{$r.prepMinutes} min prep · {$r.cookMinutes} min cook", "rating": "$r.averageRating", "ratingCount": "$r.reviewCount", "ratio": "square", "to": {"page": "recipe", "params": {"id": "$r.id"}}}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "@softPanel", "children": [
+              {"el": "h2", "class": "@sectionLabel mb-3", "text": "New-recipe alerts"},
+              {"el": "block", "block": {
+                "type": "record",
+                "record": "f",
+                "sections": [{"fields": ["notifyNewRecipes"]}],
+                "edit": true
+              }}
+            ]},
+            {"el": "div", "class": "@softPanel", "children": [
+              {"el": "h2", "class": "@sectionLabel mb-3", "text": "Stop following"},
+              {"el": "p", "class": "text-sm text-muted-foreground mb-3", "text": "Their recipes will leave your home feed. You can follow again from their cook page."},
+              {"el": "block", "block": {
+                "type": "crud",
+                "entity": "Follow",
+                "columns": ["followed", "followedOn"],
+                "remove": true,
+                "edit": false
+              }}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-reviews", "surface": "kitchen", "path": "/kitchen/reviews", "title": "My reviews", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My reviews", "lead": "The stars you gave, what you said, and the photo of your attempt.", "actions": [{"label": "Review a recipe", "to": "review-new", "icon": "Star"}]},
+        {
+          "el": "each",
+          "source": {"entity": "Review", "sort": "createdAt:desc", "limit": 60},
+          "as": "r",
+          "class": "grid gap-6 md:grid-cols-2",
+          "empty": [
+            {"el": "emptyState", "icon": "Star", "title": "You haven't reviewed anything yet", "text": "Cooked something from Discover? Give it stars and tell the cook how it went.", "action": {"label": "Find a recipe", "to": "discover"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@softPanel flex flex-col gap-3", "children": [
+              {"el": "card", "image": "$r.photo", "title": "{$r.recipe}", "rating": "$r.rating", "meta": "Reviewed {date:$r.createdAt}", "to": {"page": "review-reply", "params": {"id": "$r.id"}}},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$r.comment": {"isNull": false}}, "text": "“{$r.comment}”"},
+              {"el": "p", "class": "@warmChip", "when": {"$r.authorReply": {"isNull": false}}, "text": "The cook replied: {$r.authorReply}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "review-new", "surface": "kitchen", "path": "/kitchen/reviews/new", "title": "Review a recipe", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "children": [
+          {"el": "use", "view": "timerDial"},
+          {"el": "h1", "class": "text-title ds-display mt-2", "text": "How did it turn out?"},
+          {"el": "p", "class": "text-muted-foreground mb-6", "text": "One review per recipe, and not on your own. It shows on the recipe straight away."},
+          {"el": "div", "class": "@softPanel", "children": [
+            {"el": "form", "action": {"procedure": "submitReview"}, "onDone": {"to": "my-reviews"}, "class": "flex flex-col gap-5", "children": [
+              {"el": "p", "class": "@sectionLabel", "text": "Which recipe did you cook?"},
+              {"el": "choice", "name": "recipe", "as": "c", "source": {"entity": "Recipe", "filter": {"state": ["PUBLISHED"]}, "sort": "title:asc", "limit": 60}, "option": {
+                "class": "@waitingRow aria-checked:ring-2 aria-checked:ring-primary",
+                "children": [
+                  {"el": "img", "src": "{$c.photo}", "alt": "", "class": "size-12 rounded-xl object-cover", "width": 48},
+                  {"el": "span", "class": "font-semibold", "text": "{$c.title}"}
+                ]
+              }},
+              {"el": "p", "class": "@sectionLabel", "text": "Your stars"},
+              {"el": "rating", "name": "rating", "size": "lg", "labels": ["Not for me", "Fine", "Good", "Very good", "A keeper"]},
+              {"el": "field", "name": "comment", "label": "What would you tell the next cook?", "rows": 4},
+              {"el": "upload", "name": "photo", "accept": "image", "label": "Photo of your attempt", "hint": "Square photos look best on the recipe."},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@signalButton self-start", "text": "Post review", "pendingText": "Posting…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "review-reply", "surface": "kitchen", "path": "/kitchen/reviews/[id]", "title": "Review of {$page.review.recipe}", "roles": "MEMBER", "layout": "wide", "load": {"review": {"entity": "Review", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-reviews", "label": "My reviews"}, "title": "{$page.review.reviewer} on {$page.review.recipe}"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "article", "class": "space-y-6", "children": [
+            {"el": "div", "class": "flex items-end gap-4", "children": [
+              {"el": "span", "class": "text-display font-semibold leading-none", "text": "{$page.review.rating}"},
+              {"el": "rating", "value": "$page.review.rating", "size": "lg"}
+            ]},
+            {"el": "blockquote", "class": "text-lede border-l-4 border-accent pl-5", "when": {"$page.review.comment": {"isNull": false}}, "text": "{$page.review.comment}"},
+            {"el": "p", "class": "text-muted-foreground", "when": {"$page.review.comment": {"isNull": true}}, "text": "Stars only, no words this time."},
+            {"el": "img", "when": {"$page.review.photo": {"isNull": false}}, "src": "{$page.review.photo}", "alt": "Their attempt at {$page.review.recipe}", "width": 640, "class": "aspect-square w-full max-w-lg rounded-3xl object-cover"},
+            {"el": "div", "when": {"$page.review.authorReply": {"isNull": false}}, "class": "@softPanel space-y-2", "children": [
+              {"el": "p", "class": "@sectionLabel", "text": "The author replied"},
+              {"el": "p", "text": "{$page.review.authorReply}"}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@softPanel space-y-3", "children": [
+              {"el": "p", "class": "@sectionLabel", "text": "Recipe"},
+              {"el": "a", "class": "font-semibold text-lg hover:underline", "to": {"page": "recipe", "params": {"id": "$page.review.recipe.id"}}, "text": "{$page.review.recipe}"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Reviewed by {$page.review.reviewer}"}
+            ]},
+            {"el": "div", "class": "@softPanel space-y-3", "when": {"$page.review.authorReply": {"isNull": true}}, "children": [
+              {"el": "h2", "class": "font-semibold", "text": "Reply as the recipe's author"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "One public answer, shown under the review. Only the person who posted the recipe can add it."},
+              {"el": "block", "block": {
+                "type": "form",
+                "entity": "Review",
+                "mode": "edit",
+                "record": "review",
+                "fields": ["authorReply"],
+                "onSuccess": {"toast": "Your reply is up under the review."}
+              }}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "recipe-ingredients", "surface": "kitchen", "path": "/kitchen/recipes/[id]/ingredients", "title": "Ingredients · {$page.r.title}", "roles": "MEMBER", "layout": "wide", "load": {"r": {"entity": "Recipe", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": {"page": "edit-recipe", "params": {"id": "$page.r.id"}}, "label": "Back to the recipe"}, "title": "Ingredients", "lead": "For {$page.r.title}, serving {$page.r.servings}.", "actions": [
+          {"label": "Add ingredient", "to": {"page": "ingredient-new", "params": {"id": "$page.r.id"}}, "icon": "Plus"}
+        ]},
+        {"el": "div", "class": "@softPanel", "children": [
+          {"el": "use", "view": "indexCardRule"},
+          {"el": "block", "block": {
+            "type": "table",
+            "entity": "Ingredient",
+            "filter": {"where": {"recipe": "$page.r.id"}},
+            "columns": ["position", "name", "quantity", "unit", "note"],
+            "sort": "position:asc",
+            "empty": "No ingredients yet. Add the first one — a recipe needs at least one before it can be published."
+          }}
+        ]}
+      ]},
+      {"id": "ingredient-new", "surface": "kitchen", "path": "/kitchen/recipes/[id]/ingredients/new", "title": "Add ingredient", "roles": "MEMBER", "layout": "narrow", "load": {"r": {"entity": "Recipe", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "children": [
+          {
+            "el": "pageHeader",
+            "back": {"to": {"page": "recipe-ingredients", "params": {"id": "$page.r.id"}}, "label": "Ingredients"},
+            "title": "Add an ingredient",
+            "lead": "For {$page.r.title}"
+          },
+          {"el": "div", "class": "@softPanel", "children": [
+            {"el": "form", "action": {"procedure": "addIngredient", "record": "$page.r"}, "fields": ["name", "quantity", "unit", {"name": "note", "placeholder": "finely chopped, at room temperature…"}], "columns": 2, "submit": "Add to the list", "onDone": {
+              "to": {"page": "recipe-ingredients", "params": {"id": "$page.r.id"}}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "recipe-photos", "surface": "kitchen", "path": "/kitchen/recipes/[id]/photos", "title": "Photos of {$page.r.title}", "roles": "MEMBER", "layout": "wide", "load": {"r": {"entity": "Recipe", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-kitchen", "label": "My kitchen"}, "title": "Photos of {$page.r.title}", "lead": "The main photo always comes first; these follow in order.", "actions": [
+          {"label": "Add photo", "to": {"page": "photo-new", "params": {"id": "$page.r.id"}}, "icon": "Camera"}
+        ]},
+        {"el": "div", "class": "grid gap-6 md:grid-cols-[1fr_2fr]", "children": [
+          {"el": "figure", "class": "@softPanel", "children": [
+            {"el": "img", "src": "{$page.r.photo}", "alt": "{$page.r.title}", "class": "aspect-square w-full rounded-2xl object-cover", "width": 480},
+            {"el": "figcaption", "class": "@sectionLabel mt-3", "text": "Main photo"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "RecipePhoto", "filter": {"where": {"recipe": "$page.r"}}, "sort": "position:asc", "limit": 50},
+            "as": "p",
+            "class": "grid gap-4 grid-cols-2 lg:grid-cols-3",
+            "empty": [
+              {"el": "emptyState", "icon": "Camera", "title": "No extra photos yet", "text": "Add a close-up or a step shot to show how it comes together.", "action": {
+                "label": "Add photo",
+                "to": {"page": "photo-new", "params": {"id": "$page.r.id"}}
+              }}
+            ],
+            "children": [
+              {"el": "figure", "class": "@wallTile", "children": [
+                {"el": "img", "src": "{$p.image}", "alt": "{$p.caption}", "class": "aspect-square w-full object-cover", "width": 320},
+                {"el": "figcaption", "class": "@tileCaption", "text": "{$p.position}. {$p.caption}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "photo-new", "surface": "kitchen", "path": "/kitchen/recipes/[id]/photos/new", "title": "Add photo", "roles": "MEMBER", "layout": "narrow", "load": {"r": {"entity": "Recipe", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "recipe-photos", "params": {"id": "$page.r.id"}}, "label": "All photos"},
+          "title": "Add a photo",
+          "lead": "Another angle of {$page.r.title}. It joins the thumbnail row after the main photo."
+        },
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@softPanel", "children": [
+            {"el": "form", "action": {"procedure": "addRecipePhoto", "record": "$page.r"}, "onDone": {"to": {"page": "recipe-photos", "params": {"id": "$page.r.id"}}}, "children": [
+              {"el": "upload", "name": "image", "accept": "image", "label": "Photo", "hint": "Square photos look best in the row."},
+              {"el": "field", "name": "caption", "label": "Caption", "placeholder": "e.g. The crumb, after an hour's rest"},
+              {"el": "error"},
+              {"el": "button", "class": "@signalButton", "action": "submit", "text": "Add photo", "pendingText": "Adding…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "recipe-timers", "surface": "kitchen", "path": "/kitchen/recipes/[id]/timers", "title": "Step timers · {$page.r.title}", "roles": "MEMBER", "layout": "wide", "load": {"r": {"entity": "Recipe", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "edit-recipe", "params": {"id": "$page.r.id"}}, "label": "Back to the recipe"},
+          "title": "Step timers",
+          "lead": "Timers for {$page.r.title}. Steps that mention a time get one automatically; change, remove or add any."
+        },
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[2fr_1fr]", "children": [
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "timers",
+            "columns": ["stepNumber", "seconds"],
+            "empty": "No timers yet. Add one for any step that needs watching."
+          }},
+          {"el": "div", "class": "@softPanel", "children": [
+            {"el": "h2", "class": "text-title mb-4", "text": "Add a timer"},
+            {
+              "el": "form",
+              "action": {"procedure": "addStepTimer", "record": "$page.r"},
+              "fields": [
+                {"name": "stepNumber", "label": "Step number"},
+                {"name": "seconds", "label": "Duration (seconds)", "hint": "10 minutes is 600 seconds."}
+              ],
+              "submit": "Add timer"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "timer-edit", "surface": "kitchen", "path": "/kitchen/recipes/[id]/timers/new", "title": "Add a step timer", "roles": "MEMBER", "layout": "narrow", "load": {"r": {"entity": "Recipe", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "recipe-timers", "params": {"id": "$page.r.id"}}, "label": "Step timers"},
+          "title": "Add a step timer",
+          "lead": "For {$page.r.title}: pick the step and how long it runs."
+        },
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@softPanel", "children": [
+            {
+              "el": "form",
+              "action": {"procedure": "addStepTimer", "record": "$page.r"},
+              "fields": [
+                {"name": "stepNumber", "label": "Step number"},
+                {"name": "seconds", "label": "Duration in seconds", "hint": "10 minutes is 600 seconds."}
+              ],
+              "submit": "Save timer",
+              "onDone": {"to": {"page": "recipe-timers", "params": {"id": "$page.r.id"}}}
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "cook-history", "surface": "kitchen", "path": "/kitchen/cooked", "title": "Cooked so far", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Cooked so far", "lead": "Every time you started cook-along, and whether you made it to the last step."},
+        {"el": "figures", "items": [
+          {"label": "cook-alongs started", "entity": "CookSession"},
+          {"label": "in the last 30 days", "entity": "CookSession", "period": "30d"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "CookSession", "sort": "startedOn:desc", "limit": 60},
+          "as": "s",
+          "class": "mt-6 flex flex-col gap-3",
+          "empty": [
+            {"el": "emptyState", "icon": "Flame", "title": "Nothing cooked along yet", "text": "Open any recipe and press Cook along to walk through it step by step.", "action": {"label": "Discover recipes", "to": "discover"}}
+          ],
+          "children": [
+            {"el": "a", "class": "@waitingRow", "to": {"page": "cook-session", "params": {"id": "$s.id"}}, "children": [
+              {"el": "icon", "icon": "Flame", "class": "text-primary"},
+              {"el": "span", "class": "flex-1 font-semibold", "text": "{$s.recipe}"},
+              {"el": "time", "class": "text-sm text-muted-foreground", "text": "{datetime:$s.startedOn}"},
+              {"el": "span", "class": "@warmChip", "when": {"$s.finished": true}, "text": "Reached the last step"},
+              {"el": "span", "class": "@warmChip", "when": {"$s.finished": false}, "text": "Stopped part way"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "cook-session", "surface": "kitchen", "path": "/kitchen/cooked/[id]", "title": "Cooked: {$page.s.recipe}", "roles": "MEMBER", "layout": "wide", "load": {"s": {"entity": "CookSession", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "cook-history", "label": "Cooked so far"}, "title": "{$page.s.recipe}", "lead": "Started {datetime:$page.s.startedOn}"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "section", "class": "@leadTile", "children": [
+            {"el": "use", "view": "timerDial"},
+            {"el": "h2", "class": "text-display mt-4", "when": {"$page.s.finished": true}, "text": "Made it to the last step"},
+            {"el": "h2", "class": "text-display mt-4", "when": {"not": {"$page.s.finished": true}}, "text": "Left part-way through"},
+            {"el": "p", "class": "text-lede text-muted-foreground mt-2", "when": {"$page.s.finished": true}, "text": "How did it turn out? A review with a photo of your attempt helps the next cook."},
+            {"el": "p", "class": "text-lede text-muted-foreground mt-2", "when": {"not": {"$page.s.finished": true}}, "text": "Pick it up again whenever you have the time."}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-4", "children": [
+            {"el": "facts", "record": "$page.s", "fields": ["recipe", "startedOn", "finished"]},
+            {"el": "a", "class": "@signalButton text-center py-2.5", "to": {"page": "cook-along", "params": {"id": "$page.s.recipe.id"}}, "text": "Cook it again"},
+            {"el": "a", "class": "@sandButton text-center py-2.5", "to": "review-new", "text": "Review this recipe"},
+            {"el": "a", "class": "text-sm underline text-muted-foreground", "to": {"page": "recipe", "params": {"id": "$page.s.recipe.id"}}, "text": "Open the recipe page"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-comments", "surface": "kitchen", "path": "/kitchen/comments", "title": "My comments", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My comments", "lead": "What you've said under other cooks' recipes, newest first."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "flex flex-col gap-3 max-w-3xl",
+          "source": {"entity": "Comment", "sort": "postedOn:desc", "limit": 60},
+          "as": "c",
+          "children": [
+            {"el": "a", "class": "@softPanel block", "to": {"page": "recipe", "params": {"id": "$c.recipe.id"}}, "children": [
+              {"el": "span", "class": "@sectionLabel block", "text": "Under {$c.recipe} · {relative:$c.postedOn}"},
+              {"el": "span", "class": "block mt-2 text-lede", "text": "{$c.body}"}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "MessageCircle", "title": "You haven't commented yet", "text": "Open a recipe you've cooked and tell its author how it went.", "action": {"label": "Discover recipes", "to": "discover"}}
+          ]
+        }
+      ]},
+      {"id": "comment-new", "surface": "kitchen", "path": "/kitchen/comments/new", "title": "Write a comment", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "div", "class": "@softPanel", "children": [
+            {"el": "h1", "class": "text-title mb-2", "text": "Write a comment"},
+            {"el": "p", "class": "text-muted-foreground mb-6", "text": "Pick the recipe, say what you think, or answer someone's comment."},
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Comment",
+              "mode": "create",
+              "fields": ["recipe", "body", "replyTo"],
+              "onSuccess": {"page": "my-comments", "toast": "Comment posted"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "my-likes", "surface": "kitchen", "path": "/kitchen/likes", "title": "Liked", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Liked", "lead": "Recipes and comments you've given a heart."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Like", "sort": "likedOn:desc", "limit": 100},
+          "as": "l",
+          "columns": [
+            {"label": "Recipe", "value": "{$l.recipe}"},
+            {"label": "Comment", "value": "{$l.comment}", "hide": "sm"},
+            {"label": "Liked", "value": "{relative:$l.likedOn}", "align": "end"}
+          ],
+          "to": {"page": "like", "params": {"id": "$l.id"}},
+          "empty": "No likes yet — tap the heart on a recipe you'd cook again.",
+          "caption": "Your likes"
+        }
+      ]},
+      {"id": "like", "surface": "kitchen", "path": "/kitchen/likes/[id]", "title": "Like", "roles": "MEMBER", "layout": "wide", "load": {"like": {"entity": "Like", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-likes", "label": "Everything you liked"}, "title": "You liked {$page.like.recipe}", "lead": "{relative:$page.like.likedOn}"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "section", "class": "@softPanel space-y-4", "children": [
+            {"el": "p", "class": "@sectionLabel", "text": "The recipe"},
+            {"el": "a", "class": "text-title font-semibold hover:underline", "to": {"page": "recipe", "params": {"id": "$page.like.recipe.id"}}, "text": "{$page.like.recipe}"},
+            {"el": "div", "when": {"$page.like.comment": {"isNull": false}}, "class": "border-t border-border pt-4 space-y-1", "children": [
+              {"el": "p", "class": "@sectionLabel", "text": "The comment you liked"},
+              {"el": "p", "class": "text-lede", "text": "{$page.like.comment}"}
+            ]},
+            {"el": "a", "class": "@sandButton inline-block", "to": {"page": "recipe", "params": {"id": "$page.like.recipe.id"}}, "text": "Open the recipe"}
+          ]},
+          {"el": "aside", "class": "space-y-4", "children": [
+            {"el": "facts", "items": [{"label": "Liked on", "value": "{date:$page.like.likedOn}", "icon": "Heart"}]},
+            {"el": "div", "class": "@softPanel space-y-3", "children": [
+              {"el": "h2", "class": "font-semibold", "text": "Changed your mind?"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Unliking takes your heart off and the like count goes down by one."},
+              {"el": "block", "block": {
+                "type": "cards",
+                "entity": "Like",
+                "titleField": "recipe",
+                "fields": ["comment", "likedOn"],
+                "filter": {"where": {"recipe": "$page.like.recipe"}},
+                "remove": true,
+                "limit": 5,
+                "empty": "Already unliked."
+              }}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "report-new", "surface": "kitchen", "path": "/kitchen/report/new", "title": "Report", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "children": [
+          {"el": "h1", "class": "text-title ds-display", "text": "Report a recipe"},
+          {"el": "p", "class": "text-muted-foreground mb-6", "text": "A moderator reads every report. You can report a recipe once; after three different members report it, it is hidden until reviewed."},
+          {"el": "div", "class": "@softPanel", "children": [
+            {"el": "form", "action": {"procedure": "submitReport"}, "onDone": {"to": "my-reports"}, "class": "flex flex-col gap-5", "children": [
+              {"el": "p", "class": "@sectionLabel", "text": "Which recipe?"},
+              {"el": "choice", "name": "recipe", "as": "c", "source": {"entity": "Recipe", "filter": {"state": ["PUBLISHED"]}, "sort": "title:asc", "limit": 60}, "option": {
+                "class": "@waitingRow aria-checked:ring-2 aria-checked:ring-primary",
+                "children": [
+                  {"el": "img", "src": "{$c.photo}", "alt": "", "class": "size-12 rounded-xl object-cover", "width": 48},
+                  {"el": "span", "class": "font-semibold", "text": "{$c.title}"}
+                ]
+              }},
+              {"el": "field", "name": "reason", "type": "pills"},
+              {"el": "field", "name": "details", "label": "What's wrong with it?", "rows": 4},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@signalButton self-start", "text": "Send report", "pendingText": "Sending…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-reports", "surface": "kitchen", "path": "/kitchen/reports", "title": "My reports", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Your reports", "lead": "What you flagged and what the moderators decided."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Report", "sort": "createdAt:desc", "limit": 50},
+          "as": "r",
+          "columns": [
+            {"label": "Recipe", "value": "{$r.recipe}"},
+            {"label": "Reason", "value": "{$r.reason}"},
+            {"label": "Status", "status": "$r.state"},
+            {"label": "Moderator's note", "value": "{$r.decisionNote}", "hide": "md"}
+          ],
+          "empty": "You haven't reported anything. If a recipe or review breaks the rules, use Report on its page."
+        }
+      ]},
+      {"id": "profile", "surface": "kitchen", "path": "/kitchen/profile", "title": "My cook page", "roles": "MEMBER", "layout": "narrow", "load": {"me": {"principal": "MemberProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "How other cooks see you"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "MemberProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["displayName", "bio", "avatar"]
+        }}
+      ]},
+      {"id": "notifications", "surface": "kitchen", "path": "/kitchen/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "mod-dashboard", "surface": "console", "path": "/moderation", "title": "Moderation desk", "roles": "MODERATOR|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "timerDial"},
+        {"el": "pageHeader", "title": "Moderation desk", "lead": "Reports waiting longest come first. Open one to uphold or dismiss it with a note.", "actions": [
+          {"label": "Full report queue", "to": "report-queue", "icon": "Flag"},
+          {"label": "Weekly summary", "to": "weekly-summary", "icon": "ChartColumn", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mb-8", "items": [
+          {"label": "open reports", "entity": "Report", "state": ["OPEN"], "to": "report-queue"},
+          {"label": "recipes hidden pending review", "entity": "Recipe", "state": ["HIDDEN"], "to": "mod-recipes"},
+          {"label": "reports in the last 7 days", "entity": "Report", "period": "7d", "compare": true}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title mb-1", "text": "Waiting on you"},
+            {"el": "p", "class": "@sectionLabel mb-4", "text": "Open reports, oldest first"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col gap-2",
+              "live": 30,
+              "source": {"entity": "Report", "filter": {"state": ["OPEN"]}, "sort": "createdAt:asc", "limit": 25},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "Flag", "title": "No open reports", "text": "The queue is clear. Hidden recipes and new posts are on the right.", "action": {"label": "Look over recipes", "to": "mod-recipes"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@waitingRow border-l-4 border-l-accent", "children": [
+                  {"el": "div", "class": "min-w-0 flex-1", "children": [
+                    {"el": "a", "to": {"page": "report", "params": {"id": "$r.id"}}, "class": "font-semibold hover:underline", "text": "{$r.recipe}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$r.reason} · reported by {$r.reporter} · {relative:$r.createdAt}"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "when": {"$r.review": {"isNull": false}}, "text": "About a review: {$r.review}"}
+                  ]},
+                  {"el": "div", "class": "flex shrink-0 items-center gap-2", "children": [
+                    {"el": "button", "class": "@sandButton", "action": {"transition": "reportFlow.dismiss", "record": "$r"}, "text": "Dismiss", "pendingText": "Dismissing…"},
+                    {"el": "button", "class": "@signalButton", "action": {"transition": "reportFlow.uphold", "record": "$r"}, "text": "Uphold", "pendingText": "Upholding…"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-8", "children": [
+            {"el": "section", "class": "@softPanel", "children": [
+              {"el": "h2", "class": "font-semibold mb-3", "text": "Hidden pending review"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "divide-y divide-border",
+                "live": 30,
+                "source": {"entity": "Recipe", "filter": {"state": ["HIDDEN"]}, "sort": "hiddenAt:asc", "limit": 10},
+                "as": "h",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing is hidden right now. A recipe lands here after three reports."}
+                ],
+                "children": [
+                  {"el": "li", "class": "py-3", "children": [
+                    {"el": "a", "to": {"page": "mod-recipe", "params": {"id": "$h.id"}}, "class": "flex items-center gap-3", "children": [
+                      {"el": "img", "src": "{$h.photo}", "alt": "{$h.title}", "width": 56, "class": "size-14 rounded-xl object-cover"},
+                      {"el": "span", "class": "min-w-0", "children": [
+                        {"el": "strong", "class": "block text-sm", "text": "{$h.title}"},
+                        {"el": "small", "class": "block text-xs text-muted-foreground", "text": "{plural:$h.reportCount|# report|# reports} · hidden {relative:$h.hiddenAt}"}
+                      ]}
+                    ]},
+                    {"el": "p", "class": "mt-2 text-xs text-muted-foreground", "when": {"$h.moderatorNote": {"isNull": false}}, "text": "Author asks: “{$h.moderatorNote}”"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "chart", "type": "bars", "group": "reason", "source": {"entity": "Report", "limit": 100}, "title": "Reports by reason"},
+            {"el": "chart", "source": {"entity": "Report", "limit": 100}, "field": "count", "date": "decidedAt", "by": "week", "periods": 8, "mark": "column", "title": "Reports decided by week"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title mb-1", "text": "Just posted"},
+          {"el": "p", "class": "@sectionLabel mb-4", "text": "The newest published recipes, in case something needs a look before anyone reports it"},
+          {"el": "each", "tag": "div", "class": "grid gap-3 sm:grid-cols-2 xl:grid-cols-3", "source": {"entity": "Recipe", "filter": {"state": ["PUBLISHED"]}, "sort": "publishedAt:desc", "limit": 6}, "as": "n", "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "No recipes have been published yet."}], "children": [
+            {"el": "card", "variant": "horizontal", "image": "$n.photo", "title": "{$n.title}", "subtitle": "{$n.author}", "meta": "{$n.category} · published {relative:$n.publishedAt}", "ratio": "square", "to": {"page": "mod-recipe", "params": {"id": "$n.id"}}}
+          ]}
+        ]}
+      ]},
+      {"id": "report-queue", "surface": "console", "path": "/moderation/reports", "title": "Report queue", "roles": "MODERATOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Reports waiting for a decision"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Report",
+          "titleField": "recipe",
+          "fields": ["review", "reason", "reporter"],
+          "rowLink": {"page": "report"}
+        }}
+      ]},
+      {"id": "report", "surface": "console", "path": "/moderation/reports/[id]", "title": "Report on {$page.rep.recipe}", "roles": "MODERATOR|ADMIN", "layout": "wide", "load": {"rep": {"entity": "Report", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "report-queue", "label": "Report queue"}, "title": "{$page.rep.reason}: {$page.rep.recipe}", "lead": "Reported by {$page.rep.reporter} {relative:$page.rep.createdAt}"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "div", "class": "flex flex-col gap-8 min-w-0", "children": [
+            {"el": "section", "class": "@softPanel border-l-4 border-l-accent", "children": [
+              {"el": "p", "class": "@sectionLabel mb-2", "text": "What the reporter said"},
+              {"el": "p", "class": "text-lede whitespace-pre-line", "when": {"$page.rep.details": {"isNull": false}}, "text": "{$page.rep.details}"},
+              {"el": "p", "class": "text-muted-foreground", "when": {"$page.rep.details": {"isNull": true}}, "text": "No details given, only the reason."}
+            ]},
+            {"el": "section", "when": {"$page.rep.review": {"isNull": true}}, "children": [
+              {"el": "h2", "class": "text-title mb-1", "text": "The recipe in question"},
+              {"el": "p", "class": "@sectionLabel mb-4", "text": "Read it in full on its moderation page, where it can be restored or removed."},
+              {"el": "card", "variant": "horizontal", "title": "{$page.rep.recipe}", "subtitle": "Reported for {$page.rep.reason}", "to": {"page": "mod-recipe", "params": {"id": "$page.rep.recipe"}}}
+            ]},
+            {"el": "section", "when": {"$page.rep.review": {"isNull": false}}, "children": [
+              {"el": "h2", "class": "text-title mb-1", "text": "The review in question"},
+              {"el": "p", "class": "@sectionLabel mb-4", "text": "Upholding this report removes the review and recalculates the recipe's rating."},
+              {"el": "div", "class": "@softPanel flex flex-col gap-3", "children": [
+                {"el": "p", "text": "{$page.rep.review}"},
+                {"el": "a", "to": {"page": "mod-review", "params": {"id": "$page.rep.review"}}, "class": "text-sm font-semibold underline underline-offset-4", "text": "Open the review"}
+              ]}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "font-semibold mb-3", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "rep", "workflow": "reportFlow"}}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "div", "class": "@softPanel flex flex-col gap-4", "children": [
+              {"el": "div", "children": [{"el": "status", "value": "$page.rep.state", "size": "lg"}]},
+              {"el": "div", "when": {"$page.rep.state": "OPEN"}, "class": "flex flex-col gap-3", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Both choices ask for a note, which the reporter sees with the decision."},
+                {"el": "button", "class": "@signalButton w-full py-2.5", "action": {"transition": "reportFlow.uphold", "record": "$page.rep"}, "text": "Uphold report", "pendingText": "Upholding…"},
+                {"el": "button", "class": "@sandButton w-full py-2.5", "action": {"transition": "reportFlow.dismiss", "record": "$page.rep"}, "text": "Dismiss report", "pendingText": "Dismissing…"}
+              ]},
+              {"el": "div", "when": {"$page.rep.state": ["UPHELD", "DISMISSED"]}, "children": [
+                {"el": "p", "class": "@sectionLabel mb-1", "text": "Decision note"},
+                {"el": "p", "class": "whitespace-pre-line", "text": "{$page.rep.decisionNote}"},
+                {"el": "p", "class": "mt-2 text-xs text-muted-foreground", "text": "Decided {datetime:$page.rep.decidedAt}"}
+              ]}
+            ]},
+            {"el": "facts", "record": "$page.rep", "fields": ["reason", "reporter", "recipe", "review"]}
+          ]}
+        ]}
+      ]},
+      {"id": "mod-recipes", "surface": "console", "path": "/moderation/recipes", "title": "Recipes", "roles": "MODERATOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every recipe, hidden ones first"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Recipe",
+          "titleField": "photo",
+          "fields": ["title", "author", "category"],
+          "image": "photo",
+          "rowLink": {"page": "mod-recipe"}
+        }}
+      ]},
+      {"id": "mod-recipe", "surface": "console", "path": "/moderation/recipes/[id]", "title": "Recipe", "roles": "MODERATOR|ADMIN", "layout": "wide", "load": {"r": {"entity": "Recipe", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "mod-recipes", "label": "Recipes"}, "title": "{$page.r.title}", "lead": "Look closely, then restore or remove", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "ingredients",
+              "columns": ["name", "quantity", "unit", "note"],
+              "title": "Ingredients"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "photos",
+              "columns": ["image", "position", "caption"],
+              "title": "Photos"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "timers",
+              "columns": ["stepNumber", "seconds"],
+              "title": "Timers"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "reviews",
+              "columns": ["reviewer", "rating", "comment", "photo", "authorReply"],
+              "title": "Reviews"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "comments",
+              "columns": ["author", "body", "postedOn", "replyTo"],
+              "title": "Comments"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "recipeFlow"}},
+            {"el": "attachments", "record": "$page.r"},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "recipeFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "mod-reviews", "surface": "console", "path": "/moderation/reviews", "title": "Reviews", "roles": "MODERATOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Reviews across all recipes"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Review",
+          "titleField": "photo",
+          "fields": ["recipe", "reviewer", "rating"],
+          "image": "photo",
+          "rowLink": {"page": "mod-review"}
+        }}
+      ]},
+      {"id": "mod-review", "surface": "console", "path": "/moderation/reviews/[id]", "title": "Review", "roles": "MODERATOR|ADMIN", "layout": "wide", "load": {"r": {"entity": "Review", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "mod-reviews", "label": "Reviews"}, "title": "{$page.r.recipe}", "lead": "A review and its reports"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "mod-members", "surface": "console", "path": "/moderation/members", "title": "Members", "roles": "MODERATOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who cooks here"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "MemberProfile",
+          "titleField": "avatar",
+          "fields": ["displayName", "bio"]
+        }}
+      ]},
+      {"id": "mod-comments", "surface": "console", "path": "/moderation/comments", "title": "Comments", "roles": "MODERATOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Recent comments on recipes"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Comment",
+          "titleField": "recipe",
+          "fields": ["author", "body", "postedOn"]
+        }}
+      ]},
+      {"id": "weekly-summary", "surface": "console", "path": "/moderation/weekly", "title": "Weekly summary", "roles": "MODERATOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "The week in the kitchen", "lead": "How reports were settled over the last seven days, and the recipes cooks rated and cooked most."},
+        {"el": "figures", "variant": "inline", "class": "mb-10", "items": [
+          {"label": "reports opened", "entity": "Report", "period": "7d", "compare": true},
+          {"label": "upheld", "entity": "Report", "state": ["UPHELD"], "period": "7d"},
+          {"label": "dismissed", "entity": "Report", "state": ["DISMISSED"], "period": "7d"},
+          {"label": "still open", "entity": "Report", "state": ["OPEN"], "to": "report-queue"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title mb-1", "text": "Top rated"},
+            {"el": "p", "class": "@sectionLabel mb-4", "text": "Published recipes with the highest average stars"},
+            {
+              "el": "each",
+              "tag": "ol",
+              "class": "flex flex-col divide-y divide-border",
+              "source": {"entity": "Recipe", "filter": {"state": ["PUBLISHED"]}, "sort": "averageRating:desc", "limit": 5},
+              "as": "t",
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "No published recipes have been rated yet."}
+              ],
+              "children": [
+                {"el": "li", "class": "py-3", "children": [
+                  {"el": "a", "to": {"page": "mod-recipe", "params": {"id": "$t.id"}}, "class": "flex items-center gap-4", "children": [
+                    {"el": "img", "src": "{$t.photo}", "alt": "{$t.title}", "width": 80, "class": "size-20 rounded-2xl object-cover"},
+                    {"el": "span", "class": "min-w-0 flex-1", "children": [
+                      {"el": "strong", "class": "block", "text": "{$t.title}"},
+                      {"el": "small", "class": "block text-muted-foreground", "text": "{$t.author} · {plural:$t.reviewCount|# review|# reviews}"}
+                    ]},
+                    {"el": "rating", "value": "$t.averageRating", "variant": "badge"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@softPanel", "children": [
+            {"el": "h2", "class": "font-semibold mb-1", "text": "Most cooked"},
+            {"el": "p", "class": "@sectionLabel mb-4", "text": "Counted from cook-along sessions"},
+            {"el": "each", "tag": "ol", "class": "flex flex-col divide-y divide-border", "source": {"entity": "Recipe", "filter": {"state": ["PUBLISHED"]}, "sort": "cookCount:desc", "limit": 5}, "as": "c", "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "Nobody has cooked along yet."}], "children": [
+              {"el": "li", "class": "flex items-baseline justify-between gap-3 py-2.5", "children": [
+                {"el": "a", "to": {"page": "mod-recipe", "params": {"id": "$c.id"}}, "class": "min-w-0 truncate font-medium hover:underline", "text": "{$c.title}"},
+                {"el": "span", "class": "text-2xl font-semibold tabular-nums", "text": "{$c.cookCount}"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "chart", "source": {"entity": "CookSession", "limit": 100}, "field": "count", "date": "startedOn", "by": "day", "periods": 14, "mark": "area", "title": "Cook-along sessions, last two weeks", "compare": true}
+        ]}
+      ]},
+      {"id": "mod-inbox", "surface": "console", "path": "/moderation/notifications", "title": "Notifications", "roles": "MODERATOR|ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]}
+    ],
+    "views": {
+      "timerDial": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 38, "fill": "card", "stroke": "border", "strokeWidth": 3},
+          {"kind": "path", "d": "M48 48 L48 14 A34 34 0 0 1 80 58 Z", "fill": "mark", "opacity": 0.9},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 5, "fill": "foreground"},
+          {"kind": "line", "x1": 48, "y1": 6, "x2": 48, "y2": 12, "stroke": "foreground", "strokeWidth": 3, "round": true}
+        ]}
+      ],
+      "indexCardRule": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 14, "width": 80, "height": 68, "rx": 10, "fill": "card", "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 26, "y1": 14, "x2": 26, "y2": 82, "stroke": "mark", "strokeWidth": 2},
+          {"kind": "line", "x1": 34, "y1": 36, "x2": 78, "y2": 36, "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 34, "y1": 52, "x2": 78, "y2": 52, "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 34, "y1": 68, "x2": 62, "y2": 68, "stroke": "border", "strokeWidth": 2, "round": true}
+        ]}
+      ],
+      "siteRecipeCard": {"params": {"r": {}}, "children": [
+        {"el": "card", "variant": "stacked", "ratio": "square", "image": "$r.photo", "title": "{$r.title}", "subtitle": "{$r.category}", "meta": "{$r.prepMinutes} min prep, {$r.cookMinutes} min cook", "rating": "$r.averageRating", "ratingCount": "$r.reviewCount", "to": {"page": "recipe", "params": {"id": "$r.code"}}}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-4 py-24 flex flex-col items-start gap-5", "children": [
+        {"el": "use", "view": "timerDial"},
+        {"el": "h1", "class": "text-display", "text": "This page has gone off the hob"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The recipe may have been unpublished by its cook, or the link was mistyped."},
+        {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+          {"el": "a", "to": "discover", "class": "@signalButton", "text": "Browse recipes"},
+          {"el": "a", "to": "home", "class": "@sandButton", "text": "Back to the front page"}
+        ]}
+      ]}
+    ]
+  }
+}

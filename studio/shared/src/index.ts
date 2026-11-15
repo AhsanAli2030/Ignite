@@ -10,3 +10,5 @@ export * from './design-tokens';
 export * from './screens';
 export * from './site';
 export * from './resume';
+// the UI component catalogue the interview, the Spec and the Build share (it lives with the kit it maps to)
+export * from './components';

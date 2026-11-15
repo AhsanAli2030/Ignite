@@ -1,0 +1,33 @@
+{"kind": "stateMachine", "name": "taskFlow", "subject": "Task", "initial": "TO_DO", "states": ["TO_DO", "DOING", "AWAITING_APPROVAL", "DONE"], "final": ["DONE"], "transitions": [
+  {"action": "start", "label": "Start", "from": ["TO_DO"], "to": "DOING", "roles": "OFFICE|SUPERVISOR|SUBCONTRACTOR", "pre": {
+    "where": [
+      {
+        "test": {"any": [{"$row.dependsOn": {"isNull": true}}, {"$row.dependsOn.state": "DONE"}]},
+        "message": "Every task it depends on must be done first."
+      }
+    ]
+  }},
+  {"action": "finish", "label": "Mark finished", "from": ["DOING"], "to": "AWAITING_APPROVAL", "roles": "SUPERVISOR|SUBCONTRACTOR", "effects": [
+    {"notify": {"to": {"roles": ["SUPERVISOR"]}, "title": "{title} is awaiting approval", "kind": "approvals"}}
+  ]},
+  {"action": "approve", "label": "Approve", "from": ["AWAITING_APPROVAL"], "to": "DONE", "roles": "SUPERVISOR", "effects": [{"set": {"percentComplete": 100}}]},
+  {
+    "action": "sendBack",
+    "label": "Send back",
+    "from": ["AWAITING_APPROVAL"],
+    "to": "DOING",
+    "roles": "SUPERVISOR",
+    "pre": {"requireNote": "Why is it being sent back?"},
+    "effects": [
+      {"each": "$row.dependents", "as": "d", "do": [
+        {"update": "Task", "where": {"id": "$d.id"}, "set": {"needsReview": true, "reviewReason": {"fmt": "{title} was sent back"}}}
+      ]},
+      {"notify": {
+        "to": {"roles": ["OFFICE"]},
+        "title": "{title} was sent back; dependent tasks need review",
+        "body": "{$note}"
+      }}
+    ],
+    "ui": {"noteLabel": "Reason"}
+  }
+]}

@@ -1,0 +1,177 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment",
+  "subject": "Appointment",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "CHECKED_IN", "IN_TREATMENT", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {"action": "checkIn", "label": "Check in", "from": ["BOOKED"], "to": "CHECKED_IN", "roles": "RECEPTIONIST", "implements": ["R13"]},
+    {
+      "action": "startTreatment",
+      "label": "Start treatment",
+      "from": ["CHECKED_IN"],
+      "to": "IN_TREATMENT",
+      "roles": "DENTIST",
+      "pre": {"where": [
+        {"test": {"$row.dentist.user": "$actor.id"}, "message": "This is not your appointment", "status": 403}
+      ]},
+      "implements": ["R14"]
+    },
+    {
+      "action": "complete",
+      "label": "Complete",
+      "from": ["IN_TREATMENT"],
+      "to": "COMPLETED",
+      "roles": "DENTIST",
+      "pre": {"where": [
+        {"test": {"$row.dentist.user": "$actor.id"}, "message": "This is not your appointment", "status": 403}
+      ]},
+      "implements": ["R14"]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["BOOKED"],
+      "to": "CANCELLED",
+      "roles": "PATIENT|RECEPTIONIST",
+      "pre": {"requireNote": "Why is this appointment being cancelled?", "where": [
+        {
+          "test": {"any": [{"$actor.role": "RECEPTIONIST"}, {"$row.startsAt": {"gt": {"shift": ["$now", "PT24H"]}}}]},
+          "message": "Appointments can only be cancelled online up to 24 hours before they start. Please phone the clinic."
+        }
+      ]},
+      "effects": [
+        {"if": {"$actor.role": "PATIENT"}, "then": [
+          {"notify": {
+            "to": {"roles": ["RECEPTIONIST"]},
+            "title": "{$row.patient.name} cancelled their appointment on {datetime:startsAt}",
+            "body": "{$note}",
+            "kind": "cancellations"
+          }}
+        ]}
+      ],
+      "ui": {"confirm": "Cancel this appointment?", "danger": true},
+      "implements": ["R5", "R6"]
+    },
+    {"action": "markNoShow", "label": "Mark no-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "RECEPTIONIST", "pre": {"where": [{"test": {"$row.startsAt": {"lt": "$now"}}, "message": "The appointment has not started yet"}]}, "implements": [
+      "R15"
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "bookOnline",
+      "label": "Book an appointment",
+      "roles": "PATIENT",
+      "input": {"treatment": {"type": "ref", "entity": "Treatment", "where": {"active": true}, "required": true}, "dentist": {"type": "ref", "entity": "DentistProfile", "where": {"active": true}, "required": true}, "startsAt": {
+        "type": "datetime",
+        "required": true
+      }},
+      "pre": {"where": [{"test": {"$input.startsAt": {"gt": "$now"}}, "message": "That time has already passed"}]},
+      "steps": [
+        {"find": "Treatment", "id": "$input.treatment", "as": "treatment"},
+        {"assert": {"$treatment.active": true}, "message": "That treatment is not available"},
+        {"find": "DentistProfile", "id": "$input.dentist", "as": "dentist"},
+        {"assert": {"$dentist.active": true}, "message": "That dentist is not available"},
+        {"find": "PatientProfile", "where": {"user": "$actor.id"}, "as": "pat"},
+        {"use": "placeBooking", "with": {"via": "ONLINE"}}
+      ],
+      "returns": {"id": "$appt.id", "message": "You're booked. See you then."},
+      "implements": ["R1", "R3", "R4", "R9", "R17", "R18", "R19"]
+    },
+    {
+      "name": "bookForPatient",
+      "label": "Book for a patient",
+      "roles": "RECEPTIONIST",
+      "input": {"treatment": {"type": "ref", "entity": "Treatment", "where": {"active": true}, "required": true}, "dentist": {"type": "ref", "entity": "DentistProfile", "where": {"active": true}, "required": true}, "startsAt": {"type": "datetime", "required": true}, "bookedVia": {"type": "enum", "values": ["PHONE", "WALK_IN"], "required": true, "default": "PHONE"}, "patient": {"type": "ref", "entity": "PatientProfile", "label": "Existing patient"}, "newName": {"type": "string", "max": 120, "label": "New patient: full name"}, "newPhone": {"type": "string", "max": 40, "label": "New patient: phone"}, "newEmail": {
+        "type": "string",
+        "max": 160,
+        "label": "New patient: email (optional)"
+      }},
+      "pre": {"where": [
+        {"test": {"$input.startsAt": {"gt": "$now"}}, "message": "That time has already passed"},
+        {
+          "test": {"any": [
+            {"$input.patient": {"isNull": false}},
+            {"all": [{"$input.newName": {"isNull": false}}, {"$input.newPhone": {"isNull": false}}]}
+          ]},
+          "message": "Pick a patient, or give a new patient's name and phone"
+        }
+      ]},
+      "steps": [
+        {"find": "Treatment", "id": "$input.treatment", "as": "treatment"},
+        {"assert": {"$treatment.active": true}, "message": "That treatment is not available"},
+        {"find": "DentistProfile", "id": "$input.dentist", "as": "dentist"},
+        {"assert": {"$dentist.active": true}, "message": "That dentist is not available"},
+        {
+          "if": {"$input.patient": {"isNull": false}},
+          "then": [
+            {"find": "PatientProfile", "id": "$input.patient", "as": "pat"},
+            {"if": {"$input.bookedVia": "WALK_IN"}, "then": [{"use": "placeBooking", "with": {"via": "WALK_IN"}}], "else": [{"use": "placeBooking", "with": {"via": "PHONE"}}]}
+          ],
+          "else": [
+            {
+              "create": "PatientProfile",
+              "data": {"name": "$input.newName", "phone": "$input.newPhone", "email": "$input.newEmail"},
+              "as": "pat"
+            },
+            {"if": {"$input.bookedVia": "WALK_IN"}, "then": [{"use": "placeBooking", "with": {"via": "WALK_IN"}}], "else": [{"use": "placeBooking", "with": {"via": "PHONE"}}]}
+          ]
+        }
+      ],
+      "returns": {"message": "Appointment booked."},
+      "implements": ["R11", "R19", "R3", "R4", "R17", "R18"]
+    },
+    {
+      "name": "writeVisitNotes",
+      "label": "Visit notes",
+      "subject": "Appointment",
+      "roles": "DENTIST",
+      "when": ["IN_TREATMENT", "COMPLETED"],
+      "input": {"notes": {"type": "text", "required": true, "max": 10000, "label": "Visit notes"}},
+      "pre": {"where": [
+        {"test": {"$row.dentist.user": "$actor.id"}, "message": "Only the appointment's own dentist can write notes", "status": 403}
+      ]},
+      "steps": [{"set": {"visitNotes": "$input.notes"}}],
+      "ui": {"successToast": "Notes saved."},
+      "implements": ["R7"]
+    }
+  ],
+  "fragments": {"placeBooking": {
+    "params": {"via": {"doc": "ONLINE, PHONE or WALK_IN"}},
+    "steps": [
+      {"update": "DentistProfile", "where": {"id": "$dentist.id"}, "set": {"lastBookingAt": "$now"}, "require": true, "message": "Dentist not available"},
+      {
+        "find": "Appointment",
+        "where": {"dentist": "$dentist.id", "state": {"nin": ["CANCELLED", "NO_SHOW"]}, "startsAt": {"lt": {"shift": ["$input.startsAt", {"minutes": "$treatment.durationMinutes"}]}}, "endsAt": {
+          "gt": "$input.startsAt"
+        }},
+        "as": "clash",
+        "require": false
+      },
+      {"assert": {"$clash": {"isNull": true}}, "message": "That slot has just been taken. Please pick another time."},
+      {"create": "Appointment", "as": "appt", "data": {
+        "patient": "$pat.id",
+        "dentist": "$dentist.id",
+        "treatment": "$treatment.id",
+        "startsAt": "$input.startsAt",
+        "endsAt": {"shift": ["$input.startsAt", {"minutes": "$treatment.durationMinutes"}]},
+        "price": "$treatment.price",
+        "bookedVia": "{@via}"
+      }},
+      {"notify": {
+        "to": "$dentist.user",
+        "title": "New booking: {$pat.name} on {datetime:$input.startsAt}",
+        "kind": "bookings"
+      }},
+      {"if": {"$pat.user": {"isNull": false}}, "then": [
+        {"notify": {
+          "to": "$pat.user",
+          "title": "Booking confirmed with {$dentist.name} on {datetime:$input.startsAt}",
+          "kind": "bookings"
+        }}
+      ]}
+    ]
+  }}
+}

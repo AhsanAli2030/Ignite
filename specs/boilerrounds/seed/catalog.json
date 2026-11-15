@@ -1,0 +1,123 @@
+{
+  "Engineer": [
+    {"user": "davemensah@boilerrounds.dev", "name": "Dave Mensah", "phone": "+447700910000", "qualifications": ["seasonal", "accessible"], "active": false, "id": "seed-engineer-1"},
+    {"user": "yasmingrant@boilerrounds.dev", "name": "Yasmin Grant", "phone": "+447700910037", "qualifications": ["new, popular", "family friendly"], "id": "seed-engineer-2"},
+    {"user": "ethanturner@boilerrounds.dev", "name": "Ethan Turner", "phone": "+447700910074", "qualifications": ["seasonal", "eco"], "id": "seed-engineer-3"},
+    {"user": "tomasmurphy@boilerrounds.dev", "name": "Tomás Murphy", "phone": "+447700910111", "qualifications": ["family friendly", "limited"], "active": true, "id": "seed-engineer-4"},
+    {"user": "tomasfischer@boilerrounds.dev", "name": "Tomás Fischer", "phone": "+447700910148", "qualifications": ["new, popular", "seasonal"], "id": "seed-engineer-5"},
+    {"user": "theodoyle@boilerrounds.dev", "name": "Theo Doyle", "phone": "+447700910185", "qualifications": ["seasonal", "eco"], "active": true, "id": "seed-engineer-6"},
+    {"user": "ameliadoyle@boilerrounds.dev", "name": "Amelia Doyle", "phone": "+447700910222", "qualifications": ["new, popular", "seasonal"], "id": "seed-engineer-7"},
+    {"user": "leilarahman@boilerrounds.dev", "name": "Leila Rahman", "phone": "+447700910259", "qualifications": ["accessible", "limited"], "active": false, "id": "seed-engineer-8"}
+  ],
+  "Customer": [
+    {"name": "Callum Quinn", "phone": "+447700910000", "address": "79 Orchard Close", "postcode": "EH9 1XY", "id": "seed-customer-1"},
+    {"name": "Sana Lindqvist", "phone": "+447700910037", "address": "11 Riverside Drive", "postcode": "CF19 6HQ", "id": "seed-customer-2"},
+    {"name": "Aisha Romero", "phone": "+447700910074", "address": "170 Queens Road", "postcode": "M8 5DF", "id": "seed-customer-3"},
+    {"name": "Lena Fischer", "phone": "+447700910111", "address": "14 Victoria Avenue", "postcode": "CF16 1DF", "id": "seed-customer-4"},
+    {"name": "Fatima Shah", "phone": "+447700910148", "address": "12 Harbour Street", "postcode": "CF4 5XY", "id": "seed-customer-5"},
+    {"name": "Mei Baker", "phone": "+447700910185", "address": "143 Castle Hill", "postcode": "LS5 3DF", "id": "seed-customer-6"}
+  ],
+  "Boiler": [
+    {"customer": "seed-customer-5", "make": "Worcester Bosch", "model": "Greenstar 4000", "id": "seed-boiler-1"},
+    {"customer": "seed-customer-4", "make": "Vaillant", "model": "ecoTEC Plus 832", "id": "seed-boiler-2"},
+    {"customer": "seed-customer-6", "make": "Baxi", "model": "Duotec 28 Combi", "id": "seed-boiler-3"},
+    {"customer": "seed-customer-4", "make": "Ideal", "model": "Logic Max Combi C30", "id": "seed-boiler-4"},
+    {"customer": "seed-customer-5", "make": "Viessmann", "model": "Vitodens 100-W", "id": "seed-boiler-5"},
+    {"customer": "seed-customer-1", "make": "Glow-worm", "model": "Ultimate3 30c", "id": "seed-boiler-6"},
+    {"customer": "seed-customer-2", "make": "Potterton", "model": "Promax 24 HE", "id": "seed-boiler-7"},
+    {"customer": "seed-customer-5", "make": "Main", "model": "Eco Elite 25", "id": "seed-boiler-8"},
+    {"customer": "seed-customer-1", "make": "Alpha", "model": "E-Tec 33", "id": "seed-boiler-9"},
+    {"customer": "seed-customer-1", "make": "Ariston", "model": "Clas One 30", "id": "seed-boiler-10"},
+    {"customer": "seed-customer-4", "make": "Intergas", "model": "Eco RF 24", "id": "seed-boiler-11"},
+    {"customer": "seed-customer-3", "make": "Remeha", "model": "Avanta 28c", "id": "seed-boiler-12"},
+    {"customer": "seed-customer-6", "make": "Vokera", "model": "Compact 29c", "id": "seed-boiler-13"},
+    {"customer": "seed-customer-6", "make": "Biasi", "model": "Parva 27", "id": "seed-boiler-14"}
+  ],
+  "Job": [
+    {"customer": "seed-customer-6", "engineer": "seed-engineer-8", "start": "now+2d@15:00", "end": "now+2d@15:30", "price": 13050, "boiler": "seed-boiler-13", "reminderCreated": false, "state": "UNASSIGNED", "id": "seed-job-1"},
+    {"customer": "seed-customer-3", "engineer": "seed-engineer-2", "jobType": "ANNUAL_SERVICE", "start": "now+0d@15:15", "end": "now+0d@15:45", "boiler": "seed-boiler-8", "state": "SCHEDULED", "id": "seed-job-2"},
+    {"customer": "seed-customer-1", "engineer": "seed-engineer-1", "start": "now+0d@15:15", "end": "now+0d@16:15", "price": 20199, "previousJob": "seed-job-1", "boiler": "seed-boiler-2", "state": "EN_ROUTE", "id": "seed-job-3"},
+    {"customer": "seed-customer-3", "engineer": "seed-engineer-4", "start": "now+0d@17:45", "end": "now+0d@19:15", "previousJob": "seed-job-2", "boiler": "seed-boiler-7", "state": "IN_PROGRESS", "id": "seed-job-4"},
+    {"customer": "seed-customer-6", "engineer": "seed-engineer-1", "jobType": "BREAKDOWN", "start": "now+0d@10:00", "end": "now+0d@10:45", "price": 15399, "previousJob": "seed-job-4", "boiler": "seed-boiler-2", "reminderCreated": false, "state": "AWAITING_SIGNOFF", "id": "seed-job-5"},
+    {"customer": "seed-customer-2", "engineer": "seed-engineer-6", "start": "now+0d@17:30", "end": "now+0d@18:15", "price": 15550, "boiler": "seed-boiler-1", "state": "NO_ACCESS", "id": "seed-job-6"},
+    {"customer": "seed-customer-2", "engineer": "seed-engineer-1", "start": "now+0d@11:00", "end": "now+0d@11:45", "price": 15899, "previousJob": "seed-job-2", "boiler": "seed-boiler-6", "state": "UNSAFE_CAPPED_OFF", "id": "seed-job-7"},
+    {"customer": "seed-customer-3", "engineer": "seed-engineer-2", "jobType": "BREAKDOWN", "start": "now+8d@12:30", "end": "now+8d@13:15", "state": "UNASSIGNED", "id": "seed-job-8"},
+    {"customer": "seed-customer-6", "engineer": "seed-engineer-3", "start": "now+0d@15:15", "end": "now+0d@16:15", "price": 10650, "previousJob": "seed-job-5", "boiler": "seed-boiler-3", "reminderCreated": false, "state": "SCHEDULED", "id": "seed-job-9"},
+    {"customer": "seed-customer-3", "engineer": "seed-engineer-5", "jobType": "INSTALLATION_CHECK", "start": "now+0d@12:15", "end": "now+0d@13:15", "price": 8199, "previousJob": "seed-job-5", "boiler": "seed-boiler-13", "reminderCreated": false, "state": "EN_ROUTE", "id": "seed-job-10"},
+    {"customer": "seed-customer-1", "engineer": "seed-engineer-1", "jobType": "ANNUAL_SERVICE", "start": "now-5d@17:30", "end": "now-5d@18:15", "price": 2000, "boiler": "seed-boiler-11", "completedAt": "now-56d@16:30", "reminderCreated": false, "state": "COMPLETED", "id": "seed-job-11"},
+    {"customer": "seed-customer-4", "engineer": "seed-engineer-7", "jobType": "BREAKDOWN", "start": "now+5d@18:30", "end": "now+5d@19:15", "price": 2000, "boiler": "seed-boiler-11", "reminderCreated": true, "state": "CANCELLED", "id": "seed-job-12"},
+    {"customer": "seed-customer-3", "engineer": "seed-engineer-1", "jobType": "REPAIR", "start": "now+1d@14:45", "end": "now+1d@15:30", "price": 14300, "previousJob": "seed-job-12", "boiler": "seed-boiler-9", "state": "UNASSIGNED", "id": "seed-job-13"},
+    {"customer": "seed-customer-3", "start": "now+4d@09:15", "end": "now+4d@10:15", "price": 21450, "boiler": "seed-boiler-2", "state": "UNASSIGNED", "id": "seed-job-14"}
+  ],
+  "JobSheet": [
+    {"job": "seed-job-5", "workDone": "Annual service completed: cleaned heat exchanger, checked flue seals and tested gas pressure. All readings within range.", "partsUsed": ["best value", "family friendly"], "safetyCheckPassed": false, "photos": ["/demo/photo/boilerrounds-JobSheet-photos-1-1.svg"], "outcome": "NO_ACCESS", "id": "seed-job-sheet-1"},
+    {"job": "seed-job-14", "workDone": "Replaced faulty diverter valve and refilled system pressure to 1.4 bar. Boiler running normally.", "partsUsed": ["staff pick", "accessible"], "photos": ["/demo/photo/boilerrounds-JobSheet-photos-2-1.svg"], "id": "seed-job-sheet-2"},
+    {
+      "job": "seed-job-8",
+      "workDone": "Bled all radiators and checked condensate pipe. Customer advised to monitor pressure over the next week.",
+      "partsUsed": ["accessible", "best value"],
+      "safetyCheckPassed": false,
+      "photos": ["/demo/photo/boilerrounds-JobSheet-photos-3-1.svg", "/demo/photo/boilerrounds-JobSheet-photos-3-2.svg", "/demo/photo/boilerrounds-JobSheet-photos-3-3.svg"],
+      "id": "seed-job-sheet-3"
+    },
+    {"job": "seed-job-5", "workDone": "Fitted new ignition electrode after intermittent lockouts. Tested several firing cycles without fault.", "partsUsed": ["seasonal", "accessible"], "photos": ["/demo/photo/boilerrounds-JobSheet-photos-4-1.svg"], "outcome": "UNSAFE_CAPPED_OFF", "id": "seed-job-sheet-4"},
+    {
+      "job": "seed-job-6",
+      "workDone": "Power flushed heating circuit and added inhibitor. Radiators now heating evenly top and bottom.",
+      "partsUsed": ["staff pick", "family friendly"],
+      "photos": ["/demo/photo/boilerrounds-JobSheet-photos-5-1.svg", "/demo/photo/boilerrounds-JobSheet-photos-5-2.svg"],
+      "outcome": "COMPLETED",
+      "id": "seed-job-sheet-5"
+    },
+    {
+      "job": "seed-job-10",
+      "workDone": "Replaced failed circulation pump and checked for leaks. Flow temperature is now stable.",
+      "partsUsed": ["best value", "limited"],
+      "safetyCheckPassed": false,
+      "photos": ["/demo/photo/boilerrounds-JobSheet-photos-6-1.svg", "/demo/photo/boilerrounds-JobSheet-photos-6-2.svg"],
+      "outcome": "COMPLETED",
+      "id": "seed-job-sheet-6"
+    },
+    {
+      "job": "seed-job-11",
+      "workDone": "Cleared blocked condensate trap in the kitchen cupboard. Boiler restarted and ran without fault.",
+      "partsUsed": ["accessible", "seasonal"],
+      "photos": ["/demo/photo/boilerrounds-JobSheet-photos-7-1.svg", "/demo/photo/boilerrounds-JobSheet-photos-7-2.svg", "/demo/photo/boilerrounds-JobSheet-photos-7-3.svg"],
+      "outcome": "UNSAFE_CAPPED_OFF",
+      "id": "seed-job-sheet-7"
+    },
+    {
+      "job": "seed-job-2",
+      "workDone": "Installation check carried out on new combi. Flue, gas tightness and controls all checked and satisfactory.",
+      "partsUsed": ["accessible", "staff pick"],
+      "safetyCheckPassed": true,
+      "photos": ["/demo/photo/boilerrounds-JobSheet-photos-8-1.svg", "/demo/photo/boilerrounds-JobSheet-photos-8-2.svg", "/demo/photo/boilerrounds-JobSheet-photos-8-3.svg"],
+      "id": "seed-job-sheet-8"
+    },
+    {"job": "seed-job-9", "workDone": "Replaced expansion vessel and re-pressurised system. No leaks found after a final test.", "partsUsed": ["staff pick", "accessible"], "photos": ["/demo/photo/boilerrounds-JobSheet-photos-9-1.svg"], "id": "seed-job-sheet-9"},
+    {"job": "seed-job-4", "workDone": "Serviced boiler and replaced worn pressure relief valve. Flue gas analysis recorded in the notes.", "partsUsed": ["seasonal", "staff pick"], "safetyCheckPassed": true, "photos": ["/demo/photo/boilerrounds-JobSheet-photos-10-1.svg"], "outcome": "COMPLETED", "id": "seed-job-sheet-10"},
+    {
+      "job": "seed-job-7",
+      "workDone": "Called out for no hot water. Found a seized three-port valve, replaced it and tested hot water output.",
+      "partsUsed": ["best value", "new, popular"],
+      "safetyCheckPassed": false,
+      "photos": ["/demo/photo/boilerrounds-JobSheet-photos-11-1.svg", "/demo/photo/boilerrounds-JobSheet-photos-11-2.svg"],
+      "id": "seed-job-sheet-11"
+    },
+    {"job": "seed-job-10", "workDone": "No one home on arrival. Knocked and phoned twice, then left a card through the door.", "partsUsed": ["accessible", "staff pick"], "photos": ["/demo/photo/boilerrounds-JobSheet-photos-12-1.svg"], "outcome": "UNSAFE_CAPPED_OFF", "id": "seed-job-sheet-12"},
+    {
+      "job": "seed-job-8",
+      "workDone": "Gas escape found at the burner joint. Boiler capped off and customer shown the warning notice.",
+      "partsUsed": ["eco", "new, popular"],
+      "photos": ["/demo/photo/boilerrounds-JobSheet-photos-13-1.svg", "/demo/photo/boilerrounds-JobSheet-photos-13-2.svg", "/demo/photo/boilerrounds-JobSheet-photos-13-3.svg"],
+      "id": "seed-job-sheet-13"
+    },
+    {
+      "job": "seed-job-8",
+      "workDone": "Reset the boiler after a low-pressure fault, topped up the system and checked the filling loop for drips.",
+      "partsUsed": ["new, popular", "eco"],
+      "photos": ["/demo/photo/boilerrounds-JobSheet-photos-14-1.svg", "/demo/photo/boilerrounds-JobSheet-photos-14-2.svg"],
+      "id": "seed-job-sheet-14"
+    }
+  ]
+}

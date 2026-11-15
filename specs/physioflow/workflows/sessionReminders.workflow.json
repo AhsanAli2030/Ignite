@@ -1,0 +1,16 @@
+{"kind": "schedule", "name": "sessionReminders", "every": "day at 09:00", "steps": [
+  {
+    "forEach": {"entity": "Appointment", "where": {"state": ["BOOKED"], "startsAt": {"gte": "$now"}}, "orderBy": "startsAt:asc", "limit": 1000},
+    "as": "a",
+    "do": [
+      {"if": {"$a.startsAt": {"lte": {"shift": ["$now", "P1D"]}}}, "then": [
+        {"notify": {
+          "to": "$a.patient.user",
+          "title": "Reminder: your session is on {datetime:$a.startsAt}",
+          "link": "myAppointments",
+          "kind": "reminders"
+        }}
+      ]}
+    ]
+  }
+]}

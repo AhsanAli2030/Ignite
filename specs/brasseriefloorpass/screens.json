@@ -1,0 +1,1026 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Brasserie Floor Pass",
+      "kind": "home",
+      "about": "Public front door of the brasserie: warm hero with a Book a table call to action, tonight's opening hours, a taste of the menu (available dishes by category) and a link to scan-free menu browsing"
+    },
+    {
+      "id": "book-table",
+      "surface": "site",
+      "path": "/book",
+      "title": "Book a table",
+      "kind": "form",
+      "entity": "Reservation",
+      "about": "Guest clicks an online-bookable table on the floor plan (too-small and already-taken tables are marked), enters date, time, party size, name, phone and notes, and books through the Book a table procedure; a confirmation shows table and time.",
+      "lead": "Pick your table on the floor plan, choose your time and party size, and you are confirmed straight away",
+      "custom": true
+    },
+    {
+      "id": "menu",
+      "surface": "site",
+      "path": "/menu",
+      "title": "Menu",
+      "kind": "list",
+      "entity": "MenuItem",
+      "about": "Guest menu reached by scanning a table's QR code (?table=): available dishes grouped by starter, main, side, dessert, wine, beer and soft drink with photo, description, price and allergens; says which table you are at.",
+      "lead": "What the kitchen is serving tonight",
+      "empty": "The menu is being updated. Please ask your server.",
+      "custom": true
+    },
+    {
+      "id": "menu-dish",
+      "surface": "site",
+      "path": "/menu/[id]",
+      "title": "Dish",
+      "kind": "record",
+      "entity": "MenuItem",
+      "about": "One dish: large photo, description, price, category and allergens",
+      "lead": "Everything about this dish, including allergens"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for guests and staff with one-click demo accounts for Marc, Sofia, Dev and Priya, on a brasserie photo panel"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create an account",
+      "kind": "auth",
+      "about": "Guests register with name, email and password so they can book and manage reservations"
+    },
+    {
+      "id": "my-day",
+      "surface": "me",
+      "path": "/me",
+      "title": "Today",
+      "kind": "dashboard",
+      "about": "Role-aware home for any signed-in person: a guest sees their next booking and a Book a table shortcut; floor staff see tonight's bookings count and tickets ready to serve; kitchen sees tickets waiting by state; owner sees covers and open tickets with a link to the full dashboard",
+      "custom": true
+    },
+    {
+      "id": "my-bookings",
+      "surface": "me",
+      "path": "/me/bookings",
+      "title": "My bookings",
+      "roles": "GUEST",
+      "kind": "list",
+      "entity": "Reservation",
+      "about": "The guest's own reservations with date, table, party size and status; cancel an upcoming one",
+      "lead": "Your tables at the brasserie, past and upcoming",
+      "empty": "You have not booked yet. Pick a table on the floor plan to get started."
+    },
+    {
+      "id": "my-booking",
+      "surface": "me",
+      "path": "/me/bookings/[id]",
+      "title": "Booking",
+      "roles": "GUEST",
+      "kind": "record",
+      "entity": "Reservation",
+      "about": "One of the guest's bookings with table, time, party and status timeline, and a Cancel booking action while it is still confirmed",
+      "lead": "Your table, time and party details"
+    },
+    {
+      "id": "me-inbox",
+      "surface": "me",
+      "path": "/me/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "The person's notifications: booking confirmations and cancellations for guests; ready tickets, slow tickets and online bookings for staff"
+    },
+    {
+      "id": "profile",
+      "surface": "me",
+      "path": "/me/profile",
+      "title": "Profile",
+      "kind": "settings",
+      "entity": "Guest",
+      "about": "Edit name, phone, email and password, and switch light or dark mode",
+      "lead": "Your name, phone and sign-in details"
+    },
+    {
+      "id": "dashboard",
+      "surface": "floor",
+      "path": "/floor",
+      "title": "Tonight",
+      "roles": "ADMIN|OWNER",
+      "kind": "dashboard",
+      "about": "Owner's view of tonight: KPI cards for covers booked, reservations by status, open kitchen tickets and slow tickets over 20 minutes; a donut of tonight's sales by category (Food, Wine, Beer, Desserts, Other drinks) from non-cancelled ticket items quantity times unit price; next arrivals list",
+      "custom": true
+    },
+    {
+      "id": "floor-now",
+      "surface": "floor",
+      "path": "/floor/now",
+      "title": "Floor now",
+      "roles": "ADMIN|OWNER|FLOOR_STAFF",
+      "kind": "dashboard",
+      "entity": "Table",
+      "about": "Live floor plan matching the room: each table drawn at its position and size, coloured free, booked soon, seated, or food ready; click a table to see its reservation, seat guests, complete, take an order or serve a ready ticket",
+      "custom": true
+    },
+    {
+      "id": "timeline",
+      "surface": "floor",
+      "path": "/floor/timeline",
+      "title": "Evening timeline",
+      "roles": "ADMIN|OWNER|FLOOR_STAFF",
+      "kind": "dashboard",
+      "entity": "Reservation",
+      "about": "One row per table across the evening with bookings as time blocks; drag a block to another table row or time to rebook through the Move booking procedure; refused with a message if it overlaps or the party exceeds seats; click a block to open the reservation",
+      "custom": true
+    },
+    {
+      "id": "reservations",
+      "surface": "floor",
+      "path": "/floor/reservations",
+      "title": "Reservations",
+      "roles": "ADMIN|OWNER|FLOOR_STAFF",
+      "kind": "list",
+      "entity": "Reservation",
+      "about": "All reservations: filter by status, source and date, search by guest, phone or reference, open one, seat, mark no-show or cancel",
+      "lead": "Every booking, newest evening first",
+      "empty": "No reservations yet. Add one when a guest phones or walks in."
+    },
+    {
+      "id": "reservation",
+      "surface": "floor",
+      "path": "/floor/reservations/[id]",
+      "title": "Reservation",
+      "roles": "ADMIN|OWNER|FLOOR_STAFF",
+      "kind": "record",
+      "entity": "Reservation",
+      "about": "One reservation with guest contact, table, time, source, notes, workflow actions (seat, complete, no-show, cancel, move) and its timeline, plus its kitchen tickets",
+      "lead": "Guest, table, time and where the booking stands"
+    },
+    {
+      "id": "reservation-new",
+      "surface": "floor",
+      "path": "/floor/reservations/new",
+      "title": "New reservation",
+      "roles": "ADMIN|OWNER|FLOOR_STAFF",
+      "kind": "form",
+      "entity": "Reservation",
+      "about": "Staff create a booking: table, guest name and phone, party size, time, duration, source and notes; refused on overlap or too many guests",
+      "lead": "Take a phone booking or seat a walk-in"
+    },
+    {
+      "id": "floor-editor",
+      "surface": "floor",
+      "path": "/floor/plan",
+      "title": "Floor plan editor",
+      "roles": "ADMIN|OWNER",
+      "kind": "form",
+      "entity": "Table",
+      "about": "Canvas where the owner drags tables to move them, resizes them, adds a table, sets seats and whether it is bookable online, deletes one, and saves positions",
+      "lead": "Drag and resize tables until the plan matches the room",
+      "custom": true
+    },
+    {
+      "id": "tables",
+      "surface": "floor",
+      "path": "/floor/tables",
+      "title": "Tables",
+      "roles": "ADMIN|OWNER|FLOOR_STAFF",
+      "kind": "list",
+      "entity": "Table",
+      "about": "Every table with seats and online-bookable flag; search by name and open one",
+      "lead": "All 30 tables with seats and online booking",
+      "empty": "No tables yet. Open the floor plan editor to lay out the room."
+    },
+    {
+      "id": "table",
+      "surface": "floor",
+      "path": "/floor/tables/[id]",
+      "title": "Table",
+      "roles": "ADMIN|OWNER|FLOOR_STAFF",
+      "kind": "record",
+      "entity": "Table",
+      "about": "One table with seats, plan position and size, online flag, and an edit action for owner",
+      "lead": "Seats, position on the plan and tonight's bookings"
+    },
+    {
+      "id": "table-qr",
+      "surface": "floor",
+      "path": "/floor/qr",
+      "title": "Table QR codes",
+      "roles": "ADMIN|OWNER",
+      "kind": "list",
+      "entity": "Table",
+      "about": "Grid of printable cards, one per table, each with a QR code linking to the guest menu for that table and the table name, with a Print all button",
+      "lead": "Print one code per table; scanning it opens that table's menu",
+      "empty": "Add tables first, then print their QR codes here.",
+      "custom": true
+    },
+    {
+      "id": "take-order",
+      "surface": "floor",
+      "path": "/floor/orders/new",
+      "title": "Take order",
+      "roles": "ADMIN|OWNER|FLOOR_STAFF",
+      "kind": "form",
+      "entity": "Ticket",
+      "about": "Floor staff pick a table with a seated reservation, add available dishes with quantity and a note each, add kitchen notes, and send one ticket through the Send order procedure",
+      "lead": "Pick a seated table, add dishes and send one ticket to the kitchen",
+      "custom": true
+    },
+    {
+      "id": "kitchen-board",
+      "surface": "floor",
+      "path": "/floor/kitchen",
+      "title": "Kitchen tickets",
+      "kind": "dashboard",
+      "entity": "Ticket",
+      "about": "Board with New, Cooking and Ready columns; cooks drag a ticket across columns (floor staff and owner can mark Ready tickets served); each ticket shows table, dishes with quantities and notes and a live count-up timer since ordered, turning red past 20 minutes",
+      "custom": true
+    },
+    {
+      "id": "tickets",
+      "surface": "floor",
+      "path": "/floor/tickets",
+      "title": "All tickets",
+      "roles": "ADMIN|OWNER|FLOOR_STAFF|KITCHEN",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "All kitchen tickets with table, ordered time, status and times; filter by status, search by reference or table, open one",
+      "lead": "Every kitchen ticket with its status",
+      "empty": "No tickets yet. They appear once floor staff send an order."
+    },
+    {
+      "id": "ticket",
+      "surface": "floor",
+      "path": "/floor/tickets/[id]",
+      "title": "Ticket",
+      "roles": "ADMIN|OWNER|FLOOR_STAFF|KITCHEN",
+      "kind": "record",
+      "entity": "Ticket",
+      "about": "One ticket with table, notes, ordered/ready/served times, its dishes, workflow actions (start cooking, ready, served), an Add dish action and timeline",
+      "lead": "The table's order and how far the kitchen has got"
+    },
+    {
+      "id": "ticket-items",
+      "surface": "floor",
+      "path": "/floor/dishes",
+      "title": "Ordered dishes",
+      "roles": "ADMIN|OWNER|FLOOR_STAFF",
+      "kind": "list",
+      "entity": "TicketItem",
+      "about": "Dishes on tickets with quantity, note, unit price, line total and status; filter by status, cancel a dish ordered by mistake with a reason",
+      "lead": "Every dish sent to the kitchen tonight and since",
+      "empty": "No dishes ordered yet."
+    },
+    {
+      "id": "ticket-item",
+      "surface": "floor",
+      "path": "/floor/dishes/[id]",
+      "title": "Ordered dish",
+      "roles": "ADMIN|OWNER|FLOOR_STAFF",
+      "kind": "record",
+      "entity": "TicketItem",
+      "about": "A single ordered dish with ticket, quantity, note, price at order, line total and status, with the Cancel dish action asking for a reason",
+      "lead": "One dish on a ticket"
+    },
+    {
+      "id": "menu-manage",
+      "surface": "floor",
+      "path": "/floor/menu",
+      "title": "Menu items",
+      "roles": "ADMIN|OWNER",
+      "kind": "list",
+      "entity": "MenuItem",
+      "about": "All dishes with photo, category, price and availability; filter by category and availability, search by name",
+      "lead": "Everything on the menu and what is available tonight",
+      "empty": "The menu is empty. Add your first dish."
+    },
+    {
+      "id": "menu-item-new",
+      "surface": "floor",
+      "path": "/floor/menu/new",
+      "title": "New dish",
+      "roles": "ADMIN|OWNER",
+      "kind": "form",
+      "entity": "MenuItem",
+      "about": "Create a dish: name, description, category, price, photo, allergens and availability tonight",
+      "lead": "Add a dish or drink to the menu"
+    },
+    {
+      "id": "menu-item",
+      "surface": "floor",
+      "path": "/floor/menu/[id]",
+      "title": "{$page.menuItem.name}",
+      "roles": "ADMIN|OWNER",
+      "kind": "record",
+      "entity": "MenuItem",
+      "about": "One dish with all its details, edit form and an availability switch",
+      "lead": "Edit this dish or mark it unavailable"
+    },
+    {
+      "id": "reports",
+      "surface": "floor",
+      "path": "/floor/reports",
+      "title": "Weekly floor summary",
+      "roles": "ADMIN|OWNER",
+      "kind": "dashboard",
+      "about": "Past seven days: covers per night chart, no-shows count and rate, and average ticket time from ordered to ready, computed from reservations and tickets",
+      "custom": true
+    },
+    {
+      "id": "floor-inbox",
+      "surface": "floor",
+      "path": "/floor/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Staff notifications: ticket ready, tickets waiting over 20 minutes, online bookings and cancellations"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "me": {
+      "layout": "account",
+      "access": "ADMIN|OWNER|FLOOR_STAFF|KITCHEN|GUEST",
+      "basePath": "/me",
+      "home": "my-day",
+      "menu": "me"
+    },
+    "floor": {
+      "layout": "console",
+      "access": "ADMIN|OWNER|FLOOR_STAFF|KITCHEN",
+      "basePath": "/floor",
+      "home": "dashboard",
+      "menu": "floor"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Book a table",
+        "page": "book-table"
+      },
+      {
+        "label": "Menu",
+        "page": "menu"
+      }
+    ],
+    "notifications": {
+      "roles": "ADMIN|OWNER|FLOOR_STAFF|KITCHEN|GUEST",
+      "page": "me-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "GUEST": [
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Book a table",
+            "page": "book-table",
+            "icon": "Armchair"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Tonight",
+            "page": "dashboard",
+            "icon": "ChartPie"
+          },
+          {
+            "label": "Floor plan",
+            "page": "floor-editor",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Menu items",
+            "page": "menu-manage",
+            "icon": "BookOpen"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Tonight",
+            "page": "dashboard",
+            "icon": "ChartPie"
+          },
+          {
+            "label": "Reservations",
+            "page": "reservations",
+            "icon": "BookMarked"
+          }
+        ],
+        "FLOOR_STAFF": [
+          {
+            "label": "Floor now",
+            "page": "floor-now",
+            "icon": "Utensils"
+          },
+          {
+            "label": "Timeline",
+            "page": "timeline",
+            "icon": "GanttChart"
+          },
+          {
+            "label": "Take order",
+            "page": "take-order",
+            "icon": "NotebookPen"
+          }
+        ],
+        "KITCHEN": [
+          {
+            "label": "Kitchen tickets",
+            "page": "kitchen-board",
+            "icon": "ChefHat"
+          },
+          {
+            "label": "All tickets",
+            "page": "tickets",
+            "icon": "Receipt"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Brasserie Floor Pass",
+    "about": "A classic Parisian-style brasserie. Book your table, browse tonight's menu.",
+    "columns": [
+      {
+        "title": "Visit",
+        "links": [
+          {
+            "label": "Book a table",
+            "page": "book-table"
+          },
+          {
+            "label": "Menu",
+            "page": "menu"
+          }
+        ]
+      },
+      {
+        "title": "Account",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Create account",
+            "page": "join"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "me": [
+      {
+        "label": "My brasserie",
+        "items": [
+          {
+            "label": "Today",
+            "page": "my-day",
+            "icon": "Sun"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "CalendarHeart",
+            "roles": "GUEST"
+          },
+          {
+            "label": "Book a table",
+            "page": "book-table",
+            "icon": "Armchair",
+            "roles": "GUEST"
+          },
+          {
+            "label": "Notifications",
+            "page": "me-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ],
+    "floor": [
+      {
+        "label": "Service",
+        "items": [
+          {
+            "label": "Tonight",
+            "page": "dashboard",
+            "icon": "ChartPie",
+            "roles": "ADMIN|OWNER"
+          },
+          {
+            "label": "Floor now",
+            "page": "floor-now",
+            "icon": "Utensils",
+            "roles": "ADMIN|OWNER|FLOOR_STAFF"
+          },
+          {
+            "label": "Evening timeline",
+            "page": "timeline",
+            "icon": "GanttChart",
+            "roles": "ADMIN|OWNER|FLOOR_STAFF"
+          },
+          {
+            "label": "Reservations",
+            "page": "reservations",
+            "icon": "BookMarked",
+            "roles": "ADMIN|OWNER|FLOOR_STAFF",
+            "badge": {
+              "entity": "Reservation",
+              "states": [
+                "CONFIRMED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Kitchen",
+        "items": [
+          {
+            "label": "Take order",
+            "page": "take-order",
+            "icon": "NotebookPen",
+            "roles": "ADMIN|OWNER|FLOOR_STAFF"
+          },
+          {
+            "label": "Kitchen tickets",
+            "page": "kitchen-board",
+            "icon": "ChefHat",
+            "badge": {
+              "entity": "Ticket",
+              "states": [
+                "NEW",
+                "READY"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Room and menu",
+        "items": [
+          {
+            "label": "Floor plan editor",
+            "page": "floor-editor",
+            "icon": "LayoutGrid",
+            "roles": "ADMIN|OWNER"
+          },
+          {
+            "label": "Table QR codes",
+            "page": "table-qr",
+            "icon": "QrCode",
+            "roles": "ADMIN|OWNER"
+          },
+          {
+            "label": "Menu items",
+            "page": "menu-manage",
+            "icon": "BookOpen",
+            "roles": "ADMIN|OWNER"
+          }
+        ]
+      },
+      {
+        "label": "Insight",
+        "items": [
+          {
+            "label": "Weekly summary",
+            "page": "reports",
+            "icon": "TrendingUp",
+            "roles": "ADMIN|OWNER"
+          },
+          {
+            "label": "Notifications",
+            "page": "floor-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Table": {
+        "name": "Table",
+        "plural": "Tables",
+        "icon": "Table2"
+      },
+      "Guest": {
+        "name": "Guest",
+        "plural": "Guests",
+        "icon": "User"
+      },
+      "Reservation": {
+        "name": "Reservation",
+        "plural": "Reservations",
+        "icon": "BookMarked"
+      },
+      "MenuItem": {
+        "name": "Dish",
+        "plural": "Menu items",
+        "icon": "UtensilsCrossed"
+      },
+      "Ticket": {
+        "name": "Kitchen ticket",
+        "plural": "Kitchen tickets",
+        "icon": "Receipt"
+      },
+      "TicketItem": {
+        "name": "Ordered dish",
+        "plural": "Ordered dishes",
+        "icon": "ListChecks"
+      }
+    },
+    "states": {
+      "reservationFlow": {
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "info",
+          "customerText": "Your table is booked",
+          "icon": "CalendarCheck"
+        },
+        "SEATED": {
+          "text": "Seated",
+          "tone": "primary",
+          "customerText": "Enjoy your meal",
+          "icon": "Armchair"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "customerText": "Thanks for dining with us",
+          "icon": "CheckCheck"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "customerText": "Marked as missed",
+          "icon": "UserX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Booking cancelled",
+          "icon": "CalendarX"
+        }
+      },
+      "ticketFlow": {
+        "NEW": {
+          "text": "New",
+          "tone": "info",
+          "icon": "BellRing"
+        },
+        "COOKING": {
+          "text": "Cooking",
+          "tone": "warning",
+          "icon": "Flame"
+        },
+        "READY": {
+          "text": "Ready",
+          "tone": "success",
+          "icon": "BellDot"
+        },
+        "SERVED": {
+          "text": "Served",
+          "tone": "muted",
+          "icon": "HandPlatter"
+        }
+      },
+      "ticketItemFlow": {
+        "ORDERED": {
+          "text": "Ordered",
+          "tone": "info",
+          "icon": "Utensils"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Reservation.source": {
+        "ONLINE": {
+          "text": "Online",
+          "icon": "Globe"
+        },
+        "PHONE": {
+          "text": "Phone",
+          "icon": "Phone"
+        },
+        "WALK_IN": {
+          "text": "Walk-in",
+          "icon": "Footprints"
+        }
+      },
+      "MenuItem.category": {
+        "STARTER": {
+          "text": "Starter"
+        },
+        "MAIN": {
+          "text": "Main"
+        },
+        "SIDE": {
+          "text": "Side"
+        },
+        "DESSERT": {
+          "text": "Dessert"
+        },
+        "WINE": {
+          "text": "Wine"
+        },
+        "BEER": {
+          "text": "Beer"
+        },
+        "SOFT_DRINK": {
+          "text": "Soft drink"
+        }
+      }
+    },
+    "fields": {
+      "Table.x": "Plan X position",
+      "Table.y": "Plan Y position",
+      "Table.width": "Plan width",
+      "Table.height": "Plan height",
+      "Reservation.startsAt": "Booking time",
+      "TicketItem.unitPrice": "Unit price at order",
+      "MenuItem.available": "Available tonight"
+    },
+    "formats": {
+      "MenuItem.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "OWNER": "dashboard",
+      "ADMIN": "dashboard",
+      "FLOOR_STAFF": "floor-now",
+      "KITCHEN": "kitchen-board",
+      "GUEST": "book-table",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Table": {
+      "api": {
+        "list": "ADMIN|OWNER|FLOOR_STAFF|KITCHEN",
+        "detail": "ADMIN|OWNER|FLOOR_STAFF|KITCHEN",
+        "create": "ADMIN|OWNER",
+        "update": "ADMIN|OWNER",
+        "delete": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "seats",
+          "bookableOnline"
+        ],
+        "form": [
+          "name",
+          "seats",
+          "x",
+          "y",
+          "width",
+          "height",
+          "bookableOnline"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "seats",
+          "x",
+          "y",
+          "width",
+          "height",
+          "bookableOnline"
+        ],
+        "filters": {
+          "bookable": {
+            "field": "bookableOnline",
+            "op": "eq"
+          }
+        }
+      },
+      "publicWhere": {
+        "bookableOnline": [
+          true
+        ]
+      }
+    },
+    "Guest": {
+      "api": {
+        "list": "ADMIN|OWNER|FLOOR_STAFF",
+        "detail": "ADMIN|OWNER|FLOOR_STAFF|GUEST",
+        "update": "ADMIN|GUEST"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "phone"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "Reservation": {
+      "api": {
+        "list": "ADMIN|OWNER|FLOOR_STAFF|GUEST",
+        "detail": "ADMIN|OWNER|FLOOR_STAFF|GUEST",
+        "create": "ADMIN|OWNER|FLOOR_STAFF",
+        "update": "ADMIN|OWNER|FLOOR_STAFF",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "guestName",
+          "table",
+          "partySize",
+          "startsAt",
+          "source"
+        ],
+        "form": [
+          "table",
+          "guestName",
+          "guestPhone",
+          "guestEmail",
+          "partySize",
+          "startsAt",
+          "durationMinutes",
+          "source",
+          "notes"
+        ],
+        "search": [
+          "reference",
+          "guestName",
+          "guestPhone"
+        ],
+        "dateField": "startsAt"
+      }
+    },
+    "MenuItem": {
+      "api": {
+        "list": "ADMIN|OWNER|FLOOR_STAFF|KITCHEN|GUEST",
+        "detail": "ADMIN|OWNER|FLOOR_STAFF|KITCHEN|GUEST",
+        "create": "ADMIN|OWNER",
+        "update": "ADMIN|OWNER",
+        "delete": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "category",
+          "price",
+          "available"
+        ],
+        "form": [
+          "name",
+          "description",
+          "category",
+          "price",
+          "photo",
+          "allergens",
+          "available"
+        ],
+        "search": [
+          "name",
+          "description"
+        ],
+        "public": [
+          "name",
+          "description",
+          "category",
+          "price",
+          "photo",
+          "allergens",
+          "available"
+        ]
+      },
+      "publicWhere": {
+        "available": [
+          true
+        ]
+      }
+    },
+    "Ticket": {
+      "api": {
+        "list": "ADMIN|OWNER|FLOOR_STAFF|KITCHEN",
+        "detail": "ADMIN|OWNER|FLOOR_STAFF|KITCHEN",
+        "create": "ADMIN|OWNER|FLOOR_STAFF",
+        "update": "ADMIN|OWNER|FLOOR_STAFF",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "table",
+          "orderedAt",
+          "readyAt"
+        ],
+        "form": [
+          "table",
+          "reservation",
+          "notes"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "orderedAt"
+      },
+      "detail": {
+        "include": {
+          "items": [
+            "menuItem",
+            "quantity",
+            "note",
+            "unitPrice",
+            "lineTotal"
+          ]
+        }
+      }
+    },
+    "TicketItem": {
+      "api": {
+        "list": "ADMIN|OWNER|FLOOR_STAFF|KITCHEN",
+        "detail": "ADMIN|OWNER|FLOOR_STAFF|KITCHEN",
+        "create": "ADMIN|OWNER|FLOOR_STAFF",
+        "update": "ADMIN|OWNER|FLOOR_STAFF",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "ticket",
+          "menuItem",
+          "quantity",
+          "note",
+          "unitPrice",
+          "lineTotal"
+        ],
+        "form": [
+          "ticket",
+          "menuItem",
+          "quantity",
+          "note"
+        ],
+        "search": [
+          "note"
+        ]
+      }
+    }
+  }
+}

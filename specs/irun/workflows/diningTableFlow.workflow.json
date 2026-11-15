@@ -1,0 +1,55 @@
+{
+  "kind": "stateMachine",
+  "name": "diningTableFlow",
+  "label": "Table",
+  "subject": "DiningTable",
+  "initial": "FREE",
+  "states": ["FREE", "RESERVED", "SEATED", "NEEDS_CLEARING"],
+  "final": [],
+  "transitions": [
+    {"action": "reserveTable", "label": "Reserve", "from": ["FREE"], "to": "RESERVED", "roles": "HOST|MANAGER"},
+    {"action": "releaseTable", "label": "Release", "from": ["RESERVED"], "to": "FREE", "roles": "HOST|MANAGER|system"},
+    {"action": "seatTable", "label": "Seat guests", "from": ["FREE", "RESERVED"], "to": "SEATED", "roles": "HOST|MANAGER|system"},
+    {"action": "guestsLeft", "label": "Guests left", "from": ["SEATED"], "to": "NEEDS_CLEARING", "roles": "HOST|SERVER|MANAGER|system"},
+    {"action": "markCleared", "label": "Mark cleared", "from": ["NEEDS_CLEARING"], "to": "FREE", "roles": "HOST|SERVER|KITCHEN|MANAGER"}
+  ],
+  "procedures": [
+    {
+      "name": "addTable",
+      "label": "Add table",
+      "roles": "MANAGER",
+      "input": {"name": {"type": "string", "required": true, "max": 60, "label": "Table name"}, "seats": {"type": "int", "required": true, "min": 1, "max": 30, "label": "Seats"}, "shape": {"type": "enumOf", "of": "DiningTable.shape", "required": true, "label": "Shape"}, "posX": {"type": "int", "min": 0, "label": "Position X", "default": 0}, "posY": {"type": "int", "min": 0, "label": "Position Y", "default": 0}, "width": {"type": "int", "min": 20, "max": 600, "label": "Width", "default": 80}, "height": {
+        "type": "int",
+        "min": 20,
+        "max": 600,
+        "label": "Height",
+        "default": 80
+      }},
+      "steps": [
+        {
+          "create": "DiningTable",
+          "data": {"name": "$input.name", "seats": "$input.seats", "shape": "$input.shape", "posX": "$input.posX", "posY": "$input.posY", "width": "$input.width", "height": "$input.height"},
+          "as": "t"
+        }
+      ],
+      "returns": {"id": "$t.id", "message": "Table added."}
+    },
+    {
+      "name": "setLayout",
+      "label": "Set layout",
+      "subject": "DiningTable",
+      "roles": "MANAGER",
+      "input": {"seats": {"type": "int", "min": 1, "max": 30, "label": "Seats"}, "posX": {"type": "int", "min": 0, "label": "Position X"}, "posY": {"type": "int", "min": 0, "label": "Position Y"}, "width": {"type": "int", "min": 20, "max": 600, "label": "Width"}, "height": {"type": "int", "min": 20, "max": 600, "label": "Height"}},
+      "steps": [
+        {"set": {
+          "seats": {"coalesce": ["$input.seats", "$row.seats"]},
+          "posX": {"coalesce": ["$input.posX", "$row.posX"]},
+          "posY": {"coalesce": ["$input.posY", "$row.posY"]},
+          "width": {"coalesce": ["$input.width", "$row.width"]},
+          "height": {"coalesce": ["$input.height", "$row.height"]}
+        }}
+      ],
+      "ui": {"successToast": "Layout saved."}
+    }
+  ]
+}

@@ -92,6 +92,20 @@ export class Checker {
     const wf = path.join(root, 'specs', slug, 'workflows');
     if (existsSync(wf)) for (const f of readdirSync(wf).filter((n) => n.endsWith('.json'))) writeFileSync(path.join(this.dir, 'workflows', f), readFileSync(path.join(wf, f)));
     if (opts.seed) this.reseed();
+    this.syncCode();
+  }
+
+  /**
+   * The spec's code modules (code/api/*.ts), as they are on disk now: a procedure with `code` is refused when its
+   * module is missing ("there is no code/api/x.ts"), so a scratch spec without them fails every check of such an app.
+   */
+  private syncCode() {
+    const from = path.join(this.root, 'specs', this.slug, 'code', 'api');
+    const to = path.join(this.dir, 'code', 'api');
+    rmSync(path.join(this.dir, 'code'), { recursive: true, force: true });
+    if (!existsSync(from)) return;
+    mkdirSync(to, { recursive: true });
+    for (const f of readdirSync(from).filter((n) => n.endsWith('.ts'))) writeFileSync(path.join(to, f), readFileSync(path.join(from, f)));
   }
 
   /** The app's demo data again, as it is on disk now (after a repair wrote it). */
@@ -105,6 +119,7 @@ export class Checker {
 
   /** The check and the model it read (the seed repair needs the model to know each record's fields). */
   checkWithModel(manifest: Manifest): { verdict: Verdict; model: unknown } {
+    this.syncCode();
     writeFileSync(path.join(this.dir, `${this.slug}.manifest.json`), JSON.stringify(manifest));
     try {
       const plan = planApp(this.slug, { specDir: this.dir });
@@ -124,6 +139,7 @@ export class Checker {
   }
 
   check(manifest: Manifest): Verdict {
+    this.syncCode();
     writeFileSync(path.join(this.dir, `${this.slug}.manifest.json`), JSON.stringify(manifest));
     let plan: ReturnType<typeof planApp>;
     try {

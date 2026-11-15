@@ -1,0 +1,506 @@
+{
+  "gaps": [
+    {
+      "need": "Decimal hours, invoice numbers INV-YYYY-NNN restarting each year, PDF download",
+      "why": "No decimal type (hours are stored as whole minutes); numbering has no year or yearly reset; no PDF rendering.",
+      "closest": "Minutes stored as int (quarter hours = 15 multiples); invoices numbered INV-001, INV-002… in sequence; invoice screen can be printed from the browser."
+    },
+    {
+      "need": "Stopping a timer: elapsed time rounded to the nearest quarter hour (at least 15 minutes)",
+      "why": "Steps can only subtract whole days between dates, not minutes between two datetimes.",
+      "closest": "A small checked code module that works out the rounded minutes, creates the time entry and removes the timer. The 30-day unbilled-hours reminder (part of R24) isn't built, because steps can't scan on a schedule."
+    },
+    {
+      "need": "Test C7: Invoiced entry cannot be edited",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C8: Invoiced entry cannot be deleted",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C14: Rate change does not alter an invoice",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: Sent invoice is frozen",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: Freelancer is told about payments and overdue invoices",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Freelancer is told about old unbilled hours",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: Adds a client",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C32: Bad rate or duplicate email refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C33: Client with history cannot be deleted",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 9,
+    "failed": 27,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 999
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list Invoice: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Invoice: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C1",
+        "name": "Logs hours by hand",
+        "ok": false,
+        "ms": 10,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C26",
+        "name": "Client sees only their own sent invoices",
+        "ok": false,
+        "ms": 17,
+        "error": "step 1 $d.total: expected 0, got 5"
+      },
+      {
+        "id": "C2",
+        "name": "Zero or more than 24 hours refused",
+        "ok": false,
+        "ms": 7,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C27",
+        "name": "Another client's invoice is hidden",
+        "ok": false,
+        "ms": 12,
+        "error": "find Invoice:notes=Includes the extra hours for the checkout fixes.: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C3",
+        "name": "Timer creates a rounded entry",
+        "ok": false,
+        "ms": 7,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C28",
+        "name": "Client cannot see projects or time",
+        "ok": true,
+        "ms": 8
+      },
+      {
+        "id": "C4",
+        "name": "Short timer still logs a quarter hour",
+        "ok": false,
+        "ms": 6,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C29",
+        "name": "Client pays an open invoice",
+        "ok": false,
+        "ms": 11,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C5",
+        "name": "Second timer refused",
+        "ok": false,
+        "ms": 8,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C30",
+        "name": "Client cannot pay a paid invoice",
+        "ok": false,
+        "ms": 13,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C6",
+        "name": "No time on a finished project",
+        "ok": false,
+        "ms": 8,
+        "error": "find Project:name=Shop stock sync tool: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C17",
+        "name": "Client cannot send or void",
+        "ok": false,
+        "ms": 11,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C34",
+        "name": "Project on hold and back",
+        "ok": false,
+        "ms": 7,
+        "error": "find Project:name=Shop stock sync tool: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C18",
+        "name": "Goes overdue after 30 days",
+        "ok": false,
+        "ms": 6,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C9",
+        "name": "Draft built from unbilled hours",
+        "ok": false,
+        "ms": 8,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C35",
+        "name": "Finished project stays finished",
+        "ok": false,
+        "ms": 9,
+        "error": "find Project:name=Warehouse dashboard: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C19",
+        "name": "Paid invoices never go overdue",
+        "ok": false,
+        "ms": 6,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C11",
+        "name": "Only that client's hours go on the invoice",
+        "ok": false,
+        "ms": 6,
+        "error": "find Project:name=Online ordering site: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C20",
+        "name": "Freelancer marks paid by hand",
+        "ok": false,
+        "ms": 7,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C12",
+        "name": "No unbilled hours, no invoice",
+        "ok": false,
+        "ms": 6,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C21",
+        "name": "A draft cannot be paid",
+        "ok": false,
+        "ms": 9,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C22",
+        "name": "Void needs a note",
+        "ok": false,
+        "ms": 8,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C23",
+        "name": "Void releases the hours",
+        "ok": false,
+        "ms": 23,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C15",
+        "name": "Sending sets the dates",
+        "ok": false,
+        "ms": 8,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C10",
+        "name": "Rounding at a quarter hour",
+        "ok": false,
+        "ms": 8,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C13",
+        "name": "Invoice numbers in sequence",
+        "ok": false,
+        "ms": 5,
+        "error": "find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  },
+  "at": "2026-11-14T17:41:07.487Z",
+  "unproven": [
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Invoice: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Invoice: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Logs hours by hand\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Client sees only their own sent invoices\" failed: step 1 $d.total: expected 0, got 5"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Zero or more than 24 hours refused\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Another client's invoice is hidden\" failed: find Invoice:notes=Includes the extra hours for the checkout fixes.: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Timer creates a rounded entry\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Short timer still logs a quarter hour\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C29",
+      "message": "The test \"Client pays an open invoice\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Second timer refused\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C30",
+      "message": "The test \"Client cannot pay a paid invoice\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"No time on a finished project\" failed: find Project:name=Shop stock sync tool: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Client cannot send or void\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C34",
+      "message": "The test \"Project on hold and back\" failed: find Project:name=Shop stock sync tool: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Goes overdue after 30 days\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Draft built from unbilled hours\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C35",
+      "message": "The test \"Finished project stays finished\" failed: find Project:name=Warehouse dashboard: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Paid invoices never go overdue\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Only that client's hours go on the invoice\" failed: find Project:name=Online ordering site: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Freelancer marks paid by hand\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"No unbilled hours, no invoice\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"A draft cannot be paid\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Void needs a note\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Void releases the hours\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Sending sets the dates\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Rounding at a quarter hour\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Invoice numbers in sequence\" failed: find Project:name=Customer portal rebuild: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "timebillstudio",
+    "database": "timebillstudio_proof_mwgq3tzq",
+    "passed": 0,
+    "failed": 11,
+    "results": [
+      {
+        "id": "C1",
+        "name": "Logs hours by hand",
+        "ok": false,
+        "ms": 37071,
+        "error": "logTime (form on /studio/time/log): check: Timeout 30000ms exceeded.. At /studio/time/log, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/logTime-mwgq5rj8.png"
+      },
+      {
+        "id": "C26",
+        "name": "Client sees only their own sent invoices",
+        "ok": false,
+        "ms": 1055,
+        "error": "step 1 $d.total: expected 0, got 5"
+      },
+      {
+        "id": "C3",
+        "name": "Timer creates a rounded entry",
+        "ok": false,
+        "ms": 26255,
+        "error": "startTimer (form on /studio/time/log): for: Timeout 25000ms exceeded.. At /studio/time/log, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/startTimer-mwgq6cvk.png"
+      },
+      {
+        "id": "C29",
+        "name": "Client pays an open invoice",
+        "ok": false,
+        "ms": 32367,
+        "error": "logTime (form on /studio/time/log): check: Timeout 30000ms exceeded.. At /studio/time/log, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/logTime-mwgq71v7.png"
+      },
+      {
+        "id": "C34",
+        "name": "Project on hold and back",
+        "ok": false,
+        "ms": 95,
+        "error": "no page offers \"projectFlow.hold\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C18",
+        "name": "Goes overdue after 30 days",
+        "ok": false,
+        "ms": 32149,
+        "error": "logTime (form on /studio/time/log): check: Timeout 30000ms exceeded.. At /studio/time/log, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/logTime-mwgq7qp1.png"
+      },
+      {
+        "id": "C9",
+        "name": "Draft built from unbilled hours",
+        "ok": false,
+        "ms": 32178,
+        "error": "logTime (form on /studio/time/log): check: Timeout 30000ms exceeded.. At /studio/time/log, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/logTime-mwgq8flg.png"
+      },
+      {
+        "id": "C20",
+        "name": "Freelancer marks paid by hand",
+        "ok": false,
+        "ms": 32664,
+        "error": "logTime (form on /studio/time/log): check: Timeout 30000ms exceeded.. At /studio/time/log, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/logTime-mwgq94pl.png"
+      },
+      {
+        "id": "C23",
+        "name": "Void releases the hours",
+        "ok": false,
+        "ms": 37449,
+        "error": "logTime (form on /studio/time/log): check: Timeout 30000ms exceeded.. At /studio/time/log, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/logTime-mwgq9xp5.png"
+      },
+      {
+        "id": "C15",
+        "name": "Sending sets the dates",
+        "ok": false,
+        "ms": 32001,
+        "error": "logTime (form on /studio/time/log): check: Timeout 30000ms exceeded.. At /studio/time/log, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/logTime-mwgqameq.png"
+      },
+      {
+        "id": "C13",
+        "name": "Invoice numbers in sequence",
+        "ok": false,
+        "ms": 32714,
+        "error": "logTime (form on /studio/time/log): check: Timeout 30000ms exceeded.. At /studio/time/log, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/logTime-mwgqbbls.png"
+      }
+    ]
+  }
+}

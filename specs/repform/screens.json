@@ -1,0 +1,1043 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "RepForm",
+      "kind": "home",
+      "about": "Public landing for a one-trainer coaching studio: bold hero, how plans, the workout timer and progress tracking work, and a sign-in call to action for clients",
+      "custom": true
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How coaching works",
+      "kind": "content",
+      "about": "Explains the flow: trainer assigns a plan copy, client runs workouts with the 40s work / 20s rest timer, logs sets, and sees progress and the monthly leaderboard"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for trainer and clients, with one-click demo accounts for Dan the trainer and Sarah the client"
+    },
+    {
+      "id": "coach-dashboard",
+      "surface": "coach",
+      "path": "/coach",
+      "title": "Dashboard",
+      "roles": "TRAINER|ADMIN",
+      "kind": "dashboard",
+      "about": "Who trained this week, who is behind their weekly sessions goal, recent finished or skipped workouts with client notes, plans ending soon, and KPIs for active clients and sessions this week",
+      "custom": true
+    },
+    {
+      "id": "exercises",
+      "surface": "coach",
+      "path": "/coach/exercises",
+      "title": "Exercises",
+      "kind": "list",
+      "entity": "Exercise",
+      "about": "Every exercise in the library: filter by muscle group, search by name or equipment, open one",
+      "lead": "Your reusable exercise library, each with a demo video",
+      "empty": "No exercises yet. Add your first move with a demo video so it can go into plans."
+    },
+    {
+      "id": "exercise-new",
+      "surface": "coach",
+      "path": "/coach/exercises/new",
+      "title": "New exercise",
+      "kind": "form",
+      "entity": "Exercise",
+      "about": "Create or edit an exercise: name, demo video link, muscle group, equipment and form cues",
+      "lead": "Add a move to the library with its demo video and form cues"
+    },
+    {
+      "id": "exercise",
+      "surface": "coach",
+      "path": "/coach/exercises/[id]",
+      "title": "Exercise",
+      "kind": "record",
+      "entity": "Exercise",
+      "about": "One exercise with its demo video playing inline, muscle group, equipment and form cues",
+      "lead": "Demo video, equipment and form cues for this move"
+    },
+    {
+      "id": "plans",
+      "surface": "coach",
+      "path": "/coach/plans",
+      "title": "Plans",
+      "kind": "list",
+      "entity": "Plan",
+      "about": "All plans with goal and length in weeks; filter by goal, search by name, open the builder",
+      "lead": "Every workout plan you have built, ready to assign",
+      "empty": "No plans yet. Build your first plan, then assign it to a client."
+    },
+    {
+      "id": "plan-new",
+      "surface": "coach",
+      "path": "/coach/plans/new",
+      "title": "New plan",
+      "kind": "form",
+      "entity": "Plan",
+      "about": "Create or edit a plan: name, goal, weeks and description",
+      "lead": "Name the plan, set its goal and length, then add days"
+    },
+    {
+      "id": "plan-builder",
+      "surface": "coach",
+      "path": "/coach/plans/[id]",
+      "title": "Plan builder",
+      "kind": "record",
+      "entity": "Plan",
+      "about": "Board for one plan: its workout days as columns, exercises with sets, reps and coaching notes in each, drag exercises into order within a day and the new order saves on drop; add days and exercises; shows who has been assigned a copy",
+      "custom": true
+    },
+    {
+      "id": "plan-day-new",
+      "surface": "coach",
+      "path": "/coach/plan-days/new",
+      "title": "New workout day",
+      "kind": "form",
+      "entity": "PlanDay",
+      "about": "Create or edit a workout day: plan, label, focus",
+      "lead": "Add a day such as Day A to a plan"
+    },
+    {
+      "id": "plan-day",
+      "surface": "coach",
+      "path": "/coach/plan-days/[id]",
+      "title": "Workout day",
+      "kind": "record",
+      "entity": "PlanDay",
+      "about": "A workout day with its focus and its exercises listed in order",
+      "lead": "One day of a plan and the exercises in it"
+    },
+    {
+      "id": "plan-exercise-new",
+      "surface": "coach",
+      "path": "/coach/plan-exercises/new",
+      "title": "Add exercise to day",
+      "kind": "form",
+      "entity": "PlanExercise",
+      "about": "Create or edit a day exercise: day, exercise, sets, reps such as 8-12, coaching note",
+      "lead": "Place an exercise in a day with sets, reps and a coaching note"
+    },
+    {
+      "id": "plan-exercise",
+      "surface": "coach",
+      "path": "/coach/plan-exercises/[id]",
+      "title": "Day exercise",
+      "kind": "record",
+      "entity": "PlanExercise",
+      "about": "One day exercise: exercise with demo video, sets, reps and coaching note",
+      "lead": "The prescription for this exercise in its day"
+    },
+    {
+      "id": "clients",
+      "surface": "coach",
+      "path": "/coach/clients",
+      "title": "Clients",
+      "kind": "list",
+      "entity": "ClientProfile",
+      "about": "All clients with goal, start date and weekly session goal; search by name or email, open one",
+      "lead": "Everyone you coach and how they are getting on",
+      "empty": "No clients yet. Add a client to start assigning plans."
+    },
+    {
+      "id": "client-new",
+      "surface": "coach",
+      "path": "/coach/clients/new",
+      "title": "New client",
+      "kind": "form",
+      "entity": "ClientProfile",
+      "about": "Create or edit a client: name, email, phone, goal, start date, weekly sessions and minutes goals, trainer notes",
+      "lead": "Add a client with their weekly session and minutes goals"
+    },
+    {
+      "id": "client-detail",
+      "surface": "coach",
+      "path": "/coach/clients/[id]",
+      "title": "Client",
+      "kind": "record",
+      "entity": "ClientProfile",
+      "about": "One client: weekly sessions and minutes progress, assigned plans, recent sessions, body weight chart, top weight per main lift over time, training heatmap of recent months, and trainer notes",
+      "custom": true
+    },
+    {
+      "id": "assignments",
+      "surface": "coach",
+      "path": "/coach/assignments",
+      "title": "Assigned plans",
+      "kind": "list",
+      "entity": "PlanAssignment",
+      "about": "All assigned plans by client, status, start and end date; filter by status",
+      "lead": "Every plan copy given to a client and where it stands",
+      "empty": "Nothing assigned yet. Pick a client and a plan to assign."
+    },
+    {
+      "id": "assignment-new",
+      "surface": "coach",
+      "path": "/coach/assignments/new",
+      "title": "Assign a plan",
+      "kind": "form",
+      "entity": "PlanAssignment",
+      "about": "Pick a client and a plan, choose start and end dates on a calendar, set sessions per week; assigning gives the client their own copy of the plan as it is today",
+      "custom": true
+    },
+    {
+      "id": "coach-assignment",
+      "surface": "coach",
+      "path": "/coach/assignments/[id]",
+      "title": "Assigned plan",
+      "kind": "record",
+      "entity": "PlanAssignment",
+      "about": "One assigned plan copy: client, dates, days and exercises, sessions logged, and buttons to start, complete early or cancel with a reason",
+      "lead": "The client's own copy of the plan, with its status"
+    },
+    {
+      "id": "sessions",
+      "surface": "coach",
+      "path": "/coach/sessions",
+      "title": "Sessions",
+      "kind": "list",
+      "entity": "WorkoutSession",
+      "about": "All logged workouts across clients: date, day, state, effort, duration; filter by state",
+      "lead": "Every workout your clients have logged",
+      "empty": "No sessions logged yet. They appear once a client starts a workout."
+    },
+    {
+      "id": "coach-session",
+      "surface": "coach",
+      "path": "/coach/sessions/[id]",
+      "title": "Session",
+      "kind": "record",
+      "entity": "WorkoutSession",
+      "about": "A logged workout with weight and reps per set, effort, duration, client note and skip reason",
+      "lead": "What the client lifted, set by set"
+    },
+    {
+      "id": "set-logs",
+      "surface": "coach",
+      "path": "/coach/set-logs",
+      "title": "Set logs",
+      "kind": "list",
+      "entity": "SetLog",
+      "about": "All set logs: session, exercise, set number, weight and reps; search and filter",
+      "lead": "Every set clients have logged, with weight and reps",
+      "empty": "No sets logged yet."
+    },
+    {
+      "id": "coach-body-weight",
+      "surface": "coach",
+      "path": "/coach/body-weight",
+      "title": "Body weight",
+      "kind": "list",
+      "entity": "BodyWeightEntry",
+      "about": "All body weight entries by client with a chart of the trend; filter by client",
+      "lead": "Client body weight entries over time",
+      "empty": "No body weight entries yet. Clients add them from their own area."
+    },
+    {
+      "id": "coach-leaderboard",
+      "surface": "coach",
+      "path": "/coach/leaderboard",
+      "title": "Leaderboard",
+      "kind": "list",
+      "about": "Clients ranked by completed sessions this calendar month",
+      "custom": true
+    },
+    {
+      "id": "coach-inbox",
+      "surface": "coach",
+      "path": "/coach/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Finished or skipped workouts and clients behind their weekly goal"
+    },
+    {
+      "id": "coach-settings",
+      "surface": "coach",
+      "path": "/coach/settings",
+      "title": "Settings",
+      "kind": "settings",
+      "about": "Trainer profile, password and notification preferences",
+      "lead": "Your account and notification preferences"
+    },
+    {
+      "id": "client-home",
+      "surface": "client",
+      "path": "/me",
+      "title": "Today",
+      "roles": "CLIENT",
+      "kind": "dashboard",
+      "about": "Today's workout with a start button, rings for this week's completed sessions and minutes against the weekly goals, active plan progress and recent sessions",
+      "custom": true
+    },
+    {
+      "id": "my-plans",
+      "surface": "client",
+      "path": "/me/plans",
+      "title": "My plans",
+      "kind": "list",
+      "entity": "PlanAssignment",
+      "about": "The client's own assigned plans with dates, sessions per week and status",
+      "lead": "The plans your trainer has given you",
+      "empty": "No plan yet. Your trainer will assign one soon."
+    },
+    {
+      "id": "my-assignment",
+      "surface": "client",
+      "path": "/me/plans/[id]",
+      "title": "Assigned plan",
+      "kind": "record",
+      "entity": "PlanAssignment",
+      "about": "One of the client's assigned plans: days, exercises with sets and reps, dates, status and a start button when assigned",
+      "lead": "Your days and exercises, and where the plan stands"
+    },
+    {
+      "id": "workout-start",
+      "surface": "client",
+      "path": "/me/workout/start",
+      "title": "Start a workout",
+      "kind": "form",
+      "entity": "WorkoutSession",
+      "about": "Choose the assigned plan and workout day, then begin a session that opens the workout player",
+      "lead": "Pick the day you are training and begin"
+    },
+    {
+      "id": "workout-player",
+      "surface": "client",
+      "path": "/me/workout/[id]",
+      "title": "Workout ·",
+      "kind": "record",
+      "entity": "WorkoutSession",
+      "about": "Guided workout: on-screen countdown of 40 seconds work then 20 seconds rest per exercise and round, inline demo video and form cues, log weight and reps for each set, then finish with effort 1-10 and a note, or skip with a reason",
+      "custom": true
+    },
+    {
+      "id": "log-set",
+      "surface": "client",
+      "path": "/me/workout/[id]/log-set",
+      "title": "Log a set",
+      "kind": "form",
+      "entity": "SetLog",
+      "about": "Add or correct a set: exercise, set number, weight (blank for bodyweight) and reps",
+      "lead": "Record the weight and reps you did"
+    },
+    {
+      "id": "my-progress",
+      "surface": "client",
+      "path": "/me/progress",
+      "title": "My progress",
+      "kind": "list",
+      "entity": "WorkoutSession",
+      "about": "The client's past sessions with state, effort and duration, plus a training heatmap and top-lift chart",
+      "lead": "Your past workouts and how they went",
+      "empty": "No workouts yet. Start today's session and it will show up here."
+    },
+    {
+      "id": "my-session",
+      "surface": "client",
+      "path": "/me/progress/[id]",
+      "title": "Session ·",
+      "kind": "record",
+      "entity": "WorkoutSession",
+      "about": "A past session with weight and reps per set, effort and note",
+      "lead": "Your sets, effort and notes for this workout"
+    },
+    {
+      "id": "my-body-weight",
+      "surface": "client",
+      "path": "/me/body-weight",
+      "title": "Body weight",
+      "kind": "list",
+      "entity": "BodyWeightEntry",
+      "about": "The client's body weight entries with a line chart",
+      "lead": "Your weigh-ins and the trend",
+      "empty": "No weigh-ins yet. Log your first one."
+    },
+    {
+      "id": "log-body-weight",
+      "surface": "client",
+      "path": "/me/body-weight/new",
+      "title": "Log body weight",
+      "kind": "form",
+      "entity": "BodyWeightEntry",
+      "about": "Add a body weight entry: date, weight in kg, optional note",
+      "lead": "Add today's weigh-in"
+    },
+    {
+      "id": "my-leaderboard",
+      "surface": "client",
+      "path": "/me/leaderboard",
+      "title": "Leaderboard",
+      "kind": "list",
+      "about": "This month's ranking by completed sessions showing first names and counts only",
+      "custom": true
+    },
+    {
+      "id": "my-inbox",
+      "surface": "client",
+      "path": "/me/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "New plans assigned and plans about to end or completed"
+    },
+    {
+      "id": "my-settings",
+      "surface": "client",
+      "path": "/me/settings",
+      "title": "Settings",
+      "kind": "settings",
+      "about": "Client profile details, phone, password and notification preferences",
+      "lead": "Your details, weekly goals and password"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "coach": {
+      "layout": "console",
+      "access": "TRAINER|ADMIN",
+      "basePath": "/coach",
+      "home": "coach-dashboard",
+      "menu": "coach"
+    },
+    "client": {
+      "layout": "account",
+      "access": "CLIENT",
+      "basePath": "/me",
+      "home": "client-home",
+      "menu": "client"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "How it works",
+        "page": "how-it-works"
+      }
+    ],
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login"
+        },
+        {
+          "label": "How it works",
+          "page": "how-it-works"
+        }
+      ],
+      "byRole": {
+        "CLIENT": [
+          {
+            "label": "Today",
+            "page": "client-home",
+            "icon": "Flame"
+          },
+          {
+            "label": "My plans",
+            "page": "my-plans",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "My progress",
+            "page": "my-progress",
+            "icon": "TrendingUp"
+          },
+          {
+            "label": "Leaderboard",
+            "page": "my-leaderboard",
+            "icon": "Trophy"
+          }
+        ],
+        "TRAINER": [
+          {
+            "label": "Coach desk",
+            "page": "coach-dashboard",
+            "icon": "Clipboard"
+          },
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "Users"
+          },
+          {
+            "label": "Plans",
+            "page": "plans",
+            "icon": "ListChecks"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Coach desk",
+            "page": "coach-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Sessions",
+            "page": "sessions",
+            "icon": "Activity"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© RepForm",
+    "about": "Coaching plans, workouts and progress in one place.",
+    "columns": [
+      {
+        "title": "RepForm",
+        "links": [
+          {
+            "label": "How it works",
+            "page": "how-it-works"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "coach": [
+      {
+        "label": "Coaching",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "coach-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "Users"
+          },
+          {
+            "label": "Assigned plans",
+            "page": "assignments",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "Sessions",
+            "page": "sessions",
+            "icon": "Activity"
+          },
+          {
+            "label": "Set logs",
+            "page": "set-logs",
+            "icon": "Dumbbell"
+          },
+          {
+            "label": "Body weight",
+            "page": "coach-body-weight",
+            "icon": "Scale"
+          },
+          {
+            "label": "Leaderboard",
+            "page": "coach-leaderboard",
+            "icon": "Trophy"
+          }
+        ]
+      },
+      {
+        "label": "Programming",
+        "items": [
+          {
+            "label": "Plans",
+            "page": "plans",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Exercises",
+            "page": "exercises",
+            "icon": "Video"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "coach-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "coach-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ],
+    "client": [
+      {
+        "label": "Train",
+        "items": [
+          {
+            "label": "Today",
+            "page": "client-home",
+            "icon": "Flame"
+          },
+          {
+            "label": "My plans",
+            "page": "my-plans",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Start workout",
+            "page": "workout-start",
+            "icon": "Timer"
+          }
+        ]
+      },
+      {
+        "label": "Progress",
+        "items": [
+          {
+            "label": "My progress",
+            "page": "my-progress",
+            "icon": "TrendingUp"
+          },
+          {
+            "label": "Body weight",
+            "page": "my-body-weight",
+            "icon": "Scale"
+          },
+          {
+            "label": "Leaderboard",
+            "page": "my-leaderboard",
+            "icon": "Trophy"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "my-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "my-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Exercise": {
+        "name": "Exercise",
+        "plural": "Exercises",
+        "icon": "Video"
+      },
+      "Plan": {
+        "name": "Plan",
+        "plural": "Plans",
+        "icon": "ListChecks"
+      },
+      "PlanDay": {
+        "name": "Workout day",
+        "plural": "Workout days",
+        "icon": "CalendarDays"
+      },
+      "PlanExercise": {
+        "name": "Day exercise",
+        "plural": "Day exercises",
+        "icon": "Dumbbell"
+      },
+      "ClientProfile": {
+        "name": "Client",
+        "plural": "Clients",
+        "icon": "Users"
+      },
+      "PlanAssignment": {
+        "name": "Assigned plan",
+        "plural": "Assigned plans",
+        "icon": "CalendarRange"
+      },
+      "WorkoutSession": {
+        "name": "Workout session",
+        "plural": "Workout sessions",
+        "icon": "Activity"
+      },
+      "SetLog": {
+        "name": "Set log",
+        "plural": "Set logs",
+        "icon": "Repeat"
+      },
+      "BodyWeightEntry": {
+        "name": "Body weight entry",
+        "plural": "Body weight",
+        "icon": "Scale"
+      }
+    },
+    "states": {
+      "workoutSessionFlow": {
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "info",
+          "icon": "Timer"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CheckCheck"
+        },
+        "SKIPPED": {
+          "text": "Skipped",
+          "tone": "warning",
+          "icon": "SkipForward"
+        }
+      },
+      "planAssignmentFlow": {
+        "ASSIGNED": {
+          "text": "Assigned",
+          "tone": "info",
+          "icon": "Send"
+        },
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "Play"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "muted",
+          "icon": "Flag"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Exercise.muscleGroup": {
+        "FULL_BODY": {
+          "text": "Full body"
+        },
+        "LEGS": {
+          "text": "Legs"
+        },
+        "CHEST": {
+          "text": "Chest"
+        },
+        "BACK": {
+          "text": "Back"
+        },
+        "SHOULDERS": {
+          "text": "Shoulders"
+        },
+        "ARMS": {
+          "text": "Arms"
+        },
+        "CORE": {
+          "text": "Core"
+        },
+        "CARDIO": {
+          "text": "Cardio"
+        }
+      },
+      "Plan.goal": {
+        "FAT_LOSS": {
+          "text": "Fat loss"
+        },
+        "MUSCLE_GAIN": {
+          "text": "Muscle gain"
+        },
+        "GENERAL_FITNESS": {
+          "text": "General fitness"
+        },
+        "STRENGTH": {
+          "text": "Strength"
+        },
+        "MOBILITY": {
+          "text": "Mobility"
+        }
+      }
+    },
+    "fields": {
+      "SetLog.weightKg": "Weight (kg)",
+      "BodyWeightEntry.weightKg": "Body weight (kg)",
+      "WorkoutSession.effort": "Effort (1-10)",
+      "ClientProfile.weeklySessionsGoal": "Weekly sessions goal",
+      "ClientProfile.weeklyMinutesGoal": "Weekly minutes goal"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "CLIENT": "client-home",
+      "TRAINER": "coach-dashboard",
+      "ADMIN": "coach-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Exercise": {
+      "api": {
+        "list": "TRAINER|ADMIN|CLIENT",
+        "detail": "TRAINER|ADMIN|CLIENT",
+        "create": "TRAINER|ADMIN",
+        "update": "TRAINER|ADMIN",
+        "delete": "TRAINER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "muscleGroup",
+          "equipment"
+        ],
+        "form": [
+          "name",
+          "demoVideo",
+          "muscleGroup",
+          "equipment",
+          "formCues"
+        ],
+        "search": [
+          "name",
+          "equipment"
+        ]
+      }
+    },
+    "Plan": {
+      "api": {
+        "list": "TRAINER|ADMIN|CLIENT",
+        "detail": "TRAINER|ADMIN|CLIENT",
+        "create": "TRAINER|ADMIN",
+        "update": "TRAINER|ADMIN",
+        "delete": "TRAINER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "goal",
+          "weeks"
+        ],
+        "form": [
+          "name",
+          "goal",
+          "weeks",
+          "description"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "ClientProfile": {
+      "api": {
+        "list": "TRAINER|ADMIN",
+        "detail": "TRAINER|ADMIN|CLIENT",
+        "create": "TRAINER|ADMIN",
+        "update": "TRAINER|ADMIN|CLIENT",
+        "delete": "TRAINER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "goal",
+          "startDate",
+          "weeklySessionsGoal"
+        ],
+        "form": [
+          "name",
+          "email",
+          "phone",
+          "goal",
+          "startDate",
+          "weeklySessionsGoal",
+          "weeklyMinutesGoal",
+          "trainerNotes"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      }
+    },
+    "PlanDay": {
+      "api": {
+        "list": "TRAINER|ADMIN|CLIENT",
+        "detail": "TRAINER|ADMIN|CLIENT",
+        "create": "TRAINER|ADMIN",
+        "update": "TRAINER|ADMIN",
+        "delete": "TRAINER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "plan",
+          "label",
+          "position",
+          "focus"
+        ],
+        "form": [
+          "plan",
+          "label",
+          "position",
+          "focus"
+        ],
+        "search": [
+          "label",
+          "focus"
+        ]
+      }
+    },
+    "PlanExercise": {
+      "api": {
+        "list": "TRAINER|ADMIN|CLIENT",
+        "detail": "TRAINER|ADMIN|CLIENT",
+        "create": "TRAINER|ADMIN",
+        "update": "TRAINER|ADMIN",
+        "delete": "TRAINER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "day",
+          "exercise",
+          "position",
+          "sets",
+          "reps"
+        ],
+        "form": [
+          "day",
+          "exercise",
+          "position",
+          "sets",
+          "reps",
+          "coachingNote"
+        ]
+      }
+    },
+    "PlanAssignment": {
+      "api": {
+        "list": "TRAINER|ADMIN|CLIENT",
+        "detail": "TRAINER|ADMIN|CLIENT",
+        "create": "TRAINER|ADMIN",
+        "update": "TRAINER|ADMIN",
+        "delete": "TRAINER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "client",
+          "plan",
+          "startDate",
+          "endDate",
+          "sessionsPerWeek"
+        ],
+        "form": [
+          "client",
+          "plan",
+          "startDate",
+          "endDate",
+          "sessionsPerWeek"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    },
+    "WorkoutSession": {
+      "api": {
+        "list": "TRAINER|ADMIN|CLIENT",
+        "detail": "TRAINER|ADMIN|CLIENT",
+        "create": "CLIENT",
+        "update": "CLIENT",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "assignment",
+          "day",
+          "sessionDate",
+          "effort",
+          "durationMinutes"
+        ],
+        "form": [
+          "assignment",
+          "day",
+          "sessionDate",
+          "effort",
+          "clientNote",
+          "durationMinutes"
+        ],
+        "dateField": "sessionDate"
+      }
+    },
+    "SetLog": {
+      "api": {
+        "list": "TRAINER|ADMIN|CLIENT",
+        "detail": "TRAINER|ADMIN|CLIENT",
+        "create": "CLIENT",
+        "update": "CLIENT",
+        "delete": "CLIENT"
+      },
+      "ui": {
+        "list": [
+          "session",
+          "planExercise",
+          "setNumber",
+          "weightKg",
+          "reps"
+        ],
+        "form": [
+          "session",
+          "planExercise",
+          "setNumber",
+          "weightKg",
+          "reps"
+        ]
+      }
+    },
+    "BodyWeightEntry": {
+      "api": {
+        "list": "TRAINER|ADMIN|CLIENT",
+        "detail": "TRAINER|ADMIN|CLIENT",
+        "create": "CLIENT|TRAINER|ADMIN",
+        "update": "CLIENT|TRAINER|ADMIN",
+        "delete": "CLIENT|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "client",
+          "entryDate",
+          "weightKg",
+          "note"
+        ],
+        "form": [
+          "client",
+          "entryDate",
+          "weightKg",
+          "note"
+        ],
+        "dateField": "entryDate"
+      }
+    }
+  }
+}

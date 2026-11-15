@@ -1,0 +1,25 @@
+{"kind": "stateMachine", "name": "invoiceFlow", "label": "Invoice", "subject": "Invoice", "initial": "DRAFT", "states": ["DRAFT", "SENT", "PAID", "OVERDUE", "VOID"], "final": ["PAID", "VOID"], "transitions": [
+  {
+    "action": "send",
+    "label": "Send invoice",
+    "from": ["DRAFT"],
+    "to": "SENT",
+    "roles": "MANAGER",
+    "effects": [
+      {"notify": {
+        "to": "$row.member.user",
+        "title": "New invoice: {money:total} due {date:dueDate}",
+        "kind": "billing"
+      }}
+    ],
+    "implements": ["R30"]
+  },
+  {"action": "markPaid", "label": "Mark paid", "from": ["SENT", "OVERDUE"], "to": "PAID", "roles": "MANAGER", "implements": ["R30"]},
+  {"action": "markOverdue", "label": "Mark overdue", "from": ["SENT"], "to": "OVERDUE", "roles": "MANAGER", "pre": {"where": [{"test": {"$now": {"gt": "$row.dueDate"}}, "message": "The due date has not passed yet"}]}, "effects": [{"notify": {"to": {"roles": ["MANAGER"]}, "title": "Invoice overdue: {money:total}", "kind": "billing"}}], "implements": [
+    "R30"
+  ]},
+  {"action": "void", "label": "Void invoice", "from": ["DRAFT", "SENT", "OVERDUE"], "to": "VOID", "roles": "MANAGER", "pre": {"requireNote": "Why is this invoice void?"}, "effects": [{"update": "CreditPurchase", "where": {"invoice": "$row.id"}, "set": {"invoice": null}}], "ui": {"danger": true}, "implements": [
+    "R29",
+    "R24"
+  ]}
+]}

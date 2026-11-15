@@ -1,0 +1,16 @@
+{"kind": "stateMachine", "name": "galleryFlow", "label": "Gallery", "subject": "Gallery", "initial": "UPLOADING", "states": ["UPLOADING", "SHARED", "PICKS_SUBMITTED", "DELIVERED"], "final": ["DELIVERED"], "transitions": [
+  {"action": "share", "label": "Share with client", "from": ["UPLOADING"], "to": "SHARED", "roles": "PHOTOGRAPHER", "effects": [
+    {"set": {"sharedAt": "$now"}},
+    {"find": "Booking", "id": "$row.booking", "as": "bk"},
+    {"find": "ClientProfile", "id": "$bk.client", "as": "cp"},
+    {"notify": {"to": "$cp.user", "title": "Your gallery {title} is ready", "kind": "galleries"}}
+  ]},
+  {"action": "submitPicks", "label": "Submit my picks", "from": ["SHARED"], "to": "PICKS_SUBMITTED", "roles": "CLIENT", "effects": [
+    {"notify": {"to": {"roles": ["PHOTOGRAPHER"]}, "title": "Picks submitted on {title}", "kind": "galleries"}}
+  ]},
+  {"action": "deliver", "label": "Deliver final photos", "from": ["PICKS_SUBMITTED"], "to": "DELIVERED", "roles": "PHOTOGRAPHER", "effects": [
+    {"find": "Booking", "id": "$row.booking", "as": "bk"},
+    {"find": "ClientProfile", "id": "$bk.client", "as": "cp"},
+    {"notify": {"to": "$cp.user", "title": "Your final photos for {title} are delivered", "kind": "galleries"}}
+  ]}
+]}

@@ -101,9 +101,19 @@ const HEADLESS = new Set(['hero', 'productDetail', 'authForm', 'welcome', 'cart'
 const fullBleed = (b: { type: string; variant?: string; imageUrl?: string }) => b.type === 'hero' && (b.variant ?? (b.imageUrl ? 'overlay' : 'centered')) === 'overlay';
 const WIDTH: Record<string, string> = { default: 'max-w-7xl', wide: 'max-w-[1440px]', narrow: 'max-w-3xl', full: 'max-w-7xl', auth: 'max-w-7xl' };
 
+/** A route param as written (the app router hands them over still %-encoded: "DL23%20VRE"); the API helpers encode it once. */
+function param(v: string | undefined): string | undefined {
+  if (v === undefined) return v;
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return v;
+  }
+}
+
 function resolveRef(v: string, params: Record<string, string>, query: Record<string, string>): string | undefined {
-  if (v.startsWith('$param.')) return params[v.slice(7)];
-  if (v.startsWith('$params.')) return params[v.slice(8)];
+  if (v.startsWith('$param.')) return param(params[v.slice(7)]);
+  if (v.startsWith('$params.')) return param(params[v.slice(8)]);
   if (v.startsWith('$query.')) return query[v.slice(7)];
   return v;
 }
@@ -141,20 +151,28 @@ export function usePageLoads(page: PageSpec, params: Record<string, string>, que
   // a load that reads another's record (`$page.booking.flight.id`) waits for it
   const first = loads.filter(([, l]) => !chained(l));
   const then = loads.filter(([, l]) => chained(l));
+  // V1/V12: a record chosen in the address (`by: { id: "$query.task" }`, a split view's selection) is read when it is
+  // there and is nothing (not a missing page) when it isn't; choosing another reads that one
+  const chosen = (l: LoadSpec): string | null | undefined => {
+    const src = Object.values(l.by ?? {})[0];
+    return typeof src === 'string' && src.startsWith('$query.') ? (query[src.slice(7)] ?? null) : undefined;
+  };
   const results = useQueries({
     queries: first.map(([alias, l]) => ({
-      queryKey: follows(l) ? ['load', page.id, alias, params, viewer!.user?.id ?? null] : ['load', page.id, alias, params],
+      queryKey: follows(l) ? ['load', page.id, alias, params, viewer!.user?.id ?? null] : chosen(l) !== undefined ? ['load', page.id, alias, params, chosen(l)] : ['load', page.id, alias, params],
       queryFn: () => loadOne(l, params, query),
-      enabled: !follows(l) || !!viewer!.user,
+      enabled: (!follows(l) || !!viewer!.user) && chosen(l) !== null,
       retry: false,
       refetchInterval: l.live ? l.live * 1000 : undefined,
     })),
   });
   const records: Record<string, any> = {};
-  first.forEach(([alias, l], i) => (records[alias] = follows(l) && viewer!.user === null ? null : results[i]?.data));
+  first.forEach(([alias, l], i) => (records[alias] = (follows(l) && viewer!.user === null) || chosen(l) === null ? null : results[i]?.data));
   const followed = useQueries({
     queries: then.map(([alias, l]) => {
-      const value = chained(l)!.split('.').reduce<any>((o, k) => o?.[k], records);
+      const at = chained(l)!.split('.').reduce<any>((o, k) => o?.[k], records);
+      // `$page.ticket.event` names the relation, which the record carries as its related row: read that row's id
+      const value = at && typeof at === 'object' ? at.id : at;
       const field = Object.keys(l.by ?? {})[0];
       return {
         queryKey: ['load', page.id, alias, params, value ?? null],
@@ -167,7 +185,8 @@ export function usePageLoads(page: PageSpec, params: Record<string, string>, que
   });
   then.forEach(([alias], i) => (records[alias] = followed[i]?.data));
   const sessionPending = loads.some(([, l]) => follows(l)) && viewer!.user === undefined;
-  const all = [...results, ...followed];
+  // a record chosen in the address loads where it is shown (the split view's pane), never holding up the whole page
+  const all = [...results.filter((_, i) => chosen(first[i][1]) === undefined), ...followed];
   return { records, loading: sessionPending || all.some((r) => r.isLoading), failed: all.find((r) => r.error)?.error };
 }
 

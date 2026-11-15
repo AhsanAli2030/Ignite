@@ -3,7 +3,7 @@
 /**
  * Dragging things between places, for the board and the chart: with a mouse, a finger (a long press, so a page still
  * scrolls) or the keyboard. No library: pointer events, a ghost that follows the pointer, and drop places marked in the
- * markup (`data-drop` with `data-drop-col`, optional `data-drop-lane`, `data-drop-axis` x or y; items inside carry
+ * markup (`data-drop` with `data-drop-col`, optional `data-drop-lane`, `data-drop-axis` x, y or grid; items inside carry
  * `data-drag-id`). Near the edge of a scrolling box or the window it scrolls by itself.
  *
  * The keyboard: Space picks the focused item up, the arrow keys move it (← → between columns, ↑ ↓ within one, past the
@@ -65,12 +65,14 @@ const EDGE = 56;
 function spotAt(root: HTMLElement, x: number, y: number, id: string): Spot | null {
   const hit = document.elementsFromPoint(x, y).find((el) => el instanceof HTMLElement && el.dataset.drop !== undefined && root.contains(el)) as HTMLElement | undefined;
   if (!hit) return null;
-  const axis = hit.dataset.dropAxis === 'x' ? 'x' : 'y';
+  // x: a row; y: a column; grid: rows that wrap, read like text (before an item above its row, or left of its middle in it)
+  const axis = hit.dataset.dropAxis === 'x' ? 'x' : hit.dataset.dropAxis === 'grid' ? 'grid' : 'y';
   const items = [...hit.querySelectorAll<HTMLElement>('[data-drag-id]')].filter((el) => el.dataset.dragId !== id && el.closest('[data-drop]') === hit);
   let index = items.length;
   for (const [i, el] of items.entries()) {
     const r = el.getBoundingClientRect();
-    if ((axis === 'y' ? y < r.top + r.height / 2 : x < r.left + r.width / 2)) {
+    const before = axis === 'grid' ? y < r.top || (y <= r.bottom && x < r.left + r.width / 2) : axis === 'y' ? y < r.top + r.height / 2 : x < r.left + r.width / 2;
+    if (before) {
       index = i;
       break;
     }

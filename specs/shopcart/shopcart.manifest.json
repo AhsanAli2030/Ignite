@@ -263,7 +263,7 @@
           "shippingMethod": ["name", "etaMinDays", "etaMaxDays"]
         }},
         "invariants": [
-          {"on": ["update"], "test": {"$row.state": ["PENDING_PAYMENT", "PAID", "PROCESSING"]}, "message": "The delivery address is locked once the order has shipped"}
+          {"on": ["edit"], "test": {"$row.state": ["PENDING_PAYMENT", "PAID", "PROCESSING"]}, "message": "The delivery address is locked once the order has shipped"}
         ]
       },
       {
@@ -326,7 +326,7 @@
           "order"
         ]},
         "invariants": [
-          {"on": ["update"], "test": {"$row.state": "LABEL_CREATED"}, "message": "A shipment can't be edited once it has been dispatched"}
+          {"on": ["edit"], "test": {"$row.state": "LABEL_CREATED"}, "message": "A shipment can't be edited once it has been dispatched"}
         ]
       },
       {

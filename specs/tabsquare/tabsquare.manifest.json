@@ -1,0 +1,1499 @@
+{
+  "version": 2,
+  "app": {"name": "tabsquare", "title": "Tab Square", "description": "I want an app like Splitwise: groups of friends add shared expenses and the app works out who owes whom.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5492, "apiPort": 5493}},
+  "backend": {
+    "roles": [
+      {"name": "MEMBER", "label": "Member", "staff": false, "description": "Any signed-in person: creates their own groups, belongs to groups, adds expenses, records settlements"}
+    ],
+    "scopes": [
+      {"role": "MEMBER", "principal": "User", "entities": [
+        {"entity": "Person", "via": "user"},
+        {"entity": "Membership", "via": "user"},
+        {"entity": "Expense", "through": "paidBy"},
+        {"entity": "Settlement", "through": "fromMember"},
+        {"entity": "ExpenseShare", "through": "expense"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Person",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique"},
+        "api": {"list": "MEMBER|ADMIN", "detail": "MEMBER|ADMIN", "update": "MEMBER|ADMIN"},
+        "ui": {"list": ["fullName", "email"], "form": ["fullName"], "search": ["fullName", "email"]}
+      },
+      {
+        "model": "Group",
+        "audit": true,
+        "label": ["name"],
+        "fields": {"code": "string!unique", "name": "string", "description": "text?", "currency": {"values": ["USD", "EUR", "GBP"], "default": "USD"}, "createdOn": "date=now", "archivedAt": "datetime?"},
+        "system": ["code", "archivedAt"],
+        "numbering": {"field": "code", "prefix": "GRP-", "pad": 4, "start": 1},
+        "api": {"list": "MEMBER|ADMIN", "detail": "MEMBER|ADMIN", "create": "MEMBER|ADMIN", "update": "MEMBER|ADMIN"},
+        "ui": {"list": ["name", "currency", "createdOn"], "form": ["name", "description", "currency"], "search": ["name"]},
+        "detail": {"include": {
+          "memberships": ["displayName", "email", "groupRole"],
+          "expenses": ["description", "amountInGroupCurrency", "date", "paidBy"],
+          "settlements": ["fromMember", "toMember", "amount", "date"]
+        }}
+      },
+      {
+        "model": "Membership",
+        "label": ["displayName"],
+        "fields": {
+          "group": {"relation": "Group", "onDelete": "Restrict", "inverse": "memberships"},
+          "user": {"relation": "User", "onDelete": "SetNull", "optional": true},
+          "person": {"relation": "Person", "onDelete": "SetNull", "optional": true, "inverse": "memberships"},
+          "displayName": "string",
+          "email": "string",
+          "groupRole": {"values": ["ADMIN", "MEMBER"], "default": "MEMBER"},
+          "joinedOn": "date=now",
+          "removedOn": "date?",
+          "leftOn": "date?"
+        },
+        "system": ["leftOn"],
+        "unique": [["group", "email"]],
+        "api": {"list": "MEMBER|ADMIN", "detail": "MEMBER|ADMIN", "create": "MEMBER|ADMIN", "update": "MEMBER|ADMIN"},
+        "ui": {"list": ["displayName", "email", "group", "groupRole", "joinedOn"], "form": ["group", "displayName", "email", "groupRole", "removedOn"], "search": ["displayName", "email"]}
+      },
+      {
+        "model": "Expense",
+        "label": ["description"],
+        "fields": {
+          "group": {"relation": "Group", "onDelete": "Restrict", "inverse": "expenses"},
+          "description": "string",
+          "amount": "money",
+          "date": "date=now",
+          "paidBy": {"relation": "Membership", "onDelete": "Restrict", "inverse": "paidExpenses"},
+          "splitMethod": {"values": ["EQUAL", "EXACT", "PERCENTAGE"], "default": "EQUAL"},
+          "category": {"values": ["FOOD", "RENT", "TRAVEL", "GROCERIES", "ENTERTAINMENT", "OTHER"], "optional": true},
+          "note": "text?",
+          "currency": {"values": ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "CHF"], "default": "USD"},
+          "exchangeRate": "int=1000000",
+          "amountInGroupCurrency": "money",
+          "addedBy": {"relation": "Membership", "onDelete": "Restrict", "inverse": "addedExpenses"},
+          "addedAt": "datetime=now",
+          "lastEditedAt": "datetime?",
+          "deletedAt": "datetime?",
+          "deletedBy": {"relation": "Membership", "onDelete": "SetNull", "optional": true, "inverse": "deletedExpenses"},
+          "participantCount": "int?",
+          "sharesTotal": "money?",
+          "percentTotal": "int?"
+        },
+        "system": ["addedAt", "lastEditedAt", "deletedAt", "deletedBy"],
+        "detail": {"include": {"shares": ["member", "amount", "percentage"]}},
+        "invariants": [{"test": {"$row.amount": {"gt": 0}}, "message": "Amount must be positive"}],
+        "api": {"list": "MEMBER|ADMIN", "detail": "MEMBER|ADMIN", "create": "MEMBER|ADMIN", "update": "MEMBER|ADMIN"},
+        "ui": {
+          "list": ["description", "date", "paidBy", "amountInGroupCurrency", "category"],
+          "form": ["group", "description", "amount", "currency", "exchangeRate", "amountInGroupCurrency", "date", "paidBy", "splitMethod", "category", "note", "addedBy"],
+          "search": ["description"],
+          "dateField": "date"
+        }
+      },
+      {
+        "model": "Settlement",
+        "label": ["date"],
+        "fields": {
+          "group": {"relation": "Group", "onDelete": "Restrict", "inverse": "settlements"},
+          "fromMember": {"relation": "Membership", "onDelete": "Restrict", "inverse": "paymentsMade"},
+          "toMember": {"relation": "Membership", "onDelete": "Restrict", "inverse": "paymentsReceived"},
+          "amount": "money",
+          "date": "date=now",
+          "note": "string?"
+        },
+        "invariants": [{"test": {"$row.amount": {"gt": 0}}, "message": "Amount must be positive"}],
+        "api": {"list": "MEMBER|ADMIN", "detail": "MEMBER|ADMIN", "create": "MEMBER|ADMIN"},
+        "ui": {"list": ["group", "fromMember", "toMember", "amount", "date"], "form": ["group", "fromMember", "toMember", "amount", "date", "note"], "search": ["note"], "dateField": "date"}
+      },
+      {
+        "model": "ExpenseShare",
+        "label": ["amount"],
+        "fields": {"expense": {"relation": "Expense", "onDelete": "Cascade", "inverse": "shares"}, "member": {"relation": "Membership", "onDelete": "Restrict", "inverse": "shares"}, "amount": "money", "percentage": "int?"},
+        "unique": [["expense", "member"]],
+        "api": {"list": "MEMBER|ADMIN", "detail": "MEMBER|ADMIN", "create": "MEMBER|ADMIN", "update": "MEMBER|ADMIN"},
+        "ui": {"list": ["expense", "member", "amount", "percentage"], "form": ["expense", "member", "amount", "percentage"], "search": []}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "outfit", "mode": "light", "radius": "xl"},
+    "brand": {"name": "Tab Square", "tagline": "Share the cost. Square up.", "logoIcon": "Receipt"},
+    "design": {
+      "colors": {"background": "#E9FBF2", "foreground": "#0E1F1A", "primary": "#1B2A36", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#D0F3E1", "mutedForeground": "#42594F", "accent": "#C4421F", "border": "#B5E6CE", "dark": {
+        "background": "#0C1815",
+        "foreground": "#E6F4EC",
+        "primary": "#8CE8BF",
+        "primaryForeground": "#08130E",
+        "card": "#13241D",
+        "muted": "#1B3128",
+        "mutedForeground": "#A3BFB1",
+        "accent": "#FF8060",
+        "border": "#2A463B"
+      }},
+      "typography": {"heading": "lora", "body": "outfit"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "deep", "radius": "md"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"pastelPanel": "rounded-3xl bg-muted border border-border p-8", "ringCard": "rounded-2xl bg-card border border-border p-6", "zoneLabel": "text-xs font-medium text-muted-foreground", "bigHeading": "text-display font-medium tracking-tight text-foreground", "softLead": "text-lede text-muted-foreground", "ringButton": "rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground hover:bg-muted", "primaryAction": "rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm font-medium", "figureLine": "border-t border-border pt-4 text-foreground", "roundChip": "rounded-full bg-muted px-3 py-1 text-xs text-foreground", "ruledRow": "flex items-center justify-between border-b border-border py-4", "fieldBox": "rounded-lg border border-border bg-card p-4 text-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "tracking-tight font-medium text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "rounded-2xl border border-border bg-card",
+          "title": "font-medium text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "rounded-full bg-muted text-foreground"}},
+        "dataTable": {"variant": "cards", "parts": {
+          "root": "rounded-3xl",
+          "head": "text-muted-foreground",
+          "card": "rounded-2xl bg-card border border-border"
+        }},
+        "calendar": {"variant": "strip", "parts": {
+          "day": "rounded-2xl bg-card border border-border",
+          "header": "font-medium text-foreground"
+        }},
+        "schedule": {"variant": "agenda", "parts": {
+          "day": "text-foreground font-medium",
+          "event": "rounded-2xl bg-card border border-border"
+        }},
+        "chart": {"variant": "card", "parts": {
+          "root": "rounded-3xl bg-card border border-border",
+          "bar": "fill-chart-1",
+          "title": "font-medium text-foreground"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-medium tracking-tight text-foreground",
+          "label": "text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-medium tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm text-muted-foreground hover:text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "columns", "parts": {
+          "column": "rounded-3xl bg-muted/60",
+          "card": "rounded-2xl bg-card border border-border shadow-md"
+        }},
+        "gantt": {"variant": "table", "parts": {"bar": "rounded-full bg-accent", "row": "border-b border-dashed border-border"}},
+        "notificationCenter": {"variant": "feed", "parts": {
+          "item": "rounded-2xl bg-card border border-border",
+          "groupLabel": "text-xs text-muted-foreground"
+        }},
+        "tabs": {"variant": "vertical"}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 md:px-10 py-12", "narrow": "max-w-3xl mx-auto px-6 py-12"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {"MEMBER": "home", "*": "home"}},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "welcome", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background", "children": [
+            {"el": "div", "class": "mx-auto grid max-w-7xl grid-cols-2 items-center gap-6 border-b border-dashed border-border px-6 py-3 md:grid-cols-3 md:px-10", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "navLinks", "variant": "pill", "class": "justify-self-center text-xs", "label": "Site", "links": [
+                {"label": "How it splits", "to": "welcome", "exact": true},
+                {"label": "Your tabs", "to": "home", "when": "signedIn"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                {"el": "a", "to": "join", "when": "signedOut", "class": "hidden rounded-full border border-border px-3 py-1 text-xs text-foreground hover:bg-muted md:inline-flex", "text": "Start a tab"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "theme": true},
+                {
+                  "el": "mobileNav",
+                  "variant": "sheet",
+                  "side": "bottom",
+                  "icon": "ReceiptText",
+                  "label": "Menu",
+                  "links": [
+                    {"label": "How it splits", "to": "welcome", "exact": true},
+                    {"label": "Start a tab", "to": "join", "when": "signedOut"},
+                    {"label": "Your tabs", "to": "home", "when": "signedIn"}
+                  ],
+                  "theme": true
+                }
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-16 bg-muted", "children": [
+            {"el": "div", "class": "mx-auto max-w-7xl px-6 pt-12 md:px-10", "children": [
+              {"el": "div", "class": "flex flex-col gap-4 border-b border-dashed border-border pb-10 md:flex-row md:items-end md:justify-between", "children": [
+                {"el": "p", "class": "max-w-xl font-serif text-title text-foreground", "text": "Flats, trips and dinners out, split fairly and settled back to zero."},
+                {"el": "brand", "variant": "stacked", "tagline": true}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "class": "py-10", "columns": [
+                {"title": "Get going", "lines": [
+                  {"label": "Create account", "to": "join", "when": "signedOut"},
+                  {"label": "Sign in", "to": "login", "when": "signedOut"},
+                  {"label": "Your tabs", "to": "home", "when": "signedIn"}
+                ]},
+                {"title": "Ways to split", "lines": [
+                  {"label": "Equally"},
+                  {"label": "By exact amounts"},
+                  {"label": "By percentages"}
+                ]},
+                {"title": "Currencies", "lines": [
+                  {"label": "Groups keep USD, EUR or GBP"},
+                  {"label": "Pay in JPY, CAD, AUD or CHF too"},
+                  {"label": "Rates you can override"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4 border-t border-border py-5", "children": [
+                {"el": "smallPrint", "variant": "inline"},
+                {"el": "themeToggle", "variant": "text"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "app": {"layout": "account", "access": "ADMIN|MEMBER", "basePath": "/app", "home": "home", "menu": "app", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Your tabs", "class": "border-r border-border", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4", "children": [{"el": "brand", "variant": "inline"}]},
+            {"el": "navLinks", "variant": "list", "menu": "app", "label": "Tab Square", "class": "px-2"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 border-t border-dashed border-border px-4 py-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "parts": {"face": "bg-accent text-foreground"}},
+              {"el": "bell"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden bg-background border-b border-border", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-3", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "mobileNav", "menu": "app", "side": "left", "label": "Menu"},
+                {"el": "brand", "variant": "inline"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "parts": {"face": "bg-accent text-foreground"}}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-16 border-t border-dashed border-border px-6 md:px-10 py-10", "children": [
+            {"el": "div", "class": "grid gap-8 md:grid-cols-12", "children": [
+              {"el": "div", "class": "md:col-span-4 space-y-2", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-sm text-muted-foreground max-w-xs", "text": "Shared costs for flats, trips and friends, split fairly and squared up."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "class": "md:col-span-8", "columns": [
+                {"title": "Groups", "lines": [
+                  {"label": "Your groups", "to": "groups"},
+                  {"label": "Archived", "to": "archived-groups"},
+                  {"label": "Start a group", "to": "group-new"}
+                ]},
+                {"title": "Money", "lines": [
+                  {"label": "Expenses", "to": "expenses"},
+                  {"label": "Settlements", "to": "settlements"},
+                  {"label": "Add an expense", "to": "expense-new"}
+                ]},
+                {"title": "You", "lines": [
+                  {"label": "Profile", "to": "profile"},
+                  {"label": "Notifications", "to": "notifications"}
+                ]}
+              ]}
+            ]},
+            {"el": "smallPrint", "variant": "inline", "class": "mt-8 text-xs text-muted-foreground", "note": "Balances are worked out from the expenses and settlements your group records."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "ADMIN|MEMBER", "page": "notifications"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "Coins"}],
+      "byRole": {
+        "MEMBER": [
+          {"label": "My balance", "page": "home", "icon": "Scale"},
+          {"label": "My groups", "page": "groups", "icon": "UsersRound"},
+          {"label": "Archived trips", "page": "archived-groups", "icon": "Archive"},
+          {"label": "Profile", "page": "profile", "icon": "Smile"}
+        ],
+        "ADMIN": [
+          {"label": "Overview", "page": "home", "icon": "Scale"},
+          {"label": "All people", "page": "people", "icon": "Contact"},
+          {"label": "Profile", "page": "profile", "icon": "Smile"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Tab Square", "about": "Split shared costs with friends and settle up without the awkwardness.", "columns": [
+      {"title": "Tab Square", "links": [
+        {"label": "Create account", "page": "join"},
+        {"label": "Sign in", "page": "login"}
+      ]}
+    ]},
+    "menus": {"app": [
+      {"label": "Your tabs", "items": [
+        {"label": "Home", "page": "home", "icon": "House"},
+        {"label": "Groups", "page": "groups", "icon": "UsersRound"},
+        {"label": "Archived", "page": "archived-groups", "icon": "Archive"}
+      ]},
+      {"label": "Money", "items": [
+        {"label": "Expenses", "page": "expenses", "icon": "Receipt"},
+        {"label": "Settlements", "page": "settlements", "icon": "HandCoins"},
+        {"label": "Shares", "page": "shares", "icon": "PieChart"},
+        {"label": "Add expense", "page": "expense-new", "icon": "CirclePlus"}
+      ]},
+      {"label": "People", "items": [
+        {"label": "Group members", "page": "members", "icon": "Users"},
+        {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"},
+        {"label": "Profile", "page": "profile", "icon": "Smile"},
+        {"label": "All people", "page": "people", "icon": "Contact", "roles": "ADMIN"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Person": {"name": "Person", "plural": "People", "icon": "Contact"}, "Group": {"name": "Group", "plural": "Groups", "icon": "UsersRound"}, "Membership": {"name": "Group member", "plural": "Group members", "icon": "Users"}, "Expense": {"name": "Expense", "plural": "Expenses", "icon": "Receipt"}, "ExpenseShare": {"name": "Share", "plural": "Shares", "icon": "PieChart"}, "Settlement": {"name": "Settlement", "plural": "Settlements", "icon": "HandCoins"}},
+      "states": {
+        "groupFlow": {"ACTIVE": {"text": "Active", "tone": "success", "icon": "CircleCheck"}, "ARCHIVED": {"text": "Archived", "tone": "muted", "icon": "Archive"}},
+        "expenseFlow": {"ACTIVE": {"text": "Active", "tone": "success", "icon": "Receipt"}, "DELETED": {"text": "Deleted", "tone": "danger", "icon": "Trash2"}}
+      },
+      "enums": {
+        "Expense.category": {"FOOD": {"text": "Food", "icon": "Utensils"}, "RENT": {"text": "Rent", "icon": "House"}, "TRAVEL": {"text": "Travel", "icon": "Plane"}, "GROCERIES": {"text": "Groceries", "icon": "ShoppingBasket"}, "ENTERTAINMENT": {"text": "Entertainment", "icon": "Ticket"}, "OTHER": {"text": "Other", "icon": "Ellipsis"}},
+        "Expense.splitMethod": {"EQUAL": {"text": "Equally"}, "EXACT": {"text": "Exact amounts"}, "PERCENTAGE": {"text": "Percentages"}},
+        "Membership.groupRole": {"ADMIN": {"text": "Group admin", "icon": "Crown"}, "MEMBER": {"text": "Member"}}
+      },
+      "fields": {"Expense.amount": "Total amount", "Expense.currency": "Currency paid in", "Expense.exchangeRate": "Exchange rate", "Expense.amountInGroupCurrency": "In group currency", "Expense.paidBy": "Paid by", "Expense.addedBy": "Added by", "Settlement.fromMember": "Paid by", "Settlement.toMember": "Paid to"}
+    },
+    "pages": [
+      {"id": "welcome", "surface": "site", "path": "/", "title": "Tab Square", "layout": "wide", "view": [
+        {"el": "section", "class": "rounded-[2rem] bg-muted p-4 md:p-6", "children": [
+          {"el": "div", "class": "grid gap-4 md:grid-cols-6 md:gap-6", "motion": "stagger", "children": [
+            {"el": "article", "class": "@ringCard flex flex-col justify-between gap-10 p-8 md:col-span-4 md:row-span-2 md:p-12", "children": [
+              {"el": "div", "class": "space-y-6", "children": [
+                {"el": "h1", "class": "@bigHeading max-w-2xl font-serif", "text": "One bill, torn into fair slips, squared back to zero."},
+                {"el": "p", "class": "@softLead max-w-xl", "text": "Tab Square keeps the running tab for your flat, your trip or your Friday dinners: who paid, what each person's share is, and the fewest payments that settle it."}
+              ]},
+              {"el": "div", "class": "rounded-2xl border border-dashed border-border bg-background p-6 tabular-nums", "label": "An example expense", "children": [
+                {"el": "div", "class": "flex items-baseline justify-between", "children": [
+                  {"el": "p", "class": "@zoneLabel", "text": "Lisbon trip · dinner at Ramiro"},
+                  {"el": "p", "class": "text-title font-medium text-foreground", "text": "€96.00"}
+                ]},
+                {"el": "p", "class": "mt-1 text-xs text-muted-foreground", "text": "Paid by Sam · split equally three ways"},
+                {"el": "ul", "class": "mt-4 space-y-0", "children": [
+                  {"el": "li", "class": "flex justify-between border-t border-dashed border-border py-2 text-sm", "children": [
+                    {"el": "span", "text": "Sam Okafor"},
+                    {"el": "span", "class": "text-primary", "text": "+€64.00"}
+                  ]},
+                  {"el": "li", "class": "flex justify-between border-t border-dashed border-border py-2 text-sm", "children": [{"el": "span", "text": "Maya Patel"}, {"el": "span", "text": "−€32.00"}]},
+                  {"el": "li", "class": "flex justify-between border-t border-dashed border-border py-2 text-sm", "children": [{"el": "span", "text": "Alex Rivera"}, {"el": "span", "text": "−€32.00"}]},
+                  {"el": "li", "class": "flex justify-between border-t border-foreground pt-2 text-sm font-medium", "children": [{"el": "span", "text": "Adds up to"}, {"el": "span", "text": "€0.00"}]}
+                ]}
+              ]},
+              {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+                {"el": "a", "to": "join", "when": "signedOut", "class": "@primaryAction", "text": "Create account"},
+                {"el": "a", "to": "login", "when": "signedOut", "class": "@ringButton", "text": "Sign in"},
+                {"el": "a", "to": "home", "when": "signedIn", "class": "@primaryAction", "text": "Open your tabs"}
+              ]}
+            ]},
+            {"el": "article", "class": "@ringCard space-y-3 md:col-span-2", "children": [
+              {"el": "p", "class": "text-title font-serif text-primary tabular-nums", "text": "1"},
+              {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Add what you paid"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "What it was for, the amount and who it covers. Split it equally, by exact amounts or by percentages; the shares have to add up to the total before it saves."}
+            ]},
+            {"el": "article", "class": "@ringCard space-y-3 md:col-span-2", "children": [
+              {"el": "p", "class": "text-title font-serif text-primary tabular-nums", "text": "2"},
+              {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "See who owes whom"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Each balance is what someone paid minus their shares, with settlements counted in. The group gets a plan with the fewest payments."}
+            ]},
+            {"el": "article", "class": "@ringCard space-y-3 md:col-span-2", "children": [
+              {"el": "p", "class": "text-title font-serif text-primary tabular-nums", "text": "3"},
+              {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Settle up"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "When Alex pays Maya back, either of them records it and both balances change straight away."},
+              {"el": "use", "view": "squareUp"}
+            ]},
+            {"el": "article", "class": "flex flex-col gap-6 rounded-2xl bg-accent/15 p-8 md:col-span-4 md:flex-row md:items-center", "children": [
+              {"el": "div", "class": "flex shrink-0 gap-2", "children": [
+                {"el": "span", "class": "@roundChip", "text": "¥ JPY"},
+                {"el": "span", "class": "@roundChip", "text": "CHF"},
+                {"el": "span", "class": "@roundChip", "text": "A$ AUD"}
+              ]},
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Paid abroad? Keep the receipt's own currency."},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Choose the currency you paid in and the rate for that day is filled in. If your card charged a different rate, type that one instead; everyone's share uses the amount converted into the group's currency."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto mt-20 flex max-w-2xl flex-col items-center gap-5 text-center", "motion": "reveal", "children": [
+          {"el": "use", "view": "receiptEdge"},
+          {"el": "p", "class": "font-serif text-title text-foreground", "text": "Add a flatmate by their email and the group is already there when they sign in. Nothing to accept, no link to chase."},
+          {"el": "a", "to": "join", "when": "signedOut", "class": "text-sm text-foreground underline underline-offset-4", "text": "Start your first group"}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "flex min-h-screen items-center justify-center bg-gradient-to-br from-accent/25 via-background to-muted px-6 py-16", "children": [
+          {"el": "div", "class": "w-full max-w-md space-y-8 rounded-3xl border border-border bg-card p-8 shadow-sm md:p-10", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "space-y-2 border-b border-dashed border-border pb-6", "children": [
+              {"el": "h1", "class": "font-serif text-title font-medium text-foreground", "text": "Back to the tab"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Sign in with the email your groups know you by, and every balance is where you left it."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "space-y-4", "children": [
+              {"el": "field", "name": "email", "label": "Email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@primaryAction w-full", "text": "Sign in", "pendingText": "Opening your tabs…"}
+            ]},
+            {"el": "p", "class": "text-center text-sm text-muted-foreground", "children": [
+              "New here? ",
+              {"el": "a", "to": "join", "class": "text-foreground underline underline-offset-4", "text": "Create an account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Create account", "layout": "auth", "view": [
+        {"el": "main", "class": "flex min-h-screen items-center justify-center bg-gradient-to-tr from-muted via-background to-accent/25 px-6 py-16", "children": [
+          {"el": "div", "class": "grid w-full max-w-3xl gap-0 overflow-hidden rounded-3xl border border-border bg-card shadow-sm md:grid-cols-5", "children": [
+            {"el": "div", "class": "space-y-6 p-8 md:col-span-3 md:p-10", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h1", "class": "font-serif text-title font-medium text-foreground", "text": "Open your first tab"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "New accounts aren't open here yet. Sign in with one of the demo accounts to start splitting."}
+              ]},
+              {"el": "a", "to": "login", "class": "@primaryAction inline-block", "text": "Go to sign in"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "login", "class": "text-foreground underline underline-offset-4", "text": "Sign in"}
+              ]}
+            ]},
+            {"el": "aside", "class": "flex flex-col justify-between gap-6 border-t border-dashed border-border bg-accent/15 p-8 md:col-span-2 md:border-l md:border-t-0", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "p", "class": "@zoneLabel", "text": "Been added to a group already?"},
+                {"el": "p", "class": "text-sm text-foreground", "text": "Sign up with the same email your friend used. Any group they added you to shows up the moment you're in, with your balance there."}
+              ]},
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "p", "class": "@zoneLabel", "text": "Starting fresh?"},
+                {"el": "p", "class": "text-sm text-foreground", "text": "Create a group for your flat or your trip, pick its currency and add friends by email. You'll be its admin."}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "home", "surface": "app", "path": "/app", "title": "Home", "roles": "ADMIN|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your tabs", "title": "Where every tab stands", "lead": "Your active groups, the latest costs people have added, and a quick way to add the next one.", "actions": [
+          {"label": "Add an expense", "to": "expense-new", "icon": "CirclePlus"},
+          {"label": "Start a group", "to": "group-new", "icon": "UsersRound", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "ruled", "class": "mt-6", "items": [
+          {"label": "Active groups", "entity": "Group", "state": ["ACTIVE"], "to": "groups"},
+          {"label": "Expenses added, last 30 days", "entity": "Expense", "state": ["ACTIVE"], "period": "30d", "compare": true, "to": "expenses"},
+          {"label": "Settlements recorded, last 30 days", "entity": "Settlement", "period": "30d", "to": "settlements"},
+          {"label": "Archived groups", "entity": "Group", "state": ["ARCHIVED"], "to": "archived-groups"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 md:grid-cols-12", "children": [
+          {"el": "section", "class": "md:col-span-8", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between mb-5", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Your groups"},
+              {"el": "a", "to": "groups", "class": "text-sm text-muted-foreground hover:text-foreground", "text": "All groups"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Group", "filter": {"state": ["ACTIVE"]}, "sort": "createdOn:desc", "limit": 12},
+              "as": "g",
+              "tag": "div",
+              "class": "grid gap-6 sm:grid-cols-2",
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "UsersRound", "title": "No groups yet", "text": "Start one for your flat or your next trip, then add friends by email.", "action": {"label": "Start a group", "to": "group-new"}}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "group-detail", "params": {"id": "$g.id"}}, "class": "@ringCard block transition hover:border-accent", "children": [
+                  {"el": "span", "class": "@roundChip inline-block", "text": "{$g.currency}"},
+                  {"el": "strong", "class": "mt-4 block text-title font-medium", "text": "{$g.name}"},
+                  {"el": "span", "class": "mt-2 block text-sm text-muted-foreground line-clamp-2", "text": "{$g.description}"},
+                  {"el": "span", "class": "mt-5 block border-t border-dashed border-border pt-3 text-xs text-muted-foreground", "text": "Started {date:$g.createdOn} · open for balances"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "md:col-span-4 @pastelPanel", "children": [
+            {"el": "use", "view": "receiptEdge"},
+            {"el": "h2", "class": "mt-4 text-lg font-medium", "text": "Latest expenses"},
+            {"el": "p", "class": "@zoneLabel", "text": "Newest first, across your groups"},
+            {
+              "el": "each",
+              "source": {"entity": "Expense", "sort": "addedAt:desc", "limit": 6},
+              "as": "e",
+              "tag": "ul",
+              "live": 30,
+              "class": "mt-4",
+              "empty": [
+                {"el": "p", "class": "mt-4 text-sm text-muted-foreground", "text": "Nothing added yet. Add the first cost and Tab Square splits it for you."}
+              ],
+              "children": [
+                {"el": "li", "class": "border-b border-dashed border-border", "children": [
+                  {"el": "a", "to": {"page": "expense-detail", "params": {"id": "$e.id"}}, "class": "flex items-start justify-between gap-3 py-3", "classIf": [{"when": {"$e.state": "DELETED"}, "class": "line-through opacity-60"}], "children": [
+                    {"el": "span", "class": "min-w-0", "children": [
+                      {"el": "strong", "class": "block truncate text-sm font-medium", "text": "{$e.description}"},
+                      {"el": "small", "class": "block text-xs text-muted-foreground", "text": "{$e.group} · {$e.paidBy} paid"}
+                    ]},
+                    {"el": "span", "class": "text-sm tabular-nums", "text": "{money:$e.amountInGroupCurrency}"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "a", "to": "expenses", "class": "mt-5 inline-block text-sm text-muted-foreground hover:text-foreground", "text": "See every expense"}
+          ]}
+        ]}
+      ]},
+      {"id": "groups", "surface": "app", "path": "/app/groups", "title": "Groups", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your tabs", "title": "Groups you share costs with", "lead": "Flats, trips and dinners: open one to see who owes whom.", "actions": [
+          {"label": "Start a group", "to": "group-new", "icon": "Plus"},
+          {"label": "Archived", "to": "archived-groups", "icon": "Archive", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "Group", "filter": {"state": ["ACTIVE"]}, "sort": "createdOn:desc", "limit": 60},
+            "as": "g",
+            "children": [
+              {"el": "div", "class": "@ringCard block relative hover:bg-muted", "children": [
+                {"el": "p", "class": "@zoneLabel", "text": "Started {date:$g.createdOn}"},
+                {"el": "h2", "class": "text-title font-medium mt-2", "children": [
+                  {"el": "a", "to": {"page": "group-detail", "params": {"id": "$g.id"}}, "class": "after:absolute after:inset-0", "text": "{$g.name}"}
+                ]},
+                {"el": "div", "class": "mt-4 border-t border-dashed border-border pt-3 flex items-center justify-between", "children": [
+                  {"el": "span", "class": "@roundChip", "text": "Kept in {$g.currency}"},
+                  {"el": "icon", "icon": "ArrowRight"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "UsersRound", "title": "No groups yet", "text": "Start one for your flat or next trip, then add friends by email.", "action": {"label": "Start a group", "to": "group-new"}, "variant": "dashed"}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "archived-groups", "surface": "app", "path": "/app/groups/archived", "title": "Archived groups", "roles": "ADMIN|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Old tabs", "title": "Archived groups", "lead": "Squared-up trips and flats. Still readable; the group admin can bring one back.", "actions": [
+          {"label": "Active groups", "to": "groups", "variant": "outline", "icon": "UsersRound"}
+        ]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+          "source": {"entity": "Group", "filter": {"state": ["ARCHIVED"]}, "sort": "createdOn:desc", "limit": 60},
+          "as": "g",
+          "children": [
+            {"el": "div", "class": "@ringCard flex flex-col gap-4", "children": [
+              {"el": "a", "to": {"page": "group-detail", "params": {"id": "$g.id"}}, "class": "flex flex-col gap-1", "children": [
+                {"el": "span", "class": "@zoneLabel", "text": "{$g.currency} · started {date:$g.createdOn}"},
+                {"el": "strong", "class": "text-title font-medium text-foreground", "text": "{$g.name}"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-between border-t border-dashed border-border pt-4", "children": [
+                {"el": "div", "children": [{"el": "status", "value": "$g.state"}]},
+                {"el": "button", "class": "@ringButton", "action": {"transition": "groupFlow.unarchive", "record": "$g"}, "text": "Unarchive", "pendingText": "Bringing back…"}
+              ]}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Archive", "title": "Nothing archived yet", "text": "When a group is settled to zero, its admin can archive it from the group page.", "action": {"label": "See your groups", "to": "groups"}, "variant": "dashed"}
+          ]
+        }
+      ]},
+      {"id": "group-new", "surface": "app", "path": "/app/groups/new", "title": "New group", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Groups", "title": "Start a new tab", "back": {"to": "groups", "label": "All groups"}},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-2 @ringCard", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Group",
+              "mode": "create",
+              "fields": ["name", "description", "currency"],
+              "onSuccess": {"page": "groups", "toast": "Group started"}
+            }}
+          ]},
+          {"el": "aside", "class": "@pastelPanel space-y-4", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "What happens next"},
+            {"el": "p", "class": "@softLead", "text": "You become the group's admin. Add friends by email from the group's members page — they see it as soon as they sign in."},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Pick the currency the group settles in. Expenses paid in other currencies are converted to it."}
+          ]}
+        ]}
+      ]},
+      {"id": "group-detail", "surface": "app", "path": "/app/groups/[id]", "title": "{$page.group.name}", "roles": "ADMIN|MEMBER", "layout": "wide", "load": {"group": {"entity": "Group", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "band", "tone": "accent", "pad": "lg", "class": "rounded-3xl", "children": [
+          {"el": "a", "to": "groups", "class": "text-sm opacity-80 hover:opacity-100", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All groups"]},
+          {"el": "div", "class": "mt-6 flex flex-wrap items-end justify-between gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "Group · {$page.group.currency} · since {date:$page.group.createdOn}"},
+              {"el": "h1", "class": "@bigHeading mt-2", "text": "{$page.group.name}"},
+              {"el": "div", "class": "mt-3", "children": [{"el": "status", "value": "$page.group.state"}]}
+            ]},
+            {"el": "div", "class": "text-right", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "Spent so far"},
+              {"el": "p", "class": "text-display font-medium tabular-nums", "children": [
+                {
+                  "el": "stat",
+                  "source": {"entity": "Expense", "filter": {"state": ["ACTIVE"], "where": {"group": "$page.group"}}},
+                  "metric": "sum.amountInGroupCurrency"
+                }
+              ]}
+            ]}
+          ]},
+          {"el": "p", "class": "mt-4 max-w-2xl text-sm opacity-80", "text": "{$page.group.description}"}
+        ]},
+        {"el": "div", "class": "mt-6 flex flex-wrap gap-3", "children": [
+          {"el": "a", "to": "expense-new", "class": "@primaryAction", "children": [{"el": "icon", "icon": "CirclePlus"}, " Add an expense"]},
+          {"el": "a", "to": "settlement-new", "class": "@ringButton", "children": [{"el": "icon", "icon": "HandCoins"}, " Record a settlement"]},
+          {"el": "a", "to": {"page": "balances", "params": {"id": "$page.group.id"}}, "class": "@ringButton", "children": [{"el": "icon", "icon": "Scale"}, " Balances and who pays whom"]},
+          {"el": "a", "to": {"page": "group-spending", "params": {"id": "$page.group.id"}}, "class": "@ringButton", "children": [{"el": "icon", "icon": "PieChart"}, " Spending"]},
+          {"el": "a", "to": {"page": "group-edit", "params": {"id": "$page.group.id"}}, "class": "@ringButton", "children": [{"el": "icon", "icon": "Pencil"}, " Edit"]},
+          {"el": "button", "action": {"transition": "groupFlow.archive", "record": "$page.group"}, "class": "@ringButton", "text": "Archive group", "pendingText": "Archiving…"},
+          {"el": "button", "action": {"transition": "groupFlow.unarchive", "record": "$page.group"}, "class": "@ringButton", "text": "Unarchive group", "pendingText": "Unarchiving…"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 md:grid-cols-12", "children": [
+          {"el": "section", "class": "md:col-span-8", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Recent expenses"},
+            {"el": "p", "class": "@zoneLabel", "text": "Who paid, who added it, and the amount in {$page.group.currency}"},
+            {
+              "el": "each",
+              "source": {"entity": "Expense", "filter": {"where": {"group": "$page.group"}}, "sort": "date:desc", "limit": 15},
+              "as": "e",
+              "tag": "div",
+              "live": 20,
+              "class": "mt-5 space-y-4",
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "Receipt", "title": "No expenses in this group yet", "text": "Add the first shared cost and everyone's share is worked out for you.", "action": {"label": "Add an expense", "to": "expense-new"}}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "expense-detail", "params": {"id": "$e.id"}}, "class": "@ringCard flex items-center justify-between gap-4 hover:border-accent", "classIf": [{"when": {"$e.state": "DELETED"}, "class": "opacity-60"}], "children": [
+                  {"el": "span", "class": "min-w-0", "children": [
+                    {"el": "strong", "class": "block truncate font-medium", "classIf": [{"when": {"$e.state": "DELETED"}, "class": "line-through"}], "text": "{$e.description}"},
+                    {"el": "small", "class": "block text-xs text-muted-foreground", "text": "{date:$e.date} · {$e.paidBy} paid · added by {$e.addedBy}"}
+                  ]},
+                  {"el": "span", "class": "text-lg font-medium tabular-nums", "classIf": [{"when": {"$e.state": "DELETED"}, "class": "line-through"}], "text": "{money:$e.amountInGroupCurrency}"}
+                ]}
+              ]
+            },
+            {"el": "h2", "class": "mt-12 text-lg font-medium", "text": "Settlements"},
+            {
+              "el": "each",
+              "source": {"entity": "Settlement", "filter": {"where": {"group": "$page.group"}}, "sort": "date:desc", "limit": 10},
+              "as": "s",
+              "tag": "ul",
+              "class": "mt-3",
+              "empty": [
+                {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "Nobody has paid anybody back yet. When someone does, record it so balances update."}
+              ],
+              "children": [
+                {"el": "li", "class": "border-b border-dashed border-border", "children": [
+                  {"el": "a", "to": {"page": "settlement-detail", "params": {"id": "$s.id"}}, "class": "flex items-center justify-between gap-3 py-3 text-sm", "children": [
+                    {"el": "span", "text": "{$s.fromMember} paid {$s.toMember} · {date:$s.date}"},
+                    {"el": "span", "class": "tabular-nums font-medium", "text": "{money:$s.amount}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "md:col-span-4 space-y-8", "children": [
+            {"el": "div", "class": "@pastelPanel", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between", "children": [
+                {"el": "h2", "class": "text-lg font-medium", "text": "Members"},
+                {"el": "a", "to": "member-add", "class": "text-sm text-muted-foreground hover:text-foreground", "text": "Add a friend"}
+              ]},
+              {
+                "el": "each",
+                "source": {"entity": "Membership", "filter": {"where": {"group": "$page.group"}}, "sort": "joinedOn:asc", "limit": 20},
+                "as": "m",
+                "tag": "ul",
+                "class": "mt-4",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Only you so far. Add friends by email and they appear straight away."}
+                ],
+                "children": [
+                  {"el": "li", "class": "border-b border-dashed border-border", "children": [
+                    {"el": "a", "to": {"page": "member-detail", "params": {"id": "$m.id"}}, "class": "flex items-center gap-3 py-3", "children": [
+                      {"el": "avatar", "name": "{$m.displayName}", "size": "sm"},
+                      {"el": "span", "class": "min-w-0 flex-1", "children": [
+                        {"el": "strong", "class": "block truncate text-sm font-medium", "text": "{$m.displayName}"},
+                        {"el": "small", "class": "block text-xs text-muted-foreground", "text": "{$m.groupRole}"}
+                      ]},
+                      {"el": "small", "class": "text-xs text-muted-foreground", "when": {"$m.removedOn": {"isNull": false}}, "text": "Removed {date:$m.removedOn}"},
+                      {"el": "small", "class": "text-xs text-muted-foreground", "when": {"$m.leftOn": {"isNull": false}}, "text": "Left {date:$m.leftOn}"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "@ringCard", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "Who pays whom"},
+              {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "Each member's balance and the fewest payments that would square this tab are on the balances page, each with a button to record it."},
+              {"el": "a", "to": {"page": "balances", "params": {"id": "$page.group.id"}}, "class": "@primaryAction mt-4 inline-block", "text": "Open balances"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-lg font-medium", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "group", "workflow": "groupFlow"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "group-edit", "surface": "app", "path": "/app/groups/[id]/edit", "title": "Edit group", "layout": "wide", "load": {"group": {"entity": "Group", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "group-detail", "params": {"id": "$page.group.id"}}, "label": "Back to {$page.group.name}"},
+          "eyebrow": "Group",
+          "title": "Edit {$page.group.name}"
+        },
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 @ringCard", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Group",
+              "mode": "edit",
+              "record": "group",
+              "fields": ["name", "description", "currency"],
+              "onSuccess": {"page": "group-detail", "toast": "Group saved"}
+            }}
+          ]},
+          {"el": "aside", "class": "@pastelPanel", "children": [
+            {"el": "h2", "class": "font-medium", "text": "What changes"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Everyone in the group sees the new name and description straight away."},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "The currency is the one balances are shown in; expenses already added keep the amount saved on them."}
+          ]}
+        ]}
+      ]},
+      {"id": "group-spending", "surface": "app", "path": "/app/groups/[id]/spending", "title": "Group spending", "roles": "ADMIN|MEMBER", "layout": "wide", "load": {"group": {"entity": "Group", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "group-detail", "params": {"id": "$page.group.id"}}, "label": "Back to {$page.group.name}"},
+          "eyebrow": "Spending",
+          "title": "Where {$page.group.name}'s money went",
+          "lead": "Totals in {$page.group.currency}. Deleted expenses are left out."
+        },
+        {"el": "section", "class": "grid grid-cols-1 sm:grid-cols-3 gap-8 mb-12", "label": "Totals", "children": [
+          {"el": "div", "class": "@figureLine", "children": [
+            {"el": "p", "class": "@zoneLabel", "text": "Spent so far"},
+            {"el": "p", "class": "text-display font-medium tabular-nums", "children": [
+              {
+                "el": "stat",
+                "source": {"entity": "Expense", "filter": {"state": ["ACTIVE"], "where": {"group": "$page.group"}}},
+                "metric": "sum.amountInGroupCurrency"
+              }
+            ]}
+          ]},
+          {"el": "div", "class": "@figureLine", "children": [
+            {"el": "p", "class": "@zoneLabel", "text": "Last 30 days"},
+            {"el": "p", "class": "text-title font-medium tabular-nums", "children": [
+              {
+                "el": "stat",
+                "source": {"entity": "Expense", "filter": {"state": ["ACTIVE"], "where": {"group": "$page.group"}}, "period": "30d"},
+                "metric": "sum.amountInGroupCurrency"
+              }
+            ]}
+          ]},
+          {"el": "div", "class": "@figureLine", "children": [
+            {"el": "p", "class": "@zoneLabel", "text": "Expenses counted"},
+            {"el": "p", "class": "text-title font-medium tabular-nums", "children": [
+              {"el": "stat", "source": {
+                "entity": "Expense",
+                "filter": {"state": ["ACTIVE"], "where": {"group": "$page.group"}}
+              }}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid grid-cols-1 lg:grid-cols-3 gap-10", "children": [
+          {"el": "section", "class": "lg:col-span-2 @ringCard", "children": [
+            {"el": "tabs", "variant": "underline", "param": "view", "tabs": [
+              {"id": "category", "label": "By category", "icon": "PieChart", "children": [
+                {
+                  "el": "chart",
+                  "source": {"entity": "Expense", "filter": {"state": ["ACTIVE"], "where": {"group": "$page.group"}}, "limit": 100},
+                  "field": "amountInGroupCurrency",
+                  "type": "bars",
+                  "group": "category",
+                  "format": "money",
+                  "title": "Spent by category",
+                  "variant": "bare"
+                }
+              ]},
+              {"id": "month", "label": "Last 12 months", "icon": "CalendarRange", "children": [
+                {
+                  "el": "chart",
+                  "source": {"entity": "Expense", "filter": {"state": ["ACTIVE"], "where": {"group": "$page.group"}}, "limit": 100},
+                  "field": "amountInGroupCurrency",
+                  "date": "date",
+                  "by": "month",
+                  "periods": 12,
+                  "mark": "column",
+                  "format": "money",
+                  "title": "Spent each month",
+                  "compare": true,
+                  "variant": "bare"
+                }
+              ]},
+              {"id": "week", "label": "Last 8 weeks", "icon": "CalendarDays", "children": [
+                {
+                  "el": "chart",
+                  "source": {"entity": "Expense", "filter": {"state": ["ACTIVE"], "where": {"group": "$page.group"}}, "limit": 100},
+                  "field": "amountInGroupCurrency",
+                  "date": "date",
+                  "by": "week",
+                  "periods": 8,
+                  "mark": "area",
+                  "format": "money",
+                  "title": "Spent each week",
+                  "variant": "bare"
+                }
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "text-title font-medium mb-2", "text": "Biggest expenses"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "source": {"entity": "Expense", "filter": {"state": ["ACTIVE"], "where": {"group": "$page.group"}}, "sort": "amountInGroupCurrency:desc", "limit": 6},
+              "as": "e",
+              "children": [
+                {"el": "li", "class": "border-b border-dashed border-border", "children": [
+                  {"el": "a", "class": "flex items-baseline justify-between gap-4 py-3 hover:text-primary", "to": {"page": "expense-detail", "params": {"id": "$e.id"}}, "children": [
+                    {"el": "span", "class": "min-w-0", "children": [
+                      {"el": "strong", "class": "block font-medium truncate", "text": "{$e.description}"},
+                      {"el": "small", "class": "text-xs text-muted-foreground", "text": "{$e.paidBy} paid · {date:$e.date}"}
+                    ]},
+                    {"el": "span", "class": "tabular-nums font-medium", "text": "{money:$e.amountInGroupCurrency}"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Receipt", "title": "Nothing spent yet", "text": "Add the first shared cost and it will show up here.", "action": {"label": "Add expense", "to": "expense-new"}, "variant": "dashed"}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "balances", "surface": "app", "path": "/app/groups/[id]/balances", "title": "Balances", "roles": "ADMIN|MEMBER", "layout": "wide", "load": {"group": {"entity": "Group", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "group-detail", "params": {"id": "$page.group.id"}}, "label": "Back to {$page.group.name}"},
+          "eyebrow": "Balances",
+          "title": "Squaring up {$page.group.name}",
+          "lead": "What each person paid, their share of it, and the settlements between you, in {$page.group.currency}."
+        },
+        {"el": "section", "class": "mb-12", "label": "Per member", "children": [
+          {
+            "el": "each",
+            "class": "grid grid-cols-1 md:grid-cols-2 gap-6",
+            "source": {"entity": "Membership", "filter": {"where": {"group": "$page.group"}}, "sort": "displayName:asc", "limit": 50},
+            "as": "m",
+            "live": 20,
+            "children": [
+              {"el": "article", "class": "@ringCard", "children": [
+                {"el": "div", "class": "flex items-center gap-3 mb-4", "children": [
+                  {"el": "avatar", "name": "{$m.displayName}", "size": "md"},
+                  {"el": "div", "class": "min-w-0", "children": [
+                    {"el": "a", "class": "font-medium hover:text-primary", "to": {"page": "member-detail", "params": {"id": "$m.id"}}, "text": "{$m.displayName}"},
+                    {"el": "p", "class": "@zoneLabel", "text": "{$m.groupRole}"}
+                  ]}
+                ]},
+                {"el": "dl", "class": "grid grid-cols-2 gap-x-6", "children": [
+                  {"el": "div", "class": "@ruledRow border-dashed", "children": [
+                    {"el": "dt", "class": "@zoneLabel", "text": "Paid"},
+                    {"el": "dd", "class": "tabular-nums font-medium", "children": [
+                      {
+                        "el": "stat",
+                        "source": {"entity": "Expense", "filter": {"state": ["ACTIVE"], "where": {"paidBy": "$m"}}},
+                        "metric": "sum.amountInGroupCurrency"
+                      }
+                    ]}
+                  ]},
+                  {"el": "div", "class": "@ruledRow border-dashed", "children": [
+                    {"el": "dt", "class": "@zoneLabel", "text": "Their shares"},
+                    {"el": "dd", "class": "tabular-nums font-medium", "children": [
+                      {"el": "stat", "source": {"entity": "ExpenseShare", "filter": {"where": {"member": "$m"}}}, "metric": "sum.amount"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "@ruledRow border-dashed", "children": [
+                    {"el": "dt", "class": "@zoneLabel", "text": "Settled out"},
+                    {"el": "dd", "class": "tabular-nums", "children": [
+                      {"el": "stat", "source": {"entity": "Settlement", "filter": {"where": {"fromMember": "$m"}}}, "metric": "sum.amount"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "@ruledRow border-dashed", "children": [
+                    {"el": "dt", "class": "@zoneLabel", "text": "Settled in"},
+                    {"el": "dd", "class": "tabular-nums text-primary", "children": [
+                      {"el": "stat", "source": {"entity": "Settlement", "filter": {"where": {"toMember": "$m"}}}, "metric": "sum.amount"}
+                    ]}
+                  ]}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Users", "title": "No one in this group yet", "text": "Add a friend by email and their balance appears here.", "action": {"label": "Add a friend", "to": "member-add"}, "variant": "dashed"}
+            ]
+          }
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "grid grid-cols-1 lg:grid-cols-5 gap-10", "children": [
+            {"el": "div", "class": "lg:col-span-2", "children": [
+              {"el": "use", "view": "squareUp"},
+              {"el": "h2", "class": "text-title font-medium mt-4", "text": "Record a settlement"},
+              {"el": "p", "class": "@softLead mt-2", "text": "Paid someone back? Record it here and it counts straight away, for both of you. Only the payer or the person paid can record it."}
+            ]},
+            {"el": "form", "class": "lg:col-span-3 @ringCard space-y-4", "action": {"procedure": "recordSettlement", "record": "$page.group"}, "onDone": {"to": {"page": "balances", "params": {"id": "$page.group.id"}}}, "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "Who paid"},
+              {
+                "el": "choice",
+                "name": "fromMember",
+                "as": "f",
+                "source": {"entity": "Membership", "filter": {"where": {"group": "$page.group"}}, "sort": "displayName:asc", "limit": 50},
+                "option": {"class": "@roundChip cursor-pointer aria-checked:bg-primary aria-checked:text-primary-foreground", "children": ["{$f.displayName}"]},
+                "class": "flex flex-wrap gap-2"
+              },
+              {"el": "p", "class": "@zoneLabel", "text": "Who got paid"},
+              {
+                "el": "choice",
+                "name": "toMember",
+                "as": "t",
+                "source": {"entity": "Membership", "filter": {"where": {"group": "$page.group"}}, "sort": "displayName:asc", "limit": 50},
+                "option": {"class": "@roundChip cursor-pointer aria-checked:bg-primary aria-checked:text-primary-foreground", "children": ["{$t.displayName}"]},
+                "class": "flex flex-wrap gap-2"
+              },
+              {"el": "div", "class": "grid grid-cols-1 sm:grid-cols-2 gap-4", "children": [
+                {"el": "field", "name": "amount", "label": "Amount"},
+                {"el": "field", "name": "date", "label": "Date paid"}
+              ]},
+              {"el": "field", "name": "note", "label": "Note", "placeholder": "Bank transfer for the flat shop"},
+              {"el": "error"},
+              {"el": "button", "class": "@primaryAction", "action": "submit", "text": "Record settlement", "pendingText": "Recording…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "expenses", "surface": "app", "path": "/app/expenses", "title": "Expenses", "layout": "wide", "query": {"category": {"of": "Expense.category"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "The tab so far", "title": "Every expense, newest first", "lead": "Who paid, what for, and the amount in the group's currency. Deleted ones stay here, marked.", "actions": [{"label": "Add expense", "to": "expense-new", "icon": "CirclePlus"}]},
+        {"el": "filters", "page": "expenses", "variant": "bar", "sections": [{"kind": "choice", "title": "Category", "param": "category"}]},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "active", "label": "Active", "count": {"entity": "Expense", "filter": {"state": ["ACTIVE"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Expense", "filter": {"state": ["ACTIVE"], "where": {"category": "$query.category"}}, "sort": "date:desc", "limit": 100},
+              "as": "e",
+              "columns": [
+                {"label": "Amount", "value": "{money:$e.amountInGroupCurrency}", "align": "end"},
+                {"label": "What for", "value": "{$e.description}"},
+                {"label": "Group", "value": "{$e.group}"},
+                {"label": "Paid by", "value": "{$e.paidBy}"},
+                {"label": "Date", "value": "{date:$e.date}", "hide": "sm"},
+                {"label": "Category", "value": "{$e.category}", "hide": "md"}
+              ],
+              "to": {"page": "expense-detail", "params": {"id": "$e.id"}},
+              "empty": "No expenses yet. Add the first one and the split works itself out.",
+              "caption": "Active expenses"
+            }
+          ]},
+          {"id": "deleted", "label": "Deleted", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Expense", "filter": {"state": ["DELETED"]}, "sort": "date:desc", "limit": 100},
+              "as": "e",
+              "columns": [
+                {"label": "Amount", "value": "{money:$e.amountInGroupCurrency}", "align": "end"},
+                {"label": "What for", "value": "{$e.description}"},
+                {"label": "Group", "value": "{$e.group}"},
+                {"label": "Deleted", "value": "{datetime:$e.deletedAt}"},
+                {"label": "Status", "status": "$e.state"}
+              ],
+              "to": {"page": "expense-detail", "params": {"id": "$e.id"}},
+              "empty": "Nothing deleted. Every expense still counts towards balances.",
+              "caption": "Deleted expenses"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "expense-new", "surface": "app", "path": "/app/expenses/new", "title": "Add expense", "roles": "ADMIN|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "New slip", "title": "Add an expense", "back": {"to": "expenses", "label": "All expenses"}},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "form", "class": "@ringCard lg:col-span-2 flex flex-col gap-5", "action": {"procedure": "addExpense", "record": "$form.group"}, "onDone": {"to": "expenses"}, "children": [
+            {"el": "field", "name": "amount", "label": "How much?"},
+            {"el": "field", "name": "description", "label": "What for", "placeholder": "Dinner at Taberna"},
+            {"el": "p", "class": "@zoneLabel", "text": "Which group"},
+            {"el": "choice", "name": "group", "as": "g", "source": {"entity": "Group", "filter": {"state": ["ACTIVE"]}, "sort": "name:asc", "limit": 50}, "option": {
+              "class": "@roundChip aria-checked:bg-primary aria-checked:text-primary-foreground",
+              "children": ["{$g.name} · {$g.currency}"]
+            }},
+            {"el": "div", "class": "grid gap-4 sm:grid-cols-2", "children": [
+              {"el": "field", "name": "currency"},
+              {"el": "field", "name": "exchangeRate", "label": "Exchange rate (×1,000,000)", "hint": "Leave as is in the group's currency; change it if your card charged a different rate."}
+            ]},
+            {"el": "field", "name": "date"},
+            {"el": "p", "class": "@zoneLabel", "text": "Who paid"},
+            {
+              "el": "choice",
+              "name": "paidBy",
+              "as": "m",
+              "source": {"entity": "Membership", "filter": {"where": {"group": "$form.group"}}, "sort": "displayName:asc", "limit": 20},
+              "option": {"class": "@roundChip aria-checked:bg-primary aria-checked:text-primary-foreground", "children": ["{$m.displayName}"]}
+            },
+            {"el": "field", "name": "splitMethod", "type": "pills", "label": "Split"},
+            {"el": "field", "name": "category", "type": "pills"},
+            {"el": "field", "name": "note", "rows": 3},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "class": "@primaryAction", "text": "Add expense", "pendingText": "Adding…"}
+          ]},
+          {"el": "aside", "class": "@pastelPanel flex flex-col gap-4 h-fit", "children": [
+            {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "What happens next"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Everyone with a share gets an email, and balances update straight away."},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Shares must add up exactly to the total, and percentages to 100%. Paid abroad? The amount is converted with the rate saved on the expense."},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Only you can edit or delete it later."}
+          ]}
+        ]}
+      ]},
+      {"id": "expense-detail", "surface": "app", "path": "/app/expenses/[id]", "title": "{$page.expense.description}", "roles": "ADMIN|MEMBER", "layout": "wide", "load": {"expense": {"entity": "Expense", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "a", "class": "inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-6", "to": "expenses", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All expenses"]},
+        {"el": "band", "tone": "accent", "pad": "lg", "class": "rounded-3xl", "children": [
+          {"el": "div", "class": "grid grid-cols-1 md:grid-cols-3 gap-8 items-end", "children": [
+            {"el": "div", "class": "md:col-span-2", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "{$page.expense.group} · {$page.expense.category}"},
+              {"el": "h1", "class": "@bigHeading mt-2", "classIf": [{"when": {"$page.expense.state": "DELETED"}, "class": "line-through"}], "text": "{$page.expense.description}"},
+              {"el": "div", "class": "mt-4 flex flex-wrap items-center gap-3", "children": [
+                {"el": "status", "value": "$page.expense.state"},
+                {"el": "span", "class": "text-sm", "text": "{$page.expense.paidBy} paid on {date:$page.expense.date}"}
+              ]}
+            ]},
+            {"el": "div", "class": "md:text-right", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "In group currency"},
+              {"el": "p", "class": "text-display font-medium tabular-nums", "text": "{money:$page.expense.amountInGroupCurrency}"},
+              {"el": "p", "class": "text-sm", "text": "Paid in {$page.expense.currency}: {money:$page.expense.amount}"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid grid-cols-1 lg:grid-cols-3 gap-10 mt-12", "children": [
+          {"el": "section", "class": "lg:col-span-2", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Who owes what"},
+            {"el": "p", "class": "@softLead mb-4", "text": "Split {$page.expense.splitMethod}. Each slip is one person's part of the total.", "when": {"$page.expense.state": "ACTIVE"}},
+            {"el": "p", "class": "@softLead mb-4", "text": "This expense was deleted by {$page.expense.deletedBy} on {datetime:$page.expense.deletedAt}. Its shares no longer count towards anyone's balance.", "when": {"$page.expense.state": "DELETED"}},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "space-y-3",
+              "source": {"entity": "ExpenseShare", "filter": {"where": {"expense": "$page.expense"}}, "sort": "amount:desc", "limit": 50},
+              "as": "s",
+              "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "class": "flex items-center gap-4 rounded-2xl bg-card border border-dashed border-border px-5 py-4 hover:border-primary", "to": {"page": "share-detail", "params": {"id": "$s.id"}}, "children": [
+                    {"el": "avatar", "name": "{$s.member}", "size": "sm"},
+                    {"el": "span", "class": "flex-1 font-medium", "text": "{$s.member}"},
+                    {"el": "small", "class": "text-xs text-muted-foreground", "when": {"$s.percentage": {"isNull": false}}, "text": "{$s.percentage}%"},
+                    {"el": "span", "class": "tabular-nums font-medium", "text": "{money:$s.amount}"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "use", "view": "receiptEdge"},
+                {"el": "emptyState", "icon": "PieChart", "title": "No shares on this expense", "text": "Edit the expense to choose who it is split between.", "action": {
+                  "label": "Edit expense",
+                  "to": {"page": "expense-edit", "params": {"id": "$page.expense.id"}}
+                }}
+              ]
+            },
+            {"el": "h2", "class": "text-title font-medium mt-12 mb-4", "text": "History"},
+            {"el": "block", "block": {"type": "timeline", "record": "expense", "workflow": "expenseFlow"}}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@pastelPanel", "children": [
+              {"el": "facts", "items": [
+                {"label": "Paid by", "value": "{$page.expense.paidBy}", "icon": "Wallet"},
+                {"label": "Date", "value": "{date:$page.expense.date}", "icon": "CalendarDays"},
+                {"label": "Currency paid in", "value": "{$page.expense.currency}", "icon": "Coins"},
+                {"label": "Exchange rate", "value": "{number:$page.expense.exchangeRate}", "hint": "Saved in millionths: 1,000,000 means one to one", "icon": "ArrowLeftRight"},
+                {"label": "Added by", "value": "{$page.expense.addedBy}", "hint": "{datetime:$page.expense.addedAt}", "icon": "UserRound"},
+                {"label": "Last edited", "value": "{relative:$page.expense.lastEditedAt}", "icon": "PencilLine"}
+              ]}
+            ]},
+            {"el": "div", "class": "@ringCard", "when": {"$page.expense.note": {"isNull": false}}, "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "Note"},
+              {"el": "p", "class": "mt-2", "text": "{$page.expense.note}"}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "when": {"$page.expense.state": "ACTIVE"}, "children": [
+              {"el": "a", "class": "@ringButton", "to": {"page": "expense-edit", "params": {"id": "$page.expense.id"}}, "text": "Edit expense"},
+              {"el": "button", "class": "@ringButton", "action": {"transition": "expenseFlow.delete", "record": "$page.expense"}, "text": "Delete expense", "pendingText": "Deleting…"}
+            ]},
+            {"el": "p", "class": "text-xs text-muted-foreground", "when": {"$page.expense.state": "ACTIVE"}, "text": "Only the person who added an expense can delete it. It stays in the history, marked deleted."}
+          ]}
+        ]}
+      ]},
+      {"id": "expense-edit", "surface": "app", "path": "/app/expenses/[id]/edit", "title": "Edit expense", "layout": "wide", "load": {"expense": {"entity": "Expense", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "expense-detail", "params": {"id": "$page.expense.id"}}, "label": "Back to the expense"},
+          "eyebrow": "Editing",
+          "title": "{$page.expense.description}"
+        },
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-2 @ringCard", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Expense",
+              "mode": "edit",
+              "record": "expense",
+              "fields": ["description", "amount", "currency", "exchangeRate", "amountInGroupCurrency", "date", "paidBy", "splitMethod", "category", "note"],
+              "onSuccess": {"page": "expense-detail", "toast": "Expense updated"}
+            }}
+          ]},
+          {"el": "aside", "class": "@pastelPanel space-y-3", "children": [
+            {"el": "h2", "class": "text-title", "text": "What happens next"},
+            {"el": "p", "class": "@softLead", "text": "Saving stamps the expense with a new last-edited time, so everyone in the group can see it changed."},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Only the person who added an expense can change it. The amount in group currency is what shares and balances use."}
+          ]}
+        ]}
+      ]},
+      {"id": "settlements", "surface": "app", "path": "/app/settlements", "title": "Settlements", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Money", "title": "Settlements", "lead": "Payments friends have made to square the tab.", "actions": [{"label": "Record settlement", "to": "settlement-new", "icon": "HandCoins"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Settlement", "sort": "date:desc", "limit": 100},
+          "as": "s",
+          "columns": [
+            {"label": "Amount", "value": "{money:$s.amount}"},
+            {"label": "Paid by", "value": "{$s.fromMember}"},
+            {"label": "Paid to", "value": "{$s.toMember}"},
+            {"label": "Group", "value": "{$s.group}", "hide": "sm"},
+            {"label": "Date", "value": "{date:$s.date}", "align": "end"},
+            {"label": "Note", "value": "{$s.note}", "hide": "md"}
+          ],
+          "to": {"page": "settlement-detail", "params": {"id": "$s.id"}},
+          "empty": "No settlements yet. When someone pays a friend back, record it here and balances update at once.",
+          "caption": "Settlements"
+        }
+      ]},
+      {"id": "settlement-new", "surface": "app", "path": "/app/settlements/new", "title": "Record settlement", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Settle up", "title": "Record a settlement", "back": {"to": "settlements", "label": "All settlements"}},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-3", "children": [
+          {"el": "form", "class": "md:col-span-2 @ringCard space-y-6", "action": {"procedure": "recordSettlement", "record": "$form.group"}, "onDone": {"to": "settlements"}, "children": [
+            {"el": "field", "name": "amount", "label": "How much was paid"},
+            {"el": "p", "class": "@zoneLabel", "text": "Group"},
+            {"el": "choice", "name": "group", "as": "g", "source": {"entity": "Group", "sort": "name:asc", "limit": 50}, "option": {
+              "class": "@roundChip aria-checked:bg-primary aria-checked:text-primary-foreground",
+              "children": ["{$g.name}"]
+            }},
+            {"el": "p", "class": "@zoneLabel", "text": "Paid by"},
+            {"el": "choice", "name": "fromMember", "as": "m", "source": {"entity": "Membership", "filter": {"where": {"group": "$form.group"}}, "limit": 50}, "option": {
+              "class": "@roundChip aria-checked:bg-primary aria-checked:text-primary-foreground",
+              "children": ["{$m.displayName}"]
+            }},
+            {"el": "p", "class": "@zoneLabel", "text": "Paid to"},
+            {"el": "choice", "name": "toMember", "as": "t", "source": {"entity": "Membership", "filter": {"where": {"group": "$form.group"}}, "limit": 50}, "option": {
+              "class": "@roundChip aria-checked:bg-primary aria-checked:text-primary-foreground",
+              "children": ["{$t.displayName}"]
+            }},
+            {"el": "field", "name": "date"},
+            {"el": "field", "name": "note"},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "class": "@primaryAction", "text": "Record settlement", "pendingText": "Recording…"}
+          ]},
+          {"el": "aside", "class": "@pastelPanel space-y-4", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Before you record"},
+            {"el": "p", "class": "@softLead", "text": "Only the person who paid or the person who was paid can record it."},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "It counts straight away, with no confirmation, and the other person is emailed."}
+          ]}
+        ]}
+      ]},
+      {"id": "settlement-detail", "surface": "app", "path": "/app/settlements/[id]", "title": "Settlement", "roles": "ADMIN|MEMBER", "layout": "narrow", "load": {"s": {"entity": "Settlement", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "accent", "pad": "lg", "class": "rounded-3xl", "children": [
+          {"el": "a", "to": "settlements", "class": "text-sm opacity-80 hover:opacity-100", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All settlements"]},
+          {"el": "p", "class": "@zoneLabel mt-6", "text": "Settlement in {$page.s.group} · {date:$page.s.date}"},
+          {"el": "p", "class": "@bigHeading mt-2 tabular-nums", "text": "{money:$page.s.amount}"},
+          {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-4", "children": [
+            {"el": "div", "class": "flex items-center gap-2", "children": [
+              {"el": "avatar", "name": "{$page.s.fromMember}", "size": "md"},
+              {"el": "span", "class": "font-medium", "text": "{$page.s.fromMember}"}
+            ]},
+            {"el": "use", "view": "squareUp"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [
+              {"el": "avatar", "name": "{$page.s.toMember}", "size": "md"},
+              {"el": "span", "class": "font-medium", "text": "{$page.s.toMember}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-lg font-medium", "text": "The details"},
+          {"el": "facts", "record": "$page.s", "fields": ["fromMember", "toMember", "amount", "date", "group", "note"], "class": "mt-4"}
+        ]},
+        {"el": "p", "class": "@softLead mt-10 border-t border-dashed border-border pt-6", "text": "This payment counted in the group's balances the moment it was recorded."},
+        {"el": "div", "class": "mt-6 flex flex-wrap gap-3", "children": [
+          {"el": "a", "to": {"page": "group-detail", "params": {"id": "$page.s.group.id"}}, "class": "@ringButton", "children": [{"el": "icon", "icon": "UsersRound"}, " Open the group"]},
+          {"el": "a", "to": {"page": "balances", "params": {"id": "$page.s.group.id"}}, "class": "@ringButton", "children": [{"el": "icon", "icon": "Scale"}, " See balances now"]}
+        ]}
+      ]},
+      {"id": "members", "surface": "app", "path": "/app/members", "title": "Group members", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "People", "title": "Who is in your groups", "lead": "Removed and departed members stay listed so old balances can still be squared.", "actions": [{"label": "Add a friend", "to": "member-add", "icon": "UserPlus"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Membership", "sort": "joinedOn:desc", "limit": 100},
+          "as": "m",
+          "caption": "Group members",
+          "columns": [
+            {"label": "Name", "value": "{$m.displayName}"},
+            {"label": "Email", "value": "{$m.email}", "hide": "sm"},
+            {"label": "Group", "value": "{$m.group}"},
+            {"label": "Role", "value": "{$m.groupRole}"},
+            {"label": "Joined", "value": "{date:$m.joinedOn}", "hide": "md"},
+            {"label": "Removed", "value": "{date:$m.removedOn}", "hide": "md"}
+          ],
+          "to": {"page": "member-detail", "params": {"id": "$m.id"}},
+          "empty": "No one here yet. Start a group, then add friends by email."
+        }
+      ]},
+      {"id": "member-add", "surface": "app", "path": "/app/members/new", "title": "Add a friend", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "members", "label": "Group members"}, "eyebrow": "People", "title": "Add a friend to a group"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 @ringCard", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Membership",
+              "mode": "create",
+              "fields": ["group", "displayName", "email", "groupRole"],
+              "onSuccess": {"page": "members", "toast": "Added to the group"}
+            }}
+          ]},
+          {"el": "aside", "class": "@pastelPanel", "children": [
+            {"el": "h2", "class": "font-medium", "text": "What happens next"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "They appear in the group straight away, with no invite to accept, and get an email."},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "When they sign in with that email, the group is waiting for them. Only the group admin can add people."}
+          ]}
+        ]}
+      ]},
+      {"id": "member-detail", "surface": "app", "path": "/app/members/[id]", "title": "{$page.membership.displayName}", "roles": "ADMIN|MEMBER", "layout": "wide", "load": {"membership": {"entity": "Membership", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "a", "class": "inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-6", "to": "members", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Group members"]},
+        {"el": "band", "tone": "accent", "pad": "lg", "class": "rounded-3xl", "children": [
+          {"el": "div", "class": "flex flex-col md:flex-row md:items-center gap-6", "children": [
+            {"el": "avatar", "name": "{$page.membership.displayName}", "size": "xl"},
+            {"el": "div", "class": "flex-1 min-w-0", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "{$page.membership.group} · {$page.membership.groupRole}"},
+              {"el": "h1", "class": "@bigHeading mt-1", "text": "{$page.membership.displayName}"},
+              {"el": "p", "class": "text-sm mt-2", "text": "{$page.membership.email} · joined {date:$page.membership.joinedOn}"},
+              {"el": "p", "class": "text-sm mt-1 font-medium", "when": {"$page.membership.removedOn": {"isNull": false}}, "text": "Removed on {date:$page.membership.removedOn}"},
+              {"el": "p", "class": "text-sm mt-1 font-medium", "when": {"$page.membership.leftOn": {"isNull": false}}, "text": "Left on {date:$page.membership.leftOn}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "label": "Their numbers", "children": [
+          {"el": "h2", "class": "text-title font-medium mb-1", "text": "What they paid and owe"},
+          {"el": "p", "class": "@softLead mb-6", "text": "Check these before anyone leaves or is removed: the history and the balance stay in the group either way, so it can still be paid back."},
+          {"el": "dl", "class": "grid grid-cols-2 md:grid-cols-4 gap-8", "children": [
+            {"el": "div", "class": "@figureLine", "children": [
+              {"el": "dt", "class": "@zoneLabel", "text": "Paid for the group"},
+              {"el": "dd", "class": "text-title font-medium tabular-nums", "children": [
+                {
+                  "el": "stat",
+                  "source": {"entity": "Expense", "filter": {"state": ["ACTIVE"], "where": {"paidBy": "$page.membership"}}},
+                  "metric": "sum.amountInGroupCurrency"
+                }
+              ]}
+            ]},
+            {"el": "div", "class": "@figureLine", "children": [
+              {"el": "dt", "class": "@zoneLabel", "text": "Their shares"},
+              {"el": "dd", "class": "text-title font-medium tabular-nums", "children": [
+                {"el": "stat", "source": {"entity": "ExpenseShare", "filter": {"where": {"member": "$page.membership"}}}, "metric": "sum.amount"}
+              ]}
+            ]},
+            {"el": "div", "class": "@figureLine", "children": [
+              {"el": "dt", "class": "@zoneLabel", "text": "Settled out"},
+              {"el": "dd", "class": "text-title font-medium tabular-nums", "children": [
+                {
+                  "el": "stat",
+                  "source": {"entity": "Settlement", "filter": {"where": {"fromMember": "$page.membership"}}},
+                  "metric": "sum.amount"
+                }
+              ]}
+            ]},
+            {"el": "div", "class": "@figureLine", "children": [
+              {"el": "dt", "class": "@zoneLabel", "text": "Settled in"},
+              {"el": "dd", "class": "text-title font-medium tabular-nums text-primary", "children": [
+                {"el": "stat", "source": {"entity": "Settlement", "filter": {"where": {"toMember": "$page.membership"}}}, "metric": "sum.amount"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid grid-cols-1 lg:grid-cols-3 gap-10 mt-12", "children": [
+          {"el": "section", "class": "lg:col-span-2", "children": [
+            {"el": "h2", "class": "text-title font-medium mb-4", "text": "Expenses they paid"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "source": {"entity": "Expense", "filter": {"where": {"paidBy": "$page.membership"}}, "sort": "date:desc", "limit": 20},
+              "as": "e",
+              "children": [
+                {"el": "li", "class": "border-b border-dashed border-border", "children": [
+                  {"el": "a", "class": "flex items-baseline justify-between gap-4 py-3 hover:text-primary", "to": {"page": "expense-detail", "params": {"id": "$e.id"}}, "children": [
+                    {"el": "span", "class": "min-w-0", "children": [
+                      {
+                        "el": "strong",
+                        "class": "block font-medium truncate",
+                        "classIf": [{"when": {"$e.state": "DELETED"}, "class": "line-through text-muted-foreground"}],
+                        "text": "{$e.description}"
+                      },
+                      {"el": "small", "class": "text-xs text-muted-foreground", "text": "{date:$e.date}"}
+                    ]},
+                    {"el": "span", "class": "tabular-nums font-medium", "text": "{money:$e.amountInGroupCurrency}"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Receipt", "title": "They haven't paid for anything yet", "text": "When they cover a shared cost, add it and it shows here.", "action": {"label": "Add expense", "to": "expense-new"}, "variant": "dashed"}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@pastelPanel", "children": [
+              {"el": "h2", "class": "font-medium mb-2", "text": "Removing someone"},
+              {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Only the group admin can change a member. To remove this person, set the date they were removed. Their expenses, shares and settlements stay in the group, and the figures on the left show what they still owe or are owed."},
+              {"el": "block", "block": {
+                "type": "record",
+                "record": "membership",
+                "sections": [{"title": "Membership", "fields": ["displayName", "email", "groupRole", "removedOn"]}],
+                "edit": true
+              }}
+            ]},
+            {"el": "div", "class": "@ringCard", "when": {"$page.membership.groupRole": "ADMIN"}, "children": [
+              {"el": "h2", "class": "font-medium mb-2", "text": "Group admin"},
+              {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "A group always has an admin. Before the admin leaves, they hand the role to another member."},
+              {"el": "a", "class": "@primaryAction inline-block", "to": {"page": "transfer-admin", "params": {"id": "$page.membership.group"}}, "text": "Hand over admin"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "transfer-admin", "surface": "app", "path": "/app/groups/[id]/hand-over", "title": "Hand over admin", "roles": "ADMIN|MEMBER", "layout": "wide", "load": {"group": {"entity": "Group", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "eyebrow": "{$page.group.name}", "title": "Hand over admin", "back": {
+          "to": {"page": "group-detail", "params": {"id": "$page.group.id"}},
+          "label": "Back to the group"
+        }},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "section", "class": "@ringCard lg:col-span-2 flex flex-col", "children": [
+            {"el": "p", "class": "@zoneLabel pb-2", "text": "Pick who takes over — open their page to make the change"},
+            {
+              "el": "each",
+              "source": {"entity": "Membership", "filter": {"where": {"group": "$page.group", "groupRole": "MEMBER"}}, "sort": "displayName:asc", "limit": 20},
+              "as": "m",
+              "children": [
+                {"el": "a", "class": "@ruledRow border-dashed", "to": {"page": "member-detail", "params": {"id": "$m.id"}}, "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "class": "text-foreground", "text": "{$m.displayName}"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "{$m.email} · joined {date:$m.joinedOn}"}
+                  ]},
+                  {"el": "icon", "icon": "ChevronRight"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Users", "title": "No one else to hand over to", "text": "Add a friend to the group first, then come back.", "action": {"label": "Add a friend", "to": "member-add"}}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "@pastelPanel flex flex-col gap-3 h-fit", "children": [
+            {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Before you leave"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "A group always has an admin. Once someone else holds the role, you can leave; your balance stays in the group history."},
+            {"el": "a", "class": "@ringButton w-fit", "to": {"page": "balances", "params": {"id": "$page.group.id"}}, "text": "See what you owe or are owed"}
+          ]}
+        ]}
+      ]},
+      {"id": "shares", "surface": "app", "path": "/app/shares", "title": "Shares", "roles": "ADMIN|MEMBER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "The slips", "title": "Shares", "lead": "Each person's portion of every expense.", "actions": [{"label": "Add expense", "to": "expense-new", "icon": "CirclePlus"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "ExpenseShare", "limit": 100},
+          "as": "s",
+          "caption": "Shares",
+          "columns": [
+            {"label": "Share", "value": "{money:$s.amount}", "align": "end"},
+            {"label": "Expense", "value": "{$s.expense}"},
+            {"label": "Member", "value": "{$s.member}"},
+            {"label": "Percentage", "value": "{$s.percentage}", "hide": "sm"}
+          ],
+          "to": {"page": "share-detail", "params": {"id": "$s.id"}},
+          "empty": "No shares yet. Add an expense and each person's slip appears here."
+        }
+      ]},
+      {"id": "share-detail", "surface": "app", "path": "/app/shares/[id]", "title": "Share", "roles": "ADMIN|MEMBER", "layout": "narrow", "load": {"sh": {"entity": "ExpenseShare", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "accent", "pad": "lg", "class": "rounded-3xl", "children": [
+          {"el": "a", "to": "shares", "class": "text-sm opacity-80 hover:opacity-100", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All shares"]},
+          {"el": "p", "class": "@zoneLabel mt-6", "text": "{$page.sh.member}'s slip of {$page.sh.expense}"},
+          {"el": "p", "class": "@bigHeading mt-2 tabular-nums", "text": "{money:$page.sh.amount}"},
+          {"el": "p", "class": "mt-3 text-sm opacity-80", "when": {"$page.sh.percentage": {"isNull": false}}, "text": "{$page.sh.percentage}% of the total"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-lg font-medium", "text": "The details"},
+          {"el": "facts", "record": "$page.sh", "fields": ["expense", "member", "amount", "percentage"], "class": "mt-4"}
+        ]},
+        {"el": "section", "class": "mt-10 @pastelPanel", "children": [
+          {"el": "h2", "class": "text-lg font-medium", "text": "Every slip of this expense"},
+          {"el": "p", "class": "@zoneLabel", "text": "Together they add up to the expense total"},
+          {"el": "each", "source": {"entity": "ExpenseShare", "filter": {"where": {"expense": "$page.sh.expense"}}, "limit": 20}, "as": "o", "tag": "ul", "class": "mt-4", "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "No other slips found for this expense."}], "children": [
+            {"el": "li", "class": "border-b border-dashed border-border", "children": [
+              {"el": "a", "to": {"page": "share-detail", "params": {"id": "$o.id"}}, "class": "flex items-center justify-between gap-3 py-3 text-sm", "children": [
+                {"el": "span", "text": "{$o.member}"},
+                {"el": "span", "class": "tabular-nums font-medium", "text": "{money:$o.amount}"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-8 flex flex-wrap gap-3", "children": [
+          {"el": "a", "to": {"page": "expense-detail", "params": {"id": "$page.sh.expense.id"}}, "class": "@ringButton", "children": [{"el": "icon", "icon": "Receipt"}, " Open the expense"]},
+          {"el": "a", "to": {"page": "member-detail", "params": {"id": "$page.sh.member.id"}}, "class": "@ringButton", "children": [{"el": "icon", "icon": "Users"}, " Open the member"]}
+        ]}
+      ]},
+      {"id": "profile", "surface": "app", "path": "/app/profile", "title": "Profile", "layout": "narrow", "load": {"me": {"principal": "Person"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "You", "title": "Your profile", "lead": "Groups know you by the email below. Your name is what friends see on expenses."},
+        {"el": "div", "class": "@ringCard", "children": [
+          {"el": "block", "block": {
+            "type": "record",
+            "record": "me",
+            "header": {"title": "fullName", "subtitle": "email"},
+            "sections": [{"title": "Details", "fields": ["fullName", "email"]}],
+            "edit": true
+          }}
+        ]}
+      ]},
+      {"id": "notifications", "surface": "app", "path": "/app/notifications", "title": "Notifications", "roles": "ADMIN|MEMBER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "people", "surface": "app", "path": "/app/people", "title": "People", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Directory", "title": "Everyone with an account", "lead": "Registered people by name and the email groups know them by."},
+        {
+          "el": "dataTable",
+          "roles": "ADMIN",
+          "source": {"entity": "Person", "sort": "fullName:asc", "limit": 100},
+          "as": "p",
+          "columns": [{"label": "Name", "value": "{$p.fullName}"}, {"label": "Email", "value": "{$p.email}"}],
+          "empty": "No one has signed up yet. People appear here once they create an account.",
+          "caption": "People"
+        }
+      ]}
+    ],
+    "views": {
+      "receiptEdge": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M20 8 H76 V84 L70 88 L64 84 L58 88 L52 84 L46 88 L40 84 L34 88 L28 84 L20 88 Z", "fill": "card", "stroke": "primary", "strokeWidth": 2},
+          {"kind": "line", "x1": 30, "y1": 26, "x2": 66, "y2": 26, "stroke": "muted", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 30, "y1": 40, "x2": 56, "y2": 40, "stroke": "muted", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 28, "y1": 56, "x2": 68, "y2": 56, "stroke": "primary", "strokeWidth": 2, "strokeDasharray": "4 4"},
+          {"kind": "circle", "cx": 48, "cy": 70, "r": 6, "fill": "mark"}
+        ]}
+      ],
+      "squareUp": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 18, "cy": 48, "r": 10, "fill": "muted", "stroke": "primary", "strokeWidth": 2},
+          {"kind": "circle", "cx": 78, "cy": 48, "r": 10, "fill": "mark"},
+          {"kind": "line", "x1": 30, "y1": 48, "x2": 66, "y2": 48, "stroke": "primary", "strokeWidth": 2, "strokeDasharray": "3 5", "round": true},
+          {"kind": "polyline", "points": "58,40 66,48 58,56", "stroke": "primary", "strokeWidth": 2, "fill": "none", "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto flex max-w-xl flex-col items-center gap-6 px-6 py-24 text-center", "children": [
+        {"el": "use", "view": "receiptEdge"},
+        {"el": "h1", "class": "@bigHeading", "text": "This slip isn't on any tab"},
+        {"el": "p", "class": "@softLead", "text": "The page you followed has been torn off or never existed. Head back and pick up where your group left off."},
+        {"el": "a", "to": "welcome", "class": "@primaryAction", "text": "Back to Tab Square"}
+      ]}
+    ]
+  }
+}

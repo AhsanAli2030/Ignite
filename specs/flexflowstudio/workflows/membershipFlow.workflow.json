@@ -1,0 +1,91 @@
+{
+  "kind": "stateMachine",
+  "name": "membershipFlow",
+  "label": "Membership",
+  "subject": "Membership",
+  "initial": "ACTIVE",
+  "states": ["ACTIVE", "PAST_DUE", "EXHAUSTED", "EXPIRED", "CANCELLED"],
+  "final": ["EXHAUSTED", "EXPIRED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "paymentFailed",
+      "label": "Renewal payment failed",
+      "from": ["ACTIVE"],
+      "to": "PAST_DUE",
+      "roles": "OWNER",
+      "pre": {"where": [{"test": {"$row.plan.kind": "UNLIMITED"}, "message": "Only Unlimited renewals can fail."}]},
+      "effects": [
+        {"set": {"graceEndsOn": {"shift": ["$now", "P3D"]}, "paymentFailedAt": "$now"}},
+        {"notify": {
+          "to": "$row.member.user",
+          "title": "Your renewal payment failed",
+          "body": "You can keep booking until {date:graceEndsOn}. Please sort your payment.",
+          "kind": "membership"
+        }}
+      ],
+      "implements": ["R14"]
+    },
+    {
+      "action": "paymentRecovered",
+      "label": "Payment sorted",
+      "from": ["PAST_DUE"],
+      "to": "ACTIVE",
+      "roles": "OWNER",
+      "effects": [
+        {"set": {"graceEndsOn": null, "paymentFailedAt": null}},
+        {"notify": {"to": "$row.member.user", "title": "Payment received: you can book again", "kind": "membership"}}
+      ],
+      "implements": ["R14"]
+    },
+    {
+      "action": "useLastCredit",
+      "label": "Mark credits used up",
+      "from": ["ACTIVE"],
+      "to": "EXHAUSTED",
+      "roles": "OWNER|system",
+      "pre": {"where": [
+        {"test": {"$row.plan.kind": "CLASS_PACK", "$row.creditsRemaining": {"lte": 0}}, "message": "This pack still has credits."}
+      ]},
+      "effects": [
+        {"notify": {
+          "to": "$row.member.user",
+          "title": "Your class pack is used up",
+          "body": "Buy a new pack to keep booking.",
+          "kind": "membership"
+        }}
+      ],
+      "implements": ["R12"]
+    },
+    {"action": "expire", "label": "Expire", "from": ["ACTIVE", "PAST_DUE"], "to": "EXPIRED", "roles": "OWNER", "effects": [{"use": "renewIfUnlimited"}], "implements": ["R11", "R13"]},
+    {"action": "autoExpire", "label": "Expire at end date", "from": ["ACTIVE", "PAST_DUE"], "to": "EXPIRED", "roles": "system", "effects": [{"use": "renewIfUnlimited"}], "timeout": {"after": "PT0S", "since": "endDate"}, "implements": ["R11", "R13"]},
+    {
+      "action": "cancel",
+      "label": "Cancel membership",
+      "from": ["ACTIVE", "PAST_DUE"],
+      "to": "CANCELLED",
+      "roles": "OWNER",
+      "pre": {"requireNote": "Why is this membership being cancelled?"},
+      "effects": [
+        {"set": {"autoRenew": false, "cancelReason": "$note", "cancelledAt": "$now"}},
+        {"notify": {
+          "to": "$row.member.user",
+          "title": "Your membership was cancelled",
+          "body": "{$note}",
+          "kind": "membership"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this membership?", "danger": true},
+      "implements": ["R31"]
+    }
+  ],
+  "fragments": {"renewIfUnlimited": [
+    {"if": {"$row.autoRenew": true, "$row.graceEndsOn": {"isNull": true}, "$row.plan.kind": "UNLIMITED"}, "then": [
+      {
+        "create": "Membership",
+        "data": {"member": "$row.member", "plan": "$row.plan", "startDate": "$now", "endDate": {"shift": ["$now", {"days": "$row.plan.validDays"}]}, "creditsRemaining": null, "autoRenew": true, "renewedFrom": "$row.id"},
+        "as": "renewal"
+      },
+      {"notify": {"to": "$row.member.user", "title": "Your Unlimited membership has renewed", "kind": "membership"}}
+    ]}
+  ]}
+}

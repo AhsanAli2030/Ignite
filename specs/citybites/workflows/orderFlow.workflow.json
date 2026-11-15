@@ -1,0 +1,185 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": ["PLACED", "ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "REJECTED", "CANCELLED", "DELIVERY_FAILED", "REFUNDED", "FAILED_CLOSED"],
+  "final": ["DELIVERED", "REJECTED", "CANCELLED", "REFUNDED", "FAILED_CLOSED"],
+  "transitions": [
+    {
+      "action": "accept",
+      "label": "Accept",
+      "from": "PLACED",
+      "to": "ACCEPTED",
+      "roles": "RESTAURANT",
+      "effects": [
+        {"set": {"acceptedAt": "$now"}},
+        {"notify": {"to": "$row.customer.user", "title": "Order {reference} accepted", "link": "trackOrder"}}
+      ],
+      "implements": ["R15"]
+    },
+    {
+      "action": "reject",
+      "label": "Reject",
+      "from": "PLACED",
+      "to": "REJECTED",
+      "roles": "RESTAURANT",
+      "pre": {"requireNote": "Why are you rejecting this order?"},
+      "effects": [
+        {"set": {"cancelReason": "$note"}},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Order {reference} was rejected",
+          "body": "{$note}",
+          "link": "myOrders"
+        }}
+      ],
+      "ui": {"danger": true},
+      "implements": ["R15"]
+    },
+    {"action": "startPreparing", "label": "Start preparing", "from": "ACCEPTED", "to": "PREPARING", "roles": "RESTAURANT", "implements": ["R15"]},
+    {"action": "markReady", "label": "Ready for pickup", "from": "PREPARING", "to": "READY_FOR_PICKUP", "roles": "RESTAURANT", "effects": [{"set": {"readyAt": "$now"}}], "implements": ["R15"]},
+    {
+      "action": "pickUp",
+      "label": "Take this delivery",
+      "from": "READY_FOR_PICKUP",
+      "to": "OUT_FOR_DELIVERY",
+      "roles": "COURIER",
+      "pre": {"where": [
+        {"test": {"$actor.courier.onShift": true}, "message": "Go on shift before taking a delivery."}
+      ]},
+      "effects": [
+        {"update": "Courier", "where": {"id": "$actor.courier.id", "onShift": true, "currentOrder": {"isNull": true}}, "set": {"currentOrder": "$row.id"}, "require": true, "message": "You already have an active delivery, or you are off shift."},
+        {"set": {"courierName": "$actor.courier.name", "courierPhone": "$actor.courier.phone", "pickedUpAt": "$now"}},
+        {"notify": {"to": "$row.customer.user", "title": "Your order {reference} is on its way", "link": "trackOrder"}}
+      ],
+      "ui": {"successToast": "It's yours. Head to the restaurant."},
+      "implements": ["R18", "R19"]
+    },
+    {
+      "action": "deliver",
+      "label": "Delivered",
+      "from": "OUT_FOR_DELIVERY",
+      "to": "DELIVERED",
+      "roles": "COURIER",
+      "pre": {"where": [{"test": {"$actor.courier.currentOrder": "$row.id"}, "message": "This is not your delivery."}]},
+      "effects": [
+        {"set": {"deliveredAt": "$now"}},
+        {"update": "Courier", "where": {"id": "$actor.courier.id"}, "set": {"currentOrder": null}},
+        {"adjust": "Courier", "id": "$actor.courier.id", "field": "deliveriesDone", "by": 1},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Order {reference} delivered",
+          "body": "Enjoy! Tell us how it was: rate your order.",
+          "link": "myOrders",
+          "kind": "ratings"
+        }}
+      ],
+      "ui": {"successToast": "Delivered."},
+      "implements": ["R20", "R32"]
+    },
+    {"action": "cancel", "label": "Cancel", "from": "PLACED", "to": "CANCELLED", "roles": "CUSTOMER|ADMIN", "pre": {"requireNote": "Why are you cancelling?"}, "effects": [{"set": {"cancelledAt": "$now", "cancelReason": "$note"}}], "ui": {"confirm": "Cancel this order?", "danger": true}, "implements": ["R16"]},
+    {
+      "action": "autoCancel",
+      "label": "Auto-cancel (not accepted in 10 minutes)",
+      "from": "PLACED",
+      "to": "CANCELLED",
+      "roles": "ADMIN|system",
+      "effects": [
+        {"set": {"cancelledAt": "$now", "cancelReason": "The restaurant did not accept within 10 minutes"}},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Order {reference} was cancelled",
+          "body": "The restaurant did not accept in time.",
+          "link": "myOrders"
+        }}
+      ],
+      "timeout": {"after": "PT10M", "since": "placedAt"},
+      "implements": ["R17"]
+    },
+    {
+      "action": "alertUntaken",
+      "label": "Alert admin",
+      "from": "READY_FOR_PICKUP",
+      "to": "READY_FOR_PICKUP",
+      "roles": "system",
+      "effects": [
+        {"set": {"adminAlertedAt": "$now", "readyAlerted": true}},
+        {"notify": {
+          "to": {"roles": ["ADMIN"]},
+          "title": "Order {reference} has no courier after 20 minutes",
+          "link": "allOrders",
+          "kind": "alerts"
+        }}
+      ],
+      "timeout": {"after": "PT20M", "since": "readyAt", "where": {"adminAlertedAt": {"isNull": true}}},
+      "implements": ["R21"]
+    },
+    {
+      "action": "markFailed",
+      "label": "Delivery failed",
+      "from": "OUT_FOR_DELIVERY",
+      "to": "DELIVERY_FAILED",
+      "roles": "COURIER",
+      "pre": {"requireNote": "Why could the delivery not be made?", "where": [
+        {"test": {"$actor.courier.currentOrder": "$row.id"}, "message": "This is not your delivery."}
+      ]},
+      "effects": [
+        {"set": {"failReason": "$note"}},
+        {"update": "Courier", "where": {"id": "$actor.courier.id"}, "set": {"currentOrder": null}},
+        {"notify": {
+          "to": {"roles": ["ADMIN"]},
+          "title": "Delivery failed: {reference}",
+          "body": "{$note}",
+          "link": "allOrders",
+          "kind": "alerts"
+        }}
+      ],
+      "ui": {"danger": true},
+      "implements": ["R20", "R24"]
+    },
+    {
+      "action": "refund",
+      "label": "Refund to card",
+      "from": "DELIVERY_FAILED",
+      "to": "REFUNDED",
+      "roles": "ADMIN",
+      "pre": {"requireNote": "Why refund?"},
+      "effects": [
+        {"set": {"paymentStatus": "REFUNDED", "resolutionNote": "$note"}},
+        {"notify": {"to": "$row.customer.user", "title": "Order {reference} refunded", "link": "myOrders"}}
+      ],
+      "implements": ["R25", "R26"]
+    },
+    {"action": "closeNoRefund", "label": "Close without refund", "from": "DELIVERY_FAILED", "to": "FAILED_CLOSED", "roles": "ADMIN", "pre": {"requireNote": "Why close without a refund?"}, "effects": [{"set": {"resolutionNote": "$note"}}], "implements": ["R25"]}
+  ],
+  "procedures": [
+    {
+      "name": "rateOrder",
+      "label": "Rate your order",
+      "subject": "Order",
+      "roles": "CUSTOMER",
+      "when": ["DELIVERED"],
+      "input": {"stars": {"type": "int", "required": true, "min": 1, "max": 5, "label": "Stars"}, "comment": {"type": "text", "max": 1000, "label": "Comment"}},
+      "steps": [
+        {"update": "Order", "where": {"id": "$row.id", "rating": {"isNull": true}}, "set": {"rating": "$input.stars", "ratingComment": "$input.comment"}, "require": true, "message": "You have already rated this order."},
+        {"adjust": "Restaurant", "id": "$row.restaurant", "field": "ratingSum", "by": "$input.stars"},
+        {"adjust": "Restaurant", "id": "$row.restaurant", "field": "ratingCount", "by": 1},
+        {"aggregate": {
+          "entity": "Restaurant",
+          "id": "$row.restaurant",
+          "set": {"averageRating": {
+            "fn": "avg",
+            "of": "Order.rating",
+            "via": "restaurant",
+            "where": {"state": ["DELIVERED"]},
+            "scale": 10
+          }}
+        }}
+      ],
+      "ui": {"successToast": "Thanks for rating."},
+      "implements": ["R28", "R29"]
+    }
+  ]
+}

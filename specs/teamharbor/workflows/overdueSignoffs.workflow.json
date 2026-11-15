@@ -1,0 +1,27 @@
+{"kind": "schedule", "name": "overdueSignoffs", "every": "day at 08:00", "steps": [
+  {
+    "forEach": {
+      "entity": "PolicySignoff",
+      "where": {"signedAt": {"isNull": true}, "dueDate": {"lt": "$now"}, "overdueNotified": false},
+      "limit": 1000
+    },
+    "as": "s",
+    "do": [
+      {"notify": {
+        "to": {"roles": ["HR"]},
+        "title": "A policy sign-off is overdue",
+        "link": "signoffTracker",
+        "kind": "policies"
+      }},
+      {"if": {"$s.employee.manager": {"isNull": false}}, "then": [
+        {"notify": {
+          "to": "$s.employee.manager.user",
+          "title": "A team member has an overdue policy sign-off",
+          "link": "teamHome",
+          "kind": "policies"
+        }}
+      ]},
+      {"set": {"overdueNotified": true}, "on": "$s"}
+    ]
+  }
+]}

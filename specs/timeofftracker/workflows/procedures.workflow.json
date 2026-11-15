@@ -1,0 +1,43 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "setUpBalance",
+    "label": "Set up a leave balance",
+    "roles": "HR",
+    "input": {"employee": {"type": "ref", "entity": "Employee", "required": true, "label": "Person"}, "year": {"type": "int", "required": true, "min": 2000, "max": 2100, "label": "Leave year"}, "leaveType": {"type": "enumOf", "of": "LeaveBalance.leaveType", "required": true, "label": "Leave type"}, "allowance": {"type": "int", "required": true, "min": 0, "max": 365, "label": "Allowance (days)"}, "periodStart": {"type": "date", "required": true, "label": "Year starts"}, "periodEnd": {
+      "type": "date",
+      "required": true,
+      "label": "Year ends"
+    }},
+    "pre": {"where": [{"test": {"$input.periodEnd": {"gt": "$input.periodStart"}}, "message": "The year must end after it starts."}], "notExists": [
+      {
+        "entity": "LeaveBalance",
+        "where": {"employee": "$input.employee", "leaveType": "$input.leaveType", "year": "$input.year"},
+        "message": "That balance already exists."
+      }
+    ]},
+    "steps": [
+      {
+        "create": "LeaveBalance",
+        "data": {"employee": "$input.employee", "year": "$input.year", "leaveType": "$input.leaveType", "allowance": "$input.allowance", "daysTaken": 0, "daysHeld": 0, "daysRemaining": "$input.allowance", "periodStart": "$input.periodStart", "periodEnd": "$input.periodEnd"},
+        "as": "b"
+      }
+    ],
+    "returns": {"id": "$b.id", "message": "Balance created."}
+  },
+  {
+    "name": "setAnnualAllowance",
+    "label": "Set annual allowance",
+    "roles": "HR",
+    "input": {"employee": {"type": "ref", "entity": "Employee", "required": true, "label": "Person"}, "annualAllowance": {
+      "type": "int",
+      "required": true,
+      "min": 0,
+      "max": 365,
+      "label": "Annual allowance (days)"
+    }},
+    "steps": [
+      {"update": "Employee", "where": {"id": "$input.employee"}, "set": {"annualAllowance": "$input.annualAllowance"}, "require": true, "message": "Person not found."}
+    ],
+    "ui": {"successToast": "Allowance updated."}
+  }
+]}

@@ -32,7 +32,10 @@ import {
 } from 'studio-shared';
 import { BackendSchema, DesignSchema, EntitySchema, FrontendSchema, ViewNodeSchema, WorkflowFileSchema } from '../../../tools/modctl/src/app/schema.ts';
 import { codeProblems } from '../../../tools/modctl/src/app/code-modules.ts';
-import { SHORTHAND_RE } from '../../../tools/modctl/src/app/model.ts';
+import { RESERVED_MODELS as GEN_RESERVED, SHORTHAND_HELP, SHORTHAND_RE } from '../../../tools/modctl/src/app/model.ts';
+import { componentsForSchema, missingComponentFields, plannedComponents, type PlannedComponent } from './components-plan.ts';
+import { FAMILY_WIDGETS } from '../../../tools/modctl/src/app/views/widgets-families.ts';
+import { componentEls } from 'studio-shared';
 import { appIndustryNotes } from './site/industry.ts';
 import { abort, costStopped, def, doneTool, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from './agent.ts';
 import { ArtSchema, TAILOR_MODEL, designSource, keptAxes, matchAppLook, tailorProblems, type Art, type StoredLook } from './app-library.ts';
@@ -62,7 +65,10 @@ const FIX_ROUNDS = 3;
 const PLANNER_MODEL = 'claude-opus-5-5';
 const SCREENS_ROUNDS = 2;
 
-const RESERVED_MODELS = new Set(['User', 'RefreshToken', 'Notification', 'AppSequence', 'WorkflowEvent', 'Role', 'Option']);
+// the generator's own tables (model.ts RESERVED_MODELS) and every App… name
+const RESERVED_MODELS = new Set(GEN_RESERVED);
+/** A model that would keep notifications by hand: the platform keeps them, and the bell and notification centre read only its own. */
+const OWN_NOTIFICATIONS = /^(Notification|Alert|Notice|Inbox(Item)?)s?(Profile|Item|Log|Record|Message|Entry)?$/;
 const RESERVED_FIELDS = new Set(['id', 'state', 'createdAt', 'updatedAt', 'createdById', 'updatedById']);
 
 /* ---------- arguments ---------- */
@@ -129,6 +135,8 @@ const lane = (l: LaneKey, state: LaneState, text?: string) => emit({ type: 'lane
 const knownRoles = () => new Set(['ADMIN', 'USER', ...spec.roles.map((r) => r.name)]);
 const plannedModels = () => new Set([...spec.entities.keys(), ...(spec.contract?.entities ?? []).map((e) => e.model)]);
 const openNeeds = () => spec.needs.filter((n) => !spec.entities.get(n.model)?.fields?.[n.field]);
+/** need_field requests that were told about a link the entity already has: asked again, they are meant. */
+const twinAsked = new Set<string>();
 
 /** An entity the generator would accept, checked now rather than at the end. */
 /** A field a create must supply: no `?`, no default. */
@@ -146,7 +154,8 @@ function checkEntity(raw: unknown): { ok: true; entity: RawEntity; warnings: str
   // the one ui key the data side owns: a hand-kept order (a board's cards) is part of the data
   const onlyRank = e.ui !== undefined && typeof e.ui === 'object' && e.ui !== null && Object.keys(e.ui).every((k) => k === 'rank');
   if (e.ui !== undefined && !onlyRank && !spec.entities.get(e.model)?.ui) return { ok: false, why: 'leave out "ui" (only "ui": { "rank": true } is yours, for records people put in order): the screens agent decides lists, forms and what is public' };
-  if (RESERVED_MODELS.has(e.model)) return { ok: false, why: `${e.model} is a model the app already has; pick another name` };
+  if (RESERVED_MODELS.has(e.model) || /^App[A-Z]/.test(e.model)) return { ok: false, why: `${e.model} is a model the app already has (reserved: ${[...RESERVED_MODELS].join(', ')}, and every App… name); pick another name` };
+  if (OWN_NOTIFICATIONS.test(e.model)) return { ok: false, why: `the app already keeps notifications: the bell and the notification centre show the platform's own. Don't model ${e.model} — the workflows send one with a "notify" step (to a role, a person or a record's owner)` };
   const reserved = Object.keys(e.fields).filter((f) => RESERVED_FIELDS.has(f));
   if (reserved.length) return { ok: false, why: `${reserved.join(', ')} ${reserved.length === 1 ? 'is' : 'are'} added by the generator; remove ${reserved.length === 1 ? 'it' : 'them'}` };
   const hasMachine = [...spec.workflows.values(), ...(spec.contract?.machines ?? [])].some((w) => w.kind === 'stateMachine' && w.subject === e.model);
@@ -158,7 +167,7 @@ function checkEntity(raw: unknown): { ok: true; entity: RawEntity; warnings: str
     return { ok: false, why: `${unfillable.join(', ')} ${unfillable.length === 1 ? 'is' : 'are'} in "system", so nothing can fill ${unfillable.length === 1 ? 'it' : 'them'} when a row is created and every create would fail. Make ${unfillable.length === 1 ? 'it' : 'them'} optional ("datetime?") or give a default; a value worked out from other fields stays optional and is computed in hooks.afterWrite` };
   }
   const bad = Object.entries(e.fields).filter(([, f]) => typeof f === 'string' && !SHORTHAND_RE.test(f)).map(([name, f]) => `${name}: ${f}`);
-  if (bad.length) return { ok: false, why: `not a field type: ${bad.join(', ')} (use <string|text|int|money|boolean|date|datetime>, then !unique, ?, =default)` };
+  if (bad.length) return { ok: false, why: `not a field type: ${bad.join(', ')} (use ${SHORTHAND_HELP})` };
   const warnings: string[] = [];
   for (const [name, f] of Object.entries(e.fields)) {
     if (typeof f === 'object' && 'relation' in f && f.relation !== 'User' && !plannedModels().has(f.relation) && f.relation !== e.model) {
@@ -193,6 +202,22 @@ function checkWorkflow(raw: unknown): { ok: true; workflow: RawWorkflow } | { ok
 /* ---------- tools ---------- */
 
 let schemaDone = false;
+/** The Brief's UI components (recorded, and found in its words): the Spec gives each its field and page. */
+let planned: PlannedComponent[] = [];
+
+/** `done`, unless `problems` still lists something: then the agent hears what is left and keeps going (at most 3 times). */
+function gatedDone(problems: () => string[], onDone: (summary: string) => void) {
+  let refused = 0;
+  return def(tool('done', 'Finish: a one-line summary of what you did.', { summary: z.string() }, async ({ summary }) => {
+    const left = refused < 3 ? problems() : [];
+    if (left.length) {
+      refused++;
+      return reply(`Not finished yet:\n- ${left.join('\n- ')}\nFix these, then call done again.`, true);
+    }
+    onDone(summary);
+    return reply('ok — finished; stop here.');
+  }));
+}
 let workflowsDone = false;
 
 const compactEntities = () =>
@@ -320,6 +345,14 @@ function workflowTools(by: 'workflows' | 'editor'): AnyTool[] {
       async ({ workflow }) => {
         const c = checkWorkflow(workflow);
         if (!c.ok) return reply(`Rejected: ${c.why}. Fix it and put it again.`, true);
+        // A registration is a public sign-up page anyone can use. For a role the brief calls staff (HR, a manager, a
+        // dentist…) that hands its powers to strangers: staff accounts are made by the admin instead. Only the person's
+        // own change request (the editor) may still ask for one.
+        const reg = c.workflow as { kind?: string; role?: string };
+        if (by === 'workflows' && reg.kind === 'registration' && reg.role) {
+          const role = [...spec.roles, ...(spec.contract?.roles ?? [])].find((r) => r.name === reg.role);
+          if (role?.staff) return reply(`Rejected: ${reg.role} is a staff role, and a registration lets anyone on the internet sign up as one. Staff accounts are made by the admin; drop this registration (keep sign-up for the public roles only).`, true);
+        }
         const key = workflowKey(c.workflow);
         spec.workflows.set(key, c.workflow);
         emit({ type: 'spec.workflow', op: 'put', key, workflow: c.workflow, by });
@@ -346,9 +379,21 @@ function workflowTools(by: 'workflows' | 'editor'): AnyTool[] {
         const p = { value: typeof definition === 'string' ? definition.trim().replace(/^["'`]+|["'`]+$/g, '') : definition };
         const probe = EntitySchema.safeParse({ model: 'Probe', fields: { [field]: p.value } });
         if (!probe.success) return reply(`Rejected: ${zodWhy(probe.error)}`, true);
-        if (typeof p.value === 'string' && !SHORTHAND_RE.test(p.value)) return reply(`Rejected: "${p.value}" is not a field type (use <string|text|int|money|boolean|date|datetime>, then !unique, ?, =default)`, true);
+        if (typeof p.value === 'string' && !SHORTHAND_RE.test(p.value)) return reply(`Rejected: "${p.value}" is not a field type (use ${SHORTHAND_HELP})`, true);
         if (!plannedModels().has(model)) return reply(`There is no entity ${model}.`, true);
         if (spec.entities.get(model)?.fields?.[field]) return reply({ ok: true, note: `${model}.${field} already exists` });
+        // A second link to an entity the model already links to is usually the same link under another name (a
+        // Restaurant's "owner" asked for again as "user"): merged in, the two clash on the target's back-relation, the
+        // fixer drops one, and every step naming the dropped one breaks. Asked again, it is a second link on purpose.
+        const target = typeof p.value === 'object' && p.value && 'relation' in p.value ? String((p.value as { relation: unknown }).relation) : null;
+        const twin = target
+          ? Object.entries(spec.entities.get(model)?.fields ?? {}).find(([, f]) => typeof f === 'object' && f && 'relation' in f && String((f as { relation: unknown }).relation) === target)?.[0]
+          : undefined;
+        const ask = `${model}.${field}`;
+        if (twin && !twinAsked.has(ask)) {
+          twinAsked.add(ask);
+          return reply(`${model} already links to ${target} as "${twin}". If ${field} means the same ${target}, use "${twin}" in your steps instead (e.g. $row.${twin}) and don't ask for ${field}. If it is a different ${target} (a second person), call need_field again with the same arguments.`, true);
+        }
         spec.needs = spec.needs.filter((n) => !(n.model === model && n.field === field));
         spec.needs.push({ model, field, def: p.value as RawField, why });
         lane('workflows', 'working', `Asked for ${model}.${field}`);
@@ -531,7 +576,8 @@ function onDraft(tool: string, input: string) {
     // a table as far as it is written: its name, then each field as it is completed, so it grows on the page
     const e = v?.entity;
     if (typeof e?.model !== 'string' || !e.model) return;
-    sendDraft('entity', e.model, e, `${Object.keys(e.fields ?? {}).length}`);
+    const n = Object.keys(e.fields ?? {}).length;
+    sendDraft('entity', e.model, e, `${n}`);
   } else if (tool === 'put_workflow') {
     const w = v?.workflow;
     if (!w?.kind) return;
@@ -667,7 +713,7 @@ function manifestOf(a: Args, brief: Brief) {
   // backend says which of them the app has, so the look writer can't be held to them
   if (m.frontend?.design && Object.keys(lookIds).length) {
     m.frontend.design = structuredClone(m.frontend.design);
-    pinDrawnVariants(lookIds, m, { stateful: spec.workflows.size > 0 });
+    pinDrawnVariants(lookIds, m, { stateful: spec.workflows.size > 0, family: [...new Set(planned.flatMap((c) => componentEls(c.id)))].filter((el) => el in FAMILY_WIDGETS), seed: m.app?.name ?? '' });
   }
   return m;
 }
@@ -696,6 +742,46 @@ function writeSpec(a: Args, brief: Brief, withWorkflows: boolean) {
     writeFileSync(path.join(wfDir, name), `${JSON.stringify(w, null, 2)}\n`);
   }
   for (const f of readdirSync(wfDir)) if (f.endsWith('.json') && !keep.has(f)) rmSync(path.join(wfDir, f));
+}
+
+/**
+ * A procedure that creates a record ("book", "submitRequest") is where its rules live: free slots, balances, ages, opening
+ * hours. If the same roles may also POST the record straight to its collection, that plain create skips every one of
+ * them (seen in a car rental, a leave tracker, a coworking space). So a role that has a guarded procedure making an
+ * entity loses that entity's plain create; ADMIN keeps it, and the pages offer the procedure's form instead.
+ */
+function closeCreateBypasses() {
+  const makers = new Map<string, Set<string>>();
+  const guards = (node: unknown): boolean =>
+    Array.isArray(node) ? node.some(guards) : !!node && typeof node === 'object' && ('assert' in node || 'require' in node || Object.values(node).some(guards));
+  const visit = (node: unknown, roles: string[]) => {
+    if (Array.isArray(node)) return node.forEach((x) => visit(x, roles));
+    if (!node || typeof node !== 'object') return;
+    const o = node as Record<string, unknown>;
+    if (typeof o.create === 'string') for (const r of roles) (makers.get(o.create) ?? makers.set(o.create, new Set()).get(o.create)!).add(r);
+    for (const v of Object.values(o)) visit(v, roles);
+  };
+  for (const w of spec.workflows.values()) {
+    for (const p of ((w as { procedures?: { roles?: string; steps?: unknown }[] }).procedures ?? [])) {
+      const roles = String(p.roles ?? '').split('|').map((r) => r.trim()).filter((r) => r && r !== 'ADMIN');
+      // only a procedure that refuses something (assert / require) carries rules a plain create would skip; one that
+      // just creates ("addTable") is a form like any other, and the plain create stays
+      if (roles.length && guards(p.steps)) visit(p.steps, roles);
+    }
+  }
+  for (const [model, roles] of makers) {
+    const e = spec.entities.get(model) as (RawEntity & { api?: Record<string, string | undefined> }) | undefined;
+    const create = e?.api?.create;
+    if (!e || typeof create !== 'string') continue;
+    const kept = create.split('|').map((r) => r.trim()).filter((r) => r && !roles.has(r));
+    if (kept.length === create.split('|').length) continue;
+    const next = { ...e, api: { ...e.api, create: kept.length ? kept.join('|') : 'ADMIN' } } as RawEntity;
+    const c = checkEntity(next);
+    if (!c.ok) continue;
+    spec.entities.set(model, c.entity);
+    emit({ type: 'spec.entity', op: 'put', model, entity: c.entity, by: 'merge' });
+    log(`create bypass closed: ${model} plain create ${create} -> ${kept.join('|') || 'ADMIN'} (made by a procedure for ${[...roles].join('|')})`);
+  }
 }
 
 /** Leftover field requests become fields (the schema agent may not have seen the last ones). */
@@ -782,9 +868,9 @@ function repairSystemRequired(warnings: Issue[]): string[] {
     if (!m || !e || f === undefined) continue;
     let next: RawField;
     if (typeof f === 'string') {
-      const sm = /^(string|text|int|money|boolean|date|datetime)(!unique)?(\?)?(?:=(.*))?$/.exec(f);
+      const sm = SHORTHAND_RE.exec(f);
       if (!sm) continue;
-      const [, type, unique = ''] = sm;
+      const [type, unique = ''] = [`${sm[1]}${sm[2] ? `(${sm[2]}${sm[3] ? `,${sm[3]}` : ''})` : ''}${sm[5] ?? ''}`, sm[6]];
       next = type === 'int' || type === 'money' ? `${type}${unique}=0` : type === 'boolean' ? 'boolean=false' : `${type}${unique}?`;
     } else if ('values' in f) {
       next = { ...f, optional: true };
@@ -1046,7 +1132,8 @@ async function main() {
   const fromPerson = !!brief.design.fromPerson && !!brief.design.direction.trim();
   const pal = brief.design.palette;
   const face = brief.design.typeface;
-  lookUses = briefElements(brief);
+  // the complex elements the brief implies, and the family elements its components need (each gets the look's preset)
+  lookUses = [...new Set([...briefElements(brief), ...plannedComponents(brief).flatMap((c) => componentEls(c.id)).filter((el) => el in FAMILY_WIDGETS)])];
   lookPerson = { colours: !!(pal.canvas.trim() || pal.ink.trim() || pal.accent.trim()), fonts: !!(face.heading.trim() || face.body.trim()), named: [pal.canvas, pal.ink, pal.accent].map((c) => c.trim()).filter(Boolean) };
   // a fresh direction, away from what the last apps drew (and, for "Try another look", from this app's own last
   // one); a new look keeps the navigation the screens were planned for
@@ -1173,6 +1260,8 @@ async function main() {
     emit({ type: 'spec.base', erd: baseTables(contract.roles.map((r) => r.name)) });
     emit({ type: 'spec.plan', roles: contract.roles, entities: contract.entities, machines: contract.machines });
     const contractText = `<contract>\n${JSON.stringify(contract)}\n</contract>`;
+    planned = plannedComponents(brief);
+    if (planned.some((c) => c.inferred)) emit({ type: 'note', text: `Components found in the brief's words: ${planned.filter((c) => c.inferred).map((c) => c.id).join(', ')}` });
 
     // a complex app is written down first: what it must do, with its numbers, before anyone designs it
     if (tier === 'complex') {
@@ -1187,8 +1276,15 @@ async function main() {
     }
     const rulesText = spec.behaviours ? `\n\n<rules>\n${JSON.stringify({ rules: spec.behaviours.rules, calculations: spec.behaviours.calculations })}\n</rules>\nCarry out every rule that isn't marked unsupported.` : '';
 
-    schemaAgent.tools = [...schemaTools('schema'), doneTool(() => (schemaDone = true))];
-    workflowsAgent.tools = [...workflowTools('workflows'), doneTool(() => (workflowsDone = true))];
+    // the person's components need their fields (a signature pad a signature field): done waits for them
+    schemaAgent.tools = [...schemaTools('schema'), gatedDone(() => missingComponentFields(planned, spec.entities as never), () => (schemaDone = true))];
+    // the brief's alerts reach the bell only through notify steps: done waits for at least one when the brief has any
+    const alertsLeft = () => {
+      if (!brief.notifications.length) return [];
+      const all = JSON.stringify([...spec.workflows.values()]);
+      return /"notify"\s*:/.test(all) ? [] : [`the brief asks to tell people (${brief.notifications.slice(0, 3).map((n) => `${n.when} → ${n.to}`).join('; ')}): send each with a "notify" step where it happens — the bell and the notification centre show only those`];
+    };
+    workflowsAgent.tools = [...workflowTools('workflows'), gatedDone(alertsLeft, () => (workflowsDone = true))];
 
     emit({ type: 'phase', phase: 'design', label: 'Designing the data, workflows, screens and look' });
     lane('schema', 'working', 'Starting from the brief’s records');
@@ -1199,7 +1295,7 @@ async function main() {
 
     let preview: Promise<boolean> = Promise.resolve(true);
     lookRun = designLook();
-    const schemaRun = run(schemaAgent, `${briefText}\n\n${contractText}${notes ? `\n\n${notes}` : ''}${rulesText}\n\nDesign the data model now: put the contract's entities, then the supporting ones, then call done.`, 'schema')
+    const schemaRun = run(schemaAgent, `${briefText}\n\n${contractText}${notes ? `\n\n${notes}` : ''}${rulesText}${componentsForSchema(planned)}\n\nDesign the data model now: put the contract's entities, then the supporting ones, then call done.`, 'schema')
       .then(() => {
         lane('schema', 'done', `${spec.entities.size} tables${schemaDone ? '' : ' (stopped early)'}`);
         // the data model alone is enough to seed a first draft while the workflows are still being written
@@ -1212,6 +1308,7 @@ async function main() {
 
     // the screens: planned from the data model and the workflows, beside the check, the demo data and the look
     mergeNeeds();
+    closeCreateBypasses();
     const agent = screensAgent(ROOT, screensCtx(a, brief), {
       onPlan: setScreens,
       onDraft: (pages) => sendDraft('screens', 'draft', pages, String(pages.length)),
@@ -1245,6 +1342,7 @@ async function main() {
   emit({ type: 'phase', phase: 'check', label: 'Checking' });
   for (let round = 0; ; round++) {
     mergeNeeds();
+    closeCreateBypasses();
     writeSpec(a, brief, true);
     await seed(a, brief, true);
     let errors = dropBrokenCases(a, await check(a, round, () => writeSpec(a, brief, true)));

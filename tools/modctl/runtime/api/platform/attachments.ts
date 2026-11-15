@@ -36,13 +36,17 @@ import { createReadStream, existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
+import { Public } from '../common/decorators/public.decorator';
 import { uploadRoot } from '../common/storage';
 import { PrismaService } from '../prisma/prisma.service';
+import { Clock } from './clock';
+import { fxOf } from './fx';
 import { LiveBus } from './live';
 import { AppRegistry } from './registry';
 import { ScopeService } from './scope';
 import { TX_OPTS, afterCommit, withTxRetry } from './tx';
-import type { Actor, EntityMeta, Tx } from './types';
+import type { Actor, EntityMeta, FieldMeta, Tx } from './types';
+import { imageSize } from './value-utils';
 
 interface MulterFile {
   originalname: string;
@@ -114,7 +118,16 @@ function pathOf(key: string): string {
 
 const notFound = () => new NotFoundException({ message: 'File not found', statusCode: 404 });
 
-type Row = { id: string; key: string; name: string; size: number; mime: string; kind: string; uploaderId: string | null; entity: string | null; recordId: string | null; messageId: string | null; stage: string | null; createdAt: Date };
+type Row = { id: string; key: string; name: string; size: number; mime: string; kind: string; uploaderId: string | null; entity: string | null; recordId: string | null; messageId: string | null; stage: string | null; field?: string | null; width?: number | null; height?: number | null; createdAt: Date };
+
+/** What a file field takes: images for image and signature fields, documents and images for a plain file field. */
+function fieldRules(f: FieldMeta): { accept: readonly string[]; maxMb: number } {
+  const image = f.kind === 'image' || f.kind === 'signature';
+  if (f.kind === 'video') return { accept: f.accept ?? ['media'], maxMb: f.maxMb ?? 200 };
+  if (f.kind === 'audio') return { accept: f.accept ?? ['media'], maxMb: f.maxMb ?? 50 };
+  if (f.kind === 'pdf') return { accept: f.accept ?? ['pdf'], maxMb: f.maxMb ?? 30 };
+  return { accept: f.accept ?? (image ? ['image'] : ['image', 'pdf', 'office', 'text']), maxMb: f.maxMb ?? (image ? 10 : 20) };
+}
 
 @Injectable()
 export class AttachmentService implements OnModuleInit, OnModuleDestroy {
@@ -124,7 +137,7 @@ export class AttachmentService implements OnModuleInit, OnModuleDestroy {
   chatRules?: (userId: string, conversationId: string) => Promise<{ accept: readonly string[]; maxMb: number } | null>;
   private sweeper?: NodeJS.Timeout;
 
-  constructor(private prisma: PrismaService, private registry: AppRegistry, private scope: ScopeService, private live: LiveBus) {}
+  constructor(private prisma: PrismaService, private registry: AppRegistry, private scope: ScopeService, private live: LiveBus, private clock: Clock) {}
 
   onModuleInit(): void {
     // staged files nobody claimed within a day: the form was abandoned
@@ -176,6 +189,8 @@ export class AttachmentService implements OnModuleInit, OnModuleDestroy {
     if (a.entity && a.recordId) {
       const meta = this.registry.entities.get(a.entity);
       if (!meta) return false;
+      // A4: a file field the reader may not see is not theirs to open either
+      if (a.field && this.scope.hiddenFor(meta, actor).includes(a.field)) return false;
       try {
         await this.seeRecord(tx, meta, a.recordId, actor);
         return true;
@@ -186,7 +201,50 @@ export class AttachmentService implements OnModuleInit, OnModuleDestroy {
     return false;
   }
 
-  async upload(actor: Actor, file: MulterFile | undefined, target: { entity?: string; recordId?: string; stage?: string; chat?: string }) {
+  /** A visitor (no session): only a file in a public field of a record visitors may see (a listing's photo). */
+  async canReadPublic(a: Row): Promise<boolean> {
+    if (!a.entity || !a.recordId || !a.field) return false;
+    const meta = this.registry.entities.get(a.entity);
+    const pub = meta?.public;
+    if (!meta || !pub || !(a.field in pub.select)) return false;
+    const row = await (this.prisma as any)[meta.delegate].findFirst({ where: { AND: [fxOf(this.registry, this.clock).resolve(pub.where), { id: a.recordId }] }, select: { id: true } });
+    return !!row;
+  }
+
+  /**
+   * A file for a record's file field (`photo: "image"`): it waits, the uploader's, until a create or an update of
+   * that entity names it in the field (then it becomes the record's). Abandoned uploads go after a day.
+   */
+  private async uploadForField(actor: Actor, file: MulterFile, entity: string, field: string, recordId?: string) {
+    const meta = this.registry.entities.get(entity);
+    const f = meta?.fields[field];
+    if (!meta || !f || !(f.type === 'file' || (f.type === 'list' && f.of === 'file'))) throw notFound();
+    const owner = this.scope.isScoped(meta, actor);
+    if (!meta.access.create.includes(actor.role) && !meta.access.update.includes(actor.role) && !owner) throw new ForbiddenException({ message: 'You are not allowed to add files here', statusCode: 403 });
+    if ((meta.locked?.[actor.role] ?? []).includes(field)) throw new ForbiddenException({ message: `You can't set ${field}`, statusCode: 403 });
+    if (recordId) await this.seeRecord(this.prisma, meta, recordId, actor);
+    const name = (file.originalname || 'file').slice(-200);
+    const { accept, maxMb } = fieldRules(f);
+    if (file.size > Math.min(maxMb, HARD_MAX_MB) * 1024 * 1024) throw new PayloadTooLargeException({ message: `${name} is larger than ${maxMb} MB`, statusCode: 413 });
+    const what = sniff(file.buffer, name);
+    if (!what || (!accept.includes(what.kind) && !accept.includes('any'))) throw new BadRequestException({ message: `${name} isn't a kind of file ${field} takes (${accept.join(', ')})`, statusCode: 400 });
+    // a person can't park unlimited files: at most 50 waiting uploads each
+    if ((await this.prisma.appAttachment.count({ where: { uploaderId: actor.id, stage: 'field' } })) >= 50) throw new BadRequestException({ message: 'Too many files waiting to be saved; save the form first', statusCode: 400 });
+    const size = what.kind === 'image' ? imageSize(file.buffer) : null;
+    const key = `${randomUUID()}${extname(name).toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 9)}`;
+    await mkdir(resolve(uploadRoot(), 'att'), { recursive: true });
+    await writeFile(pathOf(key), file.buffer);
+    try {
+      const row = await this.prisma.appAttachment.create({ data: { key, name, size: file.size, mime: what.mime, kind: what.kind, uploaderId: actor.id, entity, field, stage: 'field', ...(size ? { width: size.width, height: size.height } : {}) } });
+      return { ...this.view(row), width: row.width, height: row.height, field };
+    } catch (err) {
+      void this.unlink(key);
+      throw err;
+    }
+  }
+
+  async upload(actor: Actor, file: MulterFile | undefined, target: { entity?: string; recordId?: string; stage?: string; chat?: string; field?: string }) {
+    if (file && target.entity && target.field) return this.uploadForField(actor, file, target.entity, target.field, target.recordId);
     if (!file) throw new BadRequestException({ message: 'No file (expected the multipart field "file")', statusCode: 400 });
     const name = (file.originalname || 'file').slice(-200);
     let maxMb = DEFAULT_MB;
@@ -221,7 +279,7 @@ export class AttachmentService implements OnModuleInit, OnModuleDestroy {
     if (!what || (!accept.includes(what.kind) && !accept.includes('any'))) {
       throw new BadRequestException({ message: `${name} isn't a kind of file you can add here (${accept.join(', ')})`, statusCode: 400 });
     }
-    const countWhere = place.recordId ? { entity: place.entity, recordId: place.recordId } : { stage: place.stage, uploaderId: actor.id };
+    const countWhere = place.recordId ? { entity: place.entity, recordId: place.recordId, field: null } : { stage: place.stage, uploaderId: actor.id };
     if ((await this.prisma.appAttachment.count({ where: countWhere })) >= max) throw new BadRequestException({ message: `At most ${max} files here`, statusCode: 400 });
     const key = `${randomUUID()}${extname(name).toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 9)}`;
     const path = pathOf(key);
@@ -245,7 +303,8 @@ export class AttachmentService implements OnModuleInit, OnModuleDestroy {
     let where: Record<string, unknown>;
     if (q.entity && q.recordId) {
       await this.seeRecord(this.prisma, this.rules(q.entity).meta, q.recordId, actor);
-      where = { entity: q.entity, recordId: q.recordId };
+      // a record's attachments (its file fields' files show in those fields)
+      where = { entity: q.entity, recordId: q.recordId, field: null };
     } else if (q.stage) where = { stage: q.stage, uploaderId: actor.id };
     else if (q.messageId) {
       if (!(await this.messageReader?.(this.prisma, actor.id, q.messageId))) throw notFound();
@@ -263,15 +322,17 @@ export class AttachmentService implements OnModuleInit, OnModuleDestroy {
     return new Map(users.map((u) => [u.id, `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim()]));
   }
 
-  async open(actor: Actor, id: string): Promise<Row> {
+  async open(actor: Actor | undefined, id: string): Promise<Row> {
     const a = await this.prisma.appAttachment.findUnique({ where: { id } });
-    if (!a || !(await this.canRead(this.prisma, a, actor))) throw notFound();
+    if (!a || !(actor ? await this.canRead(this.prisma, a, actor) : await this.canReadPublic(a))) throw notFound();
     return a;
   }
 
   async remove(actor: Actor, id: string): Promise<void> {
     const a = await this.prisma.appAttachment.findUnique({ where: { id } });
     if (!a || !(await this.canRead(this.prisma, a, actor))) throw notFound();
+    // a file field's file goes when the field no longer holds it (an update), not on its own
+    if (a.field && a.recordId) throw new BadRequestException({ message: `Clear ${a.field} on the record to remove this file`, statusCode: 400 });
     let allowed = a.uploaderId === actor.id;
     if (!allowed && a.entity && !a.messageId) {
       const meta = this.registry.entities.get(a.entity);
@@ -352,8 +413,9 @@ export class AttachmentsController {
     @Query('recordId') recordId?: string,
     @Query('stage') stage?: string,
     @Query('chat') chat?: string,
+    @Query('field') field?: string,
   ) {
-    return this.files.upload(user, file, { entity, recordId, stage, chat });
+    return this.files.upload(user, file, { entity, recordId, stage, chat, field });
   }
 
   @Get()
@@ -361,9 +423,11 @@ export class AttachmentsController {
     return this.files.list(user, { entity, recordId, stage, messageId });
   }
 
+  /** Signed in: a file the person may see. A visitor: a file in a public field of a public record (a listing's photo). */
+  @Public()
   @Get(':id/file')
-  async file(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('download') download: string | undefined, @Res() res: Response) {
-    const a = await this.files.open(user, id);
+  async file(@CurrentUser() user: AuthUser | undefined, @Param('id') id: string, @Query('download') download: string | undefined, @Res() res: Response) {
+    const a = await this.files.open(user ?? undefined, id);
     this.files.serve(a, res, download === '1');
   }
 

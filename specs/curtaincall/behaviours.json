@@ -1,0 +1,139 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A seat can be sold only once per performance: a seat that is in a pending (held) or paid order for that performance can't be put in another order for the same performance.", "kind": "validation", "mechanism": "workflow", "why": "From the brief; stops double-selling seats."},
+    {"id": "R2", "text": "Seats in a pending order are held for 10 minutes; if the order isn't paid by then it becomes Expired and its seats go back on sale. Box office or the manager can also release the seats sooner.", "kind": "automation", "mechanism": "workflow", "why": "From the brief; the hold stops abandoned checkouts from blocking seats."},
+    {"id": "R3", "text": "A ticket that has already been scanned is rejected at the door and shows the time it was scanned.", "kind": "validation", "mechanism": "workflow", "why": "From the brief; stops one ticket letting two people in."},
+    {"id": "R4", "text": "At the door a ticket is only accepted for the performance the door staff picked; a ticket for any other performance is rejected.", "kind": "validation", "mechanism": "workflow", "why": "Implied: a ticket for Tuesday must not get someone in on Saturday."},
+    {"id": "R5", "text": "A void ticket, or a ticket from a refunded order, is rejected at the door as void.", "kind": "validation", "mechanism": "workflow", "why": "Implied: refunded or voided seats may have been sold to someone else."},
+    {"id": "R6", "text": "Each ticket gets its own unique QR code when its order is paid; no two tickets ever share a code.", "kind": "automation", "mechanism": "workflow", "why": "From the brief; the code is what the door scans."},
+    {"id": "R7", "text": "Only the theatre manager creates or changes price bands and a performance's price adjustment.", "kind": "permission", "mechanism": "capability", "why": "From the brief."},
+    {"id": "R8", "text": "Only the theatre manager puts a performance on sale, reopens sales, marks it completed or cancels it; box office may close sales but nothing else on a performance.", "kind": "permission", "mechanism": "capability", "why": "From the brief and the performance lifecycle."},
+    {"id": "R9", "text": "An order's total is the sum of its tickets' prices.", "kind": "computation", "mechanism": "workflow", "why": "From the brief."},
+    {"id": "R10", "text": "A ticket's price is its seat's price band price adjusted by the performance's percentage, rounded to the nearest cent (no adjustment means 0%); the price is fixed when the seat is put in the order, so later price changes don't alter tickets already ordered.", "kind": "computation", "mechanism": "workflow", "why": "From the brief; a patron pays what they were shown."},
+    {"id": "R11", "text": "Tickets can only be ordered for a performance that is On sale; Draft, Sales closed, Completed and Cancelled performances can't be booked.", "kind": "validation", "mechanism": "workflow", "why": "Implied by the performance lifecycle."},
+    {"id": "R12", "text": "An order must have at least one seat, and all its seats must be for the order's own performance.", "kind": "validation", "mechanism": "workflow", "why": "Implied: an order is a purchase of seats for one performance."},
+    {"id": "R13", "text": "A patron sees and pays only their own orders and tickets; staff see all orders.", "kind": "permission", "mechanism": "capability", "why": "Orders are owned by the patron."},
+    {"id": "R14", "text": "Refunding a paid order needs a note; it refunds the full order total, makes all its unscanned tickets Void and puts their seats back on sale.", "kind": "automation", "mechanism": "workflow", "why": "From the order lifecycle; refunded seats must be sellable again."},
+    {"id": "R15", "text": "An order with any ticket already scanned in can't be refunded.", "kind": "validation", "mechanism": "workflow", "why": "Implied: the patron has already used the ticket."},
+    {"id": "R16", "text": "Cancelling a performance needs a note, and the theatre manager is notified in the app when a performance is cancelled.", "kind": "automation", "mechanism": "workflow", "why": "From the lifecycle and notifications."},
+    {"id": "R17", "text": "Voiding a ticket needs a note; a void ticket's seat goes back on sale for that performance, and the order's total is left as paid.", "kind": "automation", "mechanism": "workflow", "why": "From the ticket lifecycle."},
+    {"id": "R18", "text": "When paid, non-void tickets for a performance first reach 90% of its seats (1,080 of 1,200), the theatre manager is notified in the app, once per performance.", "kind": "automation", "mechanism": "workflow", "why": "From the notifications."},
+    {"id": "R19", "text": "Only door staff scan tickets; only box office and the manager void tickets, refund orders and release held seats.", "kind": "permission", "mechanism": "capability", "why": "From the ticket and order lifecycles."},
+    {"id": "R20", "text": "A production's closing date can't be before its opening date.", "kind": "validation", "mechanism": "capability", "why": "Implied: a run has a start and an end."},
+    {"id": "R21", "text": "A price band price can't be negative, and a performance's price adjustment must be between -100% and +100%.", "kind": "validation", "mechanism": "capability", "why": "Implied: a price can't go below zero."},
+    {"id": "R22", "text": "No two seats can have the same section, row and seat number.", "kind": "validation", "mechanism": "workflow", "why": "Implied: each seat on the map is one physical seat."},
+    {"id": "R23", "text": "A performance must start on or between its production's opening and closing dates, and doors must open before it starts.", "kind": "validation", "mechanism": "workflow", "why": "Implied: performances belong to the production's run."},
+    {"id": "R24", "text": "Every week the theatre manager gets an in-app sales summary of tickets sold, revenue and occupancy for each performance that week.", "kind": "automation", "mechanism": "workflow", "why": "From the notifications and reports."},
+    {"id": "R25", "text": "Sales figures (tickets sold, per-band donut, occupancy, revenue) count only tickets in paid orders that are not void; pending, expired and refunded orders don't count.", "kind": "computation", "mechanism": "workflow", "why": "Implied: only real sales are sales."},
+    {"id": "R26", "text": "Orders a patron places themselves have channel Online; box office records Box office for walk-up and Phone for phone sales.", "kind": "validation", "mechanism": "workflow", "why": "Implied by the channel field."},
+    {"id": "R27", "text": "A map location's latitude must be between -90 and 90 and its longitude between -180 and 180.", "kind": "validation", "mechanism": "capability", "why": "Implied: pins must be real places."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Ticket price", "formula": "round(bandPrice * (100 + adjustmentPercent) / 100)", "examples": [
+      {"given": {"bandPrice": 5000, "adjustmentPercent": 25}, "expect": 6250},
+      {"given": {"bandPrice": 3000, "adjustmentPercent": -20}, "expect": 2400},
+      {"given": {"bandPrice": 4500, "adjustmentPercent": 0}, "expect": 4500},
+      {"given": {"bandPrice": 3333, "adjustmentPercent": 25}, "expect": 4166},
+      {"given": {"bandPrice": 5000, "adjustmentPercent": -100}, "expect": 0}
+    ]},
+    {"id": "K2", "name": "Order total (each ticket's price added; shown for two tickets)", "formula": "ticketPrice1 + ticketPrice2", "examples": [
+      {"given": {"ticketPrice1": 6250, "ticketPrice2": 6250}, "expect": 12500},
+      {"given": {"ticketPrice1": 4000, "ticketPrice2": 2400}, "expect": 6400},
+      {"given": {"ticketPrice1": 0, "ticketPrice2": 6250}, "expect": 6250}
+    ]},
+    {"id": "K3", "name": "Occupancy percent", "formula": "round(ticketsSold * 100 / seatCount)", "examples": [
+      {"given": {"ticketsSold": 600, "seatCount": 1200}, "expect": 50},
+      {"given": {"ticketsSold": 1080, "seatCount": 1200}, "expect": 90},
+      {"given": {"ticketsSold": 0, "seatCount": 1200}, "expect": 0},
+      {"given": {"ticketsSold": 1200, "seatCount": 1200}, "expect": 100}
+    ]},
+    {"id": "K4", "name": "Seats sold that trigger the 90% alert", "formula": "ceil(seatCount * 90 / 100)", "examples": [
+      {"given": {"seatCount": 1200}, "expect": 1080},
+      {"given": {"seatCount": 1150}, "expect": 1035},
+      {"given": {"seatCount": 1}, "expect": 1}
+    ]},
+    {"id": "K5", "name": "Seconds left on the seat hold", "formula": "max(0, 600 - secondsSincePlaced)", "examples": [
+      {"given": {"secondsSincePlaced": 0}, "expect": 600},
+      {"given": {"secondsSincePlaced": 240}, "expect": 360},
+      {"given": {"secondsSincePlaced": 600}, "expect": 0},
+      {"given": {"secondsSincePlaced": 750}, "expect": 0}
+    ]},
+    {"id": "K6", "name": "Seconds to curtain-up", "formula": "max(0, startsAtSeconds - nowSeconds)", "examples": [
+      {"given": {"startsAtSeconds": 7200, "nowSeconds": 0}, "expect": 7200},
+      {"given": {"startsAtSeconds": 7200, "nowSeconds": 7200}, "expect": 0},
+      {"given": {"startsAtSeconds": 7200, "nowSeconds": 9000}, "expect": 0}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "patron",
+      "title": "Pick seats and buy tickets",
+      "steps": ["Browse What's on and open a show", "Pick an on-sale performance", "Click free seats on the seating map", "Enter buyer details", "Confirm payment within the 10-minute hold", "See the tickets and QR codes in My tickets"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C7", "C8"]
+    },
+    {"id": "J2", "role": "patron", "title": "Check my tickets and where to park", "steps": ["Open My tickets", "See each ticket's QR code", "Open Find us to see the theatre and car parks"], "cases": [
+      "C19",
+      "C28"
+    ]},
+    {
+      "id": "J3",
+      "role": "boxOffice",
+      "title": "Sell walk-up and phone tickets",
+      "steps": ["Open the box office desk", "Pick today's performance", "Choose seats for the buyer", "Record the channel and buyer details", "Confirm payment"],
+      "cases": ["C13", "C6", "C31"]
+    },
+    {"id": "J4", "role": "boxOffice", "title": "Refund an order or void a ticket", "steps": ["Find the order", "Refund it with a note, or void a single ticket with a note"], "cases": ["C14", "C15", "C16", "C30", "C26"]},
+    {"id": "J5", "role": "doorStaff", "title": "Scan tickets at the door", "steps": ["Pick tonight's performance", "Scan each QR code", "Let in valid tickets; turn away rejected ones"], "cases": [
+      "C9",
+      "C10",
+      "C11",
+      "C12"
+    ]},
+    {
+      "id": "J6",
+      "role": "manager",
+      "title": "Plan the season and set prices",
+      "steps": ["Add productions with their run dates", "Set price bands and seats", "Add performances with any price adjustment", "Put performances on sale", "Close, complete or cancel them"],
+      "cases": ["C17", "C18", "C21", "C22", "C23", "C24", "C27"]
+    },
+    {"id": "J7", "role": "manager", "title": "Watch sales", "steps": ["Open the season dashboard", "See tickets sold per price band", "Read alerts and the weekly sales summary"], "cases": [
+      "C20",
+      "C25",
+      "C29"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Priya orders two Dress circle seats for Saturday", "rules": ["R1", "R9", "R10", "R11", "R12", "R26"], "kind": "happy", "expect": "Band price 50.00 with the Saturday +25% adjustment: each ticket costs 62.50, the order total is 125.00, the order is Awaiting payment with channel Online, and both seats show as taken to everyone else."},
+    {"id": "C2", "title": "Priya pays within the hold", "rules": ["R6"], "kind": "happy", "expect": "Paid 4 minutes after ordering: the order is Paid, both tickets are Valid, each has a QR code and the two codes are different."},
+    {"id": "C3", "title": "Someone tries to take a seat that's held or sold", "rules": ["R1"], "kind": "refusal", "expect": "Another patron picking Priya's held seat, or one already paid for, for the same performance is refused; the seat is greyed out and no second ticket for it exists. The same seat at a different performance can still be bought."},
+    {"id": "C4", "title": "Hold runs out before payment", "rules": ["R2"], "kind": "refusal", "expect": "An order still unpaid 10 minutes (600 seconds) after it was placed becomes Expired, its seats are free to pick again, and trying to pay it afterwards is refused."},
+    {"id": "C5", "title": "Midweek matinee discount", "rules": ["R10"], "kind": "happy", "expect": "A Stalls seat in a 30.00 band at a matinee with -20% costs 24.00; a seat in a 45.00 band at a performance with no adjustment costs 45.00."},
+    {"id": "C6", "title": "Price change doesn't touch tickets already ordered", "rules": ["R10"], "kind": "edge", "expect": "After the manager raises the Dress circle band from 50.00 to 55.00, Priya's existing tickets still show 62.50 each and her order total stays 125.00; a new Saturday Dress circle ticket costs 68.75."},
+    {"id": "C7", "title": "Booking a performance that isn't on sale", "rules": ["R11"], "kind": "refusal", "expect": "Ordering seats for a Draft, Sales closed, Completed or Cancelled performance is refused and no order is created."},
+    {"id": "C8", "title": "Empty or mixed order", "rules": ["R12"], "kind": "refusal", "expect": "An order with no seats is refused; an order mixing seats from two performances is refused."},
+    {"id": "C9", "title": "Tom scans a valid ticket", "rules": ["R3", "R19"], "kind": "happy", "expect": "Scanning a Valid ticket for tonight's performance shows valid, the ticket becomes Scanned in and its scan time is recorded."},
+    {"id": "C10", "title": "Tom scans the same ticket again", "rules": ["R3"], "kind": "refusal", "expect": "The second scan is rejected as already scanned, shows the first scan time (e.g. 19:12), and the ticket's scan time doesn't change."},
+    {"id": "C11", "title": "Ticket for another night", "rules": ["R4"], "kind": "refusal", "expect": "With Saturday's performance picked, a Valid ticket for Friday is rejected as the wrong performance and stays Valid."},
+    {"id": "C12", "title": "Void ticket at the door", "rules": ["R5"], "kind": "refusal", "expect": "Scanning a void ticket, or a ticket from a refunded order, is rejected as void and the ticket isn't marked scanned."},
+    {"id": "C13", "title": "Marcus sells walk-up and phone tickets", "rules": ["R26", "R6", "R9"], "kind": "happy", "expect": "A walk-up order of one 62.50 ticket and one 40.00 ticket is recorded with channel Box office and total 102.50; after payment it's Paid and both tickets have unique QR codes. A phone sale is recorded with channel Phone."},
+    {"id": "C14", "title": "Marcus refunds an order", "rules": ["R14"], "kind": "happy", "expect": "Refunding a Paid 125.00 order with the note 'Can no longer attend' makes it Refunded with 125.00 refunded, both tickets Void, and both seats available to buy again."},
+    {"id": "C15", "title": "Refund without a note", "rules": ["R14"], "kind": "refusal", "expect": "Refunding with no note is refused and the order stays Paid with its tickets Valid."},
+    {"id": "C16", "title": "Refund after a ticket was used", "rules": ["R15"], "kind": "refusal", "expect": "Refunding an order where one ticket is Scanned in is refused; the order stays Paid."},
+    {"id": "C17", "title": "Non-managers can't price or put on sale", "rules": ["R7", "R8"], "kind": "refusal", "expect": "A box office user or patron trying to change a price band, change a price adjustment, put a performance on sale, reopen sales or cancel a performance is refused and nothing changes."},
+    {"id": "C18", "title": "Eleanor sets a midweek discount", "rules": ["R7", "R21"], "kind": "happy", "expect": "The manager sets -20% on a Wednesday matinee and it saves; -150% or +120% is refused, and a band price below 0.00 is refused."},
+    {"id": "C19", "title": "Patrons see only their own tickets", "rules": ["R13"], "kind": "refusal", "expect": "Priya's My tickets lists only her orders; opening or paying another patron's order is refused."},
+    {"id": "C20", "title": "Performance reaches 90% sold", "rules": ["R18"], "kind": "happy", "expect": "When the 1,080th seat of 1,200 is paid for a performance, the manager gets one in-app alert; selling the 1,081st seat doesn't send another."},
+    {"id": "C21", "title": "Eleanor cancels a performance", "rules": ["R16", "R8"], "kind": "happy", "expect": "Cancelling an On sale performance with a note makes it Cancelled and the manager gets an in-app alert; cancelling without a note is refused and it stays On sale."},
+    {"id": "C22", "title": "Production with impossible dates", "rules": ["R20"], "kind": "refusal", "expect": "A production opening 1 March and closing 28 February is refused; one opening and closing on 1 March saves."},
+    {"id": "C23", "title": "Duplicate seat", "rules": ["R22"], "kind": "refusal", "expect": "Adding a second Stalls row C seat 12 is refused; Dress circle row C seat 12 saves."},
+    {"id": "C24", "title": "Performance outside the run", "rules": ["R23"], "kind": "refusal", "expect": "For a production running 1–31 March, a performance on 5 April is refused; one on 31 March saves."},
+    {"id": "C25", "title": "Weekly sales summary", "rules": ["R24", "R25"], "kind": "happy", "expect": "The weekly summary shows, for a performance with 600 of 1,200 seats sold for 30,000.00, tickets sold 600, revenue 30,000.00 and occupancy 50%."},
+    {"id": "C26", "title": "Door staff can't void or refund", "rules": ["R19"], "kind": "refusal", "expect": "Door staff trying to void a ticket, refund an order or release held seats are refused and nothing changes."},
+    {"id": "C27", "title": "Doors open after curtain-up", "rules": ["R23"], "kind": "refusal", "expect": "A performance starting at 19:30 with doors open at 19:45 is refused; doors at 19:00 saves."},
+    {"id": "C28", "title": "Map pin off the globe", "rules": ["R27"], "kind": "refusal", "expect": "A car park with latitude 95 or longitude 200 is refused; latitude 51.5 and longitude -0.12 saves."},
+    {"id": "C29", "title": "Per-band sales count only real sales", "rules": ["R25"], "kind": "edge", "expect": "With 2 paid Dress circle tickets, 1 pending, 1 in an expired order and 1 voided, the donut shows 2 Dress circle tickets sold."},
+    {"id": "C30", "title": "Marcus voids a single ticket", "rules": ["R17", "R19"], "kind": "happy", "expect": "Voiding one Valid ticket with a note makes it Void and its seat can be bought again for that performance; the order total stays 125.00. Voiding without a note is refused."},
+    {"id": "C31", "title": "Box office closes sales", "rules": ["R8"], "kind": "happy", "expect": "Box office closes sales on an On sale performance and it becomes Sales closed; box office reopening it is refused, the manager reopening it succeeds."}
+  ]
+}

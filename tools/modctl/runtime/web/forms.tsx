@@ -8,8 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { api, errorMessage } from './api';
-import { controlFromField, FieldInput, initialValue, missingRequired, type Control } from './inputs';
+import { api, errorMessage, fieldErrors } from './api';
+import { controlFromField, FieldInput, initialValue, missingRequired, sendValue, type Control } from './inputs';
 import type { EntitySpec } from './types';
 import { useRoles } from './ui';
 import { t } from './text';
@@ -23,6 +23,12 @@ function Problem({ text }: { text?: string }) {
     </div>
   );
 }
+
+/** A control that wants the form's whole width: rich text, markdown, an address, a point, JSON, files, many choices. */
+const wide = (c: Control) => {
+  const f = c.field;
+  return !!f && (f.type === 'json' || f.type === 'geo' || f.type === 'list' || f.type === 'file' || f.kind === 'richtext' || f.kind === 'markdown' || (f.type === 'relation' && !!f.many));
+};
 
 /** The form fields of an entity, as controls (relations post their FK). */
 export function entityControls(entity: EntitySpec, fields?: string[], roles: readonly string[] = []): Control[] {
@@ -60,6 +66,8 @@ export function EntityForm({
     Object.fromEntries(controls.map((c) => [c.name, record ? (record[c.name] ?? null) : (given?.[c.name] ?? given?.[c.name.replace(/Id$/, '')] ?? initialValue(c))])),
   );
   const [problem, setProblem] = React.useState<string>();
+  // V3: what the server said about each field, shown beside it
+  const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [busy, setBusy] = React.useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,15 +75,22 @@ export function EntityForm({
     if (missing) return setProblem(missing);
     setBusy(true);
     setProblem(undefined);
+    setErrors({});
     try {
       const body: Record<string, any> = {};
-      for (const c of controls) if (values[c.name] !== undefined) body[c.name] = values[c.name];
+      for (const c of controls) if (values[c.name] !== undefined) body[c.name] = sendValue(c, values[c.name]);
+      // L9: a versioned record is saved only over the version this form was opened on (else 409, someone changed it)
+      if (record && entity.version && record.updatedAt) body._ifUnchangedSince = record.updatedAt;
       const row = record ? await api.update(entity.name, record.id, body) : await api.create(entity.name, body);
       toast.success(record ? t('record.saved', { entity: entity.label }) : t('record.created', { entity: entity.label }));
       await qc.invalidateQueries();
       onSaved?.(row);
     } catch (err) {
-      setProblem(errorMessage(err));
+      const byField = fieldErrors(err);
+      const shown = controls.some((c) => byField[c.name]);
+      setErrors(byField);
+      // the form's own line only for what no field shows
+      setProblem(shown ? t('form.fixFields') : errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -84,8 +99,8 @@ export function EntityForm({
     <form onSubmit={submit} className="grid gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
         {controls.map((c) => (
-          <div key={c.name} className={c.type === 'text' || c.type === 'boolean' ? 'sm:col-span-2' : undefined}>
-            <FieldInput c={c} value={values[c.name]} onChange={(v) => setValues((s) => ({ ...s, [c.name]: v }))} />
+          <div key={c.name} className={c.type === 'text' || c.type === 'boolean' || wide(c) ? 'sm:col-span-2' : undefined}>
+            <FieldInput c={record ? { ...c, recordId: record.id } : c} record={record} error={errors[c.name]} value={values[c.name]} onChange={(v) => setValues((s) => ({ ...s, [c.name]: v }))} />
           </div>
         ))}
       </div>

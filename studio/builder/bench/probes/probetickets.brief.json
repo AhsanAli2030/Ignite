@@ -1,0 +1,273 @@
+{
+ "app": {
+  "name": "Seatline",
+  "slug": "probetickets",
+  "oneLiner": "Event ticketing: organisers create events with a seating plan; buyers pick seats on the plan, pay, and get a QR ticket scanned at the door.",
+  "audience": "Concert goers and organisers",
+  "locale": "en-GB",
+  "currency": "GBP",
+  "timezone": "Europe/London"
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "Event ticketing",
+  "scale": "Small to start",
+  "today": "Spreadsheets and email",
+  "goals": "No double-sold seats, fast door scanning",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "roles": [
+  {
+   "key": "buyer",
+   "label": "Buyer",
+   "description": "Buys tickets",
+   "staff": false,
+   "landsOn": "events"
+  },
+  {
+   "key": "organiser",
+   "label": "Organiser",
+   "description": "Creates events",
+   "staff": true,
+   "landsOn": "myEvents"
+  },
+  {
+   "key": "door",
+   "label": "Door staff",
+   "description": "Scans tickets",
+   "staff": true,
+   "landsOn": "scan"
+  }
+ ],
+ "records": [
+  {
+   "key": "event",
+   "label": "Event",
+   "description": "A show",
+   "fields": [
+    {
+     "key": "title",
+     "label": "Title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "startsAt",
+     "label": "Starts",
+     "type": "datetime",
+     "required": true
+    },
+    {
+     "key": "poster",
+     "label": "Poster",
+     "type": "image",
+     "required": false
+    }
+   ]
+  },
+  {
+   "key": "seat",
+   "label": "Seat",
+   "description": "A seat in the venue",
+   "fields": [
+    {
+     "key": "event",
+     "label": "Event",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "event",
+      "many": false
+     }
+    },
+    {
+     "key": "row",
+     "label": "Row",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "number",
+     "label": "Number",
+     "type": "number",
+     "required": true
+    },
+    {
+     "key": "price",
+     "label": "Price",
+     "type": "money",
+     "required": true
+    }
+   ]
+  },
+  {
+   "key": "ticket",
+   "label": "Ticket",
+   "description": "A bought seat",
+   "fields": [
+    {
+     "key": "seat",
+     "label": "Seat",
+     "type": "relation",
+     "required": true,
+     "relation": {
+      "to": "seat",
+      "many": false
+     }
+    },
+    {
+     "key": "code",
+     "label": "Code",
+     "type": "text",
+     "required": true
+    }
+   ],
+   "ownedBy": "buyer"
+  }
+ ],
+ "lifecycles": [
+  {
+   "record": "ticket",
+   "states": [
+    {
+     "key": "ISSUED",
+     "label": "Issued"
+    },
+    {
+     "key": "SCANNED",
+     "label": "Used",
+     "final": true
+    },
+    {
+     "key": "REFUNDED",
+     "label": "Refunded",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "scan",
+     "label": "Scan",
+     "from": [
+      "ISSUED"
+     ],
+     "to": "SCANNED",
+     "roles": [
+      "door"
+     ]
+    },
+    {
+     "key": "refund",
+     "label": "Refund",
+     "from": [
+      "ISSUED"
+     ],
+     "to": "REFUNDED",
+     "roles": [
+      "organiser"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "text": "Buyers pick seats on a drawn seating plan of the venue.",
+   "kind": "validation"
+  },
+  {
+   "text": "A seat is held for 10 minutes while the buyer pays; it can't be sold twice.",
+   "kind": "validation"
+  },
+  {
+   "text": "Each ticket shows a QR code; the door app scans it with the phone camera.",
+   "kind": "automation"
+  },
+  {
+   "text": "The ticket is emailed as a PDF.",
+   "kind": "automation"
+  }
+ ],
+ "screens": [
+  {
+   "key": "events",
+   "title": "Events",
+   "roles": [
+    "buyer"
+   ],
+   "purpose": "Browse, pick seats, pay",
+   "kind": "public"
+  },
+  {
+   "key": "myEvents",
+   "title": "My events",
+   "roles": [
+    "organiser"
+   ],
+   "purpose": "Events, sales",
+   "kind": "dashboard"
+  },
+  {
+   "key": "scan",
+   "title": "Scan",
+   "roles": [
+    "door"
+   ],
+   "purpose": "Scan tickets at the door",
+   "kind": "form"
+  }
+ ],
+ "notifications": [
+  {
+   "when": "A ticket is bought",
+   "to": "The buyer by email"
+  }
+ ],
+ "reports": [
+  {
+   "title": "Sales",
+   "measures": "Tickets sold per event",
+   "roles": [
+    "organiser"
+   ]
+  }
+ ],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "density": "comfortable",
+  "corners": "rounded",
+  "darkMode": true,
+  "fromPerson": false
+ },
+ "demo": {
+  "personas": [
+   {
+    "name": "Maya",
+    "role": "buyer",
+    "story": "Going to a gig"
+   },
+   {
+    "name": "Daniel",
+    "role": "organiser",
+    "story": "Runs a venue"
+   },
+   {
+    "name": "Sam",
+    "role": "door",
+    "story": "Works the door"
+   }
+  ],
+  "volume": "small"
+ },
+ "openQuestions": []
+}

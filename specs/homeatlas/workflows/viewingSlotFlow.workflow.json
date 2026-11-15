@@ -1,0 +1,53 @@
+{"kind": "stateMachine", "name": "viewingSlotFlow", "subject": "ViewingSlot", "initial": "OPEN", "states": ["OPEN", "BOOKED", "COMPLETED", "CANCELLED"], "final": ["COMPLETED", "CANCELLED"], "transitions": [
+  {
+    "action": "bookSlot",
+    "label": "Book this slot",
+    "from": ["OPEN"],
+    "to": "BOOKED",
+    "roles": "VISITOR",
+    "input": {"visitorName": {"type": "string", "required": true, "max": 120, "label": "Your name"}, "visitorEmail": {"type": "string", "required": true, "max": 200, "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", "label": "Email"}, "visitorPhone": {
+      "type": "string",
+      "max": 40,
+      "label": "Phone (optional)"
+    }},
+    "pre": {"where": [
+      {"test": {"$row.startsAt": {"gt": "$now"}}, "message": "That viewing time has already passed."},
+      {"test": {"$row.listing.state": ["LIVE", "UNDER_OFFER"]}, "message": "This home is no longer on the market."}
+    ]},
+    "effects": [
+      {"set": {
+        "visitorName": "$input.visitorName",
+        "visitorEmail": "$input.visitorEmail",
+        "visitorPhone": "$input.visitorPhone",
+        "bookedAt": "$now"
+      }},
+      {"notify": {
+        "to": {"roles": ["LISTING_MANAGER"]},
+        "title": "Viewing booked on {date:startsAt}",
+        "body": "{$input.visitorName} booked a viewing.",
+        "kind": "viewings"
+      }}
+    ],
+    "ui": {"successToast": "Booked. Keep your private booking link to cancel."},
+    "implements": ["R8", "R15", "R20"]
+  },
+  {"action": "completeViewing", "label": "Mark completed", "from": ["BOOKED"], "to": "COMPLETED", "roles": "LISTING_MANAGER", "effects": [{"set": {"completedAt": "$now"}}], "implements": ["R17", "R18"]},
+  {"action": "cancelSlot", "label": "Cancel slot", "from": ["OPEN", "BOOKED"], "to": "CANCELLED", "roles": "LISTING_MANAGER", "pre": {"requireNote": "Why is this slot being cancelled?"}, "effects": [{"set": {"cancelReason": "$note", "cancelledAt": "$now"}}], "ui": {"danger": true}, "implements": ["R11", "R14"]},
+  {
+    "action": "cancelBooking",
+    "label": "Cancel my booking",
+    "from": ["BOOKED"],
+    "to": "OPEN",
+    "roles": "VISITOR|LISTING_MANAGER",
+    "effects": [
+      {"set": {"visitorName": null, "visitorEmail": null, "visitorPhone": null, "bookedAt": null}},
+      {"notify": {
+        "to": {"roles": ["LISTING_MANAGER"]},
+        "title": "Booking cancelled for {date:startsAt}",
+        "body": "The slot is open again.",
+        "kind": "viewings"
+      }}
+    ],
+    "implements": ["R10", "R11", "R21"]
+  }
+]}
