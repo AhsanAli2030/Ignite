@@ -31,7 +31,8 @@ Each is its own block inside a `Section`'s `Container` (except ModelTour and Exp
 - `ProductHero({ model, look?, side?, swatches?, rig?, floor?, children })`: a page that opens on the product. It drops
   in, leans towards the pointer and spins when grabbed, beside the words (`children`: eyebrow, heading at `text-display`,
   a line, the main action). `side` right (default) or left. Its colourways show as swatches under the words. Fits the
-  first screen on desktop and phone: keep the words to a heading, a line and one or two actions.
+  first screen on desktop and phone: keep the words to a heading, a line and one or two actions. The words go inside it
+  as `children`; without children it is the turning product alone, filling its box.
 - `ProductViewer({ model, look?, aspect?, features?, views?, rig?, floor? })`: the product in the visitor's hands: drag
   and zoom, view buttons, numbered hotspots that come round to each feature, colourway swatches, full screen and AR. Its
   features list sits beside it (`features` side, below or none). Put a heading and a line above it; nothing beside it

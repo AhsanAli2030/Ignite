@@ -50,25 +50,30 @@ export function ProductHero({ model, look, side = 'right', rig = 'studio', floor
   useOrbitGestures(stage, ctl, { tilt: false, zoom: false, onTouch });
   useStateAttrs(stage, ctl);
 
+  const stageEl = m ? (
+    <div
+      ref={stage} tabIndex={0} role="img" aria-label={`${m.alt}. Drag to spin it.`}
+      className={cn('relative cursor-grab touch-pan-y select-none outline-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-accent', children ? 'h-[36svh] md:h-[min(76svh,46rem)]' : 'h-full min-h-[36svh] w-full')}
+    >
+      <GlMount
+        interactive load={loadProductCanvas} onState={onState}
+        props={{ url: m.glb, ctl, mode: 'hero' as const, rig, floor }}
+        fallback={<Photo src={m.poster} alt="" fill priority sizes="(min-width: 768px) 50vw, 100vw" imgClassName="object-contain" />}
+      />
+      {ready && <Hint shown={!touched}>Drag to spin</Hint>}
+    </div>
+  ) : <div className="h-[36svh] rounded-site bg-surface md:h-[60svh]" />;
+
+  // without words of its own it is the stage alone, filling the box it was put in
+  if (!children) return <div className={cn('relative flex min-h-[36svh] flex-col', className)}>{stageEl}</div>;
+
   return (
     <div className={cn('grid items-center gap-6 md:min-h-[min(88svh,52rem)] md:grid-cols-2 md:gap-10', className)}>
       <div className={cn('min-w-0', side === 'left' && 'md:order-2')}>
         {children}
         {swatches && looks.length > 1 && <Swatches looks={looks} active={lookAt} onPick={(i) => { setLookAt(i); ctl.set({ look: looks[i] }); }} className="mt-8" />}
       </div>
-      {m ? (
-        <div
-          ref={stage} tabIndex={0} role="img" aria-label={`${m.alt}. Drag to spin it.`}
-          className="relative h-[36svh] cursor-grab touch-pan-y select-none outline-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-accent md:h-[min(76svh,46rem)]"
-        >
-          <GlMount
-            interactive load={loadProductCanvas} onState={onState}
-            props={{ url: m.glb, ctl, mode: 'hero' as const, rig, floor }}
-            fallback={<Photo src={m.poster} alt="" fill priority sizes="(min-width: 768px) 50vw, 100vw" imgClassName="object-contain" />}
-          />
-          {ready && <Hint shown={!touched}>Drag to spin</Hint>}
-        </div>
-      ) : <div className="h-[36svh] rounded-site bg-surface md:h-[60svh]" />}
+      {stageEl}
     </div>
   );
 }

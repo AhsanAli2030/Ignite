@@ -92,4 +92,16 @@ poster is the piece's first frame, and a hotspot picked on a render lands on the
   - the explode separates the parts, and the material samples take their finishes;
   - on a phone, a sideways swipe turns the product without scrolling, and a vertical swipe scrolls.
 - **Model studio:** prepares the Khronos shoe (7.8 MB → 0.55 MB) and the sofa, camera, watch, lamp and boombox in 5–11 s each. Variants, masks and hotspot resolve all work.
-- `kit:fit --pages /kit/webgl` and the three showroom sites: see the commit that adds this doc.
+- `kit:fit --pages /kit/webgl`: everything fits (12 looks, desktop and phone, still/no-JS/motion; all 13 planted misfits caught).
+- Three showroom sites built end to end by the replica Studio from interview briefs (plan → build → live), every model
+  set up by the Plan agent (parts, looks, hotspots):
+  - **Stride Lab** (running shoe): ProductHero, a carousel of colourways, ModelTour, ProductViewer, Configurator3D,
+    MaterialStudy; its steel bottle is the person's own uploaded .glb (`upload:own1`).
+  - **Velvet & Oak** (furniture): ProductHero, ProductLineup, MaterialStudy, Configurator3D, Compare3D; Khronos sofa and
+    chair variants, Poly Haven and Khronos lamps.
+  - **Tick & Shutter** (watches and cameras): ProductHero, lineups, ExplodedView, ModelTour, Compare3D; Poly Haven
+    cameras and watches.
+  On the live pages drag turns, swatches change looks, hotspots bring the camera round, the tour steps through its stops.
+- Fixes from those builds: a ProductHero given no words is the stage alone, filling its box (a writer had boxed it);
+  a heading broken mid-word on Velvet & Oak, fixed by a Studio change request.
+- Not run live: Sketchfab and Meshy (they need the operator's token or key); iOS Quick Look AR (needs a device).
