@@ -48,7 +48,8 @@ function covered(x: number, y: number, perch?: Element): boolean {
   const top = document.elementsFromPoint(x, y).find(NOT_ITS_OWN);
   if (!top) return false;
   const ctl = top.closest(CONTROL);
-  if (ctl && !(perch && ctl.contains(perch))) return true;
+  // a separator (the pane splitter) is a thin full-height handle, grabbed anywhere along it: nothing Gather could be said to cover
+  if (ctl && ctl.getAttribute('role') !== 'separator' && !(perch && ctl.contains(perch))) return true;
   range ??= document.createRange();
   for (const n of top.childNodes) {
     if (n.nodeType !== 3 || !n.textContent?.trim()) continue;

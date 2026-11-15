@@ -387,6 +387,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       inp.burst = since < 3000 ? clamp(1 - (since - 900) / 1700, 0, 1) : 0;
       const f = drv.step(ddt, now / 1000, inp, stage.body.size);
       f.lift = Math.min(f.lift, Math.max(0, room) / b.unit);   // a hop never lifts it above its room
+      f.pitch -= Math.max(0, f.pitch) * clamp(sink.value / 12, 0, 1);   // sunk, the face does not tip down behind the edge (eased in over the first px of sinking)
       lookOut = [quant(f.look[0]), quant(-f.look[1])]; poseOut = f.pose;
       stage.draw(f); warmed = true;
     }
