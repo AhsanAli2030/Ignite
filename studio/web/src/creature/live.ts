@@ -109,22 +109,32 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   let doneAt = -1e9, doneTimer: ReturnType<typeof setTimeout> | undefined, dozing = false, lastInput = performance.now(), lastClick = 0;
   let typing = false, typingAt = 0, typingEl: Element | null = null, hover = false, pressed = false, ctl: Element | null = null;
   let ptr: { x: number; y: number; t: number } | null = null, down: { x: number; y: number } | null = null, grab = { x: 0, y: 0 };
-  let scrollAt = 0, resizeAt = 0, still = 99, peak = 0, thrown = false, lost = 0, dead = false, swap = 0, warmed = false;
+  let lostAt = -1e9, scrollAt = 0, resizeAt = 0, still = 99, peak = 0, thrown = false, lost = 0, dead = false, swap = 0, warmed = false;
   let raf = 0, timer: ReturnType<typeof setTimeout> | undefined, last = performance.now(), lastDraw = 0, beatAt = 0, fadeTimer: ReturnType<typeof setTimeout> | undefined;
   let lookOut: [number, number] = [0, 0], poseOut = 'rest', clip = '', carryVel: [number, number] = [0, 0];
   const tracker = M.tracker(100), hang = M.spring({ value: 0, response: .25 });
   const inp: DriveInput = { mood: 'idle', look: null, dir: 1, speaking: false, env: 0, point: null, vx: 0, vy: 0, hover: false, pressed: false, carried: false, burst: 0 };
 
-  const homeEl = () => document.querySelector(api.homeSelector);
+  /** The first home that can be seen, else the first (as Kiln's Cinder does): a folded pane's composer is still in the page, laid out to nothing, and the rail's foot is home then. */
+  const homeEl = () => { const all = [...document.querySelectorAll(api.homeSelector)]; return all.find((e) => seen(e)) ?? all[0] ?? null; };
   const onScreen = () => {
     const b = mode === 'drag' || !seat ? clipOf([]) : clipOf(seat.chain), hw = L.bodyW / 2 + 8;
     return pos.x.value + hw > b.l && pos.x.value - hw < b.r && pos.y.value > b.t && pos.y.value - rise() - L.bodyH / 2 - 8 < b.b;
   };
-  /** Where the seat's spot on the edge is now. */
+  /**
+   * Where the seat's spot on the edge is now, with the whole hit box inside the window (a perch narrower than the body, or too near the window's edge, is stood on
+   * a little off its spot). Nowhere for a perch that is not in the page or is laid out to nothing: a folded pane's composer stays in the page at 0 x 0, and is not
+   * a place to go to.
+   */
   const at = () => {
     if (!seat?.el.isConnected) return null;
-    const r = seat.el.getBoundingClientRect(), m = L.bodyW / 2 + 10;
-    return { x: r.left + (r.width > 2 * m ? clamp(seat.px, m, r.width - m) : r.width / 2), y: r.top };
+    const r = seat.el.getBoundingClientRect();
+    if (!r.width && !r.height) return null;
+    const m = L.bodyW / 2 + 10, hx = L.bodyW / 2 + 5, up = rise() + L.bodyH / 2 + 5, down = rise() - L.bodyH / 2 - 5;   // the hit box is 4 px wider than the body all round
+    return {
+      x: clamp(r.left + (r.width > 2 * m ? clamp(seat.px, m, r.width - m) : r.width / 2), hx, innerWidth - hx),
+      y: clamp(r.top, up, innerHeight + down),
+    };
   };
   const setMood = (m: CinderMood) => {
     if (m !== mood) drv.wobble();
@@ -141,13 +151,16 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   function sit(el: Element, nearX?: number) {
     const chain = scrollersOf(el);
     seat = { el, px: seatFor(el, nearX ?? (pos.x.value > 0 ? pos.x.value : el.getBoundingClientRect().left), foot(), chain).px, chain, sig: scrollSig(chain) };
-    const t = at()!;
-    pos.set(t.x, t.y); mode = 'rest'; still = 99; wake();
+    const t = at();   // none for a perch with no layout: the next look sends it home
+    if (t) pos.set(t.x, t.y);
+    mode = 'rest'; still = 99; wake();
   }
   function glideTo(el: Element, res: (ok: boolean) => void, throwAt?: number) {
-    const chain = scrollersOf(el);
+    const chain = scrollersOf(el), was = seat;
     seat = { el, px: seatFor(el, throwAt ?? pos.x.value, foot(), chain).px, chain, sig: scrollSig(chain) };
-    const t = at()!, dist = Math.hypot(t.x - pos.x.value, t.y - pos.y.value), response = clamp(.3 + dist / 2600, .3, .62);
+    const t = at();
+    if (!t) { seat = was; if (mode === 'drag') mode = 'rest'; res(false); return; }   // a perch with no layout is no place to glide to (let go over one, it stays where it is)
+    const dist = Math.hypot(t.x - pos.x.value, t.y - pos.y.value), response = clamp(.3 + dist / 2600, .3, .62);
     pos.to(t.x, t.y, { response, damping: throwAt === undefined ? .86 : .78 });
     trip = { res }; mode = 'glide'; peak = 0; last = performance.now(); wake();   // its time starts now, not at the last frame drawn at rest
   }
@@ -248,8 +261,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   function upkeep(now: number) {
     if (now - beatAt < BEAT) return;
     beatAt = now;
-    if (seat && !seat.el.isConnected) { seat = null; cancelTrips(); }
-    if (!seat && mode === 'rest') { const h = homeEl(); if (h && seen(h)) sit(h); }
+    if (seat && !at()) { seat = null; lostAt = now; cancelTrips(); if (mode === 'glide') mode = 'rest'; }   // gone, or in the page and laid out to nothing (a folded pane's composer): it fades out where it stood (a glide toward it is over)
+    if (!seat && mode === 'rest' && now - lostAt > 180) { const h = homeEl(); if (h && seen(h)) sit(h); }   // and in at home, once that has been seen (at the rail's foot, not at the composer that is not drawn)
     if (waiting && waiting.el.isConnected && seen(waiting.el)) { const w = waiting; waiting = null; startTrip(w.el, w.res, w.viaHome); }
     if (follow) {   // keeps to whichever element is current; two seconds with none sends it home
       const el = typeof follow === 'string' ? document.querySelector(follow) : typeof follow === 'function' ? follow() : follow;
