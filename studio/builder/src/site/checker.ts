@@ -34,7 +34,7 @@ export const STYLE_KIT: Record<Style, string[]> = {
   depth: [
     'DepthScene', 'DepthDolly', 'TiltReveal', 'CardStack3D', 'Carousel3D', 'Type3D', 'DepthFloor',
     'Landscape', 'LandscapeKind', 'PartsBreakdown', 'BreakdownPart', 'BreakdownItem', 'ScrollTurn', 'PhotoDepth', 'SubjectTitle', 'ZoomThrough', 'ShutterReveal', 'PhotoShatter', 'DepthTrack', 'InfiniteZoom', 'SplitScroll', 'Atmosphere', 'AtmosphereKind',
-    'SitePictures', 'SitePicture', 'SiteModelPart',
+    'Scenery', 'SitePictures', 'SitePicture', 'SiteModelPart',
   ],
   webgl: [
     'Scene3D', 'Model3D', 'SceneSection', 'SiteModels', 'SiteModel', 'Scene3DPreset', 'SiteModelLook', 'SiteModelHotspot',

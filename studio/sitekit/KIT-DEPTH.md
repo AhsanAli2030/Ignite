@@ -74,6 +74,11 @@ wherever a piece takes them, so the whole site is one world.
 - `Type3D({ text, as?, mode? })`: a heading whose words arrive in depth: `mode` swing, cascade, cylinder or unblur. One
   or two headings on a page; give it the heading's classes.
 
+**Drawn scenery**: on a site whose world is a drawn landscape, `DepthDolly`, `DepthTrack`, `Carousel3D` and
+`CardStack3D` take `scenery` (the world's landscape kind): an item with no picture then shows a small drawn view of the
+world, its own for each title, never an empty box. `Scenery({ kind, seed, hour?, finish?, className })` is that view on
+its own, for a figure or a card: give it a size (`aspect-[4/3] rounded-site`).
+
 **Air and floors**
 - `Atmosphere({ kind, density? })`: dust, bokeh, fireflies, snow, petals, leaks (light leaks) or fog, behind a
   section's words: put it first inside a `relative` section. The plan's `atmosphere`, once or twice on a site.

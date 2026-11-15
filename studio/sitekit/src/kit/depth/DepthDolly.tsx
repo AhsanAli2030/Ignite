@@ -4,6 +4,8 @@ import { motion, useMotionValueEvent, useScroll, useTransform, type MotionValue 
 import { useRef, useState } from 'react';
 import { cn } from '../cn';
 import { Photo } from '../Photo';
+import { Scenery } from './Scenery';
+import type { LandscapeKind } from './world';
 import { PERSPECTIVE, useDepth } from './internal';
 
 export interface DollyFrame {
@@ -20,6 +22,8 @@ export interface DepthDollyProps {
   tone?: 'canvas' | 'surface' | 'ink' | 'accent' | 'cinema';
   /** straight: frames one behind another; curve: set to either side, so the camera weaves between them as it goes. */
   path?: 'straight' | 'curve';
+  /** On a site whose world is drawn: a frame with no picture shows a small drawn view of that world instead. */
+  scenery?: LandscapeKind;
   className?: string;
 }
 
@@ -29,7 +33,7 @@ const WEAVE = 340;
 /** How far apart the frames sit, in px. */
 const GAP = 1500;
 
-function Frame({ frame, index, count, progress, active, phone, side }: { frame: DollyFrame; index: number; count: number; progress: MotionValue<number>; active: boolean; phone: boolean; side: number }) {
+function Frame({ frame, index, count, progress, active, phone, side, scenery }: { frame: DollyFrame; index: number; count: number; progress: MotionValue<number>; active: boolean; phone: boolean; side: number; scenery?: LandscapeKind }) {
   // the camera reaches frame i at progress i / (count - 1); it is clear a little before and gone a little after
   const at = count > 1 ? index / (count - 1) : 0;
   const step = count > 1 ? 1 / (count - 1) : 1;
@@ -50,9 +54,10 @@ function Frame({ frame, index, count, progress, active, phone, side }: { frame: 
       className="absolute inset-0 flex items-center justify-center px-[var(--gutter)]"
       style={{ z: -index * GAP * (phone ? 0.6 : 1), x: side, rotateY: side ? -side / 40 : 0, opacity: first ? leaving : last ? arriving : passing }}
     >
-      <div className={cn('grid w-full max-w-[64rem] items-center gap-8 md:grid-cols-2 md:gap-14', !frame.media && 'md:grid-cols-1 md:text-center')}>
+      <div className={cn('grid w-full max-w-[64rem] items-center gap-8 md:grid-cols-2 md:gap-14', !frame.media && !scenery && 'md:grid-cols-1 md:text-center')}>
         {frame.media && <Photo src={frame.media} alt="" aspect="4/3" sizes="(min-width: 768px) 40vw, 90vw" className={cn('rounded-site', flip && 'md:order-2')} />}
-        <div className={cn(!frame.media && 'mx-auto max-w-[42rem]')}>
+        {!frame.media && scenery && <Scenery kind={scenery} seed={frame.title} className={cn('aspect-[4/3] rounded-site', flip && 'md:order-2')} />}
+        <div className={cn(!frame.media && !scenery && 'mx-auto max-w-[42rem]')}>
           <h3 className="font-heading text-title">{frame.title}</h3>
           {frame.text && <p className="mt-4 text-lede text-muted">{frame.text}</p>}
         </div>
@@ -67,7 +72,7 @@ function Frame({ frame, index, count, progress, active, phone, side }: { frame: 
  * a journey, a process, the rooms of a place: once on a site. Without JavaScript or with reduced motion, the frames
  * one after another. No `overflow-hidden` on any ancestor: it breaks the pin.
  */
-export function DepthDolly({ frames, tone = 'cinema', path = 'straight', className }: DepthDollyProps) {
+export function DepthDolly({ frames, tone = 'cinema', path = 'straight', scenery, className }: DepthDollyProps) {
   const ref = useRef<HTMLElement>(null);
   const { on, phone } = useDepth();
   const list = frames.slice(0, 6);
@@ -88,6 +93,7 @@ export function DepthDolly({ frames, tone = 'cinema', path = 'straight', classNa
           {list.map((f, i) => (
             <li key={i} className={cn('grid items-center gap-8 md:grid-cols-2 md:gap-14', !f.media && 'md:grid-cols-1')}>
               {f.media && <Photo src={f.media} alt="" aspect="4/3" sizes="(min-width: 768px) 40vw, 90vw" className="rounded-site" />}
+              {!f.media && scenery && <Scenery kind={scenery} seed={f.title} className="aspect-[4/3] rounded-site" />}
               <div>
                 <h3 className="font-heading text-title">{f.title}</h3>
                 {f.text && <p className="mt-4 text-lede text-muted">{f.text}</p>}
@@ -104,7 +110,7 @@ export function DepthDolly({ frames, tone = 'cinema', path = 'straight', classNa
     <section ref={ref} data-tone={tone} data-depth="" className={cn('relative', className)} style={{ height: `${list.length * 150}svh` }}>
       <div className="sticky top-0 h-svh [overflow-x:clip]" style={{ perspective: `${PERSPECTIVE}px` }}>
         <motion.ol className="absolute inset-0" style={{ transformStyle: 'preserve-3d', z, x, rotateY: turn }}>
-          {list.map((f, i) => <Frame key={i} frame={f} index={i} count={list.length} progress={scrollYProgress} active={i === active} phone={phone} side={sides[i]} />)}
+          {list.map((f, i) => <Frame key={i} frame={f} index={i} count={list.length} progress={scrollYProgress} active={i === active} phone={phone} side={sides[i]} scenery={scenery} />)}
         </motion.ol>
         {/* haze in the distance, so the frames come out of it */}
         <span aria-hidden="true" className="kit-dolly-haze pointer-events-none absolute inset-0" />

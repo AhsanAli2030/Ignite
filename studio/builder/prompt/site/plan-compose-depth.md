@@ -25,5 +25,7 @@ in its composition with their settings, from the world:
   coverflow; `backdrop` for pictures with colour). `type-3d`: `Type3D` on the heading (`mode`). `tilt-reveal`: which
   picture tips in, and `from`. `atmosphere`: `Atmosphere` of the world's kind behind the words. `depth-floor`:
   `DepthFloor` behind the words.
+In a drawn-landscape world, `DepthDolly`, `DepthTrack`, `Carousel3D` and `CardStack3D` take `scenery` (the world's
+landscape kind) so items with no picture show the world, never an empty box; `Scenery` is that view alone, for a figure.
 Such a section is never a ready-made block. Put a calm section after each deep one. Vary the settings across the site
 (not every carousel a ring, not every reveal the same) inside the one world.

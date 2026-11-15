@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { FOV, VIEWS, explodeVectors, paint, prepare, selectVariant, variantsOf, viewPosition, type Paint, type Prepared, type ViewId } from '../../../sitekit/src/kit/webgl/product/core';
+import { FOV, VIEWS, paint, prepare, selectVariant, variantsOf, viewPosition, type Paint, type Prepared, type ViewId } from '../../../sitekit/src/kit/webgl/product/core';
 
 let renderer: THREE.WebGLRenderer;
 let scene: THREE.Scene;
@@ -194,25 +194,117 @@ const studio = {
     cam.position.set(0, Math.sin(pitch) * dist, Math.cos(pitch) * dist);
     cam.lookAt(0, 0, 0);
     renderer.setSize(size, size, false);
-    const out: string[] = [];
+    const shots: HTMLCanvasElement[] = [];
     const start = prep.root.rotation.y;
+    // every frame cropped to the same box: the space the object sweeps through over the whole turn, so a long thing
+    // (a shoe) fills the frame instead of floating in the margin its bounding sphere leaves
+    let x0 = size, y0 = size, x1 = 0, y1 = 0;
     for (let i = 0; i < frames; i++) {
       // starts at three-quarter, as the poster shows it
       prep.root.rotation.y = start - Math.PI / 4 + (i / frames) * Math.PI * 2;
       prep.root.updateMatrixWorld(true);
       renderer.render(scene, cam);
-      out.push(renderer.domElement.toDataURL('image/webp', 0.86));
+      const c = Object.assign(document.createElement('canvas'), { width: size, height: size });
+      const g = c.getContext('2d')!;
+      g.drawImage(renderer.domElement, 0, 0);
+      const px = g.getImageData(0, 0, size, size).data;
+      for (let y = 0; y < size; y += 2) for (let x = 0; x < size; x += 2) {
+        if (px[(y * size + x) * 4 + 3] < 16) continue;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+      shots.push(c);
     }
     prep.root.rotation.y = start;
     prep.root.updateMatrixWorld(true);
-    return out;
+    const pad = Math.round(size * 0.03);
+    x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(size - 1, x1 + pad); y1 = Math.min(size - 1, y1 + pad);
+    const w = Math.max(1, x1 - x0 + 1), h = Math.max(1, y1 - y0 + 1);
+    return shots.map((c) => {
+      const out = Object.assign(document.createElement('canvas'), { width: w, height: h });
+      out.getContext('2d')!.drawImage(c, x0, y0, w, h, 0, 0, w, h);
+      return out.toDataURL('image/webp', 0.86);
+    });
   },
 };
 
-/** Groups the meshes into at most `max` parts: each mesh alone when there are few, else close ones together. */
-function groupParts(max: number): THREE.Mesh[][] {
+/**
+ * A model built as one or two meshes is often still made of separate pieces (knobs, a grille, a handle): each mesh
+ * split into its connected pieces, as meshes of their own beside it (the original hidden). Seams where a piece's
+ * vertices are only duplicated, not shared, are joined by position. Undone by `unsplit`.
+ */
+function splitIslands(): { pieces: THREE.Mesh[]; unsplit: () => void } {
+  const made: THREE.Mesh[] = [];
+  const hidden: THREE.Mesh[] = [];
+  for (const mesh of prep.meshes) {
+    const g = mesh.geometry;
+    const pos = g.attributes.position;
+    if (!pos) continue;
+    const index = g.index ? Array.from(g.index.array) : Array.from({ length: pos.count }, (_, i) => i);
+    // vertices at the same place are one vertex
+    const key = new Map<string, number>();
+    const canon = new Int32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      const k = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+      const at = key.get(k);
+      if (at === undefined) { key.set(k, i); canon[i] = i; } else canon[i] = at;
+    }
+    const parent = Int32Array.from({ length: pos.count }, (_, i) => i);
+    const find = (x: number): number => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+    for (let t = 0; t < index.length; t += 3) {
+      const a = find(canon[index[t]]), b = find(canon[index[t + 1]]), c = find(canon[index[t + 2]]);
+      if (a !== b) parent[a] = b;
+      if (find(b) !== find(c)) parent[find(b)] = find(c);
+    }
+    const tris = new Map<number, number[]>();
+    for (let t = 0; t < index.length; t += 3) {
+      const r = find(canon[index[t]]);
+      let list = tris.get(r);
+      if (!list) { list = []; tris.set(r, list); }
+      list.push(index[t], index[t + 1], index[t + 2]);
+    }
+    if (tris.size < 2) continue;
+    for (const list of tris.values()) {
+      const part = new THREE.Mesh(g.clone(), mesh.material);
+      part.geometry.setIndex(list);
+      part.geometry.clearGroups();
+      // its own bounds, from its own triangles (the shared position buffer holds the whole mesh's)
+      const bb = new THREE.Box3();
+      const v = new THREE.Vector3();
+      for (const i of list) bb.expandByPoint(v.fromBufferAttribute(pos, i));
+      part.geometry.boundingBox = bb;
+      part.geometry.boundingSphere = bb.getBoundingSphere(new THREE.Sphere());
+      part.name = mesh.name;
+      mesh.parent!.add(part);
+      part.position.copy(mesh.position); part.quaternion.copy(mesh.quaternion); part.scale.copy(mesh.scale);
+      made.push(part);
+    }
+    mesh.visible = false;
+    hidden.push(mesh);
+  }
+  prep.root.updateMatrixWorld(true);
+  return {
+    pieces: made,
+    unsplit: () => { for (const m of made) { m.removeFromParent(); m.geometry.dispose(); } for (const m of hidden) m.visible = true; },
+  };
+}
+
+/** Each piece's way out: away from the middle of all the pieces, farther for pieces farther out (as core.ts explodeVectors). */
+function waysOut(meshes: THREE.Mesh[]): Map<THREE.Mesh, THREE.Vector3> {
   const box = new THREE.Box3();
-  const items = prep.meshes.map((mesh) => {
+  const centres = meshes.map((m) => box.setFromObject(m).getCenter(new THREE.Vector3()));
+  const mean = centres.reduce((a, c) => a.add(c), new THREE.Vector3()).divideScalar(Math.max(1, centres.length));
+  return new Map(meshes.map((m, i) => {
+    const d = centres[i].clone().sub(mean);
+    const len = d.length();
+    if (len < 1e-3) d.set(0, 1, 0);
+    return [m, d.normalize().multiplyScalar(0.45 + len * 1.3)];
+  }));
+}
+
+/** Groups the meshes into at most `max` parts: each mesh alone when there are few, else close ones together. */
+function groupParts(max: number, meshes: THREE.Mesh[] = prep.meshes): THREE.Mesh[][] {
+  const box = new THREE.Box3();
+  const items = meshes.map((mesh) => {
     box.setFromObject(mesh);
     const size = box.getSize(new THREE.Vector3()).length();
     return { mesh, centre: box.getCenter(new THREE.Vector3()), size };
@@ -246,15 +338,19 @@ function groupParts(max: number): THREE.Mesh[][] {
 function renderParts(size: number, view: ViewId, max: number) {
   const cam = camera(view, size);
   renderer.setSize(size, size, false);
-  const groups = groupParts(max);
-  const vectors = new Map(explodeVectors(prep).map((v) => [v.mesh, v]));
+  // too few meshes to come apart: their own separate pieces, if they have them
+  const split = prep.meshes.length < 3 ? splitIslands() : null;
+  const all = split && split.pieces.length >= 3 ? [...prep.meshes.filter((m) => m.visible), ...split.pieces] : prep.meshes;
+  if (split && split.pieces.length < 3) split.unsplit();
+  const groups = groupParts(max, all);
+  const ways = waysOut(all);
   const whole = (() => { renderer.render(scene, cam); return renderer.domElement.toDataURL('image/webp', 0.9); })();
   const box = new THREE.Box3();
   const toScreen = (p: THREE.Vector3) => { const v = p.clone().project(cam); return [(v.x + 1) / 2, (1 - v.y) / 2] as const; };
   const camDir = new THREE.Vector3();
   cam.getWorldDirection(camDir);
   const parts = groups.map((meshes) => {
-    for (const m of prep.meshes) m.visible = meshes.includes(m);
+    for (const m of all) m.visible = meshes.includes(m);
     renderer.render(scene, cam);
     // only the part's own pixels: its box on the frame, cropped
     const c = Object.assign(document.createElement('canvas'), { width: size, height: size });
@@ -283,8 +379,8 @@ function renderParts(size: number, view: ViewId, max: number) {
     const centre = new THREE.Vector3(), out = new THREE.Vector3();
     for (const m of meshes) {
       centre.add(box.setFromObject(m).getCenter(new THREE.Vector3()));
-      const v = vectors.get(m);
-      if (v) out.add(v.out.clone().transformDirection(m.parent!.matrixWorld).multiplyScalar(v.out.length() * m.parent!.matrixWorld.getMaxScaleOnAxis()));
+      const v = ways.get(m);
+      if (v) out.add(v);
     }
     centre.divideScalar(meshes.length);
     out.divideScalar(meshes.length);
@@ -303,7 +399,8 @@ function renderParts(size: number, view: ViewId, max: number) {
       near: r(-centre.clone().sub(cam.position).dot(camDir)),
     };
   }).filter((p): p is NonNullable<typeof p> => !!p);
-  for (const m of prep.meshes) m.visible = true;
+  for (const m of all) m.visible = true;
+  if (split && split.pieces.length >= 3) split.unsplit();
   // farthest first: the order they are laid over each other
   parts.sort((a, b) => b.near - a.near);
   return { whole, parts };

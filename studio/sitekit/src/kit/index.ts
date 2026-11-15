@@ -40,6 +40,7 @@ export { DepthTrack } from './depth/DepthTrack';
 export { InfiniteZoom } from './depth/InfiniteZoom';
 export { SplitScroll } from './depth/SplitScroll';
 export { Atmosphere } from './depth/Atmosphere';
+export { Scenery } from './depth/Scenery';
 export type { AtmosphereKind } from './depth/Atmosphere';
 export { Scene3D } from './webgl/Scene3D';
 export type { Scene3DPreset } from './webgl/Scene3D';

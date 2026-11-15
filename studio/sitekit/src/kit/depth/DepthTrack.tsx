@@ -4,6 +4,8 @@ import { motion, useMotionValueEvent, useTransform, type MotionValue } from 'mot
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '../cn';
 import { Photo } from '../Photo';
+import { Scenery } from './Scenery';
+import type { LandscapeKind } from './world';
 import { useDepthCamera } from './camera';
 
 export interface TrackItem {
@@ -18,13 +20,15 @@ export interface DepthTrackProps {
   items: TrackItem[];
   heading?: string;
   tone?: 'canvas' | 'surface' | 'ink' | 'cinema';
+  /** On a site whose world is drawn: a panel with no picture shows a small drawn view of that world. */
+  scenery?: LandscapeKind;
   className?: string;
 }
 
-function Panel({ item, i, n, x, width, view, active }: { item: TrackItem; i: number; n: number; x: MotionValue<number>; width: number; view: number; active: boolean }) {
+function Panel({ item, i, n, x, width, view, active, scenery }: { item: TrackItem; i: number; n: number; x: MotionValue<number>; width: number; view: number; active: boolean; scenery?: LandscapeKind }) {
   // how far this panel's middle is from the screen's middle, in screens: it swings in depth as it passes
   const off = useTransform(x, (v) => (v + (i + 0.5) * width - view / 2) / Math.max(1, view));
-  const rotateY = useTransform(off, [-1, 0, 1], [26, 0, -26]);
+  const rotateY = useTransform(off, [-1, 0, 1], [18, 0, -18]);
   const z = useTransform(off, [-1, 0, 1], [-180, 0, -180]);
   const drift = useTransform(off, [-1, 1], ['8%', '-8%']);
   return (
@@ -42,7 +46,12 @@ function Panel({ item, i, n, x, width, view, active }: { item: TrackItem; i: num
           <Photo src={item.media} alt="" fill sizes="70vw" />
         </motion.div>
       )}
-      <div className={cn('relative p-6 md:p-8', item.media && 'kit-track-words')} data-tone={item.media ? 'cinema' : undefined}>
+      {!item.media && scenery && (
+        <motion.div className="absolute -inset-x-[10%] inset-y-0" style={{ x: drift }}>
+          <Scenery kind={scenery} seed={item.title} className="h-full w-full" />
+        </motion.div>
+      )}
+      <div className={cn('relative p-6 md:p-8', (item.media || scenery) && 'kit-track-words')} data-tone={item.media || scenery ? 'cinema' : undefined}>
         {item.eyebrow && <p className="text-sm uppercase tracking-[0.14em] text-muted">{item.eyebrow}</p>}
         <h3 className="mt-1 font-heading text-[clamp(1.6rem,1rem+2vw,2.8rem)] leading-tight">{item.title}</h3>
         {item.text && <p className="mt-2 max-w-md text-muted">{item.text}</p>}
@@ -57,7 +66,7 @@ function Panel({ item, i, n, x, width, view, active }: { item: TrackItem; i: num
  * (focusing one scrolls to it). A plain grid without JavaScript and under reduced motion. No `overflow-hidden` on any
  * ancestor: it breaks the pin.
  */
-export function DepthTrack({ items, heading, tone = 'canvas', className }: DepthTrackProps) {
+export function DepthTrack({ items, heading, tone = 'canvas', scenery, className }: DepthTrackProps) {
   const ref = useRef<HTMLElement>(null);
   const { on, phone, progress, raw } = useDepthCamera(ref, { offset: ['start start', 'end end'], look: false });
   const list = items.slice(0, 10);
@@ -69,7 +78,7 @@ export function DepthTrack({ items, heading, tone = 'canvas', className }: Depth
     return () => window.removeEventListener('resize', size);
   }, []);
   const width = Math.round(view * (phone ? 0.8 : 0.42));
-  const gap = phone ? 16 : 32;
+  const gap = phone ? 20 : 56;
   const track = list.length * (width + gap) - gap;
   const travel = Math.max(0, track - view + (phone ? 40 : 160));
   const x = useTransform(progress, [0, 1], [phone ? 20 : 80, (phone ? 20 : 80) - travel]);
@@ -94,6 +103,7 @@ export function DepthTrack({ items, heading, tone = 'canvas', className }: Depth
             {list.map((it, i) => (
               <li key={i} className="overflow-hidden rounded-site bg-surface">
                 {it.media && <Photo src={it.media} alt="" aspect="4/3" sizes="(min-width: 1024px) 33vw, 50vw" />}
+                {!it.media && scenery && <Scenery kind={scenery} seed={it.title} className="aspect-[4/3]" />}
                 <div className="p-5">{it.eyebrow && <p className="text-sm text-muted">{it.eyebrow}</p>}<h3 className="font-heading text-xl">{it.title}</h3>{it.text && <p className="mt-1 text-muted">{it.text}</p>}</div>
               </li>
             ))}
@@ -109,7 +119,7 @@ export function DepthTrack({ items, heading, tone = 'canvas', className }: Depth
         {heading && <h2 className="px-[var(--gutter)] font-heading text-title">{heading}</h2>}
         <div style={{ perspective: '1400px' }}>
           <motion.div className="flex" style={{ x, gap, transformStyle: 'preserve-3d' }} onFocus={(e) => { const i = Number((e.target as HTMLElement).dataset.index); if (Number.isFinite(i)) focus(i); }}>
-            {list.map((it, i) => <Panel key={i} item={it} i={i} n={list.length} x={x} width={width} view={view} active={i === active} />)}
+            {list.map((it, i) => <Panel key={i} item={it} i={i} n={list.length} x={x} width={width} view={view} active={i === active} scenery={scenery} />)}
           </motion.div>
         </div>
       </div>

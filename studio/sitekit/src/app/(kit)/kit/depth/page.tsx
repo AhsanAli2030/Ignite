@@ -209,7 +209,12 @@ export default async function KitDepth({ searchParams }: { searchParams: Promise
           <Container className="relative"><h2 className="max-w-2xl font-heading text-title">An evening in the garden</h2><p className="mt-4 max-w-xl text-lede text-muted">Lanterns, a long table, and the last light.</p></Container>
         </Section>
       )}
-      {show('DepthDolly') && <div data-gallery-piece="DepthDolly"><DepthDolly frames={ROOMS} path="curve" /></div>}
+      {show('DepthDolly') && <div data-gallery-piece="DepthDolly"><DepthDolly frames={ROOMS} path="curve" scenery="hills" /></div>}
+      {show('DepthTrack', 'track-scenery') && (
+        <div data-gallery-piece="DepthTrack">
+          <DepthTrack heading="Five routes" tone="surface" scenery="mountains" items={['Lochnagar', 'Cairn Gorm', 'Ben Macdui', "Beinn a' Bhuird", 'The Lairig Ghru'].map((t, i) => ({ eyebrow: `${1100 + i * 37} m`, title: t, text: 'A long day with a mountain leader.' }))} />
+        </div>
+      )}
       {show('CardStack3D') && (
         <Section tone="canvas" pad="sm" data-gallery-piece="CardStack3D">
           <Container><h2 className="mb-8 font-heading text-title">How a stay works</h2></Container>

@@ -4,6 +4,8 @@ import { motion, useScroll, useTransform } from 'motion/react';
 import { useRef } from 'react';
 import { cn } from '../cn';
 import { Photo } from '../Photo';
+import { Scenery } from './Scenery';
+import type { LandscapeKind } from './world';
 import { useDepth } from './internal';
 
 export interface StackCard {
@@ -20,10 +22,12 @@ export interface CardStack3DProps {
   items: StackCard[];
   /** How a covered card goes: back (tips back and sinks), fold (folds forward, like a page turned down), scatter (sinks askew, like prints on a table). */
   fall?: 'back' | 'fold' | 'scatter';
+  /** On a site whose world is drawn: a card with no picture shows a small drawn view of that world. */
+  scenery?: LandscapeKind;
   className?: string;
 }
 
-function Card({ card, index, fall }: { card: StackCard; index: number; fall: NonNullable<CardStack3DProps['fall']> }) {
+function Card({ card, index, fall, scenery }: { card: StackCard; index: number; fall: NonNullable<CardStack3DProps['fall']>; scenery?: LandscapeKind }) {
   const ref = useRef<HTMLLIElement>(null);
   const { on, phone } = useDepth();
   // from the moment this card pins until it has scrolled a card's height: it sinks back as the next one covers it
@@ -38,7 +42,7 @@ function Card({ card, index, fall }: { card: StackCard; index: number; fall: Non
     <li ref={ref} className="sticky h-[78svh] md:h-[82svh]" style={{ top: `calc(var(--header-height, 0px) + ${2 + index * 1.25}rem)`, perspective: '1400px' }}>
       <motion.article
         // a card with a picture takes the screen; one of words only is as tall as its words, with room to breathe
-        className={cn('relative grid overflow-hidden rounded-site border border-rule bg-surface', card.media ? 'h-[min(70svh,34rem)] md:grid-cols-2' : 'min-h-[min(44svh,20rem)]')}
+        className={cn('relative grid overflow-hidden rounded-site border border-rule bg-surface', card.media || scenery ? 'h-[min(70svh,34rem)] md:grid-cols-2' : 'min-h-[min(44svh,20rem)]')}
         style={on ? { scale, rotateX, rotateZ, x, z, transformOrigin: fall === 'fold' ? '50% 100%' : '50% 0%' } : undefined}
       >
         {card.media && (
@@ -46,7 +50,8 @@ function Card({ card, index, fall }: { card: StackCard; index: number; fall: Non
             <Photo src={card.media} alt="" fill sizes="(min-width: 768px) 36rem, 1px" />
           </div>
         )}
-        <div className={cn('flex flex-col justify-end p-[clamp(1.5rem,4vw,3rem)]', !card.media && 'md:col-span-2')}>
+        {!card.media && scenery && <Scenery kind={scenery} seed={card.title} className="max-md:hidden" />}
+        <div className={cn('flex flex-col justify-end p-[clamp(1.5rem,4vw,3rem)]', !card.media && !scenery && 'md:col-span-2')}>
           {card.eyebrow && <p className="mb-3 text-sm text-mark-text">{card.eyebrow}</p>}
           <h3 className="font-heading text-title">{card.title}</h3>
           {card.text && <p className="mt-4 max-w-[36rem] text-lede text-muted">{card.text}</p>}
@@ -63,10 +68,10 @@ function Card({ card, index, fall }: { card: StackCard; index: number; fall: Non
  * the distance. For three to six steps, offers or chapters. Without JavaScript or with reduced motion, cards one after
  * another. No `overflow-hidden` on any ancestor: it breaks the pin.
  */
-export function CardStack3D({ items, fall = 'back', className }: CardStack3DProps) {
+export function CardStack3D({ items, fall = 'back', scenery, className }: CardStack3DProps) {
   return (
     <ol data-depth="" className={cn('relative mx-auto flex w-full max-w-[72rem] flex-col gap-6 px-[var(--gutter)]', className)}>
-      {items.slice(0, 6).map((c, i) => <Card key={i} card={c} index={i} fall={fall} />)}
+      {items.slice(0, 6).map((c, i) => <Card key={i} card={c} index={i} fall={fall} scenery={scenery} />)}
     </ol>
   );
 }

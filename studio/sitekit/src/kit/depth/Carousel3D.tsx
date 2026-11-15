@@ -4,6 +4,8 @@ import { motion, useMotionValueEvent, useScroll, useTransform, type MotionValue 
 import { useRef, useState, type ReactNode } from 'react';
 import { cn } from '../cn';
 import { Photo } from '../Photo';
+import { Scenery } from './Scenery';
+import type { LandscapeKind } from './world';
 import { PERSPECTIVE, useDepth } from './internal';
 
 export interface RingItem {
@@ -22,6 +24,8 @@ export interface Carousel3DProps {
   shape?: 'ring' | 'helix' | 'coverflow';
   /** The front card's picture, blurred, behind everything: the backdrop takes each card's colour in turn. */
   backdrop?: boolean;
+  /** On a site whose world is drawn: a card with no picture shows a small drawn view of that world. */
+  scenery?: LandscapeKind;
   className?: string;
 }
 
@@ -40,7 +44,7 @@ function Flow({ i, pos, width, phone, children }: { i: number; pos: MotionValue<
  * round to the front in turn. For a collection, a menu, a range of rooms or products. Without JavaScript or with reduced
  * motion, a plain grid. No `overflow-hidden` on any ancestor: it breaks the pin.
  */
-export function Carousel3D({ items, heading, shape = 'ring', backdrop = false, className }: Carousel3DProps) {
+export function Carousel3D({ items, heading, shape = 'ring', backdrop = false, scenery, className }: Carousel3DProps) {
   const ref = useRef<HTMLElement>(null);
   const { on, phone } = useDepth();
   const list = items.slice(0, 10);
@@ -60,6 +64,7 @@ export function Carousel3D({ items, heading, shape = 'ring', backdrop = false, c
   const card = (it: RingItem, i: number, inRing: boolean) => (
     <article key={i} data-fit-skip={inRing && i !== front ? '' : undefined} className="flex h-full flex-col overflow-hidden rounded-site border border-rule bg-surface">
       {it.media && <Photo src={it.media} alt="" aspect="4/3" sizes={`${width}px`} />}
+      {!it.media && scenery && <Scenery kind={scenery} seed={it.title} className="aspect-[4/3]" />}
       <div className="flex flex-1 flex-col p-5">
         <h3 className="font-heading text-xl">{it.title}</h3>
         {it.text && <p className="mt-2 text-sm text-muted">{it.text}</p>}
